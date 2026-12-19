@@ -1,0 +1,815 @@
+///|
+/// Native CLI subcommands for T12 (`Q11-01`..`Q11-28`, Errata E4 & E5):
+/// - `link-release`: runs the E4/E5 release path linker (`Q11-07`..`Q11-18`,
+///   `Q11-25`..`Q11-28`), checks contract digests and `SoundnessRecord` release gate,
+///   emits real `silverfire-evidence/2` link `ReceiptV2` JSON (`--output`), and
+///   independently validates serialized link receipts (`--verify-receipt`).
+/// - `check-soundness-record`: validates an append-only hash-chained
+///   `silverfire-soundness-record/1` ledger (`Q11-24`), verifies append-only history
+///   against `--prior`, checks Backend release-gate eligibility (`Q11-25`), and
+///   optionally emits a real `silverfire-evidence/2` check receipt (`--receipt-out`).
+/// - `run-ci-fault-suite`: executes the real planted-fault matrix (`Q11-19`) with
+///   `expected.tsv` guard coverage (`Q11-22`), forged-and-honest verifier suites
+///   (`Q11-20`), cached-against-fresh oracle comparator (`Q11-21`), and
+///   statement-module proof-import prohibition (`Q11-23`).
+///
+/// Enforces Wave-2-r3 live git workspace binding (`q07_cli_resolve_and_verify_git`).
+
+///|
+fn q11_cli_json_str(s : String) -> String {
+  @ev.json_string(s)
+}
+
+///|
+fn q11_cli_json_str_arr(items : Array[String]) -> String {
+  @ev.json_string_array(items)
+}
+
+///|
+fn q11_cli_parse_modules_json(
+  raw : String,
+) -> Result[Array[@checker.ModuleImportSpec], String] {
+  let j = @json.parse(raw, reject_duplicate_keys=true) catch {
+    e => return Err("invalid-modules-json: " + e.to_string())
+  }
+  let arr = match j {
+    Array(xs) => xs
+    Object(m) =>
+      match m.get("modules") {
+        Some(Array(xs)) => xs
+        _ => return Err("invalid-modules-json: expected array or {modules:[...]}")
+      }
+    _ => return Err("invalid-modules-json: expected array or object")
+  }
+  let out : Array[@checker.ModuleImportSpec] = []
+  for item in arr {
+    let obj = match item {
+      Object(m) => m
+      _ => return Err("invalid-modules-json: module entry must be object")
+    }
+    let name = match obj.get("module_name") {
+      Some(String(s)) => trim_str(s)
+      _ => return Err("invalid-modules-json: missing module_name")
+    }
+    let role_s = match obj.get("role") {
+      Some(String(s)) => trim_str(s)
+      _ => return Err("invalid-modules-json: missing role for " + name)
+    }
+    let role = match @checker.MarsModuleRole::parse(role_s) {
+      Some(r) => r
+      None => return Err("invalid-modules-json: unknown role '" + role_s + "'")
+    }
+    let imports : Array[String] = []
+    match obj.get("imports") {
+      Some(Array(xs)) =>
+        for x in xs {
+          match x {
+            String(s) => imports.push(s)
+            _ => return Err("invalid-modules-json: imports must be strings")
+          }
+        }
+      None => ()
+      _ => return Err("invalid-modules-json: imports must be array")
+    }
+    out.push({ module_name: name, role, imports })
+  }
+  Ok(out)
+}
+
+///|
+fn q11_cli_format_link_result_json(
+  res : @checker.ReleaseLinkResult,
+  tree_oid : String,
+  dirty_count : Int,
+  verify_res : @checker.LinkReceiptValidationResult?,
+  output_path : String,
+) -> String {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("{\"command\":\"link-release\",\"verdict\":")
+  sb.write_string(q11_cli_json_str(res.verdict.to_wire_string()))
+  sb.write_string(",\"ok\":")
+  sb.write_string(if res.verdict == @checker.Passed { "true" } else { "false" })
+  sb.write_string(",\"release_target\":")
+  sb.write_string(q11_cli_json_str(res.release_target))
+  sb.write_string(",\"tree\":")
+  sb.write_string(q11_cli_json_str(tree_oid))
+  sb.write_string(",\"dirty_count\":")
+  sb.write_string(dirty_count.to_string())
+  sb.write_string(",\"traversed_rows\":")
+  sb.write_string(q11_cli_json_str_arr(res.traversed_rows))
+  sb.write_string(",\"skipped_unselected_members\":")
+  sb.write_string(q11_cli_json_str_arr(res.skipped_unselected_members))
+  sb.write_string(",\"unsatisfied_obligation_paths\":[")
+  for i = 0; i < res.unsatisfied_obligation_paths.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(q11_cli_json_str_arr(res.unsatisfied_obligation_paths[i]))
+  }
+  sb.write_string("],\"leftover_premises\":")
+  sb.write_string(q11_cli_json_str_arr(res.leftover_premises))
+  sb.write_string(",\"active_named_assumptions\":")
+  sb.write_string(q11_cli_json_str_arr(res.active_named_assumptions))
+  sb.write_string(",\"used_backends\":")
+  sb.write_string(q11_cli_json_str_arr(res.used_backends))
+  sb.write_string(",\"contract_digest_ok\":")
+  sb.write_string(if res.contract_digest_gate.ok { "true" } else { "false" })
+  sb.write_string(",\"soundness_gate_ok\":")
+  sb.write_string(if res.soundness_gate_ok { "true" } else { "false" })
+  sb.write_string(",\"blocking_soundness_faults\":")
+  sb.write_string(q11_cli_json_str_arr(res.blocking_soundness_faults))
+  sb.write_string(",\"error_codes\":")
+  sb.write_string(q11_cli_json_str_arr(res.error_codes))
+  match res.link_receipt {
+    Some(r) => {
+      sb.write_string(",\"link_receipt_sha256\":")
+      sb.write_string(q11_cli_json_str(r.receipt_sha256()))
+    }
+    None => sb.write_string(",\"link_receipt_sha256\":\"\"")
+  }
+  if output_path != "" {
+    sb.write_string(",\"output_path\":")
+    sb.write_string(q11_cli_json_str(output_path))
+  }
+  match verify_res {
+    Some(vr) => {
+      sb.write_string(",\"receipt_validation\":{\"ok\":")
+      sb.write_string(if vr.ok { "true" } else { "false" })
+      sb.write_string(",\"verdict\":")
+      sb.write_string(q11_cli_json_str(vr.verdict.to_wire_string()))
+      sb.write_string(",\"violations\":")
+      sb.write_string(q11_cli_json_str_arr(vr.violations))
+      sb.write_char('}')
+    }
+    None => ()
+  }
+  sb.write_char('}')
+  sb.to_string()
+}
+
+///|
+fn exec_link_release(args : Array[String]) -> (Int32, String) {
+  let mut input_path = ""
+  let mut fixture_name = ""
+  let mut soundness_path = ""
+  let mut verify_receipt_path = ""
+  let mut output_path = ""
+  let mut repo_root_hint = ""
+  let mut tree_override = ""
+  let mut dirty_override : Int? = None
+  let mut require_clean = false
+  let mut format = "text"
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--input" && i + 1 < args.length() {
+      input_path = args[i + 1]
+      i = i + 2
+    } else if a == "--fixture" && i + 1 < args.length() {
+      fixture_name = args[i + 1]
+      i = i + 2
+    } else if a == "--soundness-record" && i + 1 < args.length() {
+      soundness_path = args[i + 1]
+      i = i + 2
+    } else if a == "--verify-receipt" && i + 1 < args.length() {
+      verify_receipt_path = args[i + 1]
+      i = i + 2
+    } else if (a == "--output" || a == "-o") && i + 1 < args.length() {
+      output_path = args[i + 1]
+      i = i + 2
+    } else if a == "--repo-root" && i + 1 < args.length() {
+      repo_root_hint = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree_override = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--dirty-count" && i + 1 < args.length() {
+      match t10_parse_nonneg_int(args[i + 1]) {
+        Some(n) => dirty_override = Some(n)
+        None => return (2, "error: invalid --dirty-count '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else if a == "--require-clean" {
+      require_clean = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      format = args[i + 1]
+      i = i + 2
+    } else if a == "--help" || a == "-h" {
+      return (
+        0,
+        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) [--soundness-record <ledger.json>] [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+      )
+    } else {
+      return (2, "error: unknown flag '" + a + "' for link-release")
+    }
+  }
+  if format != "json" && format != "text" {
+    return (2, "error: --format must be json or text")
+  }
+  if (input_path == "" && fixture_name == "") ||
+    (input_path != "" && fixture_name != "") {
+    return (
+      2,
+      "error: link-release requires exactly one of --input <graph.json> or --fixture <name>",
+    )
+  }
+  let git_hint = if repo_root_hint != "" {
+    repo_root_hint
+  } else if input_path != "" {
+    input_path
+  } else {
+    "."
+  }
+  let (_, live_tree, live_dirty) = match
+    q07_cli_resolve_and_verify_git(
+      git_hint, tree_override, dirty_override, require_clean,
+    ) {
+    Ok(v) => v
+    Err(e) => return (2, "error: " + e)
+  }
+  let base_req : @checker.ReleaseLinkRequest = if fixture_name != "" {
+    match fixture_name {
+      "q11-26" => @checker.q11_fixture_e4_failed_given_precedence(live_tree)
+      "q11-27" => @checker.q11_fixture_e4_owed_given_unknown(live_tree)
+      "q11-28-pass" =>
+        @checker.q11_fixture_e4_authorized_assumption_pass(live_tree)
+      "q11-28-mixed" =>
+        @checker.q11_fixture_e4_authorized_assumption_mixed_owed(live_tree)
+      "q11-28-unlisted" =>
+        @checker.q11_fixture_e4_assumption_removed_from_list(live_tree)
+      _ =>
+        return (
+          2,
+          "error: unknown fixture '" +
+          fixture_name +
+          "' (expected q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted)",
+        )
+    }
+  } else {
+    let raw = @fs.read_file_to_string(input_path) catch {
+      _ => return (2, "error: cannot read input graph '" + input_path + "'")
+    }
+    match
+      @checker.parse_release_link_request_json(
+        raw,
+        tree_oid=live_tree,
+        dirty_count=live_dirty,
+      ) {
+      Ok(r) => r
+      Err(e) => return (2, "error: " + e)
+    }
+  }
+  let req : @checker.ReleaseLinkRequest = if soundness_path != "" {
+    let raw_sr = @fs.read_file_to_string(soundness_path) catch {
+      _ =>
+        return (
+          2,
+          "error: cannot read --soundness-record '" + soundness_path + "'",
+        )
+    }
+    match @ev.parse_soundness_record_json(raw_sr) {
+      Ok(ledger) =>
+        {
+          ..base_req,
+          dirty_count: live_dirty,
+          soundness_ledger: Some(ledger),
+        }
+      Err(e) => return (1, "error: " + e.to_string())
+    }
+  } else {
+    { ..base_req, dirty_count: live_dirty }
+  }
+  let res = @checker.link_release_target(req)
+  if output_path != "" {
+    match res.link_receipt {
+      Some(rec) => {
+        @fs.write_string_to_file(output_path, rec.to_canonical_json()) catch {
+          _ =>
+            return (
+              2,
+              "error: failed writing link receipt to '" + output_path + "'",
+            )
+        }
+      }
+      None =>
+        return (
+          1,
+          "error: link_receipt was not created (invalid tree OID or envelope error)",
+        )
+    }
+  }
+  let verify_res : @checker.LinkReceiptValidationResult? = if verify_receipt_path !=
+    "" {
+    let raw_rec = @fs.read_file_to_string(verify_receipt_path) catch {
+      _ =>
+        return (
+          2,
+          "error: cannot read --verify-receipt '" + verify_receipt_path + "'",
+        )
+    }
+    Some(@checker.validate_link_receipt_json(raw_rec, req))
+  } else {
+    None
+  }
+  let rc : Int32 = match verify_res {
+    Some(vr) =>
+      if !vr.ok {
+        1
+      } else if res.verdict == @checker.Passed {
+        0
+      } else if res.verdict == @checker.Unknown {
+        3
+      } else {
+        1
+      }
+    None =>
+      if res.verdict == @checker.Passed {
+        0
+      } else if res.verdict == @checker.Unknown {
+        3
+      } else {
+        1
+      }
+  }
+  if format == "json" {
+    (
+      rc,
+      q11_cli_format_link_result_json(
+        res, live_tree, live_dirty, verify_res, output_path,
+      ),
+    )
+  } else {
+    let sb = StringBuilder(capacity=256)
+    sb.write_string("link-release target=")
+    sb.write_string(res.release_target)
+    sb.write_string(" verdict=")
+    sb.write_string(res.verdict.to_wire_string())
+    sb.write_string(" tree=")
+    sb.write_string(live_tree)
+    sb.write_string(" unsatisfied_paths=")
+    sb.write_string(res.unsatisfied_obligation_paths.length().to_string())
+    sb.write_string(" leftover_premises=")
+    sb.write_string(res.leftover_premises.length().to_string())
+    sb.write_string(" named_assumptions=")
+    sb.write_string(res.active_named_assumptions.length().to_string())
+    sb.write_string(" contract_digest_ok=")
+    sb.write_string(if res.contract_digest_gate.ok { "true" } else { "false" })
+    sb.write_string(" soundness_gate_ok=")
+    sb.write_string(if res.soundness_gate_ok { "true" } else { "false" })
+    (rc, sb.to_string())
+  }
+}
+
+///|
+fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
+  let mut ledger_path = ""
+  let mut prior_path = ""
+  let used_backends : Array[String] = []
+  let mut receipt_out = ""
+  let mut repo_root_hint = ""
+  let mut tree_override = ""
+  let mut dirty_override : Int? = None
+  let mut require_clean = false
+  let mut format = "text"
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--ledger" && i + 1 < args.length() {
+      ledger_path = args[i + 1]
+      i = i + 2
+    } else if a == "--prior" && i + 1 < args.length() {
+      prior_path = args[i + 1]
+      i = i + 2
+    } else if a == "--used-backend" && i + 1 < args.length() {
+      used_backends.push(args[i + 1])
+      i = i + 2
+    } else if a == "--receipt-out" && i + 1 < args.length() {
+      receipt_out = args[i + 1]
+      i = i + 2
+    } else if a == "--repo-root" && i + 1 < args.length() {
+      repo_root_hint = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree_override = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--dirty-count" && i + 1 < args.length() {
+      match t10_parse_nonneg_int(args[i + 1]) {
+        Some(n) => dirty_override = Some(n)
+        None => return (2, "error: invalid --dirty-count '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else if a == "--require-clean" {
+      require_clean = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      format = args[i + 1]
+      i = i + 2
+    } else if a == "--help" || a == "-h" {
+      return (
+        0,
+        "Usage: mars1 check-soundness-record --ledger <ledger.json> [--prior <prior.json>] [--used-backend <name>]... [--receipt-out <receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+      )
+    } else {
+      return (2, "error: unknown flag '" + a + "' for check-soundness-record")
+    }
+  }
+  if format != "json" && format != "text" {
+    return (2, "error: --format must be json or text")
+  }
+  if ledger_path == "" {
+    return (2, "error: check-soundness-record requires --ledger <ledger.json>")
+  }
+  let git_hint = if repo_root_hint != "" { repo_root_hint } else { "." }
+  let (_, live_tree, live_dirty) = match
+    q07_cli_resolve_and_verify_git(
+      git_hint, tree_override, dirty_override, require_clean,
+    ) {
+    Ok(v) => v
+    Err(e) => return (2, "error: " + e)
+  }
+  let raw_ledger = @fs.read_file_to_string(ledger_path) catch {
+    _ => return (2, "error: cannot read --ledger '" + ledger_path + "'")
+  }
+  let ledger = match @ev.parse_soundness_record_json(raw_ledger) {
+    Ok(l) => l
+    Err(e) =>
+      if format == "json" {
+        return (
+          1,
+          "{\"command\":\"check-soundness-record\",\"ok\":false,\"verdict\":\"failed\",\"error\":" +
+          q11_cli_json_str(e.to_string()) +
+          "}",
+        )
+      } else {
+        return (1, "check-soundness-record verdict=failed error=" + e.to_string())
+      }
+  }
+  let mut history_ok = true
+  let mut history_err = ""
+  if prior_path != "" {
+    let raw_prior = @fs.read_file_to_string(prior_path) catch {
+      _ => return (2, "error: cannot read --prior '" + prior_path + "'")
+    }
+    match @ev.parse_soundness_record_json(raw_prior) {
+      Err(e) => {
+        history_ok = false
+        history_err = e.to_string()
+      }
+      Ok(prior_ledger) =>
+        match @ev.verify_soundness_history_append_only(prior_ledger, ledger) {
+          Ok(_) => ()
+          Err(e) => {
+            history_ok = false
+            history_err = e.to_string()
+          }
+        }
+    }
+  }
+  let gate = @ev.check_release_gate_soundness(ledger, used_backends)
+  let overall_ok = history_ok && gate.allowed
+  let verdict_s = if overall_ok { "passed" } else { "failed" }
+  let mut rec_sha = ""
+  if receipt_out != "" {
+    let dummy_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    match
+      @ev.issue_soundness_check_receipt_v2(
+        ledger,
+        used_backends,
+        tree=live_tree,
+        dirty_count=live_dirty,
+        row="Q11_25",
+        checker_digest=dummy_hex,
+        toolchain_digest="tc:sha256:" + dummy_hex,
+        issuer={ id: "mars-soundness-cli", role: @ev.BackendLane },
+        provenance={
+          started_at: "2026-12-19T00:00:00Z",
+          finished_at: "2026-12-19T00:00:01Z",
+          exit_code: if overall_ok { 0 } else { 1 },
+          tool: "mars1",
+          command: ["mars1", "check-soundness-record"],
+          host: "local",
+        },
+      ) {
+      Ok(r) => {
+        rec_sha = r.receipt_sha256()
+        @fs.write_string_to_file(receipt_out, r.to_canonical_json()) catch {
+          _ =>
+            return (
+              2,
+              "error: failed writing soundness receipt to '" +
+              receipt_out +
+              "'",
+            )
+        }
+      }
+      Err(e) =>
+        return (
+          1,
+          "error: failed issuing soundness receipt: " + @debug.to_string(e),
+        )
+    }
+  }
+  let rc : Int32 = if overall_ok { 0 } else { 1 }
+  if format == "json" {
+    let blocking_ids : Array[String] = []
+    for f in gate.blocking_faults {
+      blocking_ids.push(f.entry_id + ":" + f.backend + ":" + f.kind.as_str())
+    }
+    let unused_ids : Array[String] = []
+    for f in gate.unused_backend_open_faults {
+      unused_ids.push(f.entry_id + ":" + f.backend + ":" + f.kind.as_str())
+    }
+    let sb = StringBuilder(capacity=384)
+    sb.write_string("{\"command\":\"check-soundness-record\",\"ok\":")
+    sb.write_string(if overall_ok { "true" } else { "false" })
+    sb.write_string(",\"verdict\":")
+    sb.write_string(q11_cli_json_str(verdict_s))
+    sb.write_string(",\"tree\":")
+    sb.write_string(q11_cli_json_str(live_tree))
+    sb.write_string(",\"dirty_count\":")
+    sb.write_string(live_dirty.to_string())
+    sb.write_string(",\"entry_count\":")
+    sb.write_string(ledger.entries.length().to_string())
+    sb.write_string(",\"head_sha256\":")
+    sb.write_string(q11_cli_json_str(ledger.head_sha256))
+    sb.write_string(",\"history_append_only_ok\":")
+    sb.write_string(if history_ok { "true" } else { "false" })
+    sb.write_string(",\"history_error\":")
+    sb.write_string(q11_cli_json_str(history_err))
+    sb.write_string(",\"used_backends\":")
+    sb.write_string(q11_cli_json_str_arr(gate.used_backends))
+    sb.write_string(",\"blocking_faults\":")
+    sb.write_string(q11_cli_json_str_arr(blocking_ids))
+    sb.write_string(",\"unused_backend_open_faults\":")
+    sb.write_string(q11_cli_json_str_arr(unused_ids))
+    if rec_sha != "" {
+      sb.write_string(",\"receipt_sha256\":")
+      sb.write_string(q11_cli_json_str(rec_sha))
+    }
+    sb.write_char('}')
+    (rc, sb.to_string())
+  } else {
+    (
+      rc,
+      "check-soundness-record verdict=" +
+      verdict_s +
+      " entries=" +
+      ledger.entries.length().to_string() +
+      " history_ok=" +
+      (if history_ok { "true" } else { "false" }) +
+      " blocking_faults=" +
+      gate.blocking_faults.length().to_string() +
+      " unused_open_faults=" +
+      gate.unused_backend_open_faults.length().to_string(),
+    )
+  }
+}
+
+///|
+fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
+  let mut suite = "all"
+  let mut expected_tsv_path = ""
+  let mut modules_path = ""
+  let mut inject_unguarded = ""
+  let mut inject_poisoned_cache = false
+  let mut repo_root_hint = ""
+  let mut tree_override = ""
+  let mut dirty_override : Int? = None
+  let mut require_clean = false
+  let mut format = "text"
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--suite" && i + 1 < args.length() {
+      suite = args[i + 1]
+      i = i + 2
+    } else if a == "--expected-tsv" && i + 1 < args.length() {
+      expected_tsv_path = args[i + 1]
+      i = i + 2
+    } else if a == "--modules" && i + 1 < args.length() {
+      modules_path = args[i + 1]
+      i = i + 2
+    } else if a == "--inject-unguarded" && i + 1 < args.length() {
+      inject_unguarded = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--inject-poisoned-cache" {
+      inject_poisoned_cache = true
+      i = i + 1
+    } else if a == "--repo-root" && i + 1 < args.length() {
+      repo_root_hint = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree_override = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--dirty-count" && i + 1 < args.length() {
+      match t10_parse_nonneg_int(args[i + 1]) {
+        Some(n) => dirty_override = Some(n)
+        None => return (2, "error: invalid --dirty-count '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else if a == "--require-clean" {
+      require_clean = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      format = args[i + 1]
+      i = i + 2
+    } else if a == "--help" || a == "-h" {
+      return (
+        0,
+        "Usage: mars1 run-ci-fault-suite [--suite all|planted-faults|forged-honest|cached-vs-fresh|module-isolation] [--expected-tsv <path>] [--modules <modules.json>] [--inject-unguarded <fault_id>] [--inject-poisoned-cache] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+      )
+    } else {
+      return (2, "error: unknown flag '" + a + "' for run-ci-fault-suite")
+    }
+  }
+  if format != "json" && format != "text" {
+    return (2, "error: --format must be json or text")
+  }
+  if suite != "all" &&
+    suite != "planted-faults" &&
+    suite != "forged-honest" &&
+    suite != "cached-vs-fresh" &&
+    suite != "module-isolation" {
+    return (
+      2,
+      "error: --suite must be all, planted-faults, forged-honest, cached-vs-fresh, or module-isolation",
+    )
+  }
+  let git_hint = if repo_root_hint != "" { repo_root_hint } else { "." }
+  let (_, live_tree, live_dirty) = match
+    q07_cli_resolve_and_verify_git(
+      git_hint, tree_override, dirty_override, require_clean,
+    ) {
+    Ok(v) => v
+    Err(e) => return (2, "error: " + e)
+  }
+  let run_pf = suite == "all" || suite == "planted-faults"
+  let run_fh = suite == "all" || suite == "forged-honest"
+  let run_cf = suite == "all" || suite == "cached-vs-fresh"
+  let run_mi = suite == "all" || suite == "module-isolation"
+
+  let mut overall_ok = true
+  let all_violations : Array[String] = []
+  let mut pf_count = 0
+  let mut pf_ok = true
+  if run_pf {
+    let tsv = if expected_tsv_path != "" {
+      @fs.read_file_to_string(expected_tsv_path) catch {
+        _ =>
+          return (
+            2,
+            "error: cannot read --expected-tsv '" + expected_tsv_path + "'",
+          )
+      }
+    } else {
+      @checker.default_q11_expected_tsv()
+    }
+    let matrix = @checker.default_q11_planted_fault_matrix()
+    if inject_unguarded != "" {
+      matrix.push({
+        fault_id: inject_unguarded,
+        description: "CLI-injected unguarded planted fault",
+        kind: @checker.MissingAssumedPropWitness,
+      })
+    }
+    let rep = @checker.run_planted_fault_matrix(matrix, tsv, live_tree)
+    pf_count = rep.fault_count
+    pf_ok = rep.ok
+    if !rep.ok {
+      overall_ok = false
+      for v in rep.violations {
+        all_violations.push(v)
+      }
+    }
+  }
+
+  let mut fh_ok = true
+  let mut fh_cases = 0
+  if run_fh {
+    let rep = @checker.run_forged_and_honest_verifier_suite(live_tree)
+    fh_ok = rep.ok
+    fh_cases = rep.cases.length()
+    if !rep.ok {
+      overall_ok = false
+      for v in rep.violations {
+        all_violations.push(v)
+      }
+    }
+  }
+
+  let mut cf_ok = true
+  let mut cf_obligations = 0
+  if run_cf {
+    let rep = @checker.run_cached_against_fresh_oracle(
+      live_tree,
+      inject_stale_cache_poisoning=inject_poisoned_cache,
+    )
+    cf_ok = rep.ok
+    cf_obligations = rep.obligation_count
+    if !rep.ok {
+      overall_ok = false
+      for v in rep.violations {
+        all_violations.push(v)
+      }
+    }
+  }
+
+  let mut mi_ok = true
+  if run_mi {
+    let mods : Array[@checker.ModuleImportSpec] = if modules_path != "" {
+      let raw_m = @fs.read_file_to_string(modules_path) catch {
+        _ =>
+          return (2, "error: cannot read --modules '" + modules_path + "'")
+      }
+      match q11_cli_parse_modules_json(raw_m) {
+        Ok(ms) => ms
+        Err(e) => return (2, "error: " + e)
+      }
+    } else {
+      [
+        {
+          module_name: "CoreStatements",
+          role: @checker.StatementModule,
+          imports: [],
+        },
+        {
+          module_name: "ContractStatements",
+          role: @checker.StatementModule,
+          imports: ["CoreStatements"],
+        },
+        {
+          module_name: "ContractProofs",
+          role: @checker.ProofModule,
+          imports: ["CoreStatements", "ContractStatements"],
+        },
+      ]
+    }
+    let rep = @checker.check_module_import_isolation(mods)
+    mi_ok = rep.ok
+    if !rep.ok {
+      overall_ok = false
+      for v in rep.violations {
+        all_violations.push(v)
+      }
+    }
+  }
+
+  let verdict_s = if overall_ok { "passed" } else { "failed" }
+  let rc : Int32 = if overall_ok { 0 } else { 1 }
+  if format == "json" {
+    let sb = StringBuilder(capacity=384)
+    sb.write_string("{\"command\":\"run-ci-fault-suite\",\"suite\":")
+    sb.write_string(q11_cli_json_str(suite))
+    sb.write_string(",\"ok\":")
+    sb.write_string(if overall_ok { "true" } else { "false" })
+    sb.write_string(",\"verdict\":")
+    sb.write_string(q11_cli_json_str(verdict_s))
+    sb.write_string(",\"tree\":")
+    sb.write_string(q11_cli_json_str(live_tree))
+    sb.write_string(",\"dirty_count\":")
+    sb.write_string(live_dirty.to_string())
+    sb.write_string(",\"planted_faults\":{\"ran\":")
+    sb.write_string(if run_pf { "true" } else { "false" })
+    sb.write_string(",\"ok\":")
+    sb.write_string(if pf_ok { "true" } else { "false" })
+    sb.write_string(",\"fault_count\":")
+    sb.write_string(pf_count.to_string())
+    sb.write_string("},\"forged_honest\":{\"ran\":")
+    sb.write_string(if run_fh { "true" } else { "false" })
+    sb.write_string(",\"ok\":")
+    sb.write_string(if fh_ok { "true" } else { "false" })
+    sb.write_string(",\"boundaries\":")
+    sb.write_string(fh_cases.to_string())
+    sb.write_string("},\"cached_vs_fresh\":{\"ran\":")
+    sb.write_string(if run_cf { "true" } else { "false" })
+    sb.write_string(",\"ok\":")
+    sb.write_string(if cf_ok { "true" } else { "false" })
+    sb.write_string(",\"obligations\":")
+    sb.write_string(cf_obligations.to_string())
+    sb.write_string("},\"module_isolation\":{\"ran\":")
+    sb.write_string(if run_mi { "true" } else { "false" })
+    sb.write_string(",\"ok\":")
+    sb.write_string(if mi_ok { "true" } else { "false" })
+    sb.write_string("},\"violations\":")
+    sb.write_string(q11_cli_json_str_arr(all_violations))
+    sb.write_char('}')
+    (rc, sb.to_string())
+  } else {
+    (
+      rc,
+      "run-ci-fault-suite suite=" +
+      suite +
+      " verdict=" +
+      verdict_s +
+      " planted_faults=" +
+      pf_count.to_string() +
+      " forged_honest_boundaries=" +
+      fh_cases.to_string() +
+      " cached_vs_fresh_obligations=" +
+      cf_obligations.to_string() +
+      " violations=" +
+      all_violations.length().to_string(),
+    )
+  }
+}

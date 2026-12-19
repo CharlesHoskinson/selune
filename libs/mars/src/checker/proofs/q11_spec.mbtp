@@ -1,0 +1,36 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 Q11
+/// Propositional Witnesses (`Q11-01`..`Q11-06`), E4/E5 Release Path Linker
+/// (`Q11-07`..`Q11-18`, `Q11-26`..`Q11-28`), Statement-Module Isolation (`Q11-23`),
+/// CI Assurance Suites (`Q11-19`..`Q11-22`), and SoundnessRecord Release Gate (`Q11-25`).
+
+///|
+/// Closed Q11 witness item kind codes:
+/// 0 = assumed program-value proposition (Q11-01, witness REQUIRED)
+/// 1 = foreign contract (Q11-02, witness REQUIRED)
+/// 2 = proof_axiomatized item (Q11-03, witness REQUIRED)
+/// 3 = trust-catalog flag row (Q11-04, EXEMPT)
+/// 4 = hardness or hardware TrustAssumption (Q11-04, EXEMPT)
+predicate q11_valid_witness_item_kind(k : Int) {
+  0 <= k && k <= 4
+}
+
+///|
+predicate q11_item_kind_exempt_from_witness(k : Int) {
+  k == 3 || k == 4
+}
+
+///|
+/// Closed Q11-05 witness Receipt provenance codes:
+/// 0 = prototype-runtime
+/// 1 = formal-inhabitation
+predicate q11_valid_witness_provenance(p : Int) {
+  p == 0 || p == 1
+}
+
+///|
+/// Release linker 10-word EvidenceVerdict subset:
+/// 1 = passed, 2 = failed, 6 = unknown.
+predicate q11_valid_release_verdict_code(v : Int) {
+  v == 1 || v == 2 || v == 6
+}

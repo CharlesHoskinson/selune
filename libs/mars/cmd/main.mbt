@@ -3450,6 +3450,9 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
       exec_discharge_foreign_contract(args)
     "check-contract-ir" => exec_check_contract_ir(args)
     "project-contract-goal" => exec_project_contract_goal(args)
+    "link-release" => exec_link_release(args)
+    "check-soundness-record" => exec_check_soundness_record(args)
+    "run-ci-fault-suite" => exec_run_ci_fault_suite(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -5554,6 +5557,15 @@ fn print_usage() -> Unit {
   println(
     "  mars1 project-contract-goal (--row <row.json> | --source <file.mbt|.jazz> --language <moonbit|jasmin> [--symbol <name>] [--ffi-contracts <json>]) --backend <lean4|moon_prove|easycrypt|quint|veil|mars|cbmc> [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--output <goal.json>] [--format json|text]",
   )
+  println(
+    "  mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) [--soundness-record <ledger.json>] [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+  )
+  println(
+    "  mars1 check-soundness-record --ledger <ledger.json> [--prior <prior.json>] [--used-backend <name>]... [--receipt-out <receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+  )
+  println(
+    "  mars1 run-ci-fault-suite [--suite all|planted-faults|forged-honest|cached-vs-fresh|module-isolation] [--expected-tsv <path>] [--modules <modules.json>] [--inject-unguarded <fault_id>] [--inject-poisoned-cache] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+  )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println(
@@ -5614,6 +5626,9 @@ fn main {
     | "check-ffi-discharge"
     | "check-contract-ir"
     | "project-contract-goal"
+    | "link-release"
+    | "check-soundness-record"
+    | "run-ci-fault-suite"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

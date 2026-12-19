@@ -84,6 +84,34 @@ pub fn q07_release_adapters_admissible(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q07_whyml_format_rejected(Bool, Bool) -> Bool
 
+pub fn q11_assumed_prop_effective_level_rank(Bool) -> Int32
+
+pub fn q11_caller_level_across_foreign_contract(Int32, Bool, Int32) -> Int32
+
+pub fn q11_ci_cached_vs_fresh_admissible(Int32, Int32) -> Bool
+
+pub fn q11_ci_forged_honest_admissible(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn q11_ci_planted_fault_matrix_admissible(Int32, Int32, Int32) -> Bool
+
+pub fn q11_contract_digest_gate_admissible(Int32, Bool, Int32, Int32, Int32) -> Bool
+
+pub fn q11_joint_given_witness_admissible(Int32, Bool, Bool, Bool, Bool, Int32, Bool, Bool) -> Bool
+
+pub fn q11_path_weakest_level_rank(Int32, Int32) -> Int32
+
+pub fn q11_release_soundness_gate_admissible(Bool, Int32) -> Bool
+
+pub fn q11_release_verdict_code(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn q11_statement_module_imports_admissible(Bool, Int32) -> Bool
+
+pub fn q11_witness_item_admissible(Int32, Bool, Bool, Bool, Bool, Int32, Bool, Bool, Bool) -> Bool
+
+pub fn q11_witness_provenance_valid(Int32) -> Bool
+
+pub fn q11_witness_required_for_item(Int32, Bool) -> Bool
+
 pub fn release_frozen_builds_admissible(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn required_observation_passes_kernel(Bool, Bool) -> Bool

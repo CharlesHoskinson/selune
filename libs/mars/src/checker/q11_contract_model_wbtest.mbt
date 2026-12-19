@@ -1,0 +1,799 @@
+///|
+/// Comprehensive Positive & Negative Executable Test Suite for ALL 28 Requirements
+/// `Q11-01`..`Q11-28` (Errata E4 & E5) (`libs/mars/src/checker/q11_contract_model_wbtest.mbt`).
+
+///|
+let q11_t_tree : String = "1111111122222222333333334444444455555555"
+
+///|
+let q11_t_dig1 : String = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+///|
+let q11_t_dig2 : String = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+///|
+let q11_t_chk : String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+///|
+let q11_t_tc : String = "tc:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+///|
+fn q11_mk_witness_json(
+  row_id : String,
+  wkind : String,
+  prov : WitnessProvenance,
+  concrete : String,
+  premises : Array[String],
+) -> String {
+  match
+    create_q11_witness_receipt_v2(
+      row_id~,
+      witness_kind=wkind,
+      provenance=prov,
+      concrete_value=concrete,
+      covered_premises=premises,
+      tree_oid=q11_t_tree,
+      checker_digest=q11_t_chk,
+      toolchain_digest=q11_t_tc,
+      issuer={ id: "mars-witness-lane", role: @ev.BackendLane },
+      receipt_provenance={
+        started_at: "2026-12-19T12:00:00Z",
+        finished_at: "2026-12-19T12:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "check-witness", row_id],
+        host: "tyr",
+      },
+    ) {
+    Ok(r) => r.to_canonical_json()
+    Err(e) => abort("q11_mk_witness_json failed: " + e)
+  }
+}
+
+///|
+test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance, and negative controls" {
+  // Q11-01 acceptance: assumed program-value proposition with witness Receipt accepted while staying L0
+  let w_prop = q11_mk_witness_json(
+    "A_val_bounds",
+    Q11_WITNESS_KIND_ITEM,
+    PrototypeRuntime,
+    "amount = 100",
+    [],
+  )
+  let r01_pos = check_item_witness(
+    {
+      row_id: "A_val_bounds",
+      item_kind: AssumedProgramValueProp,
+      states_program_value_prop: true,
+      witness_receipt_json: Some(w_prop),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_true(r01_pos.ok)
+  assert_eq(r01_pos.verdict, Passed)
+  assert_eq(r01_pos.effective_level, L0)
+  assert_eq(r01_pos.provenance, Some(PrototypeRuntime))
+  // Q11-01 negative: missing witness Receipt rejected
+  let r01_neg = check_item_witness(
+    {
+      row_id: "A_val_bounds",
+      item_kind: AssumedProgramValueProp,
+      states_program_value_prop: true,
+      witness_receipt_json: None,
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r01_neg.ok)
+  assert_eq(r01_neg.verdict, Failed)
+  assert_eq(r01_neg.rejection_code, "missing-witness-receipt")
+
+  // Q11-02 acceptance & negative: foreign contract precondition witness
+  let w_fc = q11_mk_witness_json(
+    "FC_secp256k1_mul",
+    Q11_WITNESS_KIND_ITEM,
+    FormalInhabitation,
+    "ptr_valid && limbs < 2^29",
+    [],
+  )
+  let r02_pos = check_item_witness(
+    {
+      row_id: "FC_secp256k1_mul",
+      item_kind: ForeignContractItem,
+      states_program_value_prop: false,
+      witness_receipt_json: Some(w_fc),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_true(r02_pos.ok)
+  assert_eq(r02_pos.provenance, Some(FormalInhabitation))
+  let r02_neg = check_item_witness(
+    {
+      row_id: "FC_secp256k1_mul",
+      item_kind: ForeignContractItem,
+      states_program_value_prop: false,
+      witness_receipt_json: None,
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r02_neg.ok)
+  assert_eq(r02_neg.rejection_code, "missing-witness-receipt")
+
+  // Q11-03 acceptance & negative: proof_axiomatized item witness
+  let w_ax = q11_mk_witness_json(
+    "AX_limb_lemma",
+    Q11_WITNESS_KIND_ITEM,
+    FormalInhabitation,
+    "limbs = [1,0,0,0,0]",
+    [],
+  )
+  let r03_pos = check_item_witness(
+    {
+      row_id: "AX_limb_lemma",
+      item_kind: ProofAxiomatizedItem,
+      states_program_value_prop: false,
+      witness_receipt_json: Some(w_ax),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_true(r03_pos.ok)
+  let r03_neg = check_item_witness(
+    {
+      row_id: "AX_limb_lemma",
+      item_kind: ProofAxiomatizedItem,
+      states_program_value_prop: false,
+      witness_receipt_json: None,
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r03_neg.ok)
+  assert_eq(r03_neg.rejection_code, "missing-witness-receipt")
+
+  // Q11-04 acceptance: trust-catalog flag & hardness/hardware TrustAssumption exempt without witness
+  let r04_flag = check_item_witness(
+    {
+      row_id: "LeanRuntime.ctorIdx",
+      item_kind: TrustCatalogFlagRow,
+      states_program_value_prop: false,
+      witness_receipt_json: None,
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_true(r04_flag.ok)
+  assert_false(r04_flag.witness_required)
+  assert_true(r04_flag.exempt_named_assumption)
+  let r04_hard = check_item_witness(
+    {
+      row_id: "Assump_ECDLP_Hardness",
+      item_kind: HardnessOrHardwareAssumption,
+      states_program_value_prop: false,
+      witness_receipt_json: None,
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_true(r04_hard.ok)
+  assert_false(r04_hard.witness_required)
+  assert_true(r04_hard.exempt_named_assumption)
+  // Q11-04 negative: program-value proposition misclassified as exemption MUST be rejected
+  let r04_mis = check_item_witness(
+    {
+      row_id: "Sneaky_Program_Prop",
+      item_kind: TrustCatalogFlagRow,
+      states_program_value_prop: true,
+      witness_receipt_json: None,
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r04_mis.ok)
+  assert_eq(r04_mis.rejection_code, "misclassified-program-value-exemption")
+
+  // Q11-05 acceptance & negative: witness Receipt provenance values
+  assert_eq(
+    WitnessProvenance::parse("prototype-runtime"),
+    Some(PrototypeRuntime),
+  )
+  assert_eq(
+    WitnessProvenance::parse("formal-inhabitation"),
+    Some(FormalInhabitation),
+  )
+  assert_eq(WitnessProvenance::parse(""), None)
+  assert_eq(WitnessProvenance::parse("manual-review"), None)
+  // Receipt with unrecognized provenance rejected
+  let bad_prov_rec = match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree=q11_t_tree,
+      dirty_count=0,
+      row="A_bad_prov",
+      method_name="propositional-witness",
+      backend="mars-witness-lane",
+      checker_digest=q11_t_chk,
+      toolchain_digest=q11_t_tc,
+      limits={ timeout_s: 30, memory_mb: Some(256), cpu_cores: Some(1) },
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "mars-witness-lane", role: @ev.BackendLane },
+      provenance={
+        started_at: "2026-12-19T12:00:00Z",
+        finished_at: "2026-12-19T12:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "witness"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-witness.kind", value: @ev.ExtString(Q11_WITNESS_KIND_ITEM) },
+        { key: "x-witness.provenance", value: @ev.ExtString("oracle-guess") },
+        { key: "x-witness.target-row", value: @ev.ExtString("A_bad_prov") },
+        { key: "x-witness.concrete-value", value: @ev.ExtString("x=0") },
+      ],
+    ) {
+    Ok(r) => r.to_canonical_json()
+    Err(_) => fail("unexpected receipt error")
+  }
+  let r05_neg = check_item_witness(
+    {
+      row_id: "A_bad_prov",
+      item_kind: AssumedProgramValueProp,
+      states_program_value_prop: true,
+      witness_receipt_json: Some(bad_prov_rec),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r05_neg.ok)
+  assert_eq(r05_neg.rejection_code, "witness-invalid-or-missing-provenance")
+  // Borrowed witness from another row MUST be rejected
+  let borrowed = check_item_witness(
+    {
+      row_id: "Other_Row",
+      item_kind: AssumedProgramValueProp,
+      states_program_value_prop: true,
+      witness_receipt_json: Some(w_prop),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(borrowed.ok)
+  assert_eq(borrowed.rejection_code, "witness-target-row-mismatch")
+}
+
+///|
+test "Q11-06: require one joint witness for GIVEN premises (reject contradictory separate per-premise witnesses)" {
+  let joint_ok = q11_mk_witness_json(
+    "R_joint_row",
+    Q11_WITNESS_KIND_JOINT_GIVEN,
+    FormalInhabitation,
+    "x = 5 satisfies both x > 0 and x < 10",
+    ["P_pos", "P_lt10"],
+  )
+  let pos = check_row_joint_given_witness(
+    row_id="R_joint_row",
+    given_premises=["P_pos", "P_lt10"],
+    joint_witness_receipt_json=Some(joint_ok),
+    expected_tree=q11_t_tree,
+  )
+  assert_true(pos.ok)
+  assert_eq(pos.verdict, Passed)
+  assert_true(pos.missing_premises.is_empty())
+
+  // Negative 1: missing joint witness (even if separate per-premise witnesses existed elsewhere)
+  let neg_none = check_row_joint_given_witness(
+    row_id="R_joint_row",
+    given_premises=["P_pos", "P_lt10"],
+    joint_witness_receipt_json=None,
+    expected_tree=q11_t_tree,
+  )
+  assert_false(neg_none.ok)
+  assert_eq(neg_none.rejection_code, "missing-joint-given-witness")
+
+  // Negative 2: single-premise witness covering only P_pos (omits P_lt10) rejected
+  let partial_w = q11_mk_witness_json(
+    "R_joint_row",
+    Q11_WITNESS_KIND_JOINT_GIVEN,
+    PrototypeRuntime,
+    "x = 50 satisfies only x > 0",
+    ["P_pos"],
+  )
+  let neg_partial = check_row_joint_given_witness(
+    row_id="R_joint_row",
+    given_premises=["P_pos", "P_lt10"],
+    joint_witness_receipt_json=Some(partial_w),
+    expected_tree=q11_t_tree,
+  )
+  assert_false(neg_partial.ok)
+  assert_eq(
+    neg_partial.rejection_code,
+    "joint-witness-incomplete-given-coverage",
+  )
+  assert_eq(neg_partial.missing_premises, ["P_lt10"])
+}
+
+///|
+test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged USES ANY, 0-hop/active failed, unknown rules, refuted GIVEN, and L0 exclusion" {
+  // Q11-07 acceptance + Q11-08 negative + Q11-09 negative:
+  // Plain USES, valid GIVEN, discharged USES ANY (selects S_ok, skips F_unselected),
+  // and L0 required observation row excluded from Q11-09 path walk.
+  let target : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    plain_uses: ["R_plain", "L0_obs"],
+    given: ["G_ok"],
+    uses_any: [{ members: ["S_ok", "F_unselected"], selected_member: Some("S_ok") }],
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  let r_plain = ReleaseLinkRow::satisfied_formal("R_plain", L3)
+  let g_ok = ReleaseLinkRow::satisfied_formal("G_ok", L3)
+  let s_ok = ReleaseLinkRow::satisfied_formal("S_ok", L2)
+  let f_unselected : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("F_unselected", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+  }
+  let l0_obs : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("L0_obs", L0),
+    is_l0_required_observation: true,
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+  }
+  let req_07 : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
+    rows: [target, r_plain, g_ok, s_ok, f_unselected, l0_obs],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+  }
+  let res_07 = link_release_target(req_07)
+  assert_eq(res_07.verdict, Passed)
+  assert_true(res_07.traversed_rows.contains("R_plain"))
+  assert_true(res_07.traversed_rows.contains("G_ok"))
+  assert_true(res_07.traversed_rows.contains("S_ok"))
+  assert_false(res_07.traversed_rows.contains("F_unselected"))
+  assert_false(res_07.traversed_rows.contains("L0_obs"))
+  assert_true(res_07.skipped_unselected_members.contains("F_unselected"))
+
+  // Q11-07 negative & Q11-12 negative: computed Refuted statement as GIVEN premise rejected
+  let g_refuted : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("G_refuted", L0),
+    closure: Refuted,
+    receipt_verdict: Some(Disproved),
+  }
+  let target_ref : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    given: ["G_refuted"],
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  let res_ref = link_release_target({
+    ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
+    rows: [target_ref, g_refuted],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+  })
+  assert_eq(res_ref.verdict, Failed)
+  assert_true(res_ref.error_codes.contains("refuted-given-premise:G_refuted"))
+
+  // Q11-08 acceptance + Q11-10 negative + Q11-11 acceptance:
+  // Undischarged USES ANY group with 3 members (1 failed, 2 owed) -> traverses all 3, yields unknown (not failed!)
+  let target_u : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    uses_any: [{ members: ["U1_fail", "U2_owed", "U3_owed"], selected_member: None }],
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  let u1 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U1_fail", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+  }
+  let u2 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U2_owed", L0),
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let u3 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U3_owed", L0),
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let res_mixed = link_release_target({
+    ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
+    rows: [target_u, u1, u2, u3],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+  })
+  assert_eq(res_mixed.verdict, Unknown)
+  assert_true(res_mixed.traversed_rows.contains("U1_fail"))
+  assert_true(res_mixed.traversed_rows.contains("U2_owed"))
+  assert_true(res_mixed.traversed_rows.contains("U3_owed"))
+
+  // Q11-09 acceptance: 0-hop failed release target returns failed (not unknown)
+  let target_fail : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_target", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  let res_0hop = link_release_target({
+    ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
+    rows: [target_fail],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+  })
+  assert_eq(res_0hop.verdict, Failed)
+
+  // Q11-10 acceptance + Q11-11 negative: undischarged USES ANY group where ALL members fail -> failed!
+  let target_allf : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    uses_any: [{ members: ["AF1", "AF2"], selected_member: None }],
+    plain_uses: ["U2_owed"],
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  let af1 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("AF1", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+  }
+  let af2 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("AF2", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+  }
+  let res_allf = link_release_target({
+    ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
+    rows: [target_allf, af1, af2, u2],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+  })
+  assert_eq(res_allf.verdict, Failed)
+}
+
+///|
+test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assumptions, weakest path level, caller level preservation across discharged L2 foreign contract, and contract-digest gate" {
+  // Q11-13 & Q11-14: two distinct paths reaching unsatisfied obligations + named assumption + owed GIVEN
+  let t13 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_root", L3),
+    plain_uses: ["B1", "B2"],
+    given: ["A_named", "G_owed"],
+    symbol_name: "sym_root",
+    contract_digest: q11_t_dig1,
+  }
+  let b1 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("B1", L3),
+    plain_uses: ["U_left"],
+  }
+  let b2 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("B2", L3),
+    plain_uses: ["U_right"],
+  }
+  let u_left : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U_left", L0),
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let u_right : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U_right", L0),
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let a_named : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("A_named", L0),
+    is_named_assumption: true,
+    assumption_authorized: true,
+    closure: Assumed,
+    receipt_verdict: None,
+  }
+  let g_owed : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("G_owed", L0),
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let req13 : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("R_root", q11_t_tree),
+    rows: [t13, b1, b2, u_left, u_right, a_named, g_owed],
+    authorized_named_assumptions: ["A_named"],
+    expected_contract_digests: [
+      { symbol_name: "sym_root", expected_digest: q11_t_dig1 },
+    ],
+  }
+  let res13 = link_release_target(req13)
+  assert_eq(res13.verdict, Unknown)
+  assert_eq(res13.unsatisfied_obligation_paths.length(), 2)
+  assert_true(res13.leftover_premises.contains("G_owed"))
+  assert_true(res13.active_named_assumptions.contains("A_named"))
+  let rec13_json = match res13.link_receipt {
+    Some(r) => r.to_canonical_json()
+    None => fail("expected link_receipt")
+  }
+  assert_true(validate_link_receipt_json(rec13_json, req13).ok)
+  // Q11-13 negative control: omitting one unsatisfied path fails validation
+  let bad13 = rec13_json.replace(
+    old="R_root->B2->U_right",
+    new="R_root->B1->U_left",
+  )
+  assert_false(validate_link_receipt_json(bad13, req13).ok)
+  // Q11-14 negative control: omitting active named assumption fails validation
+  let bad14 = rec13_json.replace(old="\"A_named\"", new="\"A_other\"")
+  assert_false(validate_link_receipt_json(bad14, req13).ok)
+
+  // Q11-15 & Q11-16: L3 caller has one all-L3 path and one path traversing a discharged L2 foreign contract.
+  // Caller preserves L3 while link Receipt records L3 on path 1 and L2 as weakest level on path 2!
+  let caller : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_caller", L3),
+    plain_uses: ["R_pure_l3", "FC_l2"],
+    symbol_name: "sym_caller",
+    contract_digest: q11_t_dig1,
+  }
+  let pure_l3 = ReleaseLinkRow::satisfied_formal("R_pure_l3", L3)
+  let fc_l2 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("FC_l2", L2, backend="easycrypt"),
+    is_foreign_contract: true,
+    foreign_discharged: true,
+  }
+  let req15 : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("R_caller", q11_t_tree),
+    rows: [caller, pure_l3, fc_l2],
+    expected_contract_digests: [
+      { symbol_name: "sym_caller", expected_digest: q11_t_dig1 },
+    ],
+  }
+  let res15 = link_release_target(req15)
+  assert_eq(res15.verdict, Passed)
+  // Check caller retained L3 (Q11-16)
+  let mut caller_lvl = L0
+  for pair in res15.caller_preserved_levels {
+    if pair.0 == "R_caller" {
+      caller_lvl = pair.1
+    }
+  }
+  assert_eq(caller_lvl, L3)
+  // Check path weakest levels: pure path = L3, foreign path = L2 (Q11-15)
+  let mut saw_l3_path = false
+  let mut saw_l2_fc_path = false
+  for p in res15.all_paths {
+    let key = q11_join_path_nodes(p.nodes)
+    if key == "R_caller->R_pure_l3" && p.weakest_level == L3 {
+      saw_l3_path = true
+    }
+    if key == "R_caller->FC_l2" && p.weakest_level == L2 {
+      saw_l2_fc_path = true
+    }
+  }
+  assert_true(saw_l3_path)
+  assert_true(saw_l2_fc_path)
+  let rec15_json = match res15.link_receipt {
+    Some(r) => r.to_canonical_json()
+    None => fail("expected link_receipt")
+  }
+  assert_true(validate_link_receipt_json(rec15_json, req15).ok)
+  // Q11-15 negative: claiming L3 on path traversing L2 foreign contract MUST fail validation
+  let bad15 = rec15_json.replace(
+    old="R_caller->FC_l2=L2",
+    new="R_caller->FC_l2=L3",
+  )
+  assert_false(validate_link_receipt_json(bad15, req15).ok)
+  // Q11-16 negative: erroneously downgrading caller level to L2 MUST fail validation
+  let bad16 = rec15_json.replace(old="R_caller=L3", new="R_caller=L2")
+  assert_false(validate_link_receipt_json(bad16, req15).ok)
+
+  // Q11-17 acceptance & negative: reject changed contract digest, accept matching digest
+  let req17_changed : ReleaseLinkRequest = {
+    ..req15,
+    expected_contract_digests: [
+      { symbol_name: "sym_caller", expected_digest: q11_t_dig2 },
+    ],
+  }
+  let res17_changed = link_release_target(req17_changed)
+  assert_eq(res17_changed.verdict, Failed)
+  assert_false(res17_changed.contract_digest_gate.ok)
+  assert_eq(res17_changed.contract_digest_gate.error_code, "ContractDigestMismatch")
+
+  // Q11-18 negative: empty expected contract digest list MUST fail with ContractDigestMismatch
+  let req18_empty : ReleaseLinkRequest = {
+    ..req15,
+    expected_contract_digests: [],
+  }
+  let res18_empty = link_release_target(req18_empty)
+  assert_eq(res18_empty.verdict, Failed)
+  assert_false(res18_empty.contract_digest_gate.ok)
+  assert_eq(res18_empty.contract_digest_gate.error_code, "ContractDigestMismatch")
+}
+
+///|
+test "Q11-19..Q11-23: CI planted-fault matrix, forged-and-honest suites, cached-vs-fresh oracle, unguarded fault rejection, and statement-module proof-import prohibition" {
+  // Q11-19 & Q11-22 acceptance: full 13-fault matrix with matching expected.tsv passes
+  let mat = default_q11_planted_fault_matrix()
+  let tsv = default_q11_expected_tsv()
+  let rep19_pos = run_planted_fault_matrix(mat, tsv, q11_t_tree)
+  assert_true(rep19_pos.ok)
+  assert_eq(rep19_pos.verdict, Passed)
+  assert_eq(rep19_pos.unguarded_count, 0)
+  assert_eq(rep19_pos.escaped_fault_count, 0)
+
+  // Q11-19 negative control: undetected planted fault reports failed
+  let mat_esc = mat.copy()
+  mat_esc.push({
+    fault_id: "PF-ESCAPED",
+    description: "Simulated undetected fault",
+    kind: SimulatedEscapedFault,
+  })
+  let tsv_esc = tsv + "PF-ESCAPED\tsome-guard\tfailed\n"
+  let rep19_neg = run_planted_fault_matrix(mat_esc, tsv_esc, q11_t_tree)
+  assert_false(rep19_neg.ok)
+  assert_eq(rep19_neg.verdict, Failed)
+  assert_eq(rep19_neg.escaped_fault_count, 1)
+
+  // Q11-22 acceptance (reject unguarded): fault without matching guard in expected.tsv fails
+  let mat_ung = mat.copy()
+  mat_ung.push({
+    fault_id: "PF-UNGUARDED-NEW",
+    description: "Planted fault omitted from expected.tsv",
+    kind: MissingAssumedPropWitness,
+  })
+  let rep22_rej = run_planted_fault_matrix(mat_ung, tsv, q11_t_tree)
+  assert_false(rep22_rej.ok)
+  assert_eq(rep22_rej.verdict, Failed)
+  assert_eq(rep22_rej.unguarded_count, 1)
+
+  // Q11-20 acceptance & negative: forged-and-honest verifier suites
+  let rep20_pos = run_forged_and_honest_verifier_suite(q11_t_tree)
+  assert_true(rep20_pos.ok)
+  assert_eq(rep20_pos.verdict, Passed)
+  assert_eq(rep20_pos.honest_count, 5)
+  assert_eq(rep20_pos.forged_count, 5)
+  assert_eq(rep20_pos.honest_rejected_count, 0)
+  assert_eq(rep20_pos.forged_accepted_count, 0)
+  let rep20_neg = run_forged_and_honest_verifier_suite(
+    q11_t_tree,
+    simulate_forged_pass_boundary=Some("link-receipt"),
+  )
+  assert_false(rep20_neg.ok)
+  assert_eq(rep20_neg.verdict, Failed)
+  assert_eq(rep20_neg.forged_accepted_count, 1)
+
+  // Q11-21 acceptance & negative: cached-against-fresh oracle comparator
+  let rep21_pos = run_cached_against_fresh_oracle(q11_t_tree)
+  assert_true(rep21_pos.ok)
+  assert_eq(rep21_pos.verdict, Passed)
+  assert_eq(rep21_pos.divergence_count, 0)
+  let rep21_neg = run_cached_against_fresh_oracle(
+    q11_t_tree,
+    inject_stale_cache_poisoning=true,
+  )
+  assert_false(rep21_neg.ok)
+  assert_eq(rep21_neg.verdict, Failed)
+  assert_eq(rep21_neg.divergence_count, 1)
+
+  // Q11-23 acceptance: statement module importing proof module rejected with module-isolation-error
+  let rep23_rej = check_module_import_isolation([
+    {
+      module_name: "StmtSpec",
+      role: StatementModule,
+      imports: ["ProofImpl"],
+    },
+    { module_name: "ProofImpl", role: ProofModule, imports: ["StmtSpec"] },
+  ])
+  assert_false(rep23_rej.ok)
+  assert_eq(rep23_rej.verdict, Failed)
+  assert_eq(rep23_rej.error_code, "module-isolation-error")
+
+  // Q11-23 negative control (allowed graph): proof imports statement; statement imports only statement
+  let rep23_ok = check_module_import_isolation([
+    {
+      module_name: "StmtBase",
+      role: StatementModule,
+      imports: [],
+    },
+    {
+      module_name: "StmtExt",
+      role: StatementModule,
+      imports: ["StmtBase"],
+    },
+    {
+      module_name: "ProofImpl",
+      role: ProofModule,
+      imports: ["StmtBase", "StmtExt"],
+    },
+  ])
+  assert_true(rep23_ok.ok)
+  assert_eq(rep23_ok.verdict, Passed)
+}
+
+///|
+test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4 conformance fixtures" {
+  // Q11-25 acceptance & negative control inside link_release_target
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let l_open_cbmc = match
+    l0.append(
+      entry_id="SR-CBMC-OPEN",
+      kind=@ev.Q,
+      backend="cbmc",
+      status=@ev.Open,
+      reviewer_model_family="openai-gpt",
+      summary="Open CBMC soundness fault",
+      tree_oid=q11_t_tree,
+      created_at="2026-12-19T12:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail("append failed: " + e.to_string())
+  }
+  let target_lean : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_target", L3, backend="lean"),
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  let target_cbmc : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_target", L2, backend="cbmc"),
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  // Used backend has open fault -> blocked (failed)
+  let res25_block = link_release_target({
+    ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
+    rows: [target_cbmc],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+    soundness_ledger: Some(l_open_cbmc),
+  })
+  assert_eq(res25_block.verdict, Failed)
+  assert_false(res25_block.soundness_gate_ok)
+  assert_eq(res25_block.blocking_soundness_faults.length(), 1)
+  // Only unused backend (cbmc) has open fault while release uses lean -> NOT blocked (passed)
+  let res25_allow = link_release_target({
+    ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
+    rows: [target_lean],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+    soundness_ledger: Some(l_open_cbmc),
+  })
+  assert_eq(res25_allow.verdict, Passed)
+  assert_true(res25_allow.soundness_gate_ok)
+  assert_true(res25_allow.blocking_soundness_faults.is_empty())
+
+  // Q11-26 (Erratum E4): failed GIVEN premise alongside owed sibling -> failed, NOT unknown
+  let res26 = link_release_target(
+    q11_fixture_e4_failed_given_precedence(q11_t_tree),
+  )
+  assert_eq(res26.verdict, Failed)
+  assert_true(res26.verdict != Unknown)
+
+  // Q11-27 (Erratum E4): owed GIVEN premise (unlisted) with zero failed rows -> unknown + listed in leftover_premises
+  let res27 = link_release_target(q11_fixture_e4_owed_given_unknown(q11_t_tree))
+  assert_eq(res27.verdict, Unknown)
+  assert_true(res27.leftover_premises.contains("G_owed_premise"))
+
+  // Q11-28 (Erratum E4) scenario 1: authorized listed named assumption & all other obligations satisfied -> passed
+  let res28_pass = link_release_target(
+    q11_fixture_e4_authorized_assumption_pass(q11_t_tree),
+  )
+  assert_eq(res28_pass.verdict, Passed)
+  assert_true(
+    res28_pass.active_named_assumptions.contains("A_discrete_log_hardness"),
+  )
+  // Q11-28 scenario 2: authorized listed assumption + separate owed obligation -> unknown due to owed obligation
+  let res28_mix = link_release_target(
+    q11_fixture_e4_authorized_assumption_mixed_owed(q11_t_tree),
+  )
+  assert_eq(res28_mix.verdict, Unknown)
+  assert_true(
+    res28_mix.active_named_assumptions.contains("A_discrete_log_hardness"),
+  )
+  assert_eq(res28_mix.unsatisfied_obligation_paths.length(), 1)
+  // Q11-28 negative control: removing named assumption from authorized list -> unknown
+  let res28_unlisted = link_release_target(
+    q11_fixture_e4_assumption_removed_from_list(q11_t_tree),
+  )
+  assert_eq(res28_unlisted.verdict, Unknown)
+  assert_true(
+    res28_unlisted.leftover_premises.contains("A_discrete_log_hardness"),
+  )
+}

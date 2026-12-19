@@ -362,3 +362,119 @@ pub fn q01_audit_approval_binding_ok(
   tree_matches &&
   round >= 1
 }
+
+///|
+/// Q11-24: Closed 4-kind SoundnessRecord kind code check (`F`=0, `S`=1, `N`=2, `Q`=3).
+/// Any other code is strictly rejected.
+pub fn q11_soundness_kind_valid(kind_code : Int) -> Bool where {
+  proof_ensure: res => res == valid_soundness_kind_code(kind_code) &&
+    (!(kind_code < 0 || kind_code > 3) || !res),
+} {
+  0 <= kind_code && kind_code <= 3
+}
+
+///|
+/// Q11-24: Single SoundnessRecord entry admission guard.
+/// Requires valid kind (`F`/`S`/`N`/`Q`), valid status (`open`/`resolved`),
+/// non-empty identity/backend/reviewer-family/summary, valid non-zero tree OID,
+/// intact chain linkage (`seq` & `prev_entry_sha256`), resolution target integrity,
+/// and exact self-digest verification.
+pub fn q11_soundness_entry_admissible(
+  kind_code : Int,
+  status_code : Int,
+  has_entry_id : Bool,
+  has_backend : Bool,
+  has_reviewer_family : Bool,
+  has_summary : Bool,
+  tree_oid_valid : Bool,
+  seq_matches : Bool,
+  prev_hash_matches : Bool,
+  resolution_valid : Bool,
+  self_digest_ok : Bool,
+) -> Bool where {
+  proof_ensure: res => (valid_soundness_kind_code(kind_code) || !res) &&
+    (valid_soundness_status_code(status_code) || !res) &&
+    (has_entry_id || !res) &&
+    (has_backend || !res) &&
+    (has_reviewer_family || !res) &&
+    (has_summary || !res) &&
+    (tree_oid_valid || !res) &&
+    (seq_matches || !res) &&
+    (prev_hash_matches || !res) &&
+    (resolution_valid || !res) &&
+    (self_digest_ok || !res) &&
+    res ==
+    (0 <= kind_code &&
+    kind_code <= 3 &&
+    (status_code == 0 || status_code == 1) &&
+    has_entry_id &&
+    has_backend &&
+    has_reviewer_family &&
+    has_summary &&
+    tree_oid_valid &&
+    seq_matches &&
+    prev_hash_matches &&
+    resolution_valid &&
+    self_digest_ok),
+} {
+  0 <= kind_code &&
+  kind_code <= 3 &&
+  (status_code == 0 || status_code == 1) &&
+  has_entry_id &&
+  has_backend &&
+  has_reviewer_family &&
+  has_summary &&
+  tree_oid_valid &&
+  seq_matches &&
+  prev_hash_matches &&
+  resolution_valid &&
+  self_digest_ok
+}
+
+///|
+/// Q11-24: Append-only history invariant for `SoundnessRecord`.
+/// Rejects negative lengths, any truncation (`next_len < prior_len`), any mutation
+/// or deletion of historical entries (`!prefix_all_match`), or any broken chain.
+pub fn q11_soundness_history_append_only(
+  prior_len : Int,
+  next_len : Int,
+  prior_chain_valid : Bool,
+  next_chain_valid : Bool,
+  prefix_all_match : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(prior_len < 0) || !res) &&
+    (!(next_len < 0) || !res) &&
+    (!(next_len < prior_len) || !res) &&
+    (prior_chain_valid || !res) &&
+    (next_chain_valid || !res) &&
+    (prefix_all_match || !res) &&
+    res ==
+    (prior_len >= 0 &&
+    next_len >= prior_len &&
+    prior_chain_valid &&
+    next_chain_valid &&
+    prefix_all_match),
+} {
+  prior_len >= 0 &&
+  next_len >= prior_len &&
+  prior_chain_valid &&
+  next_chain_valid &&
+  prefix_all_match
+}
+
+///|
+/// Q11-25: Release Gate Backend soundness-fault blocker.
+/// Release is allowed iff the SoundnessRecord ledger is valid AND zero Backends
+/// used by the release target have an open soundness fault (`open_used_backend_fault_count == 0`).
+/// Open faults on UNUSED Backends do not contribute to `open_used_backend_fault_count`.
+pub fn q11_soundness_release_gate_allowed(
+  ledger_valid : Bool,
+  open_used_backend_fault_count : Int,
+) -> Bool where {
+  proof_ensure: res => (ledger_valid || !res) &&
+    (!(open_used_backend_fault_count < 0) || !res) &&
+    (!(open_used_backend_fault_count > 0) || !res) &&
+    res == (ledger_valid && open_used_backend_fault_count == 0),
+} {
+  ledger_valid && open_used_backend_fault_count == 0
+}

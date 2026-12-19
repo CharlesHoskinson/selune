@@ -186,3 +186,46 @@ test "q01 kernel: structured audit approval binding requires exact decision, sub
   assert_false(q01_audit_approval_binding_ok(true, true, 1, true, true, 0))
   assert_false(q01_audit_approval_binding_ok(true, true, 1, true, true, -1))
 }
+
+///|
+test "q11 kernel: SoundnessRecord kind partition, append-only history, and release gate blocker" {
+  for k = 0; k <= 3; k = k + 1 {
+    assert_true(q11_soundness_kind_valid(k))
+  }
+  assert_false(q11_soundness_kind_valid(-1))
+  assert_false(q11_soundness_kind_valid(4))
+  assert_true(
+    q11_soundness_entry_admissible(
+      0, 0, true, true, true, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q11_soundness_entry_admissible(
+      4, 0, true, true, true, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q11_soundness_entry_admissible(
+      0, 2, true, true, true, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q11_soundness_entry_admissible(
+      0, 0, true, true, false, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q11_soundness_entry_admissible(
+      0, 0, true, true, true, true, false, true, true, true, true,
+    ),
+  )
+  assert_true(q11_soundness_history_append_only(2, 3, true, true, true))
+  assert_true(q11_soundness_history_append_only(2, 2, true, true, true))
+  assert_false(q11_soundness_history_append_only(3, 2, true, true, true))
+  assert_false(q11_soundness_history_append_only(2, 3, true, true, false))
+  assert_false(q11_soundness_history_append_only(2, 3, true, false, true))
+  assert_true(q11_soundness_release_gate_allowed(true, 0))
+  assert_false(q11_soundness_release_gate_allowed(true, 1))
+  assert_false(q11_soundness_release_gate_allowed(false, 0))
+  assert_false(q11_soundness_release_gate_allowed(true, -1))
+}

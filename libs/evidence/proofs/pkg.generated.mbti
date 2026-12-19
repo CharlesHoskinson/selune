@@ -22,6 +22,14 @@ pub fn q01_verdict_is_passing(Int32) -> Bool
 
 pub fn q01_verdict_no_upgrade(Int32, Int32) -> Bool
 
+pub fn q11_soundness_entry_admissible(Int32, Int32, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q11_soundness_history_append_only(Int32, Int32, Bool, Bool, Bool) -> Bool
+
+pub fn q11_soundness_kind_valid(Int32) -> Bool
+
+pub fn q11_soundness_release_gate_allowed(Bool, Int32) -> Bool
+
 // Errors
 
 // Types and methods

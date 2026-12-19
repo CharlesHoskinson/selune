@@ -20,9 +20,13 @@ pub const SCHEMA_EVIDENCE_V1 : String = "moonbit-evidence/1"
 
 pub const SCHEMA_EVIDENCE_V2 : String = "silverfire-evidence/2"
 
+pub const SCHEMA_SOUNDNESS_RECORD_V1 : String = "silverfire-soundness-record/1"
+
 pub const SCHEMA_SUPERSESSION_V1 : String = "moonbit-evidence-supersession/1"
 
 pub const SLSA_PROVENANCE_V1 : String = "https://slsa.dev/provenance/v1"
+
+pub const SOUNDNESS_GENESIS_SHA256 : String = "genesis"
 
 pub fn all_evidence_verdicts() -> Array[EvidenceStatus]
 
@@ -35,6 +39,8 @@ pub fn base64_decode(String) -> Result[Bytes, String]
 pub fn base64_encode(Bytes) -> String
 
 pub fn build_intoto_slsa_statement_json(EvidenceRecord, Array[String], builder_id? : String) -> String
+
+pub fn check_release_gate_soundness(SoundnessRecordLedger, Array[String]) -> SoundnessReleaseGateResult
 
 pub fn constant_time_eq_bytes(Bytes, Bytes) -> Bool
 
@@ -62,6 +68,8 @@ pub fn hmac_sha256_hex(Bytes, Bytes) -> String
 
 pub fn is_raw_sha256_hex(String) -> Bool
 
+pub fn is_valid_nonzero_tree_sha(String) -> Bool
+
 pub fn is_valid_sha256_digest(String) -> Bool
 
 pub fn is_valid_tree_sha(String) -> Bool
@@ -70,11 +78,15 @@ pub fn[V : ReplayVerifier] issue_gate_receipt(verifier~ : V, issuer~ : ReceiptIs
 
 pub fn issue_run_open_receipt(issuer~ : ReceiptIssuer, registry~ : IssuerRegistry, tree~ : String, toolchain_digest~ : String, checker_digest~ : String, row~ : String, target~ : String, claim~ : String, budget~ : String, min_requirements_sha256~ : String, limits~ : ReceiptLimits, provenance~ : ReceiptProvenance, reads? : Array[ReadEntry], attachments? : Array[AttachmentRef], extensions? : Array[ExtensionSlot]) -> Result[ReceiptV2, ReceiptError]
 
+pub fn issue_soundness_check_receipt_v2(SoundnessRecordLedger, Array[String], tree~ : String, dirty_count~ : Int32, row~ : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : ReceiptIssuer, provenance~ : ReceiptProvenance) -> Result[ReceiptV2, ReceiptError]
+
 pub fn json_string(String) -> String
 
 pub fn json_string_array(Array[String]) -> String
 
 pub fn lex_compare_utf8(String, String) -> Int32
+
+pub fn open_soundness_faults(SoundnessRecordLedger) -> Result[Array[SoundnessRecordEntry], SoundnessRecordError]
 
 pub fn parse_audit_approval_bytes(Bytes) -> Result[AuditApprovalRecord, ReceiptError]
 
@@ -87,6 +99,10 @@ pub fn parse_evidence_verdict_v2(String) -> Result[EvidenceStatus, ReceiptError]
 pub fn parse_receipt_v2_bytes(Bytes) -> Result[ReceiptV2, ReceiptError]
 
 pub fn parse_receipt_v2_json(String) -> Result[ReceiptV2, ReceiptError]
+
+pub fn parse_soundness_record_bytes(Bytes) -> Result[SoundnessRecordLedger, SoundnessRecordError]
+
+pub fn parse_soundness_record_json(String) -> Result[SoundnessRecordLedger, SoundnessRecordError]
 
 pub fn parse_unverified_receipt_header(Bytes) -> Result[UnverifiedReceiptHeader, ReceiptError]
 
@@ -121,6 +137,8 @@ pub fn verify_intoto_slsa(DsseEnvelope, Bytes) -> Result[String, EvidenceError]
 pub fn verify_no_upgrade(EvidenceStatus, EvidenceStatus) -> Result[Unit, EvidenceError]
 
 pub fn verify_read_bytes(ReadEntry, Bytes) -> Result[Unit, ReceiptError]
+
+pub fn verify_soundness_history_append_only(SoundnessRecordLedger, SoundnessRecordLedger) -> Result[Unit, SoundnessRecordError]
 
 pub fn verify_subject_binding(EvidenceRecord, String, String) -> Result[Unit, EvidenceError]
 
@@ -564,6 +582,89 @@ pub(all) enum SarifLevel {
   Note
 }
 pub fn SarifLevel::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SoundnessKind {
+  F
+  S
+  N
+  Q
+}
+pub fn SoundnessKind::as_str(Self) -> String
+pub fn SoundnessKind::code(Self) -> Int32
+pub fn SoundnessKind::parse(String) -> Result[Self, SoundnessRecordError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SoundnessRecordEntry {
+  entry_id : String
+  seq : Int32
+  kind : SoundnessKind
+  backend : String
+  status : SoundnessStatus
+  resolves_entry_id : String
+  reviewer_model_family : String
+  summary : String
+  tree_oid : String
+  created_at : String
+  prev_entry_sha256 : String
+  entry_sha256 : String
+}
+pub fn SoundnessRecordEntry::compute_entry_sha256(Self) -> String
+pub fn SoundnessRecordEntry::create(entry_id~ : String, seq~ : Int32, kind~ : SoundnessKind, backend~ : String, status~ : SoundnessStatus, resolves_entry_id? : String, reviewer_model_family~ : String, summary~ : String, tree_oid~ : String, created_at~ : String, prev_entry_sha256~ : String) -> Result[Self, SoundnessRecordError]
+pub fn SoundnessRecordEntry::to_canonical_body_json(Self) -> String
+pub fn SoundnessRecordEntry::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SoundnessRecordError {
+  InvalidSchema(String)
+  InvalidKind(String)
+  InvalidStatus(String)
+  MissingField(String)
+  InvalidTreeOid(String)
+  DuplicateEntryId(String)
+  SequenceMismatch(expected~ : Int32, actual~ : Int32)
+  ChainLinkBroken(seq~ : Int32, expected~ : String, actual~ : String)
+  EntryDigestMismatch(entry_id~ : String, expected~ : String, actual~ : String)
+  HeadDigestMismatch(expected~ : String, actual~ : String)
+  HistoryTruncated(prior_len~ : Int32, next_len~ : Int32)
+  HistoryMutated(seq~ : Int32, entry_id~ : String)
+  InvalidResolutionTarget(String)
+  InvalidJson(String)
+}
+pub fn SoundnessRecordError::code(Self) -> String
+pub fn SoundnessRecordError::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SoundnessRecordLedger {
+  schema : String
+  entries : Array[SoundnessRecordEntry]
+  head_sha256 : String
+}
+pub fn SoundnessRecordLedger::append(Self, entry_id~ : String, kind~ : SoundnessKind, backend~ : String, status~ : SoundnessStatus, resolves_entry_id? : String, reviewer_model_family~ : String, summary~ : String, tree_oid~ : String, created_at~ : String) -> Result[Self, SoundnessRecordError]
+pub fn SoundnessRecordLedger::empty() -> Self
+pub fn SoundnessRecordLedger::to_canonical_bytes(Self) -> Bytes
+pub fn SoundnessRecordLedger::to_canonical_json(Self) -> String
+pub fn SoundnessRecordLedger::verify(Self) -> Result[Unit, SoundnessRecordError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SoundnessReleaseGateResult {
+  allowed : Bool
+  verdict : EvidenceStatus
+  ledger_valid : Bool
+  used_backends : Array[String]
+  blocking_faults : Array[SoundnessRecordEntry]
+  unused_backend_open_faults : Array[SoundnessRecordEntry]
+  error_detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SoundnessStatus {
+  Open
+  Resolved
+}
+pub fn SoundnessStatus::as_str(Self) -> String
+pub fn SoundnessStatus::code(Self) -> Int32
+pub fn SoundnessStatus::parse(String) -> Result[Self, SoundnessRecordError]
 
 #derive(Eq, @debug.Debug)
 pub struct SupersessionRecord {

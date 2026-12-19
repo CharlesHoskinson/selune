@@ -541,3 +541,94 @@ test "Q07-01..Q07-09 kernel: positive witnesses and single-drop negative control
   assert_false(q07_caller_binding_aggregate_admissible(true, 1, 0))
   assert_false(q07_caller_binding_aggregate_admissible(true, 0, 1))
 }
+
+///|
+test "q11 kernel: propositional witnesses, E4/E5 release linker, digest gate, module isolation, CI suites, soundness blocker" {
+  // Q11-01..04 witness requirement & exemptions
+  assert_true(q11_witness_required_for_item(0, false))
+  assert_true(q11_witness_required_for_item(1, false))
+  assert_true(q11_witness_required_for_item(2, false))
+  assert_false(q11_witness_required_for_item(3, false))
+  assert_false(q11_witness_required_for_item(4, false))
+  // Misclassified program-value prop cannot bypass exemption
+  assert_true(q11_witness_required_for_item(3, true))
+  assert_true(q11_witness_required_for_item(4, true))
+  // Q11-05 provenance
+  assert_true(q11_witness_provenance_valid(0))
+  assert_true(q11_witness_provenance_valid(1))
+  assert_false(q11_witness_provenance_valid(-1))
+  assert_false(q11_witness_provenance_valid(2))
+  // Q11-01..05 item admission
+  assert_true(
+    q11_witness_item_admissible(0, false, true, true, true, 0, true, true, true),
+  )
+  assert_false(
+    q11_witness_item_admissible(
+      0, false, false, false, false, -1, false, false, false,
+    ),
+  )
+  assert_true(
+    q11_witness_item_admissible(
+      3, false, false, false, false, -1, false, false, false,
+    ),
+  )
+  assert_false(
+    q11_witness_item_admissible(
+      3, true, false, false, false, -1, false, false, false,
+    ),
+  )
+  // Q11-01: witness never raises assumption above L0
+  assert_eq(q11_assumed_prop_effective_level_rank(true), 0)
+  assert_eq(q11_assumed_prop_effective_level_rank(false), 0)
+  // Q11-06: joint GIVEN witness
+  assert_true(
+    q11_joint_given_witness_admissible(
+      0, false, false, false, false, -1, false, false,
+    ),
+  )
+  assert_true(
+    q11_joint_given_witness_admissible(
+      2, true, true, true, true, 1, true, true,
+    ),
+  )
+  assert_false(
+    q11_joint_given_witness_admissible(
+      2, true, false, true, true, 1, true, true,
+    ),
+  )
+  // Q11-09..12 E4/E5 release verdict precedence
+  // Failed GIVEN + owed obligation -> failed (2), NOT unknown (6)
+  assert_eq(q11_release_verdict_code(false, true, false, true, true, true, true), 2)
+  // All undischarged USES ANY failed -> failed (2)
+  assert_eq(q11_release_verdict_code(false, false, true, true, false, true, true), 2)
+  // Unsatisfied release obligation without failure -> unknown (6)
+  assert_eq(q11_release_verdict_code(false, false, false, true, false, true, true), 6)
+  // Unlisted owed GIVEN without failure -> unknown (6)
+  assert_eq(q11_release_verdict_code(false, false, false, false, true, true, true), 6)
+  // Authorized listed assumption & all satisfied -> passed (1)
+  assert_eq(q11_release_verdict_code(false, false, false, false, false, true, true), 1)
+  // Empty/changed contract digest or open backend soundness fault -> failed (2)
+  assert_eq(q11_release_verdict_code(false, false, false, false, false, false, true), 2)
+  assert_eq(q11_release_verdict_code(false, false, false, false, false, true, false), 2)
+  // Q11-15 & Q11-16
+  assert_eq(q11_path_weakest_level_rank(3, 2), 2)
+  assert_eq(q11_caller_level_across_foreign_contract(3, true, 2), 3)
+  // Q11-17 & Q11-18
+  assert_true(q11_contract_digest_gate_admissible(2, true, 0, 0, 0))
+  assert_false(q11_contract_digest_gate_admissible(0, true, 0, 0, 0))
+  assert_false(q11_contract_digest_gate_admissible(2, true, 1, 0, 0))
+  // Q11-23
+  assert_true(q11_statement_module_imports_admissible(true, 0))
+  assert_false(q11_statement_module_imports_admissible(true, 1))
+  assert_true(q11_statement_module_imports_admissible(false, 3))
+  // Q11-19..22 & Q11-25
+  assert_true(q11_ci_planted_fault_matrix_admissible(13, 0, 0))
+  assert_false(q11_ci_planted_fault_matrix_admissible(13, 1, 0))
+  assert_false(q11_ci_planted_fault_matrix_admissible(13, 0, 1))
+  assert_true(q11_ci_forged_honest_admissible(5, 5, 0, 0))
+  assert_false(q11_ci_forged_honest_admissible(5, 5, 0, 1))
+  assert_true(q11_ci_cached_vs_fresh_admissible(3, 0))
+  assert_false(q11_ci_cached_vs_fresh_admissible(3, 1))
+  assert_true(q11_release_soundness_gate_admissible(true, 0))
+  assert_false(q11_release_soundness_gate_admissible(true, 1))
+}

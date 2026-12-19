@@ -70,3 +70,20 @@ predicate valid_audit_decision_code(d : Int) {
 predicate is_approved_decision_code(d : Int) {
   d == 1
 }
+
+///|
+/// Closed 4-kind SoundnessRecord code partition (Q11-24):
+/// 0 = F (Soundness Fault / Falsification)
+/// 1 = S (Specification / Statement Defect)
+/// 2 = N (Non-Vacuity / Negative-Control Fault)
+/// 3 = Q (Qualification / Checker / Tool Fault)
+predicate valid_soundness_kind_code(k : Int) {
+  0 <= k && k <= 3
+}
+
+///|
+/// Closed 2-status SoundnessRecord lifecycle partition (Q11-24, Q11-25):
+/// 0 = open, 1 = resolved.
+predicate valid_soundness_status_code(s : Int) {
+  s == 0 || s == 1
+}

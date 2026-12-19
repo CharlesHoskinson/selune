@@ -45,6 +45,12 @@ pub const Q07_CONTRACT_ROW_IR_SCHEMA_V1 : String = "silverfire-contract-ir/1"
 
 pub const Q07_PROVER_GOAL_SCHEMA_V1 : String = "silverfire-prover-goal/1"
 
+pub const Q11_LINK_GRAPH_SCHEMA_V1 : String = "silverfire-release-link-graph/1"
+
+pub const Q11_WITNESS_KIND_ITEM : String = "item-witness"
+
+pub const Q11_WITNESS_KIND_JOINT_GIVEN : String = "joint-given-witness"
+
 pub fn aggregate_used_silverfire_modules(Array[(String, Array[String])]) -> Array[String]
 
 pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
@@ -77,13 +83,21 @@ pub fn bind_moonbit_ffi_declaration(MoonBitFfiDecl, Array[FFIBoundary]) -> FFIBi
 
 pub fn check_backend_accepts_receipt(BackendKind, ProofPolarity, Q02EvidenceReceipt, declared_proof_target? : String) -> (Bool, String)
 
+pub fn check_contract_digest_gate(Array[ReleaseLinkRow], Array[ExpectedContractDigest]) -> ContractDigestGateResult
+
 pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
+
+pub fn check_item_witness(WitnessItemSpec, expected_tree~ : String) -> WitnessItemCheckResult
 
 pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
 
 pub fn check_mars_ffi_contract_rows(CheckResult, FFIBoundaryManifest) -> FFISourceCheckReport
 
+pub fn check_module_import_isolation(Array[ModuleImportSpec]) -> ModuleIsolationReport
+
 pub fn check_moonbit_ffi_source(String, String, FFIBoundaryManifest) -> FFISourceCheckReport
+
+pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[String], joint_witness_receipt_json~ : String?, expected_tree~ : String) -> JointGivenWitnessResult
 
 pub fn checker_handled_core_ext_fields() -> Array[String]
 
@@ -123,6 +137,8 @@ pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
 
+pub fn create_q11_witness_receipt_v2(row_id~ : String, witness_kind~ : String, provenance~ : WitnessProvenance, concrete_value~ : String, covered_premises? : Array[String], tree_oid~ : String, dirty_count? : Int32, backend? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
+
 pub fn decode_easycrypt_discharge_receipt_json(String) -> Result[EasyCryptDischargeReceipt, String]
 
 pub fn decode_ffi_boundary_manifest_json(String) -> Result[FFIBoundaryManifest, String]
@@ -136,6 +152,10 @@ pub fn decode_uses_any_bindings_json(String) -> Result[Array[UsesAnySelection], 
 pub fn decode_uses_any_selection_json(@json.Json) -> Result[UsesAnySelection, String]
 
 pub fn decode_verified_case_evidence_json(String) -> Result[VerifiedCaseProofEvidence, String]
+
+pub fn default_q11_expected_tsv() -> String
+
+pub fn default_q11_planted_fault_matrix() -> Array[PlantedFaultEntry]
 
 pub fn default_silverfire_core_dirs() -> Array[String]
 
@@ -207,6 +227,8 @@ pub fn generate_lattice_tables_json() -> String
 
 pub fn generate_skill_lattice_table_markdown() -> String
 
+pub fn inspect_q11_witness_receipt_json(String, expected_row~ : String, expected_tree~ : String) -> WitnessReceiptCheck
+
 pub fn is_closed_proposition(String, Array[String], Bool) -> String?
 
 pub fn is_declared_evidence_lane(String) -> Bool
@@ -228,6 +250,8 @@ pub fn is_wildcard_or_blank_case_name(String) -> Bool
 pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceReceipt) -> Result[Q02EvidenceReceipt, String]
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
+
+pub fn link_release_target(ReleaseLinkRequest) -> ReleaseLinkResult
 
 pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec, source_digest? : String, artifact_path? : String, artifact_digest? : String, declaration_path? : String, declaration_digest? : String, proof_digest? : String, reads? : Array[@agentic_evidence.ReadEntry]?) -> EasyCryptDischargeReceipt
 
@@ -251,6 +275,8 @@ pub fn parse_evidence_level(String) -> EvidenceLevel?
 
 pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
+pub fn parse_expected_tsv(String) -> Result[Array[ExpectedTsvGuard], String]
+
 pub fn parse_foreign_contract_status(String) -> ForeignContractStatus?
 
 pub fn parse_linked_artifact_symbol(String, String, String) -> Result[LinkedArtifactSymbol, String]
@@ -270,6 +296,8 @@ pub fn parse_pinned_moon_version(String) -> String
 pub fn parse_q04_receipt_kind(String) -> Q04ReceiptKind?
 
 pub fn parse_registered_core_backend(String) -> BackendKind?
+
+pub fn parse_release_link_request_json(String, tree_oid~ : String, dirty_count~ : Int32) -> Result[ReleaseLinkRequest, String]
 
 pub fn paths_refer_to_same_file(String, String) -> Bool
 
@@ -325,11 +353,27 @@ pub fn q07_verify_projected_row_translation_check(Q07ContractRowIR) -> Result[Un
 
 pub fn q07_verify_release_adapters(Q07LanguageAdapterRegistry) -> Q07ReleaseAdapterCheckResult
 
+pub fn q11_fixture_e4_assumption_removed_from_list(String) -> ReleaseLinkRequest
+
+pub fn q11_fixture_e4_authorized_assumption_mixed_owed(String) -> ReleaseLinkRequest
+
+pub fn q11_fixture_e4_authorized_assumption_pass(String) -> ReleaseLinkRequest
+
+pub fn q11_fixture_e4_failed_given_precedence(String) -> ReleaseLinkRequest
+
+pub fn q11_fixture_e4_owed_given_unknown(String) -> ReleaseLinkRequest
+
 pub fn receipt_is_current(Q02EvidenceReceipt, String, String) -> Bool
 
 pub fn release_blocker_count(CheckResult) -> Int32
 
 pub fn reseal_receipt_v2_json(String) -> Result[String, String]
+
+pub fn run_cached_against_fresh_oracle(String, inject_stale_cache_poisoning? : Bool) -> CiCachedVsFreshReport
+
+pub fn run_forged_and_honest_verifier_suite(String, simulate_forged_pass_boundary? : String?) -> CiForgedHonestReport
+
+pub fn run_planted_fault_matrix(Array[PlantedFaultEntry], String, String) -> CiPlantedFaultReport
 
 pub fn select_uses_any_member(Int32, Array[String], Array[String], Map[String, ClosureStatus], Map[String, EvidenceLevel], Map[String, Array[String]]) -> UsesAnySelection?
 
@@ -352,6 +396,8 @@ pub fn validate_domain_pack_record(DomainPackRecord) -> Result[Unit, String]
 pub fn validate_frozen_core_build_descriptor(FrozenCoreBuildDescriptor) -> Result[Unit, String]
 
 pub fn validate_ledger_trust_catalog(@syntax.MarsDocument, CheckContext) -> TrustCatalogValidationResult
+
+pub fn validate_link_receipt_json(String, ReleaseLinkRequest) -> LinkReceiptValidationResult
 
 pub fn validate_moon_prove_runner_outcome(MoonProveGoalOutcome, String) -> Result[Unit, String]
 
@@ -422,6 +468,14 @@ pub(all) struct BoolLoweringContainmentResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CachedVsFreshEntry {
+  obligation_id : String
+  cached_verdict : EvidenceVerdict
+  fresh_verdict : EvidenceVerdict
+  matched : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CaseCoverageReport {
   ok : Bool
   verdict : EvidenceVerdict
@@ -474,6 +528,39 @@ pub(all) struct CheckResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CiCachedVsFreshReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  obligation_count : Int32
+  divergence_count : Int32
+  entries : Array[CachedVsFreshEntry]
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CiForgedHonestReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  honest_count : Int32
+  forged_count : Int32
+  honest_rejected_count : Int32
+  forged_accepted_count : Int32
+  cases : Array[ForgedHonestCaseResult]
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CiPlantedFaultReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  fault_count : Int32
+  unguarded_count : Int32
+  escaped_fault_count : Int32
+  outcomes : Array[PlantedFaultOutcome]
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ClosureStatus {
   Blocked
   Assumed
@@ -512,6 +599,14 @@ pub(all) struct ConsumerPinManifest {
   consumer_name : String
   covered_consumers : Array[String]
   pins : Array[ConsumerModulePin]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContractDigestGateResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  error_code : String
+  mismatches : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -681,6 +776,19 @@ pub(all) enum EvidenceVerdict {
 pub fn EvidenceVerdict::to_wire_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExpectedContractDigest {
+  symbol_name : String
+  expected_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpectedTsvGuard {
+  fault_id : String
+  expected_guard : String
+  expected_verdict : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ExtFieldCheckOutcome {
   AcceptedCore(@syntax.ExtValueType, @syntax.ExtCheckingEffect)
   AcceptedPack(@syntax.ExtValueType, @syntax.ExtCheckingEffect)
@@ -841,6 +949,14 @@ pub(all) struct ForeignDischargeResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ForgedHonestCaseResult {
+  boundary : String
+  honest_accepted : Bool
+  forged_rejected : Bool
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct FreezeGateMtPrereqsResult {
   ok : Bool
   verdict : EvidenceVerdict
@@ -933,6 +1049,18 @@ pub(all) struct ImportedModule {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct JointGivenWitnessResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  row_id : String
+  given_premises : Array[String]
+  missing_premises : Array[String]
+  provenance : WitnessProvenance?
+  rejection_code : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LatticeDriftReport {
   ok : Bool
   skill_table_drifted : Bool
@@ -949,6 +1077,13 @@ pub(all) struct LatticeTableEntry {
   level_cap : String
   cag_rank : Int32
   notes : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkReceiptValidationResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  violations : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -974,6 +1109,30 @@ pub(all) struct MarkdownSourceFile {
   path : String
   exists : Bool
   content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MarsModuleRole {
+  StatementModule
+  ProofModule
+  OrdinaryModule
+}
+pub fn MarsModuleRole::as_str(Self) -> String
+pub fn MarsModuleRole::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModuleImportSpec {
+  module_name : String
+  role : MarsModuleRole
+  imports : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModuleIsolationReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  error_code : String
+  violations : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -1086,6 +1245,40 @@ pub(all) struct PackWardenCheckDef {
   severity : String
   description : String
   disables_core_check : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlantedFaultEntry {
+  fault_id : String
+  description : String
+  kind : PlantedFaultKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlantedFaultKind {
+  MissingAssumedPropWitness
+  MissingForeignContractWitness
+  MissingAxiomatizedWitness
+  InvalidWitnessProvenance
+  SeparatePerPremiseGivenWitnesses
+  FailedGivenPremisePrecedence
+  AllUndischargedUsesAnyFailed
+  ContractDigestMutated
+  EmptyExpectedContractDigestList
+  StatementImportsProofModule
+  TamperedSoundnessRecordHistory
+  OpenUsedBackendSoundnessFault
+  ZeroPlaceholderTreeOid
+  SimulatedEscapedFault
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlantedFaultOutcome {
+  fault_id : String
+  has_guard_in_tsv : Bool
+  caught : Bool
+  actual_guard : String
+  expected_guard : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -1533,6 +1726,73 @@ pub(all) struct ReceiptTreeInfo {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ReleaseLinkRequest {
+  release_target : String
+  rows : Array[ReleaseLinkRow]
+  authorized_named_assumptions : Array[String]
+  expected_contract_digests : Array[ExpectedContractDigest]
+  soundness_ledger : @agentic_evidence.SoundnessRecordLedger?
+  tree_oid : String
+  dirty_count : Int32
+  toolchain_digest : String
+  checker_digest : String
+}
+pub fn ReleaseLinkRequest::empty(String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseLinkResult {
+  verdict : EvidenceVerdict
+  release_target : String
+  traversed_rows : Array[String]
+  skipped_unselected_members : Array[String]
+  all_paths : Array[ReleasePathRecord]
+  unsatisfied_obligation_paths : Array[Array[String]]
+  leftover_premises : Array[String]
+  active_named_assumptions : Array[String]
+  caller_preserved_levels : Array[(String, EvidenceLevel)]
+  used_backends : Array[String]
+  contract_digest_gate : ContractDigestGateResult
+  soundness_gate_ok : Bool
+  blocking_soundness_faults : Array[String]
+  error_codes : Array[String]
+  link_receipt : @agentic_evidence.ReceiptV2?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseLinkRow {
+  id : String
+  is_l0_required_observation : Bool
+  is_foreign_contract : Bool
+  foreign_discharged : Bool
+  is_named_assumption : Bool
+  assumption_authorized : Bool
+  closure : ClosureStatus
+  receipt_verdict : EvidenceVerdict?
+  evidence_level : EvidenceLevel
+  plain_uses : Array[String]
+  uses_any : Array[ReleaseUsesAnyGroup]
+  given : Array[String]
+  backend : String
+  symbol_name : String
+  contract_digest : String
+}
+pub fn ReleaseLinkRow::satisfied_formal(String, EvidenceLevel, backend? : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleasePathRecord {
+  nodes : Array[String]
+  weakest_level : EvidenceLevel
+  reaches_unsatisfied_obligation : Bool
+  reaches_failed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseUsesAnyGroup {
+  members : Array[String]
+  selected_member : String?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ResolvedBlock {
   qualified_id : String
   local_id : String
@@ -1720,6 +1980,64 @@ pub(all) struct VerifiedCaseProofEvidence {
   proof_run_envelope_sha256 : String
   proof_run_receipt_json : String
   evidence_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WitnessItemCheckResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  row_id : String
+  item_kind : WitnessItemKind
+  witness_required : Bool
+  exempt_named_assumption : Bool
+  effective_level : EvidenceLevel
+  provenance : WitnessProvenance?
+  rejection_code : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WitnessItemKind {
+  AssumedProgramValueProp
+  ForeignContractItem
+  ProofAxiomatizedItem
+  TrustCatalogFlagRow
+  HardnessOrHardwareAssumption
+}
+pub fn WitnessItemKind::as_str(Self) -> String
+pub fn WitnessItemKind::code(Self) -> Int32
+pub fn WitnessItemKind::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WitnessItemSpec {
+  row_id : String
+  item_kind : WitnessItemKind
+  states_program_value_prop : Bool
+  witness_receipt_json : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WitnessProvenance {
+  PrototypeRuntime
+  FormalInhabitation
+}
+pub fn WitnessProvenance::as_str(Self) -> String
+pub fn WitnessProvenance::code(Self) -> Int32
+pub fn WitnessProvenance::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WitnessReceiptCheck {
+  decoded_ok : Bool
+  verdict_passing : Bool
+  provenance : WitnessProvenance?
+  provenance_code : Int32
+  tree_valid : Bool
+  subject_matches : Bool
+  has_concrete_value : Bool
+  witness_kind : String
+  covered_premises : Array[String]
+  receipt_sha256 : String
+  error_reason : String
 }
 
 // Type aliases
