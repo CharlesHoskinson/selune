@@ -1706,9 +1706,9 @@
     {
       "id": "Q06-02",
       "uid": "a558d2dc-00a1-4640-9f2b-cbb82928d2cc",
-      "statement": "The Silverfire core shall not import crypto, cardano, or domain-pack packages.",
-      "statement_digest": "sha256-ears-utf8-v1:26ffe8d0917e53ca1f42085877ddf1ad75704ded232edb74ba3b8c5c18dba45d",
-      "specification": "openspec/changes/silverfire-v1-0-0/specs/packaging-location/spec.md#requirement-q06-02-no-crypto-or-domain-pack-imports",
+      "statement": "The Silverfire core packages shall not import crypto, cardano, or Selune consumer packages outside the Silverfire core.",
+      "statement_digest": "sha256-ears-utf8-v1:e95db7a1a34c485987ebe5429696d809fa08de1e13cc99f87a47c16b49f24357",
+      "specification": "openspec/changes/silverfire-v1-0-0/specs/packaging-location/spec.md#requirement-q06-02-no-crypto-cardano-or-selune-consumer-imports",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-02"
@@ -1730,9 +1730,9 @@
     {
       "id": "Q06-04",
       "uid": "4a88363e-b810-452a-b1f2-c39d35028c1c",
-      "statement": "The Selune workspace shall pin every Silverfire core module dependency by exact version and digest under libs/.",
-      "statement_digest": "sha256-ears-utf8-v1:d98164d73779c2cc94465b131ad6a1dce4f5c8bd47b6d27b51a8510ed24461c1",
-      "specification": "openspec/changes/silverfire-v1-0-0/specs/packaging-location/spec.md#requirement-q06-04-pinned-in-tree-dependency-resolution-under-selune-libs",
+      "statement": "The Selune consumer shall identify each Silverfire module it uses under libs/ by exact version and digest.",
+      "statement_digest": "sha256-ears-utf8-v1:09361b3e1c69c2d61061f8fc3c9619b7059627ebd72d30295e58750e4f1612a7",
+      "specification": "openspec/changes/silverfire-v1-0-0/specs/packaging-location/spec.md#requirement-q06-04-exact-version-and-digest-consumption-under-selune-libs",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-04"

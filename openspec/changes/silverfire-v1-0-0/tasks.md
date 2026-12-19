@@ -127,9 +127,9 @@ All requirements start open and `NEEDS-RUN` until implementation, verification, 
 ## Q06 Packaging and location (packaging-location)
 
 - [ ] `Q06-01` Selune repository placement and Apache-2.0 license ([spec](specs/packaging-location/spec.md#requirement-q06-01-selune-repository-placement-and-apache-20-license))
-- [ ] `Q06-02` No crypto or domain-pack imports ([spec](specs/packaging-location/spec.md#requirement-q06-02-no-crypto-or-domain-pack-imports))
+- [ ] `Q06-02` No crypto, cardano, or Selune consumer imports ([spec](specs/packaging-location/spec.md#requirement-q06-02-no-crypto-cardano-or-selune-consumer-imports))
 - [ ] `Q06-03` Frozen core module builds under Selune libs ([spec](specs/packaging-location/spec.md#requirement-q06-03-frozen-core-module-builds-under-selune-libs))
-- [ ] `Q06-04` Pinned in-tree dependency resolution under Selune libs ([spec](specs/packaging-location/spec.md#requirement-q06-04-pinned-in-tree-dependency-resolution-under-selune-libs))
+- [ ] `Q06-04` Exact version and digest consumption under Selune libs ([spec](specs/packaging-location/spec.md#requirement-q06-04-exact-version-and-digest-consumption-under-selune-libs))
 - [ ] `Q06-05` Staged prefix CLI installation ([spec](specs/packaging-location/spec.md#requirement-q06-05-staged-prefix-cli-installation))
 - [ ] `Q06-06` Core independence from domain packs ([spec](specs/packaging-location/spec.md#requirement-q06-06-core-independence-from-domain-packs))
 - [ ] `Q06-07` Single authoritative MarsAudit file in Selune ([spec](specs/packaging-location/spec.md#requirement-q06-07-single-authoritative-marsaudit-file-in-selune))

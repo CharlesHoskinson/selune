@@ -30,9 +30,9 @@ Owner ruling OWNER-2026-12-19.
 - **WHEN** The packaging and license audit runs
 - **THEN** The audit rejects the misplaced or non-Apache-2.0 package and reports failed
 
-### Requirement: Q06-02 No crypto or domain-pack imports
+### Requirement: Q06-02 No crypto, cardano, or Selune consumer imports
 
-The Silverfire core shall not import crypto, cardano, or domain-pack packages.
+The Silverfire core packages shall not import crypto, cardano, or Selune consumer packages outside the Silverfire core.
 
 Priority MUST.
 
@@ -42,15 +42,15 @@ Owner ruling OWNER-2026-12-19.
 
 #### Scenario: Acceptance
 
-- **GIVEN** All moon.pkg and moon.mod manifests across the Silverfire core packages under libs/
+- **GIVEN** All moon.pkg and moon.mod manifests across the Silverfire core packages under libs/ including core-to-core imports
 - **WHEN** The import hygiene check scans every dependency and import declaration
-- **THEN** Zero core packages import any crypto, cardano, or domain-pack package
+- **THEN** Core-to-core imports pass and zero core packages import any crypto, cardano, or Selune consumer package outside the Silverfire core
 
 #### Scenario: Negative control
 
-- **GIVEN** A Silverfire core package manifest under libs/ adding an import of a crypto, cardano, or domain-pack package
+- **GIVEN** A Silverfire core package manifest under libs/ adding an import of an ordinary Selune consumer package outside the Silverfire core
 - **WHEN** The import hygiene check runs
-- **THEN** The import hygiene check flags the forbidden import and reports failed
+- **THEN** The import hygiene check flags the forbidden consumer import and reports failed
 
 ### Requirement: Q06-03 Frozen core module builds under Selune libs
 
@@ -74,9 +74,9 @@ Owner ruling OWNER-2026-12-19.
 - **WHEN** The build runner executes moon build --frozen
 - **THEN** The frozen build fails and blocks release
 
-### Requirement: Q06-04 Pinned in-tree dependency resolution under Selune libs
+### Requirement: Q06-04 Exact version and digest consumption under Selune libs
 
-The Selune workspace shall pin every Silverfire core module dependency by exact version and digest under libs/.
+The Selune consumer shall identify each Silverfire module it uses under libs/ by exact version and digest.
 
 Priority MUST.
 
@@ -86,15 +86,15 @@ Owner ruling OWNER-2026-12-19.
 
 #### Scenario: Acceptance
 
-- **GIVEN** The Selune workspace manifests under libs/ pinning every Silverfire core and external dependency with an exact version and digest
-- **WHEN** The dependency checker validates the Selune workspace manifests
-- **THEN** Every Silverfire core dependency resolves strictly to its pinned version and matching digest under libs/
+- **GIVEN** A Selune consumer manifest identifying each Silverfire module it uses under libs/ with an exact version and digest
+- **WHEN** The dependency checker validates the Selune consumer manifest
+- **THEN** Every referenced Silverfire module under libs/ resolves strictly to its pinned version and matching digest
 
 #### Scenario: Negative control
 
-- **GIVEN** A Selune libs/ manifest specifying a floating version range or omitting a required dependency digest
-- **WHEN** The dependency checker validates the workspace manifest
-- **THEN** The dependency checker rejects the unpinned entry and reports failed
+- **GIVEN** A Selune consumer manifest referencing a Silverfire module under libs/ with a floating version range or missing digest
+- **WHEN** The dependency checker validates the consumer manifest
+- **THEN** The dependency checker rejects the unpinned reference and reports failed
 
 ### Requirement: Q06-05 Staged prefix CLI installation
 
@@ -150,7 +150,7 @@ Owner ruling OWNER-2026-12-19.
 
 - **GIVEN** The complete source tree of the Selune repository
 - **WHEN** The repository layout check searches for MarsAudit.lean files
-- **THEN** Exactly one authoritative MarsAudit.lean file exists in the Selune repository
+- **THEN** Exactly one MarsAudit.lean file exists in the Selune repository
 
 #### Scenario: Negative control
 
