@@ -781,6 +781,75 @@ pub fn installer_prepare_binary_file(
 }
 
 ///|
+/// Strictly normalize a POSIX path for prelude directory/file verification (`Q14-30`).
+/// Rejects empty paths, NUL bytes, backslashes, and any `..` traversal segment.
+fn normalize_clean_posix_path(raw : String) -> String? {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() {
+    return None
+  }
+  for ch in trimmed {
+    let cp = ch.to_int()
+    if cp == 0 || cp == 92 {
+      // Reject NUL byte and backslash.
+      return None
+    }
+  }
+  let is_abs = trimmed.has_prefix("/")
+  let parts : Array[String] = []
+  for seg_v in trimmed.split("/") {
+    let seg = seg_v.to_owned()
+    if seg.is_empty() || seg == "." {
+      continue
+    }
+    if seg == ".." {
+      return None
+    }
+    parts.push(seg)
+  }
+  if is_abs {
+    if parts.is_empty() {
+      Some("/")
+    } else {
+      Some("/" + parts.join("/"))
+    }
+  } else if parts.is_empty() {
+    None
+  } else {
+    Some(parts.join("/"))
+  }
+}
+
+///|
+/// Q14-30: Normalize a `MOON_PROVE_PRELUDE_OVERRIDE` directory path, rejecting
+/// empty paths, NUL bytes, backslashes, and `..` path traversal.
+pub fn normalize_clean_prelude_dir(prelude_dir : String) -> String? {
+  normalize_clean_posix_path(prelude_dir)
+}
+
+///|
+/// Q14-30: Derive the canonical machine-integer prelude file path strictly
+/// from the exact normalized `prelude_dir` exported to `MOON_PROVE_PRELUDE_OVERRIDE`:
+/// `<clean_dir>/moonbit_builtin_prelude.mlw`.
+pub fn derive_machine_int_prelude_file(prelude_dir : String) -> String? {
+  match normalize_clean_prelude_dir(prelude_dir) {
+    None => None
+    Some(clean_dir) =>
+      if clean_dir == "/" {
+        Some("/" + machine_int_prelude_filename)
+      } else {
+        Some(clean_dir + "/" + machine_int_prelude_filename)
+      }
+  }
+}
+
+///|
+fn prelude_path_has_canonical_filename(clean_file : String) -> Bool {
+  clean_file == machine_int_prelude_filename ||
+  clean_file.has_suffix("/" + machine_int_prelude_filename)
+}
+
+///|
 /// Q14-30: Verify the `moon prove` machine-integer prelude (`prelude_proof_machine_int`)
 /// bytes against the SHA-256 pin recorded in the toolchain lock.
 /// Rejects tampered bytes, missing prelude, missing pin, or `NEEDS-RUN` and
@@ -832,23 +901,219 @@ pub fn verify_machine_int_prelude_file(
   pinned_sha256 : String?,
   prelude_path : String,
 ) -> PreludePinCheckResult {
-  let bytes_opt = read_bytes_fail_closed(prelude_path)
-  verify_machine_int_prelude_bytes(pinned_sha256, prelude_path, bytes_opt)
+  match normalize_clean_posix_path(prelude_path) {
+    None => {
+      let pin_state = classify_pin_digest(pinned_sha256)
+      let dir_ok = @proofs.prelude_dir_matches_verified_file(
+        false, false, false, false,
+      )
+      let code = @proofs.q14_prelude_verified_dir_gate(
+        pin_state.to_code(),
+        dir_ok,
+        false,
+        false,
+      )
+      {
+        prelude_path,
+        verdict: lock_verdict_from_code(code),
+        expected_sha256: pinned_sha256,
+        actual_sha256: None,
+        moon_prove_allowed: false,
+        detail: "blocked moon prove: rejected invalid or traversal prelude path '" +
+        prelude_path +
+        "'",
+      }
+    }
+    Some(clean_path) => {
+      let bytes_opt = read_bytes_fail_closed(clean_path)
+      verify_machine_int_prelude_bytes(pinned_sha256, clean_path, bytes_opt)
+    }
+  }
 }
 
 ///|
-/// Q14-30: Verify the real machine-integer prelude file on disk against `lock.machine_int_prelude_sha256`.
+/// Q14-30: Verify the machine-integer prelude file strictly derived from `prelude_dir`
+/// (`<clean_dir>/moonbit_builtin_prelude.mlw`) against `lock.machine_int_prelude_sha256`.
+/// Rejects path traversal, missing pin, `NEEDS-RUN`, missing file, or tampered bytes.
+pub fn verify_resolved_lock_prelude_dir(
+  lock : ResolvedLock,
+  prelude_dir : String,
+) -> PreludePinCheckResult {
+  let pin_state = classify_pin_digest(lock.machine_int_prelude_sha256)
+  match derive_machine_int_prelude_file(prelude_dir) {
+    None => {
+      let dir_ok = @proofs.prelude_dir_matches_verified_file(
+        false, false, false, false,
+      )
+      let code = @proofs.q14_prelude_verified_dir_gate(
+        pin_state.to_code(),
+        dir_ok,
+        false,
+        false,
+      )
+      {
+        prelude_path: prelude_dir,
+        verdict: lock_verdict_from_code(code),
+        expected_sha256: lock.machine_int_prelude_sha256,
+        actual_sha256: None,
+        moon_prove_allowed: false,
+        detail: "blocked moon prove: invalid or traversal prelude directory '" +
+        prelude_dir +
+        "'",
+      }
+    }
+    Some(derived_file) => {
+      let dir_ok = @proofs.prelude_dir_matches_verified_file(
+        true, true, true, true,
+      )
+      let bytes_opt = read_bytes_fail_closed(derived_file)
+      let actual_sha = match bytes_opt {
+        Some(b) => Some(sha256_bytes_hex(b))
+        None => None
+      }
+      let sha_matches = check_sha_matches(pin_state, actual_sha)
+      let code = @proofs.q14_prelude_verified_dir_gate(
+        pin_state.to_code(),
+        dir_ok,
+        bytes_opt is Some(_),
+        sha_matches,
+      )
+      let verdict = lock_verdict_from_code(code)
+      let allowed = verdict == Passed
+      let detail = if allowed {
+        "verified prelude_proof_machine_int sha256 pin derived from " +
+        derived_file
+      } else if pin_state == Missing {
+        "blocked moon prove: toolchain lock missing machine_int_prelude_sha256 pin"
+      } else if pin_state == NeedsRun {
+        "blocked moon prove: machine_int_prelude_sha256 pin is NEEDS-RUN"
+      } else if pin_state.to_code() == 2 {
+        "blocked moon prove: malformed machine_int_prelude_sha256 pin"
+      } else if bytes_opt is None {
+        "blocked moon prove: derived prelude file missing or unreadable at " +
+        derived_file
+      } else {
+        "blocked moon prove: prelude_proof_machine_int sha256 mismatch at " +
+        derived_file
+      }
+      {
+        prelude_path: derived_file,
+        verdict,
+        expected_sha256: lock.machine_int_prelude_sha256,
+        actual_sha256: actual_sha,
+        moon_prove_allowed: allowed,
+        detail,
+      }
+    }
+  }
+}
+
+///|
+/// Q14-30: Verify the real machine-integer prelude file on disk against
+/// `lock.machine_int_prelude_sha256`, enforcing clean path and canonical
+/// filename `moonbit_builtin_prelude.mlw`.
 pub fn verify_resolved_lock_prelude_file(
   lock : ResolvedLock,
   prelude_path : String,
 ) -> PreludePinCheckResult {
-  verify_machine_int_prelude_file(lock.machine_int_prelude_sha256, prelude_path)
+  let pin_state = classify_pin_digest(lock.machine_int_prelude_sha256)
+  match normalize_clean_posix_path(prelude_path) {
+    None => {
+      let dir_ok = @proofs.prelude_dir_matches_verified_file(
+        false, false, false, false,
+      )
+      let code = @proofs.q14_prelude_verified_dir_gate(
+        pin_state.to_code(),
+        dir_ok,
+        false,
+        false,
+      )
+      {
+        prelude_path,
+        verdict: lock_verdict_from_code(code),
+        expected_sha256: lock.machine_int_prelude_sha256,
+        actual_sha256: None,
+        moon_prove_allowed: false,
+        detail: "blocked moon prove: rejected invalid or traversal prelude path '" +
+        prelude_path +
+        "'",
+      }
+    }
+    Some(clean_path) =>
+      if !prelude_path_has_canonical_filename(clean_path) {
+        let dir_ok = @proofs.prelude_dir_matches_verified_file(
+          true, true, false, false,
+        )
+        let code = @proofs.q14_prelude_verified_dir_gate(
+          pin_state.to_code(),
+          dir_ok,
+          false,
+          false,
+        )
+        {
+          prelude_path: clean_path,
+          verdict: lock_verdict_from_code(code),
+          expected_sha256: lock.machine_int_prelude_sha256,
+          actual_sha256: None,
+          moon_prove_allowed: false,
+          detail: "blocked moon prove: prelude file must be named '" +
+          machine_int_prelude_filename +
+          "', got '" +
+          clean_path +
+          "'",
+        }
+      } else {
+        let dir_ok = @proofs.prelude_dir_matches_verified_file(
+          true, true, true, true,
+        )
+        let bytes_opt = read_bytes_fail_closed(clean_path)
+        let actual_sha = match bytes_opt {
+          Some(b) => Some(sha256_bytes_hex(b))
+          None => None
+        }
+        let sha_matches = check_sha_matches(pin_state, actual_sha)
+        let code = @proofs.q14_prelude_verified_dir_gate(
+          pin_state.to_code(),
+          dir_ok,
+          bytes_opt is Some(_),
+          sha_matches,
+        )
+        let verdict = lock_verdict_from_code(code)
+        let allowed = verdict == Passed
+        let detail = if allowed {
+          "verified prelude_proof_machine_int sha256 pin at " + clean_path
+        } else if pin_state == Missing {
+          "blocked moon prove: toolchain lock missing machine_int_prelude_sha256 pin"
+        } else if pin_state == NeedsRun {
+          "blocked moon prove: machine_int_prelude_sha256 pin is NEEDS-RUN"
+        } else if pin_state.to_code() == 2 {
+          "blocked moon prove: malformed machine_int_prelude_sha256 pin"
+        } else if bytes_opt is None {
+          "blocked moon prove: prelude file missing or unreadable at " +
+          clean_path
+        } else {
+          "blocked moon prove: prelude_proof_machine_int sha256 mismatch at " +
+          clean_path
+        }
+        {
+          prelude_path: clean_path,
+          verdict,
+          expected_sha256: lock.machine_int_prelude_sha256,
+          actual_sha256: actual_sha,
+          moon_prove_allowed: allowed,
+          detail,
+        }
+      }
+  }
 }
 
 ///|
 /// Q14-30: Build a `moon prove` command with `MOON_PROVE_PRELUDE_OVERRIDE` ONLY
-/// after verifying the machine-integer prelude file SHA-256 against the lock pin.
-/// Blocks execution (`Err(check)`) if the prelude hash does not match.
+/// after deriving `<clean_dir>/moonbit_builtin_prelude.mlw` strictly from the
+/// exact normalized `prelude_dir` exported into the environment and verifying
+/// that `prelude_file_path` matches that exact derived path and SHA-256 lock pin.
+/// Blocks execution (`Err(check)`) on traversal, differing directories, wrong
+/// filename, missing lock pin, `NEEDS-RUN`, missing file, or tampered bytes.
 pub fn cmd_prove_machine_int_verified(
   lock : ResolvedLock,
   prelude_dir : String,
@@ -860,7 +1125,97 @@ pub fn cmd_prove_machine_int_verified(
   why3_config? : String,
   path? : String,
 ) -> Result[CommandSpec, PreludePinCheckResult] {
-  let check = verify_resolved_lock_prelude_file(lock, prelude_file_path)
+  let pin_state = classify_pin_digest(lock.machine_int_prelude_sha256)
+  let clean_dir = match normalize_clean_prelude_dir(prelude_dir) {
+    Some(d) => d
+    None => {
+      let dir_ok = @proofs.prelude_dir_matches_verified_file(
+        false, false, false, false,
+      )
+      let code = @proofs.q14_prelude_verified_dir_gate(
+        pin_state.to_code(),
+        dir_ok,
+        false,
+        false,
+      )
+      return Err({
+        prelude_path: prelude_dir,
+        verdict: lock_verdict_from_code(code),
+        expected_sha256: lock.machine_int_prelude_sha256,
+        actual_sha256: None,
+        moon_prove_allowed: false,
+        detail: "blocked moon prove: invalid or traversal prelude_dir '" +
+        prelude_dir +
+        "'",
+      })
+    }
+  }
+  let derived_file = match derive_machine_int_prelude_file(clean_dir) {
+    Some(f) => f
+    None =>
+      return Err({
+        prelude_path: clean_dir,
+        verdict: Failed,
+        expected_sha256: lock.machine_int_prelude_sha256,
+        actual_sha256: None,
+        moon_prove_allowed: false,
+        detail: "blocked moon prove: failed deriving prelude file from '" +
+        clean_dir +
+        "'",
+      })
+  }
+  let clean_file = match normalize_clean_posix_path(prelude_file_path) {
+    Some(f) => f
+    None => {
+      let dir_ok = @proofs.prelude_dir_matches_verified_file(
+        true, false, false, false,
+      )
+      let code = @proofs.q14_prelude_verified_dir_gate(
+        pin_state.to_code(),
+        dir_ok,
+        false,
+        false,
+      )
+      return Err({
+        prelude_path: prelude_file_path,
+        verdict: lock_verdict_from_code(code),
+        expected_sha256: lock.machine_int_prelude_sha256,
+        actual_sha256: None,
+        moon_prove_allowed: false,
+        detail: "blocked moon prove: invalid or traversal prelude_file_path '" +
+        prelude_file_path +
+        "'",
+      })
+    }
+  }
+  let same_derived = clean_file == derived_file
+  let dir_binding_ok = @proofs.prelude_dir_matches_verified_file(
+    true, true, same_derived, same_derived,
+  )
+  if !dir_binding_ok {
+    let code = @proofs.q14_prelude_verified_dir_gate(
+      pin_state.to_code(),
+      false,
+      false,
+      false,
+    )
+    return Err({
+      prelude_path: clean_file,
+      verdict: lock_verdict_from_code(code),
+      expected_sha256: lock.machine_int_prelude_sha256,
+      actual_sha256: None,
+      moon_prove_allowed: false,
+      detail: "blocked moon prove: prelude_file_path '" +
+      clean_file +
+      "' differs from derived file '" +
+      derived_file +
+      "' inside exported prelude_dir '" +
+      clean_dir +
+      "'",
+    })
+  }
+  // Always hash the file strictly derived from `clean_dir`.
+  let check = verify_resolved_lock_prelude_dir(lock, clean_dir)
   if !check.moon_prove_allowed {
     return Err(check)
   }
@@ -876,6 +1231,39 @@ pub fn cmd_prove_machine_int_verified(
   for pair in base.env {
     env.push(pair)
   }
-  env.push(("MOON_PROVE_PRELUDE_OVERRIDE", prelude_dir))
+  env.push(("MOON_PROVE_PRELUDE_OVERRIDE", clean_dir))
   Ok({ program: base.program, args: base.args, cwd: base.cwd, env })
+}
+
+///|
+/// Q14-30: Single-argument directory-derived variant of `cmd_prove_machine_int_verified`.
+/// Derives `<clean_dir>/moonbit_builtin_prelude.mlw` directly from `prelude_dir`,
+/// verifies its live SHA-256 against `lock.machine_int_prelude_sha256`, and exports
+/// the exact verified `clean_dir` as `MOON_PROVE_PRELUDE_OVERRIDE`.
+pub fn cmd_prove_machine_int_for_dir(
+  lock : ResolvedLock,
+  prelude_dir : String,
+  cwd? : String,
+  target_dir? : String,
+  frozen~ : Bool = false,
+  output_json~ : Bool = true,
+  why3_config? : String,
+  path? : String,
+) -> Result[CommandSpec, PreludePinCheckResult] {
+  let derived_file = match derive_machine_int_prelude_file(prelude_dir) {
+    Some(f) => f
+    None =>
+      return Err(verify_resolved_lock_prelude_dir(lock, prelude_dir))
+  }
+  cmd_prove_machine_int_verified(
+    lock,
+    prelude_dir,
+    derived_file,
+    cwd?,
+    target_dir?,
+    frozen~,
+    output_json~,
+    why3_config?,
+    path?,
+  )
 }

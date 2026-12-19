@@ -662,34 +662,56 @@ test "Q14-30: moon prove machine-integer prelude sha256 pin validator accepts ex
     target_lane="lean",
   )
 
-  let prelude_file = "_q14_30_prelude_fixture.mlw"
+  let prelude_dir = "_q14_30_prelude_dir"
+  let prelude_file = prelude_dir + "/moonbit_builtin_prelude.mlw"
   try @fs.remove_file(prelude_file) catch { _ => () }
+  try @fs.create_dir(prelude_dir) catch { _ => () }
   @fs.write_bytes_to_file(prelude_file, prelude_bytes)
 
-  // Acceptance: real prelude file on disk matches lock pin -> passes and allows moon prove.
-  let ok_chk = verify_resolved_lock_prelude_file(resolved, prelude_file)
+  // Acceptance: real prelude file derived from `prelude_dir` matches lock pin -> passes and allows moon prove.
+  let ok_chk = verify_resolved_lock_prelude_dir(resolved, prelude_dir)
   assert_eq(ok_chk.verdict, Passed)
   assert_true(ok_chk.moon_prove_allowed)
   assert_eq(ok_chk.actual_sha256, Some(prelude_sha))
+  let ok_file_chk = verify_resolved_lock_prelude_file(resolved, prelude_file)
+  assert_eq(ok_file_chk.verdict, Passed)
+  assert_true(ok_file_chk.moon_prove_allowed)
   let cmd_ok = cmd_prove_machine_int_verified(
     resolved,
-    "/opt/prelude_proof_machine_int",
+    prelude_dir,
     prelude_file,
     frozen=true,
   )
-  assert_true(cmd_ok is Ok(_))
+  match cmd_ok {
+    Ok(spec) => {
+      let mut found_override = ""
+      for kv in spec.env {
+        if kv.0 == "MOON_PROVE_PRELUDE_OVERRIDE" {
+          found_override = kv.1
+        }
+      }
+      assert_eq(found_override, prelude_dir)
+    }
+    Err(_) => fail("expected valid derived prelude dir to pass")
+  }
+  let cmd_dir_ok = cmd_prove_machine_int_for_dir(
+    resolved,
+    prelude_dir + "/",
+    frozen=true,
+  )
+  assert_true(cmd_dir_ok is Ok(_))
 
   // Negative control: tampered prelude file on disk -> fails and blocks moon prove execution!
   @fs.write_bytes_to_file(
     prelude_file,
     b"(* TAMPERED moonbit_builtin_prelude.mlw *)\n",
   )
-  let bad_chk = verify_resolved_lock_prelude_file(resolved, prelude_file)
+  let bad_chk = verify_resolved_lock_prelude_dir(resolved, prelude_dir)
   assert_eq(bad_chk.verdict, Failed)
   assert_false(bad_chk.moon_prove_allowed)
   let cmd_bad = cmd_prove_machine_int_verified(
     resolved,
-    "/opt/prelude_proof_machine_int",
+    prelude_dir,
     prelude_file,
     frozen=true,
   )
@@ -713,6 +735,7 @@ test "Q14-30: moon prove machine-integer prelude sha256 pin validator accepts ex
   assert_false(missing_pin_chk.moon_prove_allowed)
 
   try @fs.remove_file(prelude_file) catch { _ => () }
+  try @fs.remove_dir(prelude_dir) catch { _ => () }
 }
 
 ///|
@@ -1264,4 +1287,203 @@ test "W1-07 / Q03-03: pinning reader tools (drwatt, mars) without verified confo
     published_corpus_bytes=corpus_bytes,
   )
   assert_true(resolved_pinned.find_tool("spec_reader_ext") is Some(_))
+}
+
+///|
+test "W1-09 / Q14-30: cmd_prove_machine_int_verified rejects differing prelude_dir substitution and parses [prelude] pin" {
+  let prelude_bytes = b"(* w1-09 real machine-int prelude bytes *)\n"
+  let prelude_sha = sha256_bytes_hex(prelude_bytes)
+  let lock_toml =
+    #|[moonbit]
+    #|arches = ["linux-x86_64", "linux-aarch64"]
+    #|
+    #|[prelude]
+    #|machine_int_prelude_sha256 = "
+  let core = parse_core_lock_toml(
+    "toolchain.lock",
+    lock_toml + prelude_sha + "\"\n",
+  )
+  // Must parse [prelude].machine_int_prelude_sha256 directly from lock TOML.
+  assert_eq(core.machine_int_prelude_sha256, Some(prelude_sha))
+
+  let resolved = resolve_core_and_lane_locks(core, [])
+  let good_file = "_w1_09_independent_prelude.mlw"
+  try @fs.remove_file(good_file) catch { _ => () }
+  @fs.write_bytes_to_file(good_file, prelude_bytes)
+
+  // Attempting to verify `good_file` while exporting a DIFFERENT `prelude_dir`
+  // into `MOON_PROVE_PRELUDE_OVERRIDE` MUST be rejected fail-closed!
+  let substituted = cmd_prove_machine_int_verified(
+    resolved,
+    "/tmp/substituted_unverified_prelude_dir",
+    good_file,
+    frozen=true,
+  )
+  try @fs.remove_file(good_file) catch { _ => () }
+  assert_true(substituted is Err(_))
+}
+
+///|
+test "W1-09 / Q14-30: cmd_prove_machine_int_verified rejects independent file path vs exported prelude_dir" {
+  let prelude_bytes = b"(* w1-09 independent file vs dir substitution *)\n"
+  let prelude_sha = sha256_bytes_hex(prelude_bytes)
+  let lock_toml = "[moonbit]\narches = [\"linux-x86_64\"]\nprelude_proof_machine_int_sha256 = \"" +
+    prelude_sha +
+    "\"\n"
+  let core = parse_core_lock_toml("toolchain.lock", lock_toml)
+  let resolved = resolve_core_and_lane_locks(core, [])
+  let good_file = "_w1_09_dir_sub_prelude.mlw"
+  try @fs.remove_file(good_file) catch { _ => () }
+  @fs.write_bytes_to_file(good_file, prelude_bytes)
+  let substituted = cmd_prove_machine_int_verified(
+    resolved,
+    "/tmp/unverified_substituted_dir",
+    good_file,
+    frozen=true,
+  )
+  try @fs.remove_file(good_file) catch { _ => () }
+  assert_true(substituted is Err(_))
+
+  // Path traversal (`..`) in prelude_dir or prelude_file_path MUST be rejected!
+  assert_true(
+    cmd_prove_machine_int_for_dir(resolved, "../escape_dir", frozen=true) is Err(_),
+  )
+  assert_true(
+    cmd_prove_machine_int_verified(
+      resolved,
+      "ok_dir/../escape",
+      "ok_dir/../escape/moonbit_builtin_prelude.mlw",
+      frozen=true,
+    ) is Err(_),
+  )
+
+  // Missing prelude pin in lock TOML rejects machine-int prove!
+  let no_pin_core = parse_core_lock_toml(
+    "toolchain.lock",
+    "[moonbit]\narches = [\"linux-x86_64\"]\n",
+  )
+  assert_eq(no_pin_core.machine_int_prelude_sha256, None)
+  let no_pin_resolved = resolve_core_and_lane_locks(no_pin_core, [])
+  assert_true(
+    cmd_prove_machine_int_for_dir(no_pin_resolved, "_any_dir", frozen=true) is Err(_),
+  )
+
+  // Conflicting prelude pins across [moonbit] and [prelude] rejected fail-closed!
+  let conflict_rejected = try {
+    ignore(
+      parse_core_lock_toml(
+        "toolchain.lock",
+        "[moonbit]\nmachine_int_prelude_sha256 = \"" +
+        prelude_sha +
+        "\"\n[prelude]\nmachine_int_prelude_sha256 = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n",
+      ),
+    )
+    false
+  } catch {
+    PreludePinMismatch(..) => true
+    _ => false
+  }
+  assert_true(conflict_rejected)
+}
+
+///|
+test "W1-09 commands.mbt: verified command and installer entry points enforce active-arch sha256 and prelude dir" {
+  let moon_bytes = b"\x7fELF-commands-pinned-moon-x86_64"
+  let moon_sha = sha256_bytes_hex(moon_bytes)
+  let prelude_bytes = b"(* commands verified prelude *)\n"
+  let prelude_sha = sha256_bytes_hex(prelude_bytes)
+  let toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    moon_sha +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"NEEDS-RUN\"\nmachine_int_prelude_sha256 = \"" +
+    prelude_sha +
+    "\"\n"
+  let core = parse_core_lock_toml("toolchain.lock", toml)
+  let resolved = resolve_core_and_lane_locks(core, [])
+
+  let bin_path = "_w1_09_cmd_moon.bin"
+  let install_path = "_w1_09_cmd_install_moon.bin"
+  let pdir = "_w1_09_cmd_prelude_dir"
+  let pfile = pdir + "/moonbit_builtin_prelude.mlw"
+  try @fs.remove_file(bin_path) catch { _ => () }
+  try @fs.remove_file(install_path) catch { _ => () }
+  try @fs.remove_file(pfile) catch { _ => () }
+  try @fs.create_dir(pdir) catch { _ => () }
+  @fs.write_bytes_to_file(bin_path, moon_bytes)
+  @fs.write_bytes_to_file(pfile, prelude_bytes)
+
+  // Valid pinned binary + valid derived prelude dir pass!
+  assert_eq(
+    cmd_check_verified(resolved, LinuxX86_64, bin_path, frozen=true).verdict,
+    Passed,
+  )
+  assert_eq(
+    cmd_test_verified(resolved, LinuxX86_64, bin_path, frozen=true).verdict,
+    Passed,
+  )
+  assert_eq(
+    cmd_info_verified(resolved, LinuxX86_64, bin_path, frozen=true).verdict,
+    Passed,
+  )
+  match
+    cmd_prove_verified(
+      resolved,
+      LinuxX86_64,
+      bin_path,
+      machine_int_prelude_dir=pdir,
+      frozen=true,
+    ) {
+    Ok(pre) => assert_eq(pre.verdict, Passed)
+    Err(_) => fail("expected cmd_prove_verified to pass on valid binary + prelude")
+  }
+
+  // Wrong architecture (aarch64 NEEDS-RUN) fails closed with ToolError!
+  assert_eq(
+    cmd_check_verified(resolved, LinuxAarch64, bin_path, frozen=true).verdict,
+    ToolError,
+  )
+
+  // Tampered binary aborts cmd_tool_exec_verified with 0 executions!
+  @fs.write_bytes_to_file(bin_path, b"\x7fELF-TAMPERED-MOON")
+  let mut execs = 0
+  let bad_exec = cmd_tool_exec_verified(
+    resolved,
+    LinuxX86_64,
+    "moon",
+    bin_path,
+    ["check"],
+    fn(_) {
+      execs = execs + 1
+      Passed
+    },
+  )
+  assert_eq(execs, 0)
+  assert_false(bad_exec.executed)
+  assert_eq(bad_exec.verdict, ToolError)
+
+  // Installer path rejects corrupted bytes and writes authentic bytes!
+  let bad_inst = cmd_install_verified(
+    resolved,
+    LinuxX86_64,
+    "moon",
+    install_path,
+    b"corrupt",
+  )
+  assert_eq(bad_inst.verdict, Failed)
+  assert_false(bad_inst.wrote_target)
+  assert_false(@fs.path_exists(install_path))
+
+  let ok_inst = cmd_install_verified(
+    resolved,
+    LinuxX86_64,
+    "moon",
+    install_path,
+    moon_bytes,
+  )
+  assert_eq(ok_inst.verdict, Passed)
+  assert_true(ok_inst.wrote_target)
+
+  try @fs.remove_file(bin_path) catch { _ => () }
+  try @fs.remove_file(install_path) catch { _ => () }
+  try @fs.remove_file(pfile) catch { _ => () }
+  try @fs.remove_dir(pdir) catch { _ => () }
 }

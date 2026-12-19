@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -314,4 +315,14 @@ int32_t tc_proc_mkdir_p(const uint8_t *path_buf, int32_t path_len) {
     }
     if (mkdir(path, 0755) != 0 && errno != EEXIST) return -1;
     return 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t tc_proc_arch(uint8_t *out_buf, int32_t out_cap) {
+    struct utsname u;
+    if (uname(&u) != 0) return -1;
+    int32_t rlen = (int32_t)strlen(u.machine);
+    if (rlen <= 0 || rlen > out_cap) return -1;
+    memcpy(out_buf, u.machine, (size_t)rlen);
+    return rlen;
 }

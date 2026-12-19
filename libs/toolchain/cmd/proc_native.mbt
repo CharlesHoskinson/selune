@@ -64,6 +64,10 @@ extern "c" fn ffi_tc_proc_which(
 extern "c" fn ffi_tc_proc_mkdir_p(path_buf : Bytes, path_len : Int) -> Int = "tc_proc_mkdir_p"
 
 ///|
+#borrow(out_buf)
+extern "c" fn ffi_tc_proc_arch(out_buf : FixedArray[Byte], out_cap : Int) -> Int = "tc_proc_arch"
+
+///|
 fn pack_nul_strings(items : Array[String]) -> Bytes {
   let chunks : Array[Bytes] = []
   let mut total = 0
@@ -192,4 +196,15 @@ fn host_which(exe : String, search_path : String) -> String {
 fn host_mkdir_p(path : String) -> Bool {
   let pb = @utf8.encode(path)
   ffi_tc_proc_mkdir_p(pb, pb.length()) == 0
+}
+
+///|
+fn host_arch_name() -> String {
+  let out = FixedArray::make(256, b'\x00')
+  let n = ffi_tc_proc_arch(out, 256)
+  if n <= 0 {
+    ""
+  } else {
+    decode_out_buf(out, n)
+  }
 }

@@ -15,6 +15,10 @@ pub let toolchain_digest_domain : String = "silverfire-toolchain-digest/1"
 pub let pinned_machine_int_prelude_sha256 : String = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
 
 ///|
+/// Canonical filename of the machine-integer proof prelude inside `MOON_PROVE_PRELUDE_OVERRIDE` (`Q14-30`).
+pub let machine_int_prelude_filename : String = "moonbit_builtin_prelude.mlw"
+
+///|
 /// Canonical SHA-256 of the published `libs/identity/corpus/ears_digest_vectors.json`
 /// conformance vector corpus (`Q03-02`, `Q03-03`).
 pub let published_ears_vectors_sha256 : String = "b7dc717795a4fe5e20c0bf07fb013232fc0c187d56010a9c112dbd95d43aacc1"

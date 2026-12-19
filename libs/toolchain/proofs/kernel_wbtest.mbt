@@ -184,3 +184,22 @@ test "Q03-03 proved toolchain reader conformance pin gate positive and drop witn
     ),
   )
 }
+
+///|
+test "Q14-30 proved prelude directory-binding and verified-dir gate witnesses" {
+  // Positive witness: clean normalized dir, no traversal, derived file, matching parent.
+  assert_true(prelude_dir_matches_verified_file(true, true, true, true))
+  assert_eq(q14_prelude_verified_dir_gate(3, true, true, true), 1)
+  // Hypothesis-drop controls for directory binding:
+  assert_false(prelude_dir_matches_verified_file(false, true, true, true))
+  assert_false(prelude_dir_matches_verified_file(true, false, true, true))
+  assert_false(prelude_dir_matches_verified_file(true, true, false, true))
+  assert_false(prelude_dir_matches_verified_file(true, true, true, false))
+  // Combined gate drops (missing pin, NEEDS-RUN, differing dir, missing file, bad hash):
+  assert_eq(q14_prelude_verified_dir_gate(0, true, true, true), 2)
+  assert_eq(q14_prelude_verified_dir_gate(1, true, true, true), 2)
+  assert_eq(q14_prelude_verified_dir_gate(2, true, true, true), 2)
+  assert_eq(q14_prelude_verified_dir_gate(3, false, true, true), 2)
+  assert_eq(q14_prelude_verified_dir_gate(3, true, false, true), 2)
+  assert_eq(q14_prelude_verified_dir_gate(3, true, true, false), 2)
+}

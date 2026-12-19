@@ -1,0 +1,7 @@
+import {
+  "hoskinson/agentic_toolchain" @tc,
+}
+
+import {
+  "moonbitlang/x/fs",
+} for "wbtest"

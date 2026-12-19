@@ -1132,6 +1132,40 @@ fn parse_lock_int_or(raw : String, fallback : Int) -> Int {
 }
 
 ///|
+fn merge_prelude_pin_opt(
+  existing : String?,
+  candidate : String?,
+) -> String? raise LockModelError {
+  match candidate {
+    None => existing
+    Some(raw) => {
+      let trimmed = raw.trim().to_owned()
+      match classify_pin_digest(Some(trimmed)) {
+        InvalidFormat(v) =>
+          raise InvalidPinFormat(
+            tool="prelude_proof_machine_int",
+            arch="all",
+            value=v,
+          )
+        _ => ()
+      }
+      match existing {
+        None => Some(trimmed)
+        Some(prev) =>
+          if constant_time_hex_eq(prev, trimmed) {
+            Some(prev)
+          } else {
+            raise PreludePinMismatch(
+              expected_sha256=prev,
+              actual_sha256=trimmed,
+            )
+          }
+      }
+    }
+  }
+}
+
+///|
 /// Parse a core toolchain lockfile (compatible with root `toolchain.lock` plus
 /// `[lane_bindings.<lane>]`, `[scoped_override.<lane>.<tool>]`,
 /// `[reader_conformance.<tool>]`, `requirement_readers = [...]`, and
@@ -1165,10 +1199,14 @@ pub fn parse_core_lock_toml(
             None => ()
           }
       }
-      match extract_opt_unquoted(tbl, "prelude_proof_machine_int_sha256") {
-        Some(p) => prelude_pin = Some(p)
-        None => ()
-      }
+      prelude_pin = merge_prelude_pin_opt(
+        prelude_pin,
+        extract_opt_unquoted(tbl, "prelude_proof_machine_int_sha256"),
+      )
+      prelude_pin = merge_prelude_pin_opt(
+        prelude_pin,
+        extract_opt_unquoted(tbl, "machine_int_prelude_sha256"),
+      )
       match tbl.get("requirement_readers") {
         Some(raw_rr) =>
           for r in parse_lock_str_array(raw_rr) {
@@ -1176,13 +1214,70 @@ pub fn parse_core_lock_toml(
           }
         None => ()
       }
+      // Support optional moon / moonc binary sha256 pins directly in [moonbit].
+      let moon_x86 = extract_opt_unquoted(tbl, "moon_binary_sha256_linux_x86_64")
+      let moon_arm = extract_opt_unquoted(
+        tbl,
+        "moon_binary_sha256_linux_aarch64",
+      )
+      if moon_x86 is Some(_) || moon_arm is Some(_) {
+        let ver = match extract_opt_unquoted(tbl, "moon") {
+          Some(v) => v
+          None => ""
+        }
+        tools.push({
+          tool: "moon",
+          version: ver,
+          pins: { x86_64: moon_x86, aarch64: moon_arm },
+          artifact_url: None,
+        })
+      }
+      let moonc_x86 = extract_opt_unquoted(
+        tbl,
+        "moonc_binary_sha256_linux_x86_64",
+      )
+      let moonc_arm = extract_opt_unquoted(
+        tbl,
+        "moonc_binary_sha256_linux_aarch64",
+      )
+      if moonc_x86 is Some(_) || moonc_arm is Some(_) {
+        let ver = match extract_opt_unquoted(tbl, "moonc") {
+          Some(v) => v
+          None => ""
+        }
+        tools.push({
+          tool: "moonc",
+          version: ver,
+          pins: { x86_64: moonc_x86, aarch64: moonc_arm },
+          artifact_url: None,
+        })
+      }
+      continue
+    }
+    if sec == "prelude" {
+      prelude_pin = merge_prelude_pin_opt(
+        prelude_pin,
+        extract_opt_unquoted(tbl, "machine_int_prelude_sha256"),
+      )
+      prelude_pin = merge_prelude_pin_opt(
+        prelude_pin,
+        extract_opt_unquoted(tbl, "prelude_proof_machine_int_sha256"),
+      )
+      prelude_pin = merge_prelude_pin_opt(
+        prelude_pin,
+        extract_opt_unquoted(tbl, "sha256"),
+      )
       continue
     }
     if sec == "verification" || sec == "identity" {
-      match extract_opt_unquoted(tbl, "prelude_proof_machine_int_sha256") {
-        Some(p) => prelude_pin = Some(p)
-        None => ()
-      }
+      prelude_pin = merge_prelude_pin_opt(
+        prelude_pin,
+        extract_opt_unquoted(tbl, "prelude_proof_machine_int_sha256"),
+      )
+      prelude_pin = merge_prelude_pin_opt(
+        prelude_pin,
+        extract_opt_unquoted(tbl, "machine_int_prelude_sha256"),
+      )
       match tbl.get("requirement_readers") {
         Some(raw_rr) =>
           for r in parse_lock_str_array(raw_rr) {

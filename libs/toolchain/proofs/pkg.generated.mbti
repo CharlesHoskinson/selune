@@ -8,6 +8,8 @@ pub fn m0_three_run_agree(Int32, Int32, Int32) -> Bool
 
 pub fn m0_three_run_transitive(Int32, Int32, Int32) -> Bool
 
+pub fn prelude_dir_matches_verified_file(Bool, Bool, Bool, Bool) -> Bool
+
 pub fn q03_toolchain_reader_pin_gate(Bool, Int32, Bool, Bool, Bool, Int32, Bool, Int32, Int32, Int32, Bool) -> Bool
 
 pub fn q05_backend_preexec_gate(Int32, Int32, Bool, Bool, Bool) -> Int32
@@ -27,6 +29,8 @@ pub fn q05_release_gate_pin_admissible(Bool, Int32, Int32) -> Int32
 pub fn q05_scoped_override_allowed(Bool, Bool, Int32, Int32, Int32, Int32, Bool, Int32) -> Bool
 
 pub fn q14_prelude_pin_gate(Int32, Bool, Bool) -> Int32
+
+pub fn q14_prelude_verified_dir_gate(Int32, Bool, Bool, Bool) -> Int32
 
 pub fn sarif_severity_of_status(Int32) -> Int32
 

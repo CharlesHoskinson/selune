@@ -228,3 +228,32 @@ test "blackbox W1-07 / Q03-03: reader conformance gate enforces verified publish
     None => fail("expected resolved drwatt override pin")
   }
 }
+
+///|
+test "blackbox W1-09: directory-derived machine-int prelude pin and verified command entry points" {
+  let moon_bytes = b"\x7fELF-blackbox-moon-bin"
+  let moon_sha = @agentic_toolchain.sha256_bytes_hex(moon_bytes)
+  let prelude_bytes = b"(* blackbox machine-int prelude *)\n"
+  let prelude_sha = @agentic_toolchain.sha256_bytes_hex(prelude_bytes)
+  let toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    moon_sha +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"NEEDS-RUN\"\n\n[prelude]\nmachine_int_prelude_sha256 = \"" +
+    prelude_sha +
+    "\"\n"
+  let core = @agentic_toolchain.parse_core_lock_toml("toolchain.lock", toml)
+  assert_eq(core.machine_int_prelude_sha256, Some(prelude_sha))
+  let resolved = @agentic_toolchain.resolve_core_and_lane_locks(core, [])
+  assert_eq(
+    @agentic_toolchain.derive_machine_int_prelude_file("/opt/prelude/"),
+    Some("/opt/prelude/moonbit_builtin_prelude.mlw"),
+  )
+  assert_eq(@agentic_toolchain.derive_machine_int_prelude_file("../bad"), None)
+  // Missing prelude file on disk fails closed
+  assert_true(
+    @agentic_toolchain.cmd_prove_machine_int_for_dir(
+      resolved,
+      "_nonexistent_prelude_dir_w1_09",
+      frozen=true,
+    ) is Err(_),
+  )
+}

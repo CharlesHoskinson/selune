@@ -22,6 +22,8 @@ pub fn classify_pin_digest(String?) -> PinDigestState
 
 pub fn cmd_check(cwd? : String, target_dir? : String, frozen? : Bool, deny_warn? : Bool, output_json? : Bool, target? : String, path? : String) -> CommandSpec
 
+pub fn cmd_check_verified(ResolvedLock, LockArch, String, cwd? : String, target_dir? : String, frozen? : Bool, deny_warn? : Bool, output_json? : Bool, target? : String, path? : String) -> BackendPreExecResult
+
 pub fn cmd_ide_analyze(package_dirs? : Array[String], cwd? : String, no_check? : Bool, target? : String) -> CommandSpec
 
 pub fn cmd_ide_codelens(String, cwd? : String, no_check? : Bool, target? : String) -> CommandSpec
@@ -44,11 +46,23 @@ pub fn cmd_ide_workspace_symbols(String, cwd? : String, json? : Bool, no_check? 
 
 pub fn cmd_info(cwd? : String, target_dir? : String, frozen? : Bool, target? : String, pkg? : String, path? : String) -> CommandSpec
 
+pub fn cmd_info_verified(ResolvedLock, LockArch, String, cwd? : String, target_dir? : String, frozen? : Bool, target? : String, pkg? : String, path? : String) -> BackendPreExecResult
+
+pub fn cmd_install_verified(ResolvedLock, LockArch, String, String, Bytes) -> InstallerPrepResult
+
 pub fn cmd_prove(cwd? : String, target_dir? : String, frozen? : Bool, output_json? : Bool, why3_config? : String, path? : String) -> CommandSpec
+
+pub fn cmd_prove_machine_int_for_dir(ResolvedLock, String, cwd? : String, target_dir? : String, frozen? : Bool, output_json? : Bool, why3_config? : String, path? : String) -> Result[CommandSpec, PreludePinCheckResult]
 
 pub fn cmd_prove_machine_int_verified(ResolvedLock, String, String, cwd? : String, target_dir? : String, frozen? : Bool, output_json? : Bool, why3_config? : String, path? : String) -> Result[CommandSpec, PreludePinCheckResult]
 
+pub fn cmd_prove_verified(ResolvedLock, LockArch, String, machine_int_prelude_dir? : String, cwd? : String, target_dir? : String, frozen? : Bool, output_json? : Bool, why3_config? : String, path? : String) -> Result[BackendPreExecResult, PreludePinCheckResult]
+
 pub fn cmd_test(cwd? : String, target_dir? : String, frozen? : Bool, test_failure_json? : Bool, outline? : Bool, filter? : String, target? : String, path? : String) -> CommandSpec
+
+pub fn cmd_test_verified(ResolvedLock, LockArch, String, cwd? : String, target_dir? : String, frozen? : Bool, test_failure_json? : Bool, outline? : Bool, filter? : String, target? : String, path? : String) -> BackendPreExecResult
+
+pub fn cmd_tool_exec_verified(ResolvedLock, LockArch, String, String, Array[String], (CommandSpec) -> LockVerdict, cwd? : String, env? : Array[(String, String)]) -> BackendPreExecResult
 
 pub fn compare_utf8_lex(String, String) -> Int32
 
@@ -57,6 +71,8 @@ pub fn compute_ears_statement_digest_for_lock(String) -> String
 pub fn compute_toolchain_digest(LockFileEntry, Array[LockFileEntry]) -> String raise LockModelError
 
 pub fn constant_time_hex_eq(String, String) -> Bool
+
+pub fn derive_machine_int_prelude_file(String) -> String?
 
 pub fn doctor_verify_environment(ResolvedLock, LockArch, Array[InstalledBinaryProbe]) -> DoctorReport
 
@@ -92,9 +108,13 @@ pub fn lock_file_entry_from_text(String, String) -> LockFileEntry
 
 pub fn lock_verdict_from_code(Int32) -> LockVerdict
 
+pub let machine_int_prelude_filename : String
+
 pub fn mbti_digest(String) -> String
 
 pub let needs_run_sentinel : String
+
+pub fn normalize_clean_prelude_dir(String) -> String?
 
 pub fn normalize_mbti(String) -> String
 
@@ -152,6 +172,8 @@ pub fn reproducible_env(moon_bin_path? : String) -> Array[(String, String)]
 
 pub fn resolve_core_and_lane_locks(CoreLockRegistry, Array[LaneLockFile], target_lane? : String, reader_conformance? : Array[ReaderConformanceRecord], declared_readers? : Array[String], published_corpus_bytes? : Bytes) -> ResolvedLock raise LockModelError
 
+pub fn run_command_spec_verified(ResolvedLock, LockArch, String, String, CommandSpec, (CommandSpec) -> LockVerdict) -> BackendPreExecResult
+
 pub fn sha256_bytes_hex(Bytes) -> String
 
 pub fn sha256_utf8_hex(String) -> String
@@ -160,6 +182,8 @@ pub let toolchain_digest_domain : String
 
 pub fn verify_ci_install_plan(ResolvedLock, LockArch, Array[InstallPlanStep]) -> InstallComplianceReport
 
+pub fn verify_command_spec_for_lock(ResolvedLock, LockArch, String, String, CommandSpec) -> BackendPreExecResult
+
 pub fn verify_container_install_plan(ResolvedLock, LockArch, Array[InstallPlanStep]) -> InstallComplianceReport
 
 pub fn verify_machine_int_prelude_bytes(String?, String, Bytes?) -> PreludePinCheckResult
@@ -167,6 +191,8 @@ pub fn verify_machine_int_prelude_bytes(String?, String, Bytes?) -> PreludePinCh
 pub fn verify_machine_int_prelude_file(String?, String) -> PreludePinCheckResult
 
 pub fn verify_published_ears_vectors_corpus_bytes(Bytes) -> (String, Int32) raise LockModelError
+
+pub fn verify_resolved_lock_prelude_dir(ResolvedLock, String) -> PreludePinCheckResult
 
 pub fn verify_resolved_lock_prelude_file(ResolvedLock, String) -> PreludePinCheckResult
 

@@ -419,3 +419,195 @@ pub fn cmd_ide_gen_symbols(
   push_ide_common(args, no_check, target)
   make_moon_cmd(args, cwd?)
 }
+
+///|
+/// Q05-05: Bind an existing `CommandSpec` to a pinned tool binary path on disk and
+/// verify its live SHA-256 for the active architecture BEFORE returning a runnable
+/// command. Returns `ToolError` (`command = None`) on mismatch, missing pin, or `NEEDS-RUN`.
+pub fn verify_command_spec_for_lock(
+  lock : ResolvedLock,
+  arch : LockArch,
+  tool : String,
+  binary_path : String,
+  spec : CommandSpec,
+) -> BackendPreExecResult {
+  backend_preexec_verify_file(lock, arch, {
+    tool,
+    binary_path,
+    args: spec.args,
+    cwd: spec.cwd,
+    env: spec.env,
+  })
+}
+
+///|
+/// Q05-05: Verify the active-architecture binary SHA-256 of `binary_path` against
+/// `lock` FIRST, then invoke `runner(verified_cmd)` ONLY if verification passes.
+/// Aborts with `ToolError` and `executed = false` on any mismatch or missing pin.
+pub fn run_command_spec_verified(
+  lock : ResolvedLock,
+  arch : LockArch,
+  tool : String,
+  binary_path : String,
+  spec : CommandSpec,
+  runner : (CommandSpec) -> LockVerdict,
+) -> BackendPreExecResult {
+  backend_invoke_verified_file(
+    lock,
+    arch,
+    {
+      tool,
+      binary_path,
+      args: spec.args,
+      cwd: spec.cwd,
+      env: spec.env,
+    },
+    runner,
+  )
+}
+
+///|
+/// Q05-05: Build and pre-execution-verify a `moon check` command against `lock` for `arch`.
+pub fn cmd_check_verified(
+  lock : ResolvedLock,
+  arch : LockArch,
+  moon_binary_path : String,
+  cwd? : String,
+  target_dir? : String,
+  frozen~ : Bool = false,
+  deny_warn~ : Bool = false,
+  output_json~ : Bool = true,
+  target? : String,
+  path? : String,
+) -> BackendPreExecResult {
+  let spec = cmd_check(
+    cwd?,
+    target_dir?,
+    frozen~,
+    deny_warn~,
+    output_json~,
+    target?,
+    path?,
+  )
+  verify_command_spec_for_lock(lock, arch, "moon", moon_binary_path, spec)
+}
+
+///|
+/// Q05-05: Build and pre-execution-verify a `moon test` command against `lock` for `arch`.
+pub fn cmd_test_verified(
+  lock : ResolvedLock,
+  arch : LockArch,
+  moon_binary_path : String,
+  cwd? : String,
+  target_dir? : String,
+  frozen~ : Bool = false,
+  test_failure_json~ : Bool = true,
+  outline~ : Bool = false,
+  filter? : String,
+  target? : String,
+  path? : String,
+) -> BackendPreExecResult {
+  let spec = cmd_test(
+    cwd?,
+    target_dir?,
+    frozen~,
+    test_failure_json~,
+    outline~,
+    filter?,
+    target?,
+    path?,
+  )
+  verify_command_spec_for_lock(lock, arch, "moon", moon_binary_path, spec)
+}
+
+///|
+/// Q05-05: Build and pre-execution-verify a `moon info` command against `lock` for `arch`.
+pub fn cmd_info_verified(
+  lock : ResolvedLock,
+  arch : LockArch,
+  moon_binary_path : String,
+  cwd? : String,
+  target_dir? : String,
+  frozen~ : Bool = false,
+  target? : String,
+  pkg? : String,
+  path? : String,
+) -> BackendPreExecResult {
+  let spec = cmd_info(cwd?, target_dir?, frozen~, target?, pkg?, path?)
+  verify_command_spec_for_lock(lock, arch, "moon", moon_binary_path, spec)
+}
+
+///|
+/// Q05-05 + Q14-30: Build and pre-execution-verify a `moon prove` command against
+/// `lock` for `arch`. When `machine_int_prelude_dir` is supplied, FIRST derives
+/// `<clean_dir>/moonbit_builtin_prelude.mlw` from `machine_int_prelude_dir` and
+/// verifies its live SHA-256 against `lock.machine_int_prelude_sha256` via
+/// `cmd_prove_machine_int_for_dir`, THEN verifies the `moon` binary SHA-256 on disk
+/// via `backend_preexec_verify_file`.
+pub fn cmd_prove_verified(
+  lock : ResolvedLock,
+  arch : LockArch,
+  moon_binary_path : String,
+  machine_int_prelude_dir? : String,
+  cwd? : String,
+  target_dir? : String,
+  frozen~ : Bool = false,
+  output_json~ : Bool = true,
+  why3_config? : String,
+  path? : String,
+) -> Result[BackendPreExecResult, PreludePinCheckResult] {
+  let spec = match machine_int_prelude_dir {
+    Some(pdir) =>
+      match
+        cmd_prove_machine_int_for_dir(
+          lock,
+          pdir,
+          cwd?,
+          target_dir?,
+          frozen~,
+          output_json~,
+          why3_config?,
+          path?,
+        ) {
+        Ok(s) => s
+        Err(check) => return Err(check)
+      }
+    None =>
+      cmd_prove(cwd?, target_dir?, frozen~, output_json~, why3_config?, path?)
+  }
+  Ok(verify_command_spec_for_lock(lock, arch, "moon", moon_binary_path, spec))
+}
+
+///|
+/// Q05-05: Execute any pinned backend tool (`z3`, `cvc5`, `moon`, `drwatt`, etc.)
+/// ONLY after verifying its active-architecture binary SHA-256 on disk.
+pub fn cmd_tool_exec_verified(
+  lock : ResolvedLock,
+  arch : LockArch,
+  tool : String,
+  binary_path : String,
+  args : Array[String],
+  runner : (CommandSpec) -> LockVerdict,
+  cwd? : String,
+  env~ : Array[(String, String)] = reproducible_env(),
+) -> BackendPreExecResult {
+  backend_invoke_verified_file(
+    lock,
+    arch,
+    { tool, binary_path, args, cwd, env },
+    runner,
+  )
+}
+
+///|
+/// Q05-09: Prepare and install a fetched tool binary into `target_path` ONLY after
+/// verifying its SHA-256 against the active-architecture pin in `lock`.
+pub fn cmd_install_verified(
+  lock : ResolvedLock,
+  arch : LockArch,
+  tool : String,
+  target_path : String,
+  artifact_bytes : Bytes,
+) -> InstallerPrepResult {
+  installer_prepare_binary_file(lock, arch, tool, target_path, artifact_bytes)
+}

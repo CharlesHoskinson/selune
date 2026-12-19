@@ -429,6 +429,66 @@ pub fn q03_toolchain_reader_pin_gate(
 }
 
 ///|
+/// Q14-30: Machine-integer prelude directory-to-file binding predicate.
+/// Returns true iff the exported `MOON_PROVE_PRELUDE_OVERRIDE` directory is
+/// normalized and non-empty, contains no path traversal (`..`, NUL, backslash),
+/// the checked prelude file is strictly derived from that exact directory
+/// (`<clean_dir>/moonbit_builtin_prelude.mlw`), and the exported override
+/// directory equals the verified file's parent directory.
+pub fn prelude_dir_matches_verified_file(
+  dir_normalized_clean : Bool,
+  no_path_traversal : Bool,
+  verified_file_derived_from_dir : Bool,
+  exported_dir_equals_verified_parent : Bool,
+) -> Bool where {
+  proof_ensure: res => (dir_normalized_clean || !res) &&
+    (no_path_traversal || !res) &&
+    (verified_file_derived_from_dir || !res) &&
+    (exported_dir_equals_verified_parent || !res) &&
+    res ==
+    (dir_normalized_clean &&
+    no_path_traversal &&
+    verified_file_derived_from_dir &&
+    exported_dir_equals_verified_parent),
+} {
+  dir_normalized_clean &&
+  no_path_traversal &&
+  verified_file_derived_from_dir &&
+  exported_dir_equals_verified_parent
+}
+
+///|
+/// Q14-30: Combined prelude directory-binding and SHA-256 pin verification gate.
+/// Returns `1` (`passed`) iff the lock pins a concrete SHA-256 (`pin_state == 3`),
+/// the checked prelude file is derived from the exact clean exported override
+/// directory (`dir_binding_ok`), the file exists, and its live SHA-256 matches
+/// the lock pin. Otherwise returns `2` (`failed`) and blocks `moon prove`.
+pub fn q14_prelude_verified_dir_gate(
+  pin_state : Int,
+  dir_binding_ok : Bool,
+  prelude_file_exists : Bool,
+  sha256_matches : Bool,
+) -> Int where {
+  proof_ensure: res => valid_lock_verdict_code(res) &&
+    (res == 1 || res == 2) &&
+    (is_concrete_sha256_pin(pin_state) || res == 2) &&
+    (dir_binding_ok || res == 2) &&
+    (prelude_file_exists || res == 2) &&
+    (sha256_matches || res == 2) &&
+    (is_passing_lock_verdict(res) ==
+    (is_concrete_sha256_pin(pin_state) &&
+    dir_binding_ok &&
+    prelude_file_exists &&
+    sha256_matches)),
+} {
+  if pin_state == 3 && dir_binding_ok && prelude_file_exists && sha256_matches {
+    1
+  } else {
+    2
+  }
+}
+
+///|
 test "verified M0 transitivity and SARIF severity kernels match runtime behavior" {
   assert_true(m0_three_run_transitive(42, 42, 42))
   assert_true(m0_three_run_agree(7, 7, 7))

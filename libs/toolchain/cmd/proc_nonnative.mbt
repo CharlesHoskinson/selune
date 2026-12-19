@@ -46,3 +46,8 @@ fn host_which(_exe : String, _search_path : String) -> String {
 fn host_mkdir_p(_path : String) -> Bool {
   false
 }
+
+///|
+fn host_arch_name() -> String {
+  ""
+}

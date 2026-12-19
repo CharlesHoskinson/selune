@@ -6,15 +6,52 @@ import {
 ----
 
 ///|
-/// Standalone MoonBit 1.0 RC1 script mode (`.mbtx`) runner for deterministic
-/// `moon check --output-json` checks via `moonx`.
+/// Standalone MoonBit 1.0 script mode (`.mbtx`) runner for deterministic
+/// lock-verified `moon check --output-json` via `toolchain-cli` (`Q05-05`).
+///
+/// Always delegates execution through `toolchain-cli check --require-binary-pin`
+/// so the active-architecture `moon` binary SHA-256 is verified against the
+/// resolved lockfile BEFORE invoking `moon check`.
+///
+/// Usage:
+///   moonx libs/toolchain/runner/m0_check.mbtx <target_dir> <lock_path> [moon_binary_path] [toolchain_cli_bin]
 fn main {
   let args = @env.args()
-  let target_dir = if args.length() > 1 { args[1] } else { "." }
+  if args.length() < 3 {
+    println("tool-error: usage: m0_check.mbtx <target_dir> <lock_path> [moon_binary_path] [toolchain_cli_bin]")
+    abort("missing required lock_path for binary sha256 verification")
+  }
+  let target_dir = args[1]
+  let lock_path = args[2]
+  let moon_bin_opt = if args.length() > 3 && !args[3].is_empty() {
+    Some(args[3])
+  } else {
+    None
+  }
+  let cli_bin = if args.length() > 4 && !args[4].is_empty() {
+    args[4]
+  } else {
+    "toolchain-cli"
+  }
+  let cli_args : Array[String] = [
+    "--cwd",
+    target_dir,
+    "--lock",
+    lock_path,
+    "check",
+    "--require-binary-pin",
+  ]
+  match moon_bin_opt {
+    Some(mb) => {
+      cli_args.push("--moon-binary")
+      cli_args.push(mb)
+    }
+    None => ()
+  }
   let env_map = Map([("LC_ALL", "C"), ("TZ", "UTC"), ("NO_COLOR", "1")])
   let res = @process.run(
-    "moon",
-    ["check", "--output-json"],
+    cli_bin,
+    cli_args,
     cwd=target_dir,
     extra_env=env_map,
     stdout=Collect,
@@ -27,7 +64,7 @@ fn main {
     println("FAIL exit=\{res.exit_code}")
     println(out_str)
     println(err_str)
-    abort("moon check failed")
+    abort("lock-verified moon check failed")
   }
   println("OK exit=0 dir=\{target_dir}")
   println(out_str.trim())

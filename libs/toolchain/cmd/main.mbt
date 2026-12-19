@@ -424,17 +424,122 @@ fn parse_int_strict(s : String) -> Int? {
 }
 
 ///|
-fn run_moon_captured(
-  args : Array[String],
+fn resolve_active_arch(arch_opt : String?) -> @tc.LockArch {
+  match arch_opt {
+    Some(raw) => @tc.parse_lock_arch(raw)
+    None => @tc.parse_lock_arch(host_arch_name())
+  }
+}
+
+///|
+fn format_lock_model_err(e : @tc.LockModelError) -> String {
+  match e {
+    InvalidDigestFraming(msg~) => "invalid digest framing: " + msg
+    UnregisteredTool(lane~, tool~) =>
+      "unregistered tool '" + tool + "' in lane '" + lane + "'"
+    UnauthorizedOverride(lane~, tool~, detail~) =>
+      "unauthorized override for '" + tool + "' in lane '" + lane + "': " + detail
+    CrossLaneLeakage(requested_lane~, recorded_lane~, tool~) =>
+      "cross-lane leakage for '" +
+      tool +
+      "': requested '" +
+      requested_lane +
+      "' recorded '" +
+      recorded_lane +
+      "'"
+    LaneBindingMismatch(lane~, path~, ..) =>
+      "lane binding sha256 mismatch for '" + lane + "' at " + path
+    UnknownLaneLock(lane~, path~) =>
+      "unknown lane lock '" + lane + "' at " + path
+    DuplicateLockPath(path~) => "duplicate lock path: " + path
+    DuplicateToolPin(tool~) => "duplicate tool pin: " + tool
+    InvalidPinFormat(tool~, arch~, value~) =>
+      "invalid pin format for '" + tool + "' (" + arch + "): " + value
+    NeedsRunRejected(tool~, arch~) =>
+      "NEEDS-RUN rejected for '" + tool + "' (" + arch + ")"
+    BinaryHashMismatch(tool~, arch~, ..) =>
+      "binary hash mismatch for '" + tool + "' (" + arch + ")"
+    BinaryMissing(tool~, path~) =>
+      "binary missing for '" + tool + "' at " + path
+    UnpinnedInstall(context~, tool~, detail~) =>
+      "unpinned install in " + context + " for '" + tool + "': " + detail
+    PreludePinMismatch(..) => "machine-integer prelude sha256 pin mismatch"
+    PreludeMissing(path~) => "machine-integer prelude missing at " + path
+    ReaderConformanceRejected(tool~, detail~) =>
+      "reader conformance rejected for '" + tool + "': " + detail
+    IoFailure(path~, detail~) => "I/O failure at " + path + ": " + detail
+  }
+}
+
+///|
+fn resolve_cli_lock(
+  lock_opt : String?,
   cwd : String,
-  custom_env : Array[(String, String)]?,
+  lane_lock_paths : Array[String],
+  target_lane : String?,
+) -> Result[(@tc.ResolvedLock, String), String] {
+  let lp = match lock_opt {
+    Some(p) =>
+      if @fs.path_exists(p) {
+        p
+      } else {
+        return Err("lockfile not found: " + p)
+      }
+    None =>
+      match find_toolchain_lock(cwd) {
+        Some(p) => p
+        None => return Err("unable to locate toolchain.lock from " + cwd)
+      }
+  }
+  let core_text = @fs.read_file_to_string(lp) catch {
+    @fs.IOError(msg) => return Err("failed reading lockfile " + lp + ": " + msg)
+  }
+  let core = try @tc.parse_core_lock_toml(lp, core_text) catch {
+    e => return Err(format_lock_model_err(e))
+  }
+  let lanes : Array[@tc.LaneLockFile] = []
+  for lane_path in lane_lock_paths {
+    let ltext = @fs.read_file_to_string(lane_path) catch {
+      @fs.IOError(msg) =>
+        return Err("failed reading lane lock " + lane_path + ": " + msg)
+    }
+    let lf = try @tc.parse_lane_lock_toml(lane_path, ltext) catch {
+      e => return Err(format_lock_model_err(e))
+    }
+    lanes.push(lf)
+  }
+  let resolved = try
+    @tc.resolve_core_and_lane_locks(core, lanes, target_lane?)
+  catch {
+    e => return Err(format_lock_model_err(e))
+  }
+  Ok((resolved, lp))
+}
+
+///|
+fn find_env_var_value(
+  env_list : Array[(String, String)],
+  name : String,
+) -> String {
+  for pair in env_list {
+    if pair.0 == name {
+      return pair.1
+    }
+  }
+  ""
+}
+
+///|
+fn run_verified_command_native(
+  cmd : @tc.CommandSpec,
+  fallback_cwd : String,
   clear_env : Bool,
 ) -> RunOutput {
   guard host_is_native() else {
     return {
       exit_code: 127,
       stdout: "",
-      stderr: "native target required to execute moon",
+      stderr: "native target required to execute binary",
     }
   }
   let tmp = match host_mkdtemp("mbt-tc-run-") {
@@ -448,19 +553,456 @@ fn run_moon_captured(
   }
   let out_path = path_join(tmp, "stdout.txt")
   let err_path = path_join(tmp, "stderr.txt")
-  let argv : Array[String] = ["moon"]
-  for a in args {
+  let argv : Array[String] = [cmd.program]
+  for a in cmd.args {
     argv.push(a)
+  }
+  let run_cwd = match cmd.cwd {
+    Some(c) => c
+    None => fallback_cwd
+  }
+  let rc = host_run_cmd(argv, run_cwd, cmd.env, clear_env, out_path, err_path)
+  let stdout = @fs.read_file_to_string(out_path) catch { _ => "" }
+  let stderr = @fs.read_file_to_string(err_path) catch { _ => "" }
+  host_rm_rf(tmp)
+  { exit_code: rc, stdout, stderr }
+}
+
+///|
+fn run_moon_captured_verified(
+  args : Array[String],
+  cwd : String,
+  custom_env : Array[(String, String)]?,
+  clear_env : Bool,
+  lock_opt : String?,
+  arch_override : String?,
+  moon_binary_override : String?,
+  require_binary_pin : Bool,
+) -> RunOutput {
+  guard host_is_native() else {
+    return {
+      exit_code: 127,
+      stdout: "",
+      stderr: "native target required to execute moon",
+    }
   }
   let env_list : Array[(String, String)] = match custom_env {
     Some(e) => e
     None => [("LC_ALL", "C"), ("TZ", "UTC"), ("NO_COLOR", "1")]
   }
-  let rc = host_run_cmd(argv, cwd, env_list, clear_env, out_path, err_path)
-  let stdout = @fs.read_file_to_string(out_path) catch { _ => "" }
-  let stderr = @fs.read_file_to_string(err_path) catch { _ => "" }
-  host_rm_rf(tmp)
-  { exit_code: rc, stdout, stderr }
+  let lock_res = resolve_cli_lock(lock_opt, cwd, [], None)
+  match lock_res {
+    Err(msg) =>
+      if require_binary_pin || moon_binary_override is Some(_) {
+        return {
+          exit_code: 126,
+          stdout: "",
+          stderr: "tool-error: " + msg,
+        }
+      }
+    Ok((resolved, _)) => {
+      let has_moon_pin = resolved.find_tool("moon") is Some(_)
+      if has_moon_pin || require_binary_pin || moon_binary_override is Some(_) {
+        let arch = resolve_active_arch(arch_override)
+        let custom_path = find_env_var_value(env_list, "PATH")
+        let resolved_bin = match moon_binary_override {
+          Some(b) => b
+          None => {
+            let found = host_which("moon", custom_path)
+            if found.is_empty() {
+              let home = host_getenv("HOME")
+              if !home.is_empty() && custom_path.is_empty() {
+                host_which("moon", path_join(path_join(home, ".moon"), "bin"))
+              } else {
+                ""
+              }
+            } else {
+              found
+            }
+          }
+        }
+        let mut captured : RunOutput = {
+          exit_code: 126,
+          stdout: "",
+          stderr: "",
+        }
+        let pre = @tc.backend_invoke_verified_file(
+          resolved,
+          arch,
+          {
+            tool: "moon",
+            binary_path: resolved_bin,
+            args,
+            cwd: Some(cwd),
+            env: env_list,
+          },
+          fn(verified_cmd) {
+            captured = run_verified_command_native(verified_cmd, cwd, clear_env)
+            if captured.exit_code == 0 {
+              @tc.LockVerdict::Passed
+            } else {
+              @tc.LockVerdict::Failed
+            }
+          },
+        )
+        if !pre.executed {
+          return {
+            exit_code: 126,
+            stdout: "",
+            stderr: pre.verdict.as_word() + ": " + pre.detail,
+          }
+        }
+        return captured
+      }
+    }
+  }
+  run_verified_command_native(
+    { program: "moon", args, cwd: Some(cwd), env: env_list },
+    cwd,
+    clear_env,
+  )
+}
+
+///|
+fn run_moon_captured(
+  args : Array[String],
+  cwd : String,
+  custom_env : Array[(String, String)]?,
+  clear_env : Bool,
+) -> RunOutput {
+  run_moon_captured_verified(
+    args, cwd, custom_env, clear_env, None, None, None, false,
+  )
+}
+
+///|
+fn cli_doctor_verify(
+  lock_path : String,
+  lane_locks : Array[String],
+  target_lane : String?,
+  arch_override : String?,
+  probes : Array[@tc.InstalledBinaryProbe],
+) -> (Int, String) {
+  let (resolved, _) = match
+    resolve_cli_lock(Some(lock_path), ".", lane_locks, target_lane) {
+    Ok(pair) => pair
+    Err(msg) => {
+      let buf = StringBuilder()
+      buf.write_string("{\"verdict\":\"failed\",\"detail\":")
+      write_json_str(buf, msg)
+      buf.write_char('}')
+      return (1, buf.to_string())
+    }
+  }
+  let arch = resolve_active_arch(arch_override)
+  let rep = @tc.doctor_verify_environment(resolved, arch, probes)
+  let buf = StringBuilder()
+  buf.write_string("{\"arch\":")
+  write_json_str(buf, rep.arch.canonical_name())
+  buf.write_string(",\"toolchain_digest\":")
+  write_json_str(buf, rep.toolchain_digest)
+  buf.write_string(",\"verdict\":")
+  write_json_str(buf, rep.verdict.as_word())
+  buf.write_string(",\"checks\":[")
+  for i = 0; i < rep.checks.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let c = rep.checks[i]
+    buf.write_string("{\"tool\":")
+    write_json_str(buf, c.tool)
+    buf.write_string(",\"verdict\":")
+    write_json_str(buf, c.verdict.as_word())
+    buf.write_string(",\"expected_sha256\":")
+    write_opt_str(buf, c.expected_sha256)
+    buf.write_string(",\"actual_sha256\":")
+    write_opt_str(buf, c.actual_sha256)
+    buf.write_string(",\"version_matched\":")
+    buf.write_string(if c.version_matched { "true" } else { "false" })
+    buf.write_string(",\"detail\":")
+    write_json_str(buf, c.detail)
+    buf.write_char('}')
+  }
+  buf.write_string("]}")
+  (if rep.verdict == @tc.LockVerdict::Passed { 0 } else { 1 }, buf.to_string())
+}
+
+///|
+fn cli_exec_tool_verified(
+  lock_path : String,
+  lane_locks : Array[String],
+  target_lane : String?,
+  arch_override : String?,
+  tool : String,
+  binary_path : String,
+  tool_args : Array[String],
+  cwd : String,
+  extra_env : Array[(String, String)],
+  clear_env : Bool,
+) -> (Int, String, @tc.BackendPreExecResult) {
+  let arch = resolve_active_arch(arch_override)
+  let (resolved, _) = match
+    resolve_cli_lock(Some(lock_path), cwd, lane_locks, target_lane) {
+    Ok(pair) => pair
+    Err(msg) => {
+      let err_res : @tc.BackendPreExecResult = {
+        tool,
+        arch,
+        verdict: @tc.LockVerdict::ToolError,
+        verified_sha256: None,
+        command: None,
+        executed: false,
+        detail: msg,
+      }
+      let buf = StringBuilder()
+      buf.write_string("{\"verdict\":\"tool-error\",\"executed\":false,\"detail\":")
+      write_json_str(buf, msg)
+      buf.write_char('}')
+      return (126, buf.to_string(), err_res)
+    }
+  }
+  let mut run_out : RunOutput = { exit_code: 126, stdout: "", stderr: "" }
+  let res = @tc.backend_invoke_verified_file(
+    resolved,
+    arch,
+    { tool, binary_path, args: tool_args, cwd: Some(cwd), env: extra_env },
+    fn(verified_cmd) {
+      run_out = run_verified_command_native(verified_cmd, cwd, clear_env)
+      if run_out.exit_code == 0 {
+        @tc.LockVerdict::Passed
+      } else {
+        @tc.LockVerdict::Failed
+      }
+    },
+  )
+  let buf = StringBuilder()
+  buf.write_string("{\"tool\":")
+  write_json_str(buf, res.tool)
+  buf.write_string(",\"arch\":")
+  write_json_str(buf, res.arch.canonical_name())
+  buf.write_string(",\"verdict\":")
+  write_json_str(buf, res.verdict.as_word())
+  buf.write_string(",\"executed\":")
+  buf.write_string(if res.executed { "true" } else { "false" })
+  buf.write_string(",\"verified_sha256\":")
+  write_opt_str(buf, res.verified_sha256)
+  buf.write_string(",\"exit_code\":")
+  buf.write_string(
+    if res.executed { run_out.exit_code.to_string() } else { "126" },
+  )
+  buf.write_string(",\"stdout\":")
+  write_json_str(buf, run_out.stdout)
+  buf.write_string(",\"stderr\":")
+  write_json_str(buf, run_out.stderr)
+  buf.write_string(",\"detail\":")
+  write_json_str(buf, res.detail)
+  buf.write_char('}')
+  let rc = if res.executed { run_out.exit_code } else { 126 }
+  (rc, buf.to_string(), res)
+}
+
+///|
+fn cli_install_binary_verified(
+  lock_path : String,
+  lane_locks : Array[String],
+  target_lane : String?,
+  arch_override : String?,
+  tool : String,
+  artifact_path : String,
+  target_path : String,
+) -> (Int, String, @tc.InstallerPrepResult) {
+  let arch = resolve_active_arch(arch_override)
+  let (resolved, _) = match
+    resolve_cli_lock(Some(lock_path), ".", lane_locks, target_lane) {
+    Ok(pair) => pair
+    Err(msg) => {
+      let fail_res : @tc.InstallerPrepResult = {
+        tool,
+        arch,
+        target_path,
+        verdict: @tc.LockVerdict::Failed,
+        expected_sha256: None,
+        actual_sha256: "",
+        wrote_target: false,
+        detail: msg,
+      }
+      let buf = StringBuilder()
+      buf.write_string("{\"verdict\":\"failed\",\"wrote_target\":false,\"detail\":")
+      write_json_str(buf, msg)
+      buf.write_char('}')
+      return (1, buf.to_string(), fail_res)
+    }
+  }
+  let artifact_bytes = @fs.read_file_to_bytes(artifact_path) catch {
+    @fs.IOError(msg) => {
+      let fail_res : @tc.InstallerPrepResult = {
+        tool,
+        arch,
+        target_path,
+        verdict: @tc.LockVerdict::Failed,
+        expected_sha256: None,
+        actual_sha256: "",
+        wrote_target: false,
+        detail: "failed reading artifact at " + artifact_path + ": " + msg,
+      }
+      let buf = StringBuilder()
+      buf.write_string("{\"verdict\":\"failed\",\"wrote_target\":false,\"detail\":")
+      write_json_str(buf, fail_res.detail)
+      buf.write_char('}')
+      return (1, buf.to_string(), fail_res)
+    }
+  }
+  let prep = @tc.installer_prepare_binary_file(
+    resolved,
+    arch,
+    tool,
+    target_path,
+    artifact_bytes,
+  )
+  let buf = StringBuilder()
+  buf.write_string("{\"tool\":")
+  write_json_str(buf, prep.tool)
+  buf.write_string(",\"arch\":")
+  write_json_str(buf, prep.arch.canonical_name())
+  buf.write_string(",\"target_path\":")
+  write_json_str(buf, prep.target_path)
+  buf.write_string(",\"verdict\":")
+  write_json_str(buf, prep.verdict.as_word())
+  buf.write_string(",\"expected_sha256\":")
+  write_opt_str(buf, prep.expected_sha256)
+  buf.write_string(",\"actual_sha256\":")
+  write_json_str(buf, prep.actual_sha256)
+  buf.write_string(",\"wrote_target\":")
+  buf.write_string(if prep.wrote_target { "true" } else { "false" })
+  buf.write_string(",\"detail\":")
+  write_json_str(buf, prep.detail)
+  buf.write_char('}')
+  (if prep.verdict == @tc.LockVerdict::Passed && prep.wrote_target { 0 } else { 1 }, buf.to_string(), prep)
+}
+
+///|
+fn cli_check_install_plan(
+  lock_path : String,
+  lane_locks : Array[String],
+  target_lane : String?,
+  arch_override : String?,
+  context : String,
+  steps : Array[@tc.InstallPlanStep],
+) -> (Int, String) {
+  let (resolved, _) = match
+    resolve_cli_lock(Some(lock_path), ".", lane_locks, target_lane) {
+    Ok(pair) => pair
+    Err(msg) => {
+      let buf = StringBuilder()
+      buf.write_string("{\"verdict\":\"failed\",\"detail\":")
+      write_json_str(buf, msg)
+      buf.write_char('}')
+      return (1, buf.to_string())
+    }
+  }
+  let arch = resolve_active_arch(arch_override)
+  let rep = if context == "container" {
+    @tc.verify_container_install_plan(resolved, arch, steps)
+  } else {
+    @tc.verify_ci_install_plan(resolved, arch, steps)
+  }
+  let buf = StringBuilder()
+  buf.write_string("{\"context\":")
+  write_json_str(buf, rep.context)
+  buf.write_string(",\"arch\":")
+  write_json_str(buf, rep.arch.canonical_name())
+  buf.write_string(",\"toolchain_digest\":")
+  write_json_str(buf, rep.toolchain_digest)
+  buf.write_string(",\"verdict\":")
+  write_json_str(buf, rep.verdict.as_word())
+  buf.write_string(",\"finding_count\":")
+  buf.write_string(rep.findings.length().to_string())
+  buf.write_char('}')
+  (if rep.verdict == @tc.LockVerdict::Passed { 0 } else { 1 }, buf.to_string())
+}
+
+///|
+fn cli_prepare_prove_machine_int(
+  lock_opt : String?,
+  cwd : String,
+  lane_locks : Array[String],
+  target_lane : String?,
+  prelude_dir : String,
+  prelude_file_opt : String?,
+  target_dir : String?,
+  frozen : Bool,
+  why3_cfg : String?,
+) -> Result[@tc.CommandSpec, @tc.PreludePinCheckResult] {
+  let (resolved, _) = match
+    resolve_cli_lock(lock_opt, cwd, lane_locks, target_lane) {
+    Ok(pair) => pair
+    Err(msg) =>
+      return Err({
+        prelude_path: prelude_dir,
+        verdict: @tc.LockVerdict::Failed,
+        expected_sha256: None,
+        actual_sha256: None,
+        moon_prove_allowed: false,
+        detail: "blocked moon prove: " + msg,
+      })
+  }
+  match prelude_file_opt {
+    Some(pf) =>
+      @tc.cmd_prove_machine_int_verified(
+        resolved,
+        prelude_dir,
+        pf,
+        cwd=cwd,
+        target_dir?,
+        frozen~,
+        output_json=true,
+        why3_config?=why3_cfg,
+      )
+    None =>
+      @tc.cmd_prove_machine_int_for_dir(
+        resolved,
+        prelude_dir,
+        cwd=cwd,
+        target_dir?,
+        frozen~,
+        output_json=true,
+        why3_config?=why3_cfg,
+      )
+  }
+}
+
+///|
+fn parse_probe_arg(raw : String) -> @tc.InstalledBinaryProbe? {
+  // Format: tool:version:binary_path
+  guard raw.split_once(":") is Some((tool_v, rest_v)) else { return None }
+  let rest = rest_v.to_owned()
+  guard rest.split_once(":") is Some((ver_v, path_v)) else { return None }
+  Some({
+    tool: tool_v.to_owned(),
+    reported_version: ver_v.to_owned(),
+    binary_bytes: None,
+    binary_path: Some(path_v.to_owned()),
+  })
+}
+
+///|
+fn parse_install_step_arg(raw : String) -> @tc.InstallPlanStep? {
+  // Format: tool|source|sha256|pinned_bool
+  let parts : Array[String] = []
+  for p in raw.split("|") {
+    parts.push(p.to_owned())
+  }
+  if parts.length() != 4 {
+    return None
+  }
+  let sha_opt = if parts[2].is_empty() { None } else { Some(parts[2]) }
+  let pinned = parts[3] == "true"
+  Some({
+    tool: parts[0],
+    source: parts[1],
+    declared_sha256: sha_opt,
+    pinned_from_lock: pinned,
+  })
 }
 
 ///|
@@ -1405,7 +1947,7 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
 ///|
 fn print_usage() -> Unit {
   println(
-    "Usage: toolchain-cli [--cwd DIR] [--lock PATH] <subcommand> [options]\nSubcommands:\n  lock-digest [--raw]\n  verify-m0 [--runs N] [--scratch-root DIR]\n  run-ide <subcmd> [args...] [--loc L] [--include-definition] [--apply] [--no-check] [--target T]\n  self-test\n  check [--frozen] [--deny-warn] [--target T] [--target-dir DIR]\n  test [--frozen] [--filter F] [--target T] [--target-dir DIR]\n  info [--frozen] [--target T] [--target-dir DIR]\n  prove [--frozen] [--why3-config P] [--target-dir DIR]",
+    "Usage: toolchain-cli [--cwd DIR] [--lock PATH] <subcommand> [options]\nSubcommands:\n  lock-digest [--raw]\n  verify-m0 [--runs N] [--scratch-root DIR]\n  doctor --lock PATH [--lane-lock P]* [--lane L] [--arch A] --probe TOOL:VER:BINPATH...\n  exec --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --binary PATH [-- ARGS...]\n  install --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --artifact FILE --target PATH\n  check-install-plan --lock PATH [--lane-lock P]* [--lane L] [--arch A] --context ci|container --step TOOL|SRC|SHA|PINNED...\n  run-ide <subcmd> [args...] [--loc L] [--include-definition] [--apply] [--no-check] [--target T]\n  self-test\n  check [--frozen] [--deny-warn] [--target T] [--target-dir DIR] [--arch A] [--moon-binary P] [--require-binary-pin]\n  test [--frozen] [--filter F] [--target T] [--target-dir DIR] [--arch A] [--moon-binary P] [--require-binary-pin]\n  info [--frozen] [--target T] [--target-dir DIR] [--arch A] [--moon-binary P] [--require-binary-pin]\n  prove [--frozen] [--why3-config P] [--target-dir DIR] [--machine-int --prelude-dir DIR [--prelude-file F]] [--arch A] [--moon-binary P] [--require-binary-pin]",
   )
 }
 
@@ -1561,7 +2103,16 @@ fn main {
       no_check,
       target,
     )
-    let raw = run_moon_captured(margs, host_realpath(cwd), None, false)
+    let raw = run_moon_captured_verified(
+      margs,
+      host_realpath(cwd),
+      None,
+      false,
+      lock_opt,
+      None,
+      None,
+      false,
+    )
     let parsed_json = parse_ide_to_json(subcmd, ide_args, raw.stdout)
     let buf = StringBuilder()
     buf.write_string("{\"exit_code\":")
@@ -1582,6 +2133,9 @@ fn main {
     let mut deny_warn = false
     let mut target : String? = None
     let mut target_dir : String? = None
+    let mut arch_override : String? = None
+    let mut moon_bin_override : String? = None
+    let mut require_pin = false
     while idx < args.length() {
       let a = args[idx]
       if a == "--frozen" {
@@ -1596,6 +2150,16 @@ fn main {
       } else if a == "--target-dir" && idx + 1 < args.length() {
         target_dir = Some(args[idx + 1])
         idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--moon-binary" && idx + 1 < args.length() {
+        moon_bin_override = Some(args[idx + 1])
+        require_pin = true
+        idx = idx + 2
+      } else if a == "--require-binary-pin" {
+        require_pin = true
+        idx = idx + 1
       } else if a == "--cwd" && idx + 1 < args.length() {
         cwd = args[idx + 1]
         idx = idx + 2
@@ -1628,7 +2192,16 @@ fn main {
       None => ()
     }
     let (_, tc_dig) = read_lock_digest(lock_opt, cwd)
-    let raw = run_moon_captured(margs, host_realpath(cwd), None, false)
+    let raw = run_moon_captured_verified(
+      margs,
+      host_realpath(cwd),
+      None,
+      false,
+      lock_opt,
+      arch_override,
+      moon_bin_override,
+      require_pin,
+    )
     let parsed_str = try {
       check_result_to_json(
         @tc.parse_check_json(raw.stdout + "\n" + raw.stderr),
@@ -1651,6 +2224,9 @@ fn main {
     let mut filter : String? = None
     let mut target : String? = None
     let mut target_dir : String? = None
+    let mut arch_override : String? = None
+    let mut moon_bin_override : String? = None
+    let mut require_pin = false
     while idx < args.length() {
       let a = args[idx]
       if a == "--frozen" {
@@ -1665,6 +2241,16 @@ fn main {
       } else if a == "--target-dir" && idx + 1 < args.length() {
         target_dir = Some(args[idx + 1])
         idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--moon-binary" && idx + 1 < args.length() {
+        moon_bin_override = Some(args[idx + 1])
+        require_pin = true
+        idx = idx + 2
+      } else if a == "--require-binary-pin" {
+        require_pin = true
+        idx = idx + 1
       } else if a == "--cwd" && idx + 1 < args.length() {
         cwd = args[idx + 1]
         idx = idx + 2
@@ -1701,7 +2287,16 @@ fn main {
       None => ()
     }
     let (_, tc_dig) = read_lock_digest(lock_opt, cwd)
-    let raw = run_moon_captured(margs, host_realpath(cwd), None, false)
+    let raw = run_moon_captured_verified(
+      margs,
+      host_realpath(cwd),
+      None,
+      false,
+      lock_opt,
+      arch_override,
+      moon_bin_override,
+      require_pin,
+    )
     let parsed_str = try {
       test_result_to_json(
         @tc.parse_test_output(raw.stdout + "\n" + raw.stderr),
@@ -1723,6 +2318,9 @@ fn main {
     let mut frozen = false
     let mut target : String? = None
     let mut target_dir : String? = None
+    let mut arch_override : String? = None
+    let mut moon_bin_override : String? = None
+    let mut require_pin = false
     while idx < args.length() {
       let a = args[idx]
       if a == "--frozen" {
@@ -1734,6 +2332,16 @@ fn main {
       } else if a == "--target-dir" && idx + 1 < args.length() {
         target_dir = Some(args[idx + 1])
         idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--moon-binary" && idx + 1 < args.length() {
+        moon_bin_override = Some(args[idx + 1])
+        require_pin = true
+        idx = idx + 2
+      } else if a == "--require-binary-pin" {
+        require_pin = true
+        idx = idx + 1
       } else if a == "--cwd" && idx + 1 < args.length() {
         cwd = args[idx + 1]
         idx = idx + 2
@@ -1764,7 +2372,16 @@ fn main {
     }
     let abs_cwd = host_realpath(cwd)
     let (_, tc_dig) = read_lock_digest(lock_opt, abs_cwd)
-    let raw = run_moon_captured(margs, abs_cwd, None, false)
+    let raw = run_moon_captured_verified(
+      margs,
+      abs_cwd,
+      None,
+      false,
+      lock_opt,
+      arch_override,
+      moon_bin_override,
+      require_pin,
+    )
     let mbtis = collect_mbti_digests(abs_cwd)
     let buf = StringBuilder()
     buf.write_string("{\"exit_code\":")
@@ -1780,11 +2397,45 @@ fn main {
     let mut frozen = false
     let mut why3_cfg : String? = None
     let mut target_dir : String? = None
+    let mut machine_int = false
+    let mut prelude_dir_opt : String? = None
+    let mut prelude_file_opt : String? = None
+    let mut arch_override : String? = None
+    let mut moon_bin_override : String? = None
+    let mut require_pin = false
+    let lane_locks : Array[String] = []
+    let mut target_lane : String? = None
     while idx < args.length() {
       let a = args[idx]
       if a == "--frozen" {
         frozen = true
         idx = idx + 1
+      } else if a == "--machine-int" {
+        machine_int = true
+        idx = idx + 1
+      } else if a == "--prelude-dir" && idx + 1 < args.length() {
+        prelude_dir_opt = Some(args[idx + 1])
+        machine_int = true
+        idx = idx + 2
+      } else if a == "--prelude-file" && idx + 1 < args.length() {
+        prelude_file_opt = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--moon-binary" && idx + 1 < args.length() {
+        moon_bin_override = Some(args[idx + 1])
+        require_pin = true
+        idx = idx + 2
+      } else if a == "--require-binary-pin" {
+        require_pin = true
+        idx = idx + 1
+      } else if a == "--lane-lock" && idx + 1 < args.length() {
+        lane_locks.push(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane" && idx + 1 < args.length() {
+        target_lane = Some(args[idx + 1])
+        idx = idx + 2
       } else if a == "--why3-config" && idx + 1 < args.length() {
         why3_cfg = Some(args[idx + 1])
         idx = idx + 2
@@ -1801,26 +2452,82 @@ fn main {
         idx = idx + 1
       }
     }
-    let margs : Array[String] = ["prove", "--output-json"]
-    if frozen {
-      margs.push("--frozen")
-    }
-    match why3_cfg {
-      Some(w) => {
-        margs.push("--why3-config")
-        margs.push(w)
+    let abs_cwd = host_realpath(cwd)
+    let (_, tc_dig) = read_lock_digest(lock_opt, abs_cwd)
+    let raw = if machine_int {
+      let pdir = match prelude_dir_opt {
+        Some(d) => d
+        None => {
+          let home = host_getenv("HOME")
+          if home.is_empty() {
+            ""
+          } else {
+            path_join(path_join(home, ".moon"), "lib/prelude_proof_machine_int")
+          }
+        }
       }
-      None => ()
-    }
-    match target_dir {
-      Some(td) => {
-        margs.push("--target-dir")
-        margs.push(td)
+      match
+        cli_prepare_prove_machine_int(
+          lock_opt, abs_cwd, lane_locks, target_lane, pdir, prelude_file_opt, target_dir,
+          frozen, why3_cfg,
+        ) {
+        Err(check) => {
+          let buf = StringBuilder()
+          buf.write_string("{\"exit_code\":1,\"verdict\":")
+          write_json_str(buf, check.verdict.as_word())
+          buf.write_string(",\"moon_prove_allowed\":false,\"prelude_path\":")
+          write_json_str(buf, check.prelude_path)
+          buf.write_string(",\"detail\":")
+          write_json_str(buf, check.detail)
+          buf.write_string(",\"toolchain_digest\":")
+          write_opt_str(buf, tc_dig)
+          buf.write_char('}')
+          println(buf.to_string())
+          @env.exit(1)
+          { exit_code: 1, stdout: "", stderr: check.detail }
+        }
+        Ok(spec) =>
+          run_moon_captured_verified(
+            spec.args,
+            abs_cwd,
+            Some(spec.env),
+            false,
+            lock_opt,
+            arch_override,
+            moon_bin_override,
+            require_pin,
+          )
       }
-      None => ()
+    } else {
+      let margs : Array[String] = ["prove", "--output-json"]
+      if frozen {
+        margs.push("--frozen")
+      }
+      match why3_cfg {
+        Some(w) => {
+          margs.push("--why3-config")
+          margs.push(w)
+        }
+        None => ()
+      }
+      match target_dir {
+        Some(td) => {
+          margs.push("--target-dir")
+          margs.push(td)
+        }
+        None => ()
+      }
+      run_moon_captured_verified(
+        margs,
+        abs_cwd,
+        None,
+        false,
+        lock_opt,
+        arch_override,
+        moon_bin_override,
+        require_pin,
+      )
     }
-    let (_, tc_dig) = read_lock_digest(lock_opt, cwd)
-    let raw = run_moon_captured(margs, host_realpath(cwd), None, false)
     let parsed_str = try {
       prove_result_to_json(
         @tc.parse_prove_output(raw.exit_code, raw.stdout + "\n" + raw.stderr),
@@ -1838,6 +2545,213 @@ fn main {
     buf.write_char('}')
     println(buf.to_string())
     @env.exit(if raw.exit_code == 0 { 0 } else { 1 })
+  } else if cmd == "doctor" {
+    let lane_locks : Array[String] = []
+    let mut target_lane : String? = None
+    let mut arch_override : String? = None
+    let probes : Array[@tc.InstalledBinaryProbe] = []
+    while idx < args.length() {
+      let a = args[idx]
+      if a == "--lock" && idx + 1 < args.length() {
+        lock_opt = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane-lock" && idx + 1 < args.length() {
+        lane_locks.push(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane" && idx + 1 < args.length() {
+        target_lane = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--probe" && idx + 1 < args.length() {
+        match parse_probe_arg(args[idx + 1]) {
+          Some(p) => probes.push(p)
+          None => ()
+        }
+        idx = idx + 2
+      } else if a == "--cwd" && idx + 1 < args.length() {
+        cwd = args[idx + 1]
+        idx = idx + 2
+      } else {
+        idx = idx + 1
+      }
+    }
+    let lp = match lock_opt {
+      Some(p) => p
+      None =>
+        match find_toolchain_lock(host_realpath(cwd)) {
+          Some(p) => p
+          None => ""
+        }
+    }
+    let (rc, out_json) = cli_doctor_verify(
+      lp, lane_locks, target_lane, arch_override, probes,
+    )
+    println(out_json)
+    @env.exit(rc)
+  } else if cmd == "exec" {
+    let lane_locks : Array[String] = []
+    let mut target_lane : String? = None
+    let mut arch_override : String? = None
+    let mut tool_name = ""
+    let mut binary_path = ""
+    let tool_args : Array[String] = []
+    while idx < args.length() {
+      let a = args[idx]
+      if a == "--" {
+        idx = idx + 1
+        while idx < args.length() {
+          tool_args.push(args[idx])
+          idx = idx + 1
+        }
+        break
+      } else if a == "--lock" && idx + 1 < args.length() {
+        lock_opt = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane-lock" && idx + 1 < args.length() {
+        lane_locks.push(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane" && idx + 1 < args.length() {
+        target_lane = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--tool" && idx + 1 < args.length() {
+        tool_name = args[idx + 1]
+        idx = idx + 2
+      } else if a == "--binary" && idx + 1 < args.length() {
+        binary_path = args[idx + 1]
+        idx = idx + 2
+      } else if a == "--cwd" && idx + 1 < args.length() {
+        cwd = args[idx + 1]
+        idx = idx + 2
+      } else {
+        idx = idx + 1
+      }
+    }
+    let lp = match lock_opt {
+      Some(p) => p
+      None =>
+        match find_toolchain_lock(host_realpath(cwd)) {
+          Some(p) => p
+          None => ""
+        }
+    }
+    let (rc, out_json, _) = cli_exec_tool_verified(
+      lp,
+      lane_locks,
+      target_lane,
+      arch_override,
+      tool_name,
+      binary_path,
+      tool_args,
+      host_realpath(cwd),
+      [("LC_ALL", "C"), ("TZ", "UTC"), ("NO_COLOR", "1")],
+      false,
+    )
+    println(out_json)
+    @env.exit(rc)
+  } else if cmd == "install" {
+    let lane_locks : Array[String] = []
+    let mut target_lane : String? = None
+    let mut arch_override : String? = None
+    let mut tool_name = ""
+    let mut artifact_path = ""
+    let mut target_path = ""
+    while idx < args.length() {
+      let a = args[idx]
+      if a == "--lock" && idx + 1 < args.length() {
+        lock_opt = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane-lock" && idx + 1 < args.length() {
+        lane_locks.push(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane" && idx + 1 < args.length() {
+        target_lane = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--tool" && idx + 1 < args.length() {
+        tool_name = args[idx + 1]
+        idx = idx + 2
+      } else if a == "--artifact" && idx + 1 < args.length() {
+        artifact_path = args[idx + 1]
+        idx = idx + 2
+      } else if a == "--target" && idx + 1 < args.length() {
+        target_path = args[idx + 1]
+        idx = idx + 2
+      } else if a == "--cwd" && idx + 1 < args.length() {
+        cwd = args[idx + 1]
+        idx = idx + 2
+      } else {
+        idx = idx + 1
+      }
+    }
+    let lp = match lock_opt {
+      Some(p) => p
+      None =>
+        match find_toolchain_lock(host_realpath(cwd)) {
+          Some(p) => p
+          None => ""
+        }
+    }
+    let (rc, out_json, _) = cli_install_binary_verified(
+      lp, lane_locks, target_lane, arch_override, tool_name, artifact_path, target_path,
+    )
+    println(out_json)
+    @env.exit(rc)
+  } else if cmd == "check-install-plan" {
+    let lane_locks : Array[String] = []
+    let mut target_lane : String? = None
+    let mut arch_override : String? = None
+    let mut context = "ci"
+    let steps : Array[@tc.InstallPlanStep] = []
+    while idx < args.length() {
+      let a = args[idx]
+      if a == "--lock" && idx + 1 < args.length() {
+        lock_opt = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane-lock" && idx + 1 < args.length() {
+        lane_locks.push(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane" && idx + 1 < args.length() {
+        target_lane = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--context" && idx + 1 < args.length() {
+        context = args[idx + 1]
+        idx = idx + 2
+      } else if a == "--step" && idx + 1 < args.length() {
+        match parse_install_step_arg(args[idx + 1]) {
+          Some(st) => steps.push(st)
+          None => ()
+        }
+        idx = idx + 2
+      } else if a == "--cwd" && idx + 1 < args.length() {
+        cwd = args[idx + 1]
+        idx = idx + 2
+      } else {
+        idx = idx + 1
+      }
+    }
+    let lp = match lock_opt {
+      Some(p) => p
+      None =>
+        match find_toolchain_lock(host_realpath(cwd)) {
+          Some(p) => p
+          None => ""
+        }
+    }
+    let (rc, out_json) = cli_check_install_plan(
+      lp, lane_locks, target_lane, arch_override, context, steps,
+    )
+    println(out_json)
+    @env.exit(rc)
   } else if cmd == "self-test" {
     while idx < args.length() {
       let a = args[idx]
