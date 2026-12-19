@@ -374,12 +374,15 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     closure: Failed,
     receipt_verdict: Some(Failed),
   }
+  let l0 = @ev.SoundnessRecordLedger::empty()
   let req_07 : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
     rows: [target, r_plain, g_ok, s_ok, f_unselected, l0_obs],
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   }
   let res_07 = link_release_target(req_07)
   assert_eq(res_07.verdict, Passed)
@@ -408,6 +411,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(res_ref.verdict, Failed)
   assert_true(res_ref.error_codes.contains("refuted-given-premise:G_refuted"))
@@ -441,6 +446,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(res_mixed.verdict, Unknown)
   assert_true(res_mixed.traversed_rows.contains("U1_fail"))
@@ -461,6 +468,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(res_0hop.verdict, Failed)
 
@@ -488,6 +497,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(res_allf.verdict, Failed)
 }
@@ -532,6 +543,7 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     closure: Owed,
     receipt_verdict: None,
   }
+  let l0 = @ev.SoundnessRecordLedger::empty()
   let req13 : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_root", q11_t_tree),
     rows: [t13, b1, b2, u_left, u_right, a_named, g_owed],
@@ -539,6 +551,8 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     expected_contract_digests: [
       { symbol_name: "sym_root", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   }
   let res13 = link_release_target(req13)
   assert_eq(res13.verdict, Unknown)
@@ -580,6 +594,8 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     expected_contract_digests: [
       { symbol_name: "sym_caller", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   }
   let res15 = link_release_target(req15)
   assert_eq(res15.verdict, Passed)
@@ -778,6 +794,7 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
   })
   assert_eq(res25_block.verdict, Failed)
@@ -790,6 +807,7 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
   })
   assert_eq(res25_allow.verdict, Passed)
@@ -974,6 +992,7 @@ test "W3-02: reissued wrong-kind, false-value, and inconsistent-joint witnesses 
 
 ///|
 test "W3-04: unqualified USES ANY selected_member rejected without hiding sibling paths" {
+  let l0 = @ev.SoundnessRecordLedger::empty()
   let m_fail : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("M_fail", L0),
     closure: Failed,
@@ -995,6 +1014,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_sel_fail, m_fail, m_owed],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(r_sf.verdict, Failed)
   assert_true(
@@ -1015,6 +1036,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_sel_owed, m_fail, m_owed],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(r_so.verdict, Failed)
   assert_true(
@@ -1035,6 +1058,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_unsel, m_fail, m_owed],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(r_unsel.verdict, Unknown)
   assert_true(r_unsel.traversed_rows.contains("M_fail"))
@@ -1056,6 +1081,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_allf, m_fail, m_fail2],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(r_allf.verdict, Failed)
 
@@ -1071,6 +1098,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_qual, m_ok, m_fail],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(r_qual.verdict, Passed)
   assert_true(r_qual.traversed_rows.contains("M_ok"))
@@ -1092,9 +1121,111 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_ind, m_ind, m_owed, m_fail],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   })
   assert_eq(r_ind.verdict, Failed)
   assert_true(
     r_ind.error_codes.contains("Q11[unqualified-uses-any-selection]:M_ind"),
   )
+}
+
+///|
+test "W3-05: mandatory SoundnessRecord history rejects omitted history, shorter rollback, and replacement chain, and accepts appended resolution" {
+  let t : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("R_t", L3, backend="lean"),
+    symbol_name: "sym_t",
+    contract_digest: q11_t_dig1,
+  }
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let l_open = match
+    l0.append(
+      entry_id="SR-LEAN-OPEN",
+      kind=@ev.Q,
+      backend="lean",
+      status=@ev.Open,
+      reviewer_model_family="openai-gpt",
+      summary="Open Lean fault",
+      tree_oid=q11_t_tree,
+      created_at="2026-12-19T12:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let l_replace = match
+    l0.append(
+      entry_id="SR-QUINT-REPL",
+      kind=@ev.N,
+      backend="quint",
+      status=@ev.Open,
+      reviewer_model_family="google-gemini",
+      summary="Replacement chain hiding lean fault",
+      tree_oid=q11_t_tree,
+      created_at="2026-12-19T12:05:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let l_resolved = match
+    l_open.append(
+      entry_id="SR-LEAN-RES",
+      kind=@ev.Q,
+      backend="lean",
+      status=@ev.Resolved,
+      resolves_entry_id="SR-LEAN-OPEN",
+      reviewer_model_family="anthropic-claude",
+      summary="Resolved Lean fault",
+      tree_oid=q11_t_tree,
+      created_at="2026-12-19T13:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let base : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("R_t", q11_t_tree),
+    rows: [t],
+    expected_contract_digests: [
+      { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
+    ],
+  }
+  // (a) omitted history (neither ledger nor prior, or only one supplied) -> rejected!
+  let r_omit_both = link_release_target(base)
+  assert_eq(r_omit_both.verdict, Failed)
+  assert_false(r_omit_both.soundness_gate_ok)
+  assert_true(
+    r_omit_both.error_codes.contains("Q11-24/25[missing-soundness-history]"),
+  )
+  let r_omit_prior = link_release_target({ ..base, soundness_ledger: Some(l0) })
+  assert_eq(r_omit_prior.verdict, Failed)
+  assert_false(r_omit_prior.soundness_gate_ok)
+  assert_true(
+    r_omit_prior.error_codes.contains("Q11-24/25[missing-soundness-history]"),
+  )
+
+  // (b) valid shorter prefix (rollback/truncation to l0 after l_open) -> rejected!
+  let r_rollback = link_release_target({
+    ..base,
+    prior_soundness_ledger: Some(l_open),
+    soundness_ledger: Some(l0),
+  })
+  assert_eq(r_rollback.verdict, Failed)
+  assert_false(r_rollback.soundness_gate_ok)
+
+  // (c) replacement chain after opening used-backend fault -> rejected!
+  let r_replace = link_release_target({
+    ..base,
+    prior_soundness_ledger: Some(l_open),
+    soundness_ledger: Some(l_replace),
+  })
+  assert_eq(r_replace.verdict, Failed)
+  assert_false(r_replace.soundness_gate_ok)
+
+  // (d) legitimate appended resolution entry -> accepted!
+  let r_ok = link_release_target({
+    ..base,
+    prior_soundness_ledger: Some(l_open),
+    soundness_ledger: Some(l_resolved),
+  })
+  assert_eq(r_ok.verdict, Passed)
+  assert_true(r_ok.soundness_gate_ok)
 }

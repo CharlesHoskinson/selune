@@ -1910,6 +1910,7 @@ pub(all) struct ReleaseLinkRequest {
   rows : Array[ReleaseLinkRow]
   authorized_named_assumptions : Array[String]
   expected_contract_digests : Array[ExpectedContractDigest]
+  prior_soundness_ledger : @ev.SoundnessRecordLedger?
   soundness_ledger : @ev.SoundnessRecordLedger?
   tree_oid : String
   dirty_count : Int
@@ -1927,6 +1928,7 @@ pub fn ReleaseLinkRequest::empty(
     rows: [],
     authorized_named_assumptions: [],
     expected_contract_digests: [],
+    prior_soundness_ledger: None,
     soundness_ledger: None,
     tree_oid,
     dirty_count: 0,
@@ -2640,25 +2642,31 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     st.error_codes.push("ContractDigestMismatch")
   }
 
-  // Q11-25: SoundnessRecord release-gate check over used Backends
+  // Q11-24 & Q11-25 (W3-05): Mandatory anchored SoundnessRecord release-gate check.
+  // NEVER treats omitted ledger or omitted prior checkpoint as an empty valid history.
   let blocking_soundness_faults : Array[String] = []
-  let soundness_gate_ok = match req.soundness_ledger {
-    None => @proofs.q11_release_soundness_gate_admissible(true, 0)
-    Some(ledger) => {
-      let sres = @ev.check_release_gate_soundness(ledger, used_backends)
-      for bf in sres.blocking_faults {
-        blocking_soundness_faults.push(
-          bf.entry_id + ":" + bf.backend + ":" + bf.kind.as_str(),
-        )
-      }
-      let ok_kernel = @proofs.q11_release_soundness_gate_admissible(
-        sres.ledger_valid,
-        sres.blocking_faults.length(),
-      )
-      if !ok_kernel {
-        st.error_codes.push("OpenBackendSoundnessFault")
-      }
-      ok_kernel
+  let sres = @ev.check_release_gate_soundness_anchored(
+    prior=req.prior_soundness_ledger,
+    next=req.soundness_ledger,
+    used_backends~,
+  )
+  for bf in sres.blocking_faults {
+    blocking_soundness_faults.push(
+      bf.entry_id + ":" + bf.backend + ":" + bf.kind.as_str(),
+    )
+  }
+  let soundness_gate_ok = @proofs.q11_release_soundness_gate_admissible(
+      sres.ledger_valid,
+      sres.blocking_faults.length(),
+    ) &&
+    sres.allowed
+  if !soundness_gate_ok {
+    if req.prior_soundness_ledger is None || req.soundness_ledger is None {
+      st.error_codes.push("Q11-24/25[missing-soundness-history]")
+    } else if !sres.ledger_valid {
+      st.error_codes.push("Q11-24[" + sres.error_detail + "]")
+    } else {
+      st.error_codes.push("OpenBackendSoundnessFault")
     }
   }
 
@@ -3304,6 +3312,7 @@ pub fn parse_release_link_request_json(
     rows,
     authorized_named_assumptions: auth_assumptions,
     expected_contract_digests: expected_digests,
+    prior_soundness_ledger: None,
     soundness_ledger: None,
     tree_oid,
     dirty_count,

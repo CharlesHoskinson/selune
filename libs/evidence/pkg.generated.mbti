@@ -42,6 +42,8 @@ pub fn build_intoto_slsa_statement_json(EvidenceRecord, Array[String], builder_i
 
 pub fn check_release_gate_soundness(SoundnessRecordLedger, Array[String]) -> SoundnessReleaseGateResult
 
+pub fn check_release_gate_soundness_anchored(prior~ : SoundnessRecordLedger?, next~ : SoundnessRecordLedger?, used_backends~ : Array[String]) -> SoundnessReleaseGateResult
+
 pub fn constant_time_eq_bytes(Bytes, Bytes) -> Bool
 
 pub fn derive_local_signing_key(String) -> (String, Bytes)
@@ -121,6 +123,8 @@ pub fn sign_intoto_slsa(EvidenceRecord, Bytes, String, Array[String], builder_id
 pub fn sort_strings_lex(Array[String], dedup? : Bool) -> Array[String]
 
 pub fn sorted_strings(Array[String]) -> Array[String]
+
+pub fn verify_append_only_extension(SoundnessRecordLedger, SoundnessRecordLedger) -> Result[Unit, SoundnessRecordError]
 
 pub fn verify_attachment_bytes(AttachmentRef, Bytes) -> Result[Unit, ReceiptError]
 

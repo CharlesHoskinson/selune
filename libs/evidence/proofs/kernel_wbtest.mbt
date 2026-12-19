@@ -228,4 +228,10 @@ test "q11 kernel: SoundnessRecord kind partition, append-only history, and relea
   assert_false(q11_soundness_release_gate_allowed(true, 1))
   assert_false(q11_soundness_release_gate_allowed(false, 0))
   assert_false(q11_soundness_release_gate_allowed(true, -1))
+  // W3-05: anchored mandatory soundness history gate
+  assert_true(q11_soundness_anchored_gate_allowed(true, true, true, 0))
+  assert_false(q11_soundness_anchored_gate_allowed(false, true, true, 0))
+  assert_false(q11_soundness_anchored_gate_allowed(true, false, true, 0))
+  assert_false(q11_soundness_anchored_gate_allowed(true, true, false, 0))
+  assert_false(q11_soundness_anchored_gate_allowed(true, true, true, 1))
 }

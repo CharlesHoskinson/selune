@@ -478,3 +478,32 @@ pub fn q11_soundness_release_gate_allowed(
 } {
   ledger_valid && open_used_backend_fault_count == 0
 }
+
+///|
+/// Q11-24/25 (W3-05): Mandatory anchored SoundnessRecord release gate kernel.
+/// Release is allowed ONLY when BOTH an independent repository prior checkpoint
+/// (`has_prior`) AND a current SoundnessRecord ledger (`has_current`) are
+/// present, append-only prefix continuity passes (`history_append_only_ok`),
+/// and zero used Backends carry an open soundness fault.
+pub fn q11_soundness_anchored_gate_allowed(
+  has_prior : Bool,
+  has_current : Bool,
+  history_append_only_ok : Bool,
+  open_used_backend_fault_count : Int,
+) -> Bool where {
+  proof_ensure: res => (has_prior || !res) &&
+    (has_current || !res) &&
+    (history_append_only_ok || !res) &&
+    (!(open_used_backend_fault_count < 0) || !res) &&
+    (!(open_used_backend_fault_count > 0) || !res) &&
+    res ==
+    (has_prior &&
+    has_current &&
+    history_append_only_ok &&
+    open_used_backend_fault_count == 0),
+} {
+  has_prior &&
+  has_current &&
+  history_append_only_ok &&
+  open_used_backend_fault_count == 0
+}

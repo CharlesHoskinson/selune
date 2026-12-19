@@ -254,3 +254,128 @@ test "T12 CLI: run-ci-fault-suite all suites pass and negative controls reject u
   assert_true(out_iso.contains("module-isolation-error"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W3-05 CLI: mandatory SoundnessRecord history rejects omitted history, shorter rollback, and replacement chain, and accepts appended resolution" {
+  let tmp = match host_mkdtemp("mars-w305-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let valid_tree = "1111111122222222333333334444444455555555"
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let l_open = match
+    l0.append(
+      entry_id="SR-LEAN-1",
+      kind=@ev.Q,
+      backend="lean",
+      status=@ev.Open,
+      reviewer_model_family="openai-gpt",
+      summary="Open Lean fault",
+      tree_oid=valid_tree,
+      created_at="2026-12-19T12:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let l_replace = match
+    l0.append(
+      entry_id="SR-QUINT-1",
+      kind=@ev.N,
+      backend="quint",
+      status=@ev.Open,
+      reviewer_model_family="google-gemini",
+      summary="Replacement chain",
+      tree_oid=valid_tree,
+      created_at="2026-12-19T12:05:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let l_resolved = match
+    l_open.append(
+      entry_id="SR-LEAN-1-RES",
+      kind=@ev.Q,
+      backend="lean",
+      status=@ev.Resolved,
+      resolves_entry_id="SR-LEAN-1",
+      reviewer_model_family="anthropic-claude",
+      summary="Resolved Lean fault",
+      tree_oid=valid_tree,
+      created_at="2026-12-19T13:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let p_empty = tmp + "/empty.json"
+  let p_open = tmp + "/open.json"
+  let p_replace = tmp + "/replace.json"
+  let p_resolved = tmp + "/resolved.json"
+  @fs.write_string_to_file(p_empty, l0.to_canonical_json()) catch {
+    _ => fail("write empty")
+  }
+  @fs.write_string_to_file(p_open, l_open.to_canonical_json()) catch {
+    _ => fail("write open")
+  }
+  @fs.write_string_to_file(p_replace, l_replace.to_canonical_json()) catch {
+    _ => fail("write replace")
+  }
+  @fs.write_string_to_file(p_resolved, l_resolved.to_canonical_json()) catch {
+    _ => fail("write resolved")
+  }
+  // (a1) check-soundness-record without --prior -> REJECTED!
+  let (rc_sr_no_prior, out_sr_no_prior) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--ledger", p_empty, "--used-backend",
+    "lean", "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_sr_no_prior, 1)
+  assert_true(out_sr_no_prior.contains("Q11-24/25[missing-soundness-history]"))
+
+  // (a2) link-release --input without --soundness-record / --prior-ledger -> REJECTED!
+  let p_graph = tmp + "/graph.json"
+  let a64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  @fs.write_string_to_file(
+    p_graph,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"expected_contract_digests\":[{\"symbol_name\":\"x\",\"expected_digest\":\"" +
+    a64 +
+    "\"}],\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\",\"backend\":\"lean\"}]}",
+  ) catch {
+    _ => fail("write graph")
+  }
+  let (rc_omit, out_omit) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--repo-root", "../..",
+    "--format", "json",
+  ])
+  assert_eq(rc_omit, 1)
+  assert_true(out_omit.contains("Q11-24/25[missing-soundness-history]"))
+
+  // (b) valid shorter prefix rollback (prior=open, current=empty) -> REJECTED!
+  let (rc_roll, out_roll) = exec_mars_inproc([
+    "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
+    p_open, "--soundness-record", p_empty, "--repo-root", "../..", "--format",
+    "json",
+  ])
+  assert_eq(rc_roll, 1)
+  assert_true(out_roll.contains("soundness-history-truncated"))
+
+  // (c) replacement chain after opening used-backend fault -> REJECTED!
+  let (rc_repl, out_repl) = exec_mars_inproc([
+    "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
+    p_open, "--soundness-record", p_replace, "--repo-root", "../..", "--format",
+    "json",
+  ])
+  assert_eq(rc_repl, 1)
+  assert_true(out_repl.contains("soundness-history-mutated"))
+
+  // (d) legitimate appended resolution entry -> ACCEPTED!
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
+    p_open, "--soundness-record", p_resolved, "--repo-root", "../..",
+    "--format", "json",
+  ])
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"verdict\":\"passed\""))
+  assert_true(out_ok.contains("\"soundness_gate_ok\":true"))
+  host_rm_rf(tmp)
+}

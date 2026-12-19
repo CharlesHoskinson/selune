@@ -62,12 +62,15 @@ pub fn q11_fixture_e4_failed_given_precedence(
     closure: Failed,
     receipt_verdict: Some(Failed),
   }
+  let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
     rows: [target, owed_sib, failed_given],
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   }
 }
 
@@ -89,12 +92,15 @@ pub fn q11_fixture_e4_owed_given_unknown(
     closure: Owed,
     receipt_verdict: None,
   }
+  let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
     rows: [target, owed_given],
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   }
 }
 
@@ -120,6 +126,7 @@ pub fn q11_fixture_e4_authorized_assumption_pass(
     closure: Assumed,
     receipt_verdict: None,
   }
+  let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
     rows: [target, dep_ok, auth_assump],
@@ -127,6 +134,8 @@ pub fn q11_fixture_e4_authorized_assumption_pass(
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   }
 }
 
@@ -156,6 +165,7 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
     closure: Assumed,
     receipt_verdict: None,
   }
+  let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
     rows: [target, dep_owed, auth_assump],
@@ -163,6 +173,8 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
   }
 }
 
@@ -499,12 +511,15 @@ fn q11_execute_single_planted_fault(
         closure: Failed,
         receipt_verdict: Some(Failed),
       }
+      let l0 = @ev.SoundnessRecordLedger::empty()
       let req : ReleaseLinkRequest = {
         ..ReleaseLinkRequest::empty("R_target", tree_oid),
         rows: [target, m1, m2],
         expected_contract_digests: [
           { symbol_name: "sym_t", expected_digest: q11_ci_digest_a },
         ],
+        prior_soundness_ledger: Some(l0),
+        soundness_ledger: Some(l0),
       }
       let res = link_release_target(req)
       (
@@ -519,12 +534,15 @@ fn q11_execute_single_planted_fault(
         symbol_name: "sym_t",
         contract_digest: q11_ci_digest_b,
       }
+      let l0 = @ev.SoundnessRecordLedger::empty()
       let req : ReleaseLinkRequest = {
         ..ReleaseLinkRequest::empty("R_target", tree_oid),
         rows: [target],
         expected_contract_digests: [
           { symbol_name: "sym_t", expected_digest: q11_ci_digest_a },
         ],
+        prior_soundness_ledger: Some(l0),
+        soundness_ledger: Some(l0),
       }
       let res = link_release_target(req)
       (
@@ -628,6 +646,7 @@ fn q11_execute_single_planted_fault(
         expected_contract_digests: [
           { symbol_name: "sym_t", expected_digest: q11_ci_digest_a },
         ],
+        prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l1),
       }
       let res = link_release_target(req)
@@ -1009,12 +1028,15 @@ pub fn run_forged_and_honest_verifier_suite(
     is_foreign_contract: true,
     foreign_discharged: true,
   }
+  let l0_link = @ev.SoundnessRecordLedger::empty()
   let link_req : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_caller", tree_oid),
     rows: [fc_target, fc_row],
     expected_contract_digests: [
       { symbol_name: "sym_caller", expected_digest: q11_ci_digest_a },
     ],
+    prior_soundness_ledger: Some(l0_link),
+    soundness_ledger: Some(l0_link),
   }
   let link_res = link_release_target(link_req)
   let honest_link_json = match link_res.link_receipt {

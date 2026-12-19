@@ -346,3 +346,98 @@ test "Q11-25 acceptance and negative control: block release Gate on used Backend
       is Err(InvalidFieldValue(..)),
   )
 }
+
+///|
+test "W3-05: anchored SoundnessRecord release gate rejects omitted history, shorter prefix rollback, and replacement chain, and accepts appended resolution" {
+  let l0 = SoundnessRecordLedger::empty()
+  let l_open = match
+    l0.append(
+      entry_id="SR-LEAN-1",
+      kind=Q,
+      backend="lean",
+      status=Open,
+      reviewer_model_family="openai-gpt",
+      summary="Open Lean kernel fault",
+      tree_oid=sr_test_tree_1,
+      created_at="2026-12-19T12:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  // (a) Omitted ledger or omitted prior rejected fail-closed
+  let r_no_both = check_release_gate_soundness_anchored(
+    prior=None,
+    next=None,
+    used_backends=["lean"],
+  )
+  assert_false(r_no_both.allowed)
+  assert_true(
+    r_no_both.error_detail.contains("Q11-24/25[missing-soundness-history]"),
+  )
+  let r_no_prior = check_release_gate_soundness_anchored(
+    prior=None,
+    next=Some(l0),
+    used_backends=["lean"],
+  )
+  assert_false(r_no_prior.allowed)
+  assert_true(
+    r_no_prior.error_detail.contains("Q11-24/25[missing-soundness-history]"),
+  )
+
+  // (b) Valid shorter prefix (rollback/truncation to empty l0 after opening fault l_open) rejected!
+  let r_rollback = check_release_gate_soundness_anchored(
+    prior=Some(l_open),
+    next=Some(l0),
+    used_backends=["lean"],
+  )
+  assert_false(r_rollback.allowed)
+  assert_true(r_rollback.error_detail.contains("soundness-history-truncated"))
+
+  // (c) Replacement chain (same length 1, different entry on unused backend) rejected!
+  let l_replace = match
+    l0.append(
+      entry_id="SR-UNUSED-1",
+      kind=N,
+      backend="quint",
+      status=Open,
+      reviewer_model_family="google-gemini",
+      summary="Replacement chain hiding lean fault",
+      tree_oid=sr_test_tree_1,
+      created_at="2026-12-19T12:05:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let r_replace = check_release_gate_soundness_anchored(
+    prior=Some(l_open),
+    next=Some(l_replace),
+    used_backends=["lean"],
+  )
+  assert_false(r_replace.allowed)
+  assert_true(r_replace.error_detail.contains("soundness-history-mutated"))
+
+  // (d) Legitimate appended resolution entry -> accepted!
+  let l_resolved = match
+    l_open.append(
+      entry_id="SR-LEAN-1-RES",
+      kind=Q,
+      backend="lean",
+      status=Resolved,
+      resolves_entry_id="SR-LEAN-1",
+      reviewer_model_family="anthropic-claude",
+      summary="Verified fix and closed fault",
+      tree_oid=sr_test_tree_2,
+      created_at="2026-12-19T13:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(e) => fail(e.to_string())
+  }
+  let r_ok = check_release_gate_soundness_anchored(
+    prior=Some(l_open),
+    next=Some(l_resolved),
+    used_backends=["lean"],
+  )
+  assert_true(r_ok.allowed)
+  assert_eq(r_ok.verdict, Passed)
+  assert_true(r_ok.blocking_faults.is_empty())
+}

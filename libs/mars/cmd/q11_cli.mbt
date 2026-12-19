@@ -152,6 +152,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   let mut input_path = ""
   let mut fixture_name = ""
   let mut soundness_path = ""
+  let mut prior_soundness_path = ""
   let mut verify_receipt_path = ""
   let mut output_path = ""
   let mut repo_root_hint = ""
@@ -170,6 +171,12 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--soundness-record" && i + 1 < args.length() {
       soundness_path = args[i + 1]
+      i = i + 2
+    } else if (a == "--prior-ledger" ||
+      a == "--anchor-ledger" ||
+      a == "--prior") &&
+      i + 1 < args.length() {
+      prior_soundness_path = args[i + 1]
       i = i + 2
     } else if a == "--verify-receipt" && i + 1 < args.length() {
       verify_receipt_path = args[i + 1]
@@ -198,7 +205,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) [--soundness-record <ledger.json>] [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for link-release")
@@ -221,7 +228,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   } else {
     "."
   }
-  let (_, live_tree, live_dirty) = match
+  let (resolved_repo_root, live_tree, live_dirty) = match
     q07_cli_resolve_and_verify_git(
       git_hint, tree_override, dirty_override, require_clean,
     ) {
@@ -260,7 +267,34 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       Err(e) => return (2, "error: " + e)
     }
   }
-  let req : @checker.ReleaseLinkRequest = if soundness_path != "" {
+  let resolved_prior_path = if prior_soundness_path != "" {
+    prior_soundness_path
+  } else if fixture_name == "" {
+    let tracked_anchor = q07_cli_join_path(
+      resolved_repo_root, "spec/soundness_record.anchor.json",
+    )
+    let exists = @fs.is_file(tracked_anchor) catch { _ => false }
+    if exists { tracked_anchor } else { "" }
+  } else {
+    ""
+  }
+  let prior_ledger_opt : @ev.SoundnessRecordLedger? = if resolved_prior_path !=
+    "" {
+    let raw_prior = @fs.read_file_to_string(resolved_prior_path) catch {
+      _ =>
+        return (
+          2,
+          "error: cannot read --prior-ledger '" + resolved_prior_path + "'",
+        )
+    }
+    match @ev.parse_soundness_record_json(raw_prior) {
+      Ok(l) => Some(l)
+      Err(e) => return (1, "error: " + e.to_string())
+    }
+  } else {
+    base_req.prior_soundness_ledger
+  }
+  let current_ledger_opt : @ev.SoundnessRecordLedger? = if soundness_path != "" {
     let raw_sr = @fs.read_file_to_string(soundness_path) catch {
       _ =>
         return (
@@ -269,16 +303,17 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
         )
     }
     match @ev.parse_soundness_record_json(raw_sr) {
-      Ok(ledger) =>
-        {
-          ..base_req,
-          dirty_count: live_dirty,
-          soundness_ledger: Some(ledger),
-        }
+      Ok(ledger) => Some(ledger)
       Err(e) => return (1, "error: " + e.to_string())
     }
   } else {
-    { ..base_req, dirty_count: live_dirty }
+    base_req.soundness_ledger
+  }
+  let req : @checker.ReleaseLinkRequest = {
+    ..base_req,
+    dirty_count: live_dirty,
+    prior_soundness_ledger: prior_ledger_opt,
+    soundness_ledger: current_ledger_opt,
   }
   let res = @checker.link_release_target(req)
   if output_path != "" {
@@ -378,7 +413,10 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
     if a == "--ledger" && i + 1 < args.length() {
       ledger_path = args[i + 1]
       i = i + 2
-    } else if a == "--prior" && i + 1 < args.length() {
+    } else if (a == "--prior" ||
+      a == "--prior-ledger" ||
+      a == "--anchor-ledger") &&
+      i + 1 < args.length() {
       prior_path = args[i + 1]
       i = i + 2
     } else if a == "--used-backend" && i + 1 < args.length() {
@@ -421,7 +459,7 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
     return (2, "error: check-soundness-record requires --ledger <ledger.json>")
   }
   let git_hint = if repo_root_hint != "" { repo_root_hint } else { "." }
-  let (_, live_tree, live_dirty) = match
+  let (resolved_sr_root, live_tree, live_dirty) = match
     q07_cli_resolve_and_verify_git(
       git_hint, tree_override, dirty_override, require_clean,
     ) {
@@ -445,28 +483,51 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
         return (1, "check-soundness-record verdict=failed error=" + e.to_string())
       }
   }
-  let mut history_ok = true
+  let effective_prior_path = if prior_path != "" {
+    prior_path
+  } else {
+    let tracked = q07_cli_join_path(
+      resolved_sr_root, "spec/soundness_record.anchor.json",
+    )
+    let exists = @fs.is_file(tracked) catch { _ => false }
+    if exists { tracked } else { "" }
+  }
+  let mut history_ok = false
   let mut history_err = ""
-  if prior_path != "" {
-    let raw_prior = @fs.read_file_to_string(prior_path) catch {
-      _ => return (2, "error: cannot read --prior '" + prior_path + "'")
+  let mut prior_ledger_opt : @ev.SoundnessRecordLedger? = None
+  if effective_prior_path == "" {
+    history_ok = false
+    history_err = "Q11-24/25[missing-soundness-history]: --prior / --prior-ledger / --anchor-ledger is mandatory"
+  } else {
+    let raw_prior = @fs.read_file_to_string(effective_prior_path) catch {
+      _ =>
+        return (
+          2,
+          "error: cannot read --prior '" + effective_prior_path + "'",
+        )
     }
     match @ev.parse_soundness_record_json(raw_prior) {
       Err(e) => {
         history_ok = false
         history_err = e.to_string()
       }
-      Ok(prior_ledger) =>
-        match @ev.verify_soundness_history_append_only(prior_ledger, ledger) {
-          Ok(_) => ()
+      Ok(prior_ledger) => {
+        prior_ledger_opt = Some(prior_ledger)
+        match @ev.verify_append_only_extension(prior_ledger, ledger) {
+          Ok(_) => history_ok = true
           Err(e) => {
             history_ok = false
             history_err = e.to_string()
           }
         }
+      }
     }
   }
-  let gate = @ev.check_release_gate_soundness(ledger, used_backends)
+  let gate = @ev.check_release_gate_soundness_anchored(
+    prior=prior_ledger_opt,
+    next=Some(ledger),
+    used_backends~,
+  )
   let overall_ok = history_ok && gate.allowed
   let verdict_s = if overall_ok { "passed" } else { "failed" }
   let mut rec_sha = ""

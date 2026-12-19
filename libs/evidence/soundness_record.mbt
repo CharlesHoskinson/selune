@@ -697,6 +697,88 @@ pub fn verify_soundness_history_append_only(
 }
 
 ///|
+/// Alias for `verify_soundness_history_append_only` (`W3-05`).
+pub fn verify_append_only_extension(
+  prior : SoundnessRecordLedger,
+  next : SoundnessRecordLedger,
+) -> Result[Unit, SoundnessRecordError] {
+  verify_soundness_history_append_only(prior, next)
+}
+
+///|
+/// Mandatory anchored SoundnessRecord release gate (`Q11-24`, `Q11-25`, `W3-05`).
+/// - Rejects omitted prior checkpoint OR omitted current ledger fail-closed with
+///   `Q11-24/25[missing-soundness-history]`.
+/// - Verifies append-only prefix continuity (`verify_append_only_extension`)
+///   BEFORE computing open faults for `used_backends`.
+/// - Directly governed by `@proofs.q11_soundness_anchored_gate_allowed`.
+pub fn check_release_gate_soundness_anchored(
+  prior~ : SoundnessRecordLedger?,
+  next~ : SoundnessRecordLedger?,
+  used_backends~ : Array[String],
+) -> SoundnessReleaseGateResult {
+  let norm_used_raw : Array[String] = []
+  for b in used_backends {
+    let nb = sr_canonical_backend(b)
+    if nb != "" {
+      norm_used_raw.push(nb)
+    }
+  }
+  let norm_used = sort_strings_lex(norm_used_raw, dedup=true)
+  match (prior, next) {
+    (Some(prior_ledger), Some(current_ledger)) =>
+      match verify_append_only_extension(prior_ledger, current_ledger) {
+        Err(err) => {
+          let allowed = @proofs.q11_soundness_anchored_gate_allowed(
+            true, true, false, 0,
+          )
+          {
+            allowed,
+            verdict: if allowed { Passed } else { Failed },
+            ledger_valid: false,
+            used_backends: norm_used,
+            blocking_faults: [],
+            unused_backend_open_faults: [],
+            error_detail: err.to_string(),
+          }
+        }
+        Ok(_) => {
+          let inner = check_release_gate_soundness(
+            current_ledger, norm_used,
+          )
+          let allowed = @proofs.q11_soundness_anchored_gate_allowed(
+            true,
+            true,
+            inner.ledger_valid,
+            inner.blocking_faults.length(),
+          )
+          {
+            ..inner,
+            allowed,
+            verdict: if allowed { Passed } else { Failed },
+          }
+        }
+      }
+    (prior_opt, current_opt) => {
+      let has_p = !(prior_opt is None)
+      let has_c = !(current_opt is None)
+      let allowed = @proofs.q11_soundness_anchored_gate_allowed(
+        has_p, has_c, false, 0,
+      )
+      {
+        allowed,
+        verdict: if allowed { Passed } else { Failed },
+        ledger_valid: false,
+        used_backends: norm_used,
+        blocking_faults: [],
+        unused_backend_open_faults: [],
+        error_detail: "Q11-24/25[missing-soundness-history]: release requires both repository prior checkpoint and current SoundnessRecord ledger",
+      }
+    }
+  }
+}
+
+///|
 /// Return all currently open soundness faults in the ledger (every `Open` entry
 /// not closed by a subsequent valid `Resolved` entry).
 pub fn open_soundness_faults(
