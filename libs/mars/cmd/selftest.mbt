@@ -1009,10 +1009,34 @@ fn verify_m1_to_m11_regressions(
     Err(e) => return fail_cleanup("M3: " + e)
   }
   let ext_sha = sha256_bytes_hex(@utf8.encode(ext_src))
-  let (exg_rc, exg_out, _) = run_mars_tool(
+  // Q10-10 fail-closed check: unregistered x-acme.flag MUST be rejected without a pack
+  let (unreg_rc, _, _) = run_mars_tool(
     compiler_exe,
     tmp,
     ["emit-graph", ext_f],
+  )
+  if unreg_rc == 0 {
+    return fail_cleanup("M3: unregistered x-acme.flag was not rejected fail-closed (Q10-10)")
+  }
+  let acme_pack_f = tmp + "/acme-pack.json"
+  let acme_pack_json =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "selftest-acme",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "ext_fields": [
+    #|    {"name": "x-acme.flag", "type": "string", "checking_effect": "informational"}
+    #|  ]
+    #|}
+  match write_text_checked(acme_pack_f, acme_pack_json) {
+    Ok(_) => ()
+    Err(e) => return fail_cleanup("M3: " + e)
+  }
+  let (exg_rc, exg_out, _) = run_mars_tool(
+    compiler_exe,
+    tmp,
+    ["emit-graph", "--pack", acme_pack_f, ext_f],
   )
   if exg_rc != 0 {
     return fail_cleanup("M3: extension emit-graph failed")

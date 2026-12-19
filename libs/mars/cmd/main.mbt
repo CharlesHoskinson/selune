@@ -1151,6 +1151,7 @@ fn build_check_context_full(
     lean_import_files,
     strict_lattice: false,
     consumer_uses_any_receipts: [],
+    loaded_packs: [],
   }
   (ctx, mod_dirs)
 }
@@ -1485,6 +1486,7 @@ priv struct ParsedCli {
   output : String?
   adapters : Array[String]
   trace_dirs : Map[String, String]
+  pack_paths : Array[String]
 }
 
 ///|
@@ -1513,6 +1515,7 @@ fn parse_cli_args_res(
   let mut output : String? = None
   let adapters : Array[String] = []
   let trace_dirs : Map[String, String] = Map([])
+  let pack_paths : Array[String] = []
   let mut i = 2
   while i < args.length() {
     let a = args[i]
@@ -1593,6 +1596,12 @@ fn parse_cli_args_res(
       }
       gates = Some(args[i + 1])
       i = i + 2
+    } else if a == "--pack" {
+      if i + 1 >= args.length() {
+        return Err("error: --pack requires a silverfire-domain-pack/1 JSON file path")
+      }
+      pack_paths.push(args[i + 1])
+      i = i + 2
     } else if (a == "-o" || a == "--output") && allow_output {
       if i + 1 >= args.length() {
         return Err("error: " + a + " requires a file path")
@@ -1628,6 +1637,7 @@ fn parse_cli_args_res(
     output,
     adapters,
     trace_dirs,
+    pack_paths,
   })
 }
 
@@ -1637,6 +1647,31 @@ fn parse_cli_args_res(
 /// when `x-moonprove` rows exist) without requiring Lean 4.36.0 or Quint; live Quint checks
 /// run under `--exercise` or `audit`/`--audit`, and Lean/Veil elaboration + audit runs strictly
 /// under `audit` / `--audit` (fail-closed).
+fn load_domain_packs_from_paths(
+  pack_paths : Array[String],
+) -> Result[Array[@checker.DomainPackRecord], String] {
+  let out : Array[@checker.DomainPackRecord] = []
+  let mut reg = @checker.DomainPackRegistry::empty()
+  for p in pack_paths {
+    let raw = @fs.read_file_to_string(p) catch {
+      _ => return Err("error: cannot read domain pack file: " + p)
+    }
+    let pack = match @checker.parse_and_validate_domain_pack_json(raw) {
+      Ok(pk) => pk
+      Err(e) => return Err("error: invalid domain pack '" + p + "': " + e)
+    }
+    match reg.load_pack(pack) {
+      Ok(next_reg) => {
+        reg = next_reg
+        out.push(pack)
+      }
+      Err(e) => return Err("error: failed loading domain pack '" + p + "': " + e)
+    }
+  }
+  Ok(out)
+}
+
+///|
 fn execute_checked_pipeline_res(
   file : String,
   fresh : Bool,
@@ -1647,16 +1682,21 @@ fn execute_checked_pipeline_res(
   allow_stale_continue : Bool,
   strict_lattice~ : Bool = false,
   campaigns~ : Map[String, Json] = Map([]),
+  pack_paths~ : Array[String] = [],
 ) -> Result[
   (@checker.CheckResult, Map[String, String], Array[@syntax.Diagnostic], String),
   String,
 ] {
+  let loaded_packs = match load_domain_packs_from_paths(pack_paths) {
+    Ok(pks) => pks
+    Err(e) => return Err(e)
+  }
   let doc = match parse_mars_file_res(file) {
     Ok(d) => d
     Err(e) => return Err(e)
   }
   let (base_ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
-  let ctx : @checker.CheckContext = { ..base_ctx, strict_lattice, }
+  let ctx : @checker.CheckContext = { ..base_ctx, strict_lattice, loaded_packs }
   let mut res = @checker.check_document(doc, ctx)
 
   let all_diags = res.diagnostics.copy()
@@ -2359,6 +2399,7 @@ fn exec_check(args : Array[String]) -> (Int32, String) {
       false,
       strict_lattice=cli.strict_lattice,
       campaigns~,
+      pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -2483,7 +2524,16 @@ fn exec_audit(args : Array[String]) -> (Int32, String) {
   }
   let file = cli.pos[0]
   let (res, _mod_dirs, diags, audit_log) = match
-    execute_checked_pipeline_res(file, true, true, true, true, cli.gates, false) {
+    execute_checked_pipeline_res(
+      file,
+      true,
+      true,
+      true,
+      true,
+      cli.gates,
+      false,
+      pack_paths=cli.pack_paths,
+    ) {
     Ok(x) => x
     Err(e) => return (2, e)
   }
@@ -2732,6 +2782,7 @@ fn exec_coverage(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -2855,6 +2906,7 @@ fn exec_status(args : Array[String]) -> (Int32, String) {
       cli.gates,
       true,
       campaigns~,
+      pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -2936,6 +2988,7 @@ fn exec_emit_graph(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -3283,6 +3336,8 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "emit-lean" => exec_emit_lean(args)
     "emit-lattice-tables" => exec_emit_lattice_tables(args)
     "check-lattice-drift" => exec_check_lattice_drift(args)
+    "validate-pack" => exec_validate_pack(args)
+    "check-packaging" => exec_check_packaging(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -3420,11 +3475,302 @@ fn exec_check_lattice_drift(args : Array[String]) -> (Int, String) {
 }
 
 ///|
+fn exec_validate_pack(args : Array[String]) -> (Int32, String) {
+  let mut pack_path = ""
+  let mut json_mode = false
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--json" {
+      json_mode = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      if args[i + 1] == "json" {
+        json_mode = true
+      } else if args[i + 1] == "text" {
+        json_mode = false
+      } else {
+        return (2, "error: unsupported --format '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else if a.has_prefix("-") {
+      return (2, "error: unknown flag '" + a + "' for validate-pack")
+    } else if pack_path == "" {
+      pack_path = a
+      i = i + 1
+    } else {
+      return (2, "error: unexpected positional argument '" + a + "'")
+    }
+  }
+  if pack_path == "" {
+    return (2, "Usage: mars1 validate-pack <pack.json> [--format json]")
+  }
+  let raw = @fs.read_file_to_string(pack_path) catch {
+    _ => return (1, "error: cannot read domain pack file: " + pack_path)
+  }
+  match @checker.parse_and_validate_domain_pack_json(raw) {
+    Ok(pk) =>
+      if json_mode {
+        let sb = StringBuilder()
+        sb.write_string("{\"ok\":true,\"schema\":")
+        write_json_str(sb, pk.schema)
+        sb.write_string(",\"pack_name\":")
+        write_json_str(sb, pk.pack_name)
+        sb.write_string(",\"version\":")
+        write_json_str(sb, pk.version)
+        sb.write_string(",\"license\":")
+        write_json_str(sb, pk.license)
+        sb.write_string(",\"gates_count\":")
+        sb.write_string(pk.gates.length().to_string())
+        sb.write_string(",\"evidence_kinds_count\":")
+        sb.write_string(pk.evidence_kinds.length().to_string())
+        sb.write_string(",\"trust_assumption_rules_count\":")
+        sb.write_string(pk.trust_assumption_rules.length().to_string())
+        sb.write_string(",\"warden_checks_count\":")
+        sb.write_string(pk.warden_checks.length().to_string())
+        sb.write_string(",\"negative_controls_count\":")
+        sb.write_string(pk.negative_controls.length().to_string())
+        sb.write_string(",\"ext_fields\":[")
+        for idx = 0; idx < pk.ext_fields.length(); idx = idx + 1 {
+          if idx > 0 {
+            sb.write_char(',')
+          }
+          write_json_str(sb, pk.ext_fields[idx].name)
+        }
+        sb.write_string("]}")
+        (0, sb.to_string())
+      } else {
+        (
+          0,
+          "ok: valid " +
+          pk.schema +
+          " pack=" +
+          pk.pack_name +
+          "@" +
+          pk.version +
+          " gates=" +
+          pk.gates.length().to_string() +
+          " evidence_kinds=" +
+          pk.evidence_kinds.length().to_string() +
+          " ext_fields=" +
+          pk.ext_fields.length().to_string() +
+          " trust_rules=" +
+          pk.trust_assumption_rules.length().to_string(),
+        )
+      }
+    Err(e) =>
+      if json_mode {
+        let sb = StringBuilder()
+        sb.write_string("{\"ok\":false,\"error\":")
+        write_json_str(sb, e)
+        sb.write_char('}')
+        (1, sb.to_string())
+      } else {
+        (1, "error: " + e)
+      }
+  }
+}
+
+///|
+fn collect_moon_pkg_files_rec(
+  dir : String,
+  out : Array[String],
+  depth : Int,
+) -> Unit {
+  if depth > 6 {
+    return
+  }
+  let entries = @fs.read_dir(dir) catch { _ => return }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "node_modules" {
+      continue
+    }
+    let full = dir + "/" + name
+    if name == "moon.pkg" {
+      let content = @fs.read_file_to_string(full) catch { _ => "" }
+      if content != "" {
+        out.push(content)
+      }
+    } else {
+      let is_d = @fs.is_dir(full) catch { _ => false }
+      if is_d {
+        collect_moon_pkg_files_rec(full, out, depth + 1)
+      }
+    }
+  }
+}
+
+///|
+fn find_mars_audit_lean_rec(
+  base_dir : String,
+  rel_prefix : String,
+  out : Array[(String, String)],
+  depth : Int,
+) -> Unit {
+  if depth > 6 {
+    return
+  }
+  let cur_dir = if rel_prefix == "" { base_dir } else { base_dir + "/" + rel_prefix }
+  let entries = @fs.read_dir(cur_dir) catch { _ => return }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
+      continue
+    }
+    let rel = if rel_prefix == "" { name } else { rel_prefix + "/" + name }
+    let full = base_dir + "/" + rel
+    if name == "MarsAudit.lean" {
+      let bytes = @fs.read_file_to_bytes(full) catch { _ => b"" }
+      out.push((rel, sha256_bytes_hex(bytes)))
+    } else {
+      let is_d = @fs.is_dir(full) catch { _ => false }
+      if is_d {
+        find_mars_audit_lean_rec(base_dir, rel, out, depth + 1)
+      }
+    }
+  }
+}
+
+///|
+fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
+  let mut repo_root = "."
+  let mut json_mode = false
+  let mut check_engines = false
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--repo" && i + 1 < args.length() {
+      repo_root = args[i + 1]
+      i = i + 2
+    } else if a == "--engines" {
+      check_engines = true
+      i = i + 1
+    } else if a == "--json" {
+      json_mode = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      if args[i + 1] == "json" {
+        json_mode = true
+      } else if args[i + 1] == "text" {
+        json_mode = false
+      } else {
+        return (2, "error: unsupported --format '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else {
+      return (2, "error: unknown flag '" + a + "' for check-packaging")
+    }
+  }
+  let license_txt = @fs.read_file_to_string(repo_root + "/LICENSE") catch {
+    _ => ""
+  }
+  let core_dirs = @checker.default_silverfire_core_dirs()
+  let core_results : Array[@checker.CorePackageAuditResult] = []
+  let all_errors : Array[String] = []
+  let mut all_ok = true
+  for rel_dir in core_dirs {
+    let mod_dir = repo_root + "/" + rel_dir
+    let mod_txt = @fs.read_file_to_string(mod_dir + "/moon.mod") catch {
+      _ => ""
+    }
+    let pkg_txts : Array[String] = []
+    collect_moon_pkg_files_rec(mod_dir, pkg_txts, 0)
+    let r = @checker.audit_core_module_packaging({
+      rel_dir,
+      moon_mod_content: mod_txt,
+      moon_pkg_contents: pkg_txts,
+      repo_license_text: license_txt,
+    })
+    core_results.push(r)
+    if !r.ok {
+      all_ok = false
+      for e in r.errors {
+        all_errors.push(e)
+      }
+    }
+  }
+  let mars_audit_found : Array[(String, String)] = []
+  find_mars_audit_lean_rec(repo_root, "", mars_audit_found, 0)
+  let mars_audit_rep = @checker.audit_single_mars_audit_lean(mars_audit_found)
+  if !mars_audit_rep.ok {
+    all_ok = false
+    all_errors.push(mars_audit_rep.message)
+  }
+  let engine_violations : Array[String] = []
+  if check_engines {
+    let eng_inputs : Array[@checker.CoreEngineManifestInput] = []
+    for ename in ["silverfire_ct", "silverfire_cat", "silverfire_mt"] {
+      let rel = "libs/" + ename
+      let ed = repo_root + "/" + rel
+      let mod_txt = @fs.read_file_to_string(ed + "/moon.mod") catch { _ => "" }
+      let work_txt = @fs.read_file_to_string(ed + "/moon.work") catch { _ => "" }
+      let pkg_txts : Array[String] = []
+      collect_moon_pkg_files_rec(ed, pkg_txts, 0)
+      eng_inputs.push({
+        engine_name: ename,
+        rel_dir: rel,
+        moon_mod_content: mod_txt,
+        moon_pkg_contents: pkg_txts,
+        moon_work_content: work_txt,
+      })
+    }
+    let eng_rep = @checker.audit_core_engines_no_domain_imports(eng_inputs)
+    if !eng_rep.ok {
+      all_ok = false
+      for v in eng_rep.violations {
+        engine_violations.push(v)
+        all_errors.push(v)
+      }
+    }
+  }
+  let out = if json_mode {
+    let sb = StringBuilder()
+    sb.write_string("{\"ok\":")
+    sb.write_string(if all_ok { "true" } else { "false" })
+    sb.write_string(",\"core_modules_checked\":")
+    sb.write_string(core_results.length().to_string())
+    sb.write_string(",\"mars_audit_count\":")
+    sb.write_string(mars_audit_rep.count.to_string())
+    sb.write_string(",\"mars_audit_all_identical\":")
+    sb.write_string(if mars_audit_rep.all_identical { "true" } else { "false" })
+    sb.write_string(",\"mars_audit_paths\":")
+    write_json_str_array(sb, mars_audit_rep.paths)
+    sb.write_string(",\"errors\":")
+    write_json_str_array(sb, all_errors)
+    sb.write_char('}')
+    sb.to_string()
+  } else {
+    let lines : Array[String] = []
+    lines.push(
+      "check-packaging ok=" +
+      all_ok.to_string() +
+      " core_modules=" +
+      core_results.length().to_string() +
+      " mars_audit_count=" +
+      mars_audit_rep.count.to_string(),
+    )
+    for e in all_errors {
+      lines.push("  FAIL: " + e)
+    }
+    join_sep(lines, "\n")
+  }
+  (if all_ok { 0 } else { 1 }, out)
+}
+
+///|
 fn print_usage() -> Unit {
   println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
   println("Usage:")
   println(
-    "  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--frozen <record>] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]",
+    "  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--pack <pack.json>]... [--frozen <record>] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]",
   )
   println(
     "  mars1 audit <file> [--fresh] [--complete] [--gates DIR] [--format json]",
@@ -3455,6 +3801,12 @@ fn print_usage() -> Unit {
   )
   println(
     "  mars1 check-lattice-drift --skill <skill.md> --cag <cag.md>",
+  )
+  println(
+    "  mars1 validate-pack <pack.json> [--format json]",
+  )
+  println(
+    "  mars1 check-packaging [--repo <dir>] [--engines] [--format json]",
   )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
@@ -3501,6 +3853,8 @@ fn main {
     | "emit-lean"
     | "emit-lattice-tables"
     | "check-lattice-drift"
+    | "validate-pack"
+    | "check-packaging"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

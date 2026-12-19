@@ -6,17 +6,33 @@ import {
 }
 
 // Values
+pub fn audit_core_ext_grammar_completeness(Array[String]) -> Result[Unit, String]
+
 pub fn block_the_form(Block) -> String?
 
 pub fn canonical_row_hash(Block) -> String
+
+pub fn core_mars_ext_grammar() -> Array[CoreExtFieldDef]
 
 pub fn expand_selector(String) -> Array[String]
 
 pub fn field_canonical_tokens(FieldEntry) -> Array[String]
 
+pub fn is_core_ext_field(String) -> Bool
+
+pub fn is_valid_namespaced_ext_key(String) -> Bool
+
 pub fn lex_mars(String, String) -> (Array[Token], Array[Diagnostic])
 
+pub fn lookup_core_ext_field(String) -> CoreExtFieldDef?
+
+pub fn parse_ext_checking_effect(String) -> ExtCheckingEffect?
+
+pub fn parse_ext_value_type(String) -> ExtValueType?
+
 pub fn parse_mars(String, String) -> MarsDocument
+
+pub fn validate_ext_value_type(ExtValueType, String) -> Result[Unit, String]
 
 // Errors
 
@@ -36,6 +52,15 @@ pub(all) struct Block {
   fields : Array[FieldEntry]
   row_hash : String
   span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoreExtFieldDef {
+  name : String
+  value_type : ExtValueType
+  checking_effect : ExtCheckingEffect
+  allowed_blocks : Array[String]
+  description : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -72,6 +97,41 @@ pub(all) struct Directive {
   selectors : Array[String]
   span : Span
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtCheckingEffect {
+  Informational
+  PinDigest
+  PinFile
+  PinCode
+  GateFilter
+  EvidenceLane
+  EvidenceCeiling
+  NonUpgradableFlag
+  MoonProveTarget
+  MoonProveStatus
+  MoonProvePrelude
+  MoonProveReceipt
+  WitnessMain
+  ConsumerReceipt
+  GapWaiver
+  TrustAssumptionBinding
+}
+pub fn ExtCheckingEffect::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtValueType {
+  StringVal
+  Sha256Hex
+  BoolVal
+  EvidenceLevelVal
+  EvidenceLaneVal
+  ModuleIdent
+  FilePathVal
+  SymbolTarget
+  EnumVal(Array[String])
+}
+pub fn ExtValueType::to_wire_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct FieldEntry {

@@ -356,3 +356,144 @@ pub fn required_observation_passes_kernel(
 } {
   has_current_receipt && is_passed_word
 }
+
+///|
+/// Domain pack evidence kind admissibility kernel (Q10-02, Q10-03, Q10-04):
+/// - Every pack evidence kind MUST map to a registered core Backend (`backend_known`).
+/// - A domain pack can NEVER add an L3 evidence kind (`declared_level_rank <= 2`).
+/// - A pack evidence kind's level can NEVER exceed its mapped Backend cap.
+pub fn pack_evidence_kind_admissible(
+  declared_level_rank : Int,
+  backend_known : Bool,
+  backend_cap_rank : Int,
+) -> Bool where {
+  proof_require: valid_level(declared_level_rank) &&
+    valid_level(backend_cap_rank),
+  proof_ensure: res => res ==
+    (backend_known &&
+    valid_pack_evidence_level(declared_level_rank) &&
+    declared_level_rank <= backend_cap_rank) &&
+    (!(declared_level_rank == 3) || !res) &&
+    (backend_known || !res) &&
+    (!(declared_level_rank > backend_cap_rank) || !res),
+} {
+  backend_known &&
+  declared_level_rank <= 2 &&
+  declared_level_rank <= backend_cap_rank
+}
+
+///|
+/// Domain pack Backend cap override admissibility kernel (Q10-04):
+/// A pack may keep or lower a core Backend cap, NEVER raise it and NEVER
+/// reference an unregistered core Backend.
+pub fn pack_backend_cap_override_allowed(
+  requested_cap_rank : Int,
+  core_cap_rank : Int,
+  backend_known : Bool,
+) -> Bool where {
+  proof_require: valid_level(requested_cap_rank) && valid_level(core_cap_rank),
+  proof_ensure: res => res ==
+    (backend_known && requested_cap_rank <= core_cap_rank) &&
+    (!(requested_cap_rank > core_cap_rank) || !res) &&
+    (backend_known || !res),
+} {
+  backend_known && requested_cap_rank <= core_cap_rank
+}
+
+///|
+/// Effective Backend cap after applying a validated pack override (Q10-04):
+/// strictly bounded above by `core_cap_rank` and equal to `min(requested, core)`.
+pub fn pack_effective_backend_cap(
+  requested_cap_rank : Int,
+  core_cap_rank : Int,
+) -> Int where {
+  proof_require: valid_level(requested_cap_rank) && valid_level(core_cap_rank),
+  proof_ensure: res => valid_level(res) &&
+    res <= core_cap_rank &&
+    is_min2(res, requested_cap_rank, core_cap_rank),
+} {
+  min_level_rank(requested_cap_rank, core_cap_rank)
+}
+
+///|
+/// Domain pack gate floor admissibility kernel (Q10-05):
+/// A pack gate's `lattice_floor` MUST NOT exceed its mapped Backend's effective cap,
+/// and the Backend MUST be a registered core Backend.
+pub fn pack_gate_floor_admissible(
+  floor_rank : Int,
+  effective_backend_cap_rank : Int,
+  backend_known : Bool,
+) -> Bool where {
+  proof_require: valid_level(floor_rank) &&
+    valid_level(effective_backend_cap_rank),
+  proof_ensure: res => res ==
+    (backend_known && floor_rank <= effective_backend_cap_rank) &&
+    (!(floor_rank > effective_backend_cap_rank) || !res) &&
+    (backend_known || !res),
+} {
+  backend_known && floor_rank <= effective_backend_cap_rank
+}
+
+///|
+/// Extension field (`x-*`) registration admissibility kernel (Q10-08, Q10-09, Q10-10):
+/// An `x-*` field is accepted iff defined in the core MARS grammar OR registered
+/// by a loaded domain pack WITH both an explicit value type and checking effect.
+/// Any unregistered `x-*` field is rejected fail-closed.
+pub fn ext_field_admissible(
+  in_core_grammar : Bool,
+  in_loaded_pack : Bool,
+  pack_has_type_and_effect : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (in_core_grammar || (in_loaded_pack && pack_has_type_and_effect)) &&
+    (!(!in_core_grammar && !in_loaded_pack) || !res) &&
+    (!(!in_core_grammar && in_loaded_pack && !pack_has_type_and_effect) || !res),
+} {
+  in_core_grammar || (in_loaded_pack && pack_has_type_and_effect)
+}
+
+///|
+/// Core Silverfire module packaging & import boundary kernel (Q06-01, Q06-02, Q06-06, Q10-07):
+/// Admits a core module iff it resides under Selune `libs/`, ships under Apache-2.0,
+/// and has zero crypto, cardano, domain-pack, or Selune consumer imports.
+pub fn core_module_imports_admissible(
+  in_libs_dir : Bool,
+  license_is_apache2 : Bool,
+  has_crypto_import : Bool,
+  has_cardano_import : Bool,
+  has_domain_pack_import : Bool,
+  has_consumer_import : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (in_libs_dir &&
+    license_is_apache2 &&
+    !has_crypto_import &&
+    !has_cardano_import &&
+    !has_domain_pack_import &&
+    !has_consumer_import) &&
+    (in_libs_dir || !res) &&
+    (license_is_apache2 || !res) &&
+    (!has_crypto_import || !res) &&
+    (!has_cardano_import || !res) &&
+    (!has_domain_pack_import || !res) &&
+    (!has_consumer_import || !res),
+} {
+  in_libs_dir &&
+  license_is_apache2 &&
+  !has_crypto_import &&
+  !has_cardano_import &&
+  !has_domain_pack_import &&
+  !has_consumer_import
+}
+
+///|
+/// Single authoritative `MarsAudit.lean` repository cardinality kernel (Q06-07):
+/// Admits iff the repository contains strictly one `MarsAudit.lean` file.
+pub fn single_mars_audit_admissible(mars_audit_count : Int) -> Bool where {
+  proof_require: nonneg_count(mars_audit_count),
+  proof_ensure: res => res == (mars_audit_count == 1) &&
+    (!(mars_audit_count == 0) || !res) &&
+    (!(mars_audit_count > 1) || !res),
+} {
+  mars_audit_count == 1
+}

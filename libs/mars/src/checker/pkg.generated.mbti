@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub const DOMAIN_PACK_SCHEMA_V1 : String = "silverfire-domain-pack/1"
+
 pub const Q04_EVIDENCE_SCHEMA_V2 : String = "silverfire-evidence/2"
 
 pub const Q04_NEEDS_RUN_STATUS : String = "NEEDS-RUN"
@@ -18,9 +20,17 @@ pub fn apply_delta_with_context(@syntax.MarsDocument, @syntax.MarsDocument, Chec
 
 pub fn attach_uses_any_selections_to_receipt(Q02EvidenceReceipt, Array[UsesAnySelection]) -> Q02EvidenceReceipt
 
+pub fn audit_core_engines_no_domain_imports(Array[CoreEngineManifestInput]) -> CoreEngineBoundaryReport
+
+pub fn audit_core_module_packaging(CoreModulePackageInput, known_core? : Array[String], known_domain_packs? : Array[String]) -> CorePackageAuditResult
+
+pub fn audit_core_transitive_pack_independence(Array[String], Map[String, Array[String]], Array[String]) -> CoreTransitivePackReport
+
 pub fn audit_lean_bv_decide_axioms(Array[String]?, String?, String) -> AxiomAuditResult
 
 pub fn audit_lean_bv_decide_axioms_str(String, String) -> AxiomAuditResult
+
+pub fn audit_single_mars_audit_lean(Array[(String, String)]) -> SingleMarsAuditReport
 
 pub fn audit_strict_lean_axioms(Array[String]?) -> AxiomAuditResult
 
@@ -30,7 +40,11 @@ pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
 pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
 
+pub fn checker_handled_core_ext_fields() -> Array[String]
+
 pub fn clamp_plugin_max_to_q02_cap(EvidenceLevel, BackendKind, SmtMode, Q02EvidenceReceipt?) -> EvidenceLevel
+
+pub fn classify_core_import(String, Array[String], Array[String]) -> ImportBoundaryClass
 
 pub fn classify_moon_prove_goal_output(String, String, String, String?, Bool) -> MoonProveGoalOutcome
 
@@ -44,6 +58,8 @@ pub fn compute_evidence_level(String, Bool, ClosureStatus, EvidenceLevel, Eviden
 
 pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
 
+pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
+
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
 
 pub fn decode_q02_evidence_receipt_json(String) -> Result[Q02EvidenceReceipt, String]
@@ -51,6 +67,10 @@ pub fn decode_q02_evidence_receipt_json(String) -> Result[Q02EvidenceReceipt, St
 pub fn decode_uses_any_bindings_json(String) -> Result[Array[UsesAnySelection], String]
 
 pub fn decode_uses_any_selection_json(@json.Json) -> Result[UsesAnySelection, String]
+
+pub fn default_silverfire_core_dirs() -> Array[String]
+
+pub fn default_silverfire_core_module_names() -> Array[String]
 
 pub fn detect_q02_dependency_cycle(Array[Q02RowInput]) -> String?
 
@@ -100,6 +120,8 @@ pub fn min_evidence_level(EvidenceLevel, EvidenceLevel) -> EvidenceLevel
 
 pub fn normalize_rel_for_match(String) -> String
 
+pub fn parse_and_validate_domain_pack_json(String) -> Result[DomainPackRecord, String]
+
 pub fn parse_backend_kind(String) -> BackendKind
 
 pub fn parse_closure_status(String) -> ClosureStatus?
@@ -108,7 +130,15 @@ pub fn parse_evidence_level(String) -> EvidenceLevel?
 
 pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
+pub fn parse_moon_mod_manifest(String, String) -> MoonModManifestSummary
+
+pub fn parse_moon_pkg_imports(String) -> Array[String]
+
+pub fn parse_moon_work_members(String) -> Array[String]
+
 pub fn parse_q04_receipt_kind(String) -> Q04ReceiptKind?
+
+pub fn parse_registered_core_backend(String) -> BackendKind?
 
 pub fn paths_refer_to_same_file(String, String) -> Bool
 
@@ -126,13 +156,21 @@ pub fn source_contains_symbol(String, String) -> Bool
 
 pub fn validate_and_clamp_q04_plugin(Q04PluginManifest) -> Result[Q04ClampedPlugin, String]
 
+pub fn validate_consumer_module_pins(ConsumerPinManifest, Map[String, ResolvedCoreModulePin]) -> Result[Unit, String]
+
 pub fn validate_consumer_uses_any_receipt(Array[UsesAnySelection], Array[UsesAnySelection], Map[String, ClosureStatus]) -> Result[Unit, String]
+
+pub fn validate_domain_pack_record(DomainPackRecord) -> Result[Unit, String]
+
+pub fn validate_frozen_core_build_descriptor(FrozenCoreBuildDescriptor) -> Result[Unit, String]
 
 pub fn validate_moon_prove_runner_outcome(MoonProveGoalOutcome, String) -> Result[Unit, String]
 
 pub fn validate_q04_backend_receipt(Q04BackendReceiptCheck, String, String, Q04ClampedPlugin) -> Result[EvidenceVerdict, String]
 
 pub fn validate_q04_quint_config(Q04QuintConfigSpec, EvidenceLevel) -> Result[EvidenceLevel, String]
+
+pub fn validate_staged_prefix_install(StagedPrefixInstallRecord) -> Result[Unit, String]
 
 pub fn verify_q04_clamped_plugin(Q04ClampedPlugin) -> Result[Unit, String]
 
@@ -195,6 +233,7 @@ pub(all) struct CheckContext {
   lean_import_files : Array[CodePinFile]
   strict_lattice : Bool
   consumer_uses_any_receipts : Array[(String, Array[UsesAnySelection])]
+  loaded_packs : Array[DomainPackRecord]
 }
 pub fn CheckContext::empty() -> Self
 
@@ -240,6 +279,101 @@ pub(all) struct CodePinFile {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ConsumerModulePin {
+  module_path : String
+  module_name : String
+  exact_version : String
+  digest_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConsumerPinManifest {
+  consumer_name : String
+  pins : Array[ConsumerModulePin]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoreEngineBoundaryReport {
+  ok : Bool
+  checked_engines : Array[String]
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoreEngineManifestInput {
+  engine_name : String
+  rel_dir : String
+  moon_mod_content : String
+  moon_pkg_contents : Array[String]
+  moon_work_content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoreModulePackageInput {
+  rel_dir : String
+  moon_mod_content : String
+  moon_pkg_contents : Array[String]
+  repo_license_text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CorePackageAuditResult {
+  rel_dir : String
+  module_name : String
+  version : String
+  license : String
+  in_libs_dir : Bool
+  license_is_apache2 : Bool
+  crypto_imports : Array[String]
+  cardano_imports : Array[String]
+  domain_pack_imports : Array[String]
+  consumer_imports : Array[String]
+  ok : Bool
+  errors : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoreTransitivePackReport {
+  ok : Bool
+  violation_paths : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomainPackRecord {
+  schema : String
+  pack_name : String
+  version : String
+  license : String
+  digest_sha256 : String
+  gates : Array[PackGateDef]
+  evidence_kinds : Array[PackEvidenceKind]
+  backend_cap_overrides : Array[PackBackendCapOverride]
+  trust_assumption_rules : Array[PackTrustAssumptionRule]
+  warden_checks : Array[PackWardenCheckDef]
+  negative_controls : Array[PackNegativeControlDef]
+  ext_fields : Array[PackExtFieldDef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomainPackRegistry {
+  packs : Array[DomainPackRecord]
+  ext_fields : Map[String, PackExtFieldDef]
+  evidence_kinds : Map[String, PackEvidenceKind]
+  gates : Map[String, PackGateDef]
+  backend_effective_caps : Map[String, EvidenceLevel]
+  trust_assumption_rules : Array[PackTrustAssumptionRule]
+  warden_checks : Array[PackWardenCheckDef]
+  negative_controls : Array[PackNegativeControlDef]
+}
+pub fn DomainPackRegistry::check_ext_field(Self, String, String, String) -> ExtFieldCheckOutcome
+pub fn DomainPackRegistry::effective_backend_cap(Self, BackendKind, exhaustive? : Bool) -> EvidenceLevel
+pub fn DomainPackRegistry::empty() -> Self
+pub fn DomainPackRegistry::load_pack(Self, DomainPackRecord) -> Result[Self, String]
+pub fn DomainPackRegistry::load_pack_json(Self, String) -> Result[Self, String]
+pub fn DomainPackRegistry::lookup_evidence_kind(Self, String) -> PackEvidenceKind?
+pub fn DomainPackRegistry::lookup_ext_field(Self, String) -> PackExtFieldDef?
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DrWattEntry {
   id : String
   uid : String
@@ -276,10 +410,28 @@ pub(all) enum EvidenceVerdict {
 pub fn EvidenceVerdict::to_wire_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ExtFieldCheckOutcome {
+  AcceptedCore(@syntax.ExtValueType, @syntax.ExtCheckingEffect)
+  AcceptedPack(@syntax.ExtValueType, @syntax.ExtCheckingEffect)
+  RejectedUnregistered(String)
+  RejectedInvalidValue(String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ExternalFileDigest {
   path : String
   actual_sha256 : String
   exists : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrozenCoreBuildDescriptor {
+  module_dir : String
+  command_argv : Array[String]
+  lock_sha256_before : String
+  lock_sha256_after : String
+  network_fetches : Int32
+  exit_code : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -293,6 +445,15 @@ pub(all) struct GateRecord {
   family : String
   verdict : String
   freshness : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImportBoundaryClass {
+  CoreAllowed
+  ForbiddenCrypto
+  ForbiddenCardano
+  ForbiddenDomainPack
+  ForbiddenConsumer
 }
 
 #derive(Eq, @debug.Debug)
@@ -332,12 +493,98 @@ pub(all) struct MarkdownSourceFile {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MoonModManifestSummary {
+  rel_dir : String
+  name : String
+  version : String
+  license : String
+  imports : Array[String]
+  raw_imports : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MoonProveGoalOutcome {
   goal_id : String
   verdict : EvidenceVerdict
   reason_code : String
   witness_input : String?
   witness_replay_confirmed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackBackendCapOverride {
+  backend : BackendKind
+  backend_name : String
+  requested_cap : EvidenceLevel
+  core_cap : EvidenceLevel
+  effective_cap : EvidenceLevel
+  exhaustive : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackEvidenceKind {
+  name : String
+  backend : BackendKind
+  backend_name : String
+  declared_level : EvidenceLevel
+  inherited_cap : EvidenceLevel
+  exhaustive : Bool
+  compatible_lanes : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackExtFieldDef {
+  name : String
+  value_type : @syntax.ExtValueType
+  value_type_raw : String
+  checking_effect : @syntax.ExtCheckingEffect
+  checking_effect_raw : String
+  allowed_blocks : Array[String]
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackGateDef {
+  gate_id : String
+  description : String
+  backend : BackendKind
+  backend_name : String
+  lattice_floor : EvidenceLevel
+  effective_backend_cap : EvidenceLevel
+  exhaustive : Bool
+  required_evidence_kinds : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackNegativeControlDef {
+  control_id : String
+  target_gate : String
+  expected_outcome : String
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackTrustAssumptionRule {
+  rule_id : String
+  assumption_tag : String
+  ext_field : String
+  ext_value : String
+  id_prefixes : Array[String]
+  id_substrings : Array[String]
+  target_lanes : Array[String]
+  target_id_substrings : Array[String]
+  diagnostic_code : String
+  message : String
+  hint : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackWardenCheckDef {
+  check_id : String
+  category : String
+  severity : String
+  description : String
+  disables_core_check : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -531,6 +778,14 @@ pub(all) struct ResolvedBlock {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ResolvedCoreModulePin {
+  module_path : String
+  module_name : String
+  actual_version : String
+  actual_digest_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ResolvedSource {
   module_prefix : String
   module_name : String
@@ -574,6 +829,15 @@ pub(all) struct RowStatus {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SingleMarsAuditReport {
+  ok : Bool
+  count : Int32
+  paths : Array[String]
+  all_identical : Bool
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SmtExhaustiveFields {
   cbmc_unwinding_assertions_enabled : Bool?
   cbmc_unwinding_assertions_passed : Bool?
@@ -595,6 +859,25 @@ pub(all) enum SmtMode {
   Bounded
   Exhaustive
   Unspecified
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedCliBinaryEntry {
+  binary_name : String
+  installed_path : String
+  exists : Bool
+  is_regular_file : Bool
+  is_executable : Bool
+  is_symlink : Bool
+  symlink_target : String
+  expected_sha256 : String
+  actual_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedPrefixInstallRecord {
+  prefix_dir : String
+  entries : Array[StagedCliBinaryEntry]
 }
 
 #derive(Eq, @debug.Debug)

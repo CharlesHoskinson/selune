@@ -903,8 +903,25 @@ test "C7: emit_lean never emits REJECTED-STUB and emit_status_json exposes L0-L3
     #|  label derived
     #|  backs RowCt
     #|end
+  let crypto_pack_json =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "test-emit-crypto",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "evidence_kinds": [
+    #|    {"name": "x-ecdsa.ct-receipt", "backend": "dudect", "level": "L0", "compatible_lanes": ["ct-receipt", "dudect"]}
+    #|  ],
+    #|  "ext_fields": [
+    #|    {"name": "x-ecdsa.assumption", "type": "enum(A1|A2|A3|A4|A5)", "checking_effect": "trust-assumption-binding", "allowed_blocks": ["assumption"]}
+    #|  ]
+    #|}
+  let crypto_pack = match @checker.parse_and_validate_domain_pack_json(crypto_pack_json) {
+    Ok(pk) => pk
+    Err(e) => fail("crypto_pack failed: " + e)
+  }
   let doc = @syntax.parse_mars("emit_lattice.mars", src)
-  let res = @checker.check_document(doc, @checker.CheckContext::empty())
+  let res = @checker.check_document(doc, { ..@checker.CheckContext::empty(), loaded_packs: [crypto_pack] })
   if !res.ok {
     fail("emit_lattice failed: " + emit_diagnostics_json(res.diagnostics))
   }
