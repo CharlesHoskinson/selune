@@ -165,9 +165,11 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "moon-prove",
+        "lean4",
+        "mars",
         "drwatt",
-        "openspec",
-        "mars"
+        "openspec"
       ]
     },
     {
@@ -187,6 +189,9 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "moon-prove",
+        "quint",
+        "lean4",
         "mars"
       ]
     },
@@ -236,12 +241,14 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "moon-prove",
         "quint",
+        "lean4",
+        "mars",
         "z3",
         "cvc5",
         "bitwuzla",
-        "cbmc",
-        "mars"
+        "cbmc"
       ]
     },
     {
@@ -267,6 +274,8 @@
       "has_positive_control": false,
       "required_tools": [
         "moon-prove",
+        "quint",
+        "lean4",
         "mars"
       ]
     },
@@ -293,6 +302,7 @@
       "has_positive_control": false,
       "required_tools": [
         "moon-prove",
+        "lean4",
         "mars"
       ]
     },
@@ -323,9 +333,12 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "moon-prove",
+        "quint",
+        "lean4",
+        "mars",
         "drwatt",
-        "openspec",
-        "mars"
+        "openspec"
       ]
     },
     {
@@ -374,6 +387,8 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "moon-prove",
+        "quint",
         "lean4",
         "mars"
       ]
@@ -399,10 +414,12 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "moon-prove",
+        "quint",
         "lean4",
+        "mars",
         "z3",
-        "cvc5",
-        "mars"
+        "cvc5"
       ]
     },
     {
@@ -431,6 +448,7 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "moon-prove",
         "quint",
         "lean4",
         "mars"
@@ -486,11 +504,11 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "mars",
         "z3",
         "cvc5",
         "bitwuzla",
-        "cbmc",
-        "mars"
+        "cbmc"
       ]
     },
     {
@@ -577,9 +595,9 @@
       "claimed_verdict": "unknown",
       "has_positive_control": false,
       "required_tools": [
+        "mars",
         "drwatt",
-        "openspec",
-        "mars"
+        "openspec"
       ]
     },
     {
