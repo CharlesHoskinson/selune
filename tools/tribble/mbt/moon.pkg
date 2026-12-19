@@ -7,6 +7,7 @@ import {
   "hoskinson/agentic_crypto_core" @ccore,
   "hoskinson/agentic_crypto_codec" @codec,
   "hoskinson/silverfire_mt" @sfmt,
+  "hoskinson/silverfire_mt_crypto" @mt_crypto,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
 }

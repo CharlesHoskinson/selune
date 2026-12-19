@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/silverfire_mt_crypto"
+
+import {
+  "hoskinson/silverfire_mt",
+}
+
+// Values
+pub fn crypto_domain_ops_registered() -> Bool
+
+pub fn eval_crypto_op_item(@silverfire_mt.MtOpKind, Bytes) -> (Int32, Bytes)
+
+pub fn register_crypto_domain_ops() -> Result[Unit, @silverfire_mt.MtBatchError]
+
+pub fn unregister_crypto_domain_ops() -> Unit
+
+pub fn verify_crypto_public_tables_and_digest() -> Result[Bytes, @silverfire_mt.MtBatchError]
+
+pub fn verify_crypto_public_tables_extended_digest() -> Result[Bytes, @silverfire_mt.MtBatchError]
+
+pub fn warm_crypto_public_tables_and_digest() -> Bytes
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

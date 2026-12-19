@@ -1,0 +1,21 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/silverfire_mt" @mt,
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_codec" @crypto_codec,
+  "hoskinson/agentic_crypto_field" @crypto_field,
+  "hoskinson/agentic_crypto_curve" @crypto_curve,
+  "hoskinson/agentic_crypto_ecdsa" @crypto_ecdsa,
+  "hoskinson/agentic_crypto_execution" @crypto_exec,
+  "hoskinson/selune_cardano_conway" @cardano_ledger,
+}
+
+options(
+  targets: {
+    "adapter.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "accel_native.mbt": [ "native" ],
+    "accel_portable.mbt": [ "wasm", "wasm-gc", "js" ],
+    "mt_crypto_adapter_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+  },
+)

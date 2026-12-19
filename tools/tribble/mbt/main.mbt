@@ -488,6 +488,23 @@ fn check_sfmt(payload : Bytes, stats : FuzzStats) -> Result[Unit, String] {
   match @sfmt.decode_host_to_worker_frame(payload) {
     Ok(msg) => {
       stats.sfmt_ok = stats.sfmt_ok + 1
+      match msg {
+        @sfmt.HostToWorkerMsg::ChunkReq(op~, items~, ..) =>
+          if items.length() <= 16 {
+            let verdicts = @sfmt.eval_op_chunk(op, items)
+            if verdicts.length() != items.length() {
+              return Err("SFMT eval_op_chunk arity mismatch")
+            }
+            for j = 0; j < verdicts.length(); j = j + 1 {
+              if verdicts[j].0 == @sfmt.VERDICT_NOT_LINKED_YET {
+                return Err(
+                  "SFMT domain opcode unexpectedly unlinked in tribble",
+                )
+              }
+            }
+          }
+        _ => ()
+      }
       match @sfmt.encode_host_to_worker_msg(msg) {
         Ok(re) =>
           match @sfmt.decode_host_to_worker_frame(re) {
@@ -720,7 +737,7 @@ fn gen_structured_case(rng : Rng) -> Bytes {
         let _ = i
         out.push(rng.next_byte())
       }
-      let op_k = rng.next_int(7)
+      let op_k = rng.next_int(9)
       out.push(op_k.to_byte())
       out.push(b'\x00')
       out.push(b'\x00')
@@ -921,6 +938,14 @@ fn main {
       i = i + 1
     } else {
       println("unknown flag: \{a}")
+      ffi_exit(2)
+    }
+  }
+
+  match @mt_crypto.register_crypto_domain_ops() {
+    Ok(_) => ()
+    Err(e) => {
+      println("ERROR: failed to register silverfire_mt_crypto domain ops: \{e}")
       ffi_exit(2)
     }
   }

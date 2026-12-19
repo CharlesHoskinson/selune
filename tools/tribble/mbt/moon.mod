@@ -8,4 +8,5 @@ import {
   "hoskinson/agentic_crypto_core@0.3.0",
   "hoskinson/agentic_crypto_codec@0.3.0",
   "hoskinson/silverfire_mt@0.3.0",
+  "hoskinson/silverfire_mt_crypto@0.3.0",
 }
