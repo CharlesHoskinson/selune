@@ -1,15 +1,15 @@
 {
   "schema": "selune-coordinator-gameplan/1",
   "run_id": "sf-v1-SF-20",
-  "warden_armed_tick0": false,
-  "tick0_receipt_sha256": "",
+  "warden_armed_tick0": true,
+  "tick0_receipt_sha256": "9e6d821be446af1078983947575b983e6eb327d7a9b7ada1996f7c3800b7add6",
   "frozen_paths": [
     "held_out_tests",
     "toolchain.lock",
     "openspec/changes/silverfire-v1-0-0",
     "spec/minimum-requirement-set.txt"
   ],
-  "last_heartbeat_s": 1797646872,
+  "last_heartbeat_s": 1797652198,
   "coordinator_direct_edits": 0,
   "installed_formal_tools": [
     "moon-prove",
@@ -38,7 +38,7 @@
         "coordinator/silverfire-v1"
       ],
       "assigned_task": "",
-      "last_progress_s": 1797646872,
+      "last_progress_s": 1797652198,
       "memory_cap_mb": 2048
     },
     {
@@ -47,7 +47,7 @@
       "state": "active",
       "write_paths": [],
       "assigned_task": "",
-      "last_progress_s": 1797646872,
+      "last_progress_s": 1797652198,
       "memory_cap_mb": 2048
     },
     {
@@ -70,7 +70,7 @@
         "examples"
       ],
       "assigned_task": "",
-      "last_progress_s": 1797646872,
+      "last_progress_s": 1797652198,
       "memory_cap_mb": 8192
     },
     {
@@ -98,7 +98,7 @@
         "requirements.json"
       ],
       "assigned_task": "",
-      "last_progress_s": 1797646872,
+      "last_progress_s": 1797652198,
       "memory_cap_mb": 8192
     }
   ],

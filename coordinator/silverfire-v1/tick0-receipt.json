@@ -1,0 +1,17 @@
+{
+  "schema": "selune-coordinator-tick0/2",
+  "ok": true,
+  "run_id": "sf-v1-SF-20",
+  "warden_id": "warden",
+  "observed_at_s": 1797652198,
+  "warden_tick": {
+    "path": "/home/charl/teamwork_projects/silverfire-v1/run/warden/tick0.json",
+    "sha256": "0fd64e42ac6bd32f10bcd14ae1a398f6d4519f668ffa163018e84d715037c35c",
+    "gate_pass": true,
+    "critical": 0,
+    "high": 0,
+    "scope": "all",
+    "tree": "64dbd9ffa4565d5a17761f17d073d3bcc5b3b581"
+  },
+  "notes": "WD-SCQA-001 executed inside rootless private network namespace (unshare -rn with lo up, CPUWeight=1000, MemoryMax=16G) due to tyr host WSL2 loopback0 fault; all attempts archived under /home/charl/teamwork_projects/silverfire-v1/run/scqa/."
+}
