@@ -141,6 +141,7 @@ fn record_receipt_evidence_info(
         production_sources: [],
         positive_ids: [],
         negative_ids: [],
+        uses_any_bindings: [],
       })
       return
     }
@@ -160,6 +161,7 @@ fn record_receipt_evidence_info(
         production_sources: [],
         positive_ids: [],
         negative_ids: [],
+        uses_any_bindings: [],
       })
       return
     }
@@ -179,6 +181,7 @@ fn record_receipt_evidence_info(
         production_sources: [],
         positive_ids: [],
         negative_ids: [],
+        uses_any_bindings: [],
       })
       return
     }
@@ -396,6 +399,18 @@ fn record_receipt_evidence_info(
     }
   }
 
+  let uses_any_bindings : Array[@checker.UsesAnySelection] = []
+  match root.get("uses_any_bindings") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match @checker.decode_uses_any_selection_json(item) {
+          Ok(sel) => uses_any_bindings.push(sel)
+          Err(_) => ()
+        }
+      }
+    _ => ()
+  }
+
   out.push({
     path: key,
     exists: true,
@@ -408,5 +423,6 @@ fn record_receipt_evidence_info(
     production_sources,
     positive_ids,
     negative_ids,
+    uses_any_bindings,
   })
 }

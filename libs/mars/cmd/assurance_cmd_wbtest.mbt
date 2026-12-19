@@ -500,3 +500,135 @@ test "W1-02 CLI (Q02-03/05/49/57/58): mars1 emit-graph and status enforce ordere
     fail("W1-02 CLI mismatches: " + join_sep(errs, " | "))
   }
 }
+
+///|
+test "W1-03 CLI (Q02-11): on-disk JSON consumer receipt uses_any_bindings loaded and validated in check_document" {
+  let scratch = match host_mkdtemp("mars-w103-cli-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  let valid_bindings_json = @checker.encode_uses_any_bindings_json([
+    {
+      group_index: 0,
+      group_members: ["Beta", "Alpha"],
+      selected_member: "Alpha",
+      selected_level: @checker.L3,
+      selected_premises: [],
+    },
+  ])
+  let rec_valid =
+    $|{
+    $|  "obligation_id": "CONS-LEAN",
+    $|  "status": "proved",
+    $|  "uses_any_bindings": \{valid_bindings_json}
+    $|}
+    $|
+  let rec_path = resolve_rel_path(scratch, "cons_receipt.json")
+  ignore(write_text_checked(rec_path, rec_valid))
+  let (_, rec_sha) = hash_file_on_disk(rec_path)
+  let mars_src =
+    $|mars 1.1
+    $|module W103Cli version 1.0.0
+    $|
+    $|requirement Alpha:
+    $|  status stubbed
+    $|  scope model
+    $|  subject n : `Nat`
+    $|  THE `a` SHALL PROVE `a n = n`
+    $|  proof lean `M.a`
+    $|  witness `M.w_a`
+    $|end
+    $|
+    $|requirement Beta:
+    $|  status stubbed
+    $|  scope model
+    $|  subject n : `Nat`
+    $|  THE `b` SHALL PROVE `b n = n`
+    $|  proof lean `M.b`
+    $|  witness `M.w_b`
+    $|end
+    $|
+    $|requirement Cons:
+    $|  status stubbed
+    $|  scope model
+    $|  USES ANY Beta, Alpha
+    $|  subject n : `Nat`
+    $|  THE `c` SHALL PROVE `c n = n`
+    $|  proof lean `M.c`
+    $|  witness `M.w_c`
+    $|end
+    $|
+    $|evidence EvConsReceipt:
+    $|  kind conformance
+    $|  label derived
+    $|  file "cons_receipt.json" sha256 "\{rec_sha}"
+    $|  backs Cons
+    $|end
+    $|
+  let mars_path = resolve_rel_path(scratch, "obligations.mars")
+  ignore(write_text_checked(mars_path, mars_src))
+  let doc = @syntax.parse_mars(mars_path, mars_src)
+  let (base_ctx, _) = build_check_context_full(mars_path, doc, true, None)
+  let res_ok = @checker.check_document(doc, {
+    ..base_ctx,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+  let mut cons_cl_ok = ""
+  let mut cons_lvl_ok = ""
+  for r in res_ok.rows {
+    if r.id == "Cons" {
+      cons_cl_ok = r.closure
+      cons_lvl_ok = r.evidence_level
+    }
+  }
+  if !res_ok.ok || cons_cl_ok != "model-proved" || cons_lvl_ok != "L3" {
+    host_rm_rf(scratch)
+    fail(
+      "expected valid on-disk USES ANY receipt to credit Cons at L3, got ok=" +
+      res_ok.ok.to_string() +
+      " closure=" +
+      cons_cl_ok +
+      " level=" +
+      cons_lvl_ok,
+    )
+  }
+
+  // Tamper on-disk JSON receipt to select Beta instead of Alpha -> MUST fail closed with MARS-E087!
+  let rec_bad = rec_valid.replace(
+    old="\"selected_member\":\"Alpha\"",
+    new="\"selected_member\":\"Beta\"",
+  )
+  ignore(write_text_checked(rec_path, rec_bad))
+  let (_, bad_sha) = hash_file_on_disk(rec_path)
+  let bad_mars = mars_src.replace_all(old=rec_sha, new=bad_sha)
+  ignore(write_text_checked(mars_path, bad_mars))
+  let doc_bad = @syntax.parse_mars(mars_path, bad_mars)
+  let (bad_ctx, _) = build_check_context_full(mars_path, doc_bad, true, None)
+  let res_bad = @checker.check_document(doc_bad, {
+    ..bad_ctx,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+  host_rm_rf(scratch)
+  let mut saw_e087 = false
+  for d in res_bad.diagnostics {
+    if d.code == "MARS-E087" {
+      saw_e087 = true
+    }
+  }
+  let mut cons_cl_bad = ""
+  for r in res_bad.rows {
+    if r.id == "Cons" {
+      cons_cl_bad = r.closure
+    }
+  }
+  if res_bad.ok || !saw_e087 || cons_cl_bad != "failed" {
+    fail(
+      "expected tampered on-disk USES ANY receipt to fail with MARS-E087, got ok=" +
+      res_bad.ok.to_string() +
+      " saw_e087=" +
+      saw_e087.to_string() +
+      " closure=" +
+      cons_cl_bad,
+    )
+  }
+}

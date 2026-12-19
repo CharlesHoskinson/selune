@@ -4,6 +4,7 @@ package "hoskinson/agentic_mars/src/checker"
 import {
   "hoskinson/agentic_mars/src/syntax",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -45,9 +46,21 @@ pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, Ev
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
 
+pub fn decode_q02_evidence_receipt_json(String) -> Result[Q02EvidenceReceipt, String]
+
+pub fn decode_uses_any_bindings_json(String) -> Result[Array[UsesAnySelection], String]
+
+pub fn decode_uses_any_selection_json(@json.Json) -> Result[UsesAnySelection, String]
+
 pub fn detect_q02_dependency_cycle(Array[Q02RowInput]) -> String?
 
 pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[String]
+
+pub fn encode_q02_evidence_receipt_json(Q02EvidenceReceipt) -> String
+
+pub fn encode_uses_any_bindings_json(Array[UsesAnySelection]) -> String
+
+pub fn encode_uses_any_selection_json(UsesAnySelection) -> @json.Json
 
 pub fn eval_smt_exhaustive_predicate(BackendKind, SmtExhaustiveFields) -> Bool
 
@@ -78,6 +91,8 @@ pub fn is_impl_proof_lane(String) -> Bool
 pub fn is_known_proof_lane(String) -> Bool
 
 pub fn is_smt_capped_impl_lane(String) -> Bool
+
+pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceReceipt) -> Result[Q02EvidenceReceipt, String]
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
 
@@ -179,6 +194,7 @@ pub(all) struct CheckContext {
   receipt_infos : Array[ReceiptEvidenceInfo]
   lean_import_files : Array[CodePinFile]
   strict_lattice : Bool
+  consumer_uses_any_receipts : Array[(String, Array[UsesAnySelection])]
 }
 pub fn CheckContext::empty() -> Self
 
@@ -491,6 +507,7 @@ pub(all) struct ReceiptEvidenceInfo {
   production_sources : Array[(String, String)]
   positive_ids : Array[(String, String)]
   negative_ids : Array[(String, String)]
+  uses_any_bindings : Array[UsesAnySelection]
 }
 
 #derive(Eq, @debug.Debug)
@@ -544,6 +561,7 @@ pub(all) struct RowStatus {
   covers : Array[String]
   uses : Array[String]
   uses_any : Array[Array[String]]
+  selected_uses_any : Array[UsesAnySelection]
   given : Array[String]
   proof_kind : String
   proof_target : String
@@ -586,6 +604,7 @@ pub(all) enum SymbolMatchResult {
 #derive(Eq, @debug.Debug)
 pub(all) struct UsesAnySelection {
   group_index : Int32
+  group_members : Array[String]
   selected_member : String
   selected_level : EvidenceLevel
   selected_premises : Array[String]

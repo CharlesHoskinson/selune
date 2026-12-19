@@ -87,6 +87,7 @@ pub(all) struct ReceiptEvidenceInfo {
   production_sources : Array[(String, String)]
   positive_ids : Array[(String, String)]
   negative_ids : Array[(String, String)]
+  uses_any_bindings : Array[UsesAnySelection]
 }
 
 ///|
@@ -148,6 +149,7 @@ pub(all) struct CheckContext {
   receipt_infos : Array[ReceiptEvidenceInfo]
   lean_import_files : Array[CodePinFile]
   strict_lattice : Bool
+  consumer_uses_any_receipts : Array[(String, Array[UsesAnySelection])]
 }
 
 ///|
@@ -168,6 +170,7 @@ pub(all) struct RowStatus {
   covers : Array[String]
   uses : Array[String]
   uses_any : Array[Array[String]]
+  selected_uses_any : Array[UsesAnySelection]
   given : Array[String]
   proof_kind : String
   proof_target : String
@@ -377,6 +380,7 @@ pub fn CheckContext::empty() -> CheckContext {
     receipt_infos: [],
     lean_import_files: [],
     strict_lattice: false,
+    consumer_uses_any_receipts: [],
   }
 }
 

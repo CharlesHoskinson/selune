@@ -2,4 +2,5 @@ import {
   "hoskinson/agentic_mars/src/syntax",
   "hoskinson/agentic_mars/src/checker/proofs",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }

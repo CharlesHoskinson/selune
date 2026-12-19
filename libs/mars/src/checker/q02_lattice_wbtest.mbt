@@ -355,7 +355,7 @@ test "Q02-06..Q02-11: min formula, impl L3, USES floor, neutral L3, USES ANY sel
       quint_mutants_killed: true,
     }),
   }
-  let consumer : Q02RowInput = {
+  let consumer_base : Q02RowInput = {
     ..Q02RowInput::formal("R_Consumer", ImplementationScope, Lean),
     plain_uses: ["dep.l2"],
     uses_any: [
@@ -369,6 +369,49 @@ test "Q02-06..Q02-11: min formula, impl L3, USES floor, neutral L3, USES ANY sel
     target_level: L1,
     pack_floor: L1,
   }
+  let dep_rows = [
+    dep_l2, m_refuted_l3, m_beta, m_short_b, m_alpha, m_unselected_l0, m_l1,
+  ]
+  // Q02-11 negative control: default unbound receipt (uses_any_bindings = []) MUST be rejected
+  // through the consumer graph decision path BEFORE granting credit!
+  let g_unbound = evaluate_q02_graph(
+    [
+      dep_l2, m_refuted_l3, m_beta, m_short_b, m_alpha, m_unselected_l0, m_l1, consumer_base,
+    ],
+    ["R_Consumer"],
+  )
+  assert_true(g_unbound.release_blocked)
+  assert_false(g_unbound.release_known)
+  let r_unb = q02_find_row(g_unbound, "R_Consumer")
+  assert_eq(r_unb.closure, Failed)
+  assert_eq(r_unb.evidence_level, L0)
+  assert_false(r_unb.satisfied)
+  assert_true(r_unb.audit_error.contains("USES ANY"))
+
+  // Q02-11 issuance + real JSON encode/decode round-trip!
+  let issued_rec = match
+    issue_consumer_uses_any_receipt(
+      [
+        dep_l2, m_refuted_l3, m_beta, m_short_b, m_alpha, m_unselected_l0, m_l1,
+        consumer_base,
+      ],
+      "R_Consumer",
+      q02_strict_lean_receipt(tree, dig, Proved),
+    ) {
+    Ok(r) => r
+    Err(e) => fail("issue_consumer_uses_any_receipt failed: " + e)
+  }
+  let encoded_json = encode_q02_evidence_receipt_json(issued_rec)
+  let decoded_rec = match decode_q02_evidence_receipt_json(encoded_json) {
+    Ok(r) => r
+    Err(e) => fail("decode_q02_evidence_receipt_json failed: " + e)
+  }
+  assert_eq(decoded_rec.uses_any_bindings.length(), 2)
+  assert_eq(decoded_rec.uses_any_bindings[0].selected_member, "pkg.alpha")
+  assert_eq(decoded_rec.uses_any_bindings[0].selected_premises, ["P1"])
+  assert_eq(decoded_rec.uses_any_bindings[1].selected_member, "pkg.q_l1")
+
+  let consumer : Q02RowInput = { ..consumer_base, receipt: Some(decoded_rec) }
   let g2 = evaluate_q02_graph(
     [
       dep_l2, m_refuted_l3, m_beta, m_short_b, m_alpha, m_unselected_l0, m_l1, consumer,
@@ -392,39 +435,98 @@ test "Q02-06..Q02-11: min formula, impl L3, USES floor, neutral L3, USES ANY sel
   assert_true(compare_utf8_bytes("pkg.alpha", "pkg.b") < 0)
   assert_true(compare_utf8_bytes("pkg.alpha", "pkg.beta") < 0)
 
-  // Q02-11: Gate validation of consumer Receipt USES ANY bindings
-  let closures_map : Map[String, ClosureStatus] = Map([])
-  for r in g2.rows {
-    closures_map[r.id] = r.closure
+  // Q02-11 consumer-path negative controls after real JSON mutation + decode:
+  // (1) Omitted selected member in JSON -> rejected in evaluate_q02_graph!
+  let omitted_json = encoded_json.replace(
+    old="\"selected_member\":\"pkg.alpha\"",
+    new="\"selected_member\":\"\"",
+  )
+  let omitted_rec = match decode_q02_evidence_receipt_json(omitted_json) {
+    Ok(r) => r
+    Err(e) => fail("decode omitted_json failed: " + e)
   }
-  assert_true(
-    validate_consumer_uses_any_receipt(
-      rc.selected_uses_any,
-      rc.selected_uses_any,
-      closures_map,
-    ) is Ok(_),
+  let g_omitted = evaluate_q02_graph(
+    [
+      dep_rows[0], dep_rows[1], dep_rows[2], dep_rows[3], dep_rows[4], dep_rows[5],
+      dep_rows[6],
+      { ..consumer_base, receipt: Some(omitted_rec) },
+    ],
+    ["R_Consumer"],
   )
-  // Negative controls: omitting selected member or recording refuted member MUST fail
-  assert_true(
-    validate_consumer_uses_any_receipt(rc.selected_uses_any, [], closures_map)
-    is Err(_),
+  assert_true(g_omitted.release_blocked)
+  assert_false(g_omitted.release_known)
+  assert_eq(q02_find_row(g_omitted, "R_Consumer").closure, Failed)
+  assert_eq(q02_find_row(g_omitted, "R_Consumer").evidence_level, L0)
+  assert_false(q02_find_row(g_omitted, "R_Consumer").satisfied)
+
+  // (2) Changed selected member ("pkg.beta" instead of deterministic "pkg.alpha") -> rejected!
+  let changed_json = encoded_json.replace(
+    old="\"selected_member\":\"pkg.alpha\"",
+    new="\"selected_member\":\"pkg.beta\"",
   )
-  let bad_refuted : Array[UsesAnySelection] = [
-    {
-      group_index: 0,
-      selected_member: "pkg.00_refuted",
-      selected_level: L3,
-      selected_premises: [],
-    },
-    rc.selected_uses_any[1],
-  ]
-  assert_true(
-    validate_consumer_uses_any_receipt(
-      rc.selected_uses_any,
-      bad_refuted,
-      closures_map,
-    ) is Err(_),
+  let changed_rec = match decode_q02_evidence_receipt_json(changed_json) {
+    Ok(r) => r
+    Err(e) => fail("decode changed_json failed: " + e)
+  }
+  let g_changed = evaluate_q02_graph(
+    [
+      dep_rows[0], dep_rows[1], dep_rows[2], dep_rows[3], dep_rows[4], dep_rows[5],
+      dep_rows[6],
+      { ..consumer_base, receipt: Some(changed_rec) },
+    ],
+    ["R_Consumer"],
   )
+  assert_true(g_changed.release_blocked)
+  assert_false(g_changed.release_known)
+  assert_eq(q02_find_row(g_changed, "R_Consumer").closure, Failed)
+  assert_eq(q02_find_row(g_changed, "R_Consumer").evidence_level, L0)
+  assert_false(q02_find_row(g_changed, "R_Consumer").satisfied)
+
+  // (3) Refuted member ("pkg.00_refuted") recorded on receipt -> rejected!
+  let refuted_json = encoded_json.replace(
+    old="\"selected_member\":\"pkg.alpha\"",
+    new="\"selected_member\":\"pkg.00_refuted\"",
+  )
+  let refuted_rec = match decode_q02_evidence_receipt_json(refuted_json) {
+    Ok(r) => r
+    Err(e) => fail("decode refuted_json failed: " + e)
+  }
+  let g_refuted = evaluate_q02_graph(
+    [
+      dep_rows[0], dep_rows[1], dep_rows[2], dep_rows[3], dep_rows[4], dep_rows[5],
+      dep_rows[6],
+      { ..consumer_base, receipt: Some(refuted_rec) },
+    ],
+    ["R_Consumer"],
+  )
+  assert_true(g_refuted.release_blocked)
+  assert_false(g_refuted.release_known)
+  assert_eq(q02_find_row(g_refuted, "R_Consumer").closure, Failed)
+  assert_eq(q02_find_row(g_refuted, "R_Consumer").evidence_level, L0)
+  assert_false(q02_find_row(g_refuted, "R_Consumer").satisfied)
+
+  // (4) Wrong premises ("P_wrong" instead of "P1") recorded on receipt -> rejected!
+  let wrong_prem_json = encoded_json.replace(
+    old="\"selected_premises\":[\"P1\"]",
+    new="\"selected_premises\":[\"P_wrong\"]",
+  )
+  let wrong_prem_rec = match decode_q02_evidence_receipt_json(wrong_prem_json) {
+    Ok(r) => r
+    Err(e) => fail("decode wrong_prem_json failed: " + e)
+  }
+  let g_wrong_prem = evaluate_q02_graph(
+    [
+      dep_rows[0], dep_rows[1], dep_rows[2], dep_rows[3], dep_rows[4], dep_rows[5],
+      dep_rows[6],
+      { ..consumer_base, receipt: Some(wrong_prem_rec) },
+    ],
+    ["R_Consumer"],
+  )
+  assert_true(g_wrong_prem.release_blocked)
+  assert_false(g_wrong_prem.release_known)
+  assert_eq(q02_find_row(g_wrong_prem, "R_Consumer").closure, Failed)
+  assert_eq(q02_find_row(g_wrong_prem, "R_Consumer").evidence_level, L0)
+  assert_false(q02_find_row(g_wrong_prem, "R_Consumer").satisfied)
 }
 
 ///|
@@ -1229,7 +1331,7 @@ test "Q02-44..Q02-54: named regression fixtures 1 through 11" {
     current_tree_sha: tree,
     current_source_digest: dig,
   }
-  let c51 : Q02RowInput = {
+  let c51_base : Q02RowInput = {
     ..Q02RowInput::formal("F51_Consumer", ImplementationScope, Lean),
     uses_any: [["F51_Good", "F51_UnselectedOwed"]],
     current_tree_sha: tree,
@@ -1238,6 +1340,20 @@ test "Q02-44..Q02-54: named regression fixtures 1 through 11" {
     target_level: L2,
     pack_floor: L2,
   }
+  let c51_issued = match
+    issue_consumer_uses_any_receipt(
+      [m51_good, m51_owed, c51_base],
+      "F51_Consumer",
+      q02_strict_lean_receipt(tree, dig, Proved),
+    ) {
+    Ok(r) =>
+      match decode_q02_evidence_receipt_json(encode_q02_evidence_receipt_json(r)) {
+        Ok(dr) => dr
+        Err(e) => fail("c51 decode failed: " + e)
+      }
+    Err(e) => fail("c51 issue failed: " + e)
+  }
+  let c51 : Q02RowInput = { ..c51_base, receipt: Some(c51_issued) }
   let g51 = evaluate_q02_graph([m51_good, m51_owed, c51], ["F51_Consumer"])
   assert_true(g51.ok)
   assert_true(g51.release_known)
@@ -1520,9 +1636,10 @@ test "Q02 edge cases: source-digest mismatch, refuted GIVEN rejection, receipt a
   assert_eq(q02_find_row(g_clamp, "R_JctClaimL2").evidence_level, L1)
   assert_eq(q02_find_row(g_clamp, "R_JcsClaimL2").evidence_level, L1)
 
-  // Q02-11: attach_uses_any_selections_to_receipt round-trip
+  // Q02-11: attach_uses_any_selections_to_receipt + JSON round-trip
   let sel : UsesAnySelection = {
     group_index: 0,
+    group_members: ["R_EcClaimL3", "R_JctClaimL2"],
     selected_member: "R_EcClaimL3",
     selected_level: L2,
     selected_premises: [],
@@ -1531,7 +1648,12 @@ test "Q02 edge cases: source-digest mismatch, refuted GIVEN rejection, receipt a
     q02_strict_lean_receipt(tree, dig, Proved),
     [sel],
   )
-  assert_eq(bound_rec.uses_any_bindings, [sel])
+  let rt_rec = match
+    decode_q02_evidence_receipt_json(encode_q02_evidence_receipt_json(bound_rec)) {
+    Ok(r) => r
+    Err(e) => fail("round-trip decode failed: " + e)
+  }
+  assert_eq(rt_rec.uses_any_bindings, [sel])
 
   // design.md: computed `refuted` statement CANNOT serve as a `GIVEN` premise
   let ref_stmt : Q02RowInput = {
@@ -1733,4 +1855,200 @@ test "W1-02 (Q02-03/05/49/57/58): check_document routes formal rows through orde
   // Test 9: current bound audited with no unclosed deps -> implementation-proved (L3)
   assert_eq(by_id["R_BoundCurrClosed"].closure, "implementation-proved")
   assert_eq(by_id["R_BoundCurrClosed"].evidence_level, "L3")
+}
+
+///|
+test "W1-03 (Q02-11): consumer USES ANY receipt round-trip persistence and rejection on graph and check_document" {
+  let tree = "tree-w103"
+  let dig = "dig-w103"
+  let m_alpha : Q02RowInput = {
+    ..Q02RowInput::formal("pkg.alpha", ImplementationScope, MoonProve),
+    external_premises: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig)),
+  }
+  let m_beta : Q02RowInput = {
+    ..Q02RowInput::formal("pkg.beta", ImplementationScope, MoonProve),
+    external_premises: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig)),
+  }
+  // 1. Unbound default receipt (uses_any_bindings = []) MUST be rejected before granting credit!
+  let cons_unbound : Q02RowInput = {
+    ..Q02RowInput::formal("R_Consumer", ImplementationScope, Lean),
+    uses_any: [["pkg.beta", "pkg.alpha"]],
+    given: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(q02_strict_lean_receipt(tree, dig, Proved)),
+    target_level: L2,
+    pack_floor: L2,
+  }
+  let g_unbound = evaluate_q02_graph(
+    [m_alpha, m_beta, cons_unbound],
+    ["R_Consumer"],
+  )
+  let r_unbound = q02_find_row(g_unbound, "R_Consumer")
+  assert_eq(r_unbound.closure, Failed)
+  assert_eq(r_unbound.evidence_level, L0)
+  assert_false(r_unbound.satisfied)
+  assert_true(g_unbound.release_blocked)
+  assert_false(g_unbound.release_known)
+  assert_true(r_unbound.audit_error.contains("USES ANY"))
+
+  // 2. Document checker (`check_document`) consumer path with GIVEN premise + USES ANY + downstream USES
+  let doc_src =
+    #|mars 1.1
+    #|module W103Doc version 1.0.0
+    #|
+    #|trust T_P1:
+    #|  admits P1
+    #|end
+    #|
+    #|statement P1:
+    #|  status assumed
+    #|  lean `True`
+    #|end
+    #|
+    #|statement S_Refuted:
+    #|  status open
+    #|  lean `False`
+    #|  proof REFUTE lean `M.ref`
+    #|end
+    #|
+    #|requirement Alpha:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `a` SHALL PROVE `a n = n`
+    #|  proof lean `M.a`
+    #|  witness `M.w_a`
+    #|end
+    #|
+    #|requirement Beta:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `b` SHALL PROVE `b n = n`
+    #|  proof lean `M.b`
+    #|  witness `M.w_b`
+    #|end
+    #|
+    #|requirement Cons:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  USES ANY Beta, Alpha
+    #|  subject n : `Nat`
+    #|  THE `c` SHALL PROVE `c n = n`
+    #|  proof lean `M.c`
+    #|  witness `M.w_c`
+    #|end
+    #|
+    #|requirement Downstream:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  USES Cons
+    #|  subject n : `Nat`
+    #|  THE `d` SHALL PROVE `d n = n`
+    #|  proof lean `M.d`
+    #|  witness `M.w_d`
+    #|end
+    #|
+  let doc = @syntax.parse_mars("w103.mars", doc_src)
+  // 2a. Unbound audited consumer MUST fail with MARS-E087 and demote Downstream to owed/L0!
+  let res_unbound = check_document(doc, {
+    ..CheckContext::empty(),
+    audited_rows: ["S_Refuted", "Alpha", "Beta", "Cons", "Downstream"],
+  })
+  assert_false(res_unbound.ok)
+  assert_true(has_code(res_unbound.diagnostics, "MARS-E087"))
+  let mut cons_cl = ""
+  let mut cons_lvl = ""
+  let mut down_cl = ""
+  let mut down_lvl = ""
+  let mut computed_sels : Array[UsesAnySelection] = []
+  for r in res_unbound.rows {
+    if r.id == "Cons" {
+      cons_cl = r.closure
+      cons_lvl = r.evidence_level
+      computed_sels = r.selected_uses_any
+    }
+    if r.id == "Downstream" {
+      down_cl = r.closure
+      down_lvl = r.evidence_level
+    }
+  }
+  assert_eq(cons_cl, "failed")
+  assert_eq(cons_lvl, "L0")
+  assert_eq(down_cl, "owed")
+  assert_eq(down_lvl, "L0")
+  assert_eq(computed_sels.length(), 1)
+  assert_eq(computed_sels[0].selected_member, "Alpha")
+  assert_eq(computed_sels[0].selected_premises, ["P1"])
+
+  // 2b. Persist computed selections onto JSON, round-trip decode, pass to check_document -> CREDITED!
+  let sels_json = encode_uses_any_bindings_json(computed_sels)
+  let decoded_sels = match decode_uses_any_bindings_json(sels_json) {
+    Ok(xs) => xs
+    Err(e) => fail("decode_uses_any_bindings_json failed: " + e)
+  }
+  let res_valid = check_document(doc, {
+    ..CheckContext::empty(),
+    audited_rows: ["S_Refuted", "Alpha", "Beta", "Cons", "Downstream"],
+    consumer_uses_any_receipts: [("Cons", decoded_sels)],
+  })
+  assert_true(res_valid.ok)
+  let mut ok_cons_cl = ""
+  let mut ok_cons_lvl = ""
+  let mut ok_down_cl = ""
+  for r in res_valid.rows {
+    if r.id == "Cons" {
+      ok_cons_cl = r.closure
+      ok_cons_lvl = r.evidence_level
+    }
+    if r.id == "Downstream" {
+      ok_down_cl = r.closure
+    }
+  }
+  assert_eq(ok_cons_cl, "model-proved")
+  assert_eq(ok_cons_lvl, "L3")
+  assert_eq(ok_down_cl, "model-proved")
+
+  // 2c. Negative controls through check_document after JSON mutation + decode:
+  //     omitted, changed, refuted, and wrong-premise selections MUST ALL be rejected!
+  let mut_jsons = [
+    sels_json.replace(old="\"selected_member\":\"Alpha\"", new="\"selected_member\":\"\""),
+    sels_json.replace(old="\"selected_member\":\"Alpha\"", new="\"selected_member\":\"Beta\""),
+    sels_json.replace(old="\"selected_member\":\"Alpha\"", new="\"selected_member\":\"S_Refuted\""),
+    sels_json.replace(old="\"selected_premises\":[\"P1\"]", new="\"selected_premises\":[]"),
+  ]
+  for mj in mut_jsons {
+    let bad_sels = match decode_uses_any_bindings_json(mj) {
+      Ok(xs) => xs
+      Err(e) => fail("decode mutated JSON failed: " + e)
+    }
+    let res_bad = check_document(doc, {
+      ..CheckContext::empty(),
+      audited_rows: ["S_Refuted", "Alpha", "Beta", "Cons", "Downstream"],
+      consumer_uses_any_receipts: [("Cons", bad_sels)],
+    })
+    assert_false(res_bad.ok)
+    assert_true(has_code(res_bad.diagnostics, "MARS-E087"))
+    for r in res_bad.rows {
+      if r.id == "Cons" {
+        assert_eq(r.closure, "failed")
+        assert_eq(r.evidence_level, "L0")
+      }
+    }
+  }
 }

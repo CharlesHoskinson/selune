@@ -385,10 +385,12 @@ pub fn SmtExhaustiveFields::empty() -> SmtExhaustiveFields {
 }
 
 ///|
-/// Selected discharging member and external premises recorded for one `USES ANY` group (`Q02-09`..`Q02-11`).
+/// Selected discharging member, evaluated group members, and external premises
+/// recorded for one `USES ANY` group (`Q02-09`..`Q02-11`).
 #derive(Eq, @debug.Debug)
 pub(all) struct UsesAnySelection {
   group_index : Int
+  group_members : Array[String]
   selected_member : String
   selected_level : EvidenceLevel
   selected_premises : Array[String]
@@ -1257,9 +1259,10 @@ pub fn select_uses_any_member(
   if found {
     Some({
       group_index,
+      group_members: members.copy(),
       selected_member: best_id,
       selected_level: best_lvl,
-      selected_premises: best_premises,
+      selected_premises: best_premises.copy(),
     })
   } else {
     None
@@ -1294,12 +1297,526 @@ pub fn attach_uses_any_selections_to_receipt(
   rec : Q02EvidenceReceipt,
   selections : Array[UsesAnySelection],
 ) -> Q02EvidenceReceipt {
-  { ..rec, uses_any_bindings: selections }
+  { ..rec, uses_any_bindings: selections.copy() }
 }
 
 ///|
-/// Validate that a consumer Receipt binds the selected `USES ANY` member and its premises
-/// and never records an omitted or refuted member (`Q02-11`).
+fn q02_smt_mode_to_wire(m : SmtMode) -> String {
+  match m {
+    Bounded => "bounded"
+    Exhaustive => "exhaustive"
+    Unspecified => "unspecified"
+  }
+}
+
+///|
+fn q02_parse_smt_mode(s : String) -> Result[SmtMode, String] {
+  match s {
+    "bounded" => Ok(Bounded)
+    "exhaustive" => Ok(Exhaustive)
+    "unspecified" | "" => Ok(Unspecified)
+    other => Err("invalid SmtMode '" + other + "'")
+  }
+}
+
+///|
+fn q02_json_str_array(arr : Array[String]) -> Json {
+  let out : Array[Json] = []
+  for s in arr {
+    out.push(Json::string(s))
+  }
+  Json::array(out)
+}
+
+///|
+fn q02_json_decode_str_array(
+  v : Json?,
+  field_name : String,
+) -> Result[Array[String], String] {
+  match v {
+    Some(Array(xs)) => {
+      let out : Array[String] = []
+      for item in xs {
+        match item {
+          String(s) => out.push(s)
+          _ => return Err("expected string element in '" + field_name + "'")
+        }
+      }
+      Ok(out)
+    }
+    None => Ok([])
+    Some(_) => Err("expected array for '" + field_name + "'")
+  }
+}
+
+///|
+fn q02_json_opt_bool(v : Json?) -> Bool? {
+  match v {
+    Some(True) => Some(true)
+    Some(False) => Some(false)
+    _ => None
+  }
+}
+
+///|
+fn q02_json_opt_int(v : Json?) -> Int? {
+  match v {
+    Some(Number(n, ..)) => Some(n.to_int())
+    _ => None
+  }
+}
+
+///|
+fn q02_json_opt_string(v : Json?) -> String? {
+  match v {
+    Some(String(s)) => Some(s)
+    _ => None
+  }
+}
+
+///|
+fn q02_json_put_opt_bool(
+  obj : Map[String, Json],
+  key : String,
+  v : Bool?,
+) -> Unit {
+  match v {
+    Some(b) => obj[key] = Json::boolean(b)
+    None => ()
+  }
+}
+
+///|
+fn q02_json_put_opt_int(
+  obj : Map[String, Json],
+  key : String,
+  v : Int?,
+) -> Unit {
+  match v {
+    Some(n) => obj[key] = Json::number(n.to_double())
+    None => ()
+  }
+}
+
+///|
+/// Encode one `UsesAnySelection` to canonical JSON (`Q02-11`).
+pub fn encode_uses_any_selection_json(sel : UsesAnySelection) -> Json {
+  let obj : Map[String, Json] = Map([])
+  obj["group_index"] = Json::number(sel.group_index.to_double())
+  obj["group_members"] = q02_json_str_array(sel.group_members)
+  obj["selected_member"] = Json::string(sel.selected_member)
+  obj["selected_level"] = Json::string(sel.selected_level.to_wire_string())
+  obj["selected_premises"] = q02_json_str_array(sel.selected_premises)
+  Json::object(obj)
+}
+
+///|
+/// Decode one `UsesAnySelection` from JSON (`Q02-11`).
+pub fn decode_uses_any_selection_json(
+  v : Json,
+) -> Result[UsesAnySelection, String] {
+  match v {
+    Object(m) => {
+      let group_index = match m.get("group_index") {
+        Some(Number(n, ..)) => n.to_int()
+        _ => return Err("uses_any_bindings entry missing numeric group_index")
+      }
+      let group_members = match
+        q02_json_decode_str_array(m.get("group_members"), "group_members") {
+        Ok(xs) => xs
+        Err(e) => return Err(e)
+      }
+      let selected_member = match m.get("selected_member") {
+        Some(String(s)) => s
+        None => ""
+        Some(_) => return Err("uses_any_bindings selected_member must be string")
+      }
+      let selected_level = match m.get("selected_level") {
+        Some(String(ls)) =>
+          match parse_evidence_level(ls) {
+            Some(lvl) => lvl
+            None => return Err("invalid selected_level '" + ls + "'")
+          }
+        None => L0
+        Some(_) => return Err("uses_any_bindings selected_level must be string")
+      }
+      let selected_premises = match
+        q02_json_decode_str_array(
+          m.get("selected_premises"),
+          "selected_premises",
+        ) {
+        Ok(xs) => xs
+        Err(e) => return Err(e)
+      }
+      Ok({
+        group_index,
+        group_members,
+        selected_member,
+        selected_level,
+        selected_premises,
+      })
+    }
+    _ => Err("uses_any_bindings entry must be a JSON object")
+  }
+}
+
+///|
+/// Encode a `USES ANY` bindings array to a JSON string (`Q02-11`).
+pub fn encode_uses_any_bindings_json(
+  selections : Array[UsesAnySelection],
+) -> String {
+  let arr : Array[Json] = []
+  for sel in selections {
+    arr.push(encode_uses_any_selection_json(sel))
+  }
+  Json::array(arr).stringify()
+}
+
+///|
+/// Decode a `USES ANY` bindings JSON array string (`Q02-11`).
+pub fn decode_uses_any_bindings_json(
+  raw : String,
+) -> Result[Array[UsesAnySelection], String] {
+  let parsed = @json.parse(raw) catch {
+    e => return Err("invalid uses_any_bindings JSON: " + e.to_string())
+  }
+  match parsed {
+    Array(xs) => {
+      let out : Array[UsesAnySelection] = []
+      for item in xs {
+        match decode_uses_any_selection_json(item) {
+          Ok(sel) => out.push(sel)
+          Err(e) => return Err(e)
+        }
+      }
+      Ok(out)
+    }
+    _ => Err("uses_any_bindings JSON root must be an array")
+  }
+}
+
+///|
+/// Encode a complete `Q02EvidenceReceipt` (including persisted `uses_any_bindings`)
+/// to JSON for storage and round-trip gate verification (`Q02-11`).
+pub fn encode_q02_evidence_receipt_json(rec : Q02EvidenceReceipt) -> String {
+  let obj : Map[String, Json] = Map([])
+  obj["backend"] = Json::string(rec.backend.canonical_name())
+  obj["result_word"] = Json::string(rec.result_word.to_wire_string())
+  match rec.claimed_level {
+    Some(lvl) => obj["claimed_level"] = Json::string(lvl.to_wire_string())
+    None => ()
+  }
+  obj["tree_sha"] = Json::string(rec.tree_sha)
+  obj["source_digest"] = Json::string(rec.source_digest)
+  obj["read_changed"] = Json::boolean(rec.read_changed)
+  obj["declaration_name"] = Json::string(rec.declaration_name)
+  match rec.axioms_audit {
+    Some(axs) => obj["axioms_audit"] = q02_json_str_array(axs)
+    None => ()
+  }
+  match rec.axioms_audit_raw {
+    Some(raw) => obj["axioms_audit_raw"] = Json::string(raw)
+    None => ()
+  }
+  obj["recorded_mode"] = Json::string(q02_smt_mode_to_wire(rec.recorded_mode))
+  let smt : Map[String, Json] = Map([])
+  q02_json_put_opt_bool(
+    smt,
+    "cbmc_unwinding_assertions_enabled",
+    rec.smt_fields.cbmc_unwinding_assertions_enabled,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "cbmc_unwinding_assertions_passed",
+    rec.smt_fields.cbmc_unwinding_assertions_passed,
+  )
+  q02_json_put_opt_int(
+    smt,
+    "binsec_depth_cut_paths",
+    rec.smt_fields.binsec_depth_cut_paths,
+  )
+  q02_json_put_opt_int(
+    smt,
+    "binsec_time_cut_paths",
+    rec.smt_fields.binsec_time_cut_paths,
+  )
+  q02_json_put_opt_int(
+    smt,
+    "binsec_path_budget_cut_paths",
+    rec.smt_fields.binsec_path_budget_cut_paths,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "llvm_all_queries_unsat",
+    rec.smt_fields.llvm_all_queries_unsat,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "llvm_loop_bound_used",
+    rec.smt_fields.llvm_loop_bound_used,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "cryptoline_algebraic_goals_proved",
+    rec.smt_fields.cryptoline_algebraic_goals_proved,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "cryptoline_range_goals_proved",
+    rec.smt_fields.cryptoline_range_goals_proved,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "cryptoline_bounded_option_used",
+    rec.smt_fields.cryptoline_bounded_option_used,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "saw_all_goals_proved",
+    rec.smt_fields.saw_all_goals_proved,
+  )
+  q02_json_put_opt_bool(
+    smt,
+    "saw_bounded_unrolling_used",
+    rec.smt_fields.saw_bounded_unrolling_used,
+  )
+  obj["smt_fields"] = Json::object(smt)
+  obj["quint_mutants_killed"] = Json::boolean(rec.quint_mutants_killed)
+  match rec.witness_input {
+    Some(w) => obj["witness_input"] = Json::string(w)
+    None => ()
+  }
+  obj["witness_replay_confirmed"] = Json::boolean(rec.witness_replay_confirmed)
+  obj["reason_code"] = Json::string(rec.reason_code)
+  let ua : Array[Json] = []
+  for sel in rec.uses_any_bindings {
+    ua.push(encode_uses_any_selection_json(sel))
+  }
+  obj["uses_any_bindings"] = Json::array(ua)
+  Json::object(obj).stringify()
+}
+
+///|
+/// Decode a `Q02EvidenceReceipt` (including persisted `uses_any_bindings`)
+/// from JSON (`Q02-11`).
+pub fn decode_q02_evidence_receipt_json(
+  raw : String,
+) -> Result[Q02EvidenceReceipt, String] {
+  let parsed = @json.parse(raw) catch {
+    e => return Err("invalid Q02EvidenceReceipt JSON: " + e.to_string())
+  }
+  match parsed {
+    Object(m) => {
+      let backend = match m.get("backend") {
+        Some(String(bs)) if bs != "" => parse_backend_kind(bs)
+        _ => return Err("Q02EvidenceReceipt missing backend")
+      }
+      let result_word = match m.get("result_word") {
+        Some(String(ws)) =>
+          match parse_evidence_verdict(ws) {
+            Some(v) => v
+            None => return Err("invalid result_word '" + ws + "'")
+          }
+        _ => return Err("Q02EvidenceReceipt missing result_word")
+      }
+      let claimed_level = match m.get("claimed_level") {
+        Some(String(ls)) =>
+          match parse_evidence_level(ls) {
+            Some(lvl) => Some(lvl)
+            None => return Err("invalid claimed_level '" + ls + "'")
+          }
+        Some(Null) | None => None
+        Some(_) => return Err("claimed_level must be string")
+      }
+      let tree_sha = match m.get("tree_sha") {
+        Some(String(s)) => s
+        _ => return Err("Q02EvidenceReceipt missing tree_sha")
+      }
+      let source_digest = match m.get("source_digest") {
+        Some(String(s)) => s
+        _ => return Err("Q02EvidenceReceipt missing source_digest")
+      }
+      let read_changed = match m.get("read_changed") {
+        Some(True) => true
+        Some(False) | None => false
+        Some(_) => return Err("read_changed must be boolean")
+      }
+      let declaration_name = q02_json_opt_string(m.get("declaration_name")).unwrap_or(
+        "",
+      )
+      let axioms_audit : Array[String]? = match m.get("axioms_audit") {
+        Some(Array(_)) =>
+          match q02_json_decode_str_array(m.get("axioms_audit"), "axioms_audit") {
+            Ok(xs) => Some(xs)
+            Err(e) => return Err(e)
+          }
+        Some(Null) | None => None
+        Some(_) => return Err("axioms_audit must be string array")
+      }
+      let axioms_audit_raw = q02_json_opt_string(m.get("axioms_audit_raw"))
+      let recorded_mode = match m.get("recorded_mode") {
+        Some(String(ms)) =>
+          match q02_parse_smt_mode(ms) {
+            Ok(md) => md
+            Err(e) => return Err(e)
+          }
+        None => Unspecified
+        Some(_) => return Err("recorded_mode must be string")
+      }
+      let smt_fields : SmtExhaustiveFields = match m.get("smt_fields") {
+        Some(Object(sm)) =>
+          {
+            cbmc_unwinding_assertions_enabled: q02_json_opt_bool(
+              sm.get("cbmc_unwinding_assertions_enabled"),
+            ),
+            cbmc_unwinding_assertions_passed: q02_json_opt_bool(
+              sm.get("cbmc_unwinding_assertions_passed"),
+            ),
+            binsec_depth_cut_paths: q02_json_opt_int(
+              sm.get("binsec_depth_cut_paths"),
+            ),
+            binsec_time_cut_paths: q02_json_opt_int(
+              sm.get("binsec_time_cut_paths"),
+            ),
+            binsec_path_budget_cut_paths: q02_json_opt_int(
+              sm.get("binsec_path_budget_cut_paths"),
+            ),
+            llvm_all_queries_unsat: q02_json_opt_bool(
+              sm.get("llvm_all_queries_unsat"),
+            ),
+            llvm_loop_bound_used: q02_json_opt_bool(
+              sm.get("llvm_loop_bound_used"),
+            ),
+            cryptoline_algebraic_goals_proved: q02_json_opt_bool(
+              sm.get("cryptoline_algebraic_goals_proved"),
+            ),
+            cryptoline_range_goals_proved: q02_json_opt_bool(
+              sm.get("cryptoline_range_goals_proved"),
+            ),
+            cryptoline_bounded_option_used: q02_json_opt_bool(
+              sm.get("cryptoline_bounded_option_used"),
+            ),
+            saw_all_goals_proved: q02_json_opt_bool(
+              sm.get("saw_all_goals_proved"),
+            ),
+            saw_bounded_unrolling_used: q02_json_opt_bool(
+              sm.get("saw_bounded_unrolling_used"),
+            ),
+          }
+        None | Some(Null) => SmtExhaustiveFields::empty()
+        Some(_) => return Err("smt_fields must be object")
+      }
+      let quint_mutants_killed = match m.get("quint_mutants_killed") {
+        Some(True) => true
+        Some(False) | None => false
+        Some(_) => return Err("quint_mutants_killed must be boolean")
+      }
+      let witness_input = q02_json_opt_string(m.get("witness_input"))
+      let witness_replay_confirmed = match m.get("witness_replay_confirmed") {
+        Some(True) => true
+        Some(False) | None => false
+        Some(_) => return Err("witness_replay_confirmed must be boolean")
+      }
+      let reason_code = q02_json_opt_string(m.get("reason_code")).unwrap_or("")
+      let uses_any_bindings : Array[UsesAnySelection] = match
+        m.get("uses_any_bindings") {
+        Some(Array(xs)) => {
+          let out : Array[UsesAnySelection] = []
+          for item in xs {
+            match decode_uses_any_selection_json(item) {
+              Ok(sel) => out.push(sel)
+              Err(e) => return Err(e)
+            }
+          }
+          out
+        }
+        None | Some(Null) => []
+        Some(_) => return Err("uses_any_bindings must be array")
+      }
+      Ok({
+        backend,
+        result_word,
+        claimed_level,
+        tree_sha,
+        source_digest,
+        read_changed,
+        declaration_name,
+        axioms_audit,
+        axioms_audit_raw,
+        recorded_mode,
+        smt_fields,
+        quint_mutants_killed,
+        witness_input,
+        witness_replay_confirmed,
+        reason_code,
+        uses_any_bindings,
+      })
+    }
+    _ => Err("Q02EvidenceReceipt JSON root must be an object")
+  }
+}
+
+///|
+/// Issue a consumer evidence Receipt with freshly computed `USES ANY` group
+/// selections (groups, selected members, levels, and external premises) persisted
+/// onto the receipt (`Q02-11`).
+pub fn issue_consumer_uses_any_receipt(
+  rows : Array[Q02RowInput],
+  consumer_id : String,
+  base_receipt : Q02EvidenceReceipt,
+) -> Result[Q02EvidenceReceipt, String] {
+  let g = evaluate_q02_graph(rows, [])
+  let mut target_row : Q02RowInput? = None
+  for r in rows {
+    if r.id == consumer_id {
+      target_row = Some(r)
+      break
+    }
+  }
+  let consumer = match target_row {
+    Some(r) => r
+    None => return Err("unknown consumer row '" + consumer_id + "'")
+  }
+  let closures : Map[String, ClosureStatus] = Map([])
+  let levels : Map[String, EvidenceLevel] = Map([])
+  let ext_premises : Map[String, Array[String]] = Map([])
+  for r in rows {
+    ext_premises[r.id] = r.external_premises
+  }
+  for rr in g.rows {
+    closures[rr.id] = rr.closure
+    levels[rr.id] = rr.evidence_level
+  }
+  let selected : Array[UsesAnySelection] = []
+  for gi = 0; gi < consumer.uses_any.length(); gi = gi + 1 {
+    let grp = consumer.uses_any[gi]
+    match
+      select_uses_any_member(
+        gi,
+        grp,
+        consumer.given,
+        closures,
+        levels,
+        ext_premises,
+      ) {
+      Some(sel) => selected.push(sel)
+      None =>
+        return Err(
+          "cannot issue consumer Receipt for '" +
+          consumer_id +
+          "': USES ANY group " +
+          gi.to_string() +
+          " has no qualifying member",
+        )
+    }
+  }
+  Ok(attach_uses_any_selections_to_receipt(base_receipt, selected))
+}
+
+///|
+/// Validate that a consumer Receipt binds every `USES ANY` group, its selected
+/// member, level, and premises, and never records an omitted, changed, refuted,
+/// unclosed, or wrong-premise selection (`Q02-11`).
 pub fn validate_consumer_uses_any_receipt(
   expected : Array[UsesAnySelection],
   recorded : Array[UsesAnySelection],
@@ -1317,6 +1834,21 @@ pub fn validate_consumer_uses_any_receipt(
   for i = 0; i < expected.length(); i = i + 1 {
     let exp = expected[i]
     let rec = recorded[i]
+    if rec.group_index != exp.group_index {
+      return Err(
+        "consumer Receipt USES ANY group index mismatch (expected=" +
+        exp.group_index.to_string() +
+        " recorded=" +
+        rec.group_index.to_string() +
+        ")",
+      )
+    }
+    if !exp.group_members.is_empty() && rec.group_members != exp.group_members {
+      return Err(
+        "consumer Receipt USES ANY group members mismatch for group " +
+        i.to_string(),
+      )
+    }
     if rec.selected_member == "" {
       return Err(
         "consumer Receipt omits selected USES ANY member for group " +
@@ -1351,6 +1883,17 @@ pub fn validate_consumer_uses_any_receipt(
         rec.selected_member +
         "' disagrees with deterministic selection '" +
         exp.selected_member +
+        "'",
+      )
+    }
+    if rec.selected_level != exp.selected_level {
+      return Err(
+        "consumer Receipt selected level '" +
+        rec.selected_level.to_wire_string() +
+        "' disagrees with fresh level '" +
+        exp.selected_level.to_wire_string() +
+        "' for USES ANY member '" +
+        rec.selected_member +
         "'",
       )
     }
@@ -1567,7 +2110,68 @@ pub fn evaluate_q02_graph(
     }
 
     // 1. Separate closure function first (Q02-01..Q02-05, Erratum E1)
-    let (closure, has_cur_acc, audit_err) = compute_closure(r, dep_unclosed)
+    let (raw_closure, raw_cur_acc, raw_audit_err) = compute_closure(
+      r, dep_unclosed,
+    )
+    // Q02-11: Validate decoded consumer Receipt USES ANY bindings against fresh
+    // selection BEFORE granting proof credit!
+    let mut closure = raw_closure
+    let mut has_cur_acc = raw_cur_acc
+    let mut audit_err = raw_audit_err
+    match r.receipt {
+      Some(rec) => {
+        let is_cur_rec = rec.backend == r.declared_backend &&
+          receipt_is_current(rec, r.current_tree_sha, r.current_source_digest)
+        if is_cur_rec &&
+          (
+            (!r.uses_any.is_empty() && !dep_unclosed) ||
+            (r.uses_any.is_empty() && !rec.uses_any_bindings.is_empty())
+          ) {
+          match
+            validate_consumer_uses_any_receipt(
+              selected,
+              rec.uses_any_bindings,
+              closures,
+            ) {
+            Ok(_) => ()
+            Err(bind_err) =>
+              if @proofs.closure_eligibility_rank(raw_closure.to_code()) == 3 ||
+                raw_cur_acc {
+                closure = ClosureStatus::from_code(
+                  @proofs.classify_formal_closure_code(
+                    false, false, true, false, false, true, false, false, 0,
+                  ),
+                )
+                has_cur_acc = false
+                audit_err = bind_err
+              }
+          }
+        } else if is_cur_rec &&
+          !r.uses_any.is_empty() &&
+          dep_unclosed &&
+          !rec.uses_any_bindings.is_empty() &&
+          raw_closure == Owed {
+          match
+            validate_consumer_uses_any_receipt(
+              selected,
+              rec.uses_any_bindings,
+              closures,
+            ) {
+            Ok(_) => ()
+            Err(bind_err) => {
+              closure = ClosureStatus::from_code(
+                @proofs.classify_formal_closure_code(
+                  false, false, true, false, false, true, false, false, 0,
+                ),
+              )
+              has_cur_acc = false
+              audit_err = bind_err
+            }
+          }
+        }
+      }
+      None => ()
+    }
     let elig = closure.eligibility()
 
     // 2. Separate Backend cap & USES floor (Q02-06..Q02-08, Q02-15, Q02-29..Q02-41)
@@ -1638,6 +2242,11 @@ pub fn evaluate_q02_graph(
         }
         if !rr.satisfied {
           release_known = false
+          let detail_suffix = if rr.audit_error != "" {
+            ": " + rr.audit_error
+          } else {
+            ""
+          }
           block_reasons.push(
             "unsatisfied formal obligation '" +
             rr.id +
@@ -1645,7 +2254,8 @@ pub fn evaluate_q02_graph(
             rr.closure.to_wire_string() +
             ", level=" +
             rr.evidence_level.to_wire_string() +
-            ")",
+            ")" +
+            detail_suffix,
           )
         }
         match row_map.get(id) {

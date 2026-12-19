@@ -1140,6 +1140,7 @@ fn build_check_context_full(
     receipt_infos,
     lean_import_files,
     strict_lattice: false,
+    consumer_uses_any_receipts: [],
   }
   (ctx, mod_dirs)
 }

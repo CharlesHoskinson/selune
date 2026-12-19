@@ -1516,6 +1516,8 @@ pub fn check_document(
 
   // Second pass: validate every resolved block's semantic rules and build RowStatus entries.
   let rows : Array[RowStatus] = []
+  let row_receipt_path_map : Map[String, String] = Map([])
+  let row_span_map : Map[String, @syntax.Span] = Map([])
 
   for rb in resolved_blocks {
     let blk = rb.block
@@ -4622,6 +4624,8 @@ pub fn check_document(
       @syntax.canonical_row_hash(blk)
     }
 
+    row_receipt_path_map[qid] = proof_receipt_path
+    row_span_map[qid] = blk.span
     rows.push({
       id: qid,
       local_id: blk.id,
@@ -4641,6 +4645,7 @@ pub fn check_document(
       covers: row_covers,
       uses: row_uses,
       uses_any: uses_any_groups,
+      selected_uses_any: [],
       given: row_given,
       proof_kind,
       proof_target,
@@ -4650,177 +4655,296 @@ pub fn check_document(
     })
   }
 
-  // Bottom-up dependency closure propagation (Q02-01, Q02-12, Q02-13, Q02-14):
-  // Demote closure to `owed` ONLY for an unclosed plain `USES` dependency or an
-  // undischarged `USES ANY` group (NEVER for `GIVEN` premises, named assumptions,
-  // or foreign contracts). Recompute `evidence_level` via the separate level function.
+  // Build consumer USES ANY receipt bindings lookup from CheckContext (Q02-11).
+  let consumer_receipt_bindings_map : Map[String, Array[UsesAnySelection]] = Map(
+    [],
+  )
+  for pair in ctx.consumer_uses_any_receipts {
+    consumer_receipt_bindings_map[pair.0] = pair.1
+  }
+  let reported_uses_any_receipt_err : Map[String, Bool] = Map([])
+
+  // Combined fixed-point loop over:
+  // 1) Bottom-up dependency closure propagation (Q02-01, Q02-12, Q02-13, Q02-14)
+  // 2) Separate EvidenceLevel USES / USES ANY floor propagation (Q02-06..Q02-10, Q02-15)
+  // 3) Q02-11 consumer receipt USES ANY binding validation BEFORE granting credit
   let closure_map : Map[String, String] = Map([])
   let row_by_id : Map[String, RowStatus] = Map([])
   for r in rows {
     closure_map[r.id] = r.closure
     row_by_id[r.id] = r
   }
-  let mut changed = true
-  let mut iter_guard = 0
-  while changed && iter_guard < rows.length() + 2 {
-    changed = false
-    iter_guard = iter_guard + 1
-    for i = 0; i < rows.length(); i = i + 1 {
-      let r = rows[i]
-      let r_code = match parse_closure_status(r.closure) {
-        Some(c) => c.to_code()
-        None => 2
-      }
-      if (r.kind == "requirement" || r.kind == "statement") &&
-        @proofs.closure_eligibility_rank(r_code) == 3 {
-        let mut dep_unclosed = false
-        let any_members : Map[String, Bool] = Map([])
-        let consumer_given_set : Map[String, Bool] = Map([])
-        for cg in r.given {
-          consumer_given_set[cg] = true
+  let mut outer_changed = true
+  let mut outer_guard = 0
+  while outer_changed && outer_guard < rows.length() + 2 {
+    outer_changed = false
+    outer_guard = outer_guard + 1
+
+    let mut changed = true
+    let mut iter_guard = 0
+    while changed && iter_guard < rows.length() + 2 {
+      changed = false
+      iter_guard = iter_guard + 1
+      for i = 0; i < rows.length(); i = i + 1 {
+        let r = rows[i]
+        let r_code = match parse_closure_status(r.closure) {
+          Some(c) => c.to_code()
+          None => 2
         }
-        for grp in r.uses_any {
-          for m in grp {
-            any_members[m] = true
+        if (r.kind == "requirement" || r.kind == "statement") &&
+          @proofs.closure_eligibility_rank(r_code) == 3 {
+          let mut dep_unclosed = false
+          let any_members : Map[String, Bool] = Map([])
+          let consumer_given_set : Map[String, Bool] = Map([])
+          for cg in r.given {
+            consumer_given_set[cg] = true
           }
-          let mut grp_closed = false
-          for m in grp {
-            match closure_map.get(m) {
+          for grp in r.uses_any {
+            for m in grp {
+              any_members[m] = true
+            }
+            let mut grp_closed = false
+            for m in grp {
+              match closure_map.get(m) {
+                Some(dc) => {
+                  let mcode = match parse_closure_status(dc) {
+                    Some(c) => c.to_code()
+                    None => 2
+                  }
+                  let mut all_ext_in_given = true
+                  match row_by_id.get(m) {
+                    Some(mr) =>
+                      for mg in mr.given {
+                        if !consumer_given_set.contains(mg) {
+                          all_ext_in_given = false
+                          break
+                        }
+                      }
+                    None => ()
+                  }
+                  if @proofs.uses_any_member_qualifies_kernel(
+                      mcode, all_ext_in_given,
+                    ) {
+                    grp_closed = true
+                  }
+                }
+                None => ()
+              }
+            }
+            if !grp_closed {
+              dep_unclosed = true
+            }
+          }
+          for u in r.uses {
+            if any_members.contains(u) {
+              continue
+            }
+            match closure_map.get(u) {
               Some(dc) => {
-                let mcode = match parse_closure_status(dc) {
+                let dcode = match parse_closure_status(dc) {
                   Some(c) => c.to_code()
                   None => 2
                 }
-                let mut all_ext_in_given = true
-                match row_by_id.get(m) {
-                  Some(mr) =>
-                    for mg in mr.given {
-                      if !consumer_given_set.contains(mg) {
-                        all_ext_in_given = false
-                        break
-                      }
-                    }
-                  None => ()
-                }
-                if @proofs.uses_any_member_qualifies_kernel(
-                    mcode, all_ext_in_given,
-                  ) {
-                  grp_closed = true
+                if !@proofs.plain_uses_edge_closed_kernel(dcode) {
+                  dep_unclosed = true
                 }
               }
               None => ()
             }
           }
-          if !grp_closed {
-            dep_unclosed = true
+          if dep_unclosed {
+            let new_closure = ClosureStatus::from_code(
+              @proofs.classify_formal_closure_code(
+                false, false, true, false, false, true, true, true, 0,
+              ),
+            ).to_wire_string()
+            let new_level = compute_row_evidence_level(
+              r.kind,
+              r.status,
+              new_closure,
+              r.proof_kind,
+              non_upgradable_ids.contains(r.id),
+              [],
+              quint_modeled_rows.contains(r.id),
+            )
+            rows[i] = { ..r, closure: new_closure, evidence_level: new_level }
+            closure_map[r.id] = new_closure
+            row_by_id[r.id] = rows[i]
+            changed = true
           }
         }
-        for u in r.uses {
-          if any_members.contains(u) {
-            continue
+      }
+    }
+
+    let level_map : Map[String, EvidenceLevel] = Map([])
+    let closure_enum_map : Map[String, ClosureStatus] = Map([])
+    let ext_prem_map : Map[String, Array[String]] = Map([])
+    for r in rows {
+      level_map[r.id] = parse_evidence_level(r.evidence_level).unwrap_or(L0)
+      closure_enum_map[r.id] = parse_closure_status(r.closure).unwrap_or(Open)
+      ext_prem_map[r.id] = r.given
+    }
+    let mut lvl_changed = true
+    let mut lvl_guard = 0
+    while lvl_changed && lvl_guard < rows.length() + 2 {
+      lvl_changed = false
+      lvl_guard = lvl_guard + 1
+      for i = 0; i < rows.length(); i = i + 1 {
+        let r = rows[i]
+        if r.kind != "requirement" && r.kind != "statement" {
+          continue
+        }
+        let any_members : Map[String, Bool] = Map([])
+        let selected_groups : Array[UsesAnySelection] = []
+        for gi = 0; gi < r.uses_any.length(); gi = gi + 1 {
+          let grp = r.uses_any[gi]
+          for m in grp {
+            any_members[m] = true
           }
-          match closure_map.get(u) {
-            Some(dc) => {
-              let dcode = match parse_closure_status(dc) {
-                Some(c) => c.to_code()
-                None => 2
-              }
-              if !@proofs.plain_uses_edge_closed_kernel(dcode) {
-                dep_unclosed = true
-              }
-            }
+          match
+            select_uses_any_member(
+              gi,
+              grp,
+              r.given,
+              closure_enum_map,
+              level_map,
+              ext_prem_map,
+            ) {
+            Some(sel) => selected_groups.push(sel)
             None => ()
           }
         }
-        if dep_unclosed {
-          let new_closure = ClosureStatus::from_code(
+        let plain_uses_ids : Array[String] = []
+        for u in r.uses {
+          if !any_members.contains(u) && level_map.contains(u) {
+            plain_uses_ids.push(u)
+          }
+        }
+        let uses_floor = compute_uses_floor(
+          plain_uses_ids, selected_groups, level_map,
+        )
+        let new_lvl_str = compute_row_evidence_level_with_floor(
+          r.kind,
+          r.status,
+          r.closure,
+          r.proof_kind,
+          non_upgradable_ids.contains(r.id),
+          [],
+          quint_modeled_rows.contains(r.id),
+          uses_floor,
+        )
+        if new_lvl_str != r.evidence_level ||
+          selected_groups != r.selected_uses_any {
+          rows[i] = {
+            ..r,
+            evidence_level: new_lvl_str,
+            selected_uses_any: selected_groups,
+          }
+          level_map[r.id] = parse_evidence_level(new_lvl_str).unwrap_or(L0)
+          row_by_id[r.id] = rows[i]
+          lvl_changed = true
+        }
+      }
+    }
+
+    // Q02-11: Validate persisted consumer Receipt USES ANY bindings against
+    // fresh selection BEFORE granting proof credit on any closed USES ANY consumer.
+    for i = 0; i < rows.length(); i = i + 1 {
+      let r = rows[i]
+      if (r.kind != "requirement" && r.kind != "statement") ||
+        r.uses_any.is_empty() {
+        continue
+      }
+      let r_code = match parse_closure_status(r.closure) {
+        Some(c) => c.to_code()
+        None => 2
+      }
+      if @proofs.closure_eligibility_rank(r_code) != 3 {
+        continue
+      }
+      let recorded_bindings : Array[UsesAnySelection] = match
+        consumer_receipt_bindings_map.get(r.id) {
+        Some(bs) => bs
+        None => {
+          let mut found_bs : Array[UsesAnySelection] = []
+          let rpath = row_receipt_path_map.get(r.id).unwrap_or("")
+          if rpath != "" {
+            match lookup_receipt_info(ctx, r.prefix, rpath) {
+              Some(ri) if ri.exists && !ri.uses_any_bindings.is_empty() =>
+                found_bs = ri.uses_any_bindings
+              _ => ()
+            }
+          }
+          if found_bs.is_empty() {
+            match backed_by_ev.get(r.id) {
+              Some(ev_list) =>
+                for ev in ev_list {
+                  for rp in ev.2 {
+                    match lookup_receipt_info(ctx, r.prefix, rp) {
+                      Some(ri) if ri.exists && !ri.uses_any_bindings.is_empty() => {
+                        found_bs = ri.uses_any_bindings
+                        break
+                      }
+                      _ => ()
+                    }
+                  }
+                  if !found_bs.is_empty() {
+                    break
+                  }
+                }
+              None => ()
+            }
+          }
+          found_bs
+        }
+      }
+      match
+        validate_consumer_uses_any_receipt(
+          r.selected_uses_any,
+          recorded_bindings,
+          closure_enum_map,
+        ) {
+        Ok(_) => ()
+        Err(bind_err) => {
+          if !reported_uses_any_receipt_err.contains(r.id) {
+            reported_uses_any_receipt_err[r.id] = true
+            let sp = row_span_map.get(r.id).unwrap_or(
+              @syntax.Span::new(doc.name, 1, 1),
+            )
+            diags.push(
+              err_diag(
+                "MARS-E087",
+                "Q02-11 consumer receipt USES ANY binding invalid on '" +
+                r.id +
+                "': " +
+                bind_err,
+                sp,
+                r.id,
+                "persist the computed USES ANY group selections (member and premises) on the consumer receipt and verify after JSON round-trip",
+              ),
+            )
+          }
+          let failed_closure = ClosureStatus::from_code(
             @proofs.classify_formal_closure_code(
-              false, false, true, false, false, true, true, true, 0,
+              false, false, true, false, false, true, false, false, 0,
             ),
           ).to_wire_string()
-          let new_level = compute_row_evidence_level(
+          let failed_level = compute_row_evidence_level(
             r.kind,
             r.status,
-            new_closure,
+            failed_closure,
             r.proof_kind,
             non_upgradable_ids.contains(r.id),
             [],
             quint_modeled_rows.contains(r.id),
           )
-          rows[i] = { ..r, closure: new_closure, evidence_level: new_level }
-          closure_map[r.id] = new_closure
+          rows[i] = { ..r, closure: failed_closure, evidence_level: failed_level }
+          closure_map[r.id] = failed_closure
+          closure_enum_map[r.id] = Failed
+          level_map[r.id] = L0
           row_by_id[r.id] = rows[i]
-          changed = true
+          outer_changed = true
         }
-      }
-    }
-  }
-
-  // Separate EvidenceLevel USES / USES ANY floor propagation (Q02-06..Q02-10, Q02-15):
-  // `EvidenceLevel = min(closure_eligibility, backend_cap, uses_floor)` where
-  // `GIVEN` premises, named assumptions, and foreign contracts NEVER lower the level.
-  let level_map : Map[String, EvidenceLevel] = Map([])
-  let closure_enum_map : Map[String, ClosureStatus] = Map([])
-  let ext_prem_map : Map[String, Array[String]] = Map([])
-  for r in rows {
-    level_map[r.id] = parse_evidence_level(r.evidence_level).unwrap_or(L0)
-    closure_enum_map[r.id] = parse_closure_status(r.closure).unwrap_or(Open)
-    ext_prem_map[r.id] = r.given
-  }
-  let mut lvl_changed = true
-  let mut lvl_guard = 0
-  while lvl_changed && lvl_guard < rows.length() + 2 {
-    lvl_changed = false
-    lvl_guard = lvl_guard + 1
-    for i = 0; i < rows.length(); i = i + 1 {
-      let r = rows[i]
-      if r.kind != "requirement" && r.kind != "statement" {
-        continue
-      }
-      let any_members : Map[String, Bool] = Map([])
-      let selected_groups : Array[UsesAnySelection] = []
-      for gi = 0; gi < r.uses_any.length(); gi = gi + 1 {
-        let grp = r.uses_any[gi]
-        for m in grp {
-          any_members[m] = true
-        }
-        match
-          select_uses_any_member(
-            gi,
-            grp,
-            r.given,
-            closure_enum_map,
-            level_map,
-            ext_prem_map,
-          ) {
-          Some(sel) => selected_groups.push(sel)
-          None => ()
-        }
-      }
-      let plain_uses_ids : Array[String] = []
-      for u in r.uses {
-        if !any_members.contains(u) && level_map.contains(u) {
-          plain_uses_ids.push(u)
-        }
-      }
-      let uses_floor = compute_uses_floor(
-        plain_uses_ids, selected_groups, level_map,
-      )
-      let new_lvl_str = compute_row_evidence_level_with_floor(
-        r.kind,
-        r.status,
-        r.closure,
-        r.proof_kind,
-        non_upgradable_ids.contains(r.id),
-        [],
-        quint_modeled_rows.contains(r.id),
-        uses_floor,
-      )
-      if new_lvl_str != r.evidence_level {
-        rows[i] = { ..r, evidence_level: new_lvl_str }
-        level_map[r.id] = parse_evidence_level(new_lvl_str).unwrap_or(L0)
-        row_by_id[r.id] = rows[i]
-        lvl_changed = true
       }
     }
   }

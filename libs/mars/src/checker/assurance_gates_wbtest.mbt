@@ -184,6 +184,7 @@ test "B5: checker rejects comment symbol, ambiguous inv_ct, and stale receipt re
         production_sources: [("libs/secp256k1.mbt", sha_old)],
         positive_ids: [],
         negative_ids: [],
+        uses_any_bindings: [],
       },
     ],
   }
@@ -354,6 +355,7 @@ test "C7: all 6 ledger mutations and bogus witness/drop IDs fail closed; clean l
         production_sources: [],
         positive_ids: [("SF-BV-FE9-LIMB29-BOUND", "proved")],
         negative_ids: [("SF-BV-NEG-FE9-LIMB31-OVERFLOW", "refuted")],
+        uses_any_bindings: [],
       },
     ],
   }
