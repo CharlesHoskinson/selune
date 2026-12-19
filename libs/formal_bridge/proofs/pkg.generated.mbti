@@ -4,15 +4,25 @@ package "hoskinson/formal_bridge/proofs"
 // Values
 pub fn backend_receipt_kind_allowed(Int32, Int32) -> Bool
 
+pub fn caller_binding_aggregate_admissible(Bool, Int32, Int32) -> Bool
+
+pub fn caller_interface_binding_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn clamp_plugin_max_monotonic(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn clamp_plugin_max_rank(Int32, Int32) -> Int32
 
 pub fn clamp_run_cap_min3(Int32, Int32, Int32) -> Int32
 
+pub fn contract_row_ir_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn control_plane_moonbit_only_admissible(Int32, Int32, Int32, Int32) -> Bool
+
 pub fn core_backend_cap_rank(Int32, Bool, Bool, Bool) -> Int32
 
 pub fn core_run_backend_cap_rank(Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn definition_translation_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Bool, Bool) -> Bool
 
 pub fn effective_plugin_registration_cap(Int32, Int32, Bool) -> Int32
 
@@ -20,15 +30,23 @@ pub fn effective_run_cap_rank(Int32, Int32, Int32, Bool, Bool, Bool, Bool, Int32
 
 pub fn gate_check_passes_kernel(Bool, Bool, Int32, Int32, Int32, Bool, Bool, Bool, Int32, Int32) -> Bool
 
+pub fn language_adapter_boundary_admissible(Bool, Bool, Int32) -> Bool
+
+pub fn prover_goal_projection_admissible(Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Bool) -> Bool
+
 pub fn quint_plugin_effective_cap(Int32) -> Int32
 
 pub fn receipt_level_within_cap(Int32, Int32) -> Bool
+
+pub fn release_adapters_admissible(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn release_gate_clean_tree_kernel(Int32, Int32) -> Bool
 
 pub fn release_gate_request_and_receipt_clean_kernel(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn stage_gate_aggregate_passes_kernel(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn whyml_format_rejected_kernel(Bool, Bool) -> Bool
 
 // Errors
 

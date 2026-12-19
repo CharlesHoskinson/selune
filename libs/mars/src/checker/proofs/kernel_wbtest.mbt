@@ -460,3 +460,84 @@ test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCry
   assert_false(trust_catalog_enforcement_required(false, false, false))
   assert_false(trust_catalog_enforcement_required(false, true, true))
 }
+
+///|
+test "Q07-01..Q07-09 kernel: positive witnesses and single-drop negative controls" {
+  assert_true(q07_control_plane_moonbit_only_admissible(7, 7, 7, 0))
+  assert_false(q07_control_plane_moonbit_only_admissible(0, 0, 0, 0))
+  assert_false(q07_control_plane_moonbit_only_admissible(7, 7, 7, 1))
+
+  assert_true(q07_language_adapter_boundary_admissible(true, true, 0))
+  assert_false(q07_language_adapter_boundary_admissible(false, true, 0))
+  assert_false(q07_language_adapter_boundary_admissible(true, true, 1))
+
+  assert_true(q07_release_adapters_admissible(true, true, true, true))
+  assert_false(q07_release_adapters_admissible(false, true, true, true))
+  assert_false(q07_release_adapters_admissible(true, true, false, true))
+
+  assert_true(q07_whyml_format_rejected(true, false))
+  assert_false(q07_whyml_format_rejected(true, true))
+  assert_true(q07_contract_row_ir_admissible(true, false, true, true, true))
+  assert_false(q07_contract_row_ir_admissible(true, true, true, true, true))
+  assert_false(q07_contract_row_ir_admissible(true, false, false, true, true))
+  assert_false(q07_contract_row_ir_admissible(true, false, true, false, true))
+  assert_false(q07_contract_row_ir_admissible(true, false, true, true, false))
+
+  assert_true(
+    q07_prover_goal_projection_admissible(true, true, true, true, 1, 1, 1, 1, false),
+  )
+  assert_false(
+    q07_prover_goal_projection_admissible(true, true, false, true, 1, 1, 1, 1, false),
+  )
+  assert_false(
+    q07_prover_goal_projection_admissible(true, true, true, true, 1, 0, 1, 1, false),
+  )
+  assert_false(
+    q07_prover_goal_projection_admissible(true, true, true, true, 1, 1, 1, 1, true),
+  )
+
+  assert_true(
+    q07_definition_translation_admissible(
+      true, true, true, true, true, true, true, true, 1, 1, 1, 1, true, true,
+    ),
+  )
+  assert_false(
+    q07_definition_translation_admissible(
+      false, true, true, true, true, true, true, true, 1, 1, 1, 1, true, true,
+    ),
+  )
+  assert_false(
+    q07_definition_translation_admissible(
+      true, true, true, true, true, false, true, true, 1, 1, 1, 1, true, true,
+    ),
+  )
+
+  assert_true(
+    q07_caller_interface_binding_admissible(
+      true, true, false, true, true, true, false,
+    ),
+  )
+  assert_false(
+    q07_caller_interface_binding_admissible(
+      true, false, true, true, true, true, false,
+    ),
+  )
+  assert_false(
+    q07_caller_interface_binding_admissible(
+      true, true, false, false, true, true, false,
+    ),
+  )
+  assert_false(
+    q07_caller_interface_binding_admissible(
+      true, true, false, true, false, true, false,
+    ),
+  )
+  assert_false(
+    q07_caller_interface_binding_admissible(
+      true, true, false, true, true, true, true,
+    ),
+  )
+  assert_true(q07_caller_binding_aggregate_admissible(true, 0, 0))
+  assert_false(q07_caller_binding_aggregate_admissible(true, 1, 0))
+  assert_false(q07_caller_binding_aggregate_admissible(true, 0, 1))
+}

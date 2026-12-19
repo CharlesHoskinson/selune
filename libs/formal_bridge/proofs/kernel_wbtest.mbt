@@ -120,3 +120,111 @@ test "W2-01 kernel: per-run effective cap recomputes from plan mode, recorded mo
   assert_false(release_gate_request_and_receipt_clean_kernel(0, 0, 1, 0))
   assert_false(release_gate_request_and_receipt_clean_kernel(0, 0, 0, 1))
 }
+
+///|
+test "Q07-01..Q07-09 kernel: positive witnesses and single-drop negative controls" {
+  // Q07-01: Pure MoonBit control plane
+  assert_true(control_plane_moonbit_only_admissible(7, 7, 7, 0))
+  assert_false(control_plane_moonbit_only_admissible(0, 0, 0, 0))
+  assert_false(control_plane_moonbit_only_admissible(7, 6, 7, 0))
+  assert_false(control_plane_moonbit_only_admissible(7, 7, 6, 0))
+  assert_false(control_plane_moonbit_only_admissible(7, 7, 7, 1))
+
+  // Q07-02: LanguageAdapter boundary
+  assert_true(language_adapter_boundary_admissible(true, true, 0))
+  assert_false(language_adapter_boundary_admissible(false, true, 0))
+  assert_false(language_adapter_boundary_admissible(true, false, 0))
+  assert_false(language_adapter_boundary_admissible(true, true, 1))
+
+  // Q07-03: Release MoonBit + Jasmin adapters
+  assert_true(release_adapters_admissible(true, true, true, true))
+  assert_false(release_adapters_admissible(false, true, true, true))
+  assert_false(release_adapters_admissible(true, false, true, true))
+  assert_false(release_adapters_admissible(true, true, false, true))
+  assert_false(release_adapters_admissible(true, true, true, false))
+
+  // Q07-04, Q07-05, Q07-09: ContractRowIR completeness + WhyML rejection
+  assert_true(whyml_format_rejected_kernel(true, false))
+  assert_false(whyml_format_rejected_kernel(true, true))
+  assert_false(whyml_format_rejected_kernel(false, false))
+  assert_true(contract_row_ir_admissible(true, false, true, true, true))
+  assert_false(contract_row_ir_admissible(false, false, true, true, true))
+  assert_false(contract_row_ir_admissible(true, true, true, true, true))
+  assert_false(contract_row_ir_admissible(true, false, false, true, true))
+  assert_false(contract_row_ir_admissible(true, false, true, false, true))
+  assert_false(contract_row_ir_admissible(true, false, true, true, false))
+
+  // Q07-06: Prover goal projection
+  assert_true(
+    prover_goal_projection_admissible(true, true, true, true, 2, 2, 1, 1, false),
+  )
+  assert_false(
+    prover_goal_projection_admissible(false, true, true, true, 2, 2, 1, 1, false),
+  )
+  assert_false(
+    prover_goal_projection_admissible(true, true, false, true, 2, 2, 1, 1, false),
+  )
+  assert_false(
+    prover_goal_projection_admissible(true, true, true, true, 2, 1, 1, 1, false),
+  )
+  assert_false(
+    prover_goal_projection_admissible(true, true, true, true, 2, 2, 0, 0, false),
+  )
+  assert_false(
+    prover_goal_projection_admissible(true, true, true, true, 2, 2, 1, 1, true),
+  )
+
+  // Q07-07: Per-definition translation check
+  assert_true(
+    definition_translation_admissible(
+      true, true, true, true, true, true, true, true, 2, 2, 1, 1, true, true,
+    ),
+  )
+  assert_false(
+    definition_translation_admissible(
+      false, true, true, true, true, true, true, true, 2, 2, 1, 1, true, true,
+    ),
+  )
+  assert_false(
+    definition_translation_admissible(
+      true, true, true, true, true, false, true, true, 2, 2, 1, 1, true, true,
+    ),
+  )
+  assert_false(
+    definition_translation_admissible(
+      true, true, true, true, true, true, true, true, 2, 1, 1, 1, true, true,
+    ),
+  )
+  assert_false(
+    definition_translation_admissible(
+      true, true, true, true, true, true, true, true, 2, 2, 1, 1, true, false,
+    ),
+  )
+
+  // Q07-08: Caller interface digest binding
+  assert_true(
+    caller_interface_binding_admissible(true, true, false, true, true, true, false),
+  )
+  assert_false(
+    caller_interface_binding_admissible(false, true, false, true, true, true, false),
+  )
+  assert_false(
+    caller_interface_binding_admissible(true, false, true, true, true, true, false),
+  )
+  assert_false(
+    caller_interface_binding_admissible(true, true, false, false, true, true, false),
+  )
+  assert_false(
+    caller_interface_binding_admissible(true, true, false, true, false, true, false),
+  )
+  assert_false(
+    caller_interface_binding_admissible(true, true, false, true, true, false, false),
+  )
+  assert_false(
+    caller_interface_binding_admissible(true, true, false, true, true, true, true),
+  )
+  assert_true(caller_binding_aggregate_admissible(true, 0, 0))
+  assert_false(caller_binding_aggregate_admissible(false, 0, 0))
+  assert_false(caller_binding_aggregate_admissible(true, 1, 0))
+  assert_false(caller_binding_aggregate_admissible(true, 0, 1))
+}

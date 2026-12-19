@@ -3448,6 +3448,8 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "check-ffi-contracts" => exec_check_ffi_contracts(args)
     "discharge-foreign-contract" | "discharge-ffi" | "check-ffi-discharge" =>
       exec_discharge_foreign_contract(args)
+    "check-contract-ir" => exec_check_contract_ir(args)
+    "project-contract-goal" => exec_project_contract_goal(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -5546,6 +5548,12 @@ fn print_usage() -> Unit {
   println(
     "  mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --source <file.mbt> (--artifact <file.jazz|.c> | --repo-root <dir>) --receipt <easycrypt_receipt.json> --expected-theorem <name> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--source-digest <64-hex>] [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]",
   )
+  println(
+    "  mars1 check-contract-ir (--row <row.json> [--callee <callee.json>]... [--body-digest <id=64hex>]... [--projected <goal.json>] [--require-translation-check] | --source <file.mbt|.jazz> --language <moonbit|jasmin> [--ffi-contracts <json>] [--emit-out <path>] | --check-release-adapters [--ffi-contracts <json>] | --check-control-plane --repo-root <dir> --module <rel_dir>...) [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+  )
+  println(
+    "  mars1 project-contract-goal (--row <row.json> | --source <file.mbt|.jazz> --language <moonbit|jasmin> [--symbol <name>] [--ffi-contracts <json>]) --backend <lean4|moon_prove|easycrypt|quint|veil|mars|cbmc> [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--output <goal.json>] [--format json|text]",
+  )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println(
@@ -5604,6 +5612,8 @@ fn main {
     | "discharge-foreign-contract"
     | "discharge-ffi"
     | "check-ffi-discharge"
+    | "check-contract-ir"
+    | "project-contract-goal"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

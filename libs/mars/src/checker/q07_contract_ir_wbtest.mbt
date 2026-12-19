@@ -1,0 +1,477 @@
+///|
+/// Silverfire v1.0.0 Q07 Host Language Adapters & Contract Row IR checker test suite
+/// (`libs/mars/src/checker/q07_contract_ir_wbtest.mbt`, `Q07-01`..`Q07-09`).
+/// Covers positive + negative executable controls for every requirement and verifies
+/// 40/64-zero placeholder tree OID rejection and byte-identical digest computation.
+
+///|
+fn q07_mars_test_tree() -> String {
+  "d19410648be51ab5395216f3a8ff531c1844ebdb"
+}
+
+///|
+fn q07_mars_test_other_tree() -> String {
+  "1111111122222222333333334444444455555555"
+}
+
+///|
+fn q07_mars_test_ffi_json() -> String {
+  let s =
+    #|{
+    #|  "schema": "silverfire-ffi-contracts/1",
+    #|  "manifest_name": "selune-crypto-jasmin-x86-64",
+    #|  "target_arch": "x86-64",
+    #|  "required_jasminc_version": "2026.09.1",
+    #|  "boundaries": [
+    #|    {
+    #|      "contract_name": "fc.sfj_k1_fp_mul",
+    #|      "moonbit_module": "hoskinson/crypto_jasmin",
+    #|      "moonbit_decl": "ffi_sfj_k1_fp_mul",
+    #|      "symbol_name": "sfj_k1_fp_mul",
+    #|      "jasmin_source": "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+    #|      "target_arch": "x86-64",
+    #|      "contract": {
+    #|        "abi_calling_convention": "sysv-amd64",
+    #|        "representation_layout": "rp:ptr(u64[4]_le_canonical);ap:ptr(u64[4]_le_canonical);bp:ptr(u64[4]_le_canonical)",
+    #|        "alias_discipline": "out_may_alias_inputs",
+    #|        "memory_footprint": "read:ap[0..32],bp[0..32];write:rp[0..32];stack_zero:loopSCT",
+    #|        "result_contract": "rp == (ap * bp) mod p_secp256k1 && 0 <= rp < p_secp256k1; return:void"
+    #|      },
+    #|      "status": "provisional-given"
+    #|    }
+    #|  ]
+    #|}
+  s
+}
+
+///|
+test "Q07-01 (checker): pure MoonBit control plane check accepts declared stubs and rejects Python/Rust/undeclared C" {
+  let ok_rep = q07_check_control_plane_moonbit_only(
+    [
+      ("libs/mars/moon.mod", "name = \"hoskinson/agentic_mars\""),
+      ("libs/mars/cmd/moon.pkg", "options(\"native-stub\": [ \"proc_stub.c\" ])"),
+      ("libs/mars/cmd/proc_stub.c", "int stub() { return 0; }"),
+      ("libs/mars/src/checker/q07_contract_ir.mbt", "pub fn x() -> Unit { () }"),
+    ],
+    ["libs/mars"],
+  )
+  assert_true(ok_rep.verdict == Passed)
+  assert_eq(ok_rep.violations.length(), 0)
+
+  let py_rep = q07_check_control_plane_moonbit_only(
+    [
+      ("libs/mars/moon.mod", "name = \"hoskinson/agentic_mars\""),
+      ("libs/mars/src/checker/q07_contract_ir.mbt", "pub fn x() -> Unit { () }"),
+      ("libs/mars/src/checker/rogue.py", "print(1)"),
+    ],
+    ["libs/mars"],
+  )
+  assert_true(py_rep.verdict == Failed)
+  assert_true(py_rep.violations.length() > 0)
+
+  let c_rep = q07_check_control_plane_moonbit_only(
+    [
+      ("libs/mars/moon.mod", "name = \"hoskinson/agentic_mars\""),
+      ("libs/mars/src/checker/q07_contract_ir.mbt", "pub fn x() -> Unit { () }"),
+      ("libs/mars/src/checker/undeclared.c", "int bad() { return 1; }"),
+    ],
+    ["libs/mars"],
+  )
+  assert_true(c_rep.verdict == Failed)
+}
+
+///|
+priv struct Q07MarsCustomAdaAdapter {
+  ver : String
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with adapter_id(self) {
+  "custom-ada-adapter/" + self.ver
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with target_language(_self) {
+  "ada"
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with supported_extensions(_self) {
+  [".ads", ".adb"]
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with compute_interface_digest(
+  _self,
+  source_path,
+  symbol,
+  signature,
+) {
+  Ok(
+    q07_compute_interface_digest_canonical("ada", source_path, symbol, signature),
+  )
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with parse_contract_rows(
+  _self,
+  source_path,
+  source_text,
+  tree_oid,
+) {
+  let sig = "function Inc(X : Natural) return Positive"
+  let row = q07_make_contract_row_ir(
+    id="row.ada.inc",
+    target="ada",
+    module_path=source_path,
+    symbol="Inc",
+    stable_goal_alias="sf.goal.ada.inc",
+    interface_digest=q07_compute_interface_digest_canonical(
+      "ada", source_path, "Inc", sig,
+    ),
+    source_digest=t08_sha256_utf8_hex(source_text),
+    tree_oid~,
+    scope="implementation",
+    signature=sig,
+    semantic_profile="spark-ada-2022",
+    preconditions=["X < Natural'Last"],
+    postconditions=["Result = X + 1"],
+    effects=["pure"],
+  )
+  Ok([row])
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with emit_contract_row_ir(
+  _self,
+  row,
+) {
+  match q07_validate_contract_row_ir(row) {
+    Ok(_) => Ok(row.to_canonical_json())
+    Err(e) => Err(e)
+  }
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with project_prover_goal(
+  _self,
+  row,
+  backend,
+) {
+  q07_project_contract_row_to_prover_goal(row, backend)
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with check_definition_translation(
+  _self,
+  row,
+  projected,
+) {
+  q07_verify_definition_translation(row, projected)
+}
+
+///|
+impl Q07LanguageAdapter for Q07MarsCustomAdaAdapter with self_check(self) {
+  Ok({
+    adapter_id: Q07LanguageAdapter::adapter_id(self),
+    target_language: "ada",
+    verdict: Passed,
+    rows_checked: 1,
+    detail: "ada custom adapter ok",
+  })
+}
+
+///|
+test "Q07-02 & Q07-03 (checker): uniform LanguageAdapter boundary, release MoonBit+Jasmin adapters, and negative controls" {
+  let reg = match
+    q07_default_release_language_adapter_registry(
+      ffi_contracts_json=q07_mars_test_ffi_json(),
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let rel = q07_verify_release_adapters(reg)
+  assert_true(rel.verdict == Passed)
+  assert_true(rel.has_moonbit && rel.moonbit_self_check_ok)
+  assert_true(rel.has_jasmin && rel.jasmin_self_check_ok)
+
+  // Plug in a third language without editing core orchestrators
+  let ada : Q07MarsCustomAdaAdapter = { ver: "1" }
+  assert_true(reg.register(ada) is Ok(_))
+  let ada_rows = match
+    reg.parse_contract_rows("ada", "demo/inc.ads", "package Inc is end;", q07_mars_test_tree()) {
+    Ok(rs) => rs
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(ada_rows.length(), 1)
+  assert_eq(ada_rows[0].target, "ada")
+
+  // Negative controls: unregistered language, duplicate adapter, boundary coupling, missing release adapter
+  match reg.parse_contract_rows("fortran", "a.f90", "", q07_mars_test_tree()) {
+    Err(AdapterNotRegistered(_)) => ()
+    _ => fail("expected AdapterNotRegistered")
+  }
+  let ada_dup : Q07MarsCustomAdaAdapter = { ver: "2" }
+  match reg.register(ada_dup) {
+    Err(DuplicateLanguageAdapter(_)) => ()
+    _ => fail("expected DuplicateLanguageAdapter")
+  }
+  let good_boundary = q07_audit_language_adapter_boundary([
+    (
+      "libs/mars/src/checker/orch.mbt",
+      "pub fn run(reg : Q07LanguageAdapterRegistry, t : String) { reg.has_adapter(t) }",
+    ),
+  ])
+  assert_true(good_boundary.verdict == Passed)
+  let bad_boundary = q07_audit_language_adapter_boundary([
+    (
+      "libs/mars/src/checker/bad.mbt",
+      "pub fn run(t : String) { if t == \"jasmin\" { parse_jasmin_direct() } }",
+    ),
+  ])
+  assert_true(bad_boundary.verdict == Failed)
+
+  let incomplete = Q07LanguageAdapterRegistry::new()
+  let _ = incomplete.register(Q07MoonBitLanguageAdapter::new())
+  assert_true(q07_verify_release_adapters(incomplete).verdict == Failed)
+}
+
+///|
+test "Q07-04 & Q07-05 (checker): ContractRowIR identity/semantic validation, JSON round-trip, and zero-tree-OID rejection" {
+  let row = q07_make_contract_row_ir(
+    id="row.k1.fp_mul",
+    target="jasmin",
+    module_path="libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+    symbol="sfj_k1_fp_mul",
+    stable_goal_alias="sf.goal.k1.fp_mul",
+    interface_digest=q07_compute_interface_digest_canonical(
+      "jasmin",
+      "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      "sfj_k1_fp_mul",
+      "export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp)",
+    ),
+    source_digest=t08_sha256_utf8_hex("jasmin body"),
+    tree_oid=q07_mars_test_tree(),
+    scope="implementation",
+    signature="export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp)",
+    semantic_profile="jasmin-x86-64-sysv-amd64",
+    preconditions=["canonical(ap)", "canonical(bp)"],
+    postconditions=["rp == (ap * bp) mod p"],
+    effects=["mem:write:rp[0..32]"],
+    memory_footprint="read:ap[0..32],bp[0..32];write:rp[0..32]",
+    alias_discipline="out_may_alias_inputs",
+    representation_layout="u64[4]_le_canonical",
+    foreign_contract_ref="fc.sfj_k1_fp_mul",
+    named_assumptions=["provisional-given:fc.sfj_k1_fp_mul"],
+  )
+  assert_true(q07_validate_contract_row_ir(row) is Ok(_))
+  let canon = row.to_canonical_json()
+  let decoded = match q07_parse_contract_row_ir_json(canon) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(decoded, row)
+
+  // Negative controls: 40-zero & 64-zero placeholder tree OIDs MUST FAIL
+  match
+    q07_validate_contract_row_ir({
+      ..row,
+      tree_oid: "0000000000000000000000000000000000000000",
+    }) {
+    Err(InvalidDigestFormat(_)) => ()
+    _ => fail("expected 40-zero placeholder tree_oid rejection")
+  }
+  match
+    q07_validate_contract_row_ir({
+      ..row,
+      tree_oid: "0000000000000000000000000000000000000000000000000000000000000000",
+    }) {
+    Err(InvalidDigestFormat(_)) => ()
+    _ => fail("expected 64-zero placeholder tree_oid rejection")
+  }
+  match q07_validate_contract_row_ir({ ..row, stable_goal_alias: "" }) {
+    Err(MissingIdentityField(_)) => ()
+    _ => fail("expected MissingIdentityField for blank stable_goal_alias")
+  }
+  match q07_validate_contract_row_ir({ ..row, semantic_profile: "" }) {
+    Err(MissingSemanticField(_)) => ()
+    _ => fail("expected MissingSemanticField for blank semantic_profile")
+  }
+  match q07_validate_contract_row_ir({ ..row, named_assumptions_declared: false }) {
+    Err(MissingSemanticField(_)) => ()
+    _ => fail("expected MissingSemanticField for undeclared named_assumptions")
+  }
+  match
+    q07_validate_contract_row_ir({
+      ..row,
+      contract_digest: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    }) {
+    Err(ContractDigestMismatch(..)) => ()
+    _ => fail("expected ContractDigestMismatch")
+  }
+}
+
+///|
+test "Q07-06, Q07-07, Q07-08, Q07-09 (checker): projection, translation check, interface-digest caller binding, and WhyML rejection" {
+  let callee_v1 = q07_make_contract_row_ir(
+    id="row.callee.add",
+    target="moonbit",
+    module_path="libs/demo/add.mbt",
+    symbol="safe_add",
+    stable_goal_alias="sf_goal_safe_add",
+    interface_digest=q07_compute_interface_digest_canonical(
+      "moonbit",
+      "libs/demo/add.mbt",
+      "safe_add",
+      "pub fn safe_add(a : Int, b : Int) -> Int",
+    ),
+    source_digest=t08_sha256_utf8_hex("pub fn safe_add(a : Int, b : Int) -> Int { a + b }"),
+    tree_oid=q07_mars_test_tree(),
+    scope="implementation",
+    signature="pub fn safe_add(a : Int, b : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["a >= 0", "b >= 0"],
+    postconditions=["res == a + b"],
+    effects=["pure"],
+  )
+  // Body-only edit changes source_digest & tree_oid while keeping interface_digest & contract_digest identical
+  let callee_v2 = q07_make_contract_row_ir(
+    id="row.callee.add",
+    target="moonbit",
+    module_path="libs/demo/add.mbt",
+    symbol="safe_add",
+    stable_goal_alias="sf_goal_safe_add",
+    interface_digest=callee_v1.interface_digest,
+    source_digest=t08_sha256_utf8_hex("pub fn safe_add(a : Int, b : Int) -> Int { let r = a + b; r }"),
+    tree_oid=q07_mars_test_other_tree(),
+    scope="implementation",
+    signature="pub fn safe_add(a : Int, b : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["a >= 0", "b >= 0"],
+    postconditions=["res == a + b"],
+    effects=["pure"],
+  )
+  assert_eq(callee_v1.contract_digest, callee_v2.contract_digest)
+
+  // Q07-06 & Q07-07: Project & round-trip ProjectedProverGoal JSON + verify translation
+  let backends : Array[Q07ProverBackendKind] = [
+    Q07ProverLean4,
+    Q07ProverMoonProve,
+    Q07ProverEasyCrypt,
+    Q07ProverQuint,
+    Q07ProverVeil,
+    Q07ProverMars,
+    Q07ProverCbmc,
+  ]
+  for bk in backends {
+    let proj = match q07_project_contract_row_to_prover_goal(callee_v1, bk) {
+      Ok(g) => g
+      Err(e) => fail(e.to_string())
+    }
+    let decoded_proj = match
+      q07_parse_projected_prover_goal_json(proj.to_canonical_json()) {
+      Ok(g) => g
+      Err(e) => fail("projected goal round-trip failed: " + e.to_string())
+    }
+    assert_eq(decoded_proj, proj)
+    assert_true(
+      q07_verify_definition_translation(callee_v1, decoded_proj).verdict == Passed,
+    )
+  }
+
+  // Q07-06/07 Negative controls: raw prover text, missing translation_check, dropped postcondition
+  match q07_validate_prover_intake_payload("lemma bad : True := trivial") {
+    Err(UnprojectedRawProverOutput(_)) => ()
+    _ => fail("expected UnprojectedRawProverOutput")
+  }
+  let lean_proj = match
+    q07_project_contract_row_to_prover_goal(callee_v1, Q07ProverLean4) {
+    Ok(g) => g
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(
+    q07_verify_definition_translation(callee_v1, { ..lean_proj, translation_check: None }).verdict ==
+    Failed,
+  )
+  assert_true(
+    q07_verify_definition_translation(
+      callee_v1,
+      { ..lean_proj, native_goal_syntax: "-- dropped postcondition" },
+    ).verdict ==
+    Failed,
+  )
+
+  // Q07-08: Caller binding survives body-only edit and rejects BodyDigest & name-only refs
+  let caller = q07_make_contract_row_ir(
+    id="row.caller.sum3",
+    target="moonbit",
+    module_path="libs/demo/sum3.mbt",
+    symbol="sum3",
+    stable_goal_alias="sf_goal_sum3",
+    interface_digest=q07_compute_interface_digest_canonical(
+      "moonbit",
+      "libs/demo/sum3.mbt",
+      "sum3",
+      "pub fn sum3(a : Int, b : Int, c : Int) -> Int",
+    ),
+    source_digest=t08_sha256_utf8_hex("pub fn sum3(...) { ... }"),
+    tree_oid=q07_mars_test_tree(),
+    scope="implementation",
+    signature="pub fn sum3(a : Int, b : Int, c : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["a >= 0", "b >= 0", "c >= 0"],
+    postconditions=["res == a + b + c"],
+    effects=["pure"],
+    dependencies=[
+      {
+        callee_row_id: callee_v1.id,
+        digest_kind: Q07_CALLER_BINDING_KIND_INTERFACE_DIGEST,
+        callee_interface_digest: callee_v1.interface_digest,
+        callee_contract_digest: callee_v1.contract_digest,
+      },
+    ],
+    uses=[callee_v1.id],
+  )
+  assert_true(q07_bind_caller_to_interface_digest(caller, [callee_v1]).verdict == Passed)
+  assert_true(q07_bind_caller_to_interface_digest(caller, [callee_v2]).verdict == Passed)
+
+  // BodyDigest binding rejected
+  let body_caller = q07_make_contract_row_ir(
+    id=caller.id,
+    target=caller.target,
+    module_path=caller.module_path,
+    symbol=caller.symbol,
+    stable_goal_alias=caller.stable_goal_alias,
+    interface_digest=caller.interface_digest,
+    source_digest=caller.source_digest,
+    tree_oid=caller.tree_oid,
+    scope=caller.scope,
+    signature=caller.signature,
+    semantic_profile=caller.semantic_profile,
+    preconditions=caller.preconditions,
+    postconditions=caller.postconditions,
+    effects=caller.effects,
+    dependencies=[
+      {
+        callee_row_id: callee_v1.id,
+        digest_kind: "BodyDigest",
+        callee_interface_digest: callee_v1.source_digest,
+        callee_contract_digest: callee_v1.contract_digest,
+      },
+    ],
+    uses=[callee_v1.id],
+  )
+  let r_body = q07_bind_caller_to_interface_digest(body_caller, [callee_v1])
+  assert_true(r_body.verdict == Failed)
+  assert_true(r_body.reasons[0].contains("body-digest-binding-forbidden"))
+
+  // Q07-09: WhyML rejected fail-closed
+  match q07_parse_contract_row_ir_json("theory Bad\n  use int.Int\nend") {
+    Err(WhymlContractRowForbidden(_)) => ()
+    _ => fail("expected WhymlContractRowForbidden")
+  }
+  match q07_parse_prover_backend_kind("whyml") {
+    Err(WhymlContractRowForbidden(_)) => ()
+    _ => fail("expected WhymlContractRowForbidden for whyml backend")
+  }
+}

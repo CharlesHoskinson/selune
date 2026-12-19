@@ -1,0 +1,9 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 Q07
+/// Host Language Adapters & Language-Neutral Contract Row IR (`Q07-01`..`Q07-09`).
+
+///|
+/// Non-negative count predicate for Q07 structural cardinality checks.
+predicate nonneg_q07(n : Int) {
+  0 <= n
+}

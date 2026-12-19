@@ -1,0 +1,339 @@
+///|
+/// T11 End-to-End Native CLI Test Suite (`Q07-01`..`Q07-09`).
+/// Exercises `check-contract-ir` and `project-contract-goal` against real repo
+/// files (`libs/crypto_jasmin/ffi_contracts.json`, `secp256k1_fp.jazz`,
+/// `libs/formal_bridge/proofs/q07_kernel.mbt`, `libs/formal_bridge` & `libs/mars`
+/// control-plane dirs) plus live git workspace enforcement and negative controls.
+
+///|
+test "T11 CLI (Q07-01 & Q07-03): check-contract-ir verifies real control-plane modules and release MoonBit+Jasmin adapters" {
+  // Q07-01: Real pure MoonBit control-plane scan on libs/formal_bridge and libs/mars
+  let (rc_cp, out_cp) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--check-control-plane", "--repo-root",
+    "../..", "--module", "libs/formal_bridge", "--module", "libs/mars",
+    "--format", "json",
+  ])
+  if rc_cp != 0 {
+    fail("Q07-01 control-plane check failed: " + out_cp)
+  }
+  assert_true(out_cp.contains("\"ok\":true"))
+  assert_true(out_cp.contains("\"verdict\":\"passed\""))
+  assert_true(out_cp.contains("\"violations\":[]"))
+
+  // Q07-03: Release adapters check with real libs/crypto_jasmin/ffi_contracts.json
+  let (rc_rel, out_rel) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--check-release-adapters",
+    "--ffi-contracts", "../crypto_jasmin/ffi_contracts.json", "--format", "json",
+  ])
+  if rc_rel != 0 {
+    fail("Q07-03 release adapters check failed: " + out_rel)
+  }
+  assert_true(out_rel.contains("\"ok\":true"))
+  assert_true(out_rel.contains("\"has_moonbit\":true"))
+  assert_true(out_rel.contains("\"has_jasmin\":true"))
+
+  // Negative controls: 40-zero / 64-zero placeholder --tree & contradictory --tree / --dirty-count rejected!
+  let (rc_z40, out_z40) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--check-control-plane", "--repo-root",
+    "../..", "--module", "libs/formal_bridge", "--tree",
+    "0000000000000000000000000000000000000000", "--format", "json",
+  ])
+  assert_true(rc_z40 != 0)
+  assert_true(out_z40.contains("invalid-tree-oid"))
+
+  let (rc_z64, out_z64) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--check-control-plane", "--repo-root",
+    "../..", "--module", "libs/formal_bridge", "--tree",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "--format", "json",
+  ])
+  assert_true(rc_z64 != 0)
+  assert_true(out_z64.contains("invalid-tree-oid"))
+
+  let (rc_bogus_tree, out_bogus_tree) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--check-control-plane", "--repo-root",
+    "../..", "--module", "libs/formal_bridge", "--tree",
+    "1111111122222222333333334444444455555555", "--format", "json",
+  ])
+  assert_true(rc_bogus_tree != 0)
+  assert_true(out_bogus_tree.contains("tree-oid-mismatch"))
+
+  let (rc_bogus_dirty, out_bogus_dirty) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--check-control-plane", "--repo-root",
+    "../..", "--module", "libs/formal_bridge", "--dirty-count", "99999",
+    "--format", "json",
+  ])
+  assert_true(rc_bogus_dirty != 0)
+  assert_true(out_bogus_dirty.contains("dirty-count-mismatch"))
+}
+
+///|
+test "T11 CLI (Q07-02..Q07-07): check-contract-ir and project-contract-goal over real MoonBit and Jasmin repo sources" {
+  let tmp = match host_mkdtemp("mars-t11-q07-src-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let goal_out = tmp + "/k1_fp_mul_easycrypt.goal.json"
+
+  // Parse real Jasmin secp256k1_fp.jazz with real ffi_contracts.json
+  let (rc_j, out_j) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source",
+    "../crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz", "--language", "jasmin",
+    "--ffi-contracts", "../crypto_jasmin/ffi_contracts.json", "--repo-root",
+    "../..", "--format", "json",
+  ])
+  if rc_j != 0 {
+    host_rm_rf(tmp)
+    fail("Jasmin source check-contract-ir failed: " + out_j)
+  }
+  assert_true(out_j.contains("\"ok\":true"))
+  assert_true(out_j.contains("\"symbol\":\"sfj_k1_fp_mul\""))
+  assert_true(out_j.contains("\"foreign_contract_ref\":\"fc.sfj_k1_fp_mul\""))
+
+  // Parse real MoonBit proved kernel libs/formal_bridge/proofs/kernel.mbt
+  let (rc_m, out_m) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source",
+    "../formal_bridge/proofs/kernel.mbt", "--language", "moonbit",
+    "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_m != 0 {
+    host_rm_rf(tmp)
+    fail("MoonBit source check-contract-ir failed: " + out_m)
+  }
+  assert_true(out_m.contains("\"ok\":true"))
+  assert_true(out_m.contains("\"symbol\":\"core_run_backend_cap_rank\""))
+
+  // Project real Jasmin export sfj_k1_fp_mul to EasyCrypt goal + write output
+  let (rc_p, out_p) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--source",
+    "../crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz", "--language", "jasmin",
+    "--symbol", "sfj_k1_fp_mul", "--ffi-contracts",
+    "../crypto_jasmin/ffi_contracts.json", "--repo-root", "../..", "--backend",
+    "easycrypt", "--output", goal_out, "--format", "json",
+  ])
+  if rc_p != 0 {
+    host_rm_rf(tmp)
+    fail("project-contract-goal failed: " + out_p)
+  }
+  assert_true(out_p.contains("\"schema\":\"silverfire-prover-goal/1\""))
+  assert_true(out_p.contains("\"backend\":\"easycrypt\""))
+  assert_true(out_p.contains("\"translation_check\":{"))
+  assert_true(out_p.contains("hoare [ M.sfj_k1_fp_mul"))
+
+  // Negative control: WhyML backend rejected fail-closed
+  let (rc_whyml, out_whyml) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--source",
+    "../formal_bridge/proofs/kernel.mbt", "--language", "moonbit",
+    "--repo-root", "../..", "--backend", "whyml", "--format", "json",
+  ])
+  assert_true(rc_whyml != 0)
+  assert_true(out_whyml.contains("whyml-contract-row-forbidden"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "T11 CLI (Q07-07, Q07-08, Q07-09): row validation, translation check, interface-digest caller binding across body-only edit, and negative controls" {
+  let tmp = match host_mkdtemp("mars-t11-q07-row-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let (_, live_tree, _, _) = match mars_resolve_live_git_workspace("../..") {
+    Ok(v) => v
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("cannot resolve live git tree: " + e)
+    }
+  }
+  let callee_v1 = @checker.q07_make_contract_row_ir(
+    id="row.cli.callee",
+    target="moonbit",
+    module_path="libs/demo/callee.mbt",
+    symbol="callee_add",
+    stable_goal_alias="sf_goal_cli_callee",
+    interface_digest=@checker.q07_compute_interface_digest_canonical(
+      "moonbit",
+      "libs/demo/callee.mbt",
+      "callee_add",
+      "pub fn callee_add(a : Int, b : Int) -> Int",
+    ),
+    source_digest=sha256_bytes_hex(@utf8.encode("body v1")),
+    tree_oid=live_tree,
+    scope="implementation",
+    signature="pub fn callee_add(a : Int, b : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["a >= 0", "b >= 0"],
+    postconditions=["res == a + b"],
+    effects=["pure"],
+  )
+  // Body-only edit changes source_digest while keeping interface_digest & contract_digest identical
+  let callee_v2 = @checker.q07_make_contract_row_ir(
+    id="row.cli.callee",
+    target="moonbit",
+    module_path="libs/demo/callee.mbt",
+    symbol="callee_add",
+    stable_goal_alias="sf_goal_cli_callee",
+    interface_digest=callee_v1.interface_digest,
+    source_digest=sha256_bytes_hex(@utf8.encode("body v2 refactored")),
+    tree_oid=live_tree,
+    scope="implementation",
+    signature="pub fn callee_add(a : Int, b : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["a >= 0", "b >= 0"],
+    postconditions=["res == a + b"],
+    effects=["pure"],
+  )
+  let caller = @checker.q07_make_contract_row_ir(
+    id="row.cli.caller",
+    target="moonbit",
+    module_path="libs/demo/caller.mbt",
+    symbol="caller_sum",
+    stable_goal_alias="sf_goal_cli_caller",
+    interface_digest=@checker.q07_compute_interface_digest_canonical(
+      "moonbit",
+      "libs/demo/caller.mbt",
+      "caller_sum",
+      "pub fn caller_sum(a : Int, b : Int) -> Int",
+    ),
+    source_digest=sha256_bytes_hex(@utf8.encode("caller body")),
+    tree_oid=live_tree,
+    scope="implementation",
+    signature="pub fn caller_sum(a : Int, b : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["a >= 0", "b >= 0"],
+    postconditions=["res == a + b"],
+    effects=["pure"],
+    dependencies=[
+      {
+        callee_row_id: callee_v1.id,
+        digest_kind: @checker.Q07_CALLER_BINDING_KIND_INTERFACE_DIGEST,
+        callee_interface_digest: callee_v1.interface_digest,
+        callee_contract_digest: callee_v1.contract_digest,
+      },
+    ],
+    uses=[callee_v1.id],
+  )
+  let caller_bad_body = @checker.q07_make_contract_row_ir(
+    id=caller.id,
+    target=caller.target,
+    module_path=caller.module_path,
+    symbol=caller.symbol,
+    stable_goal_alias=caller.stable_goal_alias,
+    interface_digest=caller.interface_digest,
+    source_digest=caller.source_digest,
+    tree_oid=caller.tree_oid,
+    scope=caller.scope,
+    signature=caller.signature,
+    semantic_profile=caller.semantic_profile,
+    preconditions=caller.preconditions,
+    postconditions=caller.postconditions,
+    effects=caller.effects,
+    dependencies=[
+      {
+        callee_row_id: callee_v1.id,
+        digest_kind: "BodyDigest",
+        callee_interface_digest: callee_v1.source_digest,
+        callee_contract_digest: callee_v1.contract_digest,
+      },
+    ],
+    uses=[callee_v1.id],
+  )
+
+  let callee_v2_path = tmp + "/callee_v2.json"
+  let caller_path = tmp + "/caller.json"
+  let caller_bad_path = tmp + "/caller_bad_body.json"
+  let whyml_path = tmp + "/bad.mlw"
+  let goal_path = tmp + "/caller_lean4.goal.json"
+  let tampered_goal_path = tmp + "/caller_tampered.goal.json"
+
+  @fs.write_string_to_file(callee_v2_path, callee_v2.to_canonical_json()) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write callee_v2 failed")
+    }
+  }
+  @fs.write_string_to_file(caller_path, caller.to_canonical_json()) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write caller failed")
+    }
+  }
+  @fs.write_string_to_file(caller_bad_path, caller_bad_body.to_canonical_json()) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write caller_bad_body failed")
+    }
+  }
+  @fs.write_string_to_file(
+    whyml_path,
+    "theory Bad\n  use int.Int\n  val f (x : int) : int ensures { result = x }\nend\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write whyml fixture failed")
+    }
+  }
+
+  // Project caller to Lean 4 and verify translation + caller binding against body-edited callee_v2
+  let (rc_proj, out_proj) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--row", caller_path, "--backend",
+    "lean4", "--output", goal_path, "--format", "json",
+  ])
+  if rc_proj != 0 {
+    host_rm_rf(tmp)
+    fail("project-contract-goal --row failed: " + out_proj)
+  }
+  let (rc_chk, out_chk) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", caller_path, "--callee",
+    callee_v2_path, "--projected", goal_path, "--format", "json",
+  ])
+  if rc_chk != 0 {
+    host_rm_rf(tmp)
+    fail("check-contract-ir row+callee_v2+projected failed: " + out_chk)
+  }
+  assert_true(out_chk.contains("\"ok\":true"))
+  assert_true(out_chk.contains("\"translation_checked\":true"))
+  assert_true(out_chk.contains("\"binding_checked\":true"))
+  assert_true(out_chk.contains("\"bound_count\":1"))
+
+  // Negative control 1 (Q07-08): BodyDigest caller rejected
+  let (rc_body, out_body) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", caller_bad_path, "--callee",
+    callee_v2_path, "--format", "json",
+  ])
+  assert_true(rc_body != 0)
+  assert_true(out_body.contains("body-digest-binding-forbidden"))
+
+  // Negative control 2 (Q07-09): WhyML payload rejected
+  let (rc_w, out_w) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", whyml_path, "--format", "json",
+  ])
+  assert_true(rc_w != 0)
+  assert_true(out_w.contains("whyml-contract-row-forbidden"))
+
+  // Negative control 3 (Q07-07): Tampered projected goal fails translation check
+  let raw_goal = @fs.read_file_to_string(goal_path) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("read goal_path failed")
+    }
+  }
+  let tampered_goal = raw_goal.replace(
+    old="res == a + b",
+    new="res == 0",
+  )
+  @fs.write_string_to_file(tampered_goal_path, tampered_goal) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write tampered_goal_path failed")
+    }
+  }
+  let (rc_t, out_t) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", caller_path, "--projected",
+    tampered_goal_path, "--format", "json",
+  ])
+  assert_true(rc_t != 0)
+  assert_true(out_t.contains("\"verdict\":\"failed\""))
+
+  host_rm_rf(tmp)
+}

@@ -37,6 +37,14 @@ pub const Q04_EVIDENCE_SCHEMA_V2 : String = "silverfire-evidence/2"
 
 pub const Q04_NEEDS_RUN_STATUS : String = "NEEDS-RUN"
 
+pub const Q07_CALLER_BINDING_KIND_INTERFACE_DIGEST : String = "interface_digest"
+
+pub const Q07_CONTRACT_ROW_IR_FORMAT_V1 : String = "silverfire-contract-row-ir/1"
+
+pub const Q07_CONTRACT_ROW_IR_SCHEMA_V1 : String = "silverfire-contract-ir/1"
+
+pub const Q07_PROVER_GOAL_SCHEMA_V1 : String = "silverfire-prover-goal/1"
+
 pub fn aggregate_used_silverfire_modules(Array[(String, Array[String])]) -> Array[String]
 
 pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
@@ -270,6 +278,52 @@ pub fn pkg_resolve_rel_dir(String, String) -> String
 pub fn production_binding(@syntax.MarsDocument, @syntax.Block) -> (String, String)?
 
 pub fn proof_lane_tier(String) -> String
+
+pub fn q07_audit_language_adapter_boundary(Array[(String, String)]) -> Q07BoundaryAuditReport
+
+pub fn q07_bind_caller_to_interface_digest(Q07ContractRowIR, Array[Q07ContractRowIR], known_body_digests? : Map[String, String]) -> Q07CallerBindingResult
+
+pub fn q07_check_control_plane_moonbit_only(Array[(String, String)], Array[String]) -> Q07ControlPlaneReport
+
+pub fn q07_compute_contract_row_digest(Q07ContractRowIR) -> String
+
+pub fn q07_compute_interface_digest_canonical(String, String, String, String, memory_footprint? : String, alias_discipline? : String, representation_layout? : String, foreign_contract_ref? : String) -> String
+
+pub fn q07_compute_source_definition_digest(Q07ContractRowIR) -> String
+
+pub fn q07_compute_translation_check_digest(Q07DefinitionTranslationCheck) -> String
+
+pub fn q07_contains_whyml_token(String) -> Bool
+
+pub fn q07_default_release_language_adapter_registry(ffi_contracts_json? : String) -> Result[Q07LanguageAdapterRegistry, Q07ContractIrError]
+
+pub fn q07_detect_whyml_contract_format(String) -> Bool
+
+pub fn q07_make_contract_row_ir(id~ : String, target~ : String, module_path~ : String, symbol~ : String, stable_goal_alias~ : String, interface_digest~ : String, source_digest~ : String, tree_oid~ : String, scope~ : String, signature~ : String, semantic_profile~ : String, preconditions~ : Array[String], postconditions~ : Array[String], invariants? : Array[String], effects? : Array[String], memory_footprint? : String, alias_discipline? : String, representation_layout? : String, foreign_contract_ref? : String, dependencies? : Array[Q07CallerDependencyRef], named_assumptions? : Array[String], uses? : Array[String], uses_any? : Array[String], source_prover_syntax? : String, translation_check? : Q07DefinitionTranslationCheck?) -> Q07ContractRowIR
+
+pub fn q07_parse_contract_row_ir_json(String) -> Result[Q07ContractRowIR, Q07ContractIrError]
+
+pub fn q07_parse_jasmin_ffi_hints_json(String) -> Result[Array[Q07JasminFfiHint], Q07ContractIrError]
+
+pub fn q07_parse_projected_prover_goal_json(String) -> Result[Q07ProjectedProverGoal, Q07ContractIrError]
+
+pub fn q07_parse_prover_backend_kind(String) -> Result[Q07ProverBackendKind, Q07ContractIrError]
+
+pub fn q07_project_contract_row_to_prover_goal(Q07ContractRowIR, Q07ProverBackendKind) -> Result[Q07ProjectedProverGoal, Q07ContractIrError]
+
+pub fn q07_project_native_prover_goal_to_contract_row(Q07NativeProverGoalInput) -> Result[Q07ContractRowIR, Q07ContractIrError]
+
+pub fn q07_row_contains_whyml_format(Q07ContractRowIR) -> Bool
+
+pub fn q07_validate_contract_row_ir(Q07ContractRowIR) -> Result[Unit, Q07ContractIrError]
+
+pub fn q07_validate_prover_intake_payload(String) -> Result[Q07ContractRowIR, Q07ContractIrError]
+
+pub fn q07_verify_definition_translation(Q07ContractRowIR, Q07ProjectedProverGoal) -> Q07TranslationCheckResult
+
+pub fn q07_verify_projected_row_translation_check(Q07ContractRowIR) -> Result[Unit, Q07ContractIrError]
+
+pub fn q07_verify_release_adapters(Q07LanguageAdapterRegistry) -> Q07ReleaseAdapterCheckResult
 
 pub fn receipt_is_current(Q02EvidenceReceipt, String, String) -> Bool
 
@@ -1212,6 +1266,247 @@ pub(all) enum Q04ReceiptKind {
 pub fn Q04ReceiptKind::as_str(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Q07AdapterSelfCheckReport {
+  adapter_id : String
+  target_language : String
+  verdict : EvidenceVerdict
+  rows_checked : Int32
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07BoundaryAuditReport {
+  verdict : EvidenceVerdict
+  files_checked : Int32
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07CallerBindingResult {
+  verdict : EvidenceVerdict
+  caller_row_id : String
+  bound_count : Int32
+  rejected_count : Int32
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07CallerDependencyRef {
+  callee_row_id : String
+  digest_kind : String
+  callee_interface_digest : String
+  callee_contract_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Q07ContractIrError {
+  WhymlContractRowForbidden(String)
+  InvalidSchema(String)
+  MissingIdentityField(String)
+  MissingSemanticField(String)
+  InvalidDigestFormat(String)
+  ContractDigestMismatch(expected~ : String, actual~ : String)
+  UnprojectedRawProverOutput(String)
+  MissingTranslationCheck(String)
+  TranslationCheckFailed(String)
+  BodyDigestBindingForbidden(String)
+  UnboundNameOnlyReference(String)
+  CallerBindingMismatch(String)
+  AdapterNotRegistered(String)
+  DuplicateLanguageAdapter(String)
+  AdapterParseError(String)
+  InvalidJsonPayload(String)
+  DirectLanguageCoupling(String)
+  MissingReleaseAdapter(String)
+  ControlPlaneViolation(String)
+}
+pub fn Q07ContractIrError::code(Self) -> String
+pub fn Q07ContractIrError::to_string(Self) -> String
+pub impl Show for Q07ContractIrError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07ContractRowIR {
+  schema : String
+  format : String
+  id : String
+  target : String
+  language : String
+  module_path : String
+  symbol : String
+  stable_goal_alias : String
+  interface_digest : String
+  source_digest : String
+  tree_oid : String
+  contract_digest : String
+  scope : String
+  signature : String
+  semantic_profile : String
+  preconditions : Array[String]
+  postconditions : Array[String]
+  guarantees : Array[String]
+  invariants : Array[String]
+  effects : Array[String]
+  memory_footprint : String
+  alias_discipline : String
+  representation_layout : String
+  foreign_contract_ref : String
+  dependencies : Array[Q07CallerDependencyRef]
+  named_assumptions : Array[String]
+  named_assumptions_declared : Bool
+  uses : Array[String]
+  uses_any : Array[String]
+  source_prover_syntax : String
+  translation_check : Q07DefinitionTranslationCheck?
+}
+pub fn Q07ContractRowIR::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07ControlPlaneReport {
+  verdict : EvidenceVerdict
+  checked_modules : Array[String]
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07DefinitionTranslationCheck {
+  check_id : String
+  row_id : String
+  stable_goal_alias : String
+  target : String
+  symbol : String
+  backend : String
+  source_definition_digest : String
+  projected_goal_digest : String
+  expected_interface_digest : String
+  expected_contract_digest : String
+  signature_preserved : Bool
+  precondition_count_source : Int32
+  precondition_count_projected : Int32
+  postcondition_count_source : Int32
+  postcondition_count_projected : Int32
+  check_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07JasminFfiHint {
+  contract_name : String
+  symbol_name : String
+  jasmin_source : String
+  target_arch : String
+  abi_calling_convention : String
+  representation_layout : String
+  alias_discipline : String
+  memory_footprint : String
+  result_contract : String
+  status : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07JasminLanguageAdapter {
+  ffi_hints : Array[Q07JasminFfiHint]
+  default_arch : String
+}
+pub fn Q07JasminLanguageAdapter::from_ffi_contracts_json(String) -> Result[Self, Q07ContractIrError]
+pub fn Q07JasminLanguageAdapter::new() -> Self
+pub impl Q07LanguageAdapter for Q07JasminLanguageAdapter
+
+pub struct Q07LanguageAdapterRegistry {
+  // private fields
+}
+pub fn Q07LanguageAdapterRegistry::check_definition_translation(Self, String, Q07ContractRowIR, Q07ProjectedProverGoal) -> Result[Q07TranslationCheckResult, Q07ContractIrError]
+pub fn Q07LanguageAdapterRegistry::emit_contract_row_ir(Self, String, Q07ContractRowIR) -> Result[String, Q07ContractIrError]
+pub fn Q07LanguageAdapterRegistry::has_adapter(Self, String) -> Bool
+pub fn Q07LanguageAdapterRegistry::new() -> Self
+pub fn Q07LanguageAdapterRegistry::parse_contract_rows(Self, String, String, String, String) -> Result[Array[Q07ContractRowIR], Q07ContractIrError]
+pub fn Q07LanguageAdapterRegistry::project_prover_goal(Self, String, Q07ContractRowIR, Q07ProverBackendKind) -> Result[Q07ProjectedProverGoal, Q07ContractIrError]
+pub fn Q07LanguageAdapterRegistry::register(Self, &Q07LanguageAdapter) -> Result[Unit, Q07ContractIrError]
+pub fn Q07LanguageAdapterRegistry::registered_languages(Self) -> Array[String]
+pub fn Q07LanguageAdapterRegistry::run_self_check(Self, String) -> Result[Q07AdapterSelfCheckReport, Q07ContractIrError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07MoonBitLanguageAdapter {
+  default_semantic_profile : String
+}
+pub fn Q07MoonBitLanguageAdapter::new() -> Self
+pub impl Q07LanguageAdapter for Q07MoonBitLanguageAdapter
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07NativeProverGoalInput {
+  backend : Q07ProverBackendKind
+  id : String
+  target : String
+  module_path : String
+  symbol : String
+  stable_goal_alias : String
+  tree_oid : String
+  scope : String
+  signature : String
+  semantic_profile : String
+  preconditions : Array[String]
+  guarantees : Array[String]
+  invariants : Array[String]
+  effects : Array[String]
+  named_assumptions : Array[String]
+  native_prover_syntax : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07ProjectedProverGoal {
+  schema : String
+  backend : Q07ProverBackendKind
+  row_id : String
+  target : String
+  module_path : String
+  symbol : String
+  stable_goal_alias : String
+  interface_digest : String
+  source_digest : String
+  tree_oid : String
+  contract_digest : String
+  scope : String
+  signature : String
+  semantic_profile : String
+  preconditions : Array[String]
+  postconditions : Array[String]
+  guarantees : Array[String]
+  invariants : Array[String]
+  named_assumptions : Array[String]
+  native_goal_syntax : String
+  translation_check : Q07DefinitionTranslationCheck?
+}
+pub fn Q07ProjectedProverGoal::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Q07ProverBackendKind {
+  Q07ProverLean4
+  Q07ProverMoonProve
+  Q07ProverEasyCrypt
+  Q07ProverQuint
+  Q07ProverVeil
+  Q07ProverMars
+  Q07ProverCbmc
+}
+pub fn Q07ProverBackendKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07ReleaseAdapterCheckResult {
+  verdict : EvidenceVerdict
+  has_moonbit : Bool
+  moonbit_self_check_ok : Bool
+  has_jasmin : Bool
+  jasmin_self_check_ok : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q07TranslationCheckResult {
+  verdict : EvidenceVerdict
+  row_id : String
+  backend : String
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReceiptEvidenceInfo {
   path : String
   exists : Bool
@@ -1430,3 +1725,14 @@ pub(all) struct VerifiedCaseProofEvidence {
 // Type aliases
 
 // Traits
+pub(open) trait Q07LanguageAdapter {
+  fn adapter_id(Self) -> String
+  fn target_language(Self) -> String
+  fn supported_extensions(Self) -> Array[String]
+  fn self_check(Self) -> Result[Q07AdapterSelfCheckReport, Q07ContractIrError]
+  fn compute_interface_digest(Self, String, String, String) -> Result[String, Q07ContractIrError]
+  fn parse_contract_rows(Self, String, String, String) -> Result[Array[Q07ContractRowIR], Q07ContractIrError]
+  fn emit_contract_row_ir(Self, Q07ContractRowIR) -> Result[String, Q07ContractIrError]
+  fn project_prover_goal(Self, Q07ContractRowIR, Q07ProverBackendKind) -> Result[Q07ProjectedProverGoal, Q07ContractIrError]
+  fn check_definition_translation(Self, Q07ContractRowIR, Q07ProjectedProverGoal) -> Q07TranslationCheckResult
+}

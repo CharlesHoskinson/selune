@@ -6,6 +6,12 @@ import {
 }
 
 // Values
+pub const CALLER_BINDING_KIND_INTERFACE_DIGEST : String = "interface_digest"
+
+pub const CONTRACT_ROW_IR_FORMAT_V1 : String = "silverfire-contract-row-ir/1"
+
+pub const CONTRACT_ROW_IR_SCHEMA_V1 : String = "silverfire-contract-ir/1"
+
 pub const COORDINATOR_NEEDS_RUN_STATUS : String = "NEEDS-RUN"
 
 pub const DEFAULT_QUINT_MAX_SAMPLES : Int32 = 1000
@@ -15,6 +21,8 @@ pub const DEFAULT_QUINT_MAX_STEPS : Int32 = 20
 pub const DEFAULT_QUINT_SEED : Int32 = 42
 
 pub const DEFAULT_RELEASE_MANIFEST_PATH : String = "libs/formal_bridge/fixtures/release-manifest.json"
+
+pub const PROVER_GOAL_SCHEMA_V1 : String = "silverfire-prover-goal/1"
 
 pub const RECEIPT_BUNDLE_SCHEMA_V1 : String = "selune.formal_bridge.impl_receipt_bundle.v2"
 
@@ -26,9 +34,13 @@ pub fn analyze_llvm_ir_ct(String, String, Array[Int32]) -> LlvmCtAnalysis
 
 pub fn audit_coordinator_status_report(CoordinatorStatusReport, Array[(String, String)], String) -> Result[Unit, BackendError]
 
+pub fn audit_language_adapter_boundary(Array[(String, String)]) -> BoundaryAuditReport
+
 pub fn audit_prove_all_raw_json(String, String) -> Result[Unit, BackendError]
 
 pub fn audit_quint_runner_output(QuintPluginConfig, String) -> Result[BackendReceipt, BackendError]
+
+pub fn bind_caller_to_interface_digest(ContractRowIR, Array[ContractRowIR], known_body_digests? : Map[String, String]) -> CallerBindingResult
 
 pub fn build_coordinator_status_report(String, Array[(String, String)], Array[BackendReceipt], BackendRegistry, planned_modes? : Map[String, BackendMode], planned_requests? : Map[String, BackendRequest]) -> Result[CoordinatorStatusReport, BackendError]
 
@@ -44,6 +56,8 @@ pub fn build_quint_typecheck_argv(QuintPluginConfig, target_path? : String) -> A
 
 pub fn build_quint_witness_argv(QuintPluginConfig, String) -> Array[String]
 
+pub fn check_control_plane_moonbit_only(Array[(String, String)], Array[String]) -> ControlPlaneComplianceReport
+
 pub fn classify_quint_phase_verdict(QuintPluginConfig, QuintPhaseOutcome) -> EvidenceVerdict
 
 pub fn classify_quint_step(QuintStepOutcome) -> QuintStepClass
@@ -54,17 +68,29 @@ pub fn compile_c_file_to_llvm_ir(String, String, ToolPaths) -> Result[(String, S
 
 pub fn compile_c_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
 
+pub fn compute_contract_row_digest(ContractRowIR) -> String
+
 pub fn compute_effective_run_cap(RegisteredBackendPlugin, BackendMode, BackendReceipt) -> LatticeLevel
+
+pub fn compute_interface_digest_canonical(String, String, String, String, memory_footprint? : String, alias_discipline? : String, representation_layout? : String, foreign_contract_ref? : String) -> String
 
 pub fn compute_shipped_symbols_covered(Array[BundleReceiptEntry]) -> Array[String]
 
+pub fn compute_source_definition_digest(ContractRowIR) -> String
+
+pub fn compute_translation_check_digest(DefinitionTranslationCheck) -> String
+
 pub fn current_utc_timestamp_iso8601() -> String
+
+pub fn default_release_language_adapter_registry(ffi_contracts_json? : String) -> LanguageAdapterRegistry
 
 pub fn default_tool_paths_host() -> ToolPaths
 
 pub fn default_work_dir(String) -> String
 
 pub fn detect_repo_root(String) -> Result[String, String]
+
+pub fn detect_whyml_contract_format(String) -> Bool
 
 pub fn emit_ct_qf_bv_smt2_with_model(String) -> String
 
@@ -88,6 +114,10 @@ pub fn exit_process(Int32) -> Unit
 
 pub fn external_tool_spec(ImplProofBackend) -> ExternalToolSpec
 
+pub fn extract_jasmin_export_body_digest(String, String) -> String?
+
+pub fn extract_moonbit_function_body_digest(String, String) -> String?
+
 pub fn extract_recorded_mode_code(Array[BackendExtensionSlot]) -> Int32
 
 pub fn extract_semver_token(String) -> String
@@ -106,6 +136,8 @@ pub fn load_release_manifest_from_disk(String) -> Result[ReleaseManifest, String
 
 pub fn make_add_carry_bv_obligation(Int32, String, String) -> BvObligation
 
+pub fn make_contract_row_ir(id~ : String, target~ : String, module_path~ : String, symbol~ : String, stable_goal_alias~ : String, interface_digest~ : String, source_digest~ : String, tree_oid~ : String, scope~ : String, signature~ : String, semantic_profile~ : String, preconditions~ : Array[String], postconditions~ : Array[String], invariants? : Array[String], effects? : Array[String], memory_footprint? : String, alias_discipline? : String, representation_layout? : String, foreign_contract_ref? : String, dependencies? : Array[CallerDependencyRef], named_assumptions? : Array[String], uses? : Array[String], uses_any? : Array[String], source_prover_syntax? : String, translation_check? : DefinitionTranslationCheck?) -> ContractRowIR
+
 pub fn make_ct_select_bv_obligation(Int32, String, String) -> BvObligation
 
 pub fn parse_backend_family_strict(String) -> Result[BackendFamily, BackendError]
@@ -120,9 +152,13 @@ pub fn parse_backend_receipt_json(String) -> Result[BackendReceipt, BackendError
 
 pub fn parse_backend_receipt_kind(String) -> Result[BackendReceiptKind, BackendError]
 
+pub fn parse_contract_row_ir_json(String) -> Result[ContractRowIR, ContractIrError]
+
 pub fn parse_evidence_verdict_strict(String) -> Result[EvidenceVerdict, BackendError]
 
 pub fn parse_external_backend_output(ImplProofBackend, Int32, Bool, String, String) -> (ImplProofStatus, String)
+
+pub fn parse_jasmin_ffi_contract_hints_json(String) -> Result[Array[JasminFfiBoundaryHint], ContractIrError]
 
 pub fn parse_lattice_level(String) -> Result[LatticeLevel, BackendError]
 
@@ -132,6 +168,8 @@ pub fn parse_lean_bv_output(Int32, Bool, String, String) -> (ImplProofStatus, St
 
 pub fn parse_lean_output_with_axioms(Int32, Bool, String, String, String) -> (ImplProofStatus, String, EvidenceLevel, LeanAxiomAudit)
 
+pub fn parse_prover_backend_kind(String) -> Result[ProverBackendKind, ContractIrError]
+
 pub fn parse_release_manifest_json(String) -> Result[ReleaseManifest, String]
 
 pub fn parse_smt_solver_output(Int32, Bool, String, String) -> (ImplProofStatus, String)
@@ -139,6 +177,12 @@ pub fn parse_smt_solver_output(Int32, Bool, String, String) -> (ImplProofStatus,
 pub fn probe_all_host_tools(ToolPaths) -> Array[ToolProbeRecord]
 
 pub fn probe_tool_version(String, Array[String], Int64) -> Result[String, String]
+
+pub fn project_contract_row_to_prover_goal(ContractRowIR, ProverBackendKind) -> Result[ProjectedProverGoal, ContractIrError]
+
+pub fn project_native_prover_goal_to_contract_row(NativeProverGoalInput) -> Result[ContractRowIR, ContractIrError]
+
+pub fn q07_contains_whyml_token(String) -> Bool
 
 pub fn read_text_file_host(String) -> Result[String, String]
 
@@ -151,6 +195,8 @@ pub fn refresh_manifest_production_pins_on_disk(String, String) -> Result[Array[
 pub fn resolve_and_validate_prove_all_git_workspace_host(String, Array[String], repo_hint? : String) -> Result[LiveGitWorkspaceState, String]
 
 pub fn resolve_live_git_workspace_host(String) -> Result[LiveGitWorkspaceState, String]
+
+pub fn row_contains_whyml_format(ContractRowIR) -> Bool
 
 pub fn run_c_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
 
@@ -194,15 +240,25 @@ pub fn tool_probes_to_json(Array[ToolProbeRecord], String) -> String
 
 pub fn tool_unavailable_receipt(String, ImplProofBackend, String, String, String, String, String) -> ImplProofReceipt
 
+pub fn try_default_release_language_adapter_registry(ffi_contracts_json? : String) -> Result[LanguageAdapterRegistry, ContractIrError]
+
 pub fn validate_and_clamp_plugin_manifest(BackendPluginManifest) -> Result[RegisteredBackendPlugin, BackendError]
 
 pub fn validate_backend_receipt_for_request(BackendRequest, RegisteredBackendPlugin, BackendReceipt) -> Result[BackendInvocationResult, BackendError]
+
+pub fn validate_contract_row_ir(ContractRowIR) -> Result[Unit, ContractIrError]
+
+pub fn validate_prover_intake_payload(String) -> Result[ContractRowIR, ContractIrError]
 
 pub fn validate_raw_backend_response_json(BackendRequest, RegisteredBackendPlugin, String) -> Result[BackendInvocationResult, BackendError]
 
 pub fn verify_and_replay_bundle(String, ReleaseManifest, String, ToolPaths) -> Result[BundleVerifySummary, String]
 
+pub fn verify_definition_translation(ContractRowIR, ProjectedProverGoal) -> TranslationCheckResult
+
 pub fn verify_impl_proof_receipt(ImplProofReceipt, String) -> Result[Unit, String]
+
+pub fn verify_projected_row_translation_check(ContractRowIR) -> Result[Unit, ContractIrError]
 
 pub fn verify_receipt_bundle_against_manifest(String, ReleaseManifest, (String) -> Result[String, String]) -> Result[BundleVerifySummary, String]
 
@@ -216,6 +272,8 @@ pub fn verify_receipt_manifest_sha256(String, String) -> Result[Unit, String]
 
 pub fn verify_registered_plugin_cap(RegisteredBackendPlugin) -> Result[Unit, BackendError]
 
+pub fn verify_release_adapters(LanguageAdapterRegistry) -> ReleaseAdapterCheckResult
+
 pub fn verify_release_receipt_clean_tree(BackendReceipt) -> Result[Unit, BackendError]
 
 pub fn write_stderr_line(String) -> Unit
@@ -225,6 +283,15 @@ pub fn write_text_file_host(String, String) -> Result[Unit, String]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AdapterSelfCheckReport {
+  adapter_id : String
+  target_language : String
+  verdict : EvidenceVerdict
+  rows_checked : Int32
+  detail : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct BackendAttachmentRef {
   name : String
@@ -442,6 +509,13 @@ pub(all) struct BackendRequest {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct BoundaryAuditReport {
+  verdict : EvidenceVerdict
+  files_checked : Int32
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct BundleReceiptEntry {
   evidence_level : EvidenceLevel
   expected_outcome : String
@@ -500,6 +574,92 @@ pub(all) struct BvParam {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CallerBindingResult {
+  verdict : EvidenceVerdict
+  caller_row_id : String
+  bound_count : Int32
+  rejected_count : Int32
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CallerDependencyRef {
+  callee_row_id : String
+  digest_kind : String
+  callee_interface_digest : String
+  callee_contract_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContractIrError {
+  WhymlContractRowForbidden(String)
+  InvalidSchema(String)
+  MissingIdentityField(String)
+  MissingSemanticField(String)
+  InvalidDigestFormat(String)
+  ContractDigestMismatch(expected~ : String, actual~ : String)
+  UnprojectedRawProverOutput(String)
+  MissingTranslationCheck(String)
+  TranslationCheckFailed(String)
+  BodyDigestBindingForbidden(String)
+  UnboundNameOnlyReference(String)
+  CallerBindingMismatch(String)
+  AdapterNotRegistered(String)
+  DuplicateLanguageAdapter(String)
+  AdapterParseError(String)
+  InvalidJsonPayload(String)
+  DirectLanguageCoupling(String)
+  MissingReleaseAdapter(String)
+  ControlPlaneViolation(String)
+}
+pub fn ContractIrError::code(Self) -> String
+pub fn ContractIrError::to_string(Self) -> String
+pub impl Show for ContractIrError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContractRowIR {
+  schema : String
+  format : String
+  id : String
+  target : String
+  language : String
+  module_path : String
+  symbol : String
+  stable_goal_alias : String
+  interface_digest : String
+  source_digest : String
+  tree_oid : String
+  contract_digest : String
+  scope : String
+  signature : String
+  semantic_profile : String
+  preconditions : Array[String]
+  postconditions : Array[String]
+  guarantees : Array[String]
+  invariants : Array[String]
+  effects : Array[String]
+  memory_footprint : String
+  alias_discipline : String
+  representation_layout : String
+  foreign_contract_ref : String
+  dependencies : Array[CallerDependencyRef]
+  named_assumptions : Array[String]
+  named_assumptions_declared : Bool
+  uses : Array[String]
+  uses_any : Array[String]
+  source_prover_syntax : String
+  translation_check : DefinitionTranslationCheck?
+}
+pub fn ContractRowIR::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ControlPlaneComplianceReport {
+  verdict : EvidenceVerdict
+  checked_modules : Array[String]
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CoordinatorCheckEntry {
   row : String
   backend_tool_id : String
@@ -540,6 +700,26 @@ pub(all) struct CtViolation {
   block_label : String
   instruction : String
   detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DefinitionTranslationCheck {
+  check_id : String
+  row_id : String
+  stable_goal_alias : String
+  target : String
+  symbol : String
+  backend : String
+  source_definition_digest : String
+  projected_goal_digest : String
+  expected_interface_digest : String
+  expected_contract_digest : String
+  signature_preserved : Bool
+  precondition_count_source : Int32
+  precondition_count_projected : Int32
+  postcondition_count_source : Int32
+  postcondition_count_projected : Int32
+  check_digest : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -641,6 +821,43 @@ pub(all) struct ImplReceiptBundle {
 pub fn ImplReceiptBundle::to_canonical_json(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct JasminFfiBoundaryHint {
+  contract_name : String
+  symbol_name : String
+  jasmin_source : String
+  target_arch : String
+  abi_calling_convention : String
+  representation_layout : String
+  alias_discipline : String
+  memory_footprint : String
+  result_contract : String
+  status : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JasminLanguageAdapter {
+  ffi_hints : Array[JasminFfiBoundaryHint]
+  default_arch : String
+}
+pub fn JasminLanguageAdapter::from_ffi_contracts_json(String) -> Result[Self, ContractIrError]
+pub fn JasminLanguageAdapter::new() -> Self
+pub impl LanguageAdapter for JasminLanguageAdapter
+
+pub struct LanguageAdapterRegistry {
+  // private fields
+}
+pub fn LanguageAdapterRegistry::check_definition_translation(Self, String, ContractRowIR, ProjectedProverGoal) -> Result[TranslationCheckResult, ContractIrError]
+pub fn LanguageAdapterRegistry::compute_interface_digest(Self, String, String, String, String) -> Result[String, ContractIrError]
+pub fn LanguageAdapterRegistry::emit_contract_row_ir(Self, String, ContractRowIR) -> Result[String, ContractIrError]
+pub fn LanguageAdapterRegistry::has_adapter(Self, String) -> Bool
+pub fn LanguageAdapterRegistry::new() -> Self
+pub fn LanguageAdapterRegistry::parse_contract_rows(Self, String, String, String, String) -> Result[Array[ContractRowIR], ContractIrError]
+pub fn LanguageAdapterRegistry::project_prover_goal(Self, String, ContractRowIR, ProverBackendKind) -> Result[ProjectedProverGoal, ContractIrError]
+pub fn LanguageAdapterRegistry::register(Self, &LanguageAdapter) -> Result[Unit, ContractIrError]
+pub fn LanguageAdapterRegistry::registered_languages(Self) -> Array[String]
+pub fn LanguageAdapterRegistry::run_self_check(Self, String) -> Result[AdapterSelfCheckReport, ContractIrError]
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LatticeLevel {
   TierL0
   TierL1
@@ -740,6 +957,59 @@ pub(all) struct ManifestProductionSource {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MoonBitLanguageAdapter {
+  default_semantic_profile : String
+}
+pub fn MoonBitLanguageAdapter::new() -> Self
+pub impl LanguageAdapter for MoonBitLanguageAdapter
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NativeProverGoalInput {
+  backend : ProverBackendKind
+  id : String
+  target : String
+  module_path : String
+  symbol : String
+  stable_goal_alias : String
+  tree_oid : String
+  scope : String
+  signature : String
+  semantic_profile : String
+  preconditions : Array[String]
+  guarantees : Array[String]
+  invariants : Array[String]
+  effects : Array[String]
+  named_assumptions : Array[String]
+  native_prover_syntax : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProjectedProverGoal {
+  schema : String
+  backend : ProverBackendKind
+  row_id : String
+  target : String
+  module_path : String
+  symbol : String
+  stable_goal_alias : String
+  interface_digest : String
+  source_digest : String
+  tree_oid : String
+  contract_digest : String
+  scope : String
+  signature : String
+  semantic_profile : String
+  preconditions : Array[String]
+  postconditions : Array[String]
+  guarantees : Array[String]
+  invariants : Array[String]
+  named_assumptions : Array[String]
+  native_goal_syntax : String
+  translation_check : DefinitionTranslationCheck?
+}
+pub fn ProjectedProverGoal::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProveAllItem {
   row : String
   backend_tool_id : String
@@ -759,6 +1029,18 @@ pub(all) struct ProveAllPlan {
   toolchain_digest : String
   items : Array[ProveAllItem]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProverBackendKind {
+  ProverLean4
+  ProverMoonProve
+  ProverEasyCrypt
+  ProverQuint
+  ProverVeil
+  ProverMars
+  ProverCbmc
+}
+pub fn ProverBackendKind::as_str(Self) -> String
 
 pub struct QuintBackendPlugin {
   tool_id : String
@@ -858,6 +1140,16 @@ pub(all) struct RegisteredBackendPlugin {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ReleaseAdapterCheckResult {
+  verdict : EvidenceVerdict
+  has_moonbit : Bool
+  moonbit_self_check_ok : Bool
+  has_jasmin : Bool
+  jasmin_self_check_ok : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReleaseManifest {
   schema_version : String
   positive_obligations : Array[ManifestPositiveObligation]
@@ -888,10 +1180,30 @@ pub(all) struct ToolProbeRecord {
   version : String
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct TranslationCheckResult {
+  verdict : EvidenceVerdict
+  row_id : String
+  backend : String
+  reasons : Array[String]
+}
+
 // Type aliases
 
 // Traits
 pub(open) trait Backend {
   fn manifest(Self) -> BackendPluginManifest
   fn invoke(Self, BackendRequest) -> Result[BackendReceipt, BackendError]
+}
+
+pub(open) trait LanguageAdapter {
+  fn adapter_id(Self) -> String
+  fn target_language(Self) -> String
+  fn supported_extensions(Self) -> Array[String]
+  fn self_check(Self) -> Result[AdapterSelfCheckReport, ContractIrError]
+  fn compute_interface_digest(Self, String, String, String) -> Result[String, ContractIrError]
+  fn parse_contract_rows(Self, String, String, String) -> Result[Array[ContractRowIR], ContractIrError]
+  fn emit_contract_row_ir(Self, ContractRowIR) -> Result[String, ContractIrError]
+  fn project_prover_goal(Self, ContractRowIR, ProverBackendKind) -> Result[ProjectedProverGoal, ContractIrError]
+  fn check_definition_translation(Self, ContractRowIR, ProjectedProverGoal) -> TranslationCheckResult
 }

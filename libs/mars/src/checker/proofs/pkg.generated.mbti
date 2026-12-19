@@ -66,6 +66,24 @@ pub fn pack_gate_floor_admissible(Int32, Int32, Bool) -> Bool
 
 pub fn plain_uses_edge_closed_kernel(Int32) -> Bool
 
+pub fn q07_caller_binding_aggregate_admissible(Bool, Int32, Int32) -> Bool
+
+pub fn q07_caller_interface_binding_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q07_contract_row_ir_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q07_control_plane_moonbit_only_admissible(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn q07_definition_translation_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Bool, Bool) -> Bool
+
+pub fn q07_language_adapter_boundary_admissible(Bool, Bool, Int32) -> Bool
+
+pub fn q07_prover_goal_projection_admissible(Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Bool) -> Bool
+
+pub fn q07_release_adapters_admissible(Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q07_whyml_format_rejected(Bool, Bool) -> Bool
+
 pub fn release_frozen_builds_admissible(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn required_observation_passes_kernel(Bool, Bool) -> Bool
