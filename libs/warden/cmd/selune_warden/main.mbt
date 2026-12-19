@@ -937,6 +937,7 @@ fn run_live_tick(
       { enabled_packs: ["core"], active_checks: [], skipped_checks: [] }
     }
   }
+  let recorder = @warden.TickExecutionRecorder::new(reg, resolved_plan)
   let skipped_ids : Map[String, Bool] = Map([])
   for sk in resolved_plan.skipped_checks {
     skipped_ids[sk.id] = true
@@ -951,32 +952,51 @@ fn run_live_tick(
   let max_read_bytes = 16 * 1024 * 1024
 
   // 1. Host safety + stale local git branch guard WD-GIT-001 (skipped in --scope crypto)
+  let host_check_ids : Array[String] = [
+    "WD-HOST-STOP",
+    "WD-HOST-SCRATCH",
+    "WD-HOST-TMP",
+    "WD-HOST-SHM",
+    "WD-HOST-WT",
+  ]
   if !crypto_only {
     for f in @warden.check_host_safety(host, cfg) {
       findings.push(f)
     }
+    for hid in host_check_ids {
+      recorder.record_executed(hid)
+    }
     match probe_git_branches(root) {
-      (Some(branches_txt), Some(wt_txt)) =>
+      (Some(branches_txt), Some(wt_txt)) => {
         for f in @warden.check_stale_branches_from_git_outputs(
           branches_txt,
           wt_txt,
         ) {
           findings.push(f)
         }
+        recorder.record_executed("WD-GIT-001")
+      }
       _ =>
         if file_exists(join_path(root, ".git")) {
           host_probe_errors.push("git branch/worktree probe failed")
+          recorder.record_skipped("WD-GIT-001", "git branch/worktree probe failed")
+        } else {
+          recorder.record_skipped("WD-GIT-001", "no .git directory at target root")
         }
     }
+  } else {
+    for hid in host_check_ids {
+      recorder.record_skipped(hid, "scope=crypto skips host telemetry checks")
+    }
+    recorder.record_skipped("WD-GIT-001", "scope=crypto skips host/git branch checks")
   }
 
-  // 2. Zero-Python check (skipped in --scope crypto). The WD-PY-001
-  // Blender exemption is an explicit path list, so no file content is
-  // read for this check.
-  if !crypto_only {
+  // 2. Zero-Python check (`WD-PY-001`, active in selune-product pack).
+  if recorder.is_active("WD-PY-001") {
     for f in @warden.check_zero_python(files, cfg) {
       findings.push(f)
     }
+    recorder.record_executed("WD-PY-001")
   }
 
   // 3. Attribution leak scan + MARS 64-hex pin / vacuity + .mbti staleness
@@ -1121,7 +1141,8 @@ fn run_live_tick(
       }
     }
 
-    if !crypto_only && is_scannable_text_path(rel, cfg) {
+    if (recorder.is_active("WD-ATTR-001") || recorder.is_active("WD-ATTR-002")) &&
+      is_scannable_text_path(rel, cfg) {
       match
         read_file_text_checked(
           join_path(root, rel),
@@ -1145,7 +1166,27 @@ fn run_live_tick(
     }
   }
 
-  if !crypto_only && attr_high_evidences.length() > 0 {
+  // Record MARS and core attribution scan handlers after actual scan pass completed.
+  if recorder.is_active("WD-MARS-001") {
+    recorder.record_executed("WD-MARS-001")
+  }
+  if recorder.is_active("WD-MARS-002") {
+    recorder.record_executed("WD-MARS-002")
+  }
+  if recorder.is_active("WD-MARS-003") {
+    recorder.record_executed("WD-MARS-003")
+  }
+  if recorder.is_active("WD-CAG-004") {
+    recorder.record_executed("WD-CAG-004")
+  }
+  if recorder.is_active("WD-ATTR-001") {
+    recorder.record_executed("WD-ATTR-001")
+  }
+  if recorder.is_active("WD-ATTR-002") {
+    recorder.record_executed("WD-ATTR-002")
+  }
+
+  if attr_high_evidences.length() > 0 {
     // Sort deterministically so evidence listing is order-independent
     let sorted_ev : Array[String] = []
     for e in attr_high_evidences {
@@ -1207,6 +1248,12 @@ fn run_live_tick(
     for f in @warden.check_mtime_staleness(pairs) {
       findings.push(f)
     }
+    recorder.record_executed("WD-MBTI-001")
+  } else {
+    recorder.record_skipped(
+      "WD-MBTI-001",
+      "scope=crypto skips .mbti mtime staleness check",
+    )
   }
 
   // 4b. Content-digest formal proof-mirror parity check (B2: mtime-independent SHA-256).
@@ -1362,6 +1409,8 @@ fn run_live_tick(
   for f in @warden.check_mirror_digest_parity(mirror_pairs) {
     findings.push(f)
   }
+  recorder.record_executed("WD-DRIFT-001")
+  recorder.record_executed("WD-STALE-001")
 
   // 5. Permanent 36-gate cryptographic hard-gate checklist presence & completeness (CAG-01..CAG-36)
   //    + WD-CAG-005 receipt-presence gate (silverfire_evidence_paths JSON & receipt_paths)
@@ -1399,6 +1448,15 @@ fn run_live_tick(
     cag_json_content,
   ) {
     findings.push(f)
+  }
+  if recorder.is_active("WD-CAG-001") {
+    recorder.record_executed("WD-CAG-001")
+  }
+  if recorder.is_active("WD-CAG-002") {
+    recorder.record_executed("WD-CAG-002")
+  }
+  if recorder.is_active("WD-CAG-003") {
+    recorder.record_executed("WD-CAG-003")
   }
   let cag_receipt_refs = if cag_json_exists {
     @warden.extract_checklist_receipt_refs(cag_json_content)
@@ -1444,6 +1502,9 @@ fn run_live_tick(
     cag_receipt_files,
   ) {
     findings.push(f)
+  }
+  if recorder.is_active("WD-CAG-005") {
+    recorder.record_executed("WD-CAG-005")
   }
 
   // 5b. SF-01 (`WD-CAG-006`) + `WD-ARENA-001` on RFC 6979 CT & guarded workspace sources
@@ -1544,6 +1605,18 @@ fn run_live_tick(
         }
     }
   }
+  if recorder.is_active("WD-CAG-006") {
+    recorder.record_executed("WD-CAG-006")
+  }
+  if recorder.is_active("WD-API-001") {
+    recorder.record_executed("WD-API-001")
+  }
+  if recorder.is_active("WD-ERR-001") {
+    recorder.record_executed("WD-ERR-001")
+  }
+  if recorder.is_active("WD-ARENA-001") {
+    recorder.record_executed("WD-ARENA-001")
+  }
 
   // 6. SIM-6 (`WD-RCPT-001`): OpenSpec JSON receipt integrity check. A root
   //    with no openspec/changes/ (or, under --scope project, no change folder
@@ -1561,6 +1634,7 @@ fn run_live_tick(
   ) {
     findings.push(f)
   }
+  recorder.record_executed("WD-RCPT-001")
 
   // 7. SIM-4 (`WD-ABI-001`): Silverfire SF_ABI_VERSION & SFMT_MAGIC cross-surface parity
   let abi_specs : Array[(String, String)] = [
@@ -1602,6 +1676,9 @@ fn run_live_tick(
   }
   for f in @warden.check_abi_parity(abi_surfaces) {
     findings.push(f)
+  }
+  if recorder.is_active("WD-ABI-001") {
+    recorder.record_executed("WD-ABI-001")
   }
 
   // 8. V032-H-039..041 & V032-H-043..046 Permanent Formalism Pipeline Automation Gates
@@ -1841,6 +1918,9 @@ fn run_live_tick(
   ) {
     findings.push(f)
   }
+  if recorder.is_active("WD-MANIFEST-001") {
+    recorder.record_executed("WD-MANIFEST-001")
+  }
 
   // 8c. V032-H-041: Bounded protocol controls Quint receipt (WD-QUINT-001, R1-22)
   let effective_head_ref = if diff_head == "" { "HEAD" } else { diff_head }
@@ -1999,23 +2079,26 @@ fn run_live_tick(
   // `(b) rev-parse <git_head>^{tree}`, `(c) strict evidence-only diff allowlist`).
   // Only explicit `--verify-quint-head` / `--diff-head` require exact HEAD equality.
   let require_exact_quint_head = verify_quint_head || diff_head != ""
-  for f in @warden.check_quint_controls_receipt_bound_range(
-    quint_rcpt_exists,
-    quint_rcpt_txt,
-    quint_model_hashes,
-    quint_affected_paths,
-    live_base_sha,
-    live_head_sha,
-    live_tree_sha,
-    live_runner_sha256,
-    rec_head_tree_sha,
-    rec_head_is_ancestor,
-    changed_paths_since_rec,
-    require_exact_quint_head,
-    include_dirty,
-    quint_diff_state,
-  ) {
-    findings.push(f)
+  if recorder.is_active("WD-QUINT-001") {
+    for f in @warden.check_quint_controls_receipt_bound_range(
+      quint_rcpt_exists,
+      quint_rcpt_txt,
+      quint_model_hashes,
+      quint_affected_paths,
+      live_base_sha,
+      live_head_sha,
+      live_tree_sha,
+      live_runner_sha256,
+      rec_head_tree_sha,
+      rec_head_is_ancestor,
+      changed_paths_since_rec,
+      require_exact_quint_head,
+      include_dirty,
+      quint_diff_state,
+    ) {
+      findings.push(f)
+    }
+    recorder.record_executed("WD-QUINT-001")
   }
 
   // 8d. V032-H-043 & V032-H-044: Pre-cut benchmark provenance & canonical metric lock (WD-BENCH-001)
@@ -2212,6 +2295,9 @@ fn run_live_tick(
     ) {
       findings.push(f)
     }
+    if recorder.is_active("WD-BENCH-001") {
+      recorder.record_executed("WD-BENCH-001")
+    }
   }
 
   // 8e. V032-H-045: Release graph, ontology coverage/freshness & Diataxis doc integrity
@@ -2293,6 +2379,9 @@ fn run_live_tick(
     ) {
       findings.push(f)
     }
+    if recorder.is_active("WD-KG-001") {
+      recorder.record_executed("WD-KG-001")
+    }
 
     let tracked_manual_map : Map[String, Bool] = Map([])
     for tm in probe_git_ls_files(root, "docs/silverfire-manual") {
@@ -2337,6 +2426,9 @@ fn run_live_tick(
       strict,
     ) {
       findings.push(f)
+    }
+    if recorder.is_active("WD-DOC-001") {
+      recorder.record_executed("WD-DOC-001")
     }
 
     // 8e-scqa. SeluneCraft complete QA gate (`WD-SCQA-001`, HIGH)
@@ -2515,8 +2607,23 @@ fn run_live_tick(
     for f in @warden.check_selunecraft_qa_gate(scqa_snap) {
       findings.push(f)
     }
+    if recorder.is_active("WD-SCQA-001") {
+      recorder.record_executed("WD-SCQA-001")
+    }
 
     // 8e-coord. Native Coordinator Gameplan watch (`WD-COORD-001`..`008`, `WD-COORD-RAM/DISK`)
+    let coord_check_ids : Array[String] = [
+      "WD-COORD-001",
+      "WD-COORD-002",
+      "WD-COORD-003",
+      "WD-COORD-004",
+      "WD-COORD-005",
+      "WD-COORD-006",
+      "WD-COORD-007",
+      "WD-COORD-008",
+      "WD-COORD-DISK",
+      "WD-COORD-RAM",
+    ]
     let coord_explicit = coord_plan_arg != ""
     let coord_rel = if coord_explicit {
       coord_plan_arg
@@ -2580,6 +2687,34 @@ fn run_live_tick(
       for f in @warden.check_coordinator_gameplan(coord_snap) {
         findings.push(f)
       }
+      for cid in coord_check_ids {
+        recorder.record_executed(cid)
+      }
+    } else {
+      for cid in coord_check_ids {
+        recorder.record_skipped(
+          cid,
+          "coordinator gameplan not active on this tick",
+        )
+      }
+    }
+  } else {
+    for cid in [
+      "WD-COORD-001",
+      "WD-COORD-002",
+      "WD-COORD-003",
+      "WD-COORD-004",
+      "WD-COORD-005",
+      "WD-COORD-006",
+      "WD-COORD-007",
+      "WD-COORD-008",
+      "WD-COORD-DISK",
+      "WD-COORD-RAM",
+    ] {
+      recorder.record_skipped(
+        cid,
+        "scope=crypto skips coordinator gameplan watch",
+      )
     }
   }
 
@@ -2612,6 +2747,9 @@ fn run_live_tick(
     ) {
       findings.push(f)
     }
+    if recorder.is_active("WD-BOUNDARY-001") {
+      recorder.record_executed("WD-BOUNDARY-001")
+    }
   }
 
   // 8g. Q09-04: Committed check catalog drift guard (`WD-CAT-001`)
@@ -2619,7 +2757,6 @@ fn run_live_tick(
   let cat_json_full = join_path(root, @warden.CHECK_CATALOG_JSON_PATH)
   let cat_md_exists = file_exists(cat_md_full)
   let cat_json_exists = file_exists(cat_json_full)
-  let mut cat_skipped_reason = ""
   if scope != "project" || cat_md_exists || cat_json_exists {
     let cat_md_txt = if cat_md_exists {
       match
@@ -2660,8 +2797,12 @@ fn run_live_tick(
     ) {
       findings.push(f)
     }
+    recorder.record_executed("WD-CAT-001")
   } else {
-    cat_skipped_reason = "downstream project has no committed docs/warden check catalog"
+    recorder.record_skipped(
+      "WD-CAT-001",
+      "downstream project has no committed docs/warden check catalog",
+    )
   }
 
   // 9. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`)
@@ -2675,6 +2816,43 @@ fn run_live_tick(
   }
   for f in @warden.check_collection_integrity(col_status) {
     findings.push(f)
+  }
+  recorder.record_executed("WD-COLLECT-001")
+  recorder.record_executed("WD-COLLECT-002")
+  if !crypto_only {
+    recorder.record_executed("WD-COLLECT-003")
+  } else {
+    recorder.record_skipped(
+      "WD-COLLECT-003",
+      "scope=crypto skips host telemetry probes",
+    )
+  }
+
+  // 10. Silverfire overlay / receipt-bound checks (`WD-SF-001`..`WD-SF-016`):
+  //     explicitly record overlay-only unknown/L0 outputs or verify-wdsf skip reason.
+  for def in resolved_plan.active_checks {
+    if def.pack == "silverfire" {
+      let (_, auth_native) = reg.has_authoritative_native_handler(def.id)
+      if !auth_native {
+        match reg.unbacked_overlay_record(def.id) {
+          Ok(ov) =>
+            recorder.record_overlay_skipped(
+              ov,
+              "unbacked overlay check (no native handler; emitted unknown/L0)",
+            )
+          Err(_) =>
+            recorder.record_skipped(
+              def.id,
+              "unbacked overlay check (no native handler; emitted unknown/L0)",
+            )
+        }
+      } else {
+        recorder.record_skipped(
+          def.id,
+          "gate-cited WD-SF native handler requires bound Receipt bytes via verify-wdsf",
+        )
+      }
+    }
   }
 
   let scoped_findings = @warden.filter_findings_by_scope(findings, scope)
@@ -2691,63 +2869,15 @@ fn run_live_tick(
     mirror_digests_total,
   }
 
-  let executed_checks : Array[String] = []
-  let skipped_checks : Array[@warden.SkippedCheckEntry] = []
-  for sk in resolved_plan.skipped_checks {
-    skipped_checks.push(sk)
-  }
-  let overlay_records : Array[@warden.OverlayTickRecord] = []
-  let coord_was_active = !crypto_only &&
-    (
-      coord_plan_arg != "" ||
-      file_exists(join_path(root, @warden.COORD_DEFAULT_JSON_PATH)) ||
-      file_exists(join_path(root, @warden.COORD_DEFAULT_MD_PATH))
-    )
-  for def in resolved_plan.active_checks {
-    if def.id == "WD-CAT-001" && cat_skipped_reason != "" {
-      skipped_checks.push({
-        id: def.id,
-        pack: def.pack,
-        reason: cat_skipped_reason,
-      })
-    } else if def.id.has_prefix("WD-COORD-") && !coord_was_active {
-      skipped_checks.push({
-        id: def.id,
-        pack: def.pack,
-        reason: "coordinator gameplan not active on this tick",
-      })
-    } else if def.pack == "silverfire" && !def.has_native_handler {
-      match reg.unbacked_overlay_record(def.id) {
-        Ok(ov) => overlay_records.push(ov)
-        Err(_) => ()
-      }
-      skipped_checks.push({
-        id: def.id,
-        pack: def.pack,
-        reason: "unbacked overlay check (no native handler; emitted unknown/L0)",
-      })
-    } else if def.pack == "silverfire" && def.has_native_handler {
-      skipped_checks.push({
-        id: def.id,
-        pack: def.pack,
-        reason: "gate-cited WD-SF native handler requires bound Receipt bytes via verify-wdsf",
-      })
-    } else if crypto_only &&
-      (def.id.has_prefix("WD-HOST-") || def.id == "WD-GIT-001") {
-      skipped_checks.push({
-        id: def.id,
-        pack: def.pack,
-        reason: "scope=crypto restricts tick to crypto/MARS/receipt checks",
-      })
-    } else {
-      executed_checks.push(def.id)
+  // Finalize inventory strictly from explicit handler-call-site recordings
+  // (fails closed if any active check was missed or duplicated!).
+  let inventory = match recorder.finalize() {
+    Ok(inv) => inv
+    Err(msg) => {
+      println("[warden] ERROR: tick inventory partition violation (W2-08): " + msg)
+      ffi_exit(2)
+      @warden.TickCheckInventory::empty()
     }
-  }
-  let inventory : @warden.TickCheckInventory = {
-    enabled_packs: resolved_plan.enabled_packs,
-    executed_checks,
-    skipped_checks,
-    overlay_records,
   }
 
   // Compute next tick number from existing log

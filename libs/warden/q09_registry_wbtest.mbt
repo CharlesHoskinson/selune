@@ -694,3 +694,162 @@ test "w2_07_negative_controls_reject_wrong_backend_empty_goals_and_spoofed_has_n
   assert_true(out_ok.has_native_handler)
   assert_true(out_ok.credited_gate_proof)
 }
+
+///|
+test "w2_08_negative_controls_crypto_attr_and_complete_disjoint_tick_partition" {
+  // (a) Crypto-scope MUST preserve core WD-ATTR-001 and WD-ATTR-002 attribution leak findings!
+  let attr_findings : Array[Finding] = [
+    {
+      id: "WD-ATTR-001",
+      category: "ai-attribution",
+      severity: Severity::Critical,
+      title: "AI co-author trailer leak",
+      evidence: "libs/crypto_field/foo.mbt:1",
+      remediation: "remove trailer",
+    },
+    {
+      id: "WD-ATTR-002",
+      category: "ai-attribution",
+      severity: Severity::High,
+      title: "Model/brand attribution token",
+      evidence: "libs/crypto_field/bar.mbt:2",
+      remediation: "scrub token",
+    },
+  ]
+  let kept_crypto = filter_findings_by_scope(attr_findings, "crypto")
+  assert_eq(kept_crypto.length(), 2)
+  assert_eq(kept_crypto[0].id, "WD-ATTR-001")
+  assert_eq(kept_crypto[1].id, "WD-ATTR-002")
+
+  // (b) Missing active IDs from tick inventory MUST be rejected!
+  let incomplete_tick = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\"],\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[]}"
+  assert_true(validate_tick_receipt_inventory_json(incomplete_tick) is Err(_))
+
+  // Build a real complete baseline inventory from project scope, then inject faults:
+  let base_inv = default_tick_inventory_for_scope("project")
+  let base_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    7,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    base_inv,
+  )
+  assert_true(validate_tick_receipt_inventory_json(render_json_report(base_rep)) is Ok(_))
+
+  // (b2) Removing a single active core ID (WD-ATTR-001) MUST fail completeness!
+  let dropped_exec = base_inv.executed_checks.filter(fn(id) { id != "WD-ATTR-001" })
+  let missing_one_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    8,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, executed_checks: dropped_exec },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(missing_one_rep))
+    is Err(_),
+  )
+
+  // (c) Duplicated ID in BOTH executed_checks and skipped_checks MUST fail disjointness!
+  let dup_skipped : Array[SkippedCheckEntry] = []
+  for sk in base_inv.skipped_checks {
+    dup_skipped.push(sk)
+  }
+  dup_skipped.push({
+    id: "WD-ATTR-001",
+    pack: "core",
+    reason: "contradictorily marked both executed and skipped",
+  })
+  let dup_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    9,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, skipped_checks: dup_skipped },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(dup_rep)) is Err(_),
+  )
+
+  // (c2) Unexpected ghost check ID in executed_checks MUST fail!
+  let ghost_exec : Array[String] = []
+  for id in base_inv.executed_checks {
+    ghost_exec.push(id)
+  }
+  ghost_exec.push("WD-GHOST-999")
+  let ghost_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    10,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, executed_checks: ghost_exec },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(ghost_rep)) is Err(_),
+  )
+
+  // (d) Skipped check with blank/whitespace reason MUST fail!
+  let blank_skipped : Array[SkippedCheckEntry] = []
+  for i = 0; i < base_inv.skipped_checks.length(); i = i + 1 {
+    let sk = base_inv.skipped_checks[i]
+    if i == 0 {
+      blank_skipped.push({ ..sk, reason: "   " })
+    } else {
+      blank_skipped.push(sk)
+    }
+  }
+  let blank_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    11,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, skipped_checks: blank_skipped },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(blank_rep)) is Err(_),
+  )
+
+  // (e) TickExecutionRecorder fails closed if any active check is omitted, and
+  // succeeds only when every active check is recorded as executed or skipped!
+  let reg = WardenCheckRegistry::default_registry()
+  let plan = match
+    reg.resolve_active_checks([
+      { name: "core", enabled: true, disabled_checks: [] },
+      { name: "crypto", enabled: true, disabled_checks: [] },
+      { name: "selune-product", enabled: false, disabled_checks: [] },
+      { name: "silverfire", enabled: false, disabled_checks: [] },
+    ]) {
+    Ok(p) => p
+    Err(e) => abort(e.to_string())
+  }
+  let incomplete_rec = TickExecutionRecorder::new(reg, plan)
+  incomplete_rec.record_executed("WD-ATTR-001")
+  assert_true(incomplete_rec.finalize() is Err(_))
+
+  let complete_rec = TickExecutionRecorder::new(reg, plan)
+  for def in plan.active_checks {
+    if def.id.has_prefix("WD-HOST-") || def.id == "WD-GIT-001" {
+      complete_rec.record_skipped(def.id, "scope=crypto skips host/git checks")
+    } else {
+      complete_rec.record_executed(def.id)
+    }
+  }
+  match complete_rec.finalize() {
+    Ok(inv) => {
+      assert_true(inv.executed_checks.contains("WD-ATTR-001"))
+      assert_true(inv.executed_checks.contains("WD-ATTR-002"))
+      assert_true(validate_tick_inventory_partition(reg, inv) is Ok(_))
+    }
+    Err(msg) => abort("expected complete TickExecutionRecorder to succeed: " + msg)
+  }
+}

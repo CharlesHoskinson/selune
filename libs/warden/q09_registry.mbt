@@ -2313,25 +2313,316 @@ pub fn default_tick_inventory_for_scope(scope : String) -> TickCheckInventory {
     Err(_) => TickCheckInventory::empty()
     Ok(plan) => {
       let executed : Array[String] = []
+      let skipped : Array[SkippedCheckEntry] = []
+      for sk in plan.skipped_checks {
+        skipped.push(sk)
+      }
       let overlays : Array[OverlayTickRecord] = []
       for def in plan.active_checks {
-        if def.has_native_handler {
-          executed.push(def.id)
-        } else {
+        if def.pack == "silverfire" && !def.has_native_handler {
           match reg.unbacked_overlay_record(def.id) {
             Ok(ov) => overlays.push(ov)
             Err(_) => ()
           }
+          skipped.push({
+            id: def.id,
+            pack: def.pack,
+            reason: "unbacked overlay check (no native handler; emitted unknown/L0)",
+          })
+        } else if def.pack == "silverfire" && def.has_native_handler {
+          skipped.push({
+            id: def.id,
+            pack: def.pack,
+            reason: "gate-cited WD-SF native handler requires bound Receipt bytes via verify-wdsf",
+          })
+        } else if def.has_native_handler {
+          executed.push(def.id)
+        } else {
+          skipped.push({
+            id: def.id,
+            pack: def.pack,
+            reason: "check has no native handler on this tick",
+          })
         }
       }
       {
         enabled_packs: plan.enabled_packs,
-        executed_checks: executed,
-        skipped_checks: plan.skipped_checks,
+        executed_checks: q09_sort_strings(executed),
+        skipped_checks: q09_sort_skipped(skipped),
         overlay_records: overlays,
       }
     }
   }
+}
+
+///|
+/// Explicit handler-call-site execution recorder (`W2-08`, `Q09-07`, `Q09-08`).
+/// Check execution is recorded ONLY when a check handler actually executes
+/// (`record_executed`) or is explicitly skipped with a concrete non-empty reason
+/// (`record_skipped` / `record_overlay_skipped`). Never infers execution from
+/// `ResolvedCheckPlan.active_checks`.
+pub struct TickExecutionRecorder {
+  priv registry : WardenCheckRegistry
+  priv enabled_packs : Array[String]
+  priv active_by_id : Map[String, CheckDefinitionRecord]
+  priv executed_map : Map[String, Bool]
+  priv skipped_map : Map[String, SkippedCheckEntry]
+  priv overlay_records : Array[OverlayTickRecord]
+}
+
+///|
+pub fn TickExecutionRecorder::new(
+  registry : WardenCheckRegistry,
+  plan : ResolvedCheckPlan,
+) -> TickExecutionRecorder {
+  let active_by_id : Map[String, CheckDefinitionRecord] = Map([])
+  for def in plan.active_checks {
+    active_by_id[def.id] = def
+  }
+  let skipped_map : Map[String, SkippedCheckEntry] = Map([])
+  for sk in plan.skipped_checks {
+    skipped_map[sk.id] = sk
+  }
+  {
+    registry,
+    enabled_packs: plan.enabled_packs,
+    active_by_id,
+    executed_map: Map([]),
+    skipped_map,
+    overlay_records: [],
+  }
+}
+
+///|
+pub fn TickExecutionRecorder::is_active(
+  self : TickExecutionRecorder,
+  check_id : String,
+) -> Bool {
+  self.active_by_id.contains(check_id)
+}
+
+///|
+/// Record that the native check handler for `check_id` actually executed on this tick.
+pub fn TickExecutionRecorder::record_executed(
+  self : TickExecutionRecorder,
+  check_id : String,
+) -> Unit {
+  if self.active_by_id.contains(check_id) && !self.skipped_map.contains(check_id) {
+    self.executed_map[check_id] = true
+  }
+}
+
+///|
+/// Record that active check `check_id` was explicitly skipped with a concrete non-empty reason.
+pub fn TickExecutionRecorder::record_skipped(
+  self : TickExecutionRecorder,
+  check_id : String,
+  reason : String,
+) -> Unit {
+  match self.active_by_id.get(check_id) {
+    None => ()
+    Some(def) =>
+      if !self.executed_map.contains(check_id) {
+        self.skipped_map[check_id] = {
+          id: def.id,
+          pack: def.pack,
+          reason: trim_q09(reason),
+        }
+      }
+  }
+}
+
+///|
+/// Record an unbacked overlay record (`unknown`/`L0`) alongside its explicit skip reason.
+pub fn TickExecutionRecorder::record_overlay_skipped(
+  self : TickExecutionRecorder,
+  ov : OverlayTickRecord,
+  reason : String,
+) -> Unit {
+  self.overlay_records.push(ov)
+  self.record_skipped(ov.id, reason)
+}
+
+///|
+/// Finalize the tick inventory and enforce a complete, disjoint partition against
+/// `self.registry` (fails closed if any active check was neither executed nor skipped).
+pub fn TickExecutionRecorder::finalize(
+  self : TickExecutionRecorder,
+) -> Result[TickCheckInventory, String] {
+  let exec_raw : Array[String] = []
+  self.executed_map.each(fn(id, ok) { if ok { exec_raw.push(id) } })
+  let skip_raw : Array[SkippedCheckEntry] = []
+  self.skipped_map.each(fn(_, sk) { skip_raw.push(sk) })
+  let inv : TickCheckInventory = {
+    enabled_packs: self.enabled_packs,
+    executed_checks: q09_sort_strings(exec_raw),
+    skipped_checks: q09_sort_skipped(skip_raw),
+    overlay_records: self.overlay_records,
+  }
+  match validate_tick_inventory_partition(self.registry, inv) {
+    Ok(_) => Ok(inv)
+    Err(msg) => Err(msg)
+  }
+}
+
+///|
+/// W2-08 / Q09-07 / Q09-08: Validate that `(executed_checks, skipped_checks)`
+/// forms a **disjoint, complete partition** of the authoritative registry checks:
+///   - `enabled_packs` contains `"core"` and only valid registered packs (no duplicates);
+///   - zero duplicate IDs in `executed_checks` or `skipped_checks`;
+///   - zero overlap between `executed_checks` and `skipped_checks`;
+///   - zero unknown/ghost check IDs;
+///   - every executed check belongs to an enabled pack and has an authoritative native handler;
+///   - every skipped check has a non-empty reason (`q09_skipped_check_valid`);
+///   - every registered check in every enabled pack is in EITHER `executed_checks` OR `skipped_checks`;
+///   - every registered check in every disabled pack is in `skipped_checks` (never `executed_checks`);
+///   - every `overlay_records` entry passes `validate_overlay_tick_record_with_registry`.
+pub fn validate_tick_inventory_partition(
+  reg : WardenCheckRegistry,
+  inv : TickCheckInventory,
+) -> Result[Unit, String] {
+  let enabled_set : Map[String, Bool] = Map([])
+  for p in inv.enabled_packs {
+    let pn = trim_q09(p)
+    if pn == "" {
+      return Err("Q09-07 violation: enabled_packs contains empty pack name")
+    }
+    if !reg.packs.contains(pn) {
+      return Err(
+        "Q09-07 violation: enabled_packs contains unknown pack '" + pn + "'",
+      )
+    }
+    if enabled_set.contains(pn) {
+      return Err(
+        "Q09-07 violation: duplicate pack '" + pn + "' in enabled_packs",
+      )
+    }
+    enabled_set[pn] = true
+  }
+  if !(enabled_set.get("core") is Some(true)) {
+    return Err("Q09-02 violation: core pack MUST be enabled in enabled_packs")
+  }
+
+  let exec_set : Map[String, Bool] = Map([])
+  for raw_id in inv.executed_checks {
+    let id = trim_q09(raw_id)
+    if id == "" {
+      return Err("Q09-07 violation: executed_checks contains empty check id")
+    }
+    if exec_set.contains(id) {
+      return Err(
+        "Q09-07 violation: duplicate check id '" + id + "' in executed_checks",
+      )
+    }
+    let def = match reg.definitions.get(id) {
+      None =>
+        return Err(
+          "Q09-07 violation: unexpected ghost check id '" +
+          id +
+          "' in executed_checks",
+        )
+      Some(d) => d
+    }
+    if !(enabled_set.get(def.pack) is Some(true)) {
+      return Err(
+        "Q09-07 violation: check '" +
+        id +
+        "' from disabled pack '" +
+        def.pack +
+        "' cannot appear in executed_checks",
+      )
+    }
+    let (_, has_native) = reg.has_authoritative_native_handler(id)
+    if !has_native {
+      return Err(
+        "Q09-06 violation: unbacked overlay check '" +
+        id +
+        "' cannot appear in executed_checks",
+      )
+    }
+    exec_set[id] = true
+  }
+
+  let skip_set : Map[String, Bool] = Map([])
+  for sk in inv.skipped_checks {
+    let id = trim_q09(sk.id)
+    let reason = trim_q09(sk.reason)
+    if !@wproofs.q09_skipped_check_valid(id.length(), reason.length()) {
+      return Err(
+        "Q09-08 violation: skipped check entry missing non-empty id or reason (id='" +
+        id +
+        "')",
+      )
+    }
+    let def = match reg.definitions.get(id) {
+      None =>
+        return Err(
+          "Q09-07 violation: unexpected ghost check id '" +
+          id +
+          "' in skipped_checks",
+        )
+      Some(d) => d
+    }
+    if trim_q09(sk.pack) != "" && trim_q09(sk.pack) != def.pack {
+      return Err(
+        "Q09-07 violation: skipped check '" +
+        id +
+        "' declared pack '" +
+        sk.pack +
+        "' contradicting registry pack '" +
+        def.pack +
+        "'",
+      )
+    }
+    if skip_set.contains(id) {
+      return Err(
+        "Q09-07 violation: duplicate check id '" + id + "' in skipped_checks",
+      )
+    }
+    if exec_set.contains(id) {
+      return Err(
+        "Q09-07 violation: check '" +
+        id +
+        "' appears in BOTH executed_checks and skipped_checks (partition not disjoint)",
+      )
+    }
+    skip_set[id] = true
+  }
+
+  // Completeness: every registered check in the authoritative registry must be accounted for
+  for def in reg.list_checks() {
+    let in_exec = exec_set.contains(def.id)
+    let in_skip = skip_set.contains(def.id)
+    let pack_enabled = enabled_set.get(def.pack) is Some(true)
+    if pack_enabled {
+      if !in_exec && !in_skip {
+        return Err(
+          "Q09-07 violation: active check '" +
+          def.id +
+          "' (pack='" +
+          def.pack +
+          "') missing from tick inventory (neither executed nor skipped)",
+        )
+      }
+    } else if !in_skip {
+      return Err(
+        "Q09-07 violation: disabled-pack check '" +
+        def.id +
+        "' (pack='" +
+        def.pack +
+        "') missing from skipped_checks",
+      )
+    }
+  }
+
+  for ov in inv.overlay_records {
+    match validate_overlay_tick_record_with_registry(reg, ov) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+
+  Ok(())
 }
 
 ///|
@@ -2727,5 +3018,18 @@ pub fn validate_tick_receipt_inventory_json(
     _ => return Err("tick Receipt overlay_records must be an array")
   }
 
-  Ok({ enabled_packs, executed_checks, skipped_checks, overlay_records })
+  let inv : TickCheckInventory = {
+    enabled_packs,
+    executed_checks,
+    skipped_checks,
+    overlay_records,
+  }
+  match
+    validate_tick_inventory_partition(
+      WardenCheckRegistry::default_registry(),
+      inv,
+    ) {
+    Ok(_) => Ok(inv)
+    Err(e) => Err(e)
+  }
 }
