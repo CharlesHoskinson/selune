@@ -148,6 +148,8 @@ pub fn refresh_manifest_production_pins_json(String, (String) -> Result[String, 
 
 pub fn refresh_manifest_production_pins_on_disk(String, String) -> Result[Array[ManifestProductionSource], String]
 
+pub fn resolve_and_validate_prove_all_git_workspace_host(String, Array[String], repo_hint? : String) -> Result[LiveGitWorkspaceState, String]
+
 pub fn resolve_live_git_workspace_host(String) -> Result[LiveGitWorkspaceState, String]
 
 pub fn run_c_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt

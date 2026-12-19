@@ -799,3 +799,146 @@ test "W2-03 live native QuintBackendPlugin + run_prove_all against real Quint 0.
   )
   assert_false(gate_bad.gate_passes)
 }
+
+///|
+test "W2-17 fu: independently resolve canonical git roots of --model, every --mutant, and --repo across clean A and dirty B checkouts" {
+  let base = "/home/charl/.cache/ai-scratch/fb-w2-17-two-checkouts"
+  ignore(exec_subproc(["rm", "-rf", base], 5000L))
+  let repo_a = base + "/clean_a"
+  let repo_b = base + "/dirty_b"
+  let outside = base + "/outside_git"
+  assert_true(
+    exec_subproc(["mkdir", "-p", repo_a + "/spec", repo_b + "/spec", outside], 5000L)
+      is Ok({ exit_code: 0, .. }),
+  )
+  let model_a = repo_a + "/spec/model.qnt"
+  let mut_a = repo_a + "/spec/mut.qnt"
+  let model_b = repo_b + "/spec/model.qnt"
+  let mut_b = repo_b + "/spec/mut.qnt"
+  let outside_model = outside + "/model.qnt"
+  let outside_mut = outside + "/mut.qnt"
+  assert_true(write_text_file_host(model_a, "module m {}\n") is Ok(_))
+  assert_true(write_text_file_host(mut_a, "module m {}\n") is Ok(_))
+  assert_true(write_text_file_host(model_b, "module m {}\n") is Ok(_))
+  assert_true(write_text_file_host(mut_b, "module m {}\n") is Ok(_))
+  assert_true(write_text_file_host(outside_model, "module m {}\n") is Ok(_))
+  assert_true(write_text_file_host(outside_mut, "module m {}\n") is Ok(_))
+
+  for repo in [repo_a, repo_b] {
+    assert_true(
+      exec_subproc(["git", "init", "-q", repo], 5000L) is Ok({ exit_code: 0, .. }),
+    )
+    ignore(
+      exec_subproc(["git", "-C", repo, "config", "user.name", "Charles Hoskinson"], 5000L),
+    )
+    ignore(
+      exec_subproc(
+        ["git", "-C", repo, "config", "user.email", "charles.hoskinson@gmail.com"],
+        5000L,
+      ),
+    )
+    assert_true(
+      exec_subproc(["git", "-C", repo, "add", "."], 5000L)
+        is Ok({ exit_code: 0, .. }),
+    )
+    assert_true(
+      exec_subproc(["git", "-C", repo, "commit", "-q", "-m", "init"], 5000L)
+        is Ok({ exit_code: 0, .. }),
+    )
+  }
+  // Make B dirty while A stays clean
+  assert_true(write_text_file_host(repo_b + "/dirty.txt", "dirty\n") is Ok(_))
+
+  let tree_a = match
+    exec_subproc(["git", "-C", repo_a, "rev-parse", "HEAD^{tree}"], 5000L) {
+    Ok(o) if o.exit_code == 0 => o.stdout.trim().to_owned()
+    _ => fail("failed to read tree_a")
+  }
+
+  // 1. Positive control: clean single-checkout A with zero --repo resolves live A HEAD^{tree} and dirty_count=0
+  match resolve_and_validate_prove_all_git_workspace_host(model_a, [mut_a]) {
+    Ok(st) => {
+      assert_eq(st.tree_oid, tree_a)
+      assert_eq(st.dirty_count, 0)
+    }
+    Err(e) => {
+      ignore(exec_subproc(["rm", "-rf", base], 5000L))
+      fail("expected clean A single-checkout to succeed, got: " + e)
+    }
+  }
+  // Matching explicit --repo A also succeeds
+  match
+    resolve_and_validate_prove_all_git_workspace_host(
+      model_a,
+      [mut_a],
+      repo_hint=repo_a,
+    ) {
+    Ok(st) => {
+      assert_eq(st.tree_oid, tree_a)
+      assert_eq(st.dirty_count, 0)
+    }
+    Err(e) => {
+      ignore(exec_subproc(["rm", "-rf", base], 5000L))
+      fail("expected matching --repo A to succeed, got: " + e)
+    }
+  }
+
+  // 2. Negative control: --repo A --model B/model.qnt MUST fail closed with unrelated-repo-root / cross-repo-input-rejected!
+  match
+    resolve_and_validate_prove_all_git_workspace_host(
+      model_b,
+      [],
+      repo_hint=repo_a,
+    ) {
+    Ok(_) => {
+      ignore(exec_subproc(["rm", "-rf", base], 5000L))
+      fail("expected --repo A --model B/model.qnt to fail closed")
+    }
+    Err(e) => {
+      assert_true(e.contains("unrelated-repo-root"))
+      assert_true(e.contains("cross-repo-input-rejected"))
+    }
+  }
+
+  // 3. Negative control: --repo A --model A/model.qnt --mutant B/mut.qnt MUST fail closed!
+  match
+    resolve_and_validate_prove_all_git_workspace_host(
+      model_a,
+      [mut_b],
+      repo_hint=repo_a,
+    ) {
+    Ok(_) => {
+      ignore(exec_subproc(["rm", "-rf", base], 5000L))
+      fail("expected --repo A --model A --mutant B to fail closed")
+    }
+    Err(e) => assert_true(e.contains("cross-repo-input-rejected"))
+  }
+
+  // 4. Negative control: --model A/model.qnt --mutant B/mut.qnt (no --repo) MUST fail closed!
+  match resolve_and_validate_prove_all_git_workspace_host(model_a, [mut_b]) {
+    Ok(_) => {
+      ignore(exec_subproc(["rm", "-rf", base], 5000L))
+      fail("expected cross-repo model A + mutant B to fail closed")
+    }
+    Err(e) => assert_true(e.contains("cross-repo-input-rejected"))
+  }
+
+  // 5. Negative control: model or mutant outside git repo MUST fail closed with input-outside-git-repo!
+  match resolve_and_validate_prove_all_git_workspace_host(outside_model, []) {
+    Ok(_) => {
+      ignore(exec_subproc(["rm", "-rf", base], 5000L))
+      fail("expected outside-git model to fail closed")
+    }
+    Err(e) => assert_true(e.contains("input-outside-git-repo"))
+  }
+  match
+    resolve_and_validate_prove_all_git_workspace_host(model_a, [outside_mut]) {
+    Ok(_) => {
+      ignore(exec_subproc(["rm", "-rf", base], 5000L))
+      fail("expected outside-git mutant to fail closed")
+    }
+    Err(e) => assert_true(e.contains("input-outside-git-repo"))
+  }
+
+  ignore(exec_subproc(["rm", "-rf", base], 5000L))
+}

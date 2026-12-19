@@ -364,3 +364,13 @@ pub fn resolve_live_git_workspace_host(
 ) -> Result[LiveGitWorkspaceState, String] {
   Err("native git workspace resolution unavailable on non-native target")
 }
+
+///|
+pub fn resolve_and_validate_prove_all_git_workspace_host(
+  _model_path : String,
+  _mutant_paths : Array[String],
+  repo_hint? : String = "",
+) -> Result[LiveGitWorkspaceState, String] {
+  ignore(repo_hint)
+  Err("native git workspace resolution unavailable on non-native target")
+}

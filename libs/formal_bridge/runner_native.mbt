@@ -2757,24 +2757,55 @@ fn fb_parse_porcelain_dirty_paths(stdout : String) -> Array[String] {
 }
 
 ///|
-/// Resolve live git `HEAD^{tree}` and `git status --porcelain` from `path_hint`
-/// (`W2-17`). Fails closed if `path_hint` is not inside a valid git checkout or
-/// if `HEAD^{tree}` is missing/all-zero.
-pub fn resolve_live_git_workspace_host(
-  path_hint : String,
-) -> Result[LiveGitWorkspaceState, String] {
-  let cand_dirs : Array[String] = []
-  let trimmed = path_hint.trim().to_owned()
+fn fb_canonical_existing_path_host(path : String) -> Result[String, String] {
+  let trimmed = path.trim().to_owned()
   if trimmed.length() == 0 {
-    cand_dirs.push(".")
-  } else {
-    cand_dirs.push(trimmed)
-    let parent = fb_path_parent_dir(trimmed)
-    if parent != trimmed {
-      cand_dirs.push(parent)
-    }
+    return Err("path must be non-empty")
   }
-  let mut repo_root = ""
+  match exec_subproc(["realpath", "-e", "--", trimmed], 5000L) {
+    Ok(out) =>
+      if out.exit_code == 0 {
+        let p = out.stdout.trim().to_owned()
+        if p.length() > 0 {
+          Ok(p)
+        } else {
+          Err("realpath returned empty path for '" + trimmed + "'")
+        }
+      } else {
+        Err(
+          "path does not exist or cannot be canonicalized '" +
+          trimmed +
+          "': " +
+          out.stderr.trim().to_owned(),
+        )
+      }
+    Err(e) => Err("realpath failed for '" + trimmed + "': " + e)
+  }
+}
+
+///|
+fn fb_resolve_canonical_git_root_host(
+  path : String,
+  label : String,
+) -> Result[String, String] {
+  let canon = match fb_canonical_existing_path_host(path) {
+    Ok(p) => p
+    Err(e) =>
+      return Err(
+        "input-outside-git-repo: " + label + " '" + path + "': " + e,
+      )
+  }
+  let cand_dirs : Array[String] = []
+  let is_dir = match exec_subproc(["test", "-d", canon], 5000L) {
+    Ok(out) => out.exit_code == 0
+    Err(_) => false
+  }
+  if is_dir {
+    cand_dirs.push(canon)
+  } else {
+    let parent = fb_path_parent_dir(canon)
+    cand_dirs.push(parent)
+  }
   let mut last_err = ""
   for dir in cand_dirs {
     match exec_subproc(["git", "-C", dir, "rev-parse", "--show-toplevel"], 10000L) {
@@ -2782,8 +2813,10 @@ pub fn resolve_live_git_workspace_host(
         if out.exit_code == 0 {
           let r = out.stdout.trim().to_owned()
           if r.length() > 0 {
-            repo_root = r
-            break
+            match fb_canonical_existing_path_host(r) {
+              Ok(cr) => return Ok(cr)
+              Err(_) => return Ok(r)
+            }
           }
         } else {
           last_err = out.stderr.trim().to_owned()
@@ -2791,13 +2824,31 @@ pub fn resolve_live_git_workspace_host(
       Err(e) => last_err = e
     }
   }
-  if repo_root.length() == 0 {
-    return Err(
-      "cannot resolve live git repository for '" +
-      path_hint +
-      "': " +
-      last_err,
-    )
+  Err(
+    "input-outside-git-repo: " +
+    label +
+    " '" +
+    path +
+    "' is outside any git repository: " +
+    last_err,
+  )
+}
+
+///|
+/// Resolve live git `HEAD^{tree}` and `git status --porcelain` from `path_hint`
+/// (`W2-17`). Fails closed if `path_hint` is not inside a valid git checkout or
+/// if `HEAD^{tree}` is missing/all-zero.
+pub fn resolve_live_git_workspace_host(
+  path_hint : String,
+) -> Result[LiveGitWorkspaceState, String] {
+  let target_hint = if path_hint.trim().to_owned().length() == 0 {
+    "."
+  } else {
+    path_hint
+  }
+  let repo_root = match fb_resolve_canonical_git_root_host(target_hint, "workspace") {
+    Ok(r) => r
+    Err(e) => return Err(e)
   }
   let tree_out = match
     exec_subproc(
@@ -2843,4 +2894,58 @@ pub fn resolve_live_git_workspace_host(
     dirty_count: dirty_paths.length(),
     dirty_paths,
   })
+}
+
+///|
+/// Independently resolve the canonical git top-level checkout root of `--model`,
+/// EVERY `--mutant`, and optional `--repo` (`W2-17`).
+/// Fails closed if any input is outside a git repository (`input-outside-git-repo`),
+/// if any mutant belongs to a different checkout (`cross-repo-input-rejected`), or
+/// if `--repo` resolves to a different checkout (`unrelated-repo-root`).
+pub fn resolve_and_validate_prove_all_git_workspace_host(
+  model_path : String,
+  mutant_paths : Array[String],
+  repo_hint? : String = "",
+) -> Result[LiveGitWorkspaceState, String] {
+  let model_root = match fb_resolve_canonical_git_root_host(model_path, "--model") {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  for mp in mutant_paths {
+    let mut_root = match fb_resolve_canonical_git_root_host(mp, "--mutant") {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    if mut_root != model_root {
+      return Err(
+        "cross-repo-input-rejected: --mutant '" +
+        mp +
+        "' resolves to git root '" +
+        mut_root +
+        "' != --model git root '" +
+        model_root +
+        "'",
+      )
+    }
+  }
+  let trimmed_repo = repo_hint.trim().to_owned()
+  if trimmed_repo.length() > 0 {
+    let explicit_repo_root = match
+      fb_resolve_canonical_git_root_host(trimmed_repo, "--repo") {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    if explicit_repo_root != model_root {
+      return Err(
+        "unrelated-repo-root (cross-repo-input-rejected): --repo '" +
+        trimmed_repo +
+        "' resolves to git root '" +
+        explicit_repo_root +
+        "' != --model git root '" +
+        model_root +
+        "'",
+      )
+    }
+  }
+  resolve_live_git_workspace_host(model_root)
 }

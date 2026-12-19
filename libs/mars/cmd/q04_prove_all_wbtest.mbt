@@ -10,8 +10,10 @@
 fn q04_setup_temp_git_quint_repo(
   tag : String,
 ) -> (String, String, String, String, String) {
-  let root = "/tmp/sf-w2r3-engine/git-prove-all-" + tag
-  ignore(run_capture(["rm", "-rf", root], "", []))
+  let root = match host_mkdtemp("q04-prove-all-" + tag + "-") {
+    Some(d) => d
+    None => abort("cannot create temp git repo for " + tag)
+  }
   ignore(run_capture(["mkdir", "-p", root + "/spec/mutants"], "", []))
   let src_model = host_realpath("../formal_bridge/spec/backend_interface.qnt")
   let src_mut1 = host_realpath(
@@ -249,4 +251,149 @@ test "W2-03 & W2-17 MARS CLI prove-all: live git tree/dirtiness resolution, cont
 
   // Cleanup temp git repo
   ignore(run_capture(["rm", "-rf", repo_root], "", []))
+}
+
+///|
+test "W2-17 fu: BOTH selune_formal prove-all and mars1 prove-all reject cross-repo --repo/--model/--mutant overrides across clean A and dirty B" {
+  if !host_is_native() {
+    return
+  }
+  let sf_bin = match
+    find_selune_formal_bin(
+      "",
+      host_realpath("../formal_bridge/spec/backend_interface.qnt"),
+    ) {
+    Some(p) => p
+    None =>
+      fail(
+        "expected built selune_formal binary via SELUNE_FORMAL_BIN or libs/formal_bridge/_build",
+      )
+  }
+  // Create TWO independent real git checkouts: clean A and dirty B, plus an outside-git dir!
+  let (repo_a, model_a, mut1_a, mut2_a, tree_a) = q04_setup_temp_git_quint_repo(
+    "clean-a",
+  )
+  let (repo_b, model_b, mut1_b, _, _) = q04_setup_temp_git_quint_repo("dirty-b")
+  assert_true(
+    write_text_checked(repo_b + "/dirty_b_only.txt", "dirty in B\n") is Ok(_),
+  )
+  let outside_dir = match host_mkdtemp("q04-outside-git-") {
+    Some(d) => d
+    None => fail("cannot create outside-git temp dir")
+  }
+  let outside_model = outside_dir + "/backend_interface.qnt"
+  let (cp_rc, _, cp_err) = run_capture(
+    ["cp", model_a, outside_model],
+    "",
+    [],
+  )
+  assert_eq(cp_rc, 0)
+  ignore(cp_err)
+
+  // 1. NEGATIVE (both commands): --repo A --model B/model.qnt MUST be rejected fail-closed!
+  let (m_rc1, m_out1) = exec_mars_inproc([
+    "mars1", "prove-all", "--formal-bin", sf_bin, "--repo", repo_a, "--model",
+    model_b, "--main", "backend_interface", "--invariant", "inv_all",
+    "--no-strict-mutants", "--seed", "42",
+  ])
+  assert_eq(m_rc1, 2)
+  assert_true(m_out1.contains("unrelated-repo-root"))
+  assert_true(m_out1.contains("cross-repo-input-rejected"))
+
+  let (sf_rc1, _, sf_err1) = run_capture(
+    [
+      sf_bin, "prove-all", "--repo", repo_a, "--model", model_b, "--main",
+      "backend_interface", "--invariant", "inv_all", "--no-strict-mutants",
+      "--seed", "42",
+    ],
+    "",
+    [],
+  )
+  assert_true(sf_rc1 != 0)
+  assert_true(sf_err1.contains("unrelated-repo-root"))
+  assert_true(sf_err1.contains("cross-repo-input-rejected"))
+
+  // 2. NEGATIVE (both commands): --repo A --model A/model.qnt --mutant B/mut.qnt MUST be rejected fail-closed!
+  let (m_rc2, m_out2) = exec_mars_inproc([
+    "mars1", "prove-all", "--formal-bin", sf_bin, "--repo", repo_a, "--model",
+    model_a, "--main", "backend_interface", "--invariant", "inv_all",
+    "--mutant", mut1_b, "--seed", "42",
+  ])
+  assert_eq(m_rc2, 2)
+  assert_true(m_out2.contains("cross-repo-input-rejected"))
+
+  let (sf_rc2, _, sf_err2) = run_capture(
+    [
+      sf_bin, "prove-all", "--repo", repo_a, "--model", model_a, "--main",
+      "backend_interface", "--invariant", "inv_all", "--mutant", mut1_b,
+      "--seed", "42",
+    ],
+    "",
+    [],
+  )
+  assert_true(sf_rc2 != 0)
+  assert_true(sf_err2.contains("cross-repo-input-rejected"))
+
+  // 3. NEGATIVE (both commands): cross-repo --model A --mutant B WITHOUT --repo MUST ALSO be rejected!
+  let (m_rc3, m_out3) = exec_mars_inproc([
+    "mars1", "prove-all", "--formal-bin", sf_bin, "--model", model_a, "--main",
+    "backend_interface", "--invariant", "inv_all", "--mutant", mut1_b,
+    "--seed", "42",
+  ])
+  assert_eq(m_rc3, 2)
+  assert_true(m_out3.contains("cross-repo-input-rejected"))
+
+  let (sf_rc3, _, sf_err3) = run_capture(
+    [
+      sf_bin, "prove-all", "--model", model_a, "--main", "backend_interface",
+      "--invariant", "inv_all", "--mutant", mut1_b, "--seed", "42",
+    ],
+    "",
+    [],
+  )
+  assert_true(sf_rc3 != 0)
+  assert_true(sf_err3.contains("cross-repo-input-rejected"))
+
+  // 4. NEGATIVE (both commands): --model outside any git repo MUST be rejected fail-closed!
+  let (m_rc4, m_out4) = exec_mars_inproc([
+    "mars1", "prove-all", "--formal-bin", sf_bin, "--repo", repo_a, "--model",
+    outside_model, "--main", "backend_interface", "--invariant", "inv_all",
+    "--no-strict-mutants", "--seed", "42",
+  ])
+  assert_eq(m_rc4, 2)
+  assert_true(m_out4.contains("input-outside-git-repo"))
+
+  let (sf_rc4, _, sf_err4) = run_capture(
+    [
+      sf_bin, "prove-all", "--repo", repo_a, "--model", outside_model, "--main",
+      "backend_interface", "--invariant", "inv_all", "--no-strict-mutants",
+      "--seed", "42",
+    ],
+    "",
+    [],
+  )
+  assert_true(sf_rc4 != 0)
+  assert_true(sf_err4.contains("input-outside-git-repo"))
+
+  // 5. POSITIVE (clean single-checkout A with zero flags): resolves live A HEAD^{tree} and passes release gate!
+  let (ok_rc, ok_out) = exec_mars_inproc([
+    "mars1", "prove-all", "--formal-bin", sf_bin, "--model", model_a, "--main",
+    "backend_interface", "--invariant", "inv_all", "--witness",
+    "not_wit_q04_lifecycle", "--mutant", mut1_a, "--mutant", mut2_a, "--seed",
+    "42", "--max-samples", "5000", "--max-steps", "30", "--row", "Q04-09",
+    "--release-gate",
+  ])
+  if ok_rc != 0 {
+    ignore(run_capture(["rm", "-rf", repo_a], "", []))
+    ignore(run_capture(["rm", "-rf", repo_b], "", []))
+    ignore(run_capture(["rm", "-rf", outside_dir], "", []))
+    fail("expected clean single-checkout A positive to pass, got: " + ok_out)
+  }
+  assert_true(ok_out.contains("\"tree\":\"" + tree_a + "\""))
+  assert_true(ok_out.contains("\"dirty_count\":0"))
+  assert_true(ok_out.contains("\"status\":\"passed\""))
+
+  ignore(run_capture(["rm", "-rf", repo_a], "", []))
+  ignore(run_capture(["rm", "-rf", repo_b], "", []))
+  ignore(run_capture(["rm", "-rf", outside_dir], "", []))
 }

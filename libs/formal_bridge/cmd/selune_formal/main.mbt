@@ -666,9 +666,15 @@ fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) 
       return 2
     }
   }
-  // W2-17: Always resolve live git HEAD^{tree} and git status --porcelain BEFORE receipt issuance!
-  let git_hint = if repo_hint.length() > 0 { repo_hint } else { model_path }
-  let live_git = match @fb.resolve_live_git_workspace_host(git_hint) {
+  // W2-17: Independently resolve canonical git root of --model, EVERY --mutant,
+  // and optional --repo (rejecting cross-repo / outside-git inputs fail-closed)
+  // BEFORE resolving live HEAD^{tree}, git status --porcelain, and issuing receipts!
+  let live_git = match
+    @fb.resolve_and_validate_prove_all_git_workspace_host(
+      model_path,
+      mutants,
+      repo_hint~,
+    ) {
     Ok(st) => st
     Err(e) => {
       @fb.write_stderr_line("FAIL live git resolution (W2-17): " + e)

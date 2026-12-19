@@ -4880,6 +4880,105 @@ fn mars_parse_porcelain_dirty_paths(stdout : String) -> Array[String] {
 }
 
 ///|
+fn mars_resolve_canonical_git_root(
+  path : String,
+  label : String,
+) -> Result[String, String] {
+  let trimmed = trim_str(path)
+  if trimmed.length() == 0 {
+    return Err("input-outside-git-repo: " + label + " path must be non-empty")
+  }
+  let rp = host_realpath(trimmed)
+  let is_dir = @fs.is_dir(rp) catch { _ => false }
+  let is_file = @fs.is_file(rp) catch { _ => false }
+  if !is_dir && !is_file {
+    return Err(
+      "input-outside-git-repo: " + label + " '" + path + "' does not exist on disk",
+    )
+  }
+  let dir = if is_dir { rp } else { path_dirname(rp) }
+  let (rc, out_b, err_s) = run_capture(
+    ["git", "-C", dir, "rev-parse", "--show-toplevel"],
+    "",
+    [],
+  )
+  if rc != 0 {
+    return Err(
+      "input-outside-git-repo: " +
+      label +
+      " '" +
+      path +
+      "' is outside any git repository: " +
+      trim_str(err_s),
+    )
+  }
+  let raw_root = trim_str(bytes_to_string_lossy(out_b))
+  if raw_root.length() == 0 {
+    return Err(
+      "input-outside-git-repo: " +
+      label +
+      " '" +
+      path +
+      "' resolved empty git root",
+    )
+  }
+  Ok(host_realpath(raw_root))
+}
+
+///|
+/// Independently resolve canonical git top-level checkout root of `--model`,
+/// EVERY `--mutant`, and optional `--repo` (`W2-17`), rejecting outside-git
+/// inputs (`input-outside-git-repo`) and cross-repo overrides
+/// (`unrelated-repo-root` / `cross-repo-input-rejected`) fail-closed.
+fn mars_resolve_and_validate_prove_all_git_workspace(
+  model_path : String,
+  mutants : Array[String],
+  repo_hint : String,
+) -> Result[(String, String, Int, Array[String]), String] {
+  let model_root = match mars_resolve_canonical_git_root(model_path, "--model") {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  for mp in mutants {
+    let mut_root = match mars_resolve_canonical_git_root(mp, "--mutant") {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    if mut_root != model_root {
+      return Err(
+        "cross-repo-input-rejected: --mutant '" +
+        mp +
+        "' resolves to git root '" +
+        mut_root +
+        "' != --model git root '" +
+        model_root +
+        "'",
+      )
+    }
+  }
+  let trimmed_repo = trim_str(repo_hint)
+  if trimmed_repo.length() > 0 {
+    let explicit_repo_root = match
+      mars_resolve_canonical_git_root(trimmed_repo, "--repo") {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    if explicit_repo_root != model_root {
+      return Err(
+        "unrelated-repo-root (cross-repo-input-rejected): --repo '" +
+        trimmed_repo +
+        "' resolves to git root '" +
+        explicit_repo_root +
+        "' != --model git root '" +
+        model_root +
+        "'",
+      )
+    }
+  }
+  mars_resolve_live_git_workspace(model_root)
+}
+
+///|
 /// Resolve live git repository root, `HEAD^{tree}`, and `git status --porcelain`
 /// directly from the target workspace (`W2-17`). Fails closed outside a git repo.
 fn mars_resolve_live_git_workspace(
@@ -5151,10 +5250,13 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
     Ok(_) => ()
     Err(e) => return (2, "error: " + e)
   }
-  // W2-17: Always resolve live git HEAD^{tree} and git status --porcelain BEFORE running prove-all!
-  let git_hint = if repo_hint.length() > 0 { repo_hint } else { model_path }
+  // W2-17: Independently resolve canonical git root of --model, EVERY --mutant,
+  // and optional --repo (rejecting cross-repo / outside-git inputs fail-closed)
+  // BEFORE resolving live git HEAD^{tree} and git status --porcelain!
   let (repo_root, live_tree, live_dirty_count, live_dirty_paths) = match
-    mars_resolve_live_git_workspace(git_hint) {
+    mars_resolve_and_validate_prove_all_git_workspace(
+      model_path, mutants, repo_hint,
+    ) {
     Ok(v) => v
     Err(e) => return (2, "error: W2-17 live git resolution failed: " + e)
   }
