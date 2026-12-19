@@ -10,6 +10,12 @@ import {
 // Values
 pub const DOMAIN_PACK_SCHEMA_V1 : String = "silverfire-domain-pack/1"
 
+pub const FROZEN_BUILD_BACKEND_NAME : String = "moon-frozen-build"
+
+pub const MOON_PROVE_BOOL_LOWERING_REASON : String = "moon-prove-bool-lowering"
+
+pub const MOON_PROVE_EMPTY_EXIT_REASON : String = "moon-prove-empty-exit"
+
 pub const Q04_EVIDENCE_SCHEMA_V2 : String = "silverfire-evidence/2"
 
 pub const Q04_NEEDS_RUN_STATUS : String = "NEEDS-RUN"
@@ -19,6 +25,8 @@ pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsD
 pub fn apply_delta_with_context(@syntax.MarsDocument, @syntax.MarsDocument, CheckContext) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
 
 pub fn attach_uses_any_selections_to_receipt(Q02EvidenceReceipt, Array[UsesAnySelection]) -> Q02EvidenceReceipt
+
+pub fn audit_case_coverage_credit(Array[RowCase], Array[CoveringProofCredit], CaseCoverageReport) -> Result[Unit, String]
 
 pub fn audit_core_engines_no_domain_imports(Array[CoreEngineManifestInput]) -> CoreEngineBoundaryReport
 
@@ -46,21 +54,29 @@ pub fn clamp_plugin_max_to_q02_cap(EvidenceLevel, BackendKind, SmtMode, Q02Evide
 
 pub fn classify_core_import(String, Array[String], Array[String]) -> ImportBoundaryClass
 
+pub fn classify_moon_prove_bool_lowering_outcome(String, String, Bool, EvidenceVerdict) -> MoonProveGoalOutcome
+
 pub fn classify_moon_prove_goal_output(String, String, String, String?, Bool) -> MoonProveGoalOutcome
 
 pub fn compare_utf8_bytes(String, String) -> Int32
 
 pub fn compute_backend_cap(BackendKind, SmtMode, Q02EvidenceReceipt?) -> EvidenceLevel
 
+pub fn compute_case_coverage(Array[RowCase], Array[CoveringProofCredit]) -> CaseCoverageReport
+
 pub fn compute_closure(Q02RowInput, Bool) -> (ClosureStatus, Bool, String)
 
 pub fn compute_evidence_level(String, Bool, ClosureStatus, EvidenceLevel, EvidenceLevel) -> EvidenceLevel
+
+pub fn compute_frozen_build_receipt_sha256(FrozenBuildReceipt) -> String
 
 pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
 
 pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
+
+pub fn decode_frozen_build_receipt_json(String) -> Result[FrozenBuildReceipt, String]
 
 pub fn decode_q02_evidence_receipt_json(String) -> Result[Q02EvidenceReceipt, String]
 
@@ -76,6 +92,10 @@ pub fn detect_q02_dependency_cycle(Array[Q02RowInput]) -> String?
 
 pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[String]
 
+pub fn encode_case_coverage_report_json(CaseCoverageReport) -> String
+
+pub fn encode_frozen_build_receipt_json(FrozenBuildReceipt) -> String
+
 pub fn encode_q02_evidence_receipt_json(Q02EvidenceReceipt) -> String
 
 pub fn encode_uses_any_bindings_json(Array[UsesAnySelection]) -> String
@@ -86,9 +106,23 @@ pub fn eval_smt_exhaustive_predicate(BackendKind, SmtExhaustiveFields) -> Bool
 
 pub fn eval_smt_exhaustive_predicate_map(BackendKind, Map[String, String]) -> Bool
 
+pub fn evaluate_bool_lowering_containment_fixture(String, Bool, EvidenceVerdict, String) -> BoolLoweringContainmentResult
+
+pub fn evaluate_freeze_gate_mt_prereqs(Array[FrozenBuildReceipt], String, String) -> FreezeGateMtPrereqsResult
+
+pub fn evaluate_frozen_build_receipt(FrozenBuildReceipt, String, String) -> FrozenBuildReceiptCheck
+
 pub fn evaluate_q02_graph(Array[Q02RowInput], Array[String]) -> Q02GraphResult
 
 pub fn evaluate_q04_gate(String, Array[(String, String)], Array[(String, String, Q04CoordinatorRowReport)], Map[String, Q04ClampedPlugin], Bool) -> Q04GateVerdict
+
+pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], String, String) -> FrozenBuildGateResult
+
+pub fn evidence_verdict_from_code(Int32) -> EvidenceVerdict
+
+pub fn evidence_verdict_to_code(EvidenceVerdict) -> Int32
+
+pub fn extract_document_case_coverage(CheckResult, verified_proof_ids? : Array[String]) -> CaseCoverageReport
 
 pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
@@ -110,11 +144,17 @@ pub fn is_impl_proof_lane(String) -> Bool
 
 pub fn is_known_proof_lane(String) -> Bool
 
+pub fn is_moon_prove_bool_lowering_error(String) -> Bool
+
 pub fn is_smt_capped_impl_lane(String) -> Bool
+
+pub fn is_wildcard_or_blank_case_name(String) -> Bool
 
 pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceReceipt) -> Result[Q02EvidenceReceipt, String]
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
+
+pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict) -> FrozenBuildReceipt
 
 pub fn min_evidence_level(EvidenceLevel, EvidenceLevel) -> EvidenceLevel
 
@@ -163,6 +203,8 @@ pub fn validate_consumer_uses_any_receipt(Array[UsesAnySelection], Array[UsesAny
 pub fn validate_domain_pack_record(DomainPackRecord) -> Result[Unit, String]
 
 pub fn validate_frozen_core_build_descriptor(FrozenCoreBuildDescriptor) -> Result[Unit, String]
+
+pub fn validate_ledger_trust_catalog(@syntax.MarsDocument, CheckContext) -> TrustCatalogValidationResult
 
 pub fn validate_moon_prove_runner_outcome(MoonProveGoalOutcome, String) -> Result[Unit, String]
 
@@ -216,6 +258,31 @@ pub fn BackendKind::is_empirical(Self) -> Bool
 pub fn BackendKind::is_smt_bmc(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub(all) struct BoolLoweringContainmentResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  defect_detected : Bool
+  goal_executed : Bool
+  reported_verdict : EvidenceVerdict
+  reason_code : String
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CaseCoverageReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  total_rows : Int32
+  complete_rows : Int32
+  incomplete_rows : Array[String]
+  total_cases : Int32
+  covered_cases : Int32
+  uncovered_cases : Array[(String, String)]
+  row_summaries : Array[RowCaseSummary]
+  rejected_claims : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CheckContext {
   file_digests : Array[ExternalFileDigest]
   drwatt_entries : Array[DrWattEntry]
@@ -232,6 +299,7 @@ pub(all) struct CheckContext {
   receipt_infos : Array[ReceiptEvidenceInfo]
   lean_import_files : Array[CodePinFile]
   strict_lattice : Bool
+  strict_trust_catalog : Bool
   consumer_uses_any_receipts : Array[(String, Array[UsesAnySelection])]
   loaded_packs : Array[DomainPackRecord]
 }
@@ -339,6 +407,14 @@ pub(all) struct CoreTransitivePackReport {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CoveringProofCredit {
+  proof_id : String
+  target_row_id : String
+  named_cases : Array[String]
+  verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DomainPackRecord {
   schema : String
   pack_name : String
@@ -422,6 +498,53 @@ pub(all) struct ExternalFileDigest {
   path : String
   actual_sha256 : String
   exists : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FreezeGateMtPrereqsResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  silverfire_mt_verdict : EvidenceVerdict
+  silverfire_mt_web_verdict : EvidenceVerdict
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrozenBuildGateResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  checked_packages : Array[String]
+  accepted_packages : Array[String]
+  rejected_packages : Array[(String, String)]
+  missing_packages : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrozenBuildReceipt {
+  schema : String
+  receipt_kind : String
+  backend : String
+  package_name : String
+  package_dir : String
+  tree_sha : String
+  toolchain_digest : String
+  moon_version : String
+  command_argv : Array[String]
+  lock_sha256_before : String
+  lock_sha256_after : String
+  network_fetches : Int32
+  exit_code : Int32
+  verdict : EvidenceVerdict
+  receipt_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrozenBuildReceiptCheck {
+  package_name : String
+  ok : Bool
+  verdict : EvidenceVerdict
+  reasons : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -799,6 +922,31 @@ pub(all) struct ResolvedSource {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RowCase {
+  row_id : String
+  case_name : String
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RowCaseStatus {
+  row_id : String
+  case_name : String
+  covered : Bool
+  covering_proofs : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RowCaseSummary {
+  row_id : String
+  total_cases : Int32
+  covered_cases : Int32
+  uncovered_cases : Array[String]
+  complete : Bool
+  cases : Array[RowCaseStatus]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RowScopeKind {
   ModelScope
   ImplementationScope
@@ -887,6 +1035,27 @@ pub(all) enum SymbolMatchResult {
   Matched(String)
   NotFound
   Ambiguous(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrustCatalogImportRecord {
+  alias_name : String
+  module_name : String
+  version : String
+  declared_path : String
+  pinned_sha256 : String
+  actual_sha256 : String
+  trust_block_ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrustCatalogValidationResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  resolved_catalogs : Array[TrustCatalogImportRecord]
+  inline_trust_blocks : Array[String]
+  diagnostics : Array[@syntax.Diagnostic]
+  reasons : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

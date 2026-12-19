@@ -1,0 +1,405 @@
+///|
+/// T08 End-to-End Native CLI & Real-Tool Containment Test Suite
+/// (`Q14-12`..`Q14-15`, `Q14-19`..`Q14-22`, `Q14-28`..`Q14-29`).
+
+///|
+test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_mt_web and freeze-gate verification" {
+  let tmp = match host_mkdtemp("mars-t08-frozen-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let lock_path = "../../toolchain.lock"
+  let tree_oid = match rm_resolve_git_tree_oid("../..") {
+    Ok(t) => t
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("cannot resolve git tree OID: " + e)
+    }
+  }
+  let mt_rcpt = tmp + "/silverfire_mt.receipt.json"
+  let web_rcpt = tmp + "/silverfire_mt_web.receipt.json"
+
+  // 1. Live `mars1 frozen-build` on real `libs/silverfire_mt` & `libs/silverfire_mt_web`
+  let (rc_mt, out_mt) = exec_mars_inproc([
+    "mars1",
+    "frozen-build",
+    "--package",
+    "../silverfire_mt",
+    "--toolchain-lock",
+    lock_path,
+    "--tree",
+    tree_oid,
+    "--target-dir",
+    tmp + "/build-sfmt",
+    "--output",
+    mt_rcpt,
+    "--format",
+    "json",
+  ])
+  if rc_mt != 0 {
+    host_rm_rf(tmp)
+    fail("frozen-build failed for silverfire_mt: " + out_mt)
+  }
+  assert_true(out_mt.contains("\"verdict\":\"passed\""))
+  assert_true(out_mt.contains("\"--frozen\""))
+
+  let (rc_web, out_web) = exec_mars_inproc([
+    "mars1",
+    "frozen-build",
+    "--package",
+    "../silverfire_mt_web",
+    "--toolchain-lock",
+    lock_path,
+    "--tree",
+    tree_oid,
+    "--target-dir",
+    tmp + "/build-sfmt-web",
+    "--output",
+    web_rcpt,
+    "--format",
+    "json",
+  ])
+  if rc_web != 0 {
+    host_rm_rf(tmp)
+    fail("frozen-build failed for silverfire_mt_web: " + out_web)
+  }
+  assert_true(out_web.contains("\"verdict\":\"passed\""))
+  assert_true(out_web.contains("\"--frozen\""))
+
+  // 2. Live `mars1 verify-frozen-builds --freeze-gate` with BOTH receipts -> PASSES (Q14-12..15)
+  let (v_ok_rc, v_ok_out) = exec_mars_inproc([
+    "mars1",
+    "verify-frozen-builds",
+    "--toolchain-lock",
+    lock_path,
+    "--tree",
+    tree_oid,
+    "--receipt",
+    mt_rcpt,
+    "--receipt",
+    web_rcpt,
+    "--require-package",
+    "silverfire_mt",
+    "--require-package",
+    "silverfire_mt_web",
+    "--freeze-gate",
+    "--format",
+    "json",
+  ])
+  if v_ok_rc != 0 {
+    host_rm_rf(tmp)
+    fail("verify-frozen-builds --freeze-gate failed unexpectedly: " + v_ok_out)
+  }
+  assert_true(v_ok_out.contains("\"ok\":true"))
+  assert_true(v_ok_out.contains("\"silverfire_mt_verdict\":\"passed\""))
+  assert_true(v_ok_out.contains("\"silverfire_mt_web_verdict\":\"passed\""))
+
+  // 3. Negative control Q14-15: omit silverfire_mt_web receipt -> freeze gate MUST FAIL
+  let (v_no_web_rc, v_no_web_out) = exec_mars_inproc([
+    "mars1",
+    "verify-frozen-builds",
+    "--toolchain-lock",
+    lock_path,
+    "--tree",
+    tree_oid,
+    "--receipt",
+    mt_rcpt,
+    "--freeze-gate",
+    "--format",
+    "json",
+  ])
+  assert_true(v_no_web_rc != 0)
+  assert_true(v_no_web_out.contains("\"silverfire_mt_web_verdict\":\"failed\""))
+
+  // 4. Negative control Q14-14: omit silverfire_mt receipt -> freeze gate MUST FAIL
+  let (v_no_mt_rc, v_no_mt_out) = exec_mars_inproc([
+    "mars1",
+    "verify-frozen-builds",
+    "--toolchain-lock",
+    lock_path,
+    "--tree",
+    tree_oid,
+    "--receipt",
+    web_rcpt,
+    "--freeze-gate",
+    "--format",
+    "json",
+  ])
+  assert_true(v_no_mt_rc != 0)
+  assert_true(v_no_mt_out.contains("\"silverfire_mt_verdict\":\"failed\""))
+
+  // 5. Negative control Q14-12: tamper receipt JSON bytes -> MUST FAIL closed
+  let raw_mt = @fs.read_file_to_string(mt_rcpt) catch { _ => "" }
+  let bad_rcpt = tmp + "/tampered.json"
+  @fs.write_string_to_file(
+    bad_rcpt,
+    raw_mt.replace(old="\"--frozen\"", new="\"--no-frozen\""),
+  ) catch {
+    _ => fail("write tampered receipt failed")
+  }
+  let (v_tamp_rc, v_tamp_out) = exec_mars_inproc([
+    "mars1",
+    "verify-frozen-builds",
+    "--toolchain-lock",
+    lock_path,
+    "--tree",
+    tree_oid,
+    "--receipt",
+    bad_rcpt,
+    "--receipt",
+    web_rcpt,
+    "--freeze-gate",
+    "--format",
+    "json",
+  ])
+  assert_true(v_tamp_rc != 0)
+  assert_true(v_tamp_out.contains("\"ok\":false"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "T08 CLI (Q14-19 & Q14-20): mars1 check --strict-trust-catalog accepts pinned import and rejects inline/missing" {
+  let tmp = match host_mkdtemp("mars-t08-trustcat-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let real_cat = host_realpath("../../mars-next/lib/LeanRuntime-v4.35.0.mars")
+  let (ok_sha, cat_sha) = hash_file_on_disk(real_cat)
+  if !ok_sha || cat_sha.length() != 64 {
+    host_rm_rf(tmp)
+    fail("cannot hash real LeanRuntime-v4.35.0.mars")
+  }
+
+  // 1. Positive (Q14-19) & negative control (Q14-20): external versioned TrustCatalog import by name+digest
+  let good_f = tmp + "/good_ledger.mars"
+  @fs.write_string_to_file(
+    good_f,
+    "mars 1.0\nmodule GoodLedger version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    cat_sha +
+    "\"\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Valid obligation.\"\nend\n",
+  ) catch {
+    _ => fail("write good_ledger.mars failed")
+  }
+  let (rc_good, out_good) = exec_mars_inproc([
+    "mars1", "check", "--fresh", "--strict-trust-catalog", good_f, "--format", "json",
+  ])
+  if rc_good != 0 {
+    host_rm_rf(tmp)
+    fail("strict-trust-catalog rejected valid ledger: " + out_good)
+  }
+
+  // 2. Negative control Q14-20: inline TrustCatalog block -> rejected with MARS-E092
+  let inline_f = tmp + "/inline_ledger.mars"
+  @fs.write_string_to_file(
+    inline_f,
+    "mars 1.0\nmodule InlineLedger version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    cat_sha +
+    "\"\ntrust InlineCopy:\n  flag extern `Nat.add`\nend\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Inline copy.\"\nend\n",
+  ) catch {
+    _ => fail("write inline_ledger.mars failed")
+  }
+  let (rc_inline, out_inline) = exec_mars_inproc([
+    "mars1", "check", "--strict-trust-catalog", inline_f, "--format", "json",
+  ])
+  assert_true(rc_inline != 0)
+  assert_true(out_inline.contains("MARS-E092"))
+
+  // 3. Negative control Q14-19: ledger omits TrustCatalog import -> rejected with MARS-E091
+  let missing_f = tmp + "/missing_import.mars"
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.0\nmodule NoCatLedger version 1.0.0\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Missing catalog.\"\nend\n",
+  ) catch {
+    _ => fail("write missing_import.mars failed")
+  }
+  let (rc_miss, out_miss) = exec_mars_inproc([
+    "mars1", "check", "--strict-trust-catalog", missing_f, "--format", "json",
+  ])
+  assert_true(rc_miss != 0)
+  assert_true(out_miss.contains("MARS-E091"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit and rejects wildcard/blanket credit" {
+  let tmp = match host_mkdtemp("mars-t08-casecov-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let f = tmp + "/cases.mars"
+  @fs.write_string_to_file(
+    f,
+    "mars 1.0\nmodule CaseCovLedger version 1.0.0\nrequirement RowThree:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"case_a\"\n  x-case.name \"case_b\"\n  x-case.name \"case_c\"\n  x-case.proof \"thm_a:case_a\"\n  x-case.proof \"thm_b:case_b\"\n  x-case.proof \"thm_c:case_c\"\n  THE `multi` SHALL PROVE \"Three-case obligation.\"\nend\n",
+  ) catch {
+    _ => fail("write cases.mars failed")
+  }
+
+  // Only 2 of 3 proofs verified -> 2/3 covered, case_c uncovered, rc=1
+  let (rc_part, out_part) = exec_mars_inproc([
+    "mars1",
+    "check-case-coverage",
+    f,
+    "--verified-proof",
+    "thm_a",
+    "--verified-proof",
+    "thm_b",
+    "--format",
+    "json",
+  ])
+  assert_true(rc_part != 0)
+  assert_true(out_part.contains("\"covered_cases\":2"))
+  assert_true(out_part.contains("\"total_cases\":3"))
+  assert_true(out_part.contains("\"case_name\":\"case_c\""))
+
+  // All 3 proofs verified -> 3/3 covered, ok=true, rc=0
+  let (rc_full, out_full) = exec_mars_inproc([
+    "mars1",
+    "check-case-coverage",
+    f,
+    "--verified-proof",
+    "thm_a",
+    "--verified-proof",
+    "thm_b",
+    "--verified-proof",
+    "thm_c",
+    "--format",
+    "json",
+  ])
+  if rc_full != 0 {
+    host_rm_rf(tmp)
+    fail("expected 3/3 case coverage to pass, got: " + out_full)
+  }
+  assert_true(out_full.contains("\"ok\":true"))
+  assert_true(out_full.contains("\"covered_cases\":3"))
+
+  // Wildcard blanket proof claim -> rejected with 0 covered cases
+  let wf = tmp + "/wildcard.mars"
+  @fs.write_string_to_file(
+    wf,
+    "mars 1.0\nmodule WildLedger version 1.0.0\nrequirement RowAB:\n  status open\n  scope model\n  priority MUST\n  x-case.name \"A\"\n  x-case.name \"B\"\n  x-case.proof \"thm_wild:*\"\n  THE `ab` SHALL PROVE \"Two-case obligation.\"\nend\n",
+  ) catch {
+    _ => fail("write wildcard.mars failed")
+  }
+  let (rc_wild, out_wild) = exec_mars_inproc([
+    "mars1",
+    "check-case-coverage",
+    wf,
+    "--verified-proof",
+    "thm_wild",
+    "--format",
+    "json",
+  ])
+  assert_true(rc_wild != 0)
+  assert_true(out_wild.contains("\"covered_cases\":0"))
+  assert_true(out_wild.contains("wildcard"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "T08 CLI (Q14-28 & Q14-29): live moon prove Bool-lowering containment fixture reports tool-error under both preludes" {
+  // 1. Live containment fixture on default prelude
+  let (rc_def, out_def) = exec_mars_inproc([
+    "mars1",
+    "check-bool-lowering-containment",
+    "--prelude",
+    "default",
+    "--format",
+    "json",
+  ])
+  if rc_def != 0 {
+    fail("default prelude Bool-lowering containment fixture failed: " + out_def)
+  }
+  assert_true(out_def.contains("\"ok\":true"))
+  assert_true(out_def.contains("\"runner_verdict\":\"tool-error\""))
+  assert_true(out_def.contains("\"reason_code\":\"moon-prove-bool-lowering\""))
+  assert_false(out_def.contains("\"runner_verdict\":\"proved\""))
+  assert_false(out_def.contains("\"runner_verdict\":\"passed\""))
+
+  // 2. Live containment fixture on machine-int prelude
+  let (rc_mach, out_mach) = exec_mars_inproc([
+    "mars1",
+    "check-bool-lowering-containment",
+    "--prelude",
+    "machine-int",
+    "--format",
+    "json",
+  ])
+  if rc_mach != 0 {
+    fail("machine-int prelude Bool-lowering containment fixture failed: " + out_mach)
+  }
+  assert_true(out_mach.contains("\"ok\":true"))
+  assert_true(out_mach.contains("\"runner_verdict\":\"tool-error\""))
+  assert_true(out_mach.contains("\"reason_code\":\"moon-prove-bool-lowering\""))
+
+  // 3. Live `mars1 prove --format json` on a ledger declaring `x-moonprove.status "tool-error"`
+  //    against a real Bool-lowering MoonBit package -> MUST observe live="tool-error" & reason_code="moon-prove-bool-lowering"
+  let tmp = match host_mkdtemp("mars-t08-live-prove-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let pkg = tmp + "/pkg"
+  let _ = host_mkdir_p(pkg)
+  @fs.write_string_to_file(
+    pkg + "/moon.mod",
+    "name = \"probe/bool_lowering\"\nversion = \"0.1.0\"\n",
+  ) catch {
+    _ => fail("write moon.mod failed")
+  }
+  @fs.write_string_to_file(
+    pkg + "/moon.pkg",
+    "options(\n  proof_enabled: true,\n)\n",
+  ) catch {
+    _ => fail("write moon.pkg failed")
+  }
+  @fs.write_string_to_file(
+    pkg + "/probe.mbt",
+    "///|\npub fn eq_bool(a : Bool, b : Bool) -> Bool where {\n  proof_ensure: res => res == (a == b),\n} {\n  a == b\n}\n",
+  ) catch {
+    _ => fail("write probe.mbt failed")
+  }
+  let mars_f = tmp + "/bool_containment.mars"
+  @fs.write_string_to_file(
+    mars_f,
+    "mars 1.0\nmodule BoolContainment version 1.0.0\nrequirement BoolDefect:\n  status open\n  scope implementation\n  priority MUST\n  x-moonprove.target \"" +
+    pkg +
+    "/probe.mbt::eq_bool\"\n  x-moonprove.status \"tool-error\"\n  THE `eq_bool` SHALL PROVE \"Containment fixture.\"\nend\n",
+  ) catch {
+    _ => fail("write bool_containment.mars failed")
+  }
+  let (rc_p, out_p) = exec_mars_inproc([
+    "mars1", "prove", mars_f, "--format", "json",
+  ])
+  if rc_p != 0 {
+    host_rm_rf(tmp)
+    fail("mars1 prove failed on Bool-lowering containment ledger: " + out_p)
+  }
+  assert_true(out_p.contains("\"live\":\"tool-error\""))
+  assert_true(out_p.contains("\"reason_code\":\"moon-prove-bool-lowering\""))
+  assert_false(out_p.contains("\"live\":\"proved\""))
+  assert_false(out_p.contains("\"live\":\"passed\""))
+
+  // 4. Negative control: ledger claiming `x-moonprove.status "proved"` against Bool-lowering defect MUST FAIL
+  let bad_mars_f = tmp + "/bool_claim_proved.mars"
+  @fs.write_string_to_file(
+    bad_mars_f,
+    "mars 1.0\nmodule BoolBadClaim version 1.0.0\nrequirement BoolDefect:\n  status open\n  scope implementation\n  priority MUST\n  x-moonprove.target \"" +
+    pkg +
+    "/probe.mbt::eq_bool\"\n  x-moonprove.status \"proved\"\n  THE `eq_bool` SHALL PROVE \"Illegal proved claim.\"\nend\n",
+  ) catch {
+    _ => fail("write bool_claim_proved.mars failed")
+  }
+  let (rc_bad, out_bad) = exec_mars_inproc([
+    "mars1", "prove", bad_mars_f, "--format", "json",
+  ])
+  assert_true(rc_bad != 0)
+  assert_true(out_bad.contains("tool-error"))
+
+  host_rm_rf(tmp)
+}

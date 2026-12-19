@@ -1484,5 +1484,7 @@ pub fn checker_handled_core_ext_fields() -> Array[String] {
     "x-council.erratum",
     "x-owner.ruling",
     "x-release.minimum_set",
+    "x-case.name",
+    "x-case.proof",
   ]
 }

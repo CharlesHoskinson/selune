@@ -1,0 +1,1636 @@
+///|
+/// Silverfire v1.0.0 T08 Frozen Builds, Digest-Bound TrustCatalog Validation,
+/// Per-Row-Case Discharge Coverage, and `moon prove` Bool-Lowering Containment
+/// (`Q14-12`..`Q14-15`, `Q14-19`..`Q14-22`, `Q14-28`..`Q14-29`).
+///
+/// Every admission and classification decision delegates directly to the
+/// dual-prelude `moon prove` kernel (`hoskinson/agentic_mars/src/checker/proofs`),
+/// and every kernel return value directly governs the outcome (WD-SF-007/008).
+
+///|
+pub const FROZEN_BUILD_BACKEND_NAME : String = "moon-frozen-build"
+
+///|
+pub const MOON_PROVE_BOOL_LOWERING_REASON : String = "moon-prove-bool-lowering"
+
+///|
+pub const MOON_PROVE_EMPTY_EXIT_REASON : String = "moon-prove-empty-exit"
+
+///|
+/// Convert an `EvidenceVerdict` into its canonical 0..9 kernel code.
+pub fn evidence_verdict_to_code(v : EvidenceVerdict) -> Int {
+  match v {
+    Proved => 0
+    Passed => 1
+    Failed => 2
+    Disproved => 3
+    Counterexample => 4
+    Timeout => 5
+    Unknown => 6
+    Unsupported => 7
+    Cancelled => 8
+    ToolError => 9
+  }
+}
+
+///|
+/// Convert a canonical 0..9 kernel code back into an `EvidenceVerdict`.
+pub fn evidence_verdict_from_code(c : Int) -> EvidenceVerdict {
+  match c {
+    0 => Proved
+    1 => Passed
+    2 => Failed
+    3 => Disproved
+    4 => Counterexample
+    5 => Timeout
+    6 => Unknown
+    7 => Unsupported
+    8 => Cancelled
+    _ => ToolError
+  }
+}
+
+///|
+fn t08_sha256_utf8_hex(s : String) -> String {
+  @crypto.bytes_to_hex_string(@crypto.sha256(@utf8.encode(s)))
+}
+
+///|
+fn t08_is_valid_toolchain_digest(s : String) -> Bool {
+  let trimmed = s.trim().to_owned()
+  if trimmed == "" || trimmed == Q04_NEEDS_RUN_STATUS {
+    return false
+  }
+  if trimmed.has_prefix("tc:sha256:") {
+    let hex_part = trimmed[10:].to_owned()
+    dp_is_lower_hex_64(hex_part)
+  } else {
+    dp_is_lower_hex_64(trimmed)
+  }
+}
+
+///|
+fn t08_is_valid_tree_oid(s : String) -> Bool {
+  let trimmed = s.trim().to_owned()
+  let n = trimmed.length()
+  if n != 40 && n != 64 {
+    return false
+  }
+  for i = 0; i < n; i = i + 1 {
+    let cu = trimmed.code_unit_at(i).to_int()
+    let is_digit = cu >= 0x30 && cu <= 0x39
+    let is_low_hex = cu >= 0x61 && cu <= 0x66
+    if !is_digit && !is_low_hex {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn t08_len_prefix(sb : StringBuilder, field : String) -> Unit {
+  let utf8_len = @utf8.encode(field).length()
+  sb.write_string(utf8_len.to_string())
+  sb.write_char(':')
+  sb.write_string(field)
+  sb.write_char('\n')
+}
+
+///|
+fn t08_json_escape(s : String) -> String {
+  let sb = StringBuilder()
+  sb.write_char('"')
+  for ch in s {
+    match ch {
+      '"' => sb.write_string("\\\"")
+      '\\' => sb.write_string("\\\\")
+      '\n' => sb.write_string("\\n")
+      '\r' => sb.write_string("\\r")
+      '\t' => sb.write_string("\\t")
+      _ => sb.write_char(ch)
+    }
+  }
+  sb.write_char('"')
+  sb.to_string()
+}
+
+///|
+fn t08_canonical_pkg_key(raw : String) -> String {
+  let mut s = raw.trim().to_owned()
+  while s.has_prefix("./") {
+    s = s[2:].to_owned()
+  }
+  if s.has_prefix("libs/") {
+    s = s[5:].to_owned()
+  }
+  let mut last_slash = -1
+  for i = 0; i < s.length(); i = i + 1 {
+    if s.code_unit_at(i).to_int() == 0x2F {
+      last_slash = i
+    }
+  }
+  if last_slash >= 0 && last_slash + 1 < s.length() {
+    s[last_slash + 1:].to_owned()
+  } else {
+    s
+  }
+}
+
+///|
+fn t08_receipt_matches_package(
+  r : FrozenBuildReceipt,
+  target_pkg : String,
+) -> Bool {
+  let t = target_pkg.trim().to_owned()
+  if t == "" {
+    return false
+  }
+  if r.package_name == t || r.package_dir == t {
+    return true
+  }
+  let tk = t08_canonical_pkg_key(t)
+  let nk = t08_canonical_pkg_key(r.package_name)
+  let dk = t08_canonical_pkg_key(r.package_dir)
+  tk != "" && (nk == tk || dk == tk)
+}
+
+///|
+/// Verified `--frozen` build Receipt envelope (`silverfire-evidence/2`, `Q14-12`..`Q14-15`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FrozenBuildReceipt {
+  schema : String
+  receipt_kind : String
+  backend : String
+  package_name : String
+  package_dir : String
+  tree_sha : String
+  toolchain_digest : String
+  moon_version : String
+  command_argv : Array[String]
+  lock_sha256_before : String
+  lock_sha256_after : String
+  network_fetches : Int
+  exit_code : Int
+  verdict : EvidenceVerdict
+  receipt_sha256 : String
+}
+
+///|
+/// Compute canonical length-prefixed SHA-256 over every payload field of a
+/// `FrozenBuildReceipt` (excluding `receipt_sha256` itself).
+pub fn compute_frozen_build_receipt_sha256(r : FrozenBuildReceipt) -> String {
+  let sb = StringBuilder(capacity=512)
+  t08_len_prefix(sb, "silverfire-frozen-build-receipt-v1")
+  t08_len_prefix(sb, r.schema)
+  t08_len_prefix(sb, r.receipt_kind)
+  t08_len_prefix(sb, r.backend)
+  t08_len_prefix(sb, r.package_name)
+  t08_len_prefix(sb, r.package_dir)
+  t08_len_prefix(sb, r.tree_sha)
+  t08_len_prefix(sb, r.toolchain_digest)
+  t08_len_prefix(sb, r.moon_version)
+  t08_len_prefix(sb, r.command_argv.length().to_string())
+  for arg in r.command_argv {
+    t08_len_prefix(sb, arg)
+  }
+  t08_len_prefix(sb, r.lock_sha256_before)
+  t08_len_prefix(sb, r.lock_sha256_after)
+  t08_len_prefix(sb, r.network_fetches.to_string())
+  t08_len_prefix(sb, r.exit_code.to_string())
+  t08_len_prefix(sb, r.verdict.to_wire_string())
+  t08_sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Construct a `FrozenBuildReceipt` with its canonical `receipt_sha256` populated.
+pub fn make_frozen_build_receipt(
+  package_name : String,
+  package_dir : String,
+  tree_sha : String,
+  toolchain_digest : String,
+  moon_version : String,
+  command_argv : Array[String],
+  lock_sha256_before : String,
+  lock_sha256_after : String,
+  network_fetches : Int,
+  exit_code : Int,
+  verdict : EvidenceVerdict,
+) -> FrozenBuildReceipt {
+  let base : FrozenBuildReceipt = {
+    schema: Q04_EVIDENCE_SCHEMA_V2,
+    receipt_kind: "evidence",
+    backend: FROZEN_BUILD_BACKEND_NAME,
+    package_name,
+    package_dir,
+    tree_sha,
+    toolchain_digest,
+    moon_version,
+    command_argv,
+    lock_sha256_before,
+    lock_sha256_after,
+    network_fetches,
+    exit_code,
+    verdict,
+    receipt_sha256: "",
+  }
+  { ..base, receipt_sha256: compute_frozen_build_receipt_sha256(base) }
+}
+
+///|
+/// Serialize a `FrozenBuildReceipt` to canonical JSON (`silverfire-evidence/2`).
+pub fn encode_frozen_build_receipt_json(r : FrozenBuildReceipt) -> String {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("{\"schema\":")
+  sb.write_string(t08_json_escape(r.schema))
+  sb.write_string(",\"receipt_kind\":")
+  sb.write_string(t08_json_escape(r.receipt_kind))
+  sb.write_string(",\"backend\":")
+  sb.write_string(t08_json_escape(r.backend))
+  sb.write_string(",\"package_name\":")
+  sb.write_string(t08_json_escape(r.package_name))
+  sb.write_string(",\"package_dir\":")
+  sb.write_string(t08_json_escape(r.package_dir))
+  sb.write_string(",\"tree_sha\":")
+  sb.write_string(t08_json_escape(r.tree_sha))
+  sb.write_string(",\"toolchain_digest\":")
+  sb.write_string(t08_json_escape(r.toolchain_digest))
+  sb.write_string(",\"moon_version\":")
+  sb.write_string(t08_json_escape(r.moon_version))
+  sb.write_string(",\"command_argv\":[")
+  for i = 0; i < r.command_argv.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(r.command_argv[i]))
+  }
+  sb.write_string("],\"lock_sha256_before\":")
+  sb.write_string(t08_json_escape(r.lock_sha256_before))
+  sb.write_string(",\"lock_sha256_after\":")
+  sb.write_string(t08_json_escape(r.lock_sha256_after))
+  sb.write_string(",\"network_fetches\":")
+  sb.write_string(r.network_fetches.to_string())
+  sb.write_string(",\"exit_code\":")
+  sb.write_string(r.exit_code.to_string())
+  sb.write_string(",\"verdict\":")
+  sb.write_string(t08_json_escape(r.verdict.to_wire_string()))
+  sb.write_string(",\"receipt_sha256\":")
+  sb.write_string(t08_json_escape(r.receipt_sha256))
+  sb.write_char('}')
+  sb.to_string()
+}
+
+///|
+fn t08_req_json_str(
+  m : Map[String, Json],
+  key : String,
+) -> Result[String, String] {
+  match m.get(key) {
+    Some(String(s)) => Ok(s)
+    Some(_) => Err("frozen build receipt field '" + key + "' must be a string")
+    None => Err("frozen build receipt missing required field '" + key + "'")
+  }
+}
+
+///|
+fn t08_req_json_int(
+  m : Map[String, Json],
+  key : String,
+) -> Result[Int, String] {
+  match m.get(key) {
+    Some(Number(n, ..)) => Ok(n.to_int())
+    Some(_) => Err("frozen build receipt field '" + key + "' must be an integer")
+    None => Err("frozen build receipt missing required field '" + key + "'")
+  }
+}
+
+///|
+/// Decode and cryptographically verify a `FrozenBuildReceipt` from JSON bytes.
+/// Rejects duplicate keys, unknown verdict words, missing fields, and tampered
+/// `receipt_sha256` digests fail-closed.
+pub fn decode_frozen_build_receipt_json(
+  text : String,
+) -> Result[FrozenBuildReceipt, String] {
+  let parsed = @json.parse(text, reject_duplicate_keys=true) catch {
+    _ => return Err("Q14-12: invalid JSON in frozen build receipt")
+  }
+  guard parsed is Object(m) else {
+    return Err("Q14-12: frozen build receipt root must be a JSON object")
+  }
+  let schema = match t08_req_json_str(m, "schema") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let receipt_kind = match t08_req_json_str(m, "receipt_kind") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let backend = match t08_req_json_str(m, "backend") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let package_name = match t08_req_json_str(m, "package_name") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let package_dir = match t08_req_json_str(m, "package_dir") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let tree_sha = match t08_req_json_str(m, "tree_sha") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let toolchain_digest = match t08_req_json_str(m, "toolchain_digest") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let moon_version = match t08_req_json_str(m, "moon_version") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let command_argv : Array[String] = []
+  match m.get("command_argv") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          String(s) => command_argv.push(s)
+          _ =>
+            return Err(
+              "Q14-12: frozen build receipt command_argv entries must be strings",
+            )
+        }
+      }
+    _ => return Err("Q14-12: frozen build receipt missing command_argv array")
+  }
+  let lock_sha256_before = match t08_req_json_str(m, "lock_sha256_before") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let lock_sha256_after = match t08_req_json_str(m, "lock_sha256_after") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let network_fetches = match t08_req_json_int(m, "network_fetches") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let exit_code = match t08_req_json_int(m, "exit_code") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let verdict_raw = match t08_req_json_str(m, "verdict") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let verdict = match parse_evidence_verdict(verdict_raw) {
+    Some(v) => v
+    None =>
+      return Err(
+        "Q14-12: frozen build receipt verdict '" +
+        verdict_raw +
+        "' is outside the 10-word evidence vocabulary",
+      )
+  }
+  let receipt_sha256 = match t08_req_json_str(m, "receipt_sha256") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let rec : FrozenBuildReceipt = {
+    schema,
+    receipt_kind,
+    backend,
+    package_name,
+    package_dir,
+    tree_sha,
+    toolchain_digest,
+    moon_version,
+    command_argv,
+    lock_sha256_before,
+    lock_sha256_after,
+    network_fetches,
+    exit_code,
+    verdict,
+    receipt_sha256,
+  }
+  let expected_sha = compute_frozen_build_receipt_sha256(rec)
+  if !dp_is_lower_hex_64(rec.receipt_sha256) || rec.receipt_sha256 != expected_sha {
+    return Err(
+      "Q14-12: frozen build receipt SHA-256 mismatch (claimed='" +
+      rec.receipt_sha256 +
+      "', computed='" +
+      expected_sha +
+      "')",
+    )
+  }
+  Ok(rec)
+}
+
+///|
+/// Per-package evaluation result for a `FrozenBuildReceipt` (`Q14-12`..`Q14-15`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FrozenBuildReceiptCheck {
+  package_name : String
+  ok : Bool
+  verdict : EvidenceVerdict
+  reasons : Array[String]
+}
+
+///|
+/// Independently validate one `FrozenBuildReceipt` against the pinned
+/// `expected_toolchain_digest` and `expected_tree_sha`.
+/// Governed directly by `@proofs.frozen_build_receipt_admissible`.
+pub fn evaluate_frozen_build_receipt(
+  r : FrozenBuildReceipt,
+  expected_toolchain_digest : String,
+  expected_tree_sha : String,
+) -> FrozenBuildReceiptCheck {
+  let reasons : Array[String] = []
+  let mut envelope_ok = true
+  if r.schema != Q04_EVIDENCE_SCHEMA_V2 {
+    envelope_ok = false
+    reasons.push(
+      "Q14-12: invalid receipt schema '" +
+      r.schema +
+      "' (expected '" +
+      Q04_EVIDENCE_SCHEMA_V2 +
+      "')",
+    )
+  }
+  if r.receipt_kind != "evidence" {
+    envelope_ok = false
+    reasons.push(
+      "Q14-12: frozen build receipt must have receipt_kind='evidence' (got '" +
+      r.receipt_kind +
+      "')",
+    )
+  }
+  if r.backend != FROZEN_BUILD_BACKEND_NAME {
+    envelope_ok = false
+    reasons.push(
+      "Q14-12: unexpected backend '" +
+      r.backend +
+      "' (expected '" +
+      FROZEN_BUILD_BACKEND_NAME +
+      "')",
+    )
+  }
+  if dp_is_blank(r.package_name) || dp_is_blank(r.package_dir) {
+    envelope_ok = false
+    reasons.push("Q14-12: package_name and package_dir must be non-empty")
+  }
+  let computed_sha = compute_frozen_build_receipt_sha256(r)
+  if !dp_is_lower_hex_64(r.receipt_sha256) || r.receipt_sha256 != computed_sha {
+    envelope_ok = false
+    reasons.push(
+      "Q14-12: receipt_sha256 mismatch for '" +
+      r.package_name +
+      "' (tampered or unsealed receipt bytes)",
+    )
+  }
+  let invokes_moon = !r.command_argv.is_empty() &&
+    (r.command_argv[0] == "moon" || r.command_argv[0].has_suffix("/moon"))
+  let mut has_build_subcmd = false
+  let mut has_frozen_arg = false
+  for arg in r.command_argv {
+    if arg == "--frozen" {
+      has_frozen_arg = true
+    } else if arg == "build" || arg == "check" || arg == "test" {
+      has_build_subcmd = true
+    }
+  }
+  if !invokes_moon || !has_build_subcmd {
+    envelope_ok = false
+    reasons.push(
+      "Q14-12: package '" +
+      r.package_name +
+      "' command_argv must invoke moon build/check/test",
+    )
+  }
+  if !has_frozen_arg {
+    reasons.push(
+      "Q14-12: package '" +
+      r.package_name +
+      "' omitted mandatory --frozen flag in build command",
+    )
+  }
+  let lock_digests_valid = dp_is_lower_hex_64(r.lock_sha256_before) &&
+    dp_is_lower_hex_64(r.lock_sha256_after)
+  let lock_unchanged = lock_digests_valid &&
+    r.lock_sha256_before == r.lock_sha256_after
+  if !lock_unchanged {
+    reasons.push(
+      "Q14-12: package '" +
+      r.package_name +
+      "' mutated lock state or carried invalid lock SHA-256 digests",
+    )
+  }
+  let zero_network = r.network_fetches == 0
+  if !zero_network {
+    reasons.push(
+      "Q14-12: package '" +
+      r.package_name +
+      "' performed " +
+      r.network_fetches.to_string() +
+      " network fetch(es) during --frozen build",
+    )
+  }
+  let toolchain_matches = t08_is_valid_toolchain_digest(
+      expected_toolchain_digest,
+    ) &&
+    t08_is_valid_toolchain_digest(r.toolchain_digest) &&
+    r.toolchain_digest == expected_toolchain_digest
+  if !toolchain_matches {
+    reasons.push(
+      "Q14-12: package '" +
+      r.package_name +
+      "' toolchain_digest '" +
+      r.toolchain_digest +
+      "' does not match pinned '" +
+      expected_toolchain_digest +
+      "'",
+    )
+  }
+  let tree_matches = t08_is_valid_tree_oid(expected_tree_sha) &&
+    t08_is_valid_tree_oid(r.tree_sha) &&
+    r.tree_sha == expected_tree_sha
+  if !tree_matches {
+    reasons.push(
+      "Q14-12: package '" +
+      r.package_name +
+      "' tree_sha '" +
+      r.tree_sha +
+      "' does not match current tree '" +
+      expected_tree_sha +
+      "'",
+    )
+  }
+  let exit_ok = r.exit_code == 0
+  if !exit_ok {
+    reasons.push(
+      "Q14-13: package '" +
+      r.package_name +
+      "' --frozen build exited with non-zero code " +
+      r.exit_code.to_string(),
+    )
+  }
+  let verdict_code = evidence_verdict_to_code(r.verdict)
+  if r.verdict != Passed {
+    reasons.push(
+      "Q14-13: package '" +
+      r.package_name +
+      "' --frozen build reported verdict '" +
+      r.verdict.to_wire_string() +
+      "' (required 'passed')",
+    )
+  }
+  let ok = @proofs.frozen_build_receipt_admissible(
+    has_frozen_arg && envelope_ok,
+    lock_unchanged,
+    zero_network,
+    toolchain_matches,
+    tree_matches,
+    exit_ok,
+    verdict_code,
+  )
+  {
+    package_name: r.package_name,
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    reasons,
+  }
+}
+
+///|
+/// Aggregate release-gate verdict across all shipped packages (`Q14-12`, `Q14-13`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FrozenBuildGateResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  checked_packages : Array[String]
+  accepted_packages : Array[String]
+  rejected_packages : Array[(String, String)]
+  missing_packages : Array[String]
+  reasons : Array[String]
+}
+
+///|
+/// Release gate evaluator for `Q14-12` and `Q14-13`:
+/// Requires every shipped package to carry a verified `--frozen` build Receipt
+/// with verdict `passed` on the pinned MoonBit toolchain and current tree, and
+/// rejects the release if ANY shipped package fails or lacks a valid Receipt.
+/// Governed directly by `@proofs.release_frozen_builds_admissible`.
+pub fn evaluate_release_frozen_builds(
+  shipped_packages : Array[String],
+  receipts : Array[FrozenBuildReceipt],
+  expected_toolchain_digest : String,
+  expected_tree_sha : String,
+) -> FrozenBuildGateResult {
+  let checked_packages : Array[String] = []
+  let accepted_packages : Array[String] = []
+  let rejected_packages : Array[(String, String)] = []
+  let missing_packages : Array[String] = []
+  let reasons : Array[String] = []
+  if shipped_packages.is_empty() {
+    reasons.push("Q14-12: shipped package list is empty")
+  }
+  for pkg in shipped_packages {
+    checked_packages.push(pkg)
+    let matched : Array[FrozenBuildReceipt] = []
+    for r in receipts {
+      if t08_receipt_matches_package(r, pkg) {
+        matched.push(r)
+      }
+    }
+    if matched.is_empty() {
+      missing_packages.push(pkg)
+      reasons.push(
+        "Q14-12: missing --frozen build Receipt for shipped package '" + pkg + "'",
+      )
+    } else if matched.length() > 1 {
+      let msg = "Q14-13: duplicate/ambiguous --frozen build Receipts (" +
+        matched.length().to_string() +
+        ") for shipped package '" +
+        pkg +
+        "'"
+      rejected_packages.push((pkg, msg))
+      reasons.push(msg)
+    } else {
+      let chk = evaluate_frozen_build_receipt(
+        matched[0],
+        expected_toolchain_digest,
+        expected_tree_sha,
+      )
+      if chk.ok {
+        accepted_packages.push(pkg)
+      } else {
+        let joined = chk.reasons.join("; ")
+        rejected_packages.push((pkg, joined))
+        for rsn in chk.reasons {
+          reasons.push(rsn)
+        }
+      }
+    }
+  }
+  let ok = @proofs.release_frozen_builds_admissible(
+    shipped_packages.length(),
+    accepted_packages.length(),
+    rejected_packages.length(),
+    missing_packages.length(),
+  )
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    checked_packages,
+    accepted_packages,
+    rejected_packages,
+    missing_packages,
+    reasons,
+  }
+}
+
+///|
+/// Freeze-gate multicore package prerequisites result (`Q14-14`, `Q14-15`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FreezeGateMtPrereqsResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  silverfire_mt_verdict : EvidenceVerdict
+  silverfire_mt_web_verdict : EvidenceVerdict
+  reasons : Array[String]
+}
+
+///|
+/// Freeze-gate verifier for `Q14-14` (`silverfire_mt`) and `Q14-15` (`silverfire_mt_web`):
+/// Requires a verified `--frozen` build Receipt with result `passed` on the pinned
+/// MoonBit toolchain and current tree for BOTH `silverfire_mt` AND `silverfire_mt_web`.
+/// Governed directly by `@proofs.freeze_gate_mt_prereqs_admissible`.
+pub fn evaluate_freeze_gate_mt_prereqs(
+  receipts : Array[FrozenBuildReceipt],
+  expected_toolchain_digest : String,
+  expected_tree_sha : String,
+) -> FreezeGateMtPrereqsResult {
+  let reasons : Array[String] = []
+  let mt_matches : Array[FrozenBuildReceipt] = []
+  let web_matches : Array[FrozenBuildReceipt] = []
+  for r in receipts {
+    if t08_receipt_matches_package(r, "silverfire_mt") {
+      mt_matches.push(r)
+    }
+    if t08_receipt_matches_package(r, "silverfire_mt_web") {
+      web_matches.push(r)
+    }
+  }
+  let mt_has = mt_matches.length() == 1
+  let mut mt_ok = false
+  if mt_matches.is_empty() {
+    reasons.push(
+      "Q14-14: freeze gate missing --frozen build Receipt for silverfire_mt",
+    )
+  } else if mt_matches.length() > 1 {
+    reasons.push(
+      "Q14-14: freeze gate found ambiguous duplicate Receipts for silverfire_mt",
+    )
+  } else {
+    let chk = evaluate_frozen_build_receipt(
+      mt_matches[0],
+      expected_toolchain_digest,
+      expected_tree_sha,
+    )
+    mt_ok = chk.ok
+    if !chk.ok {
+      reasons.push(
+        "Q14-14: silverfire_mt --frozen build Receipt rejected: " +
+        chk.reasons.join("; "),
+      )
+    }
+  }
+
+  let web_has = web_matches.length() == 1
+  let mut web_ok = false
+  if web_matches.is_empty() {
+    reasons.push(
+      "Q14-15: freeze gate missing --frozen build Receipt for silverfire_mt_web",
+    )
+  } else if web_matches.length() > 1 {
+    reasons.push(
+      "Q14-15: freeze gate found ambiguous duplicate Receipts for silverfire_mt_web",
+    )
+  } else {
+    let chk = evaluate_frozen_build_receipt(
+      web_matches[0],
+      expected_toolchain_digest,
+      expected_tree_sha,
+    )
+    web_ok = chk.ok
+    if !chk.ok {
+      reasons.push(
+        "Q14-15: silverfire_mt_web --frozen build Receipt rejected: " +
+        chk.reasons.join("; "),
+      )
+    }
+  }
+
+  let ok = @proofs.freeze_gate_mt_prereqs_admissible(
+    mt_has, mt_ok, web_has, web_ok,
+  )
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    silverfire_mt_verdict: if mt_has && mt_ok { Passed } else { Failed },
+    silverfire_mt_web_verdict: if web_has && web_ok { Passed } else { Failed },
+    reasons,
+  }
+}
+
+///|
+/// Resolved versioned TrustCatalog import metadata (`Q14-19`).
+#derive(Eq, @debug.Debug)
+pub(all) struct TrustCatalogImportRecord {
+  alias_name : String
+  module_name : String
+  version : String
+  declared_path : String
+  pinned_sha256 : String
+  actual_sha256 : String
+  trust_block_ids : Array[String]
+}
+
+///|
+/// Validation result for obligation ledger TrustCatalog rules (`Q14-19`, `Q14-20`).
+#derive(Eq, @debug.Debug)
+pub(all) struct TrustCatalogValidationResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  resolved_catalogs : Array[TrustCatalogImportRecord]
+  inline_trust_blocks : Array[String]
+  diagnostics : Array[@syntax.Diagnostic]
+  reasons : Array[String]
+}
+
+///|
+fn t08_lookup_file_digest(
+  ctx : CheckContext,
+  declared_path : String,
+) -> ExternalFileDigest? {
+  for fd in ctx.file_digests {
+    if fd.path == declared_path ||
+      paths_refer_to_same_file(fd.path, declared_path) {
+      return Some(fd)
+    }
+  }
+  None
+}
+
+///|
+/// Strict obligation ledger TrustCatalog validator (`Q14-19`, `Q14-20`):
+/// - `Q14-19`: Requires the ledger header to declare an `import` of a versioned
+///   `TrustCatalog` by BOTH catalog name and 64-hex `sha256` digest matching
+///   the resolved imported catalog module bytes.
+/// - `Q14-20`: Rejects ANY inline copy of `TrustCatalog` (`trust <ID>:`) rows
+///   inside the obligation ledger itself.
+/// Governed directly by `@proofs.trust_catalog_ledger_admissible`.
+pub fn validate_ledger_trust_catalog(
+  doc : @syntax.MarsDocument,
+  ctx : CheckContext,
+) -> TrustCatalogValidationResult {
+  let resolved_catalogs : Array[TrustCatalogImportRecord] = []
+  let inline_trust_blocks : Array[String] = []
+  let diagnostics : Array[@syntax.Diagnostic] = []
+  let reasons : Array[String] = []
+
+  // Q14-20: Reject any inline `trust` block inside an obligation ledger.
+  for b in doc.blocks {
+    if b.kind == "trust" {
+      inline_trust_blocks.push(b.id)
+      let msg = "Q14-20: inline TrustCatalog block '" +
+        b.id +
+        "' is forbidden in obligation ledger '" +
+        doc.name +
+        "'; import a versioned TrustCatalog by name and sha256 digest instead"
+      reasons.push(msg)
+      diagnostics.push(
+        err_diag(
+          "MARS-E092",
+          msg,
+          b.span,
+          b.id,
+          "remove inline `trust " +
+          b.id +
+          ":` block and add `import <CatalogName> from \"<catalog>.mars\" sha256 \"<64-hex>\"`",
+        ),
+      )
+    }
+  }
+
+  // Q14-19: Inspect `import` directives and resolve versioned TrustCatalogs by name & digest.
+  let mut has_named_digest_import = false
+  let mut resolved_versioned_catalog = false
+  let mut any_digest_mismatch = false
+  let mut matched_valid_digest = false
+  for dir in doc.directives {
+    if dir.kind != "import" {
+      continue
+    }
+    let name_ok = !dp_is_blank(dir.alias_name)
+    let sha_ok = dp_is_lower_hex_64(dir.sha256)
+    if !name_ok || !sha_ok {
+      let msg = "Q14-19: import directive '" +
+        dir.alias_name +
+        "' is missing a valid catalog name or 64-hex sha256 digest"
+      reasons.push(msg)
+      diagnostics.push(
+        err_diag(
+          "MARS-E091",
+          msg,
+          dir.span,
+          "",
+          "declare `import <CatalogName> from \"<path>\" sha256 \"<64-hex>\"`",
+        ),
+      )
+      any_digest_mismatch = true
+      continue
+    }
+    let mut found_im : ImportedModule? = None
+    for im in ctx.imported_modules {
+      if im.alias_name == dir.alias_name &&
+        (im.declared_path == dir.target_path ||
+        paths_refer_to_same_file(im.declared_path, dir.target_path)) {
+        found_im = Some(im)
+        break
+      }
+    }
+    if found_im is None {
+      for im in ctx.imported_modules {
+        if im.alias_name == dir.alias_name {
+          found_im = Some(im)
+          break
+        }
+      }
+    }
+    match found_im {
+      None => ()
+      Some(im) => {
+        let trust_ids : Array[String] = []
+        for b in im.doc.blocks {
+          if b.kind == "trust" {
+            trust_ids.push(b.id)
+          }
+        }
+        if trust_ids.is_empty() {
+          continue
+        }
+        has_named_digest_import = true
+        let mod_name = if !dp_is_blank(im.module_name) {
+          im.module_name
+        } else {
+          im.doc.name
+        }
+        let ver = im.doc.version.trim().to_owned()
+        if dp_is_blank(mod_name) || ver == "" {
+          let msg = "Q14-19: imported TrustCatalog '" +
+            dir.alias_name +
+            "' must declare both a non-empty catalog name and version"
+          reasons.push(msg)
+          diagnostics.push(
+            err_diag(
+              "MARS-E091",
+              msg,
+              dir.span,
+              "",
+              "ensure the imported TrustCatalog header declares `module <Name> version <X.Y.Z>`",
+            ),
+          )
+          continue
+        }
+        let actual_sha = if dp_is_lower_hex_64(im.doc.source_sha256) {
+          im.doc.source_sha256
+        } else {
+          im.sha256
+        }
+        let mut cur_digest_ok = dp_is_lower_hex_64(im.sha256) &&
+          im.sha256 == dir.sha256 &&
+          (dp_is_blank(im.doc.source_sha256) || im.doc.source_sha256 == dir.sha256)
+        match t08_lookup_file_digest(ctx, dir.target_path) {
+          Some(fd) =>
+            if !fd.exists || fd.actual_sha256 != dir.sha256 {
+              cur_digest_ok = false
+            }
+          None => ()
+        }
+        if !cur_digest_ok {
+          any_digest_mismatch = true
+          let msg = "Q14-19: TrustCatalog '" +
+            dir.alias_name +
+            "' sha256 digest mismatch (pinned='" +
+            dir.sha256 +
+            "', resolved='" +
+            actual_sha +
+            "')"
+          reasons.push(msg)
+          diagnostics.push(
+            err_diag(
+              "MARS-E091",
+              msg,
+              dir.span,
+              "",
+              "update the pinned sha256 digest after reviewing the TrustCatalog",
+            ),
+          )
+        } else {
+          resolved_versioned_catalog = true
+          matched_valid_digest = true
+          resolved_catalogs.push({
+            alias_name: dir.alias_name,
+            module_name: mod_name,
+            version: ver,
+            declared_path: dir.target_path,
+            pinned_sha256: dir.sha256,
+            actual_sha256: actual_sha,
+            trust_block_ids: trust_ids,
+          })
+        }
+      }
+    }
+  }
+
+  let digest_matches_imported = matched_valid_digest && !any_digest_mismatch
+  if !has_named_digest_import || !resolved_versioned_catalog {
+    let msg = "Q14-19: obligation ledger '" +
+      doc.name +
+      "' must import a versioned TrustCatalog by name and sha256 digest"
+    reasons.push(msg)
+    diagnostics.push(
+      err_diag(
+        "MARS-E091",
+        msg,
+        { file: "", line: 1, col: 1 },
+        "",
+        "add `import <CatalogName> from \"<catalog>.mars\" sha256 \"<64-hex>\"` referencing a versioned TrustCatalog module",
+      ),
+    )
+  }
+
+  let ok = @proofs.trust_catalog_ledger_admissible(
+    has_named_digest_import,
+    resolved_versioned_catalog,
+    digest_matches_imported,
+    inline_trust_blocks.length(),
+  )
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    resolved_catalogs,
+    inline_trust_blocks,
+    diagnostics,
+    reasons,
+  }
+}
+
+///|
+/// One named discharge case belonging to an obligation row (`Q14-21`).
+#derive(Eq, @debug.Debug)
+pub(all) struct RowCase {
+  row_id : String
+  case_name : String
+  description : String
+}
+
+///|
+/// A covering proof claim explicitly naming the row cases it discharges (`Q14-22`).
+#derive(Eq, @debug.Debug)
+pub(all) struct CoveringProofCredit {
+  proof_id : String
+  target_row_id : String
+  named_cases : Array[String]
+  verified : Bool
+}
+
+///|
+/// Discharge coverage status for one `(row_id, case_name)` (`Q14-21`, `Q14-22`).
+#derive(Eq, @debug.Debug)
+pub(all) struct RowCaseStatus {
+  row_id : String
+  case_name : String
+  covered : Bool
+  covering_proofs : Array[String]
+}
+
+///|
+/// Per-row discharge coverage summary across all declared cases (`Q14-21`).
+#derive(Eq, @debug.Debug)
+pub(all) struct RowCaseSummary {
+  row_id : String
+  total_cases : Int
+  covered_cases : Int
+  uncovered_cases : Array[String]
+  complete : Bool
+  cases : Array[RowCaseStatus]
+}
+
+///|
+/// Full per-row-case coverage report across an obligation ledger (`Q14-21`, `Q14-22`).
+#derive(Eq, @debug.Debug)
+pub(all) struct CaseCoverageReport {
+  ok : Bool
+  verdict : EvidenceVerdict
+  total_rows : Int
+  complete_rows : Int
+  incomplete_rows : Array[String]
+  total_cases : Int
+  covered_cases : Int
+  uncovered_cases : Array[(String, String)]
+  row_summaries : Array[RowCaseSummary]
+  rejected_claims : Array[String]
+}
+
+///|
+/// Returns true iff a case identifier is blank or a blanket/wildcard token
+/// (`*`, `all`, `any`, `...`), which MUST never grant discharge credit (`Q14-22`).
+pub fn is_wildcard_or_blank_case_name(name : String) -> Bool {
+  let t = name.trim().to_owned()
+  if t == "" {
+    return true
+  }
+  let low = t.to_lower()
+  low == "*" ||
+  low == "all" ||
+  low == "any" ||
+  low == "..." ||
+  t.contains("*")
+}
+
+///|
+/// Compute per-row-case discharge coverage (`Q14-21`, `Q14-22`):
+/// Credits a verified covering proof ONLY for the exact declared row cases
+/// that the proof explicitly names. Rejects blanket/wildcard/unnamed credit.
+/// Governed directly by `@proofs.case_proof_credit_allowed` and
+/// `@proofs.row_case_coverage_complete`.
+pub fn compute_case_coverage(
+  cases : Array[RowCase],
+  proofs : Array[CoveringProofCredit],
+) -> CaseCoverageReport {
+  let row_order : Array[String] = []
+  let cases_by_row : Map[String, Array[RowCase]] = Map([])
+  let declared_case_set : Map[String, Bool] = Map([])
+  let rejected_claims : Array[String] = []
+
+  for rc in cases {
+    let rid = rc.row_id.trim().to_owned()
+    let cname = rc.case_name.trim().to_owned()
+    if rid == "" || is_wildcard_or_blank_case_name(cname) {
+      rejected_claims.push(
+        "Q14-21: invalid blank or wildcard declared row case ('" +
+        rc.row_id +
+        "', '" +
+        rc.case_name +
+        "')",
+      )
+      continue
+    }
+    let key = rid + "\u0000" + cname
+    if declared_case_set.contains(key) {
+      continue
+    }
+    declared_case_set[key] = true
+    match cases_by_row.get(rid) {
+      Some(arr) => arr.push({ row_id: rid, case_name: cname, description: rc.description })
+      None => {
+        row_order.push(rid)
+        cases_by_row[rid] = [{ row_id: rid, case_name: cname, description: rc.description }]
+      }
+    }
+  }
+
+  // Validate proof claims for blanket/wildcard/unknown case names (granting zero credit).
+  for p in proofs {
+    let pid = p.proof_id.trim().to_owned()
+    let rid = p.target_row_id.trim().to_owned()
+    if pid == "" {
+      rejected_claims.push("Q14-22: covering proof claim missing proof_id")
+      continue
+    }
+    if p.named_cases.is_empty() {
+      rejected_claims.push(
+        "Q14-22: covering proof '" +
+        pid +
+        "' on row '" +
+        rid +
+        "' names zero explicit cases (blanket row credit forbidden)",
+      )
+      continue
+    }
+    for nc in p.named_cases {
+      let trimmed_nc = nc.trim().to_owned()
+      if is_wildcard_or_blank_case_name(trimmed_nc) {
+        rejected_claims.push(
+          "Q14-22: covering proof '" +
+          pid +
+          "' on row '" +
+          rid +
+          "' uses forbidden wildcard/blank case '" +
+          nc +
+          "'",
+        )
+      } else {
+        let key = rid + "\u0000" + trimmed_nc
+        if !declared_case_set.contains(key) {
+          rejected_claims.push(
+            "Q14-22: covering proof '" +
+            pid +
+            "' names undeclared case '" +
+            trimmed_nc +
+            "' on row '" +
+            rid +
+            "'",
+          )
+        }
+      }
+    }
+  }
+
+  let row_summaries : Array[RowCaseSummary] = []
+  let incomplete_rows : Array[String] = []
+  let uncovered_cases : Array[(String, String)] = []
+  let mut complete_rows = 0
+  let mut total_cases = 0
+  let mut covered_cases = 0
+
+  for rid in row_order {
+    let rcases = cases_by_row.get(rid).unwrap_or([])
+    let statuses : Array[RowCaseStatus] = []
+    let row_uncovered : Array[String] = []
+    let mut row_covered_count = 0
+    for rc in rcases {
+      total_cases = total_cases + 1
+      let cred_proofs : Array[String] = []
+      for p in proofs {
+        if p.target_row_id.trim().to_owned() != rid {
+          continue
+        }
+        let pid = p.proof_id.trim().to_owned()
+        if pid == "" {
+          continue
+        }
+        let mut explicitly_names = false
+        let mut any_wild = false
+        for nc in p.named_cases {
+          let tnc = nc.trim().to_owned()
+          if is_wildcard_or_blank_case_name(tnc) {
+            any_wild = true
+          } else if tnc == rc.case_name {
+            explicitly_names = true
+          }
+        }
+        let allowed = @proofs.case_proof_credit_allowed(
+          true,
+          p.verified,
+          explicitly_names,
+          any_wild || is_wildcard_or_blank_case_name(rc.case_name),
+        )
+        if allowed && !cred_proofs.contains(pid) {
+          cred_proofs.push(pid)
+        }
+      }
+      let is_cov = !cred_proofs.is_empty()
+      if is_cov {
+        row_covered_count = row_covered_count + 1
+        covered_cases = covered_cases + 1
+      } else {
+        row_uncovered.push(rc.case_name)
+        uncovered_cases.push((rid, rc.case_name))
+      }
+      statuses.push({
+        row_id: rid,
+        case_name: rc.case_name,
+        covered: is_cov,
+        covering_proofs: cred_proofs,
+      })
+    }
+    let row_complete = @proofs.row_case_coverage_complete(
+      rcases.length(),
+      row_covered_count,
+      0,
+    )
+    if row_complete {
+      complete_rows = complete_rows + 1
+    } else {
+      incomplete_rows.push(rid)
+    }
+    row_summaries.push({
+      row_id: rid,
+      total_cases: rcases.length(),
+      covered_cases: row_covered_count,
+      uncovered_cases: row_uncovered,
+      complete: row_complete,
+      cases: statuses,
+    })
+  }
+
+  let ok = !row_summaries.is_empty() &&
+    incomplete_rows.is_empty() &&
+    rejected_claims.is_empty()
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    total_rows: row_summaries.length(),
+    complete_rows,
+    incomplete_rows,
+    total_cases,
+    covered_cases,
+    uncovered_cases,
+    row_summaries,
+    rejected_claims,
+  }
+}
+
+///|
+/// Per-case coverage credit audit (`Q14-22` negative control):
+/// Independently recomputes authorized named-case credit from `(cases, proofs)`
+/// and rejects any `claimed_report` that assigns coverage credit to an unnamed
+/// or unverified case or marks an incomplete row complete.
+pub fn audit_case_coverage_credit(
+  cases : Array[RowCase],
+  proofs : Array[CoveringProofCredit],
+  claimed_report : CaseCoverageReport,
+) -> Result[Unit, String] {
+  let authoritative = compute_case_coverage(cases, proofs)
+  let auth_case_covered : Map[String, Bool] = Map([])
+  let auth_row_summary : Map[String, RowCaseSummary] = Map([])
+  for rs in authoritative.row_summaries {
+    auth_row_summary[rs.row_id] = rs
+    for cs in rs.cases {
+      auth_case_covered[rs.row_id + "\u0000" + cs.case_name] = cs.covered
+    }
+  }
+  let violations : Array[String] = []
+  for rs in claimed_report.row_summaries {
+    let mut row_unauth = 0
+    for cs in rs.cases {
+      let key = rs.row_id + "\u0000" + cs.case_name
+      let allowed = auth_case_covered.get(key).unwrap_or(false)
+      if cs.covered && !allowed {
+        row_unauth = row_unauth + 1
+        violations.push(
+          "Q14-22: unauthorized credit for unnamed/unverified case '" +
+          rs.row_id +
+          "::" +
+          cs.case_name +
+          "'",
+        )
+      }
+    }
+    match auth_row_summary.get(rs.row_id) {
+      Some(auth_rs) => {
+        let can_be_complete = @proofs.row_case_coverage_complete(
+          auth_rs.total_cases,
+          auth_rs.covered_cases,
+          row_unauth,
+        )
+        if rs.complete && !can_be_complete {
+          violations.push(
+            "Q14-22: row '" +
+            rs.row_id +
+            "' claimed complete (" +
+            rs.covered_cases.to_string() +
+            "/" +
+            rs.total_cases.to_string() +
+            ") with uncovered or unauthorized cases",
+          )
+        }
+        if rs.covered_cases > auth_rs.covered_cases {
+          violations.push(
+            "Q14-22: row '" +
+            rs.row_id +
+            "' inflated covered_cases (" +
+            rs.covered_cases.to_string() +
+            " > authoritative " +
+            auth_rs.covered_cases.to_string() +
+            ")",
+          )
+        }
+      }
+      None =>
+        if rs.covered_cases > 0 || rs.complete {
+          violations.push(
+            "Q14-22: claimed coverage on undeclared row '" + rs.row_id + "'",
+          )
+        }
+    }
+  }
+  if claimed_report.ok && !authoritative.ok {
+    violations.push(
+      "Q14-22: claimed overall ok=true while authoritative per-case coverage is incomplete",
+    )
+  }
+  if !violations.is_empty() {
+    Err(violations.join("; "))
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn t08_parse_case_proof_spec(raw : String) -> (String, Array[String]) {
+  let s = raw.trim().to_owned()
+  let mut colon = -1
+  for i = 0; i < s.length(); i = i + 1 {
+    if s.code_unit_at(i).to_int() == 0x3A {
+      colon = i
+      break
+    }
+  }
+  if colon < 0 {
+    return (s, [])
+  }
+  let pid = s[0:colon].trim().to_owned()
+  let rest = s[colon + 1:].trim().to_owned()
+  if rest == "" {
+    return (pid, [])
+  }
+  let names : Array[String] = []
+  for part in rest.split(",") {
+    names.push(part.trim().to_owned())
+  }
+  (pid, names)
+}
+
+///|
+/// Extract `RowCase` and `CoveringProofCredit` records from a checked MARS
+/// document (`x-case.name` and `x-case.proof`) and compute per-row-case coverage.
+/// A covering proof counts as `verified` ONLY when its `proof_id` is present in
+/// `verified_proof_ids` or resolves to a closed audited row in `res`.
+pub fn extract_document_case_coverage(
+  res : CheckResult,
+  verified_proof_ids? : Array[String] = [],
+) -> CaseCoverageReport {
+  let verified_set : Map[String, Bool] = Map([])
+  for vp in verified_proof_ids {
+    let t = vp.trim().to_owned()
+    if t != "" {
+      verified_set[t] = true
+    }
+  }
+  for ar in res.audited_rows {
+    verified_set[ar] = true
+  }
+  for row in res.rows {
+    if row.closure == "proved" ||
+      row.closure == "model-proved" ||
+      row.closure == "implementation-proved" ||
+      row.closure == "refuted" {
+      verified_set[row.id] = true
+      if row.proof_target != "" {
+        verified_set[row.proof_target] = true
+      }
+    }
+  }
+  let cases : Array[RowCase] = []
+  let proofs : Array[CoveringProofCredit] = []
+  for rb in res.resolved_blocks {
+    let rid = rb.qualified_id
+    for f in rb.block.fields {
+      if f.key == "x-case.name" && !f.raw_args.is_empty() {
+        let cname = strip_delims(f.raw_args[0])
+        cases.push({ row_id: rid, case_name: cname, description: "" })
+      } else if f.key == "x-case.proof" && !f.raw_args.is_empty() {
+        let spec = strip_delims(f.raw_args[0])
+        let (pid, named) = t08_parse_case_proof_spec(spec)
+        let is_verified = verified_set.contains(pid) || verified_set.contains(rid)
+        proofs.push({
+          proof_id: pid,
+          target_row_id: rid,
+          named_cases: named,
+          verified: is_verified,
+        })
+      }
+    }
+  }
+  compute_case_coverage(cases, proofs)
+}
+
+///|
+/// Encode a `CaseCoverageReport` to canonical JSON (`Q14-21`, `Q14-22`).
+pub fn encode_case_coverage_report_json(rep : CaseCoverageReport) -> String {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("{\"ok\":")
+  sb.write_string(if rep.ok { "true" } else { "false" })
+  sb.write_string(",\"verdict\":")
+  sb.write_string(t08_json_escape(rep.verdict.to_wire_string()))
+  sb.write_string(",\"total_rows\":")
+  sb.write_string(rep.total_rows.to_string())
+  sb.write_string(",\"complete_rows\":")
+  sb.write_string(rep.complete_rows.to_string())
+  sb.write_string(",\"total_cases\":")
+  sb.write_string(rep.total_cases.to_string())
+  sb.write_string(",\"covered_cases\":")
+  sb.write_string(rep.covered_cases.to_string())
+  sb.write_string(",\"incomplete_rows\":[")
+  for i = 0; i < rep.incomplete_rows.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(rep.incomplete_rows[i]))
+  }
+  sb.write_string("],\"uncovered_cases\":[")
+  for i = 0; i < rep.uncovered_cases.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let pair = rep.uncovered_cases[i]
+    sb.write_string("{\"row_id\":")
+    sb.write_string(t08_json_escape(pair.0))
+    sb.write_string(",\"case_name\":")
+    sb.write_string(t08_json_escape(pair.1))
+    sb.write_char('}')
+  }
+  sb.write_string("],\"rejected_claims\":[")
+  for i = 0; i < rep.rejected_claims.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(rep.rejected_claims[i]))
+  }
+  sb.write_string("],\"rows\":[")
+  for ri = 0; ri < rep.row_summaries.length(); ri = ri + 1 {
+    if ri > 0 {
+      sb.write_char(',')
+    }
+    let rs = rep.row_summaries[ri]
+    sb.write_string("{\"row_id\":")
+    sb.write_string(t08_json_escape(rs.row_id))
+    sb.write_string(",\"total_cases\":")
+    sb.write_string(rs.total_cases.to_string())
+    sb.write_string(",\"covered_cases\":")
+    sb.write_string(rs.covered_cases.to_string())
+    sb.write_string(",\"complete\":")
+    sb.write_string(if rs.complete { "true" } else { "false" })
+    sb.write_string(",\"cases\":[")
+    for ci = 0; ci < rs.cases.length(); ci = ci + 1 {
+      if ci > 0 {
+        sb.write_char(',')
+      }
+      let cs = rs.cases[ci]
+      sb.write_string("{\"case_name\":")
+      sb.write_string(t08_json_escape(cs.case_name))
+      sb.write_string(",\"covered\":")
+      sb.write_string(if cs.covered { "true" } else { "false" })
+      sb.write_string(",\"covering_proofs\":[")
+      for pi = 0; pi < cs.covering_proofs.length(); pi = pi + 1 {
+        if pi > 0 {
+          sb.write_char(',')
+        }
+        sb.write_string(t08_json_escape(cs.covering_proofs[pi]))
+      }
+      sb.write_string("]}")
+    }
+    sb.write_string("]}")
+  }
+  sb.write_string("]}")
+  sb.to_string()
+}
+
+///|
+/// Detect the pinned `moon prove` / Why3 1.7.2 Bool-lowering type error
+/// (`Q14-28`, `Q14-29`):
+/// e.g. `This expression has type bool, but is expected to have type int`
+/// or `This term has type bool, but is expected to have type int` (default &
+/// machine-int preludes).
+pub fn is_moon_prove_bool_lowering_error(text : String) -> Bool {
+  let low = text.to_lower()
+  low.contains("has type bool, but is expected to have type int") ||
+  (low.contains("has type bool") && low.contains("expected to have type int"))
+}
+
+///|
+/// Classify a `moon prove` runner output when handling Bool-lowering type errors
+/// or empty prover exits without goals (`Q14-28`).
+/// Governed directly by `@proofs.classify_bool_lowering_verdict_code`.
+pub fn classify_moon_prove_bool_lowering_outcome(
+  goal_id : String,
+  diagnostic_text : String,
+  empty_exit_without_goals : Bool,
+  fallback_verdict : EvidenceVerdict,
+) -> MoonProveGoalOutcome {
+  let is_bool_err = is_moon_prove_bool_lowering_error(diagnostic_text)
+  let fallback_code = evidence_verdict_to_code(fallback_verdict)
+  let code = @proofs.classify_bool_lowering_verdict_code(
+    is_bool_err, empty_exit_without_goals, fallback_code,
+  )
+  let verdict = evidence_verdict_from_code(code)
+  let reason_code = if is_bool_err {
+    MOON_PROVE_BOOL_LOWERING_REASON
+  } else if empty_exit_without_goals {
+    MOON_PROVE_EMPTY_EXIT_REASON
+  } else {
+    ""
+  }
+  {
+    goal_id,
+    verdict,
+    reason_code,
+    witness_input: None,
+    witness_replay_confirmed: false,
+  }
+}
+
+///|
+/// Containment fixture evaluation verdict for `Q14-28` & `Q14-29`.
+#derive(Eq, @debug.Debug)
+pub(all) struct BoolLoweringContainmentResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  defect_detected : Bool
+  goal_executed : Bool
+  reported_verdict : EvidenceVerdict
+  reason_code : String
+  message : String
+}
+
+///|
+/// Evaluate a `moon prove` Bool-lowering containment fixture run (`Q14-28`, `Q14-29`):
+/// Passes ONLY when the fixture actually triggered the Bool-lowering defect,
+/// executed the goal (no silent skip), and observed exact verdict `tool-error`
+/// (NEVER `proved`, `passed`, or `unknown`).
+/// Governed directly by `@proofs.bool_lowering_containment_admissible`.
+pub fn evaluate_bool_lowering_containment_fixture(
+  raw_output : String,
+  goal_executed : Bool,
+  reported_verdict : EvidenceVerdict,
+  reported_reason_code : String,
+) -> BoolLoweringContainmentResult {
+  let defect_detected = is_moon_prove_bool_lowering_error(raw_output)
+  let admissible = @proofs.bool_lowering_containment_admissible(
+    defect_detected,
+    goal_executed,
+    evidence_verdict_to_code(reported_verdict),
+  )
+  let ok = defect_detected &&
+    admissible &&
+    reported_reason_code == MOON_PROVE_BOOL_LOWERING_REASON
+  let message = if ok {
+    "Q14-29: Bool-lowering containment fixture triggered defect and observed exact verdict 'tool-error'"
+  } else if !defect_detected {
+    "Q14-29 violation: containment fixture did not trigger pinned Bool-lowering type error"
+  } else if !goal_executed {
+    "Q14-29 violation: runner silently skipped Bool-lowering containment goal"
+  } else if reported_verdict != ToolError {
+    "Q14-28 violation: runner reported illegal verdict '" +
+    reported_verdict.to_wire_string() +
+    "' on Bool-lowering defect (expected 'tool-error')"
+  } else {
+    "Q14-28 violation: missing reason_code '" +
+    MOON_PROVE_BOOL_LOWERING_REASON +
+    "' (got '" +
+    reported_reason_code +
+    "')"
+  }
+  {
+    ok,
+    verdict: if ok { Passed } else { Failed },
+    defect_detected,
+    goal_executed,
+    reported_verdict,
+    reason_code: reported_reason_code,
+    message,
+  }
+}

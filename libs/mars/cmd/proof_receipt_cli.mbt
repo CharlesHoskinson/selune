@@ -994,6 +994,13 @@ fn pr_parse_proof_json_report(
       let result_str = json_str_field(root, "result")
       let mut valid_cnt = 0
       let mut failed_cnt = 0
+      if result_str == "harness_error" {
+        failed_cnt = 1
+        let hmsg = json_str_field(root, "message")
+        if hmsg.length() > 0 {
+          pr_append_task_pretty(failure_tasks, "__harness_error__", hmsg)
+        }
+      }
       match root.get("summary") {
         Some(Object(sm)) => {
           valid_cnt = pr_json_int_field(sm, "valid")
@@ -2049,7 +2056,8 @@ fn derive_independent_proof_policy(
   } else {
     []
   }
-  ignore(run_capture(cmd, info.mod_root, extra_env))
+  let (_, derive_out_b, derive_err) = run_capture(cmd, info.mod_root, extra_env)
+  let derive_log = @utf8.decode_lossy(derive_out_b) + "\n" + derive_err
 
   let verif_root = resolve_rel_path(tmp_dir, "verif")
   let all_mlw_unsorted : Array[String] = []
@@ -2135,7 +2143,25 @@ fn derive_independent_proof_policy(
   // Extract the COMPLETE exact Why3 split-leaf goal ID inventory from the
   // session bound to `expected_whyml_digest` (ignoring solver verdicts!).
   if session_xml_files.length() != 1 {
+    let diag_buf = StringBuilder()
+    diag_buf.write_string(derive_log)
+    for jf in json_files_unsorted {
+      let jtxt = @fs.read_file_to_string(jf) catch { _ => "" }
+      if jtxt.length() > 0 {
+        diag_buf.write_char('\n')
+        diag_buf.write_string(jtxt)
+      }
+    }
+    let diag_all = diag_buf.to_string()
     host_rm_rf(tmp_dir)
+    if @checker.is_moon_prove_bool_lowering_error(diag_all) {
+      return Err(
+        "tool-error[" +
+        @checker.MOON_PROVE_BOOL_LOWERING_REASON +
+        "]: pinned moon prove hit Bool-lowering type error (no why3session.xml emitted): " +
+        trim_str(diag_all),
+      )
+    }
     return Err(
       "error: derive-proof-policy expected exactly 1 why3session.xml, found " +
       session_xml_files.length().to_string(),

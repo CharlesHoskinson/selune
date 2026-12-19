@@ -152,6 +152,7 @@ pub(all) struct CheckContext {
   receipt_infos : Array[ReceiptEvidenceInfo]
   lean_import_files : Array[CodePinFile]
   strict_lattice : Bool
+  strict_trust_catalog : Bool
   consumer_uses_any_receipts : Array[(String, Array[UsesAnySelection])]
   loaded_packs : Array[DomainPackRecord]
 }
@@ -384,6 +385,7 @@ pub fn CheckContext::empty() -> CheckContext {
     receipt_infos: [],
     lean_import_files: [],
     strict_lattice: false,
+    strict_trust_catalog: false,
     consumer_uses_any_receipts: [],
     loaded_packs: [],
   }

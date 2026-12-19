@@ -6566,6 +6566,56 @@ fn convert_moon_prove_runner_outcome(
   }
   let outcomes : Array[@checker.MoonProveGoalOutcome] = []
   let conformance_errs : Array[String] = []
+  // Q14-28: Detect pinned `moon prove` Bool-lowering type errors or empty
+  // prover exits without goals BEFORE falling back to `failed`, governed
+  // directly by `@proofs.classify_bool_lowering_verdict_code`.
+  let diag_buf = StringBuilder()
+  diag_buf.write_string(live_out.raw_log)
+  match live_out.failure_task_pretty_by_goal.get("__harness_error__") {
+    Some(hm) => {
+      diag_buf.write_char('\n')
+      diag_buf.write_string(hm)
+    }
+    None => ()
+  }
+  let combined_diag = diag_buf.to_string()
+  let is_bool_lowering = @checker.is_moon_prove_bool_lowering_error(combined_diag)
+  let empty_exit_without_goals = matching_goals.is_empty() &&
+    (live_out.prove_exit_code != 0 || !vres.ok)
+  if is_bool_lowering || empty_exit_without_goals {
+    let target_goal_id = if sym_opt != "" {
+      sym_opt + "'vc"
+    } else {
+      live_out.receipt.package_name + "'vc"
+    }
+    let bl_outcome = @checker.classify_moon_prove_bool_lowering_outcome(
+      target_goal_id,
+      combined_diag,
+      empty_exit_without_goals,
+      @checker.Failed,
+    )
+    let _ = match
+      @checker.validate_moon_prove_runner_outcome(bl_outcome, combined_diag) {
+      Ok(_) => ()
+      Err(err_msg) => conformance_errs.push(err_msg)
+    }
+    let bl_outcomes : Array[@checker.MoonProveGoalOutcome] = [bl_outcome]
+    let detail_prefix = if bl_outcome.reason_code != "" {
+      "reason_code=" + bl_outcome.reason_code + "; "
+    } else {
+      ""
+    }
+    return {
+      live_status: bl_outcome.verdict.to_wire_string(),
+      reason_code: bl_outcome.reason_code,
+      witness_input: None,
+      witness_replay_confirmed: false,
+      goals_proved: 0,
+      detail: detail_prefix + trim_str(combined_diag),
+      outcomes: bl_outcomes,
+    }
+  }
+
   for g in matching_goals {
     let replay = mp_find_witness_replay(
       witness_replays,
@@ -6911,26 +6961,47 @@ fn verify_all_moonprove_blocks(
       }
     }
     let runner_verdict : MoonProveRunnerVerdict = match (prod_res, derived_res) {
-      (Err(e), _) =>
+      (Err(e), _) => {
+        let g_id = if sym_opt != "" { sym_opt + "'vc" } else { target }
+        let bl = @checker.classify_moon_prove_bool_lowering_outcome(
+          g_id, e, false, @checker.ToolError,
+        )
         {
-          live_status: "tool-error",
-          reason_code: "",
+          live_status: bl.verdict.to_wire_string(),
+          reason_code: bl.reason_code,
           witness_input: None,
           witness_replay_confirmed: false,
           goals_proved: 0,
           detail: e,
-          outcomes: [],
+          outcomes: if bl.reason_code != "" { [bl] } else { [] },
         }
-      (_, Err(e)) =>
+      }
+      (Ok(live_out), Err(e)) => {
+        let combined = live_out.raw_log +
+          "\n" +
+          live_out.failure_task_pretty_by_goal
+            .get("__harness_error__")
+            .unwrap_or("") +
+          "\n" +
+          e
+        let g_id = if sym_opt != "" { sym_opt + "'vc" } else { target }
+        let bl = @checker.classify_moon_prove_bool_lowering_outcome(
+          g_id, combined, false, @checker.ToolError,
+        )
         {
-          live_status: "tool-error",
-          reason_code: "",
+          live_status: bl.verdict.to_wire_string(),
+          reason_code: bl.reason_code,
           witness_input: None,
           witness_replay_confirmed: false,
           goals_proved: 0,
-          detail: e,
-          outcomes: [],
+          detail: if bl.reason_code != "" {
+            "reason_code=" + bl.reason_code + "; " + trim_str(combined)
+          } else {
+            e
+          },
+          outcomes: if bl.reason_code != "" { [bl] } else { [] },
         }
+      }
       (Ok(live_out), Ok(derived)) => {
         let req_syms = derived.policy.required_symbols.copy()
         if sym_opt.length() > 0 {

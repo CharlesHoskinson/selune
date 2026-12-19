@@ -497,3 +497,228 @@ pub fn single_mars_audit_admissible(mars_audit_count : Int) -> Bool where {
 } {
   mars_audit_count == 1
 }
+
+///|
+/// Frozen build Receipt admissibility kernel (Q14-12, Q14-13, Q14-14, Q14-15):
+/// Admits a package build Receipt iff `--frozen` was enforced, lock state did not
+/// mutate, zero network fetches occurred, toolchain digest and tree OID match,
+/// process exit code is 0, and verdict is strictly `passed` (code 1).
+pub fn frozen_build_receipt_admissible(
+  has_frozen_flag : Bool,
+  lock_unchanged : Bool,
+  zero_network : Bool,
+  toolchain_matches : Bool,
+  tree_matches : Bool,
+  exit_ok : Bool,
+  verdict_code : Int,
+) -> Bool where {
+  proof_require: valid_evidence_verdict_code(verdict_code),
+  proof_ensure: res => res ==
+    (has_frozen_flag &&
+    lock_unchanged &&
+    zero_network &&
+    toolchain_matches &&
+    tree_matches &&
+    exit_ok &&
+    verdict_code == 1) &&
+    (has_frozen_flag || !res) &&
+    (lock_unchanged || !res) &&
+    (zero_network || !res) &&
+    (toolchain_matches || !res) &&
+    (tree_matches || !res) &&
+    (exit_ok || !res) &&
+    (!(verdict_code != 1) || !res),
+} {
+  has_frozen_flag &&
+  lock_unchanged &&
+  zero_network &&
+  toolchain_matches &&
+  tree_matches &&
+  exit_ok &&
+  verdict_code == 1
+}
+
+///|
+/// Release gate frozen-build aggregate kernel (Q14-12, Q14-13):
+/// Rejects release if zero shipped packages, any package failed/rejected,
+/// or any required shipped package lacks an admissible `--frozen` build Receipt.
+pub fn release_frozen_builds_admissible(
+  shipped_count : Int,
+  accepted_count : Int,
+  rejected_count : Int,
+  missing_count : Int,
+) -> Bool where {
+  proof_require: nonneg_count(shipped_count) &&
+    nonneg_count(accepted_count) &&
+    nonneg_count(rejected_count) &&
+    nonneg_count(missing_count),
+  proof_ensure: res => res ==
+    (shipped_count > 0 &&
+    accepted_count == shipped_count &&
+    rejected_count == 0 &&
+    missing_count == 0) &&
+    (!(shipped_count == 0) || !res) &&
+    (!(rejected_count > 0) || !res) &&
+    (!(missing_count > 0) || !res),
+} {
+  shipped_count > 0 &&
+  accepted_count == shipped_count &&
+  rejected_count == 0 &&
+  missing_count == 0
+}
+
+///|
+/// Freeze gate multicore package prerequisite kernel (Q14-14, Q14-15):
+/// Requires valid passing `--frozen` build Receipts on the pinned MoonBit
+/// toolchain and current tree for BOTH `silverfire_mt` AND `silverfire_mt_web`.
+pub fn freeze_gate_mt_prereqs_admissible(
+  mt_has_receipt : Bool,
+  mt_receipt_admissible : Bool,
+  mt_web_has_receipt : Bool,
+  mt_web_receipt_admissible : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (mt_has_receipt &&
+    mt_receipt_admissible &&
+    mt_web_has_receipt &&
+    mt_web_receipt_admissible) &&
+    (mt_has_receipt || !res) &&
+    (mt_receipt_admissible || !res) &&
+    (mt_web_has_receipt || !res) &&
+    (mt_web_receipt_admissible || !res),
+} {
+  mt_has_receipt &&
+  mt_receipt_admissible &&
+  mt_web_has_receipt &&
+  mt_web_receipt_admissible
+}
+
+///|
+/// Obligation ledger TrustCatalog import & inline-copy rejection kernel (Q14-19, Q14-20):
+/// Admits a ledger iff it imports a versioned TrustCatalog by name and sha256
+/// digest matching the resolved catalog bytes, AND defines zero inline TrustCatalog blocks.
+pub fn trust_catalog_ledger_admissible(
+  has_named_digest_import : Bool,
+  resolved_versioned_catalog : Bool,
+  digest_matches_imported : Bool,
+  inline_trust_block_count : Int,
+) -> Bool where {
+  proof_require: nonneg_count(inline_trust_block_count),
+  proof_ensure: res => res ==
+    (has_named_digest_import &&
+    resolved_versioned_catalog &&
+    digest_matches_imported &&
+    inline_trust_block_count == 0) &&
+    (has_named_digest_import || !res) &&
+    (resolved_versioned_catalog || !res) &&
+    (digest_matches_imported || !res) &&
+    (!(inline_trust_block_count > 0) || !res),
+} {
+  has_named_digest_import &&
+  resolved_versioned_catalog &&
+  digest_matches_imported &&
+  inline_trust_block_count == 0
+}
+
+///|
+/// Named-case-only covering proof credit kernel (Q14-22):
+/// Grants credit for a row case ONLY when the case is declared on the row,
+/// the proof is verified, the proof explicitly names that exact case,
+/// and the case name is neither blank nor a wildcard.
+pub fn case_proof_credit_allowed(
+  case_declared_on_row : Bool,
+  proof_verified : Bool,
+  proof_explicitly_names_case : Bool,
+  is_wildcard_or_blank : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (case_declared_on_row &&
+    proof_verified &&
+    proof_explicitly_names_case &&
+    !is_wildcard_or_blank) &&
+    (case_declared_on_row || !res) &&
+    (proof_verified || !res) &&
+    (proof_explicitly_names_case || !res) &&
+    (!is_wildcard_or_blank || !res),
+} {
+  case_declared_on_row &&
+  proof_verified &&
+  proof_explicitly_names_case &&
+  !is_wildcard_or_blank
+}
+
+///|
+/// Per-row-case coverage completeness kernel (Q14-21, Q14-22):
+/// Marks a multi-case row complete iff every declared case is covered
+/// (`covered_cases == total_cases > 0`) with zero unauthorized credit violations.
+pub fn row_case_coverage_complete(
+  total_cases : Int,
+  covered_cases : Int,
+  unauthorized_credits : Int,
+) -> Bool where {
+  proof_require: nonneg_count(total_cases) &&
+    nonneg_count(covered_cases) &&
+    nonneg_count(unauthorized_credits) &&
+    covered_cases <= total_cases,
+  proof_ensure: res => res ==
+    (total_cases > 0 &&
+    covered_cases == total_cases &&
+    unauthorized_credits == 0) &&
+    (!(total_cases == 0) || !res) &&
+    (!(covered_cases < total_cases) || !res) &&
+    (!(unauthorized_credits > 0) || !res),
+} {
+  total_cases > 0 &&
+  covered_cases == total_cases &&
+  unauthorized_credits == 0
+}
+
+///|
+/// `moon prove` Bool-lowering defect verdict classifier kernel (Q14-28):
+/// Strictly maps any Bool-lowering type error OR empty prover exit without goals
+/// to verdict code 9 (`tool-error`), NEVER `proved` (0), `passed` (1), or `unknown` (6).
+pub fn classify_bool_lowering_verdict_code(
+  is_bool_lowering_error : Bool,
+  empty_exit_without_goals : Bool,
+  fallback_verdict_code : Int,
+) -> Int where {
+  proof_require: valid_evidence_verdict_code(fallback_verdict_code),
+  proof_ensure: res => valid_evidence_verdict_code(res) &&
+    (!is_bool_lowering_error || res == 9) &&
+    (!empty_exit_without_goals || res == 9) &&
+    (!(!is_bool_lowering_error && !empty_exit_without_goals) ||
+      res == fallback_verdict_code) &&
+    (!(is_bool_lowering_error || empty_exit_without_goals) ||
+      (!is_positive_verdict_code(res) && res != 6)),
+} {
+  if is_bool_lowering_error || empty_exit_without_goals {
+    9
+  } else {
+    fallback_verdict_code
+  }
+}
+
+///|
+/// `moon prove` Bool-lowering containment audit kernel (Q14-28, Q14-29):
+/// Accepts a containment fixture run on a Bool-lowering defect ONLY when the
+/// goal actually executed AND the runner emitted exact verdict `tool-error` (9),
+/// rejecting `proved` (0), `passed` (1), `unknown` (6), or silent goal skips.
+pub fn bool_lowering_containment_admissible(
+  is_bool_lowering_error : Bool,
+  goal_executed : Bool,
+  reported_verdict_code : Int,
+) -> Bool where {
+  proof_require: valid_evidence_verdict_code(reported_verdict_code),
+  proof_ensure: res => (!is_bool_lowering_error ||
+    res == (goal_executed && reported_verdict_code == 9)) &&
+    (!(is_bool_lowering_error && !goal_executed) || !res) &&
+    (!(is_bool_lowering_error && is_positive_verdict_code(reported_verdict_code)) ||
+      !res) &&
+    (!(is_bool_lowering_error && reported_verdict_code == 6) || !res),
+} {
+  if is_bool_lowering_error {
+    goal_executed && reported_verdict_code == 9
+  } else {
+    goal_executed
+  }
+}
