@@ -171,6 +171,40 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
     }
   }
 
+  // Write fixture EasyCrypt proof file (clearly separate from real production repo where .ec is untracked / NEEDS-RUN!)
+  let fixture_proof_ec = tmp + "/fixture_secp256k1_fp_mul.ec"
+  @fs.write_string_to_file(
+    fixture_proof_ec,
+    "(* fixture EasyCrypt proof for W2-05/W2-14 test only *)\nlemma sfj_k1_fp_mul_spec_eq : true. by trivial. qed.\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write fixture_proof_ec failed")
+    }
+  }
+  let decl_sha = match sha256_file_hex(linked_mbt) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("hash linked_mbt failed: " + e)
+    }
+  }
+  let real_jazz_path = "../../" + boundary.jasmin_source
+  let art_sha = match sha256_file_hex(real_jazz_path) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("hash real jazz artifact failed: " + e)
+    }
+  }
+  let proof_sha = match sha256_file_hex(fixture_proof_ec) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("hash fixture_proof_ec failed: " + e)
+    }
+  }
+
   // Helper to write a receipt JSON and invoke `mars1 discharge-foreign-contract`
   fn run_discharge(
     file_name : String,
@@ -195,6 +229,8 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
       linked_mbt,
       "--repo-root",
       "../..",
+      "--proof-file",
+      fixture_proof_ec,
       "--receipt",
       p,
       "--expected-theorem",
@@ -212,7 +248,7 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
     ])
   }
 
-  // 1. Q12-02 Acceptance + Q12-03 Negative control: exact same-tree clean EasyCrypt proved receipt -> L2!
+  // 1. Q12-02 Acceptance + Q12-03 Negative control: exact same-tree clean EasyCrypt proved receipt -> L2! (fixture evidence)
   let valid_rec = @checker.make_easycrypt_discharge_receipt(
     @checker.EasyCrypt,
     @checker.Proved,
@@ -229,6 +265,12 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
     boundary.contract_name,
     boundary.symbol_name,
     boundary.contract,
+    source_digest=decl_sha,
+    artifact_path=boundary.jasmin_source,
+    artifact_digest=art_sha,
+    declaration_path=linked_mbt,
+    declaration_digest=decl_sha,
+    proof_digest=proof_sha,
   )
   let (rc_ok, out_ok) = run_discharge("valid.json", valid_rec, 0)
   if rc_ok != 0 {
@@ -242,8 +284,52 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
   assert_true(out_ok.contains("\"is_release_obligation\":true"))
   assert_true(out_ok.contains("\"discharged\":true"))
 
-  // 1b. W2-05 Negative control: manifest + valid receipt WITHOUT linked --source/--artifact -> MUST REJECT!
+  // 1a. W2-05 Negative control (production separation): WITHOUT --proof-file on real repo where .ec is untracked -> MUST REJECT (missing-proof-input)!
   let valid_p = tmp + "/valid.json"
+  let (rc_untracked_ec, out_untracked_ec) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    valid_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
+    lock_path, "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_2026_09_1_sha,
+    "--format", "json",
+  ])
+  assert_true(rc_untracked_ec != 0)
+  assert_true(out_untracked_ec.contains("\"discharged\":false"))
+  assert_true(out_untracked_ec.contains("\"evidence_level\":\"L0\""))
+  assert_true(out_untracked_ec.contains("missing-proof-input"))
+
+  // 1a2. W2-05 Negative control: SAME-SIGNATURE 1-byte implementation body change in .jazz -> MUST REJECT fail-closed!
+  let real_jazz_txt = @fs.read_file_to_string(real_jazz_path) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read real jazz source")
+    }
+  }
+  let same_sig_mutated_jazz_p = tmp + "/same_sig_mutated_secp256k1_fp.jazz"
+  @fs.write_string_to_file(
+    same_sig_mutated_jazz_p,
+    real_jazz_txt + "\n// 1-byte body/artifact change with identical export signature\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write same_sig_mutated_jazz_p failed")
+    }
+  }
+  let (rc_same_sig, out_same_sig) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--artifact",
+    same_sig_mutated_jazz_p, "--proof-file", fixture_proof_ec, "--receipt", valid_p,
+    "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
+    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_2026_09_1_sha, "--format",
+    "json",
+  ])
+  assert_true(rc_same_sig != 0)
+  assert_true(out_same_sig.contains("\"discharged\":false"))
+  assert_true(out_same_sig.contains("\"evidence_level\":\"L0\""))
+  assert_true(out_same_sig.contains("foreign-artifact-digest-mismatch"))
+  assert_true(out_same_sig.contains("proof-reads-digest-mismatch"))
+
+  // 1b. W2-05 Negative control: manifest + valid receipt WITHOUT linked --source/--artifact -> MUST REJECT!
   let (rc_nolink, out_nolink) = exec_mars_inproc([
     "mars1", "discharge-ffi", "--manifest", manifest_path, "--contract", "fc.sfj_k1_fp_mul",
     "--receipt", valid_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
@@ -287,6 +373,12 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
     boundary.contract_name,
     boundary.symbol_name,
     boundary.contract,
+    source_digest=decl_sha,
+    artifact_path=boundary.jasmin_source,
+    artifact_digest=art_sha,
+    declaration_path=linked_mbt,
+    declaration_digest=decl_sha,
+    proof_digest=proof_sha,
   )
   let (rc_stale, out_stale) = run_discharge("stale.json", stale_rec, 0)
   assert_true(rc_stale != 0)
@@ -318,6 +410,12 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
     boundary.contract_name,
     boundary.symbol_name,
     boundary.contract,
+    source_digest=decl_sha,
+    artifact_path=boundary.jasmin_source,
+    artifact_digest=art_sha,
+    declaration_path=linked_mbt,
+    declaration_digest=decl_sha,
+    proof_digest=proof_sha,
   )
   let (rc_be, out_be) = run_discharge("wrong_backend.json", non_ec, 0)
   assert_true(rc_be != 0)
@@ -339,6 +437,12 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
     boundary.contract_name,
     boundary.symbol_name,
     boundary.contract,
+    source_digest=decl_sha,
+    artifact_path=boundary.jasmin_source,
+    artifact_digest=art_sha,
+    declaration_path=linked_mbt,
+    declaration_digest=decl_sha,
+    proof_digest=proof_sha,
   )
   let (rc_v, out_v) = run_discharge("passed_not_proved.json", passed_not_proved, 0)
   assert_true(rc_v != 0)
@@ -391,7 +495,12 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
       boundary.contract_name,
       boundary.symbol_name,
       bad_spec,
-      source_digest=boundary.contract_digest,
+      source_digest=decl_sha,
+      artifact_path=boundary.jasmin_source,
+      artifact_digest=art_sha,
+      declaration_path=linked_mbt,
+      declaration_digest=decl_sha,
+      proof_digest=proof_sha,
     )
     let (rc_m, out_m) = run_discharge(fname, bad_rec, 0)
     assert_true(rc_m != 0)
@@ -430,6 +539,52 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
     None => fail("fc.sfj_k1_fp_mul missing")
   }
 
+  let tmp = match host_mkdtemp("mars-t10-w2-14-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let linked_mbt = tmp + "/linked.mbt"
+  @fs.write_string_to_file(
+    linked_mbt,
+    "///|\n/// @foreign-contract fc.sfj_k1_fp_mul\n#borrow(rp, ap, bp)\nextern \"c\" fn ffi_sfj_k1_fp_mul(\n  rp : FixedArray[UInt64],\n  ap : FixedArray[UInt64],\n  bp : FixedArray[UInt64],\n) -> Unit = \"sfj_k1_fp_mul\"\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write linked.mbt failed")
+    }
+  }
+  let fixture_proof_ec = tmp + "/fixture_secp256k1_fp_mul.ec"
+  @fs.write_string_to_file(
+    fixture_proof_ec,
+    "(* fixture EasyCrypt proof for W2-14 test only *)\nlemma sfj_k1_fp_mul_spec_eq : true. by trivial. qed.\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write fixture_proof_ec failed")
+    }
+  }
+  let decl_sha = match sha256_file_hex(linked_mbt) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("hash linked_mbt failed: " + e)
+    }
+  }
+  let art_sha = match sha256_file_hex("../../" + boundary.jasmin_source) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("hash jazz artifact failed: " + e)
+    }
+  }
+  let proof_sha = match sha256_file_hex(fixture_proof_ec) {
+    Ok(h) => h
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("hash fixture_proof_ec failed: " + e)
+    }
+  }
+
   let valid_rec = @checker.make_easycrypt_discharge_receipt(
     @checker.EasyCrypt,
     @checker.Proved,
@@ -446,6 +601,12 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
     boundary.contract_name,
     boundary.symbol_name,
     boundary.contract,
+    source_digest=decl_sha,
+    artifact_path=boundary.jasmin_source,
+    artifact_digest=art_sha,
+    declaration_path=linked_mbt,
+    declaration_digest=decl_sha,
+    proof_digest=proof_sha,
   )
   let valid_json = @checker.encode_easycrypt_discharge_receipt_json(valid_rec)
 
@@ -467,20 +628,6 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   assert_false(valid_json.contains("\"receipt_kind\""))
   assert_false(valid_json.contains("\"claimed_level\""))
 
-  let tmp = match host_mkdtemp("mars-t10-w2-14-") {
-    Some(d) => d
-    None => fail("cannot create temp dir")
-  }
-  let linked_mbt = tmp + "/linked.mbt"
-  @fs.write_string_to_file(
-    linked_mbt,
-    "///|\n/// @foreign-contract fc.sfj_k1_fp_mul\n#borrow(rp, ap, bp)\nextern \"c\" fn ffi_sfj_k1_fp_mul(\n  rp : FixedArray[UInt64],\n  ap : FixedArray[UInt64],\n  bp : FixedArray[UInt64],\n) -> Unit = \"sfj_k1_fp_mul\"\n",
-  ) catch {
-    _ => {
-      host_rm_rf(tmp)
-      fail("write linked.mbt failed")
-    }
-  }
   let valid_p = tmp + "/valid_v2.json"
   @fs.write_string_to_file(valid_p, valid_json) catch {
     _ => {
@@ -490,9 +637,10 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   }
   let (rc_ok, out_ok) = exec_mars_inproc([
     "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
-    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
-    valid_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
-    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--proof-file",
+    fixture_proof_ec, "--receipt", valid_p, "--expected-theorem",
+    "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path, "--tree", tree_oid,
+    "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
   ])
   if rc_ok != 0 {
     host_rm_rf(tmp)
@@ -529,9 +677,10 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   }
   let (rc_stale, out_stale) = exec_mars_inproc([
     "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
-    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
-    stale_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
-    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--proof-file",
+    fixture_proof_ec, "--receipt", stale_p, "--expected-theorem",
+    "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path, "--tree", tree_oid,
+    "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
   ])
   assert_true(rc_stale != 0)
   assert_true(out_stale.contains("\"discharged\":false"))
@@ -543,9 +692,10 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   // Also verify text format emits explicit discharged=false, level=L0, tree-oid-mismatch
   let (rc_stale_txt, out_stale_txt) = exec_mars_inproc([
     "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
-    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
-    stale_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
-    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "text",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--proof-file",
+    fixture_proof_ec, "--receipt", stale_p, "--expected-theorem",
+    "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path, "--tree", tree_oid,
+    "--jasminc-sha256", pinned_jasminc_sha, "--format", "text",
   ])
   assert_true(rc_stale_txt != 0)
   assert_true(out_stale_txt.contains("discharged: false"))
@@ -565,10 +715,10 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   }
   let (rc_seal, out_seal) = exec_mars_inproc([
     "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
-    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
-    broken_seal_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
-    lock_path, "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format",
-    "json",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--proof-file",
+    fixture_proof_ec, "--receipt", broken_seal_p, "--expected-theorem",
+    "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path, "--tree", tree_oid,
+    "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
   ])
   assert_true(rc_seal != 0)
   assert_true(out_seal.contains("\"discharged\":false"))
@@ -590,10 +740,10 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   }
   let (rc_mal, out_mal) = exec_mars_inproc([
     "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
-    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
-    malformed_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
-    lock_path, "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format",
-    "json",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--proof-file",
+    fixture_proof_ec, "--receipt", malformed_p, "--expected-theorem",
+    "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path, "--tree", tree_oid,
+    "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
   ])
   assert_true(rc_mal != 0)
   assert_true(out_mal.contains("\"discharged\":false"))
@@ -617,6 +767,12 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
     boundary.contract_name,
     boundary.symbol_name,
     boundary.contract,
+    source_digest=decl_sha,
+    artifact_path=boundary.jasmin_source,
+    artifact_digest=art_sha,
+    declaration_path=linked_mbt,
+    declaration_digest=decl_sha,
+    proof_digest=proof_sha,
   )
   let passed_p = tmp + "/passed_v2.json"
   @fs.write_string_to_file(
@@ -630,9 +786,10 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   }
   let (rc_pass, out_pass) = exec_mars_inproc([
     "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
-    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
-    passed_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
-    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--proof-file",
+    fixture_proof_ec, "--receipt", passed_p, "--expected-theorem",
+    "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path, "--tree", tree_oid,
+    "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
   ])
   assert_true(rc_pass != 0)
   assert_true(out_pass.contains("\"discharged\":false"))

@@ -556,6 +556,7 @@ pub(all) struct FfiParamSig {
 #derive(Eq, @debug.Debug)
 pub(all) struct MoonBitFfiDecl {
   source_path : String
+  source_sha256 : String
   line_no : Int
   moonbit_decl : String
   symbol_name : String
@@ -912,6 +913,7 @@ pub fn parse_moonbit_ffi_declarations(
   source_path : String,
   source_text : String,
 ) -> Array[MoonBitFfiDecl] {
+  let source_sha256 = t08_sha256_utf8_hex(source_text)
   let lines = q12_split_lines(source_text)
   let out : Array[MoonBitFfiDecl] = []
   let mut i = 0
@@ -999,6 +1001,7 @@ pub fn parse_moonbit_ffi_declarations(
         let (params, return_type) = q12_parse_mbt_params_and_return(raw_signature)
         out.push({
           source_path,
+          source_sha256,
           line_no: i + 1,
           moonbit_decl: decl_name,
           symbol_name: sym,
@@ -1965,6 +1968,7 @@ pub fn check_mars_ffi_contract_rows(
     if has_any_ffi_ext {
       let decl : MoonBitFfiDecl = {
         source_path: rb.module_name,
+        source_sha256: "",
         line_no: rb.block.span.line,
         moonbit_decl: rb.qualified_id,
         symbol_name: sym_name,
@@ -2036,6 +2040,12 @@ pub(all) struct EasyCryptDischargeReceipt {
   contract : ForeignContractSpec
   contract_digest : String
   source_digest : String
+  artifact_path : String
+  artifact_digest : String
+  declaration_path : String
+  declaration_digest : String
+  proof_digest : String
+  reads : Array[@ev.ReadEntry]
   receipt_sha256 : String
 }
 
@@ -2233,6 +2243,10 @@ pub fn to_evidence_receipt_v2(
   let extensions : Array[@ev.ExtensionSlot] = [
     { key: "x-foreign-contract-abi", value: @ev.ExtString(r.contract.abi_calling_convention) },
     { key: "x-foreign-contract-alias", value: @ev.ExtString(r.contract.alias_discipline) },
+    { key: "x-foreign-contract-artifact-digest", value: @ev.ExtString(r.artifact_digest) },
+    { key: "x-foreign-contract-artifact-path", value: @ev.ExtString(r.artifact_path) },
+    { key: "x-foreign-contract-declaration-digest", value: @ev.ExtString(r.declaration_digest) },
+    { key: "x-foreign-contract-declaration-path", value: @ev.ExtString(r.declaration_path) },
     { key: "x-foreign-contract-digest", value: @ev.ExtString(r.contract_digest) },
     { key: "x-foreign-contract-dirty-paths", value: @ev.ExtStringArray(r.dirty_paths) },
     { key: "x-foreign-contract-id", value: @ev.ExtString(r.contract_name) },
@@ -2240,6 +2254,7 @@ pub fn to_evidence_receipt_v2(
     { key: "x-foreign-contract-jasminc-version", value: @ev.ExtString(r.jasminc_version) },
     { key: "x-foreign-contract-layout", value: @ev.ExtString(r.contract.representation_layout) },
     { key: "x-foreign-contract-memory", value: @ev.ExtString(r.contract.memory_footprint) },
+    { key: "x-foreign-contract-proof-digest", value: @ev.ExtString(r.proof_digest) },
     { key: "x-foreign-contract-proof-file", value: @ev.ExtString(r.easycrypt_proof_file) },
     { key: "x-foreign-contract-result", value: @ev.ExtString(r.contract.result_contract) },
     { key: "x-foreign-contract-source-digest", value: @ev.ExtString(r.source_digest) },
@@ -2247,9 +2262,21 @@ pub fn to_evidence_receipt_v2(
     { key: "x-foreign-contract-target-arch", value: @ev.ExtString(r.target_arch) },
     { key: "x-foreign-contract-theorem", value: @ev.ExtString(r.easycrypt_theorem) },
   ]
-  let reads : Array[@ev.ReadEntry] = [
-    { path: r.easycrypt_proof_file, sha256: r.source_digest },
-  ]
+  let reads : Array[@ev.ReadEntry] = if r.reads.length() > 0 {
+    r.reads
+  } else {
+    let rs : Array[@ev.ReadEntry] = []
+    if !dp_is_blank(r.easycrypt_proof_file) && dp_is_lower_hex_64(r.proof_digest) {
+      rs.push({ path: r.easycrypt_proof_file, sha256: r.proof_digest })
+    }
+    if !dp_is_blank(r.artifact_path) && dp_is_lower_hex_64(r.artifact_digest) {
+      rs.push({ path: r.artifact_path, sha256: r.artifact_digest })
+    }
+    if !dp_is_blank(r.declaration_path) && dp_is_lower_hex_64(r.declaration_digest) {
+      rs.push({ path: r.declaration_path, sha256: r.declaration_digest })
+    }
+    rs
+  }
   match
     @ev.ReceiptV2::create(
       kind~,
@@ -2412,11 +2439,49 @@ pub fn make_easycrypt_discharge_receipt(
   symbol_name : String,
   contract : ForeignContractSpec,
   source_digest? : String = "",
+  artifact_path? : String = "",
+  artifact_digest? : String = "",
+  declaration_path? : String = "",
+  declaration_digest? : String = "",
+  proof_digest? : String = "",
+  reads? : Array[@ev.ReadEntry]? = None,
 ) -> EasyCryptDischargeReceipt {
   let cdig = compute_foreign_contract_digest(
     contract_name, symbol_name, target_arch, contract,
   )
-  let sdig = if dp_is_blank(source_digest) { cdig } else { source_digest }
+  // W2-05: NEVER fall back to contract_digest for source_digest, artifact_digest, declaration_digest, or proof_digest!
+  let decl_dig = if !dp_is_blank(declaration_digest) {
+    declaration_digest
+  } else {
+    source_digest
+  }
+  let sdig = if !dp_is_blank(source_digest) { source_digest } else { decl_dig }
+  let art_p = if !dp_is_blank(artifact_path) {
+    artifact_path
+  } else {
+    symbol_name + ".jazz"
+  }
+  let decl_p = if !dp_is_blank(declaration_path) {
+    declaration_path
+  } else {
+    contract_name + ".mbt"
+  }
+  let resolved_reads : Array[@ev.ReadEntry] = match reads {
+    Some(rs) => rs
+    None => {
+      let rs : Array[@ev.ReadEntry] = []
+      if !dp_is_blank(easycrypt_proof_file) && dp_is_lower_hex_64(proof_digest) {
+        rs.push({ path: easycrypt_proof_file, sha256: proof_digest })
+      }
+      if !dp_is_blank(art_p) && dp_is_lower_hex_64(artifact_digest) {
+        rs.push({ path: art_p, sha256: artifact_digest })
+      }
+      if !dp_is_blank(decl_p) && dp_is_lower_hex_64(decl_dig) {
+        rs.push({ path: decl_p, sha256: decl_dig })
+      }
+      rs
+    }
+  }
   let base : EasyCryptDischargeReceipt = {
     schema: Q04_EVIDENCE_SCHEMA_V2,
     receipt_kind: EASYCRYPT_DISCHARGE_RECEIPT_KIND,
@@ -2438,6 +2503,12 @@ pub fn make_easycrypt_discharge_receipt(
     contract,
     contract_digest: cdig,
     source_digest: sdig,
+    artifact_path: art_p,
+    artifact_digest,
+    declaration_path: decl_p,
+    declaration_digest: decl_dig,
+    proof_digest,
+    reads: resolved_reads,
     receipt_sha256: "",
   }
   { ..base, receipt_sha256: compute_easycrypt_discharge_receipt_sha256(base) }
@@ -2599,6 +2670,31 @@ pub fn decode_easycrypt_discharge_receipt_json(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let artifact_path = match
+    q12_req_ext_string(exts, mal, "x-foreign-contract-artifact-path") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let artifact_digest = match
+    q12_req_ext_string(exts, mal, "x-foreign-contract-artifact-digest") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let declaration_path = match
+    q12_req_ext_string(exts, mal, "x-foreign-contract-declaration-path") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let declaration_digest = match
+    q12_req_ext_string(exts, mal, "x-foreign-contract-declaration-digest") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let proof_digest = match
+    q12_req_ext_string(exts, mal, "x-foreign-contract-proof-digest") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let backend_raw = ev_rec.backend()
   Ok({
     schema: ev_rec.schema(),
@@ -2627,6 +2723,12 @@ pub fn decode_easycrypt_discharge_receipt_json(
     },
     contract_digest,
     source_digest,
+    artifact_path,
+    artifact_digest,
+    declaration_path,
+    declaration_digest,
+    proof_digest,
+    reads,
     receipt_sha256: ev_rec.receipt_sha256(),
   })
 }
@@ -2644,6 +2746,7 @@ pub(all) struct ForeignDischargeGateContext {
   gate_dirty_count : Int
   expected_easycrypt_theorem : String
   expected_source_digest : String
+  expected_proof_digest : String
   linked_symbol : LinkedSymbolEvidence?
 }
 
@@ -2655,6 +2758,7 @@ pub fn ForeignDischargeGateContext::x86_64_clean(
   expected_jasminc_binary_sha256 : String,
   expected_easycrypt_theorem? : String = "",
   expected_source_digest? : String = "",
+  expected_proof_digest? : String = "",
   linked_symbol? : LinkedSymbolEvidence? = None,
 ) -> ForeignDischargeGateContext {
   {
@@ -2666,6 +2770,7 @@ pub fn ForeignDischargeGateContext::x86_64_clean(
     gate_dirty_count: 0,
     expected_easycrypt_theorem,
     expected_source_digest,
+    expected_proof_digest,
     linked_symbol,
   }
 }
@@ -2700,6 +2805,10 @@ pub(all) enum ForeignDischargeRejectionCode {
   MissingLinkedDeclaration
   MissingLinkedArtifact
   LinkedContractMismatch
+  ForeignArtifactDigestMismatch
+  ForeignDeclarationDigestMismatch
+  ProofReadsDigestMismatch
+  MissingProofInput
 }
 
 ///|
@@ -2733,6 +2842,10 @@ pub fn ForeignDischargeRejectionCode::to_wire_string(
     MissingLinkedDeclaration => "missing-linked-declaration"
     MissingLinkedArtifact => "missing-linked-artifact"
     LinkedContractMismatch => "linked-contract-mismatch"
+    ForeignArtifactDigestMismatch => "foreign-artifact-digest-mismatch"
+    ForeignDeclarationDigestMismatch => "foreign-declaration-digest-mismatch"
+    ProofReadsDigestMismatch => "proof-reads-digest-mismatch"
+    MissingProofInput => "missing-proof-input"
   }
 }
 
@@ -2854,6 +2967,59 @@ pub fn discharge_foreign_contract(
       receipt.source_digest +
       "')",
     )
+  }
+  // W2-05: Verify proof input file bytes on the selected tree match receipt proof_digest AND reads entry!
+  let mut proof_input_ok = true
+  if !dp_is_lower_hex_64(gate_ctx.expected_proof_digest) {
+    proof_input_ok = false
+    envelope_and_digest_ok = false
+    codes.push(MissingProofInput)
+    reasons.push(
+      "W2-05: missing actual EasyCrypt proof input file digest on selected tree for '" +
+      receipt.easycrypt_proof_file +
+      "'",
+    )
+  } else {
+    if !dp_is_lower_hex_64(receipt.proof_digest) ||
+      receipt.proof_digest != gate_ctx.expected_proof_digest {
+      proof_input_ok = false
+      envelope_and_digest_ok = false
+      if !codes.contains(ProofReadsDigestMismatch) {
+        codes.push(ProofReadsDigestMismatch)
+      }
+      reasons.push(
+        "W2-05: EasyCrypt receipt x-foreign-contract-proof-digest mismatch (expected='" +
+        gate_ctx.expected_proof_digest +
+        "', receipt='" +
+        receipt.proof_digest +
+        "')",
+      )
+    }
+    let mut proof_read_matched = false
+    let mut proof_read_conflict = false
+    for rd in receipt.reads {
+      if rd.path == receipt.easycrypt_proof_file {
+        if rd.sha256 == gate_ctx.expected_proof_digest {
+          proof_read_matched = true
+        } else {
+          proof_read_conflict = true
+        }
+      }
+    }
+    if !proof_read_matched || proof_read_conflict {
+      proof_input_ok = false
+      envelope_and_digest_ok = false
+      if !codes.contains(ProofReadsDigestMismatch) {
+        codes.push(ProofReadsDigestMismatch)
+      }
+      reasons.push(
+        "W2-05: EasyCrypt receipt reads[] omits or mismatches actual proof file '" +
+        receipt.easycrypt_proof_file +
+        "' digest '" +
+        gate_ctx.expected_proof_digest +
+        "'",
+      )
+    }
   }
   let recomputed_receipt_sha = compute_easycrypt_discharge_receipt_sha256(
     receipt,
@@ -3186,9 +3352,92 @@ pub fn discharge_foreign_contract(
           ")",
         )
       }
+      // W2-05: Compare ACTUAL hashed linked artifact bytes AND ACTUAL hashed declaration bytes
+      // against receipt-bound typed extensions AND receipt reads[] entries!
+      let mut art_bytes_bound = dp_is_lower_hex_64(receipt.artifact_digest) &&
+        dp_is_lower_hex_64(ev.artifact.artifact_sha256) &&
+        receipt.artifact_digest == ev.artifact.artifact_sha256
+      if !art_bytes_bound {
+        codes.push(ForeignArtifactDigestMismatch)
+        reasons.push(
+          "W2-05: linked artifact byte digest '" +
+          ev.artifact.artifact_sha256 +
+          "' does not match receipt x-foreign-contract-artifact-digest '" +
+          receipt.artifact_digest +
+          "' (same-signature implementation change rejected)",
+        )
+      }
+      let mut art_read_matched = false
+      let mut art_read_conflict = false
+      for rd in receipt.reads {
+        let path_matches = rd.path == receipt.artifact_path ||
+          rd.path == boundary.jasmin_source ||
+          rd.path == ev.artifact.artifact_path ||
+          ev.artifact.artifact_path.has_suffix("/" + rd.path)
+        if path_matches {
+          if rd.sha256 == ev.artifact.artifact_sha256 {
+            art_read_matched = true
+          } else {
+            art_read_conflict = true
+          }
+        }
+      }
+      if !art_read_matched || art_read_conflict {
+        art_bytes_bound = false
+        if !codes.contains(ProofReadsDigestMismatch) {
+          codes.push(ProofReadsDigestMismatch)
+        }
+        reasons.push(
+          "W2-05: EasyCrypt receipt reads[] omits or mismatches linked artifact digest '" +
+          ev.artifact.artifact_sha256 +
+          "'",
+        )
+      }
+      let mut decl_bytes_bound = dp_is_lower_hex_64(ev.moonbit_decl.source_sha256) &&
+        dp_is_lower_hex_64(receipt.declaration_digest) &&
+        receipt.declaration_digest == ev.moonbit_decl.source_sha256 &&
+        receipt.source_digest == ev.moonbit_decl.source_sha256 &&
+        gate_ctx.expected_source_digest == ev.moonbit_decl.source_sha256
+      if !decl_bytes_bound {
+        codes.push(ForeignDeclarationDigestMismatch)
+        reasons.push(
+          "W2-05: linked declaration byte digest '" +
+          ev.moonbit_decl.source_sha256 +
+          "' does not match receipt declaration/source digests ('" +
+          receipt.declaration_digest +
+          "' / '" +
+          receipt.source_digest +
+          "')",
+        )
+      }
+      let mut decl_read_matched = false
+      let mut decl_read_conflict = false
+      for rd in receipt.reads {
+        let path_matches = rd.path == receipt.declaration_path ||
+          rd.path == ev.moonbit_decl.source_path ||
+          ev.moonbit_decl.source_path.has_suffix("/" + rd.path)
+        if path_matches {
+          if rd.sha256 == ev.moonbit_decl.source_sha256 {
+            decl_read_matched = true
+          } else {
+            decl_read_conflict = true
+          }
+        }
+      }
+      if !decl_read_matched || decl_read_conflict {
+        decl_bytes_bound = false
+        if !codes.contains(ProofReadsDigestMismatch) {
+          codes.push(ProofReadsDigestMismatch)
+        }
+        reasons.push(
+          "W2-05: EasyCrypt receipt reads[] omits or mismatches linked declaration digest '" +
+          ev.moonbit_decl.source_sha256 +
+          "'",
+        )
+      }
       let linked_admissible = @proofs.foreign_linked_symbol_binding_admissible(
-        has_decl && contract_ann_ok,
-        has_art,
+        has_decl && contract_ann_ok && decl_bytes_bound,
+        has_art && art_bytes_bound && proof_input_ok,
         d_sym && a_sym && ev.moonbit_decl.symbol_name == receipt.symbol_name && ev.artifact.symbol_name == receipt.symbol_name,
         d_abi && a_abi,
         d_lay && a_lay && cross_arity_ok,

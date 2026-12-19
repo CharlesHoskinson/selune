@@ -52,8 +52,18 @@ fn q12_test_expected_theorem() -> String {
 }
 
 ///|
+fn q12_test_proof_digest() -> String {
+  t08_sha256_utf8_hex("(* fixture easycrypt proof secp256k1_fp_mul *)")
+}
+
+///|
 fn q12_test_source_digest() -> String {
-  "4444444444444444444444444444444444444444444444444444444444444444"
+  q12_test_linked_symbol().moonbit_decl.source_sha256
+}
+
+///|
+fn q12_test_artifact_digest() -> String {
+  q12_test_linked_symbol().artifact.artifact_sha256
 }
 
 ///|
@@ -94,6 +104,7 @@ fn q12_test_gate_ctx() -> ForeignDischargeGateContext {
     q12_test_jasminc_sha(),
     expected_easycrypt_theorem=q12_test_expected_theorem(),
     expected_source_digest=q12_test_source_digest(),
+    expected_proof_digest=q12_test_proof_digest(),
     linked_symbol=Some(q12_test_linked_symbol()),
   )
 }
@@ -117,6 +128,11 @@ fn q12_test_valid_receipt(b : FFIBoundary) -> EasyCryptDischargeReceipt {
     b.symbol_name,
     b.contract,
     source_digest=q12_test_source_digest(),
+    artifact_path=b.jasmin_source,
+    artifact_digest=q12_test_artifact_digest(),
+    declaration_path="test_ffi.mbt",
+    declaration_digest=q12_test_source_digest(),
+    proof_digest=q12_test_proof_digest(),
   )
 }
 
@@ -981,4 +997,118 @@ test "W2-05: Reject zero bindings and mutated linked declaration contract with u
   assert_eq(r_ok.evidence_level, L2)
   assert_eq(r_ok.verified_linked_decl_path, "test_ffi.mbt")
   assert_eq(r_ok.verified_artifact_sha256, good_linked.artifact.artifact_sha256)
+}
+
+///|
+test "W2-05 r3: same-signature 1-byte implementation body change, declaration byte change, proof byte change, and reads omission MUST all reject fail-closed" {
+  let b = q12_test_boundary()
+  let good_ctx = q12_test_gate_ctx()
+  let rec = q12_test_valid_receipt(b)
+  let good_linked = q12_test_linked_symbol()
+
+  // 1. Same-signature 1-byte implementation body change (identical signature & memory footprint!) -> MUST reject!
+  let same_sig_mutated_jazz =
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) {
+    #|  reg u64 a0 b0;
+    #|  a0 = [ap + 0];
+    #|  b0 = [bp + 0];
+    #|  a0 ^= b0;
+    #|  [rp + 0] = a0;
+    #|}
+  let mut_art = match
+    parse_linked_artifact_symbol(
+      "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      same_sig_mutated_jazz,
+      "sfj_k1_fp_mul",
+    ) {
+    Ok(a) => a
+    Err(e) => fail("unexpected jazz parse err: " + e)
+  }
+  assert_true(mut_art.artifact_sha256 != good_linked.artifact.artifact_sha256)
+  let r_same_sig = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    linked_symbol: Some({ moonbit_decl: good_linked.moonbit_decl, artifact: mut_art }),
+  })
+  assert_false(r_same_sig.ok)
+  assert_eq(r_same_sig.status, ProvisionalGiven)
+  assert_eq(r_same_sig.evidence_level, L0)
+  assert_true(
+    r_same_sig.rejection_codes.contains(ForeignArtifactDigestMismatch),
+  )
+  assert_true(r_same_sig.rejection_codes.contains(ProofReadsDigestMismatch))
+
+  // 2. Declaration byte change (even comment-only change keeping exact signature!) -> MUST reject!
+  let mutated_decl_src =
+    #|///|
+    #|/// mutated comment byte keeping signature identical
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let mut_decls = parse_moonbit_ffi_declarations("test_ffi.mbt", mutated_decl_src)
+  let r_decl_chg = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    expected_source_digest: mut_decls[0].source_sha256,
+    linked_symbol: Some({ moonbit_decl: mut_decls[0], artifact: good_linked.artifact }),
+  })
+  assert_false(r_decl_chg.ok)
+  assert_eq(r_decl_chg.evidence_level, L0)
+  assert_true(
+    r_decl_chg.rejection_codes.contains(ForeignDeclarationDigestMismatch),
+  )
+  assert_true(r_decl_chg.rejection_codes.contains(ProofReadsDigestMismatch))
+
+  // 3. Proof file byte change -> MUST reject!
+  let r_proof_chg = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    expected_proof_digest: t08_sha256_utf8_hex("(* mutated proof bytes *)"),
+  })
+  assert_false(r_proof_chg.ok)
+  assert_eq(r_proof_chg.evidence_level, L0)
+  assert_true(r_proof_chg.rejection_codes.contains(ProofReadsDigestMismatch))
+
+  // 4. Missing proof input on selected tree -> MUST reject!
+  let r_no_proof = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    expected_proof_digest: "",
+  })
+  assert_false(r_no_proof.ok)
+  assert_eq(r_no_proof.evidence_level, L0)
+  assert_true(r_no_proof.rejection_codes.contains(MissingProofInput))
+
+  // 5. Receipt reads[] omits artifact entry even when x-foreign-contract-artifact-digest matches -> MUST reject!
+  let rec_omit_art_read = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    q12_test_expected_theorem(),
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+    source_digest=q12_test_source_digest(),
+    artifact_path=b.jasmin_source,
+    artifact_digest=q12_test_artifact_digest(),
+    declaration_path="test_ffi.mbt",
+    declaration_digest=q12_test_source_digest(),
+    proof_digest=q12_test_proof_digest(),
+    reads=Some([
+      { path: "proofs/ec/secp256k1_fp_mul.ec", sha256: q12_test_proof_digest() },
+      { path: "test_ffi.mbt", sha256: q12_test_source_digest() },
+    ]),
+  )
+  let r_omit_read = discharge_foreign_contract(b, rec_omit_art_read, good_ctx)
+  assert_false(r_omit_read.ok)
+  assert_eq(r_omit_read.evidence_level, L0)
+  assert_true(r_omit_read.rejection_codes.contains(ProofReadsDigestMismatch))
 }

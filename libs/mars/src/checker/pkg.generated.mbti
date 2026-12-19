@@ -215,7 +215,7 @@ pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceRe
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
 
-pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec, source_digest? : String) -> EasyCryptDischargeReceipt
+pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec, source_digest? : String, artifact_path? : String, artifact_digest? : String, declaration_path? : String, declaration_digest? : String, proof_digest? : String, reads? : Array[@agentic_evidence.ReadEntry]?) -> EasyCryptDischargeReceipt
 
 pub fn make_ffi_boundary(String, String, String, String, String, String, ForeignContractSpec) -> FFIBoundary
 
@@ -584,6 +584,12 @@ pub(all) struct EasyCryptDischargeReceipt {
   contract : ForeignContractSpec
   contract_digest : String
   source_digest : String
+  artifact_path : String
+  artifact_digest : String
+  declaration_path : String
+  declaration_digest : String
+  proof_digest : String
+  reads : Array[@agentic_evidence.ReadEntry]
   receipt_sha256 : String
 }
 
@@ -711,9 +717,10 @@ pub(all) struct ForeignDischargeGateContext {
   gate_dirty_count : Int32
   expected_easycrypt_theorem : String
   expected_source_digest : String
+  expected_proof_digest : String
   linked_symbol : LinkedSymbolEvidence?
 }
-pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String, expected_easycrypt_theorem? : String, expected_source_digest? : String, linked_symbol? : LinkedSymbolEvidence?) -> Self
+pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String, expected_easycrypt_theorem? : String, expected_source_digest? : String, expected_proof_digest? : String, linked_symbol? : LinkedSymbolEvidence?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ForeignDischargeRejectionCode {
@@ -743,6 +750,10 @@ pub(all) enum ForeignDischargeRejectionCode {
   MissingLinkedDeclaration
   MissingLinkedArtifact
   LinkedContractMismatch
+  ForeignArtifactDigestMismatch
+  ForeignDeclarationDigestMismatch
+  ProofReadsDigestMismatch
+  MissingProofInput
 }
 pub fn ForeignDischargeRejectionCode::to_wire_string(Self) -> String
 
@@ -905,6 +916,7 @@ pub(all) struct MarkdownSourceFile {
 #derive(Eq, @debug.Debug)
 pub(all) struct MoonBitFfiDecl {
   source_path : String
+  source_sha256 : String
   line_no : Int32
   moonbit_decl : String
   symbol_name : String

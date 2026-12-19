@@ -446,11 +446,12 @@ fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
 
 ///|
 fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --source <file.mbt> (--artifact <file.jazz|.c> | --repo-root <dir>) --receipt <easycrypt_receipt.json> --expected-theorem <name> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--source-digest <64-hex>] [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]"
+  let usage = "Usage: mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --source <file.mbt> (--artifact <file.jazz|.c> | --repo-root <dir>) [--proof-file <file.ec>] --receipt <easycrypt_receipt.json> --expected-theorem <name> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--source-digest <64-hex>] [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]"
   let mut manifest_path = ""
   let mut contract_name = ""
   let mut source_path = ""
   let mut artifact_path = ""
+  let mut proof_file_override = ""
   let mut repo_root = ""
   let mut receipt_path = ""
   let mut expected_theorem = ""
@@ -477,6 +478,9 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--artifact" && i + 1 < args.length() {
       artifact_path = args[i + 1]
+      i = i + 2
+    } else if a == "--proof-file" && i + 1 < args.length() {
+      proof_file_override = args[i + 1]
       i = i + 2
     } else if a == "--repo-root" && i + 1 < args.length() {
       repo_root = args[i + 1]
@@ -589,13 +593,10 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
       Err(e) => return (2, "Q12-02: cannot resolve git tree OID: " + e)
     }
   }
-  let resolved_source_digest = if source_digest != "" {
-    source_digest
-  } else {
-    boundary.contract_digest
-  }
-  // W2-05: Extract actual linked MoonBit extern declaration AND linked .jazz/C artifact.
-  // Never discharge from manifest + receipt alone!
+  // W2-05: NEVER fall back source_digest to boundary.contract_digest!
+  // Always hash the ACTUAL declaration bytes, ACTUAL linked artifact bytes,
+  // and ACTUAL EasyCrypt proof input file bytes on the selected tree!
+  let mut actual_decl_sha = ""
   let mut linked_symbol : @checker.LinkedSymbolEvidence? = None
   let resolved_art_path = if artifact_path != "" {
     artifact_path
@@ -608,6 +609,17 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
   } else {
     ""
   }
+  if source_path != "" {
+    match sha256_file_hex(source_path) {
+      Ok(h) => actual_decl_sha = h
+      Err(_) => ()
+    }
+  }
+  let resolved_source_digest = if source_digest != "" {
+    source_digest
+  } else {
+    actual_decl_sha
+  }
   if source_path != "" && resolved_art_path != "" {
     let src_txt = @fs.read_file_to_string(source_path) catch {
       _ => ""
@@ -615,7 +627,11 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
     let art_txt = @fs.read_file_to_string(resolved_art_path) catch {
       _ => ""
     }
-    if src_txt != "" && art_txt != "" {
+    let art_raw_sha = match sha256_file_hex(resolved_art_path) {
+      Ok(h) => h
+      Err(_) => ""
+    }
+    if src_txt != "" && art_txt != "" && actual_decl_sha != "" && art_raw_sha != "" {
       let decls = @checker.parse_moonbit_ffi_declarations(source_path, src_txt)
       let mut found_decl : @checker.MoonBitFfiDecl? = None
       for d in decls {
@@ -624,7 +640,7 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
           None => false
         }
         if matches_contract || d.symbol_name == boundary.symbol_name {
-          found_decl = Some(d)
+          found_decl = Some({ ..d, source_sha256: actual_decl_sha })
           break
         }
       }
@@ -638,10 +654,41 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
           ),
         ) {
         (Some(d), Ok(a)) =>
-          linked_symbol = Some({ moonbit_decl: d, artifact: a })
+          linked_symbol = Some({
+            moonbit_decl: d,
+            artifact: { ..a, artifact_sha256: art_raw_sha },
+          })
         _ => ()
       }
     }
+  }
+  // Resolve & hash actual EasyCrypt proof input file bytes on the selected tree
+  let resolved_proof_path = if proof_file_override != "" {
+    proof_file_override
+  } else if repo_root != "" {
+    match @checker.decode_easycrypt_discharge_receipt_json(receipt_raw) {
+      Ok(dec_rec) =>
+        if dec_rec.easycrypt_proof_file != "" {
+          if repo_root.has_suffix("/") {
+            repo_root + dec_rec.easycrypt_proof_file
+          } else {
+            repo_root + "/" + dec_rec.easycrypt_proof_file
+          }
+        } else {
+          ""
+        }
+      Err(_) => ""
+    }
+  } else {
+    ""
+  }
+  let actual_proof_sha = if resolved_proof_path != "" {
+    match sha256_file_hex(resolved_proof_path) {
+      Ok(h) => h
+      Err(_) => ""
+    }
+  } else {
+    ""
   }
   let gate_ctx : @checker.ForeignDischargeGateContext = {
     expected_tree_sha: resolved_tree,
@@ -652,6 +699,7 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
     gate_dirty_count: dirty_count,
     expected_easycrypt_theorem: expected_theorem,
     expected_source_digest: resolved_source_digest,
+    expected_proof_digest: actual_proof_sha,
     linked_symbol,
   }
   let res = @checker.discharge_foreign_contract_from_json(
