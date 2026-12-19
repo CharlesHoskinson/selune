@@ -128,6 +128,92 @@ pub fn can_quarantine_row3_dir(
 }
 
 ///|
+/// Q08-01 / Q08-02: Total typed map relating the 5 plan states
+/// (`0=Idle, 1=Active, 2=Done, 3=Hung, 4=Killed`) to the 6 runtime states
+/// (`0=Created, 1=Running, 2=Submitted, 3=Abandoned, 4=Sealed, 5=Reclaimed`).
+pub fn q08_cell_state_pair_allowed(
+  plan_code : Int32,
+  runtime_code : Int32,
+) -> Bool where {
+  proof_require: 0 <= plan_code &&
+  plan_code <= 4 &&
+  0 <= runtime_code &&
+  runtime_code <= 5,
+  proof_ensure: res => {
+    (if plan_code == 0 { res == (runtime_code == 0) } else { true }) &&
+    (if plan_code == 1 { res == (runtime_code != 3) } else { true }) &&
+    (if plan_code == 2 {
+      res == (runtime_code == 2 || runtime_code == 4 || runtime_code == 5)
+    } else {
+      true
+    }) &&
+    (if plan_code == 3 { res == (runtime_code != 2) } else { true }) &&
+    (if plan_code == 4 {
+      res == (runtime_code == 3 || runtime_code == 4 || runtime_code == 5)
+    } else {
+      true
+    }) &&
+    (if plan_code == 2 && (runtime_code == 0 || runtime_code == 1 || runtime_code == 3) {
+      !res
+    } else {
+      true
+    })
+  },
+} {
+  if plan_code == 0 {
+    runtime_code == 0
+  } else if plan_code == 1 {
+    runtime_code != 3
+  } else if plan_code == 2 {
+    runtime_code == 2 || runtime_code == 4 || runtime_code == 5
+  } else if plan_code == 3 {
+    runtime_code != 2
+  } else {
+    runtime_code == 3 || runtime_code == 4 || runtime_code == 5
+  }
+}
+
+///|
+/// Q08 write-lease fencing guard:
+/// Displaced/stale write leases (`lease_fence < active_fence`) or inactive write
+/// grants are strictly refused; only an active write grant holding the exact
+/// current fence token may write.
+pub fn q08_write_lease_fenced(
+  lease_fence : Int64,
+  active_fence : Int64,
+  write_grant_live : Bool,
+) -> Bool where {
+  proof_require: lease_fence >= 0L && active_fence >= 0L,
+  proof_ensure: res => {
+    (if !write_grant_live { !res } else { true }) &&
+    (if lease_fence < active_fence { !res } else { true }) &&
+    (if lease_fence != active_fence { !res } else { true }) &&
+    res == (write_grant_live && lease_fence == active_fence)
+  },
+} {
+  write_grant_live && lease_fence == active_fence
+}
+
+///|
+/// Q08-11 single repair-cell uniqueness guard under global CRITICAL finding:
+/// When a global CRITICAL finding is open, at most one repair cell holding a
+/// valid ruling Receipt may occupy the repair slot.
+pub fn q08_repair_slot_available(
+  is_global_critical : Bool,
+  active_repair_count : Int32,
+  has_valid_ruling : Bool,
+) -> Bool where {
+  proof_require: 0 <= active_repair_count && active_repair_count <= 2147483647,
+  proof_ensure: res => {
+    (if is_global_critical && active_repair_count >= 1 { !res } else { true }) &&
+    (if is_global_critical && !has_valid_ruling { !res } else { true }) &&
+    res == (!is_global_critical || (has_valid_ruling && active_repair_count == 0))
+  },
+} {
+  !is_global_critical || (has_valid_ruling && active_repair_count == 0)
+}
+
+///|
 test "verified cell GC safety kernels match runtime behavior" {
   assert_eq(next_collector_fence(0L), 1L)
   assert_eq(next_collector_fence(41L), 42L)
@@ -159,4 +245,15 @@ test "verified cell GC safety kernels match runtime behavior" {
   assert_false(can_quarantine_row3_dir(true, false))
   assert_false(can_quarantine_row3_dir(false, true))
   assert_true(can_quarantine_row3_dir(false, false))
+  // Q08 state map, write-lease fencing, and global CRITICAL repair-slot uniqueness
+  assert_true(q08_cell_state_pair_allowed(0, 0))
+  assert_false(q08_cell_state_pair_allowed(0, 1))
+  assert_true(q08_cell_state_pair_allowed(1, 5))
+  assert_false(q08_cell_state_pair_allowed(2, 3))
+  assert_true(q08_write_lease_fenced(3L, 3L, true))
+  assert_false(q08_write_lease_fenced(2L, 3L, true))
+  assert_false(q08_write_lease_fenced(3L, 3L, false))
+  assert_true(q08_repair_slot_available(true, 0, true))
+  assert_false(q08_repair_slot_available(true, 1, true))
+  assert_false(q08_repair_slot_available(true, 0, false))
 }

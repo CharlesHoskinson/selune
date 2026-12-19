@@ -14,6 +14,26 @@ pub fn hang_cutoff_exact(Int32, Int32) -> Bool
 
 pub fn heartbeat_overdue_exact(Int32, Int32) -> Bool
 
+pub fn q08_can_clear_hold(Int64, Int64, Int64, Int64, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q08_can_clear_invalid_arming(Bool, Bool) -> Bool
+
+pub fn q08_can_close_cell(Int32, Int32, Bool, Bool) -> Bool
+
+pub fn q08_can_release_merge_hold(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q08_canonical_runtime_for_plan(Int32) -> Int32
+
+pub fn q08_cell_state_pair_allowed(Int32, Int32) -> Bool
+
+pub fn q08_dispatch_decision(Bool, Bool, Bool, Bool, Int32, Bool, Bool) -> Int32
+
+pub fn q08_effective_in_scope(Int32) -> Bool
+
+pub fn q08_hold_repair_viable(Int32, Int32) -> Bool
+
+pub fn q08_ruling_unexpired(Int64, Int64) -> Bool
+
 pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
 
 pub fn ram_budget_safe_equiv_direct(Int32, Int32, Int32) -> Bool

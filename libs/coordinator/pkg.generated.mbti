@@ -14,13 +14,27 @@ pub const HEARTBEAT_MAX_AGE_SEC : Int32 = 300
 
 pub const MAX_IDLE_WORKERS_WITH_BACKLOG : Int32 = 2
 
+pub const TICK0_MAX_AGE_SEC : Int64 = 900
+
+pub fn allowed_runtime_states(CellState) -> Array[RuntimeCellState]
+
+pub fn canonical_runtime_for_plan(CellState) -> RuntimeCellState
+
+pub fn cell_state_pair_allowed(CellState, RuntimeCellState) -> Bool
+
 pub fn check_disjoint_ownership(Gameplan) -> Array[CoordFinding]
 
 pub fn check_task_dag(Gameplan) -> (Array[String], Array[CoordFinding])
 
+pub fn close_unified_cell(UnifiedCell, AuditApproval, ReplayOutcome) -> Result[UnifiedCell, String]
+
+pub fn close_unified_cell_with_verifier(UnifiedCell, AuditApproval, &ReplayVerifier, String, String) -> Result[UnifiedCell, String]
+
 pub fn count_unblocked_queued(Gameplan) -> Int32
 
 pub fn detect_hung_cells(Gameplan, Int32) -> Array[String]
+
+pub fn emit_warden_finding(CheckRegistry, String, String, Array[String], Array[String], String) -> Result[UnifiedWardenFinding, String]
 
 pub fn evaluate_coordinator_warden(Gameplan, Int32) -> AuditReport
 
@@ -28,19 +42,47 @@ pub fn evidence_tier_allows_claim(EvidenceTier, EvidenceTier) -> Bool
 
 pub fn evidence_verdict_allows_claim(EvidenceTier, EvidenceVerdict, EvidenceVerdict) -> Bool
 
+pub fn finding_affects_paths(Array[String], Array[String]) -> Bool
+
 pub fn heartbeat_is_stale(Gameplan, Int32) -> Bool
 
 pub fn is_cell_hung(Int32, Int32) -> Bool
 
 pub fn is_task_unblocked(TaskRecord, Map[String, Bool]) -> Bool
 
+pub fn lint_blocker_graph(Array[BlockerNode]) -> (Array[String], Array[CoordFinding])
+
 pub fn lint_gameplan(Gameplan) -> Array[CoordFinding]
+
+pub fn lint_json_time_fields_int64(String) -> Array[CoordFinding]
+
+pub fn lint_self_blocking_holds(Array[UnifiedCell], Array[UnifiedWardenFinding]) -> Array[CoordFinding]
+
+pub fn lint_tick0_receipt(Tick0Receipt, String, Int64) -> Array[CoordFinding]
+
+pub fn lint_tick0_receipt_json(String, String, String, Int64) -> Result[Tick0Receipt, Array[CoordFinding]]
 
 pub fn normalize_posix_path(String) -> Result[String, String]
 
 pub fn normalized_paths_overlap(String, String) -> Bool
 
+pub fn parse_check_definition_json(String) -> Result[CheckDefinition, String]
+
 pub fn parse_gameplan_json(String) -> Result[Gameplan, String]
+
+pub fn parse_i64_epoch_str(String) -> Result[Int64, String]
+
+pub fn parse_unified_cell_json(String) -> Result[UnifiedCell, String]
+
+pub fn parse_warden_finding_json(String) -> Result[UnifiedWardenFinding, String]
+
+pub fn plan_state_code(CellState) -> Int32
+
+pub let proved_q08_kernels : Array[String]
+
+pub fn q08_sha256_hex(Bytes) -> String
+
+pub fn q08_sha256_utf8_hex(String) -> String
 
 pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
 
@@ -48,9 +90,22 @@ pub fn sample_gameplan(String) -> Gameplan
 
 pub fn schedule_backfill(Gameplan, now_s? : Int32) -> (Gameplan, Array[BackfillDecision])
 
+pub fn severity_from_tag(String) -> FindingSeverity?
+
+pub fn validate_unified_cell(UnifiedCell) -> Result[Unit, String]
+
+pub fn verify_production_calls_cited_kernels(Array[(String, String)], Array[String]) -> Array[CoordFinding]
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditApproval {
+  Pending
+  Approved(audit_receipt_sha256~ : String)
+  ChangesRequested(reason~ : String)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct AuditReport {
   ok : Bool
@@ -76,6 +131,12 @@ pub(all) struct BackfillDecision {
   wave : Int32
 }
 pub fn BackfillDecision::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BlockerNode {
+  cell_id : String
+  blocked_by : Array[String]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CellRecord {
@@ -109,12 +170,111 @@ pub fn CellState::from_tag(String) -> Self?
 pub fn CellState::to_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CheckDefinition {
+  id : String
+  origin : CheckOrigin
+  severity : FindingSeverity
+  scope_class : CheckScopeClass
+  aliases : Array[String]
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckOrigin {
+  MarsObligation
+  WardenCheck
+}
+pub fn CheckOrigin::from_tag(String) -> Self?
+pub fn CheckOrigin::to_tag(Self) -> String
+
+pub struct CheckRegistry {
+  definitions : Map[String, CheckDefinition]
+  alias_to_canonical : Map[String, String]
+}
+pub fn CheckRegistry::new() -> Self
+pub fn CheckRegistry::register(Self, CheckDefinition) -> Result[Unit, String]
+pub fn CheckRegistry::register_alias(Self, String, String, FindingSeverity) -> Result[Unit, String]
+pub fn CheckRegistry::resolve(Self, String) -> CheckDefinition?
+pub fn CheckRegistry::scope_of(Self, String) -> CheckScopeClass?
+pub fn CheckRegistry::severity_of(Self, String) -> FindingSeverity?
+pub fn CheckRegistry::verify_single_severity(Self, String, FindingSeverity) -> Result[Unit, String]
+pub fn CheckRegistry::with_default_coordinator_checks() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckScopeClass {
+  Host
+  Run
+  Cell
+  Path
+}
+pub fn CheckScopeClass::from_tag(String) -> Self?
+pub fn CheckScopeClass::is_global(Self) -> Bool
+pub fn CheckScopeClass::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CoordFinding {
   code : String
   severity : FindingSeverity
   message : String
 }
 pub fn CoordFinding::to_json(Self) -> String
+
+pub struct CoordinatorEngine {
+  registry : CheckRegistry
+  tree_oid : String
+  toolchain_digest : String
+  mut host_stop : Bool
+  mut host_stop_opened_at_s : Int64
+  mut arming_valid : Bool
+  mut warden_live : Bool
+  mut warden_last_heartbeat_s : Int64
+  cells : Map[String, UnifiedCell]
+  open_findings : Array[UnifiedWardenFinding]
+  finding_opened_at_s : Map[String, Int64]
+  rulings : Array[RulingReceipt]
+  mut active_global_repair_cell : String?
+  // private fields
+}
+pub fn CoordinatorEngine::add_finding(Self, UnifiedWardenFinding) -> Unit
+pub fn CoordinatorEngine::add_ruling(Self, RulingReceipt) -> Unit
+pub fn CoordinatorEngine::advance_clock(Self, Int64) -> Result[Int64, String]
+pub fn CoordinatorEngine::clock_s(Self) -> Int64
+pub fn CoordinatorEngine::close_cell(Self, String, AuditApproval, &ReplayVerifier) -> Result[UnifiedCell, String]
+pub fn CoordinatorEngine::dispatch_cell(Self, String, caller_hint_s? : Int64) -> Result[DispatchDecision, String]
+pub fn CoordinatorEngine::evaluate_dispatch(Self, String, caller_hint_s? : Int64) -> Result[DispatchDecision, String]
+pub fn CoordinatorEngine::evaluate_merge(Self, Array[String], caller_hint_s? : Int64) -> MergeHoldDecision
+pub fn CoordinatorEngine::get_cell(Self, String) -> UnifiedCell?
+pub fn CoordinatorEngine::is_arming_valid(Self) -> Bool
+pub fn CoordinatorEngine::is_host_stop(Self) -> Bool
+pub fn CoordinatorEngine::is_ruling_unexpired(Self, RulingReceipt, caller_hint_s? : Int64) -> Bool
+pub fn CoordinatorEngine::new(CheckRegistry, String, String, Int64) -> Result[Self, String]
+pub fn CoordinatorEngine::open_finding_ids(Self) -> Array[String]
+pub fn CoordinatorEngine::process_tick_for_clearing(Self, TickReceipt, Int64) -> Result[Array[String], String]
+pub fn CoordinatorEngine::rearm_with_tick0(Self, Tick0Receipt) -> Result[Unit, String]
+pub fn CoordinatorEngine::register_cell(Self, UnifiedCell) -> Result[Unit, String]
+pub fn CoordinatorEngine::set_arming_valid(Self, Bool) -> Unit
+pub fn CoordinatorEngine::set_host_stop(Self, Bool) -> Unit
+pub fn CoordinatorEngine::set_warden_live(Self, Bool) -> Unit
+pub fn CoordinatorEngine::update_cell_runtime_state(Self, String, RuntimeCellState) -> Result[UnifiedCell, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DispatchDecision {
+  allowed : Bool
+  deciding_test : Int32
+  reason : DispatchReason
+  cell_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DispatchReason {
+  DeniedHostStop
+  DeniedInvalidArming
+  DeniedGlobalCritical(finding_id~ : String)
+  DeniedScopedHold(finding_id~ : String)
+  AllowedGlobalRepair(finding_id~ : String, ruling_id~ : String)
+  AllowedScopedRepair(finding_id~ : String)
+  AllowedNormal
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EvidenceTier {
@@ -179,6 +339,54 @@ pub(all) struct HostBudget {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MergeHoldDecision {
+  allowed : Bool
+  holding_finding_ids : Array[String]
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayOutcome {
+  NotReplayed
+  Matched(replay_log_sha256~ : String)
+  Diverged(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RulingReceipt {
+  receipt_id : String
+  finding_id : String
+  designated_cell_id : String
+  owned_paths : Array[String]
+  tree_oid : String
+  expires_at_s : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunScopeFlag {
+  OutOfScope
+  InScope
+  UnknownScope
+}
+pub fn RunScopeFlag::effective_in_scope(Self) -> Bool
+pub fn RunScopeFlag::to_code(Self) -> Int32
+pub fn RunScopeFlag::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuntimeCellState {
+  Created
+  Running
+  Submitted
+  Abandoned
+  Sealed
+  Reclaimed
+}
+pub fn RuntimeCellState::from_tag(String) -> Self?
+pub fn RuntimeCellState::is_terminal(Self) -> Bool
+pub fn RuntimeCellState::to_code(Self) -> Int32
+pub fn RuntimeCellState::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TaskPriority {
   Q1Defect
   Q2Critical
@@ -218,6 +426,63 @@ pub(all) enum TaskStatus {
 pub fn TaskStatus::from_tag(String) -> Self?
 pub fn TaskStatus::to_tag(Self) -> String
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Tick0Receipt {
+  run_id : String
+  warden_id : String
+  observed_at_s : Int64
+  tree_oid : String
+  raw_bytes : String
+  recorded_sha256 : String
+  gate_pass : Bool
+  critical_count : Int32
+  high_count : Int32
+  dirty_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TickReceipt {
+  tick_id : String
+  started_at_s : Int64
+  finished_at_s : Int64
+  tree_oid : String
+  toolchain_digest : String
+  raw_bytes : String
+  expected_sha256 : String
+  host_stop_present : Bool
+  findings : Array[UnifiedWardenFinding]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnifiedCell {
+  cell_id : String
+  role : CellRole
+  plan_state : CellState
+  runtime_state : RuntimeCellState
+  owned_paths : Array[String]
+  assigned_task : String
+  repair_for : String?
+  blocked_by : Array[String]
+  last_progress_s : Int64
+  memory_cap_mb : Int32
+  write_lease_fence : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnifiedWardenFinding {
+  finding_id : String
+  check_id : String
+  severity : FindingSeverity
+  scope_class : CheckScopeClass
+  in_run_scope : RunScopeFlag
+  paths : Array[String]
+  message : String
+}
+pub fn UnifiedWardenFinding::to_json(Self) -> String
+
 // Type aliases
 
 // Traits
+pub(open) trait ReplayVerifier {
+  fn verify_replay(Self, String, String, String) -> ReplayOutcome
+}

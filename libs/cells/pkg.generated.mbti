@@ -28,7 +28,11 @@ pub const MIN_TASKS_MAX : Int32 = 64
 
 pub const MIN_TIMEOUT_MS : Int32 = 1_000
 
+pub fn admit_global_repair_slot(Bool, Int32, Bool) -> Result[Unit, CellError]
+
 pub fn aggregate_scratch_accounting(Array[CellRecord]) -> (Int64, Int64, Int64)
+
+pub fn allowed_runtime_states_for_plan(PlanCellState) -> Array[CellState]
 
 pub fn build_cas_land_args(String, String, String) -> Array[String]
 
@@ -84,9 +88,13 @@ pub fn plan_eviction(CellRegistry, Array[QuarantinedDirInfo], Int64) -> Result[A
 
 pub fn plan_reclaim(CellRegistry, CellRole, String, Bool, Bool, Bool, Bool, Bool, Bool, Bool, String) -> Result[Array[PlannedReclaimAction], CellError]
 
+pub fn plan_runtime_pair_allowed(PlanCellState, CellState) -> Bool
+
 pub fn reconcile(CellRegistry, CellRole, HostInventory, Bool) -> Result[Array[ReconcileFinding], CellError]
 
 pub fn reference_transaction_hook_script() -> String
+
+pub fn runtime_state_code(CellState) -> Int32
 
 pub fn validate_cell_path(String, String, String, Bool) -> Result[Unit, CellError]
 
@@ -103,6 +111,8 @@ pub fn validate_rm_command(String) -> Result[Unit, CellError]
 pub fn validate_tasks_max(Int32) -> Result[Int32, CellError]
 
 pub fn validate_timeout_ms(Int32) -> Result[Int32, CellError]
+
+pub fn validate_unified_cell(UnifiedCell) -> Result[Unit, CellError]
 
 pub fn verify_sandbox_argv_hermetic(Array[String]) -> Result[Unit, CellError]
 
@@ -225,6 +235,7 @@ pub fn CellRegistry::mark_abandoned(Self, CellRole, String, Int64, String) -> Re
 pub fn CellRegistry::mark_cgroup_observed(Self, CellRole, String, Int64) -> Result[CellRecord, CellError]
 pub fn CellRegistry::mark_reclaimed(Self, CellRole, String, Int64, Int64, String, scratch? : ScratchAccounting?) -> Result[CellRecord, CellError]
 pub fn CellRegistry::new(HubConfig, Int64, String) -> Self
+pub fn CellRegistry::project_unified_cell(Self, String, PlanCellState, owned_paths? : Array[String], repair_for? : String?, approved_audit? : Bool, replay_matched? : Bool) -> Result[UnifiedCell, CellError]
 pub fn CellRegistry::renew_lease(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
 pub fn CellRegistry::seal_cell(Self, CellRole, String, Int64, Int64, CgroupObservation, String?, String) -> Result[CellRecord, CellError]
 pub fn CellRegistry::set_debug_hold(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
@@ -417,6 +428,18 @@ pub(all) struct ObservedWorktree {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PlanCellState {
+  Idle
+  Active
+  Done
+  Hung
+  Killed
+}
+pub fn PlanCellState::as_wire_string(Self) -> String
+pub fn PlanCellState::from_wire_string(String) -> Self?
+pub fn PlanCellState::to_code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PlannedReclaimAction {
   cell : String
   step : ReclaimStep
@@ -562,6 +585,18 @@ pub(all) struct SystemdScopeScriptSpec {
 pub fn SystemdScopeScriptSpec::new(String, Array[String], limits? : SystemdScopeLimits, unit_name? : String?, working_dir? : String?, source_agent_env? : Bool, agent_env_path? : String?, env_vars? : Array[(String, String)], cleanup_literal_paths? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct UnifiedCell {
+  cell_id : String
+  plan_state : PlanCellState
+  runtime_state : CellState
+  owned_paths : Array[String]
+  repair_for : String?
+  write_lease_fence : Int64
+  approved_audit : Bool
+  replay_matched : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ValidationOutcome {
   ValidationPassed(receipt~ : ValidationReceipt)
   ValidationFailed(diagnostic~ : String)
@@ -599,6 +634,17 @@ pub(all) struct ValidationSlot {
   lease_expires_ms : Int64
   checked_out_tree : String?
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WriteLeaseFence {
+  cell_id : String
+  active_fence : Int64
+  write_grant_live : Bool
+}
+pub fn WriteLeaseFence::advance(Self) -> Self
+pub fn WriteLeaseFence::authorize_write(Self, Int64) -> Result[Unit, CellError]
+pub fn WriteLeaseFence::new(String) -> Self
+pub fn WriteLeaseFence::revoke(Self) -> Self
 
 // Type aliases
 

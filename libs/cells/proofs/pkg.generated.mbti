@@ -12,6 +12,12 @@ pub fn can_run_prune_now(Int32, Int32, Bool) -> Bool
 
 pub fn next_collector_fence(Int64) -> Int64
 
+pub fn q08_cell_state_pair_allowed(Int32, Int32) -> Bool
+
+pub fn q08_repair_slot_available(Bool, Int32, Bool) -> Bool
+
+pub fn q08_write_lease_fenced(Int64, Int64, Bool) -> Bool
+
 pub fn reclaim_duration_ms(Int64, Int64, Int64) -> Int64
 
 // Errors
