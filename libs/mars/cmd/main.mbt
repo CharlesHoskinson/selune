@@ -4367,7 +4367,7 @@ fn print_usage() -> Unit {
     "  mars1 verify-frozen-builds (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --receipt <file.json>... [--require-package <name>]... [--freeze-gate] [--format json|text]",
   )
   println(
-    "  mars1 check-case-coverage <file.mars> [--verified-proof <id>]... [--format json|text]",
+    "  mars1 check-case-coverage <file.mars> [--evidence <verified_case_evidence.json>]... [--format json|text]",
   )
   println(
     "  mars1 check-bool-lowering-containment [--prelude default|machine-int] [--format json|text]",

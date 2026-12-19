@@ -1661,35 +1661,240 @@ fn t08_parse_case_proof_spec(raw : String) -> (String, Array[String]) {
 }
 
 ///|
+/// Sealed verified evidence record binding per-case discharge strictly to the
+/// exact tuple `(row_id, proof_target, explicit_named_cases)` (`Q14-21`, `Q14-22`, `W2-11`).
+/// Eliminates plain-text proof name pooling and cross-proof/cross-row borrowing.
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedCaseProofEvidence {
+  schema : String
+  row_id : String
+  proof_target : String
+  named_cases : Array[String]
+  verdict : EvidenceVerdict
+  tree_sha : String
+  evidence_sha256 : String
+}
+
+///|
+/// Compute canonical SHA-256 seal over a `VerifiedCaseProofEvidence` record.
+pub fn compute_verified_case_evidence_sha256(
+  ev : VerifiedCaseProofEvidence,
+) -> String {
+  let sb = StringBuilder(capacity=256)
+  t08_len_prefix(sb, "silverfire-verified-case-evidence-v1")
+  t08_len_prefix(sb, ev.schema)
+  t08_len_prefix(sb, ev.row_id)
+  t08_len_prefix(sb, ev.proof_target)
+  t08_len_prefix(sb, ev.named_cases.length().to_string())
+  for c in ev.named_cases {
+    t08_len_prefix(sb, c)
+  }
+  t08_len_prefix(sb, ev.verdict.to_wire_string())
+  t08_len_prefix(sb, ev.tree_sha)
+  t08_sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Construct a sealed `VerifiedCaseProofEvidence` bound to `(row_id, proof_target, named_cases)`.
+pub fn make_verified_case_evidence(
+  row_id : String,
+  proof_target : String,
+  named_cases : Array[String],
+  verdict : EvidenceVerdict,
+  tree_sha : String,
+) -> VerifiedCaseProofEvidence {
+  let base : VerifiedCaseProofEvidence = {
+    schema: Q04_EVIDENCE_SCHEMA_V2,
+    row_id,
+    proof_target,
+    named_cases,
+    verdict,
+    tree_sha,
+    evidence_sha256: "",
+  }
+  { ..base, evidence_sha256: compute_verified_case_evidence_sha256(base) }
+}
+
+///|
+/// Serialize a `VerifiedCaseProofEvidence` record to canonical JSON.
+pub fn encode_verified_case_evidence_json(
+  ev : VerifiedCaseProofEvidence,
+) -> String {
+  let sb = StringBuilder(capacity=256)
+  sb.write_string("{\"schema\":")
+  sb.write_string(t08_json_escape(ev.schema))
+  sb.write_string(",\"row_id\":")
+  sb.write_string(t08_json_escape(ev.row_id))
+  sb.write_string(",\"proof_target\":")
+  sb.write_string(t08_json_escape(ev.proof_target))
+  sb.write_string(",\"named_cases\":[")
+  for i = 0; i < ev.named_cases.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(ev.named_cases[i]))
+  }
+  sb.write_string("],\"verdict\":")
+  sb.write_string(t08_json_escape(ev.verdict.to_wire_string()))
+  sb.write_string(",\"tree_sha\":")
+  sb.write_string(t08_json_escape(ev.tree_sha))
+  sb.write_string(",\"evidence_sha256\":")
+  sb.write_string(t08_json_escape(ev.evidence_sha256))
+  sb.write_char('}')
+  sb.to_string()
+}
+
+///|
+/// Decode and cryptographically verify a `VerifiedCaseProofEvidence` JSON record.
+pub fn decode_verified_case_evidence_json(
+  raw : String,
+) -> Result[VerifiedCaseProofEvidence, String] {
+  let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
+    _ => return Err("W2-11: invalid JSON in verified case evidence")
+  }
+  guard parsed is Object(m) else {
+    return Err("W2-11: verified case evidence root must be a JSON object")
+  }
+  let schema = match t08_req_json_str(m, "schema") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if schema != Q04_EVIDENCE_SCHEMA_V2 {
+    return Err(
+      "W2-11: verified case evidence schema must be '" +
+      Q04_EVIDENCE_SCHEMA_V2 +
+      "' (got '" +
+      schema +
+      "')",
+    )
+  }
+  let row_id = match t08_req_json_str(m, "row_id") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let proof_target = match t08_req_json_str(m, "proof_target") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let named_cases : Array[String] = []
+  match m.get("named_cases") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          String(s) => named_cases.push(s)
+          _ =>
+            return Err("W2-11: verified case evidence named_cases must be strings")
+        }
+      }
+    _ => return Err("W2-11: verified case evidence missing named_cases array")
+  }
+  let verdict_raw = match t08_req_json_str(m, "verdict") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let verdict = match parse_evidence_verdict(verdict_raw) {
+    Some(v) => v
+    None =>
+      return Err(
+        "W2-11: verified case evidence verdict '" +
+        verdict_raw +
+        "' is outside the 10-word vocabulary",
+      )
+  }
+  let tree_sha = match t08_req_json_str(m, "tree_sha") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let evidence_sha256 = match t08_req_json_str(m, "evidence_sha256") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let ev : VerifiedCaseProofEvidence = {
+    schema,
+    row_id,
+    proof_target,
+    named_cases,
+    verdict,
+    tree_sha,
+    evidence_sha256,
+  }
+  let computed = compute_verified_case_evidence_sha256(ev)
+  if !dp_is_lower_hex_64(ev.evidence_sha256) || ev.evidence_sha256 != computed {
+    return Err(
+      "W2-11: verified case evidence SHA-256 mismatch (claimed='" +
+      ev.evidence_sha256 +
+      "', computed='" +
+      computed +
+      "')",
+    )
+  }
+  Ok(ev)
+}
+
+///|
+fn t08_is_wildcard_case_token(raw : String) -> Bool {
+  let c = raw.trim().to_owned()
+  c == "" || c == "*" || c == "all" || c == "ALL" || c == "..."
+}
+
+///|
 /// Extract `RowCase` and `CoveringProofCredit` records from a checked MARS
-/// document (`x-case.name` and `x-case.proof`) and compute per-row-case coverage.
-/// A covering proof counts as `verified` ONLY when its `proof_id` is present in
-/// `verified_proof_ids` or resolves to a closed audited row in `res`.
+/// document (`x-case.name` and `x-case.proof`) and compute per-row-case coverage
+/// (`Q14-21`, `Q14-22`, `W2-11`).
+///
+/// Strictly binds verification to the exact `(row_id, proof_target, explicit_named_cases)`
+/// tuple:
+/// - NEVER pools plain-text proof IDs with audited rows or proof targets.
+/// - NEVER treats `proof_id match OR row_id match` as verification.
+/// - An audited proof A naming case A on row R credits ONLY `(R, A, case A)`,
+///   NEVER an unverified proof B on row R and NEVER another row R2 reusing A's name.
 pub fn extract_document_case_coverage(
   res : CheckResult,
-  verified_proof_ids? : Array[String] = [],
+  verified_evidence? : Array[VerifiedCaseProofEvidence] = [],
 ) -> CaseCoverageReport {
-  let verified_set : Map[String, Bool] = Map([])
-  for vp in verified_proof_ids {
-    let t = vp.trim().to_owned()
+  let audited_row_set : Map[String, Bool] = Map([])
+  for ar in res.audited_rows {
+    let t = ar.trim().to_owned()
     if t != "" {
-      verified_set[t] = true
+      audited_row_set[t] = true
     }
   }
-  for ar in res.audited_rows {
-    verified_set[ar] = true
-  }
+  // Audited closed rows bind the EXACT pair `(row.id, row.proof_target)` together!
+  let audited_pair_set : Map[String, Bool] = Map([])
   for row in res.rows {
-    if row.closure == "proved" ||
-      row.closure == "model-proved" ||
-      row.closure == "implementation-proved" ||
-      row.closure == "refuted" {
-      verified_set[row.id] = true
-      if row.proof_target != "" {
-        verified_set[row.proof_target] = true
+    if (row.closure == "proved" ||
+       row.closure == "model-proved" ||
+       row.closure == "implementation-proved" ||
+       row.closure == "refuted") &&
+       audited_row_set.contains(row.id) &&
+       !dp_is_blank(row.proof_target) {
+      audited_pair_set[row.id + "\u0000" + row.proof_target] = true
+    }
+  }
+  // Sealed VerifiedCaseProofEvidence records bind the EXACT triple `(row_id, proof_target, case_name)`!
+  let evidence_pair_present : Map[String, Bool] = Map([])
+  let verified_triple_set : Map[String, Bool] = Map([])
+  for ev in verified_evidence {
+    let seal_ok = ev.schema == Q04_EVIDENCE_SCHEMA_V2 &&
+      ev.verdict == Proved &&
+      t08_is_valid_tree_oid(ev.tree_sha) &&
+      dp_is_lower_hex_64(ev.evidence_sha256) &&
+      ev.evidence_sha256 == compute_verified_case_evidence_sha256(ev) &&
+      !dp_is_blank(ev.row_id) &&
+      !dp_is_blank(ev.proof_target) &&
+      !ev.named_cases.is_empty()
+    if seal_ok {
+      let pair_key = ev.row_id + "\u0000" + ev.proof_target
+      evidence_pair_present[pair_key] = true
+      for cn in ev.named_cases {
+        let trimmed = cn.trim().to_owned()
+        if !t08_is_wildcard_case_token(trimmed) {
+          verified_triple_set[pair_key + "\u0000" + trimmed] = true
+        }
       }
     }
   }
+
   let cases : Array[RowCase] = []
   let proofs : Array[CoveringProofCredit] = []
   for rb in res.resolved_blocks {
@@ -1701,13 +1906,58 @@ pub fn extract_document_case_coverage(
       } else if f.key == "x-case.proof" && !f.raw_args.is_empty() {
         let spec = strip_delims(f.raw_args[0])
         let (pid, named) = t08_parse_case_proof_spec(spec)
-        let is_verified = verified_set.contains(pid) || verified_set.contains(rid)
-        proofs.push({
-          proof_id: pid,
-          target_row_id: rid,
-          named_cases: named,
-          verified: is_verified,
-        })
+        let pair_key = rid + "\u0000" + pid
+        let has_ev_pair = evidence_pair_present.contains(pair_key)
+        let has_audit_pair = audited_pair_set.contains(pair_key)
+        if !has_ev_pair && !has_audit_pair {
+          // Unverified on this exact (row_id, proof_target) pair: zero credit!
+          proofs.push({
+            proof_id: pid,
+            target_row_id: rid,
+            named_cases: named,
+            verified: false,
+          })
+        } else {
+          let verified_cases : Array[String] = []
+          let unverified_cases : Array[String] = []
+          for cn in named {
+            let trimmed = cn.trim().to_owned()
+            let not_wild = !t08_is_wildcard_case_token(trimmed)
+            let case_authorized = if has_ev_pair {
+              verified_triple_set.contains(pair_key + "\u0000" + trimmed)
+            } else {
+              has_audit_pair && not_wild
+            }
+            let admitted = @proofs.case_proof_binding_admissible(
+              true,
+              !dp_is_blank(pid),
+              case_authorized,
+              has_ev_pair || has_audit_pair,
+              not_wild,
+            )
+            if admitted {
+              verified_cases.push(trimmed)
+            } else {
+              unverified_cases.push(cn)
+            }
+          }
+          if !verified_cases.is_empty() {
+            proofs.push({
+              proof_id: pid,
+              target_row_id: rid,
+              named_cases: verified_cases,
+              verified: true,
+            })
+          }
+          if !unverified_cases.is_empty() || named.is_empty() {
+            proofs.push({
+              proof_id: pid,
+              target_row_id: rid,
+              named_cases: unverified_cases,
+              verified: false,
+            })
+          }
+        }
       }
     }
   }

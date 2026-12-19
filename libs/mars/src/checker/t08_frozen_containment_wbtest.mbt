@@ -760,3 +760,106 @@ test "W2-10: Reject conflicting MT identity, unpinned moon binary, moon check/te
   assert_eq(fg_ok.silverfire_mt_verdict, Passed)
   assert_eq(fg_ok.silverfire_mt_web_verdict, Passed)
 }
+
+///|
+test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proof-name reuse" {
+  // Ledger with Row1 (proof A audited for case_a; unverified proof B naming case_b)
+  // and Row2 (reusing proof A's name without verified evidence bound to Row2!)
+  let src =
+    #|mars 1.0
+    #|module BorrowLedger version 1.0.0
+    #|requirement Row1:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  x-case.name "case_a"
+    #|  x-case.name "case_b"
+    #|  x-case.proof "Mod.proofA:case_a"
+    #|  x-case.proof "Mod.proofB:case_b"
+    #|  THE `row1` SHALL PROVE "Two-case row 1."
+    #|end
+    #|requirement Row2:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  x-case.name "case_x"
+    #|  x-case.proof "Mod.proofA:case_x"
+    #|  THE `row2` SHALL PROVE "Row 2 trying to borrow proofA by name."
+    #|end
+  let doc = @syntax.parse_mars("borrow.mars", src)
+  let base_res = check_document(doc, CheckContext::empty())
+  // Simulate Row1 having audited proof Mod.proofA (ONLY Row1 + Mod.proofA audited, NOT Mod.proofB, NOT Row2!)
+  let rows_with_audit : Array[RowStatus] = []
+  for r in base_res.rows {
+    if r.id == "Row1" {
+      rows_with_audit.push({
+        ..r,
+        closure: "model-proved",
+        proof_target: "Mod.proofA",
+      })
+    } else {
+      rows_with_audit.push(r)
+    }
+  }
+  let audited_res : CheckResult = {
+    ..base_res,
+    audited_rows: ["Row1"],
+    rows: rows_with_audit,
+  }
+  let rep = extract_document_case_coverage(audited_res)
+  // Negative control 1: case_a is covered, case_b on Row1 MUST remain open!
+  // Negative control 2: case_x on Row2 MUST remain open (no cross-row borrowing of Mod.proofA)!
+  assert_false(rep.ok)
+  assert_eq(rep.covered_cases, 1)
+  assert_eq(rep.total_cases, 3)
+  assert_true(rep.uncovered_cases.contains(("Row1", "case_b")))
+  assert_true(rep.uncovered_cases.contains(("Row2", "case_x")))
+
+  // Negative control 3: Sealed VerifiedCaseProofEvidence bound to (Row1, Mod.proofA, ["case_a"])
+  // MUST NOT cover case_b on Row1 or case_x on Row2, and tampered JSON fails decode closed!
+  let tree = t08_wb_tree40("a")
+  let ev_a = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["case_a"],
+    Proved,
+    tree,
+  )
+  let ev_json = encode_verified_case_evidence_json(ev_a)
+  assert_eq(decode_verified_case_evidence_json(ev_json), Ok(ev_a))
+  let ev_tampered = ev_json.replace(old="case_a", new="case_b")
+  assert_true(decode_verified_case_evidence_json(ev_tampered) is Err(_))
+
+  let rep_ev_only_a = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_a],
+  )
+  assert_false(rep_ev_only_a.ok)
+  assert_eq(rep_ev_only_a.covered_cases, 1)
+  assert_true(rep_ev_only_a.uncovered_cases.contains(("Row1", "case_b")))
+  assert_true(rep_ev_only_a.uncovered_cases.contains(("Row2", "case_x")))
+
+  // Positive control: sealed verified evidence explicitly bound to EVERY (row_id, proof_target, cases) covers cleanly!
+  let ev_b = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofB",
+    ["case_b"],
+    Proved,
+    tree,
+  )
+  let ev_r2 = make_verified_case_evidence(
+    "Row2",
+    "Mod.proofA",
+    ["case_x"],
+    Proved,
+    tree,
+  )
+  let rep_full = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_a, ev_b, ev_r2],
+  )
+  assert_true(rep_full.ok)
+  assert_eq(rep_full.covered_cases, 3)
+  assert_eq(rep_full.complete_rows, 2)
+  assert_true(rep_full.uncovered_cases.is_empty())
+}

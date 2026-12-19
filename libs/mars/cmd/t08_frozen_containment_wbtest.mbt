@@ -336,11 +336,12 @@ test "T08 CLI (Q14-19 & Q14-20): mars1 check --strict-trust-catalog accepts pinn
 }
 
 ///|
-test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit and rejects wildcard/blanket credit" {
+test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage binds exact (row, proof_target, cases) evidence and rejects plain-text name injection" {
   let tmp = match host_mkdtemp("mars-t08-casecov-") {
     Some(d) => d
     None => fail("cannot create temp dir")
   }
+  let tree_oid = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   let f = tmp + "/cases.mars"
   @fs.write_string_to_file(
     f,
@@ -349,15 +350,58 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
     _ => fail("write cases.mars failed")
   }
 
-  // Only 2 of 3 proofs verified -> 2/3 covered, case_c uncovered, rc=1
+  // W2-11 Negative control: CLI MUST REJECT plain-text --verified-proof name assertions!
+  let (rc_plain, out_plain) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f, "--verified-proof", "thm_a", "--format",
+    "json",
+  ])
+  assert_true(rc_plain != 0)
+  assert_true(out_plain.contains("W2-11"))
+
+  // Write sealed VerifiedCaseProofEvidence records bound to exact (RowThree, thm_*, [case_*])
+  let ev_a_p = tmp + "/ev_a.json"
+  let ev_b_p = tmp + "/ev_b.json"
+  let ev_c_p = tmp + "/ev_c.json"
+  @fs.write_string_to_file(
+    ev_a_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowThree", "thm_a", ["case_a"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_a failed")
+  }
+  @fs.write_string_to_file(
+    ev_b_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowThree", "thm_b", ["case_b"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_b failed")
+  }
+  @fs.write_string_to_file(
+    ev_c_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowThree", "thm_c", ["case_c"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_c failed")
+  }
+
+  // Only 2 of 3 sealed evidences provided -> 2/3 covered, case_c remains open, rc=1
   let (rc_part, out_part) = exec_mars_inproc([
     "mars1",
     "check-case-coverage",
     f,
-    "--verified-proof",
-    "thm_a",
-    "--verified-proof",
-    "thm_b",
+    "--evidence",
+    ev_a_p,
+    "--evidence",
+    ev_b_p,
     "--format",
     "json",
   ])
@@ -366,17 +410,17 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
   assert_true(out_part.contains("\"total_cases\":3"))
   assert_true(out_part.contains("\"case_name\":\"case_c\""))
 
-  // All 3 proofs verified -> 3/3 covered, ok=true, rc=0
+  // Positive control: all 3 sealed evidences bound to exact (RowThree, thm_*, [case_*]) -> 3/3 covered, ok=true, rc=0
   let (rc_full, out_full) = exec_mars_inproc([
     "mars1",
     "check-case-coverage",
     f,
-    "--verified-proof",
-    "thm_a",
-    "--verified-proof",
-    "thm_b",
-    "--verified-proof",
-    "thm_c",
+    "--evidence",
+    ev_a_p,
+    "--evidence",
+    ev_b_p,
+    "--evidence",
+    ev_c_p,
     "--format",
     "json",
   ])
@@ -387,6 +431,26 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
   assert_true(out_full.contains("\"ok\":true"))
   assert_true(out_full.contains("\"covered_cases\":3"))
 
+  // Cross-row borrowing negative control: evidence bound to RowOther cannot credit RowThree!
+  let ev_other_p = tmp + "/ev_other.json"
+  @fs.write_string_to_file(
+    ev_other_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowOther", "thm_c", ["case_c"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_other failed")
+  }
+  let (rc_borrow, out_borrow) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f, "--evidence", ev_a_p, "--evidence", ev_b_p,
+    "--evidence", ev_other_p, "--format", "json",
+  ])
+  assert_true(rc_borrow != 0)
+  assert_true(out_borrow.contains("\"covered_cases\":2"))
+  assert_true(out_borrow.contains("\"case_name\":\"case_c\""))
+
   // Wildcard blanket proof claim -> rejected with 0 covered cases
   let wf = tmp + "/wildcard.mars"
   @fs.write_string_to_file(
@@ -395,12 +459,23 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
   ) catch {
     _ => fail("write wildcard.mars failed")
   }
+  let ev_wild_p = tmp + "/ev_wild.json"
+  @fs.write_string_to_file(
+    ev_wild_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowAB", "thm_wild", ["*"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_wild failed")
+  }
   let (rc_wild, out_wild) = exec_mars_inproc([
     "mars1",
     "check-case-coverage",
     wf,
-    "--verified-proof",
-    "thm_wild",
+    "--evidence",
+    ev_wild_p,
     "--format",
     "json",
   ])

@@ -606,16 +606,25 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
 }
 
 ///|
-/// Per-row-case discharge coverage CLI command (`Q14-21`, `Q14-22`).
+/// Per-row-case discharge coverage CLI command (`Q14-21`, `Q14-22`, `W2-11`).
+/// Strictly rejects plain-text `--verified-proof` name assertions on the
+/// production coverage gate; requires audited ledger rows or sealed
+/// `--evidence <file.json>` bound to exact `(row_id, proof_target, named_cases)`.
 fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
+  let usage = "Usage: mars1 check-case-coverage <file.mars> [--evidence <verified_case_evidence.json>]... [--format json|text]"
   let mut mars_file = ""
-  let verified_proofs : Array[String] = []
+  let evidence_paths : Array[String] = []
   let mut json_mode = false
   let mut i = 2
   while i < args.length() {
     let a = args[i]
-    if a == "--verified-proof" && i + 1 < args.length() {
-      verified_proofs.push(args[i + 1])
+    if a == "--verified-proof" {
+      return (
+        2,
+        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> bound to exact (row_id, proof_target, named_cases)",
+      )
+    } else if a == "--evidence" && i + 1 < args.length() {
+      evidence_paths.push(args[i + 1])
       i = i + 2
     } else if a == "--json" {
       json_mode = true
@@ -630,9 +639,7 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
       }
       i = i + 2
     } else if a == "--help" || a == "-h" {
-      return (
-        0, "Usage: mars1 check-case-coverage <file.mars> [--verified-proof <id>]... [--format json|text]",
-      )
+      return (0, usage)
     } else if a.has_prefix("-") {
       return (2, "error: unknown flag '" + a + "' for check-case-coverage")
     } else if mars_file == "" {
@@ -643,9 +650,20 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     }
   }
   if mars_file == "" {
-    return (
-      2, "Usage: mars1 check-case-coverage <file.mars> [--verified-proof <id>]... [--format json|text]",
-    )
+    return (2, usage)
+  }
+  let verified_evidence : Array[@checker.VerifiedCaseProofEvidence] = []
+  for ep in evidence_paths {
+    let raw = @fs.read_file_to_string(ep) catch {
+      _ =>
+        return (
+          2, "W2-11: cannot read verified case evidence file '" + ep + "'",
+        )
+    }
+    match @checker.decode_verified_case_evidence_json(raw) {
+      Ok(ev) => verified_evidence.push(ev)
+      Err(e) => return (1, ep + ": " + e)
+    }
   }
   let doc = match parse_mars_file_res(mars_file) {
     Ok(d) => d
@@ -655,7 +673,7 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   let res = @checker.check_document(doc, ctx)
   let rep = @checker.extract_document_case_coverage(
     res,
-    verified_proof_ids=verified_proofs,
+    verified_evidence~,
   )
   let out = if json_mode {
     @checker.encode_case_coverage_report_json(rep)

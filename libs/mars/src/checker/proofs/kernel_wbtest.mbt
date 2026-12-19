@@ -443,4 +443,12 @@ test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCry
   assert_false(
     freeze_gate_mt_distinct_admissible(true, true, true, true, true, false),
   )
+
+  // W2-11: Exact (row, proof_target, case) binding without name borrowing
+  assert_true(case_proof_binding_admissible(true, true, true, true, true))
+  assert_false(case_proof_binding_admissible(false, true, true, true, true))
+  assert_false(case_proof_binding_admissible(true, false, true, true, true))
+  assert_false(case_proof_binding_admissible(true, true, false, true, true))
+  assert_false(case_proof_binding_admissible(true, true, true, false, true))
+  assert_false(case_proof_binding_admissible(true, true, true, true, false))
 }

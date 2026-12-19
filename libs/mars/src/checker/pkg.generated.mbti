@@ -100,6 +100,8 @@ pub fn compute_q04_effective_run_cap(Q04ClampedPlugin, Q04BackendReceiptCheck) -
 
 pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
 
+pub fn compute_verified_case_evidence_sha256(VerifiedCaseProofEvidence) -> String
+
 pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
@@ -115,6 +117,8 @@ pub fn decode_q02_evidence_receipt_json(String) -> Result[Q02EvidenceReceipt, St
 pub fn decode_uses_any_bindings_json(String) -> Result[Array[UsesAnySelection], String]
 
 pub fn decode_uses_any_selection_json(@json.Json) -> Result[UsesAnySelection, String]
+
+pub fn decode_verified_case_evidence_json(String) -> Result[VerifiedCaseProofEvidence, String]
 
 pub fn default_silverfire_core_dirs() -> Array[String]
 
@@ -146,6 +150,8 @@ pub fn encode_uses_any_bindings_json(Array[UsesAnySelection]) -> String
 
 pub fn encode_uses_any_selection_json(UsesAnySelection) -> @json.Json
 
+pub fn encode_verified_case_evidence_json(VerifiedCaseProofEvidence) -> String
+
 pub fn eval_smt_exhaustive_predicate(BackendKind, SmtExhaustiveFields) -> Bool
 
 pub fn eval_smt_exhaustive_predicate_map(BackendKind, Map[String, String]) -> Bool
@@ -166,7 +172,7 @@ pub fn evidence_verdict_from_code(Int32) -> EvidenceVerdict
 
 pub fn evidence_verdict_to_code(EvidenceVerdict) -> Int32
 
-pub fn extract_document_case_coverage(CheckResult, verified_proof_ids? : Array[String]) -> CaseCoverageReport
+pub fn extract_document_case_coverage(CheckResult, verified_evidence? : Array[VerifiedCaseProofEvidence]) -> CaseCoverageReport
 
 pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
@@ -205,6 +211,8 @@ pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLe
 pub fn make_ffi_boundary(String, String, String, String, String, String, ForeignContractSpec) -> FFIBoundary
 
 pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict, moon_binary_sha256? : String) -> FrozenBuildReceipt
+
+pub fn make_verified_case_evidence(String, String, Array[String], EvidenceVerdict, String) -> VerifiedCaseProofEvidence
 
 pub fn min_evidence_level(EvidenceLevel, EvidenceLevel) -> EvidenceLevel
 
@@ -1354,6 +1362,17 @@ pub(all) struct UsesAnySelection {
   selected_member : String
   selected_level : EvidenceLevel
   selected_premises : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedCaseProofEvidence {
+  schema : String
+  row_id : String
+  proof_target : String
+  named_cases : Array[String]
+  verdict : EvidenceVerdict
+  tree_sha : String
+  evidence_sha256 : String
 }
 
 // Type aliases

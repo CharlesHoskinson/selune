@@ -1073,3 +1073,34 @@ pub fn freeze_gate_mt_distinct_admissible(
   distinct_receipts &&
   no_identity_conflict
 }
+
+///|
+/// Exact per-case covering proof binding kernel (`Q14-21`, `Q14-22`, `W2-11`):
+/// Credits a case on row `R` ONLY when verified evidence is bound to the exact
+/// `(row_id, proof_target, explicit_named_case)` tuple with no wildcard and no
+/// cross-proof or cross-row name borrowing.
+pub fn case_proof_binding_admissible(
+  row_matches : Bool,
+  proof_target_matches : Bool,
+  case_explicitly_named : Bool,
+  evidence_verified : Bool,
+  not_wildcard : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (row_matches &&
+    proof_target_matches &&
+    case_explicitly_named &&
+    evidence_verified &&
+    not_wildcard) &&
+    (row_matches || !res) &&
+    (proof_target_matches || !res) &&
+    (case_explicitly_named || !res) &&
+    (evidence_verified || !res) &&
+    (not_wildcard || !res),
+} {
+  row_matches &&
+  proof_target_matches &&
+  case_explicitly_named &&
+  evidence_verified &&
+  not_wildcard
+}

@@ -6,6 +6,8 @@ pub fn backend_cap_rank(Int32, Bool, Bool, Bool, Bool, Bool) -> Int32
 
 pub fn bool_lowering_containment_admissible(Bool, Bool, Int32) -> Bool
 
+pub fn case_proof_binding_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn case_proof_credit_allowed(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn classify_bool_lowering_verdict_code(Bool, Bool, Int32) -> Int32
