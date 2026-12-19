@@ -179,6 +179,8 @@ pub fn evidence_verdict_from_code(Int32) -> EvidenceVerdict
 
 pub fn evidence_verdict_to_code(EvidenceVerdict) -> Int32
 
+pub fn expected_frozen_build_targets(String, String) -> Array[String]
+
 pub fn extract_document_case_coverage(CheckResult, verified_evidence? : Array[VerifiedCaseProofEvidence]) -> CaseCoverageReport
 
 pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
@@ -219,7 +221,7 @@ pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLe
 
 pub fn make_ffi_boundary(String, String, String, String, String, String, ForeignContractSpec) -> FFIBoundary
 
-pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict, moon_binary_sha256? : String) -> FrozenBuildReceipt
+pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict, moon_binary_sha256? : String, built_targets? : Array[String], extra_command_argvs? : Array[Array[String]]) -> FrozenBuildReceipt
 
 pub fn make_verified_case_evidence(String, String, Array[String], EvidenceVerdict, String) -> VerifiedCaseProofEvidence
 
@@ -811,6 +813,8 @@ pub(all) struct FrozenBuildReceipt {
   moon_version : String
   moon_binary_sha256 : String
   command_argv : Array[String]
+  extra_command_argvs : Array[Array[String]]
+  built_targets : Array[String]
   lock_sha256_before : String
   lock_sha256_after : String
   network_fetches : Int32

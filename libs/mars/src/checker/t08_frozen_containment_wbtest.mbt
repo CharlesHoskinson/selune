@@ -38,7 +38,7 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "build", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn", "."],
     lock_h,
     lock_h,
     0,
@@ -52,7 +52,10 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "build", "--frozen", "--deny-warn"],
+    [
+      "moon", "build", "--frozen", "--deny-warn", "--target", "native", ".",
+      "cmd/selune_mcw", "cmd/sfmt_bench",
+    ],
     lock_h,
     lock_h,
     0,
@@ -165,7 +168,10 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "build", "--frozen", "--deny-warn"],
+    [
+      "moon", "build", "--frozen", "--deny-warn", "--target", "native", ".",
+      "cmd/selune_mcw", "cmd/sfmt_bench",
+    ],
     lock_h,
     lock_h,
     0,
@@ -179,13 +185,22 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "build", "--frozen", "--deny-warn"],
+    [
+      "moon", "build", "--frozen", "--deny-warn", "--target", "wasm-gc", ".",
+      "wasm_export",
+    ],
     lock_h,
     lock_h,
     0,
     0,
     Passed,
     moon_binary_sha256=moon_sha,
+    extra_command_argvs=[
+      [
+        "moon", "build", "--frozen", "--deny-warn", "--target", "js", ".",
+        "js_export",
+      ],
+    ],
   )
 
   // Positive: both silverfire_mt and silverfire_mt_web carry passing --frozen build receipts
@@ -649,7 +664,10 @@ test "W2-10: Reject conflicting MT identity, unpinned moon binary, moon check/te
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "build", "--frozen", "--deny-warn", "--target", "native"],
+    [
+      "moon", "build", "--frozen", "--deny-warn", "--target", "native", ".",
+      "cmd/selune_mcw", "cmd/sfmt_bench",
+    ],
     lock_h,
     lock_h,
     0,
@@ -734,20 +752,133 @@ test "W2-10: Reject conflicting MT identity, unpinned moon binary, moon check/te
   )
   assert_false(fg_check_then_fail.ok)
 
-  // Positive control: two distinct pinned `moon build --frozen` receipts for canonical MT & MT_WEB -> PASS!
-  let valid_web = make_frozen_build_receipt(
-    "hoskinson/silverfire_mt_web",
-    "libs/silverfire_mt_web",
+  // Negative control 4 (W2-10 r3): omitting cmd/selune_mcw (or cmd/sfmt_bench) from silverfire_mt,
+  // or omitting wasm_export or js_export from silverfire_mt_web, or claiming forged built_targets -> MUST REJECT!
+  let mt_root_only = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "build", "--frozen", "--deny-warn", "--target", "wasm-gc"],
+    ["moon", "build", "--frozen", "--deny-warn", "--target", "native", "."],
     lock_h,
     lock_h,
     0,
     0,
     Passed,
     moon_binary_sha256=moon_sha,
+  )
+  let chk_mt_root = evaluate_frozen_build_receipt(
+    mt_root_only,
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_false(chk_mt_root.ok)
+  assert_true(chk_mt_root.reasons.join(" ").contains("missing-required-build-target"))
+  assert_true(chk_mt_root.reasons.join(" ").contains("cmd/selune_mcw"))
+
+  let mt_forged_targets = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "build", "--frozen", "--deny-warn", "--target", "native", "."],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+    built_targets=[".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+  )
+  let chk_mt_forged = evaluate_frozen_build_receipt(
+    mt_forged_targets,
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_false(chk_mt_forged.ok)
+  assert_true(chk_mt_forged.reasons.join(" ").contains("built-target-not-in-command"))
+
+  let web_no_js = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt_web",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    [
+      "moon", "build", "--frozen", "--deny-warn", "--target", "wasm-gc", ".",
+      "wasm_export",
+    ],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+  )
+  let chk_web_no_js = evaluate_frozen_build_receipt(
+    web_no_js,
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_false(chk_web_no_js.ok)
+  assert_true(chk_web_no_js.reasons.join(" ").contains("missing-required-build-target"))
+  assert_true(chk_web_no_js.reasons.join(" ").contains("js_export"))
+
+  let web_no_wasm = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt_web",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    [
+      "moon", "build", "--frozen", "--deny-warn", "--target", "js", ".",
+      "js_export",
+    ],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+  )
+  let chk_web_no_wasm = evaluate_frozen_build_receipt(
+    web_no_wasm,
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_false(chk_web_no_wasm.ok)
+  assert_true(chk_web_no_wasm.reasons.join(" ").contains("missing-required-build-target"))
+  assert_true(chk_web_no_wasm.reasons.join(" ").contains("wasm_export"))
+
+  // Positive control: two distinct pinned `moon build --frozen` receipts covering ALL required targets for MT & MT_WEB -> PASS!
+  let valid_web = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt_web",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    [
+      "moon", "build", "--frozen", "--deny-warn", "--target", "wasm-gc", ".",
+      "wasm_export",
+    ],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+    extra_command_argvs=[
+      [
+        "moon", "build", "--frozen", "--deny-warn", "--target", "js", ".",
+        "js_export",
+      ],
+    ],
   )
   assert_true(valid_mt.receipt_sha256 != valid_web.receipt_sha256)
   let fg_ok = evaluate_freeze_gate_mt_prereqs(

@@ -297,64 +297,111 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
   } else {
     target_dir
   }
-  // Determine real shipped build target & package paths (NEVER `moon check`!)
-  let eff_target = if target_backend != "" {
-    target_backend
-  } else if pkg_name == @checker.CANONICAL_SILVERFIRE_MT_WEB_MOD {
-    "wasm-gc"
-  } else {
-    "native"
-  }
-  let eff_paths : Array[String] = if !build_paths.is_empty() {
-    build_paths
+  // Determine real shipped build target(s) & package paths (NEVER `moon check`!)
+  // W2-10: By default build ALL authoritative expected targets for shipped packages.
+  // If --build-path or --target narrows the build, execute and record ONLY what was
+  // actually built so the release/freeze gate rejects incomplete receipts fail-closed!
+  let invocations : Array[(String, Array[String])] = []
+  if !build_paths.is_empty() {
+    let eff_target = if target_backend != "" {
+      target_backend
+    } else if pkg_name == @checker.CANONICAL_SILVERFIRE_MT_WEB_MOD {
+      "wasm-gc"
+    } else {
+      "native"
+    }
+    invocations.push((eff_target, build_paths))
   } else if pkg_name == @checker.CANONICAL_SILVERFIRE_MT_MOD {
-    if (@fs.is_dir(abs_pkg + "/cmd/selune_mcw") catch { _ => false }) {
-      [".", "cmd/selune_mcw"]
-    } else {
-      ["."]
-    }
+    let eff_target = if target_backend != "" { target_backend } else { "native" }
+    invocations.push(
+      (
+        eff_target,
+        @checker.expected_frozen_build_targets(pkg_name, canonical_dir),
+      ),
+    )
   } else if pkg_name == @checker.CANONICAL_SILVERFIRE_MT_WEB_MOD {
-    if eff_target == "js" &&
-       (@fs.is_dir(abs_pkg + "/js_export") catch { _ => false }) {
-      [".", "js_export"]
-    } else if (@fs.is_dir(abs_pkg + "/wasm_export") catch { _ => false }) {
-      [".", "wasm_export"]
+    if target_backend == "js" {
+      invocations.push(("js", [".", "js_export"]))
+    } else if target_backend == "wasm-gc" {
+      invocations.push(("wasm-gc", [".", "wasm_export"]))
+    } else if target_backend != "" {
+      invocations.push((target_backend, ["."]))
     } else {
-      ["."]
+      invocations.push(("wasm-gc", [".", "wasm_export"]))
+      invocations.push(("js", [".", "js_export"]))
     }
+  } else if pkg_name == "hoskinson/silverfire_cat" {
+    let eff_target = if target_backend != "" { target_backend } else { "js" }
+    invocations.push(
+      (
+        eff_target,
+        @checker.expected_frozen_build_targets(pkg_name, canonical_dir),
+      ),
+    )
   } else {
-    ["."]
+    let eff_target = if target_backend != "" { target_backend } else { "native" }
+    invocations.push(
+      (
+        eff_target,
+        @checker.expected_frozen_build_targets(pkg_name, canonical_dir),
+      ),
+    )
   }
-  let argv : Array[String] = [
-    resolved_moon_exe,
-    "build",
-    "--frozen",
-    "--deny-warn",
-    "--target",
-    eff_target,
-    "--target-dir",
-    eff_target_dir,
-  ]
-  for bp in eff_paths {
-    argv.push(bp)
+  let all_argvs : Array[Array[String]] = []
+  let actually_built : Array[String] = []
+  let mut agg_rc = 0
+  let combined_out = StringBuilder()
+  let combined_err = StringBuilder()
+  for inv in invocations {
+    let (tgt, paths) = inv
+    let argv : Array[String] = [
+      resolved_moon_exe,
+      "build",
+      "--frozen",
+      "--deny-warn",
+      "--target",
+      tgt,
+      "--target-dir",
+      eff_target_dir,
+    ]
+    for bp in paths {
+      argv.push(bp)
+    }
+    all_argvs.push(argv)
+    let (rc_one, out_b, err_b) = run_capture(argv, abs_pkg, [])
+    combined_out.write_string(@utf8.decode_lossy(out_b))
+    combined_err.write_string(err_b)
+    if rc_one == 0 {
+      for bp in paths {
+        if !actually_built.contains(bp) {
+          actually_built.push(bp)
+        }
+      }
+    } else if agg_rc == 0 {
+      agg_rc = rc_one
+    }
   }
-  let (rc, out_b, err_b) = run_capture(argv, abs_pkg, [])
   if own_tmp {
     host_rm_rf(eff_target_dir)
   }
   let lock_after = t08_hash_lock_state(abs_pkg)
   let observed_fetches = t08_observe_network_fetches(
-    @utf8.decode_lossy(out_b),
-    err_b,
+    combined_out.to_string(),
+    combined_err.to_string(),
     lock_before,
     lock_after,
   )
-  let verdict : @checker.EvidenceVerdict = if rc == 0 &&
+  let verdict : @checker.EvidenceVerdict = if agg_rc == 0 &&
     lock_before == lock_after &&
     observed_fetches == 0 {
     @checker.Passed
   } else {
     @checker.Failed
+  }
+  let primary_argv = if all_argvs.length() > 0 { all_argvs[0] } else { [] }
+  let extra_argvs : Array[Array[String]] = []
+  for idx = 1; idx < all_argvs.length(); idx = idx + 1 {
+    extra_argvs.push(all_argvs[idx])
   }
   let rec = @checker.make_frozen_build_receipt(
     pkg_name,
@@ -362,13 +409,15 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
     actual_tree,
     tc_digest,
     moon_ver,
-    argv,
+    primary_argv,
     lock_before,
     lock_after,
     observed_fetches,
-    rc,
+    agg_rc,
     verdict,
     moon_binary_sha256=actual_moon_sha,
+    built_targets=actually_built,
+    extra_command_argvs=extra_argvs,
   )
   let rec_json = @checker.encode_frozen_build_receipt_json(rec)
   if output_path != "" {

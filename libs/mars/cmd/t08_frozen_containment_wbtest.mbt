@@ -237,6 +237,59 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   assert_true(v_hyb_out.contains("\"silverfire_mt_verdict\":\"failed\""))
   assert_true(v_hyb_out.contains("\"silverfire_mt_web_verdict\":\"failed\""))
 
+  // 5b. W2-10 r3 Negative control: narrowing --build-path . omits cmd/selune_mcw (silverfire_mt) and wasm_export/js_export (silverfire_mt_web) -> MUST fail freeze gate!
+  let mt_partial_rcpt = tmp + "/silverfire_mt_partial.receipt.json"
+  let (rc_mt_p, _) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
+    pinned_lock_path, "--tree", tree_oid, "--build-path", ".", "--target-dir",
+    tmp + "/build-sfmt", "--output", mt_partial_rcpt, "--format", "json",
+  ])
+  assert_eq(rc_mt_p, 0)
+  let (v_part_mt_rc, v_part_mt_out) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
+    tree_oid, "--receipt", mt_partial_rcpt, "--receipt", web_rcpt, "--freeze-gate",
+    "--format", "json",
+  ])
+  assert_true(v_part_mt_rc != 0)
+  assert_true(v_part_mt_out.contains("missing-required-build-target"))
+  assert_true(v_part_mt_out.contains("cmd/selune_mcw"))
+
+  let web_partial_rcpt = tmp + "/silverfire_mt_web_partial.receipt.json"
+  let (rc_web_p, _) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", "../silverfire_mt_web", "--toolchain-lock",
+    pinned_lock_path, "--tree", tree_oid, "--build-path", ".", "--target-dir",
+    tmp + "/build-sfmt-web", "--output", web_partial_rcpt, "--format", "json",
+  ])
+  assert_eq(rc_web_p, 0)
+  let (v_part_web_rc, v_part_web_out) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
+    tree_oid, "--receipt", mt_rcpt, "--receipt", web_partial_rcpt, "--freeze-gate",
+    "--format", "json",
+  ])
+  assert_true(v_part_web_rc != 0)
+  assert_true(v_part_web_out.contains("missing-required-build-target"))
+  assert_true(v_part_web_out.contains("wasm_export"))
+  assert_true(v_part_web_out.contains("js_export"))
+
+  // Also test silverfire_mt_web building ONLY wasm_export (omitting js_export) -> MUST fail!
+  let web_wasm_only_rcpt = tmp + "/silverfire_mt_web_wasm_only.receipt.json"
+  let (rc_web_wo, _) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", "../silverfire_mt_web", "--toolchain-lock",
+    pinned_lock_path, "--tree", tree_oid, "--target", "wasm-gc", "--target-dir",
+    tmp + "/build-sfmt-web", "--output", web_wasm_only_rcpt, "--format", "json",
+  ])
+  assert_eq(rc_web_wo, 0)
+  let (v_wo_rc, v_wo_out) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
+    tree_oid, "--receipt", mt_rcpt, "--receipt", web_wasm_only_rcpt, "--freeze-gate",
+    "--format", "json",
+  ])
+  assert_true(v_wo_rc != 0)
+  assert_true(v_wo_out.contains("missing-required-build-target"))
+  assert_true(v_wo_out.contains("js_export"))
+  // Note: temporary pinned_lock_path positive above is FIXTURE evidence only; the frozen repo toolchain.lock
+  // lacks moon_binary_sha256_<arch> and is rejected fail-closed in Negative control A above.
+
   // 6. Negative control Q14-12: tamper receipt JSON bytes -> MUST FAIL closed
   let raw_mt = @fs.read_file_to_string(mt_rcpt) catch { _ => "" }
   let bad_rcpt = tmp + "/tampered.json"

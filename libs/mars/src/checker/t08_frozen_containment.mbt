@@ -292,6 +292,144 @@ pub fn parse_pinned_moon_version(lock_toml : String) -> String {
 }
 
 ///|
+fn t08_is_silverfire_mt_ident(s : String) -> Bool {
+  let t = s.trim().to_owned()
+  let d = t08_normalize_rel_dir(t)
+  t == "silverfire_mt" ||
+  t == CANONICAL_SILVERFIRE_MT_MOD ||
+  d == CANONICAL_SILVERFIRE_MT_DIR
+}
+
+///|
+fn t08_is_silverfire_mt_web_ident(s : String) -> Bool {
+  let t = s.trim().to_owned()
+  let d = t08_normalize_rel_dir(t)
+  t == "silverfire_mt_web" ||
+  t == CANONICAL_SILVERFIRE_MT_WEB_MOD ||
+  d == CANONICAL_SILVERFIRE_MT_WEB_DIR
+}
+
+///|
+/// Authoritative expected build target set for each shipped Silverfire package (`W2-10`).
+/// Every target in this list MUST be built with `moon build --frozen` for full
+/// package credit in frozen-build and freeze-gate verification.
+pub fn expected_frozen_build_targets(
+  package_name : String,
+  package_dir : String,
+) -> Array[String] {
+  if t08_is_silverfire_mt_ident(package_name) ||
+    t08_is_silverfire_mt_ident(package_dir) {
+    [".", "cmd/selune_mcw", "cmd/sfmt_bench"]
+  } else if t08_is_silverfire_mt_web_ident(package_name) ||
+    t08_is_silverfire_mt_web_ident(package_dir) {
+    [".", "js_export", "wasm_export"]
+  } else if package_name == "hoskinson/silverfire_ct" ||
+    package_dir == "libs/silverfire_ct" {
+    [".", "cmd", "native_runner"]
+  } else if package_name == "hoskinson/silverfire_cat" ||
+    package_dir == "libs/silverfire_cat" {
+    [".", "js_export"]
+  } else {
+    ["."]
+  }
+}
+
+///|
+fn t08_normalize_build_target(raw : String) -> String {
+  let mut s = raw.trim().to_owned()
+  while s.has_prefix("./") {
+    s = s[2:].to_owned()
+  }
+  while s.length() > 1 && s.has_suffix("/") {
+    s = s[:s.length() - 1].to_owned()
+  }
+  if s == "" { "." } else { s }
+}
+
+///|
+fn t08_argv_is_valid_moon_frozen_build(argv : Array[String]) -> (Bool, Bool) {
+  let invokes_moon = argv.length() >= 3 &&
+    (argv[0] == "moon" || argv[0].has_suffix("/moon"))
+  let is_build_subcmd = invokes_moon && argv[1] == "build"
+  let mut has_frozen_arg = false
+  for arg in argv {
+    if arg == "--frozen" {
+      has_frozen_arg = true
+    }
+  }
+  (is_build_subcmd, has_frozen_arg)
+}
+
+///|
+fn t08_argv_target_backend(argv : Array[String]) -> String {
+  let mut i = 2
+  while i < argv.length() {
+    if argv[i] == "--target" && i + 1 < argv.length() {
+      return argv[i + 1].trim().to_owned()
+    }
+    if argv[i].has_prefix("--target=") {
+      return argv[i][9:].to_owned().trim().to_owned()
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///|
+fn t08_extract_targets_from_argv(argv : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  let mut i = 2
+  while i < argv.length() {
+    let a = argv[i]
+    if (
+      a == "--target" ||
+      a == "--target-dir" ||
+      a == "-C" ||
+      a == "--directory" ||
+      a == "--manifest-path" ||
+      a == "--output" ||
+      a == "-o" ||
+      a == "-j" ||
+      a == "--jobs" ||
+      a == "--profile"
+    ) && i + 1 < argv.length() {
+      i = i + 2
+    } else if a.has_prefix("-") {
+      i = i + 1
+    } else {
+      let norm = t08_normalize_build_target(a)
+      if !out.contains(norm) {
+        out.push(norm)
+      }
+      i = i + 1
+    }
+  }
+  out
+}
+
+///|
+fn t08_extract_targets_from_all_argvs(
+  primary : Array[String],
+  extras : Array[Array[String]],
+) -> Array[String] {
+  let out : Array[String] = []
+  for t in t08_extract_targets_from_argv(primary) {
+    if !out.contains(t) {
+      out.push(t)
+    }
+  }
+  for ex in extras {
+    for t in t08_extract_targets_from_argv(ex) {
+      if !out.contains(t) {
+        out.push(t)
+      }
+    }
+  }
+  out.sort()
+  out
+}
+
+///|
 /// Verified `--frozen` build Receipt envelope (`silverfire-evidence/2`, `Q14-12`..`Q14-15`).
 #derive(Eq, @debug.Debug)
 pub(all) struct FrozenBuildReceipt {
@@ -305,6 +443,8 @@ pub(all) struct FrozenBuildReceipt {
   moon_version : String
   moon_binary_sha256 : String
   command_argv : Array[String]
+  extra_command_argvs : Array[Array[String]]
+  built_targets : Array[String]
   lock_sha256_before : String
   lock_sha256_after : String
   network_fetches : Int
@@ -332,6 +472,17 @@ pub fn compute_frozen_build_receipt_sha256(r : FrozenBuildReceipt) -> String {
   for arg in r.command_argv {
     t08_len_prefix(sb, arg)
   }
+  t08_len_prefix(sb, r.extra_command_argvs.length().to_string())
+  for argv in r.extra_command_argvs {
+    t08_len_prefix(sb, argv.length().to_string())
+    for arg in argv {
+      t08_len_prefix(sb, arg)
+    }
+  }
+  t08_len_prefix(sb, r.built_targets.length().to_string())
+  for bt in r.built_targets {
+    t08_len_prefix(sb, bt)
+  }
   t08_len_prefix(sb, r.lock_sha256_before)
   t08_len_prefix(sb, r.lock_sha256_after)
   t08_len_prefix(sb, r.network_fetches.to_string())
@@ -355,7 +506,22 @@ pub fn make_frozen_build_receipt(
   exit_code : Int,
   verdict : EvidenceVerdict,
   moon_binary_sha256? : String = "",
+  built_targets? : Array[String] = [],
+  extra_command_argvs? : Array[Array[String]] = [],
 ) -> FrozenBuildReceipt {
+  let resolved_targets = if built_targets.is_empty() {
+    t08_extract_targets_from_all_argvs(command_argv, extra_command_argvs)
+  } else {
+    let norm : Array[String] = []
+    for bt in built_targets {
+      let n = t08_normalize_build_target(bt)
+      if !norm.contains(n) {
+        norm.push(n)
+      }
+    }
+    norm.sort()
+    norm
+  }
   let base : FrozenBuildReceipt = {
     schema: Q04_EVIDENCE_SCHEMA_V2,
     receipt_kind: "evidence",
@@ -367,6 +533,8 @@ pub fn make_frozen_build_receipt(
     moon_version,
     moon_binary_sha256,
     command_argv,
+    extra_command_argvs,
+    built_targets: resolved_targets,
     lock_sha256_before,
     lock_sha256_after,
     network_fetches,
@@ -405,6 +573,28 @@ pub fn encode_frozen_build_receipt_json(r : FrozenBuildReceipt) -> String {
       sb.write_char(',')
     }
     sb.write_string(t08_json_escape(r.command_argv[i]))
+  }
+  sb.write_string("],\"extra_command_argvs\":[")
+  for i = 0; i < r.extra_command_argvs.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_char('[')
+    let argv = r.extra_command_argvs[i]
+    for j = 0; j < argv.length(); j = j + 1 {
+      if j > 0 {
+        sb.write_char(',')
+      }
+      sb.write_string(t08_json_escape(argv[j]))
+    }
+    sb.write_char(']')
+  }
+  sb.write_string("],\"built_targets\":[")
+  for i = 0; i < r.built_targets.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(r.built_targets[i]))
   }
   sb.write_string("],\"lock_sha256_before\":")
   sb.write_string(t08_json_escape(r.lock_sha256_before))
@@ -509,6 +699,50 @@ pub fn decode_frozen_build_receipt_json(
       }
     _ => return Err("Q14-12: frozen build receipt missing command_argv array")
   }
+  let extra_command_argvs : Array[Array[String]] = []
+  match m.get("extra_command_argvs") {
+    None => ()
+    Some(Array(outer)) =>
+      for sub in outer {
+        match sub {
+          Array(inner) => {
+            let one : Array[String] = []
+            for item in inner {
+              match item {
+                String(s) => one.push(s)
+                _ =>
+                  return Err(
+                    "Q14-12: frozen build receipt extra_command_argvs entries must be strings",
+                  )
+              }
+            }
+            extra_command_argvs.push(one)
+          }
+          _ =>
+            return Err(
+              "Q14-12: frozen build receipt extra_command_argvs must be array of string arrays",
+            )
+        }
+      }
+    Some(_) =>
+      return Err(
+        "Q14-12: frozen build receipt extra_command_argvs must be an array",
+      )
+  }
+  let built_targets : Array[String] = []
+  match m.get("built_targets") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          String(s) => built_targets.push(s)
+          _ =>
+            return Err(
+              "Q14-12: frozen build receipt built_targets entries must be strings",
+            )
+        }
+      }
+    _ => return Err("Q14-12: frozen build receipt missing built_targets array")
+  }
   let lock_sha256_before = match t08_req_json_str(m, "lock_sha256_before") {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -553,6 +787,8 @@ pub fn decode_frozen_build_receipt_json(
     moon_version,
     moon_binary_sha256,
     command_argv,
+    extra_command_argvs,
+    built_targets,
     lock_sha256_before,
     lock_sha256_after,
     network_fetches,
@@ -663,13 +899,18 @@ pub fn evaluate_frozen_build_receipt(
       "'",
     )
   }
-  let invokes_moon = r.command_argv.length() >= 3 &&
-    (r.command_argv[0] == "moon" || r.command_argv[0].has_suffix("/moon"))
-  let is_build_subcmd = invokes_moon && r.command_argv[1] == "build"
-  let mut has_frozen_arg = false
-  for arg in r.command_argv {
-    if arg == "--frozen" {
-      has_frozen_arg = true
+  let (primary_is_build, primary_has_frozen) = t08_argv_is_valid_moon_frozen_build(
+    r.command_argv,
+  )
+  let mut is_build_subcmd = primary_is_build
+  let mut has_frozen_arg = primary_has_frozen
+  for ex_argv in r.extra_command_argvs {
+    let (ex_build, ex_frozen) = t08_argv_is_valid_moon_frozen_build(ex_argv)
+    if !ex_build {
+      is_build_subcmd = false
+    }
+    if !ex_frozen {
+      has_frozen_arg = false
     }
   }
   if !is_build_subcmd {
@@ -692,6 +933,83 @@ pub fn evaluate_frozen_build_receipt(
       r.package_name +
       "' omitted mandatory --frozen flag in build command",
     )
+  }
+  // W2-10: Require EVERY expected target for this shipped package to be built with `moon build --frozen`
+  // and recorded truthfully in BOTH command_argv(s) and built_targets!
+  let extracted_targets = t08_extract_targets_from_all_argvs(
+    r.command_argv,
+    r.extra_command_argvs,
+  )
+  let norm_declared : Array[String] = []
+  for bt in r.built_targets {
+    let n = t08_normalize_build_target(bt)
+    if !norm_declared.contains(n) {
+      norm_declared.push(n)
+    }
+  }
+  let mut targets_complete = !norm_declared.is_empty() && !extracted_targets.is_empty()
+  for bt in norm_declared {
+    if !extracted_targets.contains(bt) {
+      targets_complete = false
+      reasons.push(
+        "W2-10[built-target-not-in-command]: package '" +
+        r.package_name +
+        "' claims built target '" +
+        bt +
+        "' not present in executed moon build --frozen argv",
+      )
+    }
+  }
+  let required_targets = expected_frozen_build_targets(
+    r.package_name,
+    r.package_dir,
+  )
+  for req_t in required_targets {
+    if !norm_declared.contains(req_t) || !extracted_targets.contains(req_t) {
+      targets_complete = false
+      reasons.push(
+        "W2-10[missing-required-build-target]: package '" +
+        r.package_name +
+        "' omitted required build target '" +
+        req_t +
+        "'",
+      )
+    }
+  }
+  // For silverfire_mt_web, also verify js_export was built with --target js and wasm_export with --target wasm-gc!
+  if t08_is_silverfire_mt_web_ident(r.package_name) ||
+    t08_is_silverfire_mt_web_ident(r.package_dir) {
+    let all_argvs : Array[Array[String]] = [r.command_argv]
+    for ex in r.extra_command_argvs {
+      all_argvs.push(ex)
+    }
+    let mut js_ok = false
+    let mut wasm_ok = false
+    for av in all_argvs {
+      let bk = t08_argv_target_backend(av)
+      let ts = t08_extract_targets_from_argv(av)
+      if bk == "js" && ts.contains("js_export") {
+        js_ok = true
+      }
+      if bk == "wasm-gc" && ts.contains("wasm_export") {
+        wasm_ok = true
+      }
+    }
+    if !js_ok {
+      targets_complete = false
+      reasons.push(
+        "W2-10[missing-required-build-target]: silverfire_mt_web requires --target js build of 'js_export'",
+      )
+    }
+    if !wasm_ok {
+      targets_complete = false
+      reasons.push(
+        "W2-10[missing-required-build-target]: silverfire_mt_web requires --target wasm-gc build of 'wasm_export'",
+      )
+    }
+  }
+  if !targets_complete {
+    envelope_ok = false
   }
   let lock_digests_valid = dp_is_lower_hex_64(r.lock_sha256_before) &&
     dp_is_lower_hex_64(r.lock_sha256_after)
