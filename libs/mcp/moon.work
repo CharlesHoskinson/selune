@@ -10,5 +10,6 @@ members = [
   "../cli",
   "../mars",
   "../evidence",
+  "../coordinator",
   "../../vendor/moonbitlang_x",
 ]
