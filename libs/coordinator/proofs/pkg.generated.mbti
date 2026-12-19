@@ -40,6 +40,46 @@ pub fn q08_ruling_unexpired(Int64, Int64) -> Bool
 
 pub fn q08_warden_heartbeat_fresh(Int64, Int64) -> Bool
 
+pub fn q13_abba_selector_accepts(Int64, Int64, Int64, Int64) -> Bool
+
+pub fn q13_benchmark_sample_count_valid(Int32, Int32) -> Bool
+
+pub fn q13_candidate_monotonic_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q13_checker_fault_should_open(Int32) -> Bool
+
+pub fn q13_contract_digest_route(Int32, Bool) -> Int32
+
+pub fn q13_gate_receipt_issuable(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q13_next_checker_tool_error_streak(Int32, Bool) -> Int32
+
+pub fn q13_non_done_4a_return_stage(Int32, Bool) -> Int32
+
+pub fn q13_plateau_holds(Int32, Int32, Int32) -> Bool
+
+pub fn q13_resolve_stop_trigger_code(Bool, Bool, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn q13_retry_decision(Int32, Bool) -> Int32
+
+pub fn q13_stage2_attainable_target(Int32, Int32, Bool) -> Int32
+
+pub fn q13_stage2_gate_admissible(Int32, Int32) -> Bool
+
+pub fn q13_stage4a_candidate_accepts(Int32, Int32, Bool) -> Bool
+
+pub fn q13_stage4a_done_eligible(Int32, Bool) -> Bool
+
+pub fn q13_stage4b_fallback_decision(Int32, Int32, Bool) -> Int32
+
+pub fn q13_stage5_discharges_foreign_contracts(Int32, Int32, Bool, Bool, Bool) -> Bool
+
+pub fn q13_stage6_fallback_decision(Int32, Int32, Bool) -> Int32
+
+pub fn q13_stage_advance_allowed(Int32, Int32, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q13_stage_order_valid(Int32, Int32) -> Bool
+
 pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
 
 pub fn ram_budget_safe_equiv_direct(Int32, Int32, Int32) -> Bool

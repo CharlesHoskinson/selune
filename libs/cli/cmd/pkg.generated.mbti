@@ -46,6 +46,10 @@ pub fn cmd_cancel(String, String?, String?, String?) -> Result[@json.Json, Strin
 
 pub fn cmd_cli_manual_verify(String, String, String, Array[String]) -> Result[@json.Json, String]
 
+pub fn cmd_cli_pipeline_check(String, String?, String?, Bool) -> Result[@json.Json, String]
+
+pub fn cmd_cli_pipeline_run(String, String?, Bool) -> Result[@json.Json, String]
+
 pub fn cmd_cli_spec_gate(String) -> Result[@json.Json, String]
 
 pub fn cmd_commit(String, String, Array[String], strict_proof_gate? : Bool, cell_hub? : String?) -> Result[@json.Json, String]

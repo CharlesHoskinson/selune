@@ -1,6 +1,8 @@
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
+  "hoskinson/agentic_evidence" @ev,
   "hoskinson/selune_coordinator/proofs",
 }
 

@@ -4,6 +4,8 @@ package "hoskinson/agentic_cli/proofs"
 // Values
 pub fn id_prefix_invariant(Int32, Int32, Int32, Int32) -> Bool
 
+pub fn q13_cli_pipeline_gate_admissible(Bool, Bool, Int32, Int32, Int32) -> Bool
+
 pub fn q14_ledger_layout_admissible(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q14_manual_anchor_admissible(Bool, Int32, Int32, Bool, Bool) -> Bool

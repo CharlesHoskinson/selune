@@ -17,9 +17,13 @@ pub const SCHEMA_CACHE_KEY_V2 : String = "moonbit-cache-key/2"
 
 pub fn compute_cache_key(CacheKeyInput) -> String
 
+pub fn invalidate_pipeline_cache_on_contract_digest_change(EvidenceCache, Array[(String, String)], Array[(String, String)], Map[String, Array[String]]) -> PipelineCacheInvalidationReport
+
 pub fn should_sample_hit(Int64, Int32, String, Int32) -> Bool
 
 pub fn sign_cache_write(String, Bytes, String, String) -> String
+
+pub fn validate_benchmark_aa_cache_freshness(Bytes, String) -> Result[Int32, String]
 
 // Errors
 
@@ -101,6 +105,14 @@ pub(all) enum LookupOutcome {
   BypassedQuarantined(String)
   BypassedNonServable(@agentic_evidence.EvidenceStatus)
   FreshDueToCacheUnavailable(@agentic_evidence.EvidenceRecord)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PipelineCacheInvalidationReport {
+  digest_changed : Bool
+  return_to_stage2 : Bool
+  changed_contracts : Array[String]
+  quarantined_obligations : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

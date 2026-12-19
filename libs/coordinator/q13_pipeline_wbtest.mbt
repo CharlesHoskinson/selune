@@ -1,0 +1,1171 @@
+///|
+/// Comprehensive positive + negative executable test suite covering ALL 48
+/// Silverfire Q13 requirements (`Q13-01`..`Q13-48`, Errata E2 & E3) in
+/// `hoskinson/selune_coordinator`.
+
+///|
+fn q13_wb_sha(ch : String) -> String {
+  let sb = StringBuilder()
+  for _ in 0..<64 {
+    sb.write_string(ch)
+  }
+  sb.to_string()
+}
+
+///|
+fn q13_wb_tree() -> String {
+  "2222222222222222222222222222222222222222"
+}
+
+///|
+fn q13_wb_limits() -> @ev.ReceiptLimits {
+  { timeout_s: 300, memory_mb: Some(8192), cpu_cores: Some(4) }
+}
+
+///|
+fn q13_wb_prov() -> @ev.ReceiptProvenance {
+  {
+    started_at: "2026-12-19T13:00:00Z",
+    finished_at: "2026-12-19T13:00:02Z",
+    exit_code: 0,
+    tool: "coordinator",
+    command: ["coordinator", "pipeline-run"],
+    host: "tyr",
+  }
+}
+
+///|
+fn q13_wb_node(
+  row_id : String,
+  cap : @ev.EvidenceLevel,
+  floor : @ev.EvidenceLevel,
+  plain_uses? : Array[String] = [],
+  uses_any_groups? : Array[Array[String]] = [],
+  is_named_assumption? : Bool = false,
+  is_provisional_stage5_foreign? : Bool = false,
+  verdict? : @ev.EvidenceStatus = @ev.Proved,
+  obs_level? : @ev.EvidenceLevel = @ev.L3,
+  polarity_matches? : Bool = true,
+) -> PipelineObligationNode {
+  {
+    row_id,
+    backend: "lean",
+    backend_cap: cap,
+    pack_floor: floor,
+    plain_uses,
+    uses_any_groups,
+    is_named_assumption,
+    is_provisional_stage5_foreign,
+    requires_proved: true,
+    observed_verdict: verdict,
+    observed_level: obs_level,
+    polarity_matches,
+    contract_digest: "sha256:" + q13_wb_sha("a"),
+  }
+}
+
+///|
+fn q13_wb_bench_cfg(
+  n? : Int32 = 21,
+  w? : Int32 = 3,
+  c? : Int32 = 5,
+  min_ms? : Int32 = 10,
+  host? : String = "tyr-pinned-0",
+) -> BenchmarkConfig {
+  {
+    host_id: host,
+    cpu_model: "AMD Ryzen AI MAX+ 395",
+    freq_policy: "performance-fixed",
+    core_affinity: "0-3",
+    compiler_flags: "-O2 -fno-strict-aliasing",
+    clock_source: "CLOCK_MONOTONIC",
+    warmup_pairs_w: w,
+    sample_count_n: n,
+    calls_per_run_c: c,
+    min_run_ms: min_ms,
+  }
+}
+
+///|
+test "Q13-01..Q13-06: six-stage order, gate receipts, replay, audit, run-open parent, evidence binding" {
+  // Q13-01 positive: exact stage order 0->1->2->3->4a->4b->5->6->Complete
+  let order : Array[PipelineStage] = [
+    RunOpen, Stage1, Stage2, Stage3, Stage4a, Stage4b, Stage5, Stage6, Complete,
+  ]
+  for i in 0..<(order.length() - 1) {
+    assert_true(validate_stage_order_transition(order[i], order[i + 1]) is Ok(_))
+  }
+  // Q13-01 negative: skipping 3 -> 4b or 3 -> 5 rejected
+  assert_true(validate_stage_order_transition(Stage3, Stage4b) is Err(_))
+  assert_true(validate_stage_order_transition(Stage3, Stage5) is Err(_))
+  assert_true(validate_stage_order_transition(Stage4b, Stage4a) is Err(_))
+
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator("mc-1")
+  reg.register_backend_lane("worker-1")
+  let cat = @ev.TrustCatalog::new(
+    catalog_name="q13-cat",
+    catalog_sha256="sha256:" + q13_wb_sha("7"),
+  )
+  let gv = @ev.GateVerifier::new(issuers=reg, trust_catalog=cat)
+  let store = @ev.AttachmentStore::new()
+  let master : @ev.ReceiptIssuer = { id: "mc-1", role: @ev.MasterCoordinator }
+  let worker : @ev.ReceiptIssuer = { id: "worker-1", role: @ev.BackendLane }
+
+  // Q13-05 negative: zero placeholder tree OID and dirty_count > 0 rejected
+  assert_true(
+    open_pipeline_run(
+      run_id="bad-zero",
+      issuer=master,
+      registry=reg,
+      tree="0000000000000000000000000000000000000000",
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      target="sf",
+      claim="Q13",
+      budget="4h",
+      min_requirements_sha256=q13_wb_sha("9"),
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+    )
+    is Err(_),
+  )
+  assert_true(
+    open_pipeline_run(
+      run_id="bad-dirty",
+      issuer=master,
+      registry=reg,
+      tree~,
+      dirty_count=1,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      target="sf",
+      claim="Q13",
+      budget="4h",
+      min_requirements_sha256=q13_wb_sha("9"),
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+    )
+    is Err(_),
+  )
+  // Q13-05 positive: valid RunOpen
+  let (st0, run_open) = open_pipeline_run(
+    run_id="r1",
+    issuer=master,
+    registry=reg,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    target="sf",
+    claim="Q13",
+    budget="4h",
+    min_requirements_sha256=q13_wb_sha("9"),
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ro_raw = run_open.to_canonical_bytes()
+  let v_ro = gv
+    .ingest_receipt_bytes(
+      ro_raw,
+      attachment_store=store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ro_raw),
+    )
+    .unwrap()
+  let st1 = advance_pipeline_stage(st0, Stage1, ro_raw, gv, store).unwrap()
+  assert_eq(st1.current_stage, Stage1)
+
+  // Produce 3 stage-1 evidence receipts (`Q13-06`)
+  let ev_verified : Array[@ev.VerifiedReceipt] = []
+  let ev_digests : Array[String] = []
+  for k in 1..<=3 {
+    let ev_r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree~,
+      dirty_count=0,
+      row="Q13-06-ev-" + k.to_string(),
+      method_name="proto-check-" + k.to_string(),
+      backend="proto-runner",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer=worker,
+      provenance=q13_wb_prov(),
+    ).unwrap()
+    let raw = ev_r.to_canonical_bytes()
+    ev_digests.push(ev_r.receipt_sha256())
+    ev_verified.push(
+      gv
+      .ingest_receipt_bytes(
+        raw,
+        attachment_store=store,
+        expected_envelope_sha256=@ev.sha256_bytes_hex(raw),
+      )
+      .unwrap(),
+    )
+  }
+
+  // Q13-02 negative: worker cell evidence Receipt cannot advance Stage 1 -> Stage 2
+  let worker_raw = ev_verified[0].receipt().to_canonical_bytes()
+  assert_true(
+    advance_pipeline_stage(st1, Stage2, worker_raw, gv, store) is Err(_),
+  )
+
+  // Store APPROVED and ChangesRequested audit approvals (`Q13-04`)
+  let appr_ok = store
+    .store_audit_approval({
+      approval_id: "appr-ok",
+      subject: "Q13-stage-1",
+      tree_oid: tree,
+      decision: @ev.Approved,
+      auditor_id: "astra",
+      round: 1,
+      report_sha256: q13_wb_sha("b"),
+    })
+    .unwrap()
+    .sha256
+  let appr_pending = store
+    .store_audit_approval({
+      approval_id: "appr-chg",
+      subject: "Q13-stage-1",
+      tree_oid: tree,
+      decision: @ev.ChangesRequested,
+      auditor_id: "astra",
+      round: 1,
+      report_sha256: q13_wb_sha("b"),
+    })
+    .unwrap()
+    .sha256
+  let ok_replay : PipelineFixtureReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+  }
+  let bad_tree_replay : PipelineFixtureReplayVerifier = {
+    override_tree: Some("3333333333333333333333333333333333333333"),
+    override_toolchain: None,
+  }
+  let bad_tc_replay : PipelineFixtureReplayVerifier = {
+    override_tree: None,
+    override_toolchain: Some("tc:sha256:" + q13_wb_sha("f")),
+  }
+
+  // Q13-03 negative: mismatched replay tree or ToolchainDigest refused
+  assert_true(
+    issue_pipeline_stage_gate_receipt(
+      verifier=bad_tree_replay,
+      stage=Stage1,
+      issuer=master,
+      registry=reg,
+      evidence_receipts=ev_verified,
+      parent_receipt=v_ro,
+      audit_approval_sha256=appr_ok,
+      row="Q13-stage-1",
+      checker_digest=chk,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+      attachment_store=store,
+    )
+    is Err(_),
+  )
+  assert_true(
+    issue_pipeline_stage_gate_receipt(
+      verifier=bad_tc_replay,
+      stage=Stage1,
+      issuer=master,
+      registry=reg,
+      evidence_receipts=ev_verified,
+      parent_receipt=v_ro,
+      audit_approval_sha256=appr_ok,
+      row="Q13-stage-1",
+      checker_digest=chk,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+      attachment_store=store,
+    )
+    is Err(_),
+  )
+  // Q13-04 negative: non-APPROVED audit line refused
+  assert_true(
+    issue_pipeline_stage_gate_receipt(
+      verifier=ok_replay,
+      stage=Stage1,
+      issuer=master,
+      registry=reg,
+      evidence_receipts=ev_verified,
+      parent_receipt=v_ro,
+      audit_approval_sha256=appr_pending,
+      row="Q13-stage-1",
+      checker_digest=chk,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+      attachment_store=store,
+    )
+    is Err(_),
+  )
+  // Q13-02/03/04/05/06 positive: valid master coordinator gate binds all 3 evidence digests + RunOpen parent
+  let g1 = issue_pipeline_stage_gate_receipt(
+    verifier=ok_replay,
+    stage=Stage1,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=ev_verified,
+    parent_receipt=v_ro,
+    audit_approval_sha256=appr_ok,
+    row="Q13-stage-1",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+  ).unwrap()
+  let g1_raw = g1.to_canonical_bytes()
+  assert_true(verify_stage_gate_evidence_binding(g1_raw, ev_digests) is Ok(_))
+  // Q13-06 negative: omitting an expected evidence digest fails verification
+  let with_missing = [ev_digests[0], ev_digests[1], ev_digests[2], q13_wb_sha("5")]
+  assert_true(verify_stage_gate_evidence_binding(g1_raw, with_missing) is Err(_))
+  // Q13-05 positive & negative chain checks
+  assert_true(verify_pipeline_gate_chain_bytes([ro_raw, g1_raw]) is Ok(_))
+  assert_true(verify_pipeline_gate_chain_bytes([g1_raw]) is Err(_))
+  let st2 = advance_pipeline_stage(st1, Stage2, g1_raw, gv, store).unwrap()
+  assert_eq(st2.current_stage, Stage2)
+}
+
+///|
+test "Q13-07..Q13-11: Stage 2 attainable targets, USES ANY, named assumption exclusion, L0 & floor rejections" {
+  // Q13-07 positive: standalone row -> L3, plain USES L1 -> L1, USES ANY (L1, L2) -> L2
+  let graph : Array[PipelineObligationNode] = [
+    q13_wb_node("LEAF-L1", @ev.L1, @ev.L1),
+    q13_wb_node("LEAF-L2", @ev.L2, @ev.L1),
+    q13_wb_node("STAND-L3", @ev.L3, @ev.L2),
+    q13_wb_node("PLAIN-DEP", @ev.L3, @ev.L1, plain_uses=["LEAF-L1"]),
+    q13_wb_node(
+      "ANY-DEP",
+      @ev.L3,
+      @ev.L2,
+      uses_any_groups=[["LEAF-L1", "LEAF-L2"]],
+    ),
+  ]
+  let rep = evaluate_stage2_gate(graph, None).unwrap()
+  assert_true(rep.passed)
+  let tmap : Map[String, @ev.EvidenceLevel] = Map([])
+  for rt in rep.row_targets {
+    tmap[rt.row_id] = rt.attainable_target
+  }
+  assert_eq(tmap.get("STAND-L3"), Some(@ev.L3))
+  // Q13-07 negative control: PLAIN-DEP does NOT report L3, gets L1
+  assert_eq(tmap.get("PLAIN-DEP"), Some(@ev.L1))
+  assert_eq(tmap.get("ANY-DEP"), Some(@ev.L2))
+
+  // Q13-10 positive (rejects L0 target) & negative control (all >= L1 passes)
+  let l0_graph : Array[PipelineObligationNode] = [
+    q13_wb_node("CAP-L0", @ev.L0, @ev.L0),
+    q13_wb_node("CALLER", @ev.L3, @ev.L1, plain_uses=["CAP-L0"]),
+  ]
+  let rep_l0 = evaluate_stage2_gate(l0_graph, None).unwrap()
+  assert_false(rep_l0.passed)
+  assert_eq(rep_l0.verdict, @ev.Failed)
+  assert_true(rep_l0.l0_failed_rows.contains("CAP-L0"))
+  assert_true(rep_l0.l0_failed_rows.contains("CALLER"))
+
+  // Q13-11 positive (floor L2 > attainable L1 rejected) & negative control (L2 == L2 passes)
+  let floor_bad : Array[PipelineObligationNode] = [
+    q13_wb_node("ROW-INFEASIBLE", @ev.L1, @ev.L2),
+  ]
+  let rep_fb = evaluate_stage2_gate(floor_bad, None).unwrap()
+  assert_false(rep_fb.passed)
+  assert_true(rep_fb.floor_exceeded_rows.contains("ROW-INFEASIBLE"))
+  let floor_ok : Array[PipelineObligationNode] = [
+    q13_wb_node("ROW-FEASIBLE", @ev.L2, @ev.L2),
+  ]
+  assert_true(evaluate_stage2_gate(floor_ok, None).unwrap().passed)
+
+  // Q13-08 & Q13-09: listed named assumption excluded; unlisted remains in u
+  let fix09 = run_fixture_q13_09_assumed_given_premise(tree_oid=Some(q13_wb_tree()))
+  assert_true(fix09.passed)
+  assert_eq(fix09.applied_stop_reason, "done")
+}
+
+///|
+test "Q13-12..Q13-20 & Q13-41..Q13-42: Stage 4a/4b split, Stage 5 foreign discharge, monotonicity, contract digest return" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let master : @ev.ReceiptIssuer = { id: "mc", role: @ev.MasterCoordinator }
+
+  // Q13-12: wrong polarity or failed verdict stays unsatisfied even at L3; provisional foreign ignored in 4a
+  let n_ok = q13_wb_node("R1", @ev.L3, @ev.L2, verdict=@ev.Proved, obs_level=@ev.L3)
+  let n_prov = q13_wb_node(
+    "F1",
+    @ev.L2,
+    @ev.L2,
+    is_provisional_stage5_foreign=true,
+    verdict=@ev.Unknown,
+    obs_level=@ev.L0,
+  )
+  let n_bad_pol = q13_wb_node(
+    "R2",
+    @ev.L3,
+    @ev.L2,
+    verdict=@ev.Proved,
+    obs_level=@ev.L3,
+    polarity_matches=false,
+  )
+  let tmap : Map[String, @ev.EvidenceLevel] = Map([
+    ("R1", @ev.L3),
+    ("F1", @ev.L2),
+    ("R2", @ev.L3),
+  ])
+  let (u_ok, _) = compute_stage4a_unsatisfied([n_ok, n_prov], [], tmap)
+  assert_eq(u_ok, 0)
+  assert_true(stage4a_can_exit_done(u_ok, @ev.SoundnessRecordLedger::empty(), ["lean"]))
+  let (u_bad, bad_ids) = compute_stage4a_unsatisfied([n_ok, n_bad_pol], [], tmap)
+  assert_eq(u_bad, 1)
+  assert_eq(bad_ids, ["R2"])
+  assert_false(stage4a_can_exit_done(u_bad, @ev.SoundnessRecordLedger::empty(), ["lean"]))
+
+  // Q13-13: Stage 4a accepts slower candidate reducing u, rejects faster candidate leaving u unchanged
+  let sealed_digests = [("C1", "sha256:" + q13_wb_sha("a"))]
+  let inc : HillClimbCandidate = {
+    candidate_id: "inc",
+    tree_oid: tree,
+    obligations: [
+      q13_wb_node("R1", @ev.L3, @ev.L2, verdict=@ev.Proved, obs_level=@ev.L3),
+      q13_wb_node("R2", @ev.L3, @ev.L2, verdict=@ev.Unknown, obs_level=@ev.L0),
+    ],
+    axioms: ["propext"],
+    security_gate_results: [("ct-gate", @ev.Passed)],
+    contract_digests: sealed_digests,
+    latency_ns: 1000L,
+  }
+  let slower_better : HillClimbCandidate = {
+    ..inc,
+    candidate_id: "cand-slower-better",
+    obligations: [
+      q13_wb_node("R1", @ev.L3, @ev.L2, verdict=@ev.Proved, obs_level=@ev.L3),
+      q13_wb_node("R2", @ev.L3, @ev.L2, verdict=@ev.Proved, obs_level=@ev.L3),
+    ],
+    latency_ns: 5000L,
+  }
+  let faster_same_u : HillClimbCandidate = {
+    ..inc,
+    candidate_id: "cand-faster-same",
+    latency_ns: 100L,
+  }
+  let (acc_sb, _, u_i, u_c) = evaluate_stage4a_candidate(inc, slower_better, [], tmap, sealed_digests)
+  assert_true(acc_sb)
+  assert_eq(u_i, 1)
+  assert_eq(u_c, 0)
+  let (acc_fs, _, _, _) = evaluate_stage4a_candidate(inc, faster_same_u, [], tmap, sealed_digests)
+  assert_false(acc_fs)
+
+  // Q13-18: verdict or level regression rejected
+  let reg_lvl : HillClimbCandidate = {
+    ..slower_better,
+    obligations: [
+      q13_wb_node("R1", @ev.L3, @ev.L2, verdict=@ev.Proved, obs_level=@ev.L1),
+      q13_wb_node("R2", @ev.L3, @ev.L2, verdict=@ev.Proved, obs_level=@ev.L3),
+    ],
+  }
+  let adm_lvl = evaluate_hill_climb_candidate(Stage4b, slower_better, reg_lvl, sealed_digests)
+  assert_false(adm_lvl.admissible)
+  assert_true(adm_lvl.level_regressed)
+
+  // Q13-19: added axiom rejected; subset passes
+  let bad_ax : HillClimbCandidate = {
+    ..slower_better,
+    axioms: ["propext", "custom_unsound_ax"],
+  }
+  let adm_ax = evaluate_hill_climb_candidate(Stage4b, slower_better, bad_ax, sealed_digests)
+  assert_false(adm_ax.admissible)
+  assert_true(adm_ax.added_axiom)
+  let ok_ax : HillClimbCandidate = { ..slower_better, axioms: [] }
+  assert_true(
+    evaluate_hill_climb_candidate(Stage4b, slower_better, ok_ax, sealed_digests).admissible,
+  )
+
+  // Q13-20: failed security gate rejected; passed accepted
+  let bad_sec : HillClimbCandidate = {
+    ..slower_better,
+    security_gate_results: [("ct-gate", @ev.Failed)],
+  }
+  let adm_sec = evaluate_hill_climb_candidate(Stage6, slower_better, bad_sec, sealed_digests)
+  assert_false(adm_sec.admissible)
+  assert_true(adm_sec.security_gate_failed)
+
+  // Q13-42: contract digest change rejects candidate AND returns run to Stage 2
+  let bad_dig : HillClimbCandidate = {
+    ..slower_better,
+    contract_digests: [("C1", "sha256:" + q13_wb_sha("f"))],
+  }
+  let adm_dig = evaluate_hill_climb_candidate(Stage4b, slower_better, bad_dig, sealed_digests)
+  assert_false(adm_dig.admissible)
+  assert_true(adm_dig.contract_digest_changed)
+  assert_eq(adm_dig.route_stage, Stage2)
+  // Negative control: unchanged digest stays in Stage 4b
+  let adm_same = evaluate_hill_climb_candidate(Stage4b, slower_better, slower_better, sealed_digests)
+  assert_true(adm_same.admissible)
+  assert_eq(adm_same.route_stage, Stage4b)
+
+  // Q13-14 & Q13-41: non-done 4a blocks 4b, routes to Stage 3 (no edit) or Stage 2 (edit), emits failed Receipt listing unsatisfied rows
+  assert_eq(route_stage4a_exit(StopDone, false), Stage4b)
+  assert_eq(route_stage4a_exit(StopPlateau, false), Stage3)
+  assert_eq(route_stage4a_exit(StopPlateau, true), Stage2)
+  assert_eq(route_stage4a_exit(StopBudget, false), Stage3)
+  let ev_budget = resolve_pipeline_stop_triggers(Stage4a, false, false, false, true, false)
+  let rcpt_4a_fail = create_stage_stop_receipt(
+    eval=ev_budget,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=master,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    unsatisfied_rows=["R2"],
+  ).unwrap()
+  assert_eq(rcpt_4a_fail.result(), @ev.Failed)
+  assert_true(
+    verify_stage_stop_receipt_bytes(
+      rcpt_4a_fail.to_canonical_bytes(),
+      [StopBudget],
+      expected_unsatisfied_rows=["R2"],
+    )
+    is Ok(_),
+  )
+  assert_true(verify_stage4b_entry_gate(rcpt_4a_fail.to_canonical_bytes()) is Err(_))
+
+  // Q13-15, Q13-16, Q13-17, Q13-48: advancing 4b fallback vs soundness block; Stage 5 rejects wrong jasminc / missing 4b gate / undischarged foreign
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator("mc")
+  reg.register_backend_lane("wk")
+  let store = @ev.AttachmentStore::new()
+  let gv = @ev.GateVerifier::new(
+    issuers=reg,
+    trust_catalog=@ev.TrustCatalog::new(
+      catalog_name="c",
+      catalog_sha256="sha256:" + q13_wb_sha("7"),
+    ),
+  )
+  let ro = @ev.issue_run_open_receipt(
+    issuer=master,
+    registry=reg,
+    tree~,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    row="Q13-05",
+    target="sf",
+    claim="Q13",
+    budget="4h",
+    min_requirements_sha256=q13_wb_sha("9"),
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ro_b = ro.to_canonical_bytes()
+  let v_ro = gv
+    .ingest_receipt_bytes(
+      ro_b,
+      attachment_store=store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ro_b),
+    )
+    .unwrap()
+  let ev_4a = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="Q13-4a",
+    method_name="m",
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "wk", role: @ev.BackendLane },
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ev_4a_b = ev_4a.to_canonical_bytes()
+  let v_ev4a = gv
+    .ingest_receipt_bytes(
+      ev_4a_b,
+      attachment_store=store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_4a_b),
+    )
+    .unwrap()
+  let appr1 = store
+    .store_audit_approval({
+      approval_id: "a1",
+      subject: "Q13-4a",
+      tree_oid: tree,
+      decision: @ev.Approved,
+      auditor_id: "astra",
+      round: 1,
+      report_sha256: q13_wb_sha("b"),
+    })
+    .unwrap()
+    .sha256
+  let replay : PipelineFixtureReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+  }
+  let g1_parent = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage1,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev4a],
+    parent_receipt=v_ro,
+    audit_approval_sha256=appr1,
+    row="Q13-4a",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+  ).unwrap()
+  let v_g1_parent = gv
+    .ingest_receipt_bytes(
+      g1_parent.to_canonical_bytes(),
+      attachment_store=store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g1_parent.to_canonical_bytes()),
+    )
+    .unwrap()
+  let g4a = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage4a,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev4a],
+    parent_receipt=v_g1_parent,
+    audit_approval_sha256=appr1,
+    row="Q13-4a",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    advancing=true,
+    applied_stop_reason="done",
+    holding_triggers=["done"],
+  ).unwrap()
+  // Q13-14 positive: done gate receipt enters Stage 4b
+  assert_true(verify_stage4b_entry_gate(g4a.to_canonical_bytes()) is Ok(_))
+  // Q13-15 negative: Stage 4a gate receipt CANNOT enter Stage 5 directly
+  assert_true(
+    evaluate_stage5_gate({
+      stage4b_gate_receipt_bytes: g4a.to_canonical_bytes(),
+      jazz_sources: ["a.jazz"],
+      jasminc_version: PIPELINE_JASMINC_PIN,
+      safe_x86_reference_sha256: "sha256:" + q13_wb_sha("5"),
+      q12_observations_sha256: "sha256:" + q13_wb_sha("6"),
+      linked_artifact_manifest_sha256: "sha256:" + q13_wb_sha("8"),
+      required_foreign_contracts: [],
+      discharges: [],
+    })
+    is Err(_),
+  )
+  let v_g4a = gv
+    .ingest_receipt_bytes(
+      g4a.to_canonical_bytes(),
+      attachment_store=store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g4a.to_canonical_bytes()),
+    )
+    .unwrap()
+  let appr4b = store
+    .store_audit_approval({
+      approval_id: "a4b",
+      subject: "Q13-4b",
+      tree_oid: tree,
+      decision: @ev.Approved,
+      auditor_id: "astra",
+      round: 1,
+      report_sha256: q13_wb_sha("b"),
+    })
+    .unwrap()
+    .sha256
+  let g4b = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage4b,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev4a],
+    parent_receipt=v_g4a,
+    audit_approval_sha256=appr4b,
+    row="Q13-4b",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    advancing=true,
+    applied_stop_reason="plateau",
+    holding_triggers=["plateau"],
+  ).unwrap()
+  // Q13-16 positive: 0 accepted + advancing 4b gate advances Stage 4a tree
+  let fb_adv = resolve_stage4b_fallback(
+    stage4a_tree_oid=tree,
+    incumbent_tree_oid=tree,
+    accepted_count=0,
+    applied_stop=StopPlateau,
+    stage4b_gate_bytes=Some(g4b.to_canonical_bytes()),
+  )
+  assert_true(fb_adv.advance_to_stage5)
+  assert_true(fb_adv.used_stage4a_fallback)
+  assert_eq(fb_adv.selected_tree_oid, tree)
+  // Q13-16 / Q13-48 negative: soundness block keeps 4a tree and blocks Stage 5
+  assert_true(run_fixture_q13_48_stage4b_soundness_block(tree_oid=Some(tree)).passed)
+}
+
+///|
+test "Q13-21..Q13-31: benchmark config receipt, N>=21 odd, ABBA protocol, per-call output check, A/A nf, incumbent baseline, selector & reference gain G" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let worker : @ev.ReceiptIssuer = { id: "bench-lane", role: @ev.BackendLane }
+
+  // Q13-22 negative: even N=20, below-21 N=19, and min_run_ms=9 rejected
+  assert_true(
+    create_benchmark_config_receipt(
+      cfg=q13_wb_bench_cfg(n=20),
+      tree~,
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      issuer=worker,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+    )
+    is Err(_),
+  )
+  assert_true(
+    create_benchmark_config_receipt(
+      cfg=q13_wb_bench_cfg(n=19),
+      tree~,
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      issuer=worker,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+    )
+    is Err(_),
+  )
+  assert_true(
+    create_benchmark_config_receipt(
+      cfg=q13_wb_bench_cfg(n=21, min_ms=9),
+      tree~,
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      issuer=worker,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+    )
+    is Err(_),
+  )
+  // Q13-21 negative: missing pre-run sealed config receipt rejected
+  assert_true(verify_benchmark_config_receipt_bytes(Bytes::make(0, b'\x00')) is Err(_))
+
+  // Q13-21 & Q13-22 positive: valid N=21, W=3, C=5 config sealed
+  let cfg = q13_wb_bench_cfg(n=21, w=3, c=5, min_ms=10)
+  let cfg_rcpt = create_benchmark_config_receipt(
+    cfg~,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let cfg_raw = cfg_rcpt.to_canonical_bytes()
+  assert_true(verify_benchmark_config_receipt_bytes(cfg_raw) is Ok(_))
+
+  // Q13-23 & Q13-24 positive: ABBA interleaving with W=3 warmups discarded & every call checked
+  let aa_session = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-0",
+    candidate_id="inc-0",
+    run_baseline_call=fn(i) { @utf8.encode("out-" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("out-" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("out-" + i.to_string()) },
+    measure_baseline_run_ns=fn(idx, _w) { 500000L + idx.to_int64() * 500L },
+    measure_candidate_run_ns=fn(idx, _w) { 505000L + idx.to_int64() * 500L },
+  ).unwrap()
+  assert_true(verify_abba_benchmark_session(aa_session) is Ok(_))
+  assert_eq(aa_session.timed_baseline_samples.length(), 21)
+  assert_eq(aa_session.entries.length(), 48) // (3 + 21) * 2
+  // Q13-23 negative: consecutive block A,A violates ABBA verifier
+  let broken_entries : Array[AbbaRunEntry] = []
+  for e in aa_session.entries {
+    broken_entries.push(e)
+  }
+  broken_entries[1] = { ..broken_entries[1], slot_label: "A" }
+  assert_true(
+    verify_abba_benchmark_session({ ..aa_session, entries: broken_entries })
+    is Err(_),
+  )
+
+  // Q13-24 negative: mismatch on FINAL call (call 4 of 5) caught!
+  assert_true(
+    execute_abba_benchmark_session(
+      config_receipt_bytes=cfg_raw,
+      baseline_id="inc-0",
+      candidate_id="cand-bad-last-call",
+      run_baseline_call=fn(i) { @utf8.encode("out-" + i.to_string()) },
+      run_candidate_call=fn(i) {
+        if i == 4 { @utf8.encode("CORRUPT") } else { @utf8.encode("out-" + i.to_string()) }
+      },
+      expected_output_for_call=fn(i) { @utf8.encode("out-" + i.to_string()) },
+      measure_baseline_run_ns=fn(_idx, _w) { 500000L },
+      measure_candidate_run_ns=fn(_idx, _w) { 450000L },
+    )
+    is Err(_),
+  )
+
+  // Q13-25 positive: A/A noise floor computed and bound to config digest
+  let nf = compute_aa_noise_floor(
+    aa_session~,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  assert_true(verify_aa_noise_floor_binding(nf, cfg.canonical_digest()) is Ok(_))
+  // Q13-25 negative: hardcoded nf (no A/A receipt) and stale config digest rejected
+  assert_true(
+    verify_aa_noise_floor_binding(
+      { ..nf, aa_receipt_bytes: Bytes::make(0, b'\x00') },
+      cfg.canonical_digest(),
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_aa_noise_floor_binding(nf, "sha256:" + q13_wb_sha("0")) is Err(_),
+  )
+
+  // Q13-26, Q13-27, Q13-28: incumbent baseline pairing & direct stage-start reference gain G
+  let state0 : PipelineRunState = {
+    run_id: "r-bench",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    current_stage: Stage4b,
+    run_open_receipt_sha256: q13_wb_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: tree,
+    stage5_reference_sha256: "",
+    incumbent_id: "inc-1",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "inc-0",
+    reference_gain_g_ppm: 50000L,
+    consecutive_checker_tool_errors: 0,
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_contract_digests: [],
+    accepted_in_current_stage: 1,
+  }
+  // Q13-26 negative: pairing candidate against stage-start ref ("inc-0") instead of current incumbent ("inc-1") rejected
+  let wrong_base_sess = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-0",
+    candidate_id="cand-2",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 450000L },
+  ).unwrap()
+  assert_true(select_abba_candidate(state0, wrong_base_sess, nf) is Err(_))
+  // Q13-26 positive: pairing against current incumbent ("inc-1") accepted when gain > 2*nf and p95 ok
+  let good_sess = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-1",
+    candidate_id="cand-2",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 420000L },
+  ).unwrap()
+  let sel_good = select_abba_candidate(state0, good_sess, nf).unwrap()
+  assert_true(sel_good.accepted)
+  // Q13-28 positive: direct paired stage-start reference run seals G
+  let direct_ref_sess = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-0",
+    candidate_id="cand-2",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 550000L },
+    measure_candidate_run_ns=fn(_i, _w) { 420000L },
+  ).unwrap()
+  let (state1, upd_rcpt) = promote_incumbent_with_reference_gain(
+    state=state0,
+    new_incumbent_id="cand-2",
+    new_incumbent_tree_oid=tree,
+    direct_reference_session=direct_ref_sess,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  assert_eq(state1.incumbent_id, "cand-2")
+  assert_true(state1.reference_gain_g_ppm > 200000L)
+  assert_true(
+    verify_incumbent_update_receipt_bytes(upd_rcpt.to_canonical_bytes()) is Ok(_),
+  )
+  // Q13-28 negative: receipt without direct stage-start paired run rejected
+  assert_true(
+    verify_incumbent_update_receipt_bytes(cfg_raw) is Err(_),
+  )
+
+  // Q13-29, Q13-30, Q13-31 exact selector fixtures
+  assert_true(run_fixture_q13_29_selector_accepts_valid_gain().passed)
+  assert_true(run_fixture_q13_30_selector_rejects_tie().passed)
+  assert_true(run_fixture_q13_31_selector_rejects_p95().passed)
+}
+
+///|
+test "Q13-32..Q13-40, Q13-43..Q13-48: retry cap, E2 3-candidate fault & reset, stop triggers & receipts, E3 Stage 6 fallback, E2E 6-stage fixture" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let master : @ev.ReceiptIssuer = { id: "mc", role: @ev.MasterCoordinator }
+
+  // Q13-32 & Q13-33: retry cap 2 (max 3 attempts) on tool-error/timeout; 0 retries on failed/disproved/counterexample
+  let r_def = evaluate_candidate_with_retry_cap("c-fail", [
+    @ev.Failed, @ev.Passed,
+  ])
+  assert_eq(r_def.attempts_run, 1)
+  assert_eq(r_def.retries_used, 0)
+  assert_false(r_def.rejected_retry_exhausted)
+  let r_ce = evaluate_candidate_with_retry_cap("c-ce", [
+    @ev.Counterexample, @ev.Passed,
+  ])
+  assert_eq(r_ce.attempts_run, 1)
+  let r_recov = evaluate_candidate_with_retry_cap("c-recov", [
+    @ev.ToolError, @ev.Passed,
+  ])
+  assert_eq(r_recov.attempts_run, 2)
+  assert_eq(r_recov.retries_used, 1)
+  assert_false(r_recov.rejected_retry_exhausted)
+  let r_exh = evaluate_candidate_with_retry_cap("c-exh", [
+    @ev.Timeout, @ev.ToolError, @ev.ToolError, @ev.Passed,
+  ])
+  assert_eq(r_exh.attempts_run, 3)
+  assert_eq(r_exh.retries_used, 2)
+  assert_true(r_exh.rejected_retry_exhausted)
+
+  // Q13-34 & Q13-45: 2 tool-error candidates -> 1 passed (resets streak to 0!) -> 1 tool-error => streak 1, NO fault
+  let mut st : PipelineRunState = {
+    run_id: "r-e2",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    current_stage: Stage4a,
+    run_open_receipt_sha256: q13_wb_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: tree,
+    stage5_reference_sha256: "",
+    incumbent_id: "inc-0",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "inc-0",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_contract_digests: [],
+    accepted_in_current_stage: 0,
+  }
+  for cid in ["c1", "c2"] {
+    let r = evaluate_candidate_with_retry_cap(cid, [
+      @ev.ToolError, @ev.ToolError, @ev.ToolError,
+    ])
+    let (ns, opened) = record_candidate_checker_outcome(st, r, backend="lean").unwrap()
+    assert_false(opened)
+    st = ns
+  }
+  assert_eq(st.consecutive_checker_tool_errors, 2)
+  // Reset event (`Q13-45`)
+  let r_ok = evaluate_candidate_with_retry_cap("c3-ok", [@ev.Passed])
+  let (st_reset, opened_reset) = record_candidate_checker_outcome(
+    st, r_ok, backend="lean",
+  ).unwrap()
+  assert_false(opened_reset)
+  assert_eq(st_reset.consecutive_checker_tool_errors, 0)
+  // Next tool-error -> streak 1, still NO fault
+  let r_te4 = evaluate_candidate_with_retry_cap("c4-te", [
+    @ev.ToolError, @ev.ToolError, @ev.ToolError,
+  ])
+  let (st_after4, opened4) = record_candidate_checker_outcome(
+    st_reset, r_te4, backend="lean",
+  ).unwrap()
+  assert_false(opened4)
+  assert_eq(st_after4.consecutive_checker_tool_errors, 1)
+
+  // Q13-35 & Q13-36: plateau K=3 gating, Stage 4a ignores target met, Stage 4b/6 ignores done
+  assert_false(evaluate_stage_plateau(Stage4a, 2, 2))
+  assert_true(evaluate_stage_plateau(Stage4a, 3, 3))
+  assert_false(evaluate_stage_plateau(Stage4b, 2, 2, perf_g_rise_ppm=10000L, nf_ppm=20000L))
+  assert_true(evaluate_stage_plateau(Stage4b, 3, 3, perf_g_rise_ppm=20000L, nf_ppm=20000L))
+  assert_false(evaluate_stage_plateau(Stage4b, 3, 3, perf_g_rise_ppm=45000L, nf_ppm=20000L))
+
+  let s4a_ign_tgt = resolve_pipeline_stop_triggers(Stage4a, false, false, true, false, false)
+  assert_eq(s4a_ign_tgt.applied, None)
+  let s4b_tgt = resolve_pipeline_stop_triggers(Stage4b, false, true, true, false, false)
+  assert_eq(s4b_tgt.applied, Some(StopTargetMet))
+  assert_false(s4b_tgt.holding_triggers.contains(StopDone))
+
+  // Q13-37: exact precedence soundness block > done > target met > budget > plateau
+  assert_eq(
+    resolve_pipeline_stop_triggers(Stage4a, true, true, false, true, true).applied,
+    Some(StopSoundnessBlock),
+  )
+  assert_eq(
+    resolve_pipeline_stop_triggers(Stage4a, false, true, false, true, true).applied,
+    Some(StopDone),
+  )
+  assert_eq(
+    resolve_pipeline_stop_triggers(Stage4b, false, false, true, true, true).applied,
+    Some(StopTargetMet),
+  )
+  let both_bp = resolve_pipeline_stop_triggers(Stage4b, false, false, false, true, true)
+  assert_eq(both_bp.applied, Some(StopBudget))
+  assert_eq(both_bp.holding_triggers, [StopBudget, StopPlateau])
+
+  // Q13-38 & Q13-39: final stage Receipt records ALL holding triggers & exact applied reason
+  let stop_rcpt = create_stage_stop_receipt(
+    eval=both_bp,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=master,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  assert_true(
+    verify_stage_stop_receipt_bytes(
+      stop_rcpt.to_canonical_bytes(),
+      [StopBudget, StopPlateau],
+    )
+    is Ok(_),
+  )
+  // Q13-38 negative: dropping a holding trigger fails verification
+  let bad_omit = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q13-38",
+    method_name="pipeline-stage-stop",
+    backend="pipeline-controller",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-4b") },
+      { key: "x-pipeline.holding-triggers", value: @ev.ExtStringArray(["budget"]) },
+      { key: "x-pipeline.applied-stop-reason", value: @ev.ExtString("budget") },
+    ],
+  ).unwrap()
+  assert_true(
+    verify_stage_stop_receipt_bytes(
+      bad_omit.to_canonical_bytes(),
+      [StopBudget, StopPlateau],
+    )
+    is Err(_),
+  )
+  // Q13-39 negative: mismatched applied stop reason (plateau instead of budget) fails verification
+  let bad_applied = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q13-39",
+    method_name="pipeline-stage-stop",
+    backend="pipeline-controller",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-4b") },
+      {
+        key: "x-pipeline.holding-triggers",
+        value: @ev.ExtStringArray(["budget", "plateau"]),
+      },
+      { key: "x-pipeline.applied-stop-reason", value: @ev.ExtString("plateau") },
+    ],
+  ).unwrap()
+  assert_true(
+    verify_stage_stop_receipt_bytes(
+      bad_applied.to_canonical_bytes(),
+      [StopBudget, StopPlateau],
+    )
+    is Err(_),
+  )
+
+  // Q13-43: Stage 6 unaccepted search keeps frozen Stage 5 reference; Stage 4b cannot invoke Stage 6 fallback
+  let s6_keep = finalize_stage6_search(
+    stage=Stage6,
+    stage5_reference_sha256="sha256:" + q13_wb_sha("5"),
+    accepted_rewrite_sha256="",
+    accepted_count=0,
+    stopped=true,
+    stage4a_tree_oid=tree,
+    search_log_nonempty=true,
+  )
+  assert_true(s6_keep.applicable)
+  assert_true(s6_keep.kept_stage5_reference)
+  assert_eq(s6_keep.selected_artifact_sha256, "sha256:" + q13_wb_sha("5"))
+  assert_true(s6_keep.stage4a_tree_preserved)
+  let s6_wrong_stage = finalize_stage6_search(
+    stage=Stage4b,
+    stage5_reference_sha256="sha256:" + q13_wb_sha("5"),
+    accepted_rewrite_sha256="",
+    accepted_count=0,
+    stopped=true,
+    stage4a_tree_oid=tree,
+    search_log_nonempty=true,
+  )
+  assert_false(s6_wrong_stage.applicable)
+  assert_false(s6_wrong_stage.kept_stage5_reference)
+  assert_true(s6_wrong_stage.stage4a_tree_preserved)
+
+  // Q13-40, Q13-44, Q13-46, Q13-47, Q13-48 executable fixtures
+  assert_true(run_fixture_q13_40_done_with_retry_exhausted(tree_oid=Some(tree)).passed)
+  assert_true(run_fixture_q13_44_six_stages_foreign_and_uses(tree_oid=Some(tree)).passed)
+  assert_true(run_fixture_q13_46_three_attempts_one_candidate(tree_oid=Some(tree)).passed)
+  assert_true(run_fixture_q13_47_three_consecutive_candidates(tree_oid=Some(tree)).passed)
+  assert_true(run_fixture_q13_48_stage4b_soundness_block(tree_oid=Some(tree)).passed)
+  assert_eq(proved_q13_kernels.length(), 20)
+}

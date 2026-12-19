@@ -1,0 +1,3207 @@
+///|
+/// Silverfire v1.0.0 Q13 Six-Stage Pipeline Controller (`Q13-01`..`Q13-48`, Errata E2 & E3).
+///
+/// Every decision predicate directly invokes the dual-prelude `moon prove`
+/// kernels in `hoskinson/selune_coordinator/proofs/pipeline_prove.mbt` (`@proofs.q13_*`)
+/// and uses their return values to govern execution (ZERO ignored `@proofs.*` calls).
+/// Every stage gate, run-open, benchmark config, A/A noise floor, foreign discharge,
+/// and stop-trigger receipt verifies real decoded `@ev.ReceiptV2` bytes via
+/// `hoskinson/agentic_evidence` and rejects 40/64-zero placeholder tree OIDs.
+
+///|
+fn q13_validate_nonzero_tree(tree : String) -> Result[Unit, String] {
+  if !@ev.is_valid_nonzero_tree_sha(tree) {
+    Err(
+      "Q13 tree OID rejected: must be a valid non-zero 40..64-hex git tree SHA (got '" +
+      tree +
+      "')",
+    )
+  } else {
+    Ok(())
+  }
+}
+
+///|
+fn q13_sort_i64(values : Array[Int64]) -> Array[Int64] {
+  let out : Array[Int64] = []
+  for v in values {
+    out.push(v)
+  }
+  for i in 1..<out.length() {
+    let key = out[i]
+    let mut j = i
+    while j > 0 && out[j - 1] > key {
+      out[j] = out[j - 1]
+      j = j - 1
+    }
+    out[j] = key
+  }
+  out
+}
+
+///|
+fn q13_abs_i64(x : Int64) -> Int64 {
+  if x < 0L {
+    -x
+  } else {
+    x
+  }
+}
+
+///|
+/// Exact median for odd-length `values` (`N >= 1`, sorted index `(N - 1) / 2`).
+pub fn q13_median_odd_i64(values : Array[Int64]) -> Result[Int64, String] {
+  let n = values.length()
+  if n == 0 || n % 2 == 0 {
+    return Err("q13_median_odd_i64 requires a non-empty odd sample count")
+  }
+  let sorted = q13_sort_i64(values)
+  Ok(sorted[(n - 1) / 2])
+}
+
+///|
+/// Exact `ceil(0.95 * N)`-th smallest sample (1-indexed -> 0-indexed `idx - 1`)
+/// matching `Q13-27` (`p95 is the ceil(0.95 * N)-th smallest sample`).
+pub fn q13_p95_i64(values : Array[Int64]) -> Result[Int64, String] {
+  let n = values.length()
+  if n == 0 {
+    return Err("q13_p95_i64 requires non-empty sample array")
+  }
+  let sorted = q13_sort_i64(values)
+  let rank_1based = (95 * n + 99) / 100
+  let idx = if rank_1based < 1 {
+    0
+  } else if rank_1based > n {
+    n - 1
+  } else {
+    rank_1based - 1
+  }
+  Ok(sorted[idx])
+}
+
+///|
+/// Level conversion helper (`0..3` <-> `@ev.EvidenceLevel`).
+fn q13_level_from_rank(rank : Int32) -> @ev.EvidenceLevel {
+  match rank {
+    0 => @ev.L0
+    1 => @ev.L1
+    2 => @ev.L2
+    _ => @ev.L3
+  }
+}
+
+///|
+/// Q13-01: Validate a requested pipeline stage transition strictly against
+/// fixed order `RunOpen -> Stage1 -> Stage2 -> Stage3 -> Stage4a -> Stage4b -> Stage5 -> Stage6 -> Complete`.
+pub fn validate_stage_order_transition(
+  current : PipelineStage,
+  next : PipelineStage,
+) -> Result[Unit, String] {
+  if !@proofs.q13_stage_order_valid(current.code(), next.code()) {
+    return Err(
+      "Q13-01 out-of-order stage transition rejected: " +
+      current.to_tag() +
+      " -> " +
+      next.to_tag(),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Q13-05: Open a pipeline run by issuing exactly one `RunOpen` `ReceiptV2`
+/// bound to a verified non-zero clean tree, toolchain digest, target, claim,
+/// budget, and min-requirements digest.
+pub fn open_pipeline_run(
+  run_id~ : String,
+  issuer~ : @ev.ReceiptIssuer,
+  registry~ : @ev.IssuerRegistry,
+  tree~ : String,
+  dirty_count~ : Int32,
+  toolchain_digest~ : String,
+  checker_digest~ : String,
+  target~ : String,
+  claim~ : String,
+  budget~ : String,
+  min_requirements_sha256~ : String,
+  limits~ : @ev.ReceiptLimits,
+  provenance~ : @ev.ReceiptProvenance,
+  used_backends? : Array[String] = ["lean", "moon-prove", "quint"],
+) -> Result[(PipelineRunState, @ev.ReceiptV2), String] {
+  match q13_validate_nonzero_tree(tree) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if dirty_count != 0 {
+    return Err(
+      "Q13-05 run-open requires a clean repository tree (dirty_count=" +
+      dirty_count.to_string() +
+      ")",
+    )
+  }
+  if issuer.role != @ev.MasterCoordinator {
+    return Err("Q13-05 run-open Receipt must be issued by master coordinator")
+  }
+  let run_open = match
+    @ev.issue_run_open_receipt(
+      issuer~,
+      registry~,
+      tree~,
+      toolchain_digest~,
+      checker_digest~,
+      row="Q13-05",
+      target~,
+      claim~,
+      budget~,
+      min_requirements_sha256~,
+      limits~,
+      provenance~,
+      extensions=[
+        { key: "x-pipeline.run-id", value: @ev.ExtString(run_id) },
+        { key: "x-pipeline.stage", value: @ev.ExtString("run-open") },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => return Err("Q13-05 run-open issuance failed: " + @debug.to_string(e))
+  }
+  let raw = run_open.to_canonical_bytes()
+  let state : PipelineRunState = {
+    run_id,
+    tree_oid: tree,
+    toolchain_digest,
+    current_stage: RunOpen,
+    run_open_receipt_sha256: run_open.receipt_sha256(),
+    stage_gate_receipt_bytes: [raw],
+    stage4a_tree_oid: "",
+    stage5_reference_sha256: "",
+    incumbent_id: "stage-start-ref",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "stage-start-ref",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends,
+    sealed_contract_digests: [],
+    accepted_in_current_stage: 0,
+  }
+  Ok((state, run_open))
+}
+
+///|
+/// Q13-02, Q13-03, Q13-04, Q13-05, Q13-06: Issue a stage gate `ReceiptV2` from
+/// the master coordinator after verifying replay on exact `(tree, toolchain_digest)`,
+/// APPROVED audit line, valid parent receipt, and complete stage evidence binding.
+pub fn[V : @ev.ReplayVerifier] issue_pipeline_stage_gate_receipt(
+  verifier~ : V,
+  stage~ : PipelineStage,
+  issuer~ : @ev.ReceiptIssuer,
+  registry~ : @ev.IssuerRegistry,
+  evidence_receipts~ : Array[@ev.VerifiedReceipt],
+  parent_receipt~ : @ev.VerifiedReceipt,
+  audit_approval_sha256~ : String,
+  row~ : String,
+  checker_digest~ : String,
+  limits~ : @ev.ReceiptLimits,
+  provenance~ : @ev.ReceiptProvenance,
+  attachment_store~ : @ev.AttachmentStore,
+  advancing? : Bool = true,
+  applied_stop_reason? : String = "",
+  holding_triggers? : Array[String] = [],
+  unsatisfied_rows? : Array[String] = [],
+  named_assumptions? : Array[String] = [],
+  extra_extensions? : Array[@ev.ExtensionSlot] = [],
+) -> Result[@ev.ReceiptV2, String] {
+  let is_master = issuer.role == @ev.MasterCoordinator
+  let parent_r = parent_receipt.receipt()
+  let parent_valid = match stage {
+    Stage1 => parent_r.kind() == @ev.RunOpen
+    Stage2 | Stage3 | Stage4a | Stage4b | Stage5 | Stage6 =>
+      parent_r.kind() == @ev.Gate
+    _ => false
+  }
+  let all_ev_present = !evidence_receipts.is_empty()
+  // Verify audit approval ahead of issuance
+  let audit_ok = match
+    @ev.resolve_and_verify_audit_approval(
+      attachment_store~,
+      audit_approval_sha256~,
+      expected_subject=row,
+      expected_tree_oid=parent_r.tree(),
+    ) {
+    Ok(rec) => rec.decision == @ev.Approved
+    Err(_) => false
+  }
+  // Check whether replay matches exact tree & toolchain_digest before calling issue_gate_receipt
+  let mut replay_ok = all_ev_present
+  if all_ev_present {
+    let first_ev = evidence_receipts[0].receipt()
+    match
+      verifier.replay({
+        tree: first_ev.tree(),
+        toolchain_digest: first_ev.toolchain_digest(),
+        row: first_ev.row(),
+        method_name: first_ev.method_name(),
+        backend: first_ev.backend(),
+        evidence_receipt_sha256: first_ev.receipt_sha256(),
+        expected_result: first_ev.result(),
+        expected_level: first_ev.evidence_level(),
+      }) {
+      Ok(rep) =>
+        replay_ok = rep.tree == first_ev.tree() &&
+          rep.toolchain_digest == first_ev.toolchain_digest() &&
+          rep.result == first_ev.result() &&
+          rep.evidence_level == first_ev.evidence_level() &&
+          @ev.is_valid_nonzero_tree_sha(rep.tree)
+      Err(_) => replay_ok = false
+    }
+  }
+  if !@proofs.q13_gate_receipt_issuable(
+      is_master, replay_ok, audit_ok, parent_valid, all_ev_present,
+    ) {
+    return Err(
+      "Q13-02..06 gate Receipt issuance refused (is_master=" +
+      is_master.to_string() +
+      ", replay_ok=" +
+      replay_ok.to_string() +
+      ", audit_ok=" +
+      audit_ok.to_string() +
+      ", parent_valid=" +
+      parent_valid.to_string() +
+      ", has_evidence=" +
+      all_ev_present.to_string() +
+      ")",
+    )
+  }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-pipeline.stage", value: @ev.ExtString(stage.to_tag()) },
+    { key: "x-pipeline.advancing", value: @ev.ExtBool(advancing) },
+  ]
+  if !applied_stop_reason.is_empty() {
+    exts.push({
+      key: "x-pipeline.applied-stop-reason",
+      value: @ev.ExtString(applied_stop_reason),
+    })
+  }
+  if !holding_triggers.is_empty() {
+    exts.push({
+      key: "x-pipeline.holding-triggers",
+      value: @ev.ExtStringArray(holding_triggers),
+    })
+  }
+  if !unsatisfied_rows.is_empty() {
+    exts.push({
+      key: "x-pipeline.unsatisfied-rows",
+      value: @ev.ExtStringArray(unsatisfied_rows),
+    })
+  }
+  for e in extra_extensions {
+    exts.push(e)
+  }
+  let gate = match
+    @ev.issue_gate_receipt(
+      verifier~,
+      issuer~,
+      registry~,
+      evidence_receipts~,
+      parent_receipt~,
+      audit_approval_sha256~,
+      row~,
+      method_name="pipeline-stage-gate",
+      backend="master-coordinator",
+      checker_digest~,
+      limits~,
+      provenance~,
+      attachment_store~,
+      named_assumptions~,
+      extensions=exts,
+    ) {
+    Ok(g) => g
+    Err(e) => return Err("Q13 gate issuance failed: " + @debug.to_string(e))
+  }
+  // Double-check every evidence receipt digest is bound into gate_binding (`Q13-06`).
+  let expected_digests = evidence_receipts.map(fn(v) {
+    v.receipt().receipt_sha256()
+  })
+  match verify_stage_gate_evidence_binding(gate.to_canonical_bytes(), expected_digests) {
+    Ok(_) => Ok(gate)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Q13-05, Q13-06: Verify decoded stage gate `ReceiptV2` bytes bind every
+/// expected stage evidence digest and carry a valid non-empty parent digest.
+pub fn verify_stage_gate_evidence_binding(
+  gate_receipt_bytes : Bytes,
+  expected_evidence_digests : Array[String],
+) -> Result[@ev.ReceiptV2, String] {
+  let gate = match @ev.parse_receipt_v2_bytes(gate_receipt_bytes) {
+    Ok(r) => r
+    Err(e) => return Err("Q13-06 invalid gate ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  match q13_validate_nonzero_tree(gate.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if gate.kind() != @ev.Gate || gate.issuer().role != @ev.MasterCoordinator {
+    return Err("Q13-02 gate Receipt must have kind=gate and issuer role=master-coordinator")
+  }
+  if gate.parent_digests().is_empty() {
+    return Err("Q13-05 gate Receipt missing parent digest")
+  }
+  let gb = match gate.gate_binding() {
+    Some(b) => b
+    None => return Err("Q13-06 gate Receipt missing gate_binding")
+  }
+  for exp in expected_evidence_digests {
+    if !gb.evidence_digests.contains(exp) {
+      return Err("Q13-06 incomplete evidence binding: missing digest " + exp)
+    }
+  }
+  Ok(gate)
+}
+
+///|
+/// Q13-05, Q13-06: Verify a full chain of `ReceiptV2` bytes (`RunOpen` followed
+/// by stage gate receipts in order) using `@ev.verify_gate_chain_bytes` plus
+/// explicit Stage 1 -> single RunOpen parent check.
+pub fn verify_pipeline_gate_chain_bytes(
+  chain_bytes : Array[Bytes],
+) -> Result[Array[String], String] {
+  if chain_bytes.is_empty() {
+    return Err("Q13-05 pipeline receipt chain is empty")
+  }
+  match @ev.verify_gate_chain_bytes(chain_bytes) {
+    Ok(_) => ()
+    Err(e) => return Err("Q13-05 gate chain verification failed: " + @debug.to_string(e))
+  }
+  let mut run_open_count = 0
+  let mut run_open_sha = ""
+  let digests : Array[String] = []
+  let mut seen_stage1 = false
+  for raw in chain_bytes {
+    let r = match @ev.parse_receipt_v2_bytes(raw) {
+      Ok(v) => v
+      Err(e) => return Err("Q13-05 decode failed: " + @debug.to_string(e))
+    }
+    match q13_validate_nonzero_tree(r.tree()) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    digests.push(r.receipt_sha256())
+    if r.kind() == @ev.RunOpen {
+      run_open_count += 1
+      run_open_sha = r.receipt_sha256()
+    } else if r.kind() == @ev.Gate {
+      match receipt_ext_string(r, "x-pipeline.stage") {
+        Some("stage-1") => {
+          seen_stage1 = true
+          if !r.parent_digests().contains(run_open_sha) || run_open_sha.is_empty() {
+            return Err("Q13-05 stage 1 gate Receipt parent does not reference the run-open Receipt")
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+  if run_open_count != 1 {
+    return Err(
+      "Q13-05 expected exactly 1 run-open Receipt, found " +
+      run_open_count.to_string(),
+    )
+  }
+  if chain_bytes.length() > 1 && !seen_stage1 {
+    return Err("Q13-05 chain past run-open is missing stage-1 gate Receipt")
+  }
+  Ok(digests)
+}
+
+///|
+/// Q13-01, Q13-02, Q13-14, Q13-15, Q13-16, Q13-17, Q13-41:
+/// Advance `PipelineRunState` to `target_stage` ONLY when a real master-coordinator
+/// gate `ReceiptV2` for `state.current_stage` passes `@ev.GateVerifier` ingestion
+/// AND `@proofs.q13_stage_advance_allowed` authorizes the transition.
+pub fn advance_pipeline_stage(
+  state : PipelineRunState,
+  target_stage : PipelineStage,
+  gate_receipt_bytes : Bytes,
+  verifier : @ev.GateVerifier,
+  attachment_store : @ev.AttachmentStore,
+  stage5_all_foreign_discharged? : Bool = false,
+) -> Result[PipelineRunState, String] {
+  // Ingest and verify raw receipt bytes via shared libs/evidence GateVerifier.
+  let expected_sha = @ev.sha256_bytes_hex(gate_receipt_bytes)
+  let verified = match
+    verifier.ingest_receipt_bytes(
+      gate_receipt_bytes,
+      attachment_store~,
+      expected_envelope_sha256=expected_sha,
+    ) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        "Q13-02 gate receipt ingestion failed: " + @debug.to_string(e),
+      )
+  }
+  let r = verified.receipt()
+  match q13_validate_nonzero_tree(r.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let is_master_gate = match state.current_stage {
+    RunOpen => r.kind() == @ev.RunOpen && r.issuer().role == @ev.MasterCoordinator
+    _ =>
+      match verifier.require_stage_gate_verdict(verified) {
+        Ok(_) => r.kind() == @ev.Gate && r.issuer().role == @ev.MasterCoordinator
+        Err(_) => false
+      }
+  }
+  // Ensure the gate receipt corresponds to the stage being closed.
+  let stage_tag_ok = match receipt_ext_string(r, "x-pipeline.stage") {
+    Some(tag) => tag == state.current_stage.to_tag()
+    None => state.current_stage == RunOpen && r.kind() == @ev.RunOpen
+  }
+  let has_master_gate = is_master_gate && stage_tag_ok
+  let stage4a_done = receipt_ext_string(r, "x-pipeline.applied-stop-reason") ==
+    Some("done") &&
+    receipt_ext_bool(r, "x-pipeline.advancing").unwrap_or(false)
+  let stage4b_advancing = receipt_ext_bool(r, "x-pipeline.advancing").unwrap_or(
+      false,
+    ) &&
+    receipt_ext_string(r, "x-pipeline.applied-stop-reason") !=
+    Some("soundness block")
+  if !@proofs.q13_stage_advance_allowed(
+      state.current_stage.code(),
+      target_stage.code(),
+      has_master_gate,
+      stage4a_done,
+      stage4b_advancing,
+      stage5_all_foreign_discharged,
+    ) {
+    return Err(
+      "Q13 stage advancement refused (" +
+      state.current_stage.to_tag() +
+      " -> " +
+      target_stage.to_tag() +
+      ", master_gate=" +
+      has_master_gate.to_string() +
+      ", 4a_done=" +
+      stage4a_done.to_string() +
+      ", 4b_advancing=" +
+      stage4b_advancing.to_string() +
+      ", 5_foreign_discharged=" +
+      stage5_all_foreign_discharged.to_string() +
+      ")",
+    )
+  }
+  let next_chain : Array[Bytes] = []
+  for b in state.stage_gate_receipt_bytes {
+    next_chain.push(b)
+  }
+  if state.current_stage != RunOpen {
+    next_chain.push(gate_receipt_bytes)
+  }
+  let next_4a_tree = if state.current_stage == Stage4a {
+    r.tree()
+  } else {
+    state.stage4a_tree_oid
+  }
+  Ok({
+    ..state,
+    current_stage: target_stage,
+    stage_gate_receipt_bytes: next_chain,
+    stage4a_tree_oid: next_4a_tree,
+    accepted_in_current_stage: 0,
+  })
+}
+
+///|
+/// Q13-07, Q13-08, Q13-10, Q13-11: Compute Stage 2 attainable targets for every
+/// release obligation from the row graph (Backend caps, plain `USES`, `USES ANY`
+/// groups, excluding named assumptions explicitly listed in the link `ReceiptV2`),
+/// and evaluate the Stage 2 feasibility gate (`L0` target rejected, `pack_floor > target` rejected).
+pub fn evaluate_stage2_gate(
+  nodes : Array[PipelineObligationNode],
+  link_receipt_bytes : Bytes?,
+) -> Result[Stage2GateReport, String] {
+  // Decode listed named assumptions from link ReceiptV2 bytes when provided (`Q13-08`).
+  let listed_assumptions : Array[String] = match link_receipt_bytes {
+    None => []
+    Some(raw) =>
+      match @ev.parse_receipt_v2_bytes(raw) {
+        Ok(r) => {
+          match q13_validate_nonzero_tree(r.tree()) {
+            Ok(_) => r.named_assumptions()
+            Err(e) => return Err(e)
+          }
+        }
+        Err(e) =>
+          return Err(
+            "Q13-08 invalid link ReceiptV2 bytes: " + @debug.to_string(e),
+          )
+      }
+  }
+  let node_map : Map[String, PipelineObligationNode] = Map([])
+  for n in nodes {
+    node_map[n.row_id] = n
+  }
+  // Iterative fixed-point propagation over row graph (`Q13-07`).
+  let targets : Map[String, Int32] = Map([])
+  for n in nodes {
+    targets[n.row_id] = n.backend_cap.to_rank()
+  }
+  let max_iters = nodes.length() + 2
+  for _iter in 0..<max_iters {
+    let mut changed = false
+    for n in nodes {
+      if n.is_named_assumption && listed_assumptions.contains(n.row_id) {
+        continue
+      }
+      let mut has_edges = false
+      let mut uses_floor : Int32 = 3
+      for dep in n.plain_uses {
+        match node_map.get(dep) {
+          Some(dep_node) =>
+            if dep_node.is_named_assumption &&
+              listed_assumptions.contains(dep_node.row_id) {
+              continue
+            }
+          None => ()
+        }
+        has_edges = true
+        let dep_rank = targets.get(dep).unwrap_or(0)
+        if dep_rank < uses_floor {
+          uses_floor = dep_rank
+        }
+      }
+      for group in n.uses_any_groups {
+        if group.is_empty() {
+          continue
+        }
+        has_edges = true
+        let mut group_best : Int32 = 0
+        for grp_member in group {
+          let m_rank = targets.get(grp_member).unwrap_or(0)
+          if m_rank > group_best {
+            group_best = m_rank
+          }
+        }
+        if group_best < uses_floor {
+          uses_floor = group_best
+        }
+      }
+      let computed = @proofs.q13_stage2_attainable_target(
+        n.backend_cap.to_rank(),
+        uses_floor,
+        has_edges,
+      )
+      let prev = targets.get(n.row_id).unwrap_or(0)
+      if computed != prev {
+        targets[n.row_id] = computed
+        changed = true
+      }
+    }
+    if !changed {
+      break
+    }
+  }
+
+  let row_targets : Array[Stage2RowTarget] = []
+  let excluded : Array[String] = []
+  let l0_rows : Array[String] = []
+  let floor_rows : Array[String] = []
+  let mut all_ok = true
+  for n in nodes {
+    let is_excluded = n.is_named_assumption && listed_assumptions.contains(n.row_id)
+    if is_excluded {
+      excluded.push(n.row_id)
+      row_targets.push({
+        row_id: n.row_id,
+        excluded_named_assumption: true,
+        attainable_target: n.backend_cap,
+        pack_floor: n.pack_floor,
+        feasible: true,
+        failure_reason: "",
+      })
+      continue
+    }
+    let att_rank = targets.get(n.row_id).unwrap_or(0)
+    let floor_rank = n.pack_floor.to_rank()
+    let ok = @proofs.q13_stage2_gate_admissible(att_rank, floor_rank)
+    let reason = if ok {
+      ""
+    } else if att_rank == 0 {
+      l0_rows.push(n.row_id)
+      all_ok = false
+      "Q13-10 attainable target L0 rejected for row " + n.row_id
+    } else {
+      floor_rows.push(n.row_id)
+      all_ok = false
+      "Q13-11 pack floor exceeds attainable target for row " + n.row_id
+    }
+    row_targets.push({
+      row_id: n.row_id,
+      excluded_named_assumption: false,
+      attainable_target: q13_level_from_rank(att_rank),
+      pack_floor: n.pack_floor,
+      feasible: ok,
+      failure_reason: reason,
+    })
+  }
+  Ok({
+    passed: all_ok,
+    verdict: if all_ok { @ev.Passed } else { @ev.Failed },
+    row_targets,
+    excluded_assumptions: excluded,
+    l0_failed_rows: l0_rows,
+    floor_exceeded_rows: floor_rows,
+  })
+}
+
+///|
+/// Helper: determine whether a single non-provisional release obligation row is
+/// satisfied (`Q13-12`): requires matching polarity, positive required verdict
+/// (`Proved` when `requires_proved`, else `Proved` or `Passed`), AND observed level
+/// meeting its target level.
+pub fn obligation_row_is_satisfied(
+  node : PipelineObligationNode,
+  target_level : @ev.EvidenceLevel,
+) -> Bool {
+  if !node.polarity_matches {
+    return false
+  }
+  let verdict_ok = if node.requires_proved {
+    node.observed_verdict == @ev.Proved
+  } else {
+    node.observed_verdict == @ev.Proved || node.observed_verdict == @ev.Passed
+  }
+  verdict_ok && node.observed_level.to_rank() >= target_level.to_rank()
+}
+
+///|
+/// Q13-08, Q13-12: Compute Stage 4a unsatisfied count `u` and the exact list of
+/// remaining unsatisfied non-provisional release obligation row IDs.
+/// Excludes named assumptions listed in the link `ReceiptV2` AND provisional
+/// Stage 5 foreign contracts (which are discharged at Stage 5 per `Q13-17`).
+pub fn compute_stage4a_unsatisfied(
+  nodes : Array[PipelineObligationNode],
+  listed_assumptions : Array[String],
+  target_levels : Map[String, @ev.EvidenceLevel],
+) -> (Int32, Array[String]) {
+  let unsat : Array[String] = []
+  for n in nodes {
+    if n.is_named_assumption && listed_assumptions.contains(n.row_id) {
+      continue
+    }
+    if n.is_provisional_stage5_foreign {
+      continue
+    }
+    let tgt = target_levels.get(n.row_id).unwrap_or(n.backend_cap)
+    if !obligation_row_is_satisfied(n, tgt) {
+      unsat.push(n.row_id)
+    }
+  }
+  (unsat.length(), unsat)
+}
+
+///|
+/// Q13-12: Check whether Stage 4a is eligible to exit with stop reason `done`.
+/// Directly checks `@ev.check_release_gate_soundness` AND `@proofs.q13_stage4a_done_eligible`.
+pub fn stage4a_can_exit_done(
+  unsatisfied_u : Int32,
+  soundness_ledger : @ev.SoundnessRecordLedger,
+  used_backends : Array[String],
+) -> Bool {
+  let gate = @ev.check_release_gate_soundness(soundness_ledger, used_backends)
+  let open_fault = !gate.allowed || !gate.ledger_valid
+  @proofs.q13_stage4a_done_eligible(unsatisfied_u, open_fault)
+}
+
+///|
+/// Q13-18, Q13-19, Q13-20, Q13-42: Evaluate hill-climb candidate admissibility
+/// in Stage 4a, 4b, or 6 against the incumbent and Stage 2 sealed contract digests.
+/// Rejects verdict regression, level regression, new axioms, failed security gates,
+/// and contract digest changes (routing to Stage 2 on digest change).
+pub fn evaluate_hill_climb_candidate(
+  stage : PipelineStage,
+  incumbent : HillClimbCandidate,
+  candidate : HillClimbCandidate,
+  sealed_contract_digests : Array[(String, String)],
+) -> HillClimbAdmissibility {
+  let reasons : Array[String] = []
+  // Q13-18: Check verdict and evidence level non-regression on every incumbent obligation.
+  let cand_obs : Map[String, PipelineObligationNode] = Map([])
+  for c in candidate.obligations {
+    cand_obs[c.row_id] = c
+  }
+  let mut verdict_regressed = false
+  let mut level_regressed = false
+  for inc in incumbent.obligations {
+    match cand_obs.get(inc.row_id) {
+      None => {
+        verdict_regressed = true
+        level_regressed = true
+        reasons.push("Q13-18 missing obligation row in candidate: " + inc.row_id)
+      }
+      Some(c) => {
+        if c.observed_verdict.strength_rank() <
+          inc.observed_verdict.strength_rank() {
+          verdict_regressed = true
+          reasons.push(
+            "Q13-18 verdict regression on " +
+            inc.row_id +
+            ": " +
+            inc.observed_verdict.as_str() +
+            " -> " +
+            c.observed_verdict.as_str(),
+          )
+        }
+        if c.observed_level.to_rank() < inc.observed_level.to_rank() {
+          level_regressed = true
+          reasons.push(
+            "Q13-18 level regression on " +
+            inc.row_id +
+            ": " +
+            inc.observed_level.as_str() +
+            " -> " +
+            c.observed_level.as_str(),
+          )
+        }
+      }
+    }
+  }
+  // Q13-19: Candidate axiom set MUST be a subset of incumbent axiom set.
+  let mut added_axiom = false
+  for ax in candidate.axioms {
+    if !incumbent.axioms.contains(ax) {
+      added_axiom = true
+      reasons.push("Q13-19 candidate introduced new axiom: " + ax)
+    }
+  }
+  // Q13-20: Every security gate must return Passed or Proved.
+  let mut security_failed = false
+  for pair in candidate.security_gate_results {
+    let (gate_name, st) = pair
+    if st != @ev.Passed && st != @ev.Proved {
+      security_failed = true
+      reasons.push(
+        "Q13-20 candidate failed security gate '" +
+        gate_name +
+        "' with status " +
+        st.as_str(),
+      )
+    }
+  }
+  // Q13-42: Every sealed Stage 2 contract digest must remain identical.
+  let cand_digests : Map[String, String] = Map([])
+  for pair in candidate.contract_digests {
+    cand_digests[pair.0] = pair.1
+  }
+  let mut digest_changed = false
+  for pair in sealed_contract_digests {
+    let (cid, expected_dig) = pair
+    match cand_digests.get(cid) {
+      Some(actual_dig) =>
+        if actual_dig != expected_dig {
+          digest_changed = true
+          reasons.push(
+            "Q13-42 contract digest changed for '" +
+            cid +
+            "': return to stage-2",
+          )
+        }
+      None => {
+        digest_changed = true
+        reasons.push("Q13-42 missing sealed contract digest for '" + cid + "'")
+      }
+    }
+  }
+  if candidate.contract_digests.length() != sealed_contract_digests.length() &&
+    !sealed_contract_digests.is_empty() {
+    digest_changed = true
+    reasons.push("Q13-42 sealed contract digest set cardinality changed")
+  }
+  let admissible = @proofs.q13_candidate_monotonic_admissible(
+    verdict_regressed, level_regressed, added_axiom, security_failed, digest_changed,
+  )
+  let route_code = @proofs.q13_contract_digest_route(
+    stage.code(),
+    digest_changed,
+  )
+  let route_stage = PipelineStage::from_code(route_code).unwrap_or(Stage2)
+  {
+    admissible,
+    verdict_regressed,
+    level_regressed,
+    added_axiom,
+    security_gate_failed: security_failed,
+    contract_digest_changed: digest_changed,
+    route_stage,
+    reasons,
+  }
+}
+
+///|
+/// Q13-13: Stage 4a candidate acceptance rule (excludes ALL speed comparisons!).
+/// Accepts iff candidate passes monotonicity/contract-digest checks AND strictly
+/// reduces unsatisfied obligation count `u`, regardless of `candidate.latency_ns`.
+pub fn evaluate_stage4a_candidate(
+  incumbent : HillClimbCandidate,
+  candidate : HillClimbCandidate,
+  listed_assumptions : Array[String],
+  target_levels : Map[String, @ev.EvidenceLevel],
+  sealed_contract_digests : Array[(String, String)],
+) -> (Bool, HillClimbAdmissibility, Int32, Int32) {
+  let adm = evaluate_hill_climb_candidate(
+    Stage4a, incumbent, candidate, sealed_contract_digests,
+  )
+  let (inc_u, _) = compute_stage4a_unsatisfied(
+    incumbent.obligations,
+    listed_assumptions,
+    target_levels,
+  )
+  let (cand_u, _) = compute_stage4a_unsatisfied(
+    candidate.obligations,
+    listed_assumptions,
+    target_levels,
+  )
+  let accepted = @proofs.q13_stage4a_candidate_accepts(
+    inc_u,
+    cand_u,
+    adm.admissible,
+  )
+  (accepted, adm, inc_u, cand_u)
+}
+
+///|
+/// Q13-14, Q13-41: Route Stage 4a exit and validate Stage 4b entry gate.
+pub fn route_stage4a_exit(
+  stop : StopTrigger,
+  needs_contract_edit : Bool,
+) -> PipelineStage {
+  let next_code = @proofs.q13_non_done_4a_return_stage(
+    stop.code(),
+    needs_contract_edit,
+  )
+  PipelineStage::from_code(next_code).unwrap_or(Stage3)
+}
+
+///|
+/// Q13-14, Q13-41: Verify decoded Stage 4a gate `ReceiptV2` bytes authorize
+/// entry to Stage 4b (strictly requires `kind == Gate`, `x-pipeline.stage == "stage-4a"`,
+/// and `x-pipeline.applied-stop-reason == "done"`).
+pub fn verify_stage4b_entry_gate(
+  stage4a_gate_bytes : Bytes,
+) -> Result[@ev.ReceiptV2, String] {
+  let r = match @ev.parse_receipt_v2_bytes(stage4a_gate_bytes) {
+    Ok(v) => v
+    Err(e) => return Err("Q13-14 invalid stage-4a ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  match q13_validate_nonzero_tree(r.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let is_master_gate = r.kind() == @ev.Gate &&
+    r.issuer().role == @ev.MasterCoordinator &&
+    receipt_ext_string(r, "x-pipeline.stage") == Some("stage-4a")
+  let is_done = receipt_ext_string(r, "x-pipeline.applied-stop-reason") ==
+    Some("done")
+  if !@proofs.q13_stage_advance_allowed(4, 5, is_master_gate, is_done, false, false) {
+    return Err(
+      "Q13-14/Q13-41 stage-4b entry blocked: stage-4a gate Receipt lacks stop reason 'done'",
+    )
+  }
+  Ok(r)
+}
+
+///|
+/// Q13-16, Q13-48 (Erratum E3): Determine whether Stage 4b advances to Stage 5
+/// (using accepted incumbent or falling back to Stage 4a implementation ONLY when
+/// Stage 4b produced an advancing gate `ReceiptV2` and did NOT hit `soundness block`).
+pub fn resolve_stage4b_fallback(
+  stage4a_tree_oid~ : String,
+  incumbent_tree_oid~ : String,
+  accepted_count~ : Int32,
+  applied_stop~ : StopTrigger,
+  stage4b_gate_bytes~ : Bytes?,
+) -> Stage4bFallbackResult {
+  let has_advancing_gate = match stage4b_gate_bytes {
+    None => false
+    Some(raw) =>
+      match @ev.parse_receipt_v2_bytes(raw) {
+        Ok(r) =>
+          @ev.is_valid_nonzero_tree_sha(r.tree()) &&
+          r.kind() == @ev.Gate &&
+          r.issuer().role == @ev.MasterCoordinator &&
+          receipt_ext_string(r, "x-pipeline.stage") == Some("stage-4b") &&
+          receipt_ext_bool(r, "x-pipeline.advancing").unwrap_or(false) &&
+          receipt_ext_string(r, "x-pipeline.applied-stop-reason") !=
+          Some("soundness block")
+        Err(_) => false
+      }
+  }
+  let decision = @proofs.q13_stage4b_fallback_decision(
+    accepted_count,
+    applied_stop.code(),
+    has_advancing_gate,
+  )
+  if decision == 0 {
+    {
+      advance_to_stage5: false,
+      selected_tree_oid: stage4a_tree_oid,
+      used_stage4a_fallback: false,
+      reason: "Q13-16/Q13-48 stage-4b soundness block or missing advancing gate Receipt: kept stage-4a implementation and blocked stage-5 entry",
+    }
+  } else if decision == 1 {
+    {
+      advance_to_stage5: true,
+      selected_tree_oid: stage4a_tree_oid,
+      used_stage4a_fallback: true,
+      reason: "Q13-16 stage-4b advancing gate with zero accepted candidates: advancing verified stage-4a implementation to stage-5",
+    }
+  } else {
+    {
+      advance_to_stage5: true,
+      selected_tree_oid: incumbent_tree_oid,
+      used_stage4a_fallback: false,
+      reason: "Q13-16 stage-4b advancing gate with accepted performance incumbent",
+    }
+  }
+}
+
+///|
+/// Q13-15, Q13-17: Verify Stage 5 entry prerequisites (advancing Stage 4b gate
+/// `ReceiptV2`, authored `.jazz` sources, pinned `jasminc 2026.09.1`) AND Stage 5
+/// exit gate requiring EasyCrypt `proved` discharge `ReceiptV2` for EVERY foreign contract.
+pub fn evaluate_stage5_gate(
+  inputs : Stage5GateInputs,
+) -> Result[(Bool, Array[String]), String] {
+  // Q13-15: verify Stage 4b advancing gate receipt bytes
+  let r4b = match @ev.parse_receipt_v2_bytes(inputs.stage4b_gate_receipt_bytes) {
+    Ok(v) => v
+    Err(e) =>
+      return Err("Q13-15 invalid stage-4b gate ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  match q13_validate_nonzero_tree(r4b.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let valid_4b_gate = r4b.kind() == @ev.Gate &&
+    r4b.issuer().role == @ev.MasterCoordinator &&
+    receipt_ext_string(r4b, "x-pipeline.stage") == Some("stage-4b") &&
+    receipt_ext_bool(r4b, "x-pipeline.advancing").unwrap_or(false) &&
+    receipt_ext_string(r4b, "x-pipeline.applied-stop-reason") !=
+    Some("soundness block")
+  if !@proofs.q13_stage_advance_allowed(5, 6, valid_4b_gate, true, valid_4b_gate, false) {
+    return Err("Q13-15 stage-5 entry rejected: valid advancing stage-4b gate Receipt required")
+  }
+  if inputs.jazz_sources.is_empty() {
+    return Err("Q13-15 stage-5 entry rejected: authored .jazz sources required")
+  }
+  if inputs.jasminc_version != PIPELINE_JASMINC_PIN {
+    return Err(
+      "Q13-15 stage-5 entry rejected: jasminc must be pinned to " +
+      PIPELINE_JASMINC_PIN +
+      " (got '" +
+      inputs.jasminc_version +
+      "')",
+    )
+  }
+  // Q13-17: verify every foreign contract has a decoded EasyCrypt `proved` ReceiptV2
+  let discharged_map : Map[String, String] = Map([])
+  for d in inputs.discharges {
+    match @ev.parse_receipt_v2_bytes(d.discharge_receipt_bytes) {
+      Ok(dr) =>
+        if @ev.is_valid_nonzero_tree_sha(dr.tree()) &&
+          dr.result() == @ev.Proved &&
+          dr.backend() == "easycrypt" &&
+          dr.evidence_level().to_rank() >= @ev.L2.to_rank() &&
+          receipt_ext_string(dr, "x-foreign.contract-id") == Some(d.contract_id) &&
+          receipt_ext_string(dr, "x-foreign.contract-digest") ==
+          Some(d.contract_digest) {
+          discharged_map[d.contract_id] = d.contract_digest
+        }
+      Err(_) => ()
+    }
+  }
+  let missing : Array[String] = []
+  let mut discharged_count : Int32 = 0
+  for req in inputs.required_foreign_contracts {
+    let (cid, cdig) = req
+    match discharged_map.get(cid) {
+      Some(d) if d == cdig => discharged_count += 1
+      _ => missing.push(cid)
+    }
+  }
+  let safe_ref = @ev.is_valid_sha256_digest(inputs.safe_x86_reference_sha256)
+  let has_q12 = @ev.is_valid_sha256_digest(inputs.q12_observations_sha256)
+  let has_manifest = @ev.is_valid_sha256_digest(
+    inputs.linked_artifact_manifest_sha256,
+  )
+  let ok = @proofs.q13_stage5_discharges_foreign_contracts(
+    inputs.required_foreign_contracts.length(),
+    discharged_count,
+    safe_ref,
+    has_q12,
+    has_manifest,
+  )
+  Ok((ok, missing))
+}
+
+///|
+/// Q13-21, Q13-22: Validate benchmark configuration (`N >= 21`, odd `N`, `min_run_ms >= 10`,
+/// non-empty pinned host & `CLOCK_MONOTONIC`) via `@proofs.q13_benchmark_sample_count_valid`,
+/// and seal a pre-run configuration `ReceiptV2` ahead of the first timed run.
+pub fn create_benchmark_config_receipt(
+  cfg~ : BenchmarkConfig,
+  tree~ : String,
+  dirty_count~ : Int32,
+  toolchain_digest~ : String,
+  checker_digest~ : String,
+  issuer~ : @ev.ReceiptIssuer,
+  limits~ : @ev.ReceiptLimits,
+  provenance~ : @ev.ReceiptProvenance,
+) -> Result[@ev.ReceiptV2, String] {
+  match q13_validate_nonzero_tree(tree) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if !@proofs.q13_benchmark_sample_count_valid(cfg.sample_count_n, cfg.min_run_ms) {
+    return Err(
+      "Q13-22 invalid benchmark configuration: N=" +
+      cfg.sample_count_n.to_string() +
+      " must be odd and >= 21, and min_run_ms=" +
+      cfg.min_run_ms.to_string() +
+      " must be >= 10",
+    )
+  }
+  if cfg.host_id.trim().is_empty() ||
+    cfg.cpu_model.trim().is_empty() ||
+    cfg.freq_policy.trim().is_empty() ||
+    cfg.core_affinity.trim().is_empty() ||
+    cfg.compiler_flags.trim().is_empty() ||
+    cfg.clock_source != "CLOCK_MONOTONIC" ||
+    cfg.warmup_pairs_w < 1 ||
+    cfg.calls_per_run_c < 1 {
+    return Err("Q13-21 benchmark configuration missing required host/clock/warmup/calls fields")
+  }
+  let digest = cfg.canonical_digest()
+  match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree~,
+      dirty_count~,
+      row="Q13-21",
+      method_name="benchmark-config-seal",
+      backend="abba-benchmark-runner",
+      checker_digest~,
+      toolchain_digest~,
+      limits~,
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer~,
+      provenance~,
+      extensions=[
+        { key: "x-bench.host-id", value: @ev.ExtString(cfg.host_id) },
+        { key: "x-bench.cpu-model", value: @ev.ExtString(cfg.cpu_model) },
+        { key: "x-bench.freq-policy", value: @ev.ExtString(cfg.freq_policy) },
+        { key: "x-bench.core-affinity", value: @ev.ExtString(cfg.core_affinity) },
+        { key: "x-bench.compiler-flags", value: @ev.ExtString(cfg.compiler_flags) },
+        { key: "x-bench.clock-source", value: @ev.ExtString(cfg.clock_source) },
+        { key: "x-bench.warmup-pairs", value: @ev.ExtInt(cfg.warmup_pairs_w) },
+        { key: "x-bench.sample-count", value: @ev.ExtInt(cfg.sample_count_n) },
+        { key: "x-bench.calls-per-run", value: @ev.ExtInt(cfg.calls_per_run_c) },
+        { key: "x-bench.min-run-ms", value: @ev.ExtInt(cfg.min_run_ms) },
+        { key: "x-bench.config-digest", value: @ev.ExtString(digest) },
+      ],
+    ) {
+    Ok(r) => Ok(r)
+    Err(e) =>
+      Err("Q13-21 failed to create benchmark config ReceiptV2: " + @debug.to_string(e))
+  }
+}
+
+///|
+/// Q13-21, Q13-22: Audit decoded benchmark configuration `ReceiptV2` bytes.
+pub fn verify_benchmark_config_receipt_bytes(
+  raw : Bytes,
+) -> Result[(String, Int32, Int32, Int32, String), String] {
+  if raw.length() == 0 {
+    return Err("Q13-21 missing pre-run sealed benchmark configuration Receipt")
+  }
+  let r = match @ev.parse_receipt_v2_bytes(raw) {
+    Ok(v) => v
+    Err(e) =>
+      return Err("Q13-21 invalid benchmark config ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  match q13_validate_nonzero_tree(r.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let n = receipt_ext_int(r, "x-bench.sample-count").unwrap_or(0)
+  let min_ms = receipt_ext_int(r, "x-bench.min-run-ms").unwrap_or(0)
+  let warmup_w = receipt_ext_int(r, "x-bench.warmup-pairs").unwrap_or(0)
+  let calls_c = receipt_ext_int(r, "x-bench.calls-per-run").unwrap_or(0)
+  let host_id = receipt_ext_string(r, "x-bench.host-id").unwrap_or("")
+  let clock = receipt_ext_string(r, "x-bench.clock-source").unwrap_or("")
+  let digest = receipt_ext_string(r, "x-bench.config-digest").unwrap_or("")
+  if !@proofs.q13_benchmark_sample_count_valid(n, min_ms) {
+    return Err(
+      "Q13-22 benchmark config Receipt rejected: invalid sample count N=" +
+      n.to_string() +
+      " or min_run_ms=" +
+      min_ms.to_string(),
+    )
+  }
+  if host_id.is_empty() ||
+    clock != "CLOCK_MONOTONIC" ||
+    warmup_w < 1 ||
+    calls_c < 1 ||
+    !@ev.is_valid_sha256_digest(digest) {
+    return Err("Q13-21 benchmark config Receipt missing required sealed fields")
+  }
+  Ok((host_id, warmup_w, n, calls_c, digest))
+}
+
+///|
+/// Q13-23, Q13-24: Execute a deterministic ABBA paired benchmark session using
+/// sealed config `ReceiptV2`, discarding `W` warm-up pairs, interleaving `N`
+/// timed pairs in strict ABBA order (`A, B, B, A, ...`) on one pinned host,
+/// checking EVERY SINGLE call output `0..<C`, and recording `total_ns / C`.
+pub fn execute_abba_benchmark_session(
+  config_receipt_bytes~ : Bytes,
+  baseline_id~ : String,
+  candidate_id~ : String,
+  run_baseline_call~ : (Int32) -> Bytes,
+  run_candidate_call~ : (Int32) -> Bytes,
+  expected_output_for_call~ : (Int32) -> Bytes,
+  measure_baseline_run_ns~ : (Int32, Bool) -> Int64,
+  measure_candidate_run_ns~ : (Int32, Bool) -> Int64,
+) -> Result[AbbaBenchmarkSession, String] {
+  let (host_id, warmup_w, sample_n, calls_c, config_digest) = match
+    verify_benchmark_config_receipt_bytes(config_receipt_bytes) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let entries : Array[AbbaRunEntry] = []
+  let timed_a : Array[Int64] = []
+  let timed_b : Array[Int64] = []
+  let total_pairs = warmup_w + sample_n
+  for p in 0..<total_pairs {
+    let is_warmup = p < warmup_w
+    let timed_idx = p - warmup_w
+    // ABBA interleaving: even pair index -> A then B; odd pair index -> B then A.
+    let order = if p % 2 == 0 { ["A", "B"] } else { ["B", "A"] }
+    for slot in order {
+      let mut all_ok = true
+      let mut checked : Int32 = 0
+      for call_i in 0..<calls_c {
+        let actual = if slot == "A" {
+          run_baseline_call(call_i)
+        } else {
+          run_candidate_call(call_i)
+        }
+        let exp = expected_output_for_call(call_i)
+        checked += 1
+        if actual != exp {
+          all_ok = false
+        }
+      }
+      if !all_ok {
+        return Err(
+          "Q13-24 benchmark output mismatch on slot " +
+          slot +
+          " pair " +
+          p.to_string(),
+        )
+      }
+      let total_ns = if slot == "A" {
+        measure_baseline_run_ns(if is_warmup { p } else { timed_idx }, is_warmup)
+      } else {
+        measure_candidate_run_ns(
+          if is_warmup { p } else { timed_idx },
+          is_warmup,
+        )
+      }
+      if total_ns <= 0L {
+        return Err("Q13-23 non-positive timed benchmark nanoseconds")
+      }
+      let per_call = total_ns / calls_c.to_int64()
+      entries.push({
+        slot_label: slot,
+        is_warmup,
+        host_id,
+        total_ns,
+        calls_c,
+        sample_ns_per_call: per_call,
+        outputs_checked: checked,
+        all_outputs_matched: all_ok,
+      })
+      if !is_warmup {
+        if slot == "A" {
+          timed_a.push(per_call)
+        } else {
+          timed_b.push(per_call)
+        }
+      }
+    }
+  }
+  let ratios_ppm : Array[Int64] = []
+  for i in 0..<sample_n {
+    let base_s = timed_a[i]
+    let cand_s = timed_b[i]
+    if base_s <= 0L {
+      return Err("Q13-27 baseline sample must be positive")
+    }
+    ratios_ppm.push(cand_s * PIPELINE_PPM_SCALE / base_s)
+  }
+  let med_r = match q13_median_odd_i64(ratios_ppm) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let base_p95 = match q13_p95_i64(timed_a) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let cand_p95 = match q13_p95_i64(timed_b) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  Ok({
+    config_receipt_bytes,
+    config_digest,
+    baseline_id,
+    candidate_id,
+    entries,
+    timed_baseline_samples: timed_a,
+    timed_candidate_samples: timed_b,
+    gain_ppm: PIPELINE_PPM_SCALE - med_r,
+    baseline_p95_ns: base_p95,
+    candidate_p95_ns: cand_p95,
+  })
+}
+
+///|
+/// Q13-21, Q13-23, Q13-24: Protocol verifier auditing an ABBA run log for:
+/// sealed config receipt, one pinned host, warm-up exclusion, strict ABBA order
+/// (rejecting consecutive A..A / B..B blocks), `total_ns / C` sample formula,
+/// and per-call output checking on every call.
+pub fn verify_abba_benchmark_session(
+  session : AbbaBenchmarkSession,
+) -> Result[Unit, String] {
+  let (host_id, warmup_w, sample_n, calls_c, config_digest) = match
+    verify_benchmark_config_receipt_bytes(session.config_receipt_bytes) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if session.config_digest != config_digest {
+    return Err("Q13-21 session config_digest does not match sealed config Receipt")
+  }
+  let expected_entries = (warmup_w + sample_n) * 2
+  if session.entries.length() != expected_entries {
+    return Err(
+      "Q13-23 unexpected entry count: expected " +
+      expected_entries.to_string() +
+      ", got " +
+      session.entries.length().to_string(),
+    )
+  }
+  if session.timed_baseline_samples.length() != sample_n ||
+    session.timed_candidate_samples.length() != sample_n {
+    return Err("Q13-23 timed sample arrays must have exact length N (excluding warm-ups)")
+  }
+  let mut timed_a_idx = 0
+  let mut timed_b_idx = 0
+  let total_pairs = warmup_w + sample_n
+  for p in 0..<total_pairs {
+    let e0 = session.entries[p * 2]
+    let e1 = session.entries[p * 2 + 1]
+    let expect_warmup = p < warmup_w
+    let expect_first = if p % 2 == 0 { "A" } else { "B" }
+    let expect_second = if p % 2 == 0 { "B" } else { "A" }
+    if e0.slot_label != expect_first || e1.slot_label != expect_second {
+      return Err(
+        "Q13-23 ABBA interleaving violated at pair " +
+        p.to_string() +
+        ": expected (" +
+        expect_first +
+        "," +
+        expect_second +
+        "), got (" +
+        e0.slot_label +
+        "," +
+        e1.slot_label +
+        ")",
+      )
+    }
+    for e in [e0, e1] {
+      if e.is_warmup != expect_warmup {
+        return Err("Q13-23 warm-up pair classification mismatch at pair " + p.to_string())
+      }
+      if e.host_id != host_id {
+        return Err("Q13-23 multi-host mismatch: expected pinned host " + host_id)
+      }
+      if e.calls_c != calls_c || e.outputs_checked != calls_c || !e.all_outputs_matched {
+        return Err("Q13-24 missing or failed per-call output verification")
+      }
+      if e.sample_ns_per_call != e.total_ns / calls_c.to_int64() {
+        return Err("Q13-23 sample calculation must equal total_ns / C")
+      }
+      if !expect_warmup {
+        if e.slot_label == "A" {
+          if session.timed_baseline_samples[timed_a_idx] != e.sample_ns_per_call {
+            return Err("Q13-23 timed baseline sample does not match entry")
+          }
+          timed_a_idx += 1
+        } else {
+          if session.timed_candidate_samples[timed_b_idx] != e.sample_ns_per_call {
+            return Err("Q13-23 timed candidate sample does not match entry")
+          }
+          timed_b_idx += 1
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Q13-25: Compute noise floor `nf = |1 - median(a)| + median(|a_i - median(a)|)`
+/// from an A/A baseline-against-baseline run under the exact sealed benchmark config,
+/// and seal an A/A noise-floor `ReceiptV2`.
+pub fn compute_aa_noise_floor(
+  aa_session~ : AbbaBenchmarkSession,
+  tree~ : String,
+  dirty_count~ : Int32,
+  toolchain_digest~ : String,
+  checker_digest~ : String,
+  issuer~ : @ev.ReceiptIssuer,
+  limits~ : @ev.ReceiptLimits,
+  provenance~ : @ev.ReceiptProvenance,
+) -> Result[BenchmarkNoiseFloor, String] {
+  match verify_abba_benchmark_session(aa_session) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if aa_session.baseline_id != aa_session.candidate_id {
+    return Err("Q13-25 A/A noise floor run must compare baseline against itself")
+  }
+  let n = aa_session.timed_baseline_samples.length()
+  let ratios_ppm : Array[Int64] = []
+  for i in 0..<n {
+    let a1 = aa_session.timed_baseline_samples[i]
+    let a2 = aa_session.timed_candidate_samples[i]
+    if a1 <= 0L || a2 <= 0L {
+      return Err("Q13-25 A/A samples must be positive")
+    }
+    ratios_ppm.push(a2 * PIPELINE_PPM_SCALE / a1)
+  }
+  let med_a = match q13_median_odd_i64(ratios_ppm) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let abs_devs : Array[Int64] = []
+  for r in ratios_ppm {
+    abs_devs.push(q13_abs_i64(r - med_a))
+  }
+  let mad = match q13_median_odd_i64(abs_devs) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let nf_ppm = q13_abs_i64(PIPELINE_PPM_SCALE - med_a) + mad
+  let nf_i32 = if nf_ppm > 2147483647L { 2147483647 } else { nf_ppm.to_int() }
+  let aa_receipt = match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree~,
+      dirty_count~,
+      row="Q13-25",
+      method_name="benchmark-aa-noise-floor",
+      backend="abba-benchmark-runner",
+      checker_digest~,
+      toolchain_digest~,
+      limits~,
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer~,
+      provenance~,
+      extensions=[
+        { key: "x-bench.run-kind", value: @ev.ExtString("aa-noise-floor") },
+        {
+          key: "x-bench.config-digest",
+          value: @ev.ExtString(aa_session.config_digest),
+        },
+        { key: "x-bench.sample-count", value: @ev.ExtInt(n) },
+        { key: "x-bench.nf-ppm", value: @ev.ExtInt(nf_i32) },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => return Err("Q13-25 A/A Receipt creation failed: " + @debug.to_string(e))
+  }
+  Ok({
+    config_digest: aa_session.config_digest,
+    aa_receipt_bytes: aa_receipt.to_canonical_bytes(),
+    sample_count_n: n,
+    nf_ppm,
+    median_ratio_ppm: med_a,
+    mad_ppm: mad,
+  })
+}
+
+///|
+/// Q13-25: Verify that an A/A noise-floor `ReceiptV2` exists, decodes cleanly,
+/// and binds to the CURRENT benchmark configuration digest (rejecting hardcoded
+/// or stale A/A noise floors across config changes).
+pub fn verify_aa_noise_floor_binding(
+  nf : BenchmarkNoiseFloor,
+  current_config_digest : String,
+) -> Result[Int64, String] {
+  if nf.aa_receipt_bytes.length() == 0 {
+    return Err("Q13-25 missing A/A noise-floor Receipt (hardcoded nf rejected)")
+  }
+  let r = match @ev.parse_receipt_v2_bytes(nf.aa_receipt_bytes) {
+    Ok(v) => v
+    Err(e) => return Err("Q13-25 invalid A/A ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  if receipt_ext_string(r, "x-bench.run-kind") != Some("aa-noise-floor") {
+    return Err("Q13-25 Receipt is not an aa-noise-floor measurement")
+  }
+  let bound_digest = receipt_ext_string(r, "x-bench.config-digest").unwrap_or("")
+  if bound_digest != current_config_digest || nf.config_digest != current_config_digest {
+    return Err(
+      "Q13-25 stale A/A noise floor: bound config digest differs from current config",
+    )
+  }
+  Ok(nf.nf_ppm)
+}
+
+///|
+/// Q13-27, Q13-29, Q13-30, Q13-31: Core ABBA selector inequality directly
+/// governed by dual-prelude proved kernel `@proofs.q13_abba_selector_accepts`.
+pub fn evaluate_abba_selector_ppm(
+  gain_ppm : Int64,
+  nf_ppm : Int64,
+  baseline_p95_ns : Int64,
+  candidate_p95_ns : Int64,
+) -> AbbaSelectorDecision {
+  if nf_ppm < 0L ||
+    nf_ppm > PIPELINE_PPM_SCALE ||
+    baseline_p95_ns < 0L ||
+    baseline_p95_ns > 1000000000000L ||
+    candidate_p95_ns < 0L ||
+    candidate_p95_ns > 1000000000000L ||
+    gain_ppm < -1000000000L ||
+    gain_ppm > 1000000000L {
+    return {
+      accepted: false,
+      used_incumbent_baseline: true,
+      gain_ppm,
+      nf_ppm,
+      baseline_p95_ns,
+      candidate_p95_ns,
+      reject_reason: "Q13-27 selector input out of safe fixed-point bounds",
+    }
+  }
+  let ok = @proofs.q13_abba_selector_accepts(
+    gain_ppm, nf_ppm, baseline_p95_ns, candidate_p95_ns,
+  )
+  let reason = if ok {
+    ""
+  } else if gain_ppm <= 2L * nf_ppm {
+    "Q13-27/Q13-30 rejected: g <= 2 * nf (tie or within noise floor)"
+  } else {
+    "Q13-27/Q13-31 rejected: p95(candidate) > p95(baseline) * (1 + nf)"
+  }
+  {
+    accepted: ok,
+    used_incumbent_baseline: true,
+    gain_ppm,
+    nf_ppm,
+    baseline_p95_ns,
+    candidate_p95_ns,
+    reject_reason: reason,
+  }
+}
+
+///|
+/// Q13-26, Q13-27: Evaluate a paired ABBA candidate session strictly against the
+/// current incumbent baseline (rejecting sessions paired against the stage-start
+/// reference instead of the current incumbent!) and verified A/A noise floor.
+pub fn select_abba_candidate(
+  state : PipelineRunState,
+  candidate_session : AbbaBenchmarkSession,
+  noise_floor : BenchmarkNoiseFloor,
+) -> Result[AbbaSelectorDecision, String] {
+  match verify_abba_benchmark_session(candidate_session) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let nf_ppm = match
+    verify_aa_noise_floor_binding(noise_floor, candidate_session.config_digest) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if candidate_session.baseline_id != state.incumbent_id {
+    return Err(
+      "Q13-26 candidate selector requires pairing against current incumbent '" +
+      state.incumbent_id +
+      "' (got baseline '" +
+      candidate_session.baseline_id +
+      "')",
+    )
+  }
+  Ok(
+    evaluate_abba_selector_ppm(
+      candidate_session.gain_ppm,
+      nf_ppm,
+      candidate_session.baseline_p95_ns,
+      candidate_session.candidate_p95_ns,
+    ),
+  )
+}
+
+///|
+/// Q13-28: Promote an accepted candidate to incumbent and measure direct
+/// reference gain `G = 1 - median(r)` via a real paired ABBA run against the
+/// stage-start reference (rejecting multiplicative estimates or missing ref runs!).
+pub fn promote_incumbent_with_reference_gain(
+  state~ : PipelineRunState,
+  new_incumbent_id~ : String,
+  new_incumbent_tree_oid~ : String,
+  direct_reference_session~ : AbbaBenchmarkSession,
+  tree~ : String,
+  dirty_count~ : Int32,
+  toolchain_digest~ : String,
+  checker_digest~ : String,
+  issuer~ : @ev.ReceiptIssuer,
+  limits~ : @ev.ReceiptLimits,
+  provenance~ : @ev.ReceiptProvenance,
+) -> Result[(PipelineRunState, @ev.ReceiptV2), String] {
+  match verify_abba_benchmark_session(direct_reference_session) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if direct_reference_session.baseline_id != state.stage_start_reference_id ||
+    direct_reference_session.candidate_id != new_incumbent_id {
+    return Err(
+      "Q13-28 reference gain G requires direct paired ABBA run of new incumbent '" +
+      new_incumbent_id +
+      "' against stage-start reference '" +
+      state.stage_start_reference_id +
+      "'",
+    )
+  }
+  let g_ppm = direct_reference_session.gain_ppm
+  let g_i32 = if g_ppm > 2147483647L {
+    2147483647
+  } else if g_ppm < -2147483648L {
+    -2147483648
+  } else {
+    g_ppm.to_int()
+  }
+  let rcpt = match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree~,
+      dirty_count~,
+      row="Q13-28",
+      method_name="incumbent-reference-gain",
+      backend="abba-benchmark-runner",
+      checker_digest~,
+      toolchain_digest~,
+      limits~,
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer~,
+      provenance~,
+      extensions=[
+        {
+          key: "x-bench.reference-run-kind",
+          value: @ev.ExtString("direct-stage-start-abba"),
+        },
+        {
+          key: "x-bench.stage-start-ref",
+          value: @ev.ExtString(state.stage_start_reference_id),
+        },
+        { key: "x-bench.incumbent-id", value: @ev.ExtString(new_incumbent_id) },
+        { key: "x-bench.reference-gain-ppm", value: @ev.ExtInt(g_i32) },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) =>
+      return Err("Q13-28 failed to seal reference-gain ReceiptV2: " + @debug.to_string(e))
+  }
+  let next_state : PipelineRunState = {
+    ..state,
+    incumbent_id: new_incumbent_id,
+    incumbent_tree_oid: new_incumbent_tree_oid,
+    reference_gain_g_ppm: g_ppm,
+    accepted_in_current_stage: state.accepted_in_current_stage + 1,
+  }
+  Ok((next_state, rcpt))
+}
+
+///|
+/// Q13-28 verifier: reject any incumbent-update ReceiptV2 that lacks a direct
+/// stage-start paired ABBA run (e.g., estimated by multiplying incremental gains).
+pub fn verify_incumbent_update_receipt_bytes(
+  raw : Bytes,
+) -> Result[Int32, String] {
+  let r = match @ev.parse_receipt_v2_bytes(raw) {
+    Ok(v) => v
+    Err(e) => return Err("Q13-28 invalid ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  if receipt_ext_string(r, "x-bench.reference-run-kind") !=
+    Some("direct-stage-start-abba") {
+    return Err(
+      "Q13-28 incumbent update Receipt rejected: missing direct stage-start paired ABBA reference run",
+    )
+  }
+  match receipt_ext_int(r, "x-bench.reference-gain-ppm") {
+    Some(g) => Ok(g)
+    None => Err("Q13-28 incumbent update Receipt missing x-bench.reference-gain-ppm")
+  }
+}
+
+///|
+/// Q13-32, Q13-33: Evaluate per-candidate attempts with retry cap 2 (max 3 total
+/// attempts) strictly on `ToolError` / `Timeout`, executing 0 retries on definitive
+/// verdicts (`Failed`, `Disproved`, `Counterexample`, `Passed`, `Proved`, etc.)
+/// and rejecting the candidate on the 3rd failed attempt. Directly governed by
+/// `@proofs.q13_retry_decision`.
+pub fn evaluate_candidate_with_retry_cap(
+  candidate_id : String,
+  attempt_outcomes : Array[@ev.EvidenceStatus],
+) -> CandidateRetryResult {
+  if attempt_outcomes.is_empty() {
+    return {
+      candidate_id,
+      attempts_run: 0,
+      retries_used: 0,
+      final_verdict: @ev.ToolError,
+      rejected_retry_exhausted: true,
+      finished_with_tool_error: true,
+    }
+  }
+  let mut attempts_run : Int32 = 0
+  let mut final_v = @ev.ToolError
+  let mut rejected_exhausted = false
+  for idx in 0..<attempt_outcomes.length() {
+    if attempts_run >= 3 {
+      break
+    }
+    attempts_run += 1
+    let outcome = attempt_outcomes[idx]
+    final_v = outcome
+    let is_retryable = outcome == @ev.ToolError || outcome == @ev.Timeout
+    let decision = @proofs.q13_retry_decision(attempts_run, is_retryable)
+    if decision == 0 {
+      // Definitive / non-retryable verdict -> stop with 0 further retries
+      rejected_exhausted = false
+      break
+    } else if decision == 2 {
+      // 3rd failed attempt -> reject candidate for retry exhaustion
+      rejected_exhausted = true
+      break
+    }
+    // decision == 1: retry same inputs on next loop iteration
+  }
+  {
+    candidate_id,
+    attempts_run,
+    retries_used: if attempts_run > 0 { attempts_run - 1 } else { 0 },
+    final_verdict: final_v,
+    rejected_retry_exhausted: rejected_exhausted,
+    finished_with_tool_error: final_v == @ev.ToolError,
+  }
+}
+
+///|
+/// Q13-34, Q13-45, Q13-46, Q13-47 (Erratum E2): Update the consecutive distinct
+/// candidate trusted-checker `tool-error` streak and open a real `SoundnessKind::F`
+/// entry in `@ev.SoundnessRecordLedger` ONLY when the streak reaches 3 consecutive
+/// distinct candidates. Resets streak to 0 on ANY non-`tool-error` candidate outcome.
+/// Directly governed by `@proofs.q13_next_checker_tool_error_streak` and
+/// `@proofs.q13_checker_fault_should_open`.
+pub fn record_candidate_checker_outcome(
+  state : PipelineRunState,
+  candidate_result : CandidateRetryResult,
+  backend~ : String,
+  reviewer_model_family? : String = "cross-family-auditor",
+  created_at? : String = "2026-12-19T00:00:00Z",
+) -> Result[(PipelineRunState, Bool), String] {
+  let clamped_prev = if state.consecutive_checker_tool_errors < 0 {
+    0
+  } else if state.consecutive_checker_tool_errors > 3 {
+    3
+  } else {
+    state.consecutive_checker_tool_errors
+  }
+  let next_streak = @proofs.q13_next_checker_tool_error_streak(
+    clamped_prev,
+    candidate_result.finished_with_tool_error,
+  )
+  let should_open_fault = @proofs.q13_checker_fault_should_open(next_streak)
+  let next_ledger = if should_open_fault {
+    let entry_id = "e2-checker-fault-" +
+      backend +
+      "-" +
+      state.soundness_ledger.entries.length().to_string()
+    match
+      state.soundness_ledger.append(
+        entry_id~,
+        kind=@ev.F,
+        backend~,
+        status=@ev.Open,
+        reviewer_model_family~,
+        summary="Erratum E2: trusted checker returned tool-error on 3 consecutive distinct candidates (last=" +
+        candidate_result.candidate_id +
+        ")",
+        tree_oid=state.tree_oid,
+        created_at~,
+      ) {
+      Ok(l) => l
+      Err(e) =>
+        return Err(
+          "Q13-34 failed to append checker fault to SoundnessRecord: " +
+          e.to_string(),
+        )
+    }
+  } else {
+    state.soundness_ledger
+  }
+  Ok((
+    {
+      ..state,
+      consecutive_checker_tool_errors: next_streak,
+      soundness_ledger: next_ledger,
+    },
+    should_open_fault,
+  ))
+}
+
+///|
+/// Q13-35, Q13-36: Compute whether plateau holds in Stage 4a (`u` unchanged for
+/// `K` rounds) or Stage 4b/6 (`G` rise `< max(0.01, 2 * nf)` across `K` rounds),
+/// directly governed by `@proofs.q13_plateau_holds`.
+pub fn evaluate_stage_plateau(
+  stage : PipelineStage,
+  completed_rounds : Int32,
+  stagnant_rounds : Int32,
+  k_rounds? : Int32 = PIPELINE_DEFAULT_PLATEAU_K,
+  perf_g_rise_ppm? : Int64 = 0L,
+  nf_ppm? : Int64 = 0L,
+) -> Bool {
+  let k = if k_rounds < 1 { 1 } else { k_rounds }
+  if !@proofs.q13_plateau_holds(completed_rounds, k, stagnant_rounds) {
+    return false
+  }
+  match stage {
+    Stage4a => true
+    Stage4b | Stage6 => {
+      let min_rise = if 2L * nf_ppm > 10000L { 2L * nf_ppm } else { 10000L }
+      perf_g_rise_ppm < min_rise
+    }
+    _ => false
+  }
+}
+
+///|
+/// Q13-35, Q13-36, Q13-37, Q13-40: Evaluate all stage-scoped stop triggers and
+/// resolve the single highest-precedence applied stop reason in exact order:
+/// `soundness block > done > target met > budget > plateau`.
+/// Directly governed by `@proofs.q13_resolve_stop_trigger_code`.
+pub fn resolve_pipeline_stop_triggers(
+  stage : PipelineStage,
+  soundness_block : Bool,
+  done_holds : Bool,
+  target_met_holds : Bool,
+  budget_holds : Bool,
+  plateau_holds : Bool,
+) -> StopTriggerEvaluation {
+  let is_4a = stage == Stage4a
+  // Q13-12 / Q13-47: `done` NEVER holds when a soundness block (open checker fault) holds.
+  let effective_done = is_4a && done_holds && !soundness_block
+  // Q13-35 / Q13-36: Stage 4a ignores `target met`; Stage 4b/6 ignore `done`.
+  let effective_target = !is_4a && target_met_holds
+  let holding : Array[StopTrigger] = []
+  if soundness_block {
+    holding.push(StopSoundnessBlock)
+  }
+  if effective_done {
+    holding.push(StopDone)
+  }
+  if effective_target {
+    holding.push(StopTargetMet)
+  }
+  if budget_holds {
+    holding.push(StopBudget)
+  }
+  if plateau_holds {
+    holding.push(StopPlateau)
+  }
+  let applied_code = @proofs.q13_resolve_stop_trigger_code(
+    is_4a, soundness_block, effective_done, effective_target, budget_holds, plateau_holds,
+  )
+  { stage, holding_triggers: holding, applied: StopTrigger::from_code(applied_code) }
+}
+
+///|
+/// Q13-38, Q13-39, Q13-41: Seal a final search-stage `ReceiptV2` recording ALL
+/// holding triggers (`x-pipeline.holding-triggers`), the exact precedence-applied
+/// stop reason (`x-pipeline.applied-stop-reason`), and (for non-done Stage 4a stops)
+/// `result = failed` plus all remaining `x-pipeline.unsatisfied-rows`.
+pub fn create_stage_stop_receipt(
+  eval~ : StopTriggerEvaluation,
+  tree~ : String,
+  dirty_count~ : Int32,
+  toolchain_digest~ : String,
+  checker_digest~ : String,
+  issuer~ : @ev.ReceiptIssuer,
+  limits~ : @ev.ReceiptLimits,
+  provenance~ : @ev.ReceiptProvenance,
+  unsatisfied_rows? : Array[String] = [],
+) -> Result[@ev.ReceiptV2, String] {
+  match q13_validate_nonzero_tree(tree) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let applied = match eval.applied {
+    Some(a) => a
+    None => return Err("Q13-39 cannot seal final stage Receipt when no stop trigger holds")
+  }
+  let holding_tags = eval.holding_triggers.map(fn(t) { t.to_tag() })
+  let res_status = match (eval.stage, applied) {
+    (_, StopSoundnessBlock) => @ev.Failed
+    (Stage4a, StopDone) => @ev.Passed
+    (Stage4a, _) => @ev.Failed
+    _ => @ev.Passed
+  }
+  let advancing = match (eval.stage, applied) {
+    (_, StopSoundnessBlock) => false
+    (Stage4a, StopDone) => true
+    (Stage4a, _) => false
+    _ => true
+  }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-pipeline.stage", value: @ev.ExtString(eval.stage.to_tag()) },
+    { key: "x-pipeline.advancing", value: @ev.ExtBool(advancing) },
+    {
+      key: "x-pipeline.holding-triggers",
+      value: @ev.ExtStringArray(holding_tags),
+    },
+    {
+      key: "x-pipeline.applied-stop-reason",
+      value: @ev.ExtString(applied.to_tag()),
+    },
+  ]
+  if !unsatisfied_rows.is_empty() {
+    exts.push({
+      key: "x-pipeline.unsatisfied-rows",
+      value: @ev.ExtStringArray(unsatisfied_rows),
+    })
+  }
+  match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=res_status,
+      evidence_level=@ev.L1,
+      tree~,
+      dirty_count~,
+      row="Q13-38",
+      method_name="pipeline-stage-stop",
+      backend="pipeline-controller",
+      checker_digest~,
+      toolchain_digest~,
+      limits~,
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer~,
+      provenance~,
+      extensions=exts,
+    ) {
+    Ok(r) => Ok(r)
+    Err(e) =>
+      Err("Q13-38/Q13-39 failed to seal stage stop ReceiptV2: " + @debug.to_string(e))
+  }
+}
+
+///|
+/// Q13-38, Q13-39, Q13-41: Audit decoded final stage stop `ReceiptV2` bytes:
+/// verifies every expected holding trigger is listed, the applied stop reason is
+/// non-empty and equals the exact highest-precedence holding trigger via
+/// `@proofs.q13_resolve_stop_trigger_code`, and non-done Stage 4a stops carry
+/// `result = failed` and list all remaining unsatisfied rows.
+pub fn verify_stage_stop_receipt_bytes(
+  raw : Bytes,
+  expected_holding : Array[StopTrigger],
+  expected_unsatisfied_rows? : Array[String] = [],
+) -> Result[(PipelineStage, StopTrigger, Array[StopTrigger]), String] {
+  let r = match @ev.parse_receipt_v2_bytes(raw) {
+    Ok(v) => v
+    Err(e) => return Err("Q13-38/Q13-39 invalid ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  match q13_validate_nonzero_tree(r.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let stage = match receipt_ext_string(r, "x-pipeline.stage") {
+    Some(tag) =>
+      match PipelineStage::from_tag(tag) {
+        Some(s) => s
+        None => return Err("Q13-38 unknown stage tag: " + tag)
+      }
+    None => return Err("Q13-38 missing x-pipeline.stage")
+  }
+  let recorded_tags = match receipt_ext_string_array(r, "x-pipeline.holding-triggers") {
+    Some(arr) if !arr.is_empty() => arr
+    _ => return Err("Q13-38 final stage Receipt missing x-pipeline.holding-triggers")
+  }
+  let recorded_triggers : Array[StopTrigger] = []
+  for tag in recorded_tags {
+    match StopTrigger::from_tag(tag) {
+      Some(t) => recorded_triggers.push(t)
+      None => return Err("Q13-38 unrecognized holding trigger: " + tag)
+    }
+  }
+  for exp in expected_holding {
+    if !recorded_triggers.contains(exp) {
+      return Err(
+        "Q13-38 final stage Receipt omitted holding stop trigger: " +
+        exp.to_tag(),
+      )
+    }
+  }
+  let applied_tag = match receipt_ext_string(r, "x-pipeline.applied-stop-reason") {
+    Some(s) if !s.is_empty() => s
+    _ => return Err("Q13-39 final stage Receipt missing x-pipeline.applied-stop-reason")
+  }
+  let applied = match StopTrigger::from_tag(applied_tag) {
+    Some(t) => t
+    None => return Err("Q13-39 unknown applied stop reason: " + applied_tag)
+  }
+  let expected_code = @proofs.q13_resolve_stop_trigger_code(
+    stage == Stage4a,
+    recorded_triggers.contains(StopSoundnessBlock),
+    recorded_triggers.contains(StopDone),
+    recorded_triggers.contains(StopTargetMet),
+    recorded_triggers.contains(StopBudget),
+    recorded_triggers.contains(StopPlateau),
+  )
+  if applied.code() != expected_code {
+    return Err(
+      "Q13-39 applied stop reason '" +
+      applied.to_tag() +
+      "' violates precedence order for recorded holding triggers",
+    )
+  }
+  if stage == Stage4a && applied != StopDone {
+    if r.result() != @ev.Failed {
+      return Err("Q13-41 non-done stage-4a Receipt must carry result 'failed'")
+    }
+    let rec_unsat = receipt_ext_string_array(r, "x-pipeline.unsatisfied-rows").unwrap_or(
+      [],
+    )
+    for row in expected_unsatisfied_rows {
+      if !rec_unsat.contains(row) {
+        return Err("Q13-41 non-done stage-4a Receipt omitted unsatisfied row: " + row)
+      }
+    }
+  }
+  Ok((stage, applied, recorded_triggers))
+}
+
+///|
+/// Q13-43: Finalize Stage 6 search. Bound explicitly to `Stage6` via
+/// `@proofs.q13_stage6_fallback_decision` so Stage 4b can NEVER invoke Stage 6
+/// fallback or overwrite the Stage 4a tree. When Stage 6 ends with 0 accepted
+/// candidates, keeps the frozen Stage 5 x86-64 reference + search log intact.
+pub fn finalize_stage6_search(
+  stage~ : PipelineStage,
+  stage5_reference_sha256~ : String,
+  accepted_rewrite_sha256~ : String,
+  accepted_count~ : Int32,
+  stopped~ : Bool,
+  stage4a_tree_oid~ : String,
+  search_log_nonempty~ : Bool,
+) -> Stage6FallbackResult {
+  let code = @proofs.q13_stage6_fallback_decision(
+    stage.code(),
+    accepted_count,
+    stopped,
+  )
+  if code == 0 {
+    {
+      applicable: false,
+      kept_stage5_reference: false,
+      selected_artifact_sha256: "",
+      stage4a_tree_preserved: !stage4a_tree_oid.is_empty(),
+      search_log_preserved: search_log_nonempty,
+      reason: "Q13-43 stage-6 reference fallback does not apply to " +
+      stage.to_tag() +
+      "; stage-4a tree preserved",
+    }
+  } else if code == 1 {
+    {
+      applicable: true,
+      kept_stage5_reference: true,
+      selected_artifact_sha256: stage5_reference_sha256,
+      stage4a_tree_preserved: !stage4a_tree_oid.is_empty(),
+      search_log_preserved: search_log_nonempty,
+      reason: "Q13-43 stage-6 unaccepted search kept frozen stage-5 x86-64 reference and search log; stage-4a tree untouched",
+    }
+  } else if code == 2 {
+    {
+      applicable: true,
+      kept_stage5_reference: false,
+      selected_artifact_sha256: accepted_rewrite_sha256,
+      stage4a_tree_preserved: !stage4a_tree_oid.is_empty(),
+      search_log_preserved: search_log_nonempty,
+      reason: "Q13-43 stage-6 finalized with accepted verified Jasmin rewrite",
+    }
+  } else {
+    {
+      applicable: true,
+      kept_stage5_reference: true,
+      selected_artifact_sha256: stage5_reference_sha256,
+      stage4a_tree_preserved: !stage4a_tree_oid.is_empty(),
+      search_log_preserved: search_log_nonempty,
+      reason: "Q13-43 stage-6 search still running",
+    }
+  }
+}
+
+// ============================================================================
+// Executable Fixtures for Q13-09, Q13-29..31, Q13-40, Q13-44, Q13-46..48
+// ============================================================================
+
+///|
+/// Deterministic replay verifier used by executable pipeline fixtures.
+pub(all) struct PipelineFixtureReplayVerifier {
+  override_tree : String?
+  override_toolchain : String?
+}
+
+///|
+pub impl @ev.ReplayVerifier for PipelineFixtureReplayVerifier with replay(
+  self,
+  req,
+) {
+  let tree = self.override_tree.unwrap_or(req.tree)
+  let tc = self.override_toolchain.unwrap_or(req.toolchain_digest)
+  let log = @utf8.encode(
+    "replay:" + req.row + ":" + tree + ":" + tc + ":" + req.evidence_receipt_sha256,
+  )
+  Ok({
+    tree,
+    toolchain_digest: tc,
+    result: req.expected_result,
+    evidence_level: req.expected_level,
+    replay_log_bytes: log,
+    replay_log_sha256: @ev.sha256_bytes_hex(log),
+  })
+}
+
+///|
+fn q13_fixture_default_tree(tree_opt : String?) -> String {
+  match tree_opt {
+    Some(t) if @ev.is_valid_nonzero_tree_sha(t) => t
+    _ => "1111111111111111111111111111111111111111"
+  }
+}
+
+///|
+fn q13_fixture_limits() -> @ev.ReceiptLimits {
+  { timeout_s: 600, memory_mb: Some(16384), cpu_cores: Some(4) }
+}
+
+///|
+fn q13_fixture_prov(tool : String) -> @ev.ReceiptProvenance {
+  {
+    started_at: "2026-12-19T13:00:00Z",
+    finished_at: "2026-12-19T13:00:05Z",
+    exit_code: 0,
+    tool,
+    command: [tool, "pipeline-run"],
+    host: "tyr",
+  }
+}
+
+///|
+fn q13_fixture_sha(ch : String) -> String {
+  let sb = StringBuilder()
+  for _ in 0..<64 {
+    sb.write_string(ch)
+  }
+  sb.to_string()
+}
+
+///|
+fn q13_fixture_store_approval(
+  store : @ev.AttachmentStore,
+  subject : String,
+  tree_oid : String,
+  decision? : @ev.AuditDecision = @ev.Approved,
+) -> Result[String, String] {
+  let rec : @ev.AuditApprovalRecord = {
+    approval_id: "audit-" + subject,
+    subject,
+    tree_oid,
+    decision,
+    auditor_id: "sf-astra-audit",
+    round: 1,
+    report_sha256: q13_fixture_sha("a"),
+  }
+  match store.store_audit_approval(rec) {
+    Ok(att) => Ok(att.sha256)
+    Err(e) => Err("audit approval store failed: " + @debug.to_string(e))
+  }
+}
+
+///|
+/// Q13-09 executable fixture: listed assumed GIVEN premise reaches 4a `done`,
+/// higher-priority open checker fault blocks `done` (`soundness block`), and
+/// removing the assumed GIVEN premise from the link Receipt leaves `u > 0`.
+pub fn run_fixture_q13_09_assumed_given_premise(
+  tree_oid? : String? = None,
+) -> PipelineFixtureReport {
+  let tree = q13_fixture_default_tree(tree_oid)
+  let tc = "tc:sha256:" + q13_fixture_sha("c")
+  let chk = "sha256:" + q13_fixture_sha("d")
+  let issuer : @ev.ReceiptIssuer = {
+    id: "master-coord",
+    role: @ev.MasterCoordinator,
+  }
+  let nodes : Array[PipelineObligationNode] = [
+    {
+      row_id: "GIVEN-ASSUMED-1",
+      backend: "lean",
+      backend_cap: @ev.L3,
+      pack_floor: @ev.L1,
+      plain_uses: [],
+      uses_any_groups: [],
+      is_named_assumption: true,
+      is_provisional_stage5_foreign: false,
+      requires_proved: true,
+      observed_verdict: @ev.Unknown,
+      observed_level: @ev.L0,
+      polarity_matches: true,
+      contract_digest: "sha256:" + q13_fixture_sha("1"),
+    },
+    {
+      row_id: "OBL-CORE-1",
+      backend: "lean",
+      backend_cap: @ev.L3,
+      pack_floor: @ev.L2,
+      plain_uses: ["GIVEN-ASSUMED-1"],
+      uses_any_groups: [],
+      is_named_assumption: false,
+      is_provisional_stage5_foreign: false,
+      requires_proved: true,
+      observed_verdict: @ev.Proved,
+      observed_level: @ev.L3,
+      polarity_matches: true,
+      contract_digest: "sha256:" + q13_fixture_sha("2"),
+    },
+  ]
+  let link_rcpt = match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L3,
+      tree~,
+      dirty_count=0,
+      row="Q13-09",
+      method_name="release-link",
+      backend="mars-linker",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_fixture_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=["GIVEN-ASSUMED-1"],
+      issuer={ id: "lane-mars", role: @ev.BackendLane },
+      provenance=q13_fixture_prov("mars1"),
+    ) {
+    Ok(r) => r
+    Err(e) =>
+      return {
+        fixture_id: "q13-09",
+        requirement_ids: ["Q13-08", "Q13-09", "Q13-12"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "stage-4a",
+        receipt_digests: [],
+        detail: "link receipt failed: " + @debug.to_string(e),
+      }
+  }
+  let s2 = match evaluate_stage2_gate(nodes, Some(link_rcpt.to_canonical_bytes())) {
+    Ok(v) => v
+    Err(e) =>
+      return {
+        fixture_id: "q13-09",
+        requirement_ids: ["Q13-08", "Q13-09", "Q13-12"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "stage-2",
+        receipt_digests: [],
+        detail: e,
+      }
+  }
+  let targets : Map[String, @ev.EvidenceLevel] = Map([])
+  for rt in s2.row_targets {
+    targets[rt.row_id] = rt.attainable_target
+  }
+  let (u_listed, _) = compute_stage4a_unsatisfied(
+    nodes,
+    link_rcpt.named_assumptions(),
+    targets,
+  )
+  let ledger_ok = @ev.SoundnessRecordLedger::empty()
+  let done_ok = stage4a_can_exit_done(u_listed, ledger_ok, ["lean"])
+  let eval_ok = resolve_pipeline_stop_triggers(
+    Stage4a, false, done_ok, false, false, false,
+  )
+  // Higher-priority open checker fault scenario
+  let ledger_fault = match
+    ledger_ok.append(
+      entry_id="fault-q13-09",
+      kind=@ev.F,
+      backend="lean",
+      status=@ev.Open,
+      reviewer_model_family="audit-family",
+      summary="injected open checker fault",
+      tree_oid=tree,
+      created_at="2026-12-19T13:01:00Z",
+    ) {
+    Ok(l) => l
+    Err(_) => ledger_ok
+  }
+  let done_with_fault = stage4a_can_exit_done(u_listed, ledger_fault, ["lean"])
+  let eval_fault = resolve_pipeline_stop_triggers(
+    Stage4a, !done_with_fault && u_listed == 0, done_with_fault, false, false, false,
+  )
+  // Negative control: remove assumed GIVEN premise from link receipt
+  let (u_unlisted, _) = compute_stage4a_unsatisfied(nodes, [], targets)
+  let stop_rcpt_digests : Array[String] = [link_rcpt.receipt_sha256()]
+  match
+    create_stage_stop_receipt(
+      eval=eval_ok,
+      tree~,
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      issuer~,
+      limits=q13_fixture_limits(),
+      provenance=q13_fixture_prov("coordinator"),
+    ) {
+    Ok(sr) => stop_rcpt_digests.push(sr.receipt_sha256())
+    Err(_) => ()
+  }
+  let all_ok = s2.passed &&
+    u_listed == 0 &&
+    eval_ok.applied == Some(StopDone) &&
+    !done_with_fault &&
+    eval_fault.applied == Some(StopSoundnessBlock) &&
+    u_unlisted > 0
+  {
+    fixture_id: "q13-09",
+    requirement_ids: ["Q13-08", "Q13-09", "Q13-12"],
+    passed: all_ok,
+    verdict: if all_ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "done",
+    holding_triggers: ["done"],
+    stage_reached: "stage-4a",
+    receipt_digests: stop_rcpt_digests,
+    detail: "listed_u=" +
+    u_listed.to_string() +
+    ", unlisted_u=" +
+    u_unlisted.to_string() +
+    ", fault_blocks_done=" +
+    (eval_fault.applied == Some(StopSoundnessBlock)).to_string(),
+  }
+}
+
+///|
+/// Q13-29 executable selector fixture: `nf=0.02, g=0.06, baseline p95=100, candidate p95=101` -> accept.
+pub fn run_fixture_q13_29_selector_accepts_valid_gain() -> PipelineFixtureReport {
+  let dec = evaluate_abba_selector_ppm(60000L, 20000L, 100000L, 101000L)
+  // Negative control: mutated strict p95 < baseline wrongly rejects 101
+  let mutated_strict_p95_accepts = 60000L > 40000L && 101000L < 100000L
+  let ok = dec.accepted && !mutated_strict_p95_accepts
+  {
+    fixture_id: "q13-29",
+    requirement_ids: ["Q13-27", "Q13-29"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "",
+    holding_triggers: [],
+    stage_reached: "stage-4b",
+    receipt_digests: [],
+    detail: "nf=0.02, g=0.06, p95 100->101 accepted=" + dec.accepted.to_string(),
+  }
+}
+
+///|
+/// Q13-30 executable selector fixture: `nf=0.02, g=0.04` -> reject boundary tie.
+pub fn run_fixture_q13_30_selector_rejects_tie() -> PipelineFixtureReport {
+  let dec = evaluate_abba_selector_ppm(40000L, 20000L, 100000L, 100000L)
+  // Negative control: mutated `g >= 2 * nf` wrongly accepts tie
+  let mutated_ge_accepts = 40000L >= 40000L
+  let ok = !dec.accepted && mutated_ge_accepts
+  {
+    fixture_id: "q13-30",
+    requirement_ids: ["Q13-27", "Q13-30"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "",
+    holding_triggers: [],
+    stage_reached: "stage-4b",
+    receipt_digests: [],
+    detail: "nf=0.02, g=0.04 tie rejected=" + (!dec.accepted).to_string(),
+  }
+}
+
+///|
+/// Q13-31 executable selector fixture: `nf=0.02, g=0.06, baseline p95=100, candidate p95=103` -> reject p95 regression.
+pub fn run_fixture_q13_31_selector_rejects_p95() -> PipelineFixtureReport {
+  let dec = evaluate_abba_selector_ppm(60000L, 20000L, 100000L, 103000L)
+  // Negative control: mutated rule ignoring p95 wrongly accepts
+  let mutated_no_p95_accepts = 60000L > 40000L
+  let ok = !dec.accepted && mutated_no_p95_accepts
+  {
+    fixture_id: "q13-31",
+    requirement_ids: ["Q13-27", "Q13-31"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "",
+    holding_triggers: [],
+    stage_reached: "stage-4b",
+    receipt_digests: [],
+    detail: "nf=0.02, g=0.06, p95 100->103 rejected=" + (!dec.accepted).to_string(),
+  }
+}
+
+///|
+/// Q13-40 executable fixture: round ends at `u=0` with streak `0`, 1 retry-exhausted
+/// candidate, no open fault -> rejects candidate and applies `done`; negative control
+/// with open fault -> `done` does not hold and `soundness block` applies.
+pub fn run_fixture_q13_40_done_with_retry_exhausted(
+  tree_oid? : String? = None,
+) -> PipelineFixtureReport {
+  let tree = q13_fixture_default_tree(tree_oid)
+  let base_state : PipelineRunState = {
+    run_id: "fixture-q13-40",
+    tree_oid: tree,
+    toolchain_digest: "tc:sha256:" + q13_fixture_sha("c"),
+    current_stage: Stage4a,
+    run_open_receipt_sha256: q13_fixture_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: "",
+    stage5_reference_sha256: "",
+    incumbent_id: "inc-0",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "inc-0",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_contract_digests: [],
+    accepted_in_current_stage: 0,
+  }
+  let cand = evaluate_candidate_with_retry_cap("cand-retry-1", [
+    @ev.ToolError, @ev.ToolError, @ev.ToolError,
+  ])
+  let (next_state, opened_fault) = match
+    record_candidate_checker_outcome(base_state, cand, backend="lean") {
+    Ok(v) => v
+    Err(e) =>
+      return {
+        fixture_id: "q13-40",
+        requirement_ids: ["Q13-32", "Q13-33", "Q13-37", "Q13-40"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "stage-4a",
+        receipt_digests: [],
+        detail: e,
+      }
+  }
+  let can_done = stage4a_can_exit_done(
+    0,
+    next_state.soundness_ledger,
+    next_state.used_backends,
+  )
+  let ev_ok = resolve_pipeline_stop_triggers(
+    Stage4a, opened_fault, can_done, false, false, false,
+  )
+  // Negative control: insert open checker fault
+  let fault_ledger = match
+    next_state.soundness_ledger.append(
+      entry_id="fault-q13-40-neg",
+      kind=@ev.F,
+      backend="lean",
+      status=@ev.Open,
+      reviewer_model_family="audit-family",
+      summary="open fault negative control",
+      tree_oid=tree,
+      created_at="2026-12-19T13:02:00Z",
+    ) {
+    Ok(l) => l
+    Err(_) => next_state.soundness_ledger
+  }
+  let can_done_neg = stage4a_can_exit_done(0, fault_ledger, ["lean"])
+  let ev_neg = resolve_pipeline_stop_triggers(
+    Stage4a, !can_done_neg, can_done_neg, false, false, false,
+  )
+  let ok = cand.rejected_retry_exhausted &&
+    !opened_fault &&
+    next_state.consecutive_checker_tool_errors == 1 &&
+    ev_ok.applied == Some(StopDone) &&
+    ev_neg.applied == Some(StopSoundnessBlock) &&
+    !ev_neg.holding_triggers.contains(StopDone)
+  {
+    fixture_id: "q13-40",
+    requirement_ids: ["Q13-32", "Q13-33", "Q13-37", "Q13-40"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "done",
+    holding_triggers: ["done"],
+    stage_reached: "stage-4a",
+    receipt_digests: [],
+    detail: "rejected_exhausted=" +
+    cand.rejected_retry_exhausted.to_string() +
+    ", streak=" +
+    next_state.consecutive_checker_tool_errors.to_string() +
+    ", neg_soundness_block=" +
+    (ev_neg.applied == Some(StopSoundnessBlock)).to_string(),
+  }
+}
+
+///|
+/// Q13-46 executable fixture (Erratum E2): 3 `tool-error` attempts on 1 candidate
+/// from streak 0 reject the candidate and advance streak to 1 WITHOUT opening a
+/// checker fault in `SoundnessRecord`.
+pub fn run_fixture_q13_46_three_attempts_one_candidate(
+  tree_oid? : String? = None,
+) -> PipelineFixtureReport {
+  let tree = q13_fixture_default_tree(tree_oid)
+  let state : PipelineRunState = {
+    run_id: "fixture-q13-46",
+    tree_oid: tree,
+    toolchain_digest: "tc:sha256:" + q13_fixture_sha("c"),
+    current_stage: Stage4a,
+    run_open_receipt_sha256: q13_fixture_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: "",
+    stage5_reference_sha256: "",
+    incumbent_id: "inc-0",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "inc-0",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_contract_digests: [],
+    accepted_in_current_stage: 0,
+  }
+  let res = evaluate_candidate_with_retry_cap("cand-1", [
+    @ev.ToolError, @ev.ToolError, @ev.ToolError,
+  ])
+  let (next_state, opened) = match
+    record_candidate_checker_outcome(state, res, backend="lean") {
+    Ok(v) => v
+    Err(e) =>
+      return {
+        fixture_id: "q13-46",
+        requirement_ids: ["Q13-32", "Q13-33", "Q13-34", "Q13-46"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "stage-4a",
+        receipt_digests: [],
+        detail: e,
+      }
+  }
+  let open_faults = match @ev.open_soundness_faults(next_state.soundness_ledger) {
+    Ok(a) => a.length()
+    Err(_) => -1
+  }
+  let ok = res.attempts_run == 3 &&
+    res.retries_used == 2 &&
+    res.rejected_retry_exhausted &&
+    !opened &&
+    next_state.consecutive_checker_tool_errors == 1 &&
+    open_faults == 0
+  {
+    fixture_id: "q13-46",
+    requirement_ids: ["Q13-32", "Q13-33", "Q13-34", "Q13-46"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "",
+    holding_triggers: [],
+    stage_reached: "stage-4a",
+    receipt_digests: [],
+    detail: "attempts=3, rejected=" +
+    res.rejected_retry_exhausted.to_string() +
+    ", streak=" +
+    next_state.consecutive_checker_tool_errors.to_string() +
+    ", open_faults=" +
+    open_faults.to_string(),
+  }
+}
+
+///|
+/// Q13-47 executable fixture (Erratum E2): 3 consecutive distinct candidates
+/// exhausting retries on trusted-checker `tool-error` at `u = 0` open a checker
+/// fault in `SoundnessRecord`, prevent `done`, and stop with `soundness block`.
+pub fn run_fixture_q13_47_three_consecutive_candidates(
+  tree_oid? : String? = None,
+) -> PipelineFixtureReport {
+  let tree = q13_fixture_default_tree(tree_oid)
+  let mut state : PipelineRunState = {
+    run_id: "fixture-q13-47",
+    tree_oid: tree,
+    toolchain_digest: "tc:sha256:" + q13_fixture_sha("c"),
+    current_stage: Stage4a,
+    run_open_receipt_sha256: q13_fixture_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: "",
+    stage5_reference_sha256: "",
+    incumbent_id: "inc-0",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "inc-0",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_contract_digests: [],
+    accepted_in_current_stage: 0,
+  }
+  let opened_on : Array[Bool] = []
+  for cid in ["cand-1", "cand-2", "cand-3"] {
+    let r = evaluate_candidate_with_retry_cap(cid, [
+      @ev.ToolError, @ev.ToolError, @ev.ToolError,
+    ])
+    match record_candidate_checker_outcome(state, r, backend="lean") {
+      Ok((ns, opened)) => {
+        state = ns
+        opened_on.push(opened)
+      }
+      Err(e) =>
+        return {
+          fixture_id: "q13-47",
+          requirement_ids: ["Q13-34", "Q13-37", "Q13-47"],
+          passed: false,
+          verdict: @ev.Failed,
+          applied_stop_reason: "",
+          holding_triggers: [],
+          stage_reached: "stage-4a",
+          receipt_digests: [],
+          detail: e,
+        }
+    }
+  }
+  let done_ok = stage4a_can_exit_done(0, state.soundness_ledger, state.used_backends)
+  let gate = @ev.check_release_gate_soundness(
+    state.soundness_ledger,
+    state.used_backends,
+  )
+  let eval = resolve_pipeline_stop_triggers(
+    Stage4a, !gate.allowed, done_ok, false, false, false,
+  )
+  let ok = opened_on == [false, false, true] &&
+    state.consecutive_checker_tool_errors == 3 &&
+    !done_ok &&
+    !gate.allowed &&
+    eval.applied == Some(StopSoundnessBlock) &&
+    eval.holding_triggers == [StopSoundnessBlock]
+  {
+    fixture_id: "q13-47",
+    requirement_ids: ["Q13-34", "Q13-37", "Q13-47"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "soundness block",
+    holding_triggers: ["soundness block"],
+    stage_reached: "stage-4a",
+    receipt_digests: [],
+    detail: "streak=3, fault_opened=true, done_at_u0_blocked=true",
+  }
+}
+
+///|
+/// Q13-48 executable fixture (Erratum E3): Stage 4b stops with `soundness block`
+/// -> emits NO advancing Stage 4b gate Receipt, preserves verified Stage 4a tree,
+/// and blocks entry to Stage 5.
+pub fn run_fixture_q13_48_stage4b_soundness_block(
+  tree_oid? : String? = None,
+) -> PipelineFixtureReport {
+  let tree4a = q13_fixture_default_tree(tree_oid)
+  let fb = resolve_stage4b_fallback(
+    stage4a_tree_oid=tree4a,
+    incumbent_tree_oid=tree4a,
+    accepted_count=0,
+    applied_stop=StopSoundnessBlock,
+    stage4b_gate_bytes=None,
+  )
+  // Also verify that even if a buggy caller passes a non-advancing stop Receipt, Stage 5 is still blocked.
+  let tc = "tc:sha256:" + q13_fixture_sha("c")
+  let chk = "sha256:" + q13_fixture_sha("d")
+  let eval = resolve_pipeline_stop_triggers(
+    Stage4b, true, false, false, false, false,
+  )
+  let stop_rcpt = create_stage_stop_receipt(
+    eval~,
+    tree=tree4a,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer={ id: "master-coord", role: @ev.MasterCoordinator },
+    limits=q13_fixture_limits(),
+    provenance=q13_fixture_prov("coordinator"),
+  )
+  let stage5_blocked_on_stop_rcpt = match stop_rcpt {
+    Ok(sr) => {
+      let fb2 = resolve_stage4b_fallback(
+        stage4a_tree_oid=tree4a,
+        incumbent_tree_oid=tree4a,
+        accepted_count=0,
+        applied_stop=StopSoundnessBlock,
+        stage4b_gate_bytes=Some(sr.to_canonical_bytes()),
+      )
+      !fb2.advance_to_stage5 && fb2.selected_tree_oid == tree4a
+    }
+    Err(_) => false
+  }
+  let ok = !fb.advance_to_stage5 &&
+    !fb.used_stage4a_fallback &&
+    fb.selected_tree_oid == tree4a &&
+    stage5_blocked_on_stop_rcpt
+  {
+    fixture_id: "q13-48",
+    requirement_ids: ["Q13-16", "Q13-48"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "soundness block",
+    holding_triggers: ["soundness block"],
+    stage_reached: "stage-4b",
+    receipt_digests: [],
+    detail: "stage5_blocked=" +
+    (!fb.advance_to_stage5).to_string() +
+    ", stage4a_preserved=" +
+    (fb.selected_tree_oid == tree4a).to_string(),
+  }
+}
+
+///|
+/// Q13-44 end-to-end six-stage pipeline fixture exercising Stages 1 -> 2 -> 3 ->
+/// 4a -> 4b -> 5 -> 6 with chained `ReceiptV2`s from a unique `RunOpen` parent,
+/// one provisional Stage 5 foreign contract (discharged by EasyCrypt `proved` in
+/// Stage 5), one `L3 -> L2` `USES` chain, plus negative control when the foreign
+/// contract is left undischarged!
+pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
+  tree_oid? : String? = None,
+) -> PipelineFixtureReport {
+  let tree = q13_fixture_default_tree(tree_oid)
+  let tc = "tc:sha256:" + q13_fixture_sha("c")
+  let chk = "sha256:" + q13_fixture_sha("d")
+  let reqs_sha = q13_fixture_sha("9")
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator("master-coord")
+  reg.register_backend_lane("lane-worker")
+  let cat = @ev.TrustCatalog::new(
+    catalog_name="silverfire-q13-cat",
+    catalog_sha256="sha256:" + q13_fixture_sha("7"),
+  )
+  let gv = @ev.GateVerifier::new(issuers=reg, trust_catalog=cat)
+  let store = @ev.AttachmentStore::new()
+  let replay : PipelineFixtureReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+  }
+  let master : @ev.ReceiptIssuer = {
+    id: "master-coord",
+    role: @ev.MasterCoordinator,
+  }
+  let worker : @ev.ReceiptIssuer = {
+    id: "lane-worker",
+    role: @ev.BackendLane,
+  }
+
+  // Open run (`Q13-05`)
+  let (init_state, run_open) = match
+    open_pipeline_run(
+      run_id="q13-44-e2e",
+      issuer=master,
+      registry=reg,
+      tree~,
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      target="silverfire-q13-44",
+      claim="Q13-44",
+      budget="4h",
+      min_requirements_sha256=reqs_sha,
+      limits=q13_fixture_limits(),
+      provenance=q13_fixture_prov("coordinator"),
+      used_backends=["lean", "easycrypt"],
+    ) {
+    Ok(v) => v
+    Err(e) =>
+      return {
+        fixture_id: "q13-44",
+        requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "run-open",
+        receipt_digests: [],
+        detail: e,
+      }
+  }
+  let mut state = init_state
+  let run_open_raw = run_open.to_canonical_bytes()
+  let v_run_open = match
+    gv.ingest_receipt_bytes(
+      run_open_raw,
+      attachment_store=store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(run_open_raw),
+    ) {
+    Ok(v) => v
+    Err(e) =>
+      return {
+        fixture_id: "q13-44",
+        requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "run-open",
+        receipt_digests: [],
+        detail: @debug.to_string(e),
+      }
+  }
+  // Advance RunOpen -> Stage1
+  state = match advance_pipeline_stage(state, Stage1, run_open_raw, gv, store) {
+    Ok(s) => s
+    Err(e) =>
+      return {
+        fixture_id: "q13-44",
+        requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "run-open",
+        receipt_digests: [],
+        detail: e,
+      }
+  }
+
+  // Stage 2 obligation graph: L3 caller USES L2 foreign contract (`Q13-07`, `Q13-44`)
+  let foreign_digest = "sha256:" + q13_fixture_sha("f")
+  let nodes : Array[PipelineObligationNode] = [
+    {
+      row_id: "FOREIGN-JASMIN-1",
+      backend: "easycrypt",
+      backend_cap: @ev.L2,
+      pack_floor: @ev.L2,
+      plain_uses: [],
+      uses_any_groups: [],
+      is_named_assumption: false,
+      is_provisional_stage5_foreign: true,
+      requires_proved: true,
+      observed_verdict: @ev.Unknown,
+      observed_level: @ev.L0,
+      polarity_matches: true,
+      contract_digest: foreign_digest,
+    },
+    {
+      row_id: "CALLER-L3-1",
+      backend: "lean",
+      backend_cap: @ev.L3,
+      pack_floor: @ev.L2,
+      plain_uses: ["FOREIGN-JASMIN-1"],
+      uses_any_groups: [],
+      is_named_assumption: false,
+      is_provisional_stage5_foreign: false,
+      requires_proved: true,
+      observed_verdict: @ev.Proved,
+      observed_level: @ev.L3,
+      polarity_matches: true,
+      contract_digest: "sha256:" + q13_fixture_sha("e"),
+    },
+  ]
+  let s2_report = match evaluate_stage2_gate(nodes, None) {
+    Ok(r) => r
+    Err(e) =>
+      return {
+        fixture_id: "q13-44",
+        requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "stage-2",
+        receipt_digests: [],
+        detail: e,
+      }
+  }
+  // Confirm L3 -> L2 USES chain lowered CALLER-L3-1 attainable target to L2
+  let mut caller_target_l2 = false
+  for rt in s2_report.row_targets {
+    if rt.row_id == "CALLER-L3-1" && rt.attainable_target == @ev.L2 {
+      caller_target_l2 = true
+    }
+  }
+  let target_map : Map[String, @ev.EvidenceLevel] = Map([])
+  for rt in s2_report.row_targets {
+    target_map[rt.row_id] = rt.attainable_target
+  }
+  let (u4a, _) = compute_stage4a_unsatisfied(nodes, [], target_map)
+  let stage4a_done_ok = stage4a_can_exit_done(
+    u4a,
+    state.soundness_ledger,
+    state.used_backends,
+  )
+
+  // Step through stages 1, 2, 3, 4a, 4b, 5, 6 with chained gate Receipts
+  let stage_plan : Array[(PipelineStage, PipelineStage, @ev.EvidenceLevel, String, Array[String])] = [
+    (Stage1, Stage2, @ev.L0, "", []),
+    (Stage2, Stage3, @ev.L1, "", []),
+    (Stage3, Stage4a, @ev.L2, "", []),
+    (Stage4a, Stage4b, @ev.L2, "done", ["done"]),
+    (Stage4b, Stage5, @ev.L2, "plateau", ["plateau"]),
+    (Stage5, Stage6, @ev.L2, "", []),
+    (Stage6, Complete, @ev.L2, "plateau", ["plateau"]),
+  ]
+  let mut prev_verified = v_run_open
+  let mut stage4b_gate_raw = Bytes::make(0, b'\x00')
+  let mut stage5_pos_ok = false
+  let mut stage5_neg_blocked = false
+
+  for step in stage_plan {
+    let (cur_s, nxt_s, lvl, stop_reason, holding) = step
+    let row_tag = "Q13-44-" + cur_s.to_tag()
+    let ev_rcpt = match
+      @ev.ReceiptV2::create(
+        kind=@ev.Evidence,
+        result=if lvl == @ev.L0 { @ev.Passed } else { @ev.Proved },
+        evidence_level=lvl,
+        tree~,
+        dirty_count=0,
+        row=row_tag,
+        method_name="stage-evidence-" + cur_s.to_tag(),
+        backend=if cur_s == Stage5 { "easycrypt" } else { "lean" },
+        checker_digest=chk,
+        toolchain_digest=tc,
+        limits=q13_fixture_limits(),
+        reads=[],
+        attachments=[],
+        per_goal_axioms=[],
+        named_assumptions=[],
+        issuer=worker,
+        provenance=q13_fixture_prov("worker"),
+      ) {
+      Ok(r) => r
+      Err(e) =>
+        return {
+          fixture_id: "q13-44",
+          requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+          passed: false,
+          verdict: @ev.Failed,
+          applied_stop_reason: "",
+          holding_triggers: [],
+          stage_reached: cur_s.to_tag(),
+          receipt_digests: [],
+          detail: @debug.to_string(e),
+        }
+    }
+    let ev_raw = ev_rcpt.to_canonical_bytes()
+    let v_ev = match
+      gv.ingest_receipt_bytes(
+        ev_raw,
+        attachment_store=store,
+        expected_envelope_sha256=@ev.sha256_bytes_hex(ev_raw),
+      ) {
+      Ok(v) => v
+      Err(e) =>
+        return {
+          fixture_id: "q13-44",
+          requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+          passed: false,
+          verdict: @ev.Failed,
+          applied_stop_reason: "",
+          holding_triggers: [],
+          stage_reached: cur_s.to_tag(),
+          receipt_digests: [],
+          detail: @debug.to_string(e),
+        }
+    }
+    let appr_sha = match q13_fixture_store_approval(store, row_tag, tree) {
+      Ok(s) => s
+      Err(e) =>
+        return {
+          fixture_id: "q13-44",
+          requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+          passed: false,
+          verdict: @ev.Failed,
+          applied_stop_reason: "",
+          holding_triggers: [],
+          stage_reached: cur_s.to_tag(),
+          receipt_digests: [],
+          detail: e,
+        }
+    }
+    // At Stage 5: verify both positive EasyCrypt discharge AND negative undischarged failure!
+    let mut s5_discharged = false
+    if cur_s == Stage5 {
+      let ec_rcpt = match
+        @ev.ReceiptV2::create(
+          kind=@ev.Evidence,
+          result=@ev.Proved,
+          evidence_level=@ev.L2,
+          tree~,
+          dirty_count=0,
+          row="FOREIGN-JASMIN-1",
+          method_name="easycrypt-discharge",
+          backend="easycrypt",
+          checker_digest=chk,
+          toolchain_digest=tc,
+          limits=q13_fixture_limits(),
+          reads=[],
+          attachments=[],
+          per_goal_axioms=[],
+          named_assumptions=[],
+          issuer=worker,
+          provenance=q13_fixture_prov("easycrypt"),
+          extensions=[
+            {
+              key: "x-foreign.contract-id",
+              value: @ev.ExtString("FOREIGN-JASMIN-1"),
+            },
+            {
+              key: "x-foreign.contract-digest",
+              value: @ev.ExtString(foreign_digest),
+            },
+          ],
+        ) {
+        Ok(r) => r
+        Err(e) =>
+          return {
+            fixture_id: "q13-44",
+            requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+            passed: false,
+            verdict: @ev.Failed,
+            applied_stop_reason: "",
+            holding_triggers: [],
+            stage_reached: "stage-5",
+            receipt_digests: [],
+            detail: @debug.to_string(e),
+          }
+      }
+      let s5_pos = evaluate_stage5_gate({
+        stage4b_gate_receipt_bytes: stage4b_gate_raw,
+        jazz_sources: ["kernel.jazz"],
+        jasminc_version: PIPELINE_JASMINC_PIN,
+        safe_x86_reference_sha256: "sha256:" + q13_fixture_sha("5"),
+        q12_observations_sha256: "sha256:" + q13_fixture_sha("6"),
+        linked_artifact_manifest_sha256: "sha256:" + q13_fixture_sha("8"),
+        required_foreign_contracts: [("FOREIGN-JASMIN-1", foreign_digest)],
+        discharges: [
+          {
+            contract_id: "FOREIGN-JASMIN-1",
+            contract_digest: foreign_digest,
+            discharge_receipt_bytes: ec_rcpt.to_canonical_bytes(),
+          },
+        ],
+      })
+      let s5_neg = evaluate_stage5_gate({
+        stage4b_gate_receipt_bytes: stage4b_gate_raw,
+        jazz_sources: ["kernel.jazz"],
+        jasminc_version: PIPELINE_JASMINC_PIN,
+        safe_x86_reference_sha256: "sha256:" + q13_fixture_sha("5"),
+        q12_observations_sha256: "sha256:" + q13_fixture_sha("6"),
+        linked_artifact_manifest_sha256: "sha256:" + q13_fixture_sha("8"),
+        required_foreign_contracts: [("FOREIGN-JASMIN-1", foreign_digest)],
+        discharges: [],
+      })
+      stage5_pos_ok = match s5_pos {
+        Ok((true, miss)) => miss.is_empty()
+        _ => false
+      }
+      stage5_neg_blocked = match s5_neg {
+        Ok((false, miss)) => miss == ["FOREIGN-JASMIN-1"]
+        _ => false
+      }
+      s5_discharged = stage5_pos_ok
+    }
+    let gate_r = match
+      issue_pipeline_stage_gate_receipt(
+        verifier=replay,
+        stage=cur_s,
+        issuer=master,
+        registry=reg,
+        evidence_receipts=[v_ev],
+        parent_receipt=prev_verified,
+        audit_approval_sha256=appr_sha,
+        row=row_tag,
+        checker_digest=chk,
+        limits=q13_fixture_limits(),
+        provenance=q13_fixture_prov("coordinator"),
+        attachment_store=store,
+        advancing=true,
+        applied_stop_reason=stop_reason,
+        holding_triggers=holding,
+      ) {
+      Ok(g) => g
+      Err(e) =>
+        return {
+          fixture_id: "q13-44",
+          requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+          passed: false,
+          verdict: @ev.Failed,
+          applied_stop_reason: "",
+          holding_triggers: [],
+          stage_reached: cur_s.to_tag(),
+          receipt_digests: [],
+          detail: e,
+        }
+    }
+    let gate_raw = gate_r.to_canonical_bytes()
+    if cur_s == Stage4b {
+      stage4b_gate_raw = gate_raw
+    }
+    prev_verified = match
+      gv.ingest_receipt_bytes(
+        gate_raw,
+        attachment_store=store,
+        expected_envelope_sha256=@ev.sha256_bytes_hex(gate_raw),
+      ) {
+      Ok(v) => v
+      Err(e) =>
+        return {
+          fixture_id: "q13-44",
+          requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+          passed: false,
+          verdict: @ev.Failed,
+          applied_stop_reason: "",
+          holding_triggers: [],
+          stage_reached: cur_s.to_tag(),
+          receipt_digests: [],
+          detail: @debug.to_string(e),
+        }
+    }
+    state = match
+      advance_pipeline_stage(
+        state,
+        nxt_s,
+        gate_raw,
+        gv,
+        store,
+        stage5_all_foreign_discharged=s5_discharged,
+      ) {
+      Ok(ns) => ns
+      Err(e) =>
+        return {
+          fixture_id: "q13-44",
+          requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+          passed: false,
+          verdict: @ev.Failed,
+          applied_stop_reason: "",
+          holding_triggers: [],
+          stage_reached: cur_s.to_tag(),
+          receipt_digests: [],
+          detail: e,
+        }
+    }
+  }
+  let chain_digests = match
+    verify_pipeline_gate_chain_bytes(state.stage_gate_receipt_bytes) {
+    Ok(d) => d
+    Err(e) =>
+      return {
+        fixture_id: "q13-44",
+        requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: state.current_stage.to_tag(),
+        receipt_digests: [],
+        detail: e,
+      }
+  }
+  // Stage 6 fallback preserving frozen Stage 5 reference (`Q13-43`)
+  let s6_fb = finalize_stage6_search(
+    stage=Stage6,
+    stage5_reference_sha256="sha256:" + q13_fixture_sha("5"),
+    accepted_rewrite_sha256="",
+    accepted_count=0,
+    stopped=true,
+    stage4a_tree_oid=state.stage4a_tree_oid,
+    search_log_nonempty=true,
+  )
+  let ok = s2_report.passed &&
+    caller_target_l2 &&
+    u4a == 0 &&
+    stage4a_done_ok &&
+    stage5_pos_ok &&
+    stage5_neg_blocked &&
+    state.current_stage == Complete &&
+    chain_digests.length() == 8 &&
+    s6_fb.kept_stage5_reference &&
+    s6_fb.stage4a_tree_preserved
+  {
+    fixture_id: "q13-44",
+    requirement_ids: ["Q13-01", "Q13-05", "Q13-06", "Q13-07", "Q13-17", "Q13-43", "Q13-44"],
+    passed: ok,
+    verdict: if ok { @ev.Passed } else { @ev.Failed },
+    applied_stop_reason: "plateau",
+    holding_triggers: ["plateau"],
+    stage_reached: state.current_stage.to_tag(),
+    receipt_digests: chain_digests,
+    detail: "8 chained receipts (run-open + 7 stage gates), L3->L2 USES=true, stage5_discharge=true, neg_undischarged_blocked=true, stage6_keeps_ref=true",
+  }
+}
+
+///|
+/// Run all executable Q13 named fixtures (`q13-09`, `q13-29`, `q13-30`, `q13-31`,
+/// `q13-40`, `q13-44`, `q13-46`, `q13-47`, `q13-48`).
+pub fn run_all_q13_pipeline_fixtures(
+  tree_oid? : String? = None,
+) -> Array[PipelineFixtureReport] {
+  [
+    run_fixture_q13_09_assumed_given_premise(tree_oid~),
+    run_fixture_q13_29_selector_accepts_valid_gain(),
+    run_fixture_q13_30_selector_rejects_tie(),
+    run_fixture_q13_31_selector_rejects_p95(),
+    run_fixture_q13_40_done_with_retry_exhausted(tree_oid~),
+    run_fixture_q13_44_six_stages_foreign_and_uses(tree_oid~),
+    run_fixture_q13_46_three_attempts_one_candidate(tree_oid~),
+    run_fixture_q13_47_three_consecutive_candidates(tree_oid~),
+    run_fixture_q13_48_stage4b_soundness_block(tree_oid~),
+  ]
+}

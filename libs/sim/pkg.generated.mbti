@@ -103,6 +103,8 @@ pub fn run_one_dst_schedule(UInt64, FaultConfig, mutant? : DstMutant, check_live
 
 pub fn run_one_real_git_dst_schedule(UInt64, @agentic_runtime.ProcessService, String, String, toolchain_digest? : String) -> RealGitDstScheduleResult
 
+pub fn run_q13_pipeline_sim_one(UInt64, mutant? : Q13SimMutant) -> Q13PipelineSimResult
+
 pub fn run_real_git_dst_campaign(UInt64, Int32, @agentic_runtime.ProcessService, String, String, toolchain_digest? : String) -> RealGitDstSummary
 
 pub fn run_v030_replay(ReplayFile, mutant? : ReplayMutant) -> ReplayRunResult
@@ -112,6 +114,8 @@ pub fn scheduler_queue_observations(ItfTrace, Bool) -> Result[Array[@json.Json],
 pub fn splitmix64_mix(UInt64) -> UInt64
 
 pub fn verify_dst_reproducibility(UInt64, Int32, FaultConfig) -> (Bool, DstCampaignSummary)
+
+pub fn verify_q13_pipeline_sim_reproducibility(UInt64, Int32) -> (Bool, Array[Q13PipelineSimResult])
 
 pub fn verify_v030_replay_determinism(ReplayFile, mutant? : ReplayMutant) -> Result[ReplayRunResult, String]
 
@@ -390,6 +394,31 @@ pub(all) struct NormalizedTrace {
   trace_digest : String
   verdict : ReplayInvariantVerdict
   first_failing_event : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q13PipelineSimResult {
+  seed : UInt64
+  mutant : Q13SimMutant
+  passed : Bool
+  abba_samples_n : Int32
+  aa_nf_ppm : Int64
+  selected_valid_gain : Bool
+  rejected_tie : Bool
+  rejected_p95 : Bool
+  e2_one_cand_no_fault : Bool
+  e2_three_cand_soundness_block : Bool
+  e3_stage4b_soundness_blocks_stage5 : Bool
+  e3_stage6_keeps_reference : Bool
+  failure_reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Q13SimMutant {
+  SimHonest
+  SimBugCountAttemptsNotCandidates
+  SimBugAdvance4bOnSoundnessBlock
+  SimBugAcceptGainTie
 }
 
 #derive(Eq, @debug.Debug)

@@ -2,4 +2,8 @@ name = "hoskinson/selune_coordinator"
 version = "0.1.0"
 license = "Apache-2.0"
 preferred_target = "native"
-description = "Standalone pure MoonBit 1.0 RC1 typed Coordinator Gameplan, DAG/ownership checker, backfill scheduler, and WD-COORD-001..007 evaluator"
+description = "Standalone pure MoonBit 1.0 RC1 typed Coordinator Gameplan, DAG/ownership checker, backfill scheduler, WD-COORD-001..007 evaluator, and Q13 six-stage pipeline controller"
+
+import {
+  "hoskinson/agentic_evidence@0.1.0",
+}

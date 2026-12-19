@@ -1,6 +1,7 @@
 import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/x/crypto",
+  "hoskinson/agentic_policy/proofs" @pproofs,
 }
 
 import {

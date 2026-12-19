@@ -26,3 +26,14 @@ pub fn resolve_repo_rev_tree_oid(
   let _ = rev
   Err("host git repository revision resolver unavailable on non-native target")
 }
+
+///|
+pub fn resolve_repo_dirty_count(repo_root : String) -> Result[Int32, String] {
+  let _ = repo_root
+  Err("host git status --porcelain unavailable on non-native target")
+}
+
+///|
+pub fn host_monotonic_ns() -> Result[Int64, String] {
+  Err("host CLOCK_MONOTONIC unavailable on non-native target")
+}

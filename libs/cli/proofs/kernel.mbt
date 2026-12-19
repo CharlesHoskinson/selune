@@ -209,6 +209,37 @@ pub fn q14_ledger_layout_admissible(
 }
 
 ///|
+/// Q13 CLI pipeline-check/pipeline-run gate admissibility kernel:
+/// requires a valid non-zero resolved git tree OID, clean working tree whenever
+/// `require_clean` is requested, and all selected Q13 fixtures passing with zero failures.
+pub fn q13_cli_pipeline_gate_admissible(
+  has_valid_nonzero_tree : Bool,
+  require_clean : Bool,
+  dirty_count : Int,
+  fixture_count : Int,
+  failed_count : Int,
+) -> Bool where {
+  proof_require: dirty_count >= 0 && fixture_count >= 0 && failed_count >= 0,
+  proof_ensure: res =>
+    !(!has_valid_nonzero_tree && res) &&
+    !(require_clean && dirty_count > 0 && res) &&
+    !(fixture_count == 0 && res) &&
+    !(failed_count > 0 && res) &&
+    res ==
+    (
+      has_valid_nonzero_tree &&
+      (!require_clean || dirty_count == 0) &&
+      fixture_count > 0 &&
+      failed_count == 0
+    ),
+} {
+  has_valid_nonzero_tree &&
+  (!require_clean || dirty_count == 0) &&
+  fixture_count > 0 &&
+  failed_count == 0
+}
+
+///|
 test "verified CLI proof kernels match runtime expectations" {
   assert_true(wal_transition_valid(0, 1))
   assert_true(wal_transition_valid(0, 5))
@@ -254,4 +285,11 @@ test "verified CLI proof kernels match runtime expectations" {
   assert_true(q14_ledger_layout_admissible(false, false, true, false))
   assert_false(q14_ledger_layout_admissible(true, false, false, false))
   assert_false(q14_ledger_layout_admissible(false, true, false, false))
+
+  // Q13 CLI pipeline gate kernel
+  assert_true(q13_cli_pipeline_gate_admissible(true, true, 0, 9, 0))
+  assert_false(q13_cli_pipeline_gate_admissible(false, false, 0, 9, 0))
+  assert_false(q13_cli_pipeline_gate_admissible(true, true, 1, 9, 0))
+  assert_false(q13_cli_pipeline_gate_admissible(true, false, 0, 0, 0))
+  assert_false(q13_cli_pipeline_gate_admissible(true, false, 0, 9, 1))
 }

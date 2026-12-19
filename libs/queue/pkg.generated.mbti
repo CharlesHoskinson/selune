@@ -317,6 +317,26 @@ pub(all) struct PackageProofSummary {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PipelineQueuedCandidate {
+  candidate_id : String
+  stage_code : Int32
+  seams : Array[String]
+  attempts_used : Int32
+  rejected_retry_exhausted : Bool
+}
+
+pub struct PipelineStageQueue {
+  active_stage_code : Int32
+  stage4a_done : Bool
+  mut consecutive_tool_error_candidates : Int32
+  mut checker_fault_opened : Bool
+  queued : Array[PipelineQueuedCandidate]
+}
+pub fn PipelineStageQueue::enqueue_candidate(Self, String, Int32, Array[String]) -> Result[Unit, String]
+pub fn PipelineStageQueue::new(active_stage_code~ : Int32, stage4a_done? : Bool) -> Self
+pub fn PipelineStageQueue::record_attempt(Self, String, @agentic_runtime.EvidenceStatus) -> Result[(Bool, Bool, Bool), String]
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProofJsonSummary {
   result_ok : Bool
   valid_count : Int32

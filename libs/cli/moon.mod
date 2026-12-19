@@ -12,4 +12,6 @@ import {
   "hoskinson/agentic_queue@0.1.0",
   "hoskinson/agentic_policy@0.1.0",
   "hoskinson/agentic_mars@1.0.0",
+  "hoskinson/agentic_evidence@0.1.0",
+  "hoskinson/selune_coordinator@0.1.0",
 }

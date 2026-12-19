@@ -8,6 +8,12 @@ pub fn evidence_binding_ok(Int32, Int32, Bool) -> Bool
 
 pub fn next_head_rev(Int32) -> Int32
 
+pub fn q13_queue_may_retry_candidate(Int32, Bool) -> Bool
+
+pub fn q13_queue_next_e2_streak(Int32, Bool) -> Int32
+
+pub fn q13_queue_stage_accepts_enqueue(Int32, Int32, Bool) -> Bool
+
 pub fn read_entry_matches(Int32, Int32) -> Bool
 
 // Errors

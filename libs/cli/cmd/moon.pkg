@@ -19,6 +19,8 @@ import {
   "hoskinson/agentic_queue" @q,
   "hoskinson/agentic_policy" @pol,
   "hoskinson/agentic_mars/src/syntax" @marsyn,
+  "hoskinson/agentic_evidence" @ev,
+  "hoskinson/selune_coordinator" @coord,
 }
 
 supported_targets = "native"

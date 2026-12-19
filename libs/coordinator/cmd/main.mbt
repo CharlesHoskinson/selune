@@ -91,8 +91,11 @@ fn dispatch_cli_with_providers(
   let sub = if args.length() > 1 { args[1] } else { "help" }
   if sub == "help" || sub == "--help" {
     return (
-      0, "{\"usage\":\"coordinator init [--run-id ID] | lint --json PLAN [--tick0-receipt JSON --tick0-report JSON] [--repo-root DIR] | lint --plan-only --json PLAN | lint --historical-tree OID --json PLAN --tick0-receipt JSON --tick0-report JSON [--snapshot-now I64] | status|backfill --json PLAN | audit --json PLAN [--strict] [--snapshot-now I64]\"}",
+      0, "{\"usage\":\"coordinator init [--run-id ID] | lint --json PLAN [--tick0-receipt JSON --tick0-report JSON] [--repo-root DIR] | lint --plan-only --json PLAN | lint --historical-tree OID --json PLAN --tick0-receipt JSON --tick0-report JSON [--snapshot-now I64] | status|backfill --json PLAN | audit --json PLAN [--strict] [--snapshot-now I64] | pipeline-check [--repo-root DIR] [--fixture NAME] [--receipt-json JSON] [--require-clean] | pipeline-run [--repo-root DIR] [--fixture all|q13-09|q13-29|q13-30|q13-31|q13-40|q13-44|q13-46|q13-47|q13-48] [--require-clean]\"}",
     )
+  }
+  if sub == "pipeline-check" || sub == "pipeline-run" {
+    return dispatch_pipeline_cli(sub, args, tree_resolver)
   }
   if !["init", "lint", "status", "backfill", "audit"].contains(sub) {
     return cli_error("unknown subcommand: " + sub)

@@ -2,6 +2,7 @@
 package "hoskinson/selune_coordinator"
 
 import {
+  "hoskinson/agentic_evidence",
   "moonbitlang/core/debug",
 }
 
@@ -18,11 +19,27 @@ pub const HEARTBEAT_MAX_AGE_SEC_I64 : Int64 = 300
 
 pub const MAX_IDLE_WORKERS_WITH_BACKLOG : Int32 = 2
 
+pub const PIPELINE_DEFAULT_PLATEAU_K : Int32 = 3
+
+pub const PIPELINE_E2_CONSECUTIVE_CANDIDATES : Int32 = 3
+
+pub const PIPELINE_JASMINC_PIN : String = "2026.09.1"
+
+pub const PIPELINE_MAX_RETRIES : Int32 = 2
+
+pub const PIPELINE_MIN_RUN_MS : Int32 = 10
+
+pub const PIPELINE_MIN_SAMPLE_COUNT : Int32 = 21
+
+pub const PIPELINE_PPM_SCALE : Int64 = 1000000
+
 pub const TICK0_MAX_AGE_SEC : Int64 = 900
 
 pub const TICK0_RECEIPT_SCHEMA : String = "selune-coordinator-tick0/2"
 
 pub const WARDEN_TICK_REPORT_SCHEMA : String = "selune.warden.tick.v1"
+
+pub fn advance_pipeline_stage(PipelineRunState, PipelineStage, Bytes, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, stage5_all_foreign_discharged? : Bool) -> Result[PipelineRunState, String]
 
 pub fn allowed_runtime_states(CellState) -> Array[RuntimeCellState]
 
@@ -38,7 +55,15 @@ pub fn close_unified_cell(UnifiedCell, AuditApproval, ReplayOutcome) -> Result[U
 
 pub fn close_unified_cell_with_verifier(UnifiedCell, AuditApproval, &ReplayVerifier, String, String) -> Result[UnifiedCell, String]
 
+pub fn compute_aa_noise_floor(aa_session~ : AbbaBenchmarkSession, tree~ : String, dirty_count~ : Int32, toolchain_digest~ : String, checker_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[BenchmarkNoiseFloor, String]
+
+pub fn compute_stage4a_unsatisfied(Array[PipelineObligationNode], Array[String], Map[String, @agentic_evidence.EvidenceLevel]) -> (Int32, Array[String])
+
 pub fn count_unblocked_queued(Gameplan) -> Int32
+
+pub fn create_benchmark_config_receipt(cfg~ : BenchmarkConfig, tree~ : String, dirty_count~ : Int32, toolchain_digest~ : String, checker_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
+
+pub fn create_stage_stop_receipt(eval~ : StopTriggerEvaluation, tree~ : String, dirty_count~ : Int32, toolchain_digest~ : String, checker_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance, unsatisfied_rows? : Array[String]) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn detect_hung_cells(Gameplan, Int32) -> Array[String]
 
@@ -46,13 +71,31 @@ pub fn detect_hung_cells_i64(Gameplan, Int64) -> Array[String]
 
 pub fn emit_warden_finding(CheckRegistry, String, String, Array[String], Array[String], String) -> Result[UnifiedWardenFinding, String]
 
+pub fn evaluate_abba_selector_ppm(Int64, Int64, Int64, Int64) -> AbbaSelectorDecision
+
+pub fn evaluate_candidate_with_retry_cap(String, Array[@agentic_evidence.EvidenceStatus]) -> CandidateRetryResult
+
 pub fn evaluate_coordinator_warden(Gameplan, Int32) -> AuditReport
 
 pub fn evaluate_coordinator_warden_i64(Gameplan, Int64) -> AuditReport
 
+pub fn evaluate_hill_climb_candidate(PipelineStage, HillClimbCandidate, HillClimbCandidate, Array[(String, String)]) -> HillClimbAdmissibility
+
+pub fn evaluate_stage2_gate(Array[PipelineObligationNode], Bytes?) -> Result[Stage2GateReport, String]
+
+pub fn evaluate_stage4a_candidate(HillClimbCandidate, HillClimbCandidate, Array[String], Map[String, @agentic_evidence.EvidenceLevel], Array[(String, String)]) -> (Bool, HillClimbAdmissibility, Int32, Int32)
+
+pub fn evaluate_stage5_gate(Stage5GateInputs) -> Result[(Bool, Array[String]), String]
+
+pub fn evaluate_stage_plateau(PipelineStage, Int32, Int32, k_rounds? : Int32, perf_g_rise_ppm? : Int64, nf_ppm? : Int64) -> Bool
+
 pub fn evidence_tier_allows_claim(EvidenceTier, EvidenceTier) -> Bool
 
 pub fn evidence_verdict_allows_claim(EvidenceTier, EvidenceVerdict, EvidenceVerdict) -> Bool
+
+pub fn execute_abba_benchmark_session(config_receipt_bytes~ : Bytes, baseline_id~ : String, candidate_id~ : String, run_baseline_call~ : (Int32) -> Bytes, run_candidate_call~ : (Int32) -> Bytes, expected_output_for_call~ : (Int32) -> Bytes, measure_baseline_run_ns~ : (Int32, Bool) -> Int64, measure_candidate_run_ns~ : (Int32, Bool) -> Int64) -> Result[AbbaBenchmarkSession, String]
+
+pub fn finalize_stage6_search(stage~ : PipelineStage, stage5_reference_sha256~ : String, accepted_rewrite_sha256~ : String, accepted_count~ : Int32, stopped~ : Bool, stage4a_tree_oid~ : String, search_log_nonempty~ : Bool) -> Stage6FallbackResult
 
 pub fn finding_affects_paths(Array[String], Array[String]) -> Bool
 
@@ -61,6 +104,8 @@ pub fn format_utc_iso8601_s(Int64) -> Result[String, String]
 pub fn heartbeat_is_stale(Gameplan, Int32) -> Bool
 
 pub fn heartbeat_is_stale_i64(Gameplan, Int64) -> Bool
+
+pub fn host_monotonic_ns() -> Result[Int64, String]
 
 pub fn host_unix_epoch_s() -> Result[Int64, String]
 
@@ -71,6 +116,8 @@ pub fn is_cell_hung_i64(Int64, Int64) -> Bool
 pub fn is_task_unblocked(TaskRecord, Map[String, Bool]) -> Bool
 
 pub fn is_valid_git_oid(String) -> Bool
+
+pub fn[V : @agentic_evidence.ReplayVerifier] issue_pipeline_stage_gate_receipt(verifier~ : V, stage~ : PipelineStage, issuer~ : @agentic_evidence.ReceiptIssuer, registry~ : @agentic_evidence.IssuerRegistry, evidence_receipts~ : Array[@agentic_evidence.VerifiedReceipt], parent_receipt~ : @agentic_evidence.VerifiedReceipt, audit_approval_sha256~ : String, row~ : String, checker_digest~ : String, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance, attachment_store~ : @agentic_evidence.AttachmentStore, advancing? : Bool, applied_stop_reason? : String, holding_triggers? : Array[String], unsatisfied_rows? : Array[String], named_assumptions? : Array[String], extra_extensions? : Array[@agentic_evidence.ExtensionSlot]) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn lint_blocker_graph(Array[BlockerNode]) -> (Array[String], Array[CoordFinding])
 
@@ -96,6 +143,10 @@ pub fn normalize_posix_path(String) -> Result[String, String]
 
 pub fn normalized_paths_overlap(String, String) -> Bool
 
+pub fn obligation_row_is_satisfied(PipelineObligationNode, @agentic_evidence.EvidenceLevel) -> Bool
+
+pub fn open_pipeline_run(run_id~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, registry~ : @agentic_evidence.IssuerRegistry, tree~ : String, dirty_count~ : Int32, toolchain_digest~ : String, checker_digest~ : String, target~ : String, claim~ : String, budget~ : String, min_requirements_sha256~ : String, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance, used_backends? : Array[String]) -> Result[(PipelineRunState, @agentic_evidence.ReceiptV2), String]
+
 pub fn parse_check_definition_json(String) -> Result[CheckDefinition, String]
 
 pub fn parse_gameplan_json(String) -> Result[Gameplan, String]
@@ -112,13 +163,35 @@ pub fn parse_warden_finding_json(String) -> Result[UnifiedWardenFinding, String]
 
 pub fn plan_state_code(CellState) -> Int32
 
+pub fn promote_incumbent_with_reference_gain(state~ : PipelineRunState, new_incumbent_id~ : String, new_incumbent_tree_oid~ : String, direct_reference_session~ : AbbaBenchmarkSession, tree~ : String, dirty_count~ : Int32, toolchain_digest~ : String, checker_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[(PipelineRunState, @agentic_evidence.ReceiptV2), String]
+
 pub let proved_q08_kernels : Array[String]
+
+pub let proved_q13_kernels : Array[String]
 
 pub fn q08_sha256_hex(Bytes) -> String
 
 pub fn q08_sha256_utf8_hex(String) -> String
 
+pub fn q13_median_odd_i64(Array[Int64]) -> Result[Int64, String]
+
+pub fn q13_p95_i64(Array[Int64]) -> Result[Int64, String]
+
 pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
+
+pub fn receipt_ext_bool(@agentic_evidence.ReceiptV2, String) -> Bool?
+
+pub fn receipt_ext_int(@agentic_evidence.ReceiptV2, String) -> Int32?
+
+pub fn receipt_ext_string(@agentic_evidence.ReceiptV2, String) -> String?
+
+pub fn receipt_ext_string_array(@agentic_evidence.ReceiptV2, String) -> Array[String]?
+
+pub fn record_candidate_checker_outcome(PipelineRunState, CandidateRetryResult, backend~ : String, reviewer_model_family? : String, created_at? : String) -> Result[(PipelineRunState, Bool), String]
+
+pub fn resolve_pipeline_stop_triggers(PipelineStage, Bool, Bool, Bool, Bool, Bool) -> StopTriggerEvaluation
+
+pub fn resolve_repo_dirty_count(String) -> Result[Int32, String]
 
 pub fn resolve_repo_head_oid(String) -> Result[String, String]
 
@@ -126,21 +199,104 @@ pub fn resolve_repo_rev_tree_oid(String, String) -> Result[String, String]
 
 pub fn resolve_repo_tree_oid(String) -> Result[String, String]
 
+pub fn resolve_stage4b_fallback(stage4a_tree_oid~ : String, incumbent_tree_oid~ : String, accepted_count~ : Int32, applied_stop~ : StopTrigger, stage4b_gate_bytes~ : Bytes?) -> Stage4bFallbackResult
+
+pub fn route_stage4a_exit(StopTrigger, Bool) -> PipelineStage
+
+pub fn run_all_q13_pipeline_fixtures(tree_oid? : String?) -> Array[PipelineFixtureReport]
+
+pub fn run_fixture_q13_09_assumed_given_premise(tree_oid? : String?) -> PipelineFixtureReport
+
+pub fn run_fixture_q13_29_selector_accepts_valid_gain() -> PipelineFixtureReport
+
+pub fn run_fixture_q13_30_selector_rejects_tie() -> PipelineFixtureReport
+
+pub fn run_fixture_q13_31_selector_rejects_p95() -> PipelineFixtureReport
+
+pub fn run_fixture_q13_40_done_with_retry_exhausted(tree_oid? : String?) -> PipelineFixtureReport
+
+pub fn run_fixture_q13_44_six_stages_foreign_and_uses(tree_oid? : String?) -> PipelineFixtureReport
+
+pub fn run_fixture_q13_46_three_attempts_one_candidate(tree_oid? : String?) -> PipelineFixtureReport
+
+pub fn run_fixture_q13_47_three_consecutive_candidates(tree_oid? : String?) -> PipelineFixtureReport
+
+pub fn run_fixture_q13_48_stage4b_soundness_block(tree_oid? : String?) -> PipelineFixtureReport
+
 pub fn sample_gameplan(String) -> Gameplan
 
 pub fn schedule_backfill(Gameplan, now_s? : Int32) -> (Gameplan, Array[BackfillDecision])
 
 pub fn schedule_backfill_i64(Gameplan, now_s? : Int64) -> (Gameplan, Array[BackfillDecision])
 
+pub fn select_abba_candidate(PipelineRunState, AbbaBenchmarkSession, BenchmarkNoiseFloor) -> Result[AbbaSelectorDecision, String]
+
 pub fn severity_from_tag(String) -> FindingSeverity?
+
+pub fn stage4a_can_exit_done(Int32, @agentic_evidence.SoundnessRecordLedger, Array[String]) -> Bool
+
+pub fn validate_stage_order_transition(PipelineStage, PipelineStage) -> Result[Unit, String]
 
 pub fn validate_unified_cell(UnifiedCell) -> Result[Unit, String]
 
+pub fn verify_aa_noise_floor_binding(BenchmarkNoiseFloor, String) -> Result[Int64, String]
+
+pub fn verify_abba_benchmark_session(AbbaBenchmarkSession) -> Result[Unit, String]
+
+pub fn verify_benchmark_config_receipt_bytes(Bytes) -> Result[(String, Int32, Int32, Int32, String), String]
+
+pub fn verify_incumbent_update_receipt_bytes(Bytes) -> Result[Int32, String]
+
+pub fn verify_pipeline_gate_chain_bytes(Array[Bytes]) -> Result[Array[String], String]
+
 pub fn verify_production_calls_cited_kernels(Array[(String, String)], Array[String]) -> Array[CoordFinding]
+
+pub fn verify_stage4b_entry_gate(Bytes) -> Result[@agentic_evidence.ReceiptV2, String]
+
+pub fn verify_stage_gate_evidence_binding(Bytes, Array[String]) -> Result[@agentic_evidence.ReceiptV2, String]
+
+pub fn verify_stage_stop_receipt_bytes(Bytes, Array[StopTrigger], expected_unsatisfied_rows? : Array[String]) -> Result[(PipelineStage, StopTrigger, Array[StopTrigger]), String]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AbbaBenchmarkSession {
+  config_receipt_bytes : Bytes
+  config_digest : String
+  baseline_id : String
+  candidate_id : String
+  entries : Array[AbbaRunEntry]
+  timed_baseline_samples : Array[Int64]
+  timed_candidate_samples : Array[Int64]
+  gain_ppm : Int64
+  baseline_p95_ns : Int64
+  candidate_p95_ns : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AbbaRunEntry {
+  slot_label : String
+  is_warmup : Bool
+  host_id : String
+  total_ns : Int64
+  calls_c : Int32
+  sample_ns_per_call : Int64
+  outputs_checked : Int32
+  all_outputs_matched : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AbbaSelectorDecision {
+  accepted : Bool
+  used_incumbent_baseline : Bool
+  gain_ppm : Int64
+  nf_ppm : Int64
+  baseline_p95_ns : Int64
+  candidate_p95_ns : Int64
+  reject_reason : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum AuditApproval {
   Pending
@@ -175,9 +331,44 @@ pub(all) struct BackfillDecision {
 pub fn BackfillDecision::to_json(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct BenchmarkConfig {
+  host_id : String
+  cpu_model : String
+  freq_policy : String
+  core_affinity : String
+  compiler_flags : String
+  clock_source : String
+  warmup_pairs_w : Int32
+  sample_count_n : Int32
+  calls_per_run_c : Int32
+  min_run_ms : Int32
+}
+pub fn BenchmarkConfig::canonical_digest(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BenchmarkNoiseFloor {
+  config_digest : String
+  aa_receipt_bytes : Bytes
+  sample_count_n : Int32
+  nf_ppm : Int64
+  median_ratio_ppm : Int64
+  mad_ppm : Int64
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct BlockerNode {
   cell_id : String
   blocked_by : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CandidateRetryResult {
+  candidate_id : String
+  attempts_run : Int32
+  retries_used : Int32
+  final_verdict : @agentic_evidence.EvidenceStatus
+  rejected_retry_exhausted : Bool
+  finished_with_tool_error : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -350,6 +541,13 @@ pub(all) enum FindingSeverity {
 pub fn FindingSeverity::to_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ForeignContractDischarge {
+  contract_id : String
+  contract_digest : String
+  discharge_receipt_bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Gameplan {
   schema : String
   run_id : String
@@ -364,6 +562,29 @@ pub(all) struct Gameplan {
   tasks : Array[TaskRecord]
 }
 pub fn Gameplan::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HillClimbAdmissibility {
+  admissible : Bool
+  verdict_regressed : Bool
+  level_regressed : Bool
+  added_axiom : Bool
+  security_gate_failed : Bool
+  contract_digest_changed : Bool
+  route_stage : PipelineStage
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HillClimbCandidate {
+  candidate_id : String
+  tree_oid : String
+  obligations : Array[PipelineObligationNode]
+  axioms : Array[String]
+  security_gate_results : Array[(String, @agentic_evidence.EvidenceStatus)]
+  contract_digests : Array[(String, String)]
+  latency_ns : Int64
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HostBudget {
@@ -399,6 +620,81 @@ pub(all) struct MergeHoldDecision {
   holding_finding_ids : Array[String]
   reason : String
 }
+
+pub(all) struct PipelineFixtureReplayVerifier {
+  override_tree : String?
+  override_toolchain : String?
+}
+pub impl @agentic_evidence.ReplayVerifier for PipelineFixtureReplayVerifier
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PipelineFixtureReport {
+  fixture_id : String
+  requirement_ids : Array[String]
+  passed : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  applied_stop_reason : String
+  holding_triggers : Array[String]
+  stage_reached : String
+  receipt_digests : Array[String]
+  detail : String
+}
+pub fn PipelineFixtureReport::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PipelineObligationNode {
+  row_id : String
+  backend : String
+  backend_cap : @agentic_evidence.EvidenceLevel
+  pack_floor : @agentic_evidence.EvidenceLevel
+  plain_uses : Array[String]
+  uses_any_groups : Array[Array[String]]
+  is_named_assumption : Bool
+  is_provisional_stage5_foreign : Bool
+  requires_proved : Bool
+  observed_verdict : @agentic_evidence.EvidenceStatus
+  observed_level : @agentic_evidence.EvidenceLevel
+  polarity_matches : Bool
+  contract_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PipelineRunState {
+  run_id : String
+  tree_oid : String
+  toolchain_digest : String
+  current_stage : PipelineStage
+  run_open_receipt_sha256 : String
+  stage_gate_receipt_bytes : Array[Bytes]
+  stage4a_tree_oid : String
+  stage5_reference_sha256 : String
+  incumbent_id : String
+  incumbent_tree_oid : String
+  stage_start_reference_id : String
+  reference_gain_g_ppm : Int64
+  consecutive_checker_tool_errors : Int32
+  soundness_ledger : @agentic_evidence.SoundnessRecordLedger
+  used_backends : Array[String]
+  sealed_contract_digests : Array[(String, String)]
+  accepted_in_current_stage : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PipelineStage {
+  RunOpen
+  Stage1
+  Stage2
+  Stage3
+  Stage4a
+  Stage4b
+  Stage5
+  Stage6
+  Complete
+}
+pub fn PipelineStage::code(Self) -> Int32
+pub fn PipelineStage::from_code(Int32) -> Self?
+pub fn PipelineStage::from_tag(String) -> Self?
+pub fn PipelineStage::to_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReplayOutcome {
@@ -440,6 +736,76 @@ pub fn RuntimeCellState::from_tag(String) -> Self?
 pub fn RuntimeCellState::is_terminal(Self) -> Bool
 pub fn RuntimeCellState::to_code(Self) -> Int32
 pub fn RuntimeCellState::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage2GateReport {
+  passed : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  row_targets : Array[Stage2RowTarget]
+  excluded_assumptions : Array[String]
+  l0_failed_rows : Array[String]
+  floor_exceeded_rows : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage2RowTarget {
+  row_id : String
+  excluded_named_assumption : Bool
+  attainable_target : @agentic_evidence.EvidenceLevel
+  pack_floor : @agentic_evidence.EvidenceLevel
+  feasible : Bool
+  failure_reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage4bFallbackResult {
+  advance_to_stage5 : Bool
+  selected_tree_oid : String
+  used_stage4a_fallback : Bool
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage5GateInputs {
+  stage4b_gate_receipt_bytes : Bytes
+  jazz_sources : Array[String]
+  jasminc_version : String
+  safe_x86_reference_sha256 : String
+  q12_observations_sha256 : String
+  linked_artifact_manifest_sha256 : String
+  required_foreign_contracts : Array[(String, String)]
+  discharges : Array[ForeignContractDischarge]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage6FallbackResult {
+  applicable : Bool
+  kept_stage5_reference : Bool
+  selected_artifact_sha256 : String
+  stage4a_tree_preserved : Bool
+  search_log_preserved : Bool
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StopTrigger {
+  StopSoundnessBlock
+  StopDone
+  StopTargetMet
+  StopBudget
+  StopPlateau
+}
+pub fn StopTrigger::code(Self) -> Int32
+pub fn StopTrigger::from_code(Int32) -> Self?
+pub fn StopTrigger::from_tag(String) -> Self?
+pub fn StopTrigger::to_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StopTriggerEvaluation {
+  stage : PipelineStage
+  holding_triggers : Array[StopTrigger]
+  applied : StopTrigger?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TaskPriority {

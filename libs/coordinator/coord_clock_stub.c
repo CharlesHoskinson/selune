@@ -175,3 +175,79 @@ int32_t selune_coord_resolve_repo_rev_tree(
   int n = run_git_capture(argv, tmp, sizeof(tmp));
   return copy_trimmed_oid(tmp, n, out_buf, out_cap);
 }
+
+MOONBIT_FFI_EXPORT
+int32_t selune_coord_resolve_repo_dirty_count(
+    const uint8_t *root_buf, int32_t root_len) {
+  char root[PATH_MAX];
+  if (copy_cstr_checked(root_buf, root_len, root, sizeof(root)) != 0) {
+    return -1;
+  }
+  int pipefd[2];
+  if (pipe(pipefd) != 0) {
+    return -1;
+  }
+  posix_spawn_file_actions_t fa;
+  if (posix_spawn_file_actions_init(&fa) != 0) {
+    close(pipefd[0]);
+    close(pipefd[1]);
+    return -1;
+  }
+  posix_spawn_file_actions_addclose(&fa, pipefd[0]);
+  posix_spawn_file_actions_adddup2(&fa, pipefd[1], STDOUT_FILENO);
+  posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addclose(&fa, pipefd[1]);
+
+  (void)setenv("GIT_NO_LAZY_FETCH", "1", 1);
+  char *argv[] = {
+    "git", "-C", root, "status", "--porcelain", NULL
+  };
+  pid_t pid = 0;
+  int rc = posix_spawnp(&pid, "git", &fa, NULL, argv, environ);
+  posix_spawn_file_actions_destroy(&fa);
+  close(pipefd[1]);
+  if (rc != 0) {
+    close(pipefd[0]);
+    return -1;
+  }
+  int32_t lines = 0;
+  int in_line = 0;
+  char chunk[4096];
+  for (;;) {
+    ssize_t r = read(pipefd[0], chunk, sizeof(chunk));
+    if (r < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (r == 0) break;
+    for (ssize_t i = 0; i < r; i++) {
+      if (chunk[i] == '\n') {
+        if (in_line) {
+          lines++;
+          in_line = 0;
+        }
+      } else {
+        in_line = 1;
+      }
+    }
+  }
+  if (in_line) {
+    lines++;
+  }
+  close(pipefd[0]);
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+  return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? lines : -1;
+}
+
+MOONBIT_FFI_EXPORT
+int64_t selune_coord_monotonic_ns(void) {
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+    return -1;
+  }
+  if (ts.tv_sec < 0 || ts.tv_nsec < 0) {
+    return -1;
+  }
+  return ((int64_t)ts.tv_sec) * 1000000000LL + (int64_t)ts.tv_nsec;
+}

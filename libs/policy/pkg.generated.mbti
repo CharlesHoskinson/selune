@@ -34,6 +34,8 @@ pub fn evaluate_corpus(Array[CorpusCase], ReviewerTrustConfig) -> CorpusReport
 
 pub fn evaluate_edit(String, String, String, token? : ReviewToken?, trust? : ReviewerTrustConfig, allow_additive_tests? : Bool) -> PolicyDecision
 
+pub fn evaluate_q13_hill_climb_policy(incumbent_verdicts~ : Array[(String, AuditEvidence)], candidate_verdicts~ : Array[(String, AuditEvidence)], incumbent_levels~ : Array[(String, Int32)], candidate_levels~ : Array[(String, Int32)], incumbent_axioms~ : Array[String], candidate_axioms~ : Array[String], security_gates~ : Array[(String, AuditEvidence)], sealed_contract_digests~ : Array[(String, String)], candidate_contract_digests~ : Array[(String, String)]) -> HillClimbPolicyDecision
+
 pub fn extract_contracts(String) -> Array[ContractClause]
 
 pub fn extract_test_blocks(String) -> Array[TestBlock]
@@ -229,6 +231,18 @@ pub(all) struct GateReceipt {
   tree : String
   evidence : AuditEvidence
   receipt_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HillClimbPolicyDecision {
+  allowed : Bool
+  return_to_stage2 : Bool
+  verdict_regressed : Bool
+  level_regressed : Bool
+  added_axiom : Bool
+  security_gate_failed : Bool
+  contract_digest_changed : Bool
+  violations : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

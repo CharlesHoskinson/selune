@@ -33,6 +33,16 @@ extern "c" fn ffi_coord_resolve_repo_rev_tree(
 ) -> Int = "selune_coord_resolve_repo_rev_tree"
 
 ///|
+#borrow(root_buf)
+extern "c" fn ffi_coord_resolve_repo_dirty_count(
+  root_buf : Bytes,
+  root_len : Int,
+) -> Int = "selune_coord_resolve_repo_dirty_count"
+
+///|
+extern "c" fn ffi_coord_monotonic_ns() -> Int64 = "selune_coord_monotonic_ns"
+
+///|
 fn ascii_bytes_to_string(buf : FixedArray[Byte], len : Int) -> String {
   let sb = StringBuilder()
   for i in 0..<len {
@@ -135,4 +145,36 @@ pub fn resolve_repo_rev_tree_oid(
     return Err("resolved revision tree is not a valid git OID: " + oid)
   }
   Ok(oid)
+}
+
+///|
+/// Independently counts dirty working-tree entries at `repo_root` via zero-shell
+/// POSIX `git -C <repo_root> status --porcelain`.
+pub fn resolve_repo_dirty_count(repo_root : String) -> Result[Int32, String] {
+  let trimmed = repo_root.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("repo_root must be non-empty")
+  }
+  let root_bytes = @utf8.encode(trimmed)
+  let n = ffi_coord_resolve_repo_dirty_count(root_bytes, root_bytes.length())
+  if n < 0 {
+    return Err(
+      "unable to inspect git status --porcelain for repository at '" +
+      trimmed +
+      "'",
+    )
+  }
+  Ok(n)
+}
+
+///|
+/// Reads the host monotonic nanosecond clock (`CLOCK_MONOTONIC`) for ABBA
+/// benchmark timing (`Q13-21`, `Q13-23`). Fails closed if unavailable.
+pub fn host_monotonic_ns() -> Result[Int64, String] {
+  let ns = ffi_coord_monotonic_ns()
+  if ns < 0L {
+    Err("host CLOCK_MONOTONIC returned negative nanoseconds")
+  } else {
+    Ok(ns)
+  }
 }

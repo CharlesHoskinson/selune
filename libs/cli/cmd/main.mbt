@@ -733,6 +733,15 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     }
   } else if parsed.cmd == "spec-gate" {
     cmd_cli_spec_gate(repo)
+  } else if parsed.cmd == "pipeline-check" {
+    cmd_cli_pipeline_check(
+      repo,
+      parsed.target,
+      parsed.file_path,
+      parsed.strict_proof_gate,
+    )
+  } else if parsed.cmd == "pipeline-run" {
+    cmd_cli_pipeline_run(repo, parsed.target, parsed.strict_proof_gate)
   } else if parsed.cmd == "manual-verify" {
     match (parsed.file_path, parsed.revision) {
       (Some(fp), Some(tree)) =>

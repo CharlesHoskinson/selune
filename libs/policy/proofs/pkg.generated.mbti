@@ -26,6 +26,8 @@ pub fn mutation_gate_passes(Int32, Int32, Int32) -> Bool
 
 pub fn policy_gate_allows(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
+pub fn q13_policy_hill_climb_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn skipped_tests_non_increasing(Int32, Int32) -> Bool
 
 pub fn test_count_monotonic_ok(Int32, Int32) -> Bool
