@@ -9,7 +9,7 @@
     "openspec/changes/silverfire-v1-0-0",
     "spec/minimum-requirement-set.txt"
   ],
-  "last_heartbeat_s": 1797652198,
+  "last_heartbeat_s": 1797653413,
   "coordinator_direct_edits": 0,
   "installed_formal_tools": [
     "moon-prove",
@@ -38,7 +38,7 @@
         "coordinator/silverfire-v1"
       ],
       "assigned_task": "",
-      "last_progress_s": 1797652198,
+      "last_progress_s": 1797653413,
       "memory_cap_mb": 2048
     },
     {
@@ -47,7 +47,7 @@
       "state": "active",
       "write_paths": [],
       "assigned_task": "",
-      "last_progress_s": 1797652198,
+      "last_progress_s": 1797653413,
       "memory_cap_mb": 2048
     },
     {
@@ -70,7 +70,7 @@
         "examples"
       ],
       "assigned_task": "",
-      "last_progress_s": 1797652198,
+      "last_progress_s": 1797653413,
       "memory_cap_mb": 8192
     },
     {
@@ -98,7 +98,7 @@
         "requirements.json"
       ],
       "assigned_task": "",
-      "last_progress_s": 1797652198,
+      "last_progress_s": 1797653413,
       "memory_cap_mb": 8192
     }
   ],
