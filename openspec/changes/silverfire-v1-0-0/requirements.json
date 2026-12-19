@@ -1,0 +1,3593 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "Q01-01",
+      "uid": "b185dd4a-5a14-41ed-8026-bfb8ebf96123",
+      "statement": "The evidence library shall emit every Receipt in the silverfire-evidence/2 schema.",
+      "statement_digest": "sha256-ears-utf8-v1:2a39309c3564dda219546892f0cc57558ce113dbf75fc67cc6694cdbc3d62202",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-01-versioned-receipt-schema",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-02",
+      "uid": "8b3323c4-837b-4d95-a12c-4b64ac37c8b2",
+      "statement": "The evidence library shall store tool output as sha256-addressed attachments.",
+      "statement_digest": "sha256-ears-utf8-v1:47ab516d02845aed05aa8b1ffbe2852a851d0cc512c906140ea8e09005b18d69",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-02-content-addressed-tool-output-attachments",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-03",
+      "uid": "685537c3-ebcd-4223-8ef1-651927dd1416",
+      "statement": "The Receipt envelope shall record result, evidence_level, tree, dirty count, row, method, Backend, checker digest, ToolchainDigest and limits.",
+      "statement_digest": "sha256-ears-utf8-v1:a46458c1553a2e86f74611a27322cade1a9587be7dc02a24731fb428c6a57726",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-03-core-execution-metadata-fields",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-04",
+      "uid": "9bf9af93-c3c5-4705-a21f-ac206540f839",
+      "statement": "The Receipt envelope shall record reads with sha256, per-goal axioms, named assumptions, issuer, kind and provenance.",
+      "statement_digest": "sha256-ears-utf8-v1:bea42ef0f2e6b5fae6d57e7b9e57a5b247aa598a3ba910ebae062786f999ba02",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-04-provenance-and-trust-metadata-fields",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-05",
+      "uid": "3879a6fb-b775-47f5-b824-1f9132fb9cc8",
+      "statement": "The Receipt schema shall define an optional reference_subject field and typed extension slots.",
+      "statement_digest": "sha256-ears-utf8-v1:4b692a3795c300d507bc1429a0847c01727b9d2591ec8e13a4b28e51873be950",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-05-optional-reference-subject-and-extensions",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-06",
+      "uid": "aaf19e17-2bd3-4a90-83e4-f8205e99d131",
+      "statement": "The Receipt schema shall restrict the Receipt kind field to evidence, gate or run-open.",
+      "statement_digest": "sha256-ears-utf8-v1:4c85d7d3d223412f72adbd18cd8a17323800d924ba6de8a46354b53be6e8ee6a",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-06-closed-receipt-kind-enumeration",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-07",
+      "uid": "ff59f573-0815-4c89-9e90-50f3d43b9152",
+      "statement": "When receiving a Receipt, the Gate shall verify the Receipt issuer prior to reading its payload.",
+      "statement_digest": "sha256-ears-utf8-v1:b2b0ef5cb537c48f6e19d49806744fecc45b282b97f55c770e0d5f970899891c",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-07-gate-issuer-verification",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-08",
+      "uid": "8e5fa382-019a-4e34-adc6-bbfaca633a46",
+      "statement": "When receiving a Receipt, the Gate shall verify all Receipt and attachment digests prior to reading its payload.",
+      "statement_digest": "sha256-ears-utf8-v1:a2360ff97b61373e84fb3aa496a046d029fac4e95f3d8d8b2e6da2a13b0f2caf",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-08-gate-digest-verification",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-09",
+      "uid": "8090486f-13fd-40d6-a5a5-294dfc8d2c9b",
+      "statement": "The Gate shall read result and evidence_level solely from verified Receipt bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:f12329becc88e785b0b0448d80ff2a3026e2db752a9cd1029b71b02710f7e1d7",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-09-verified-receipt-source-of-truth",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-10",
+      "uid": "dd8a8cfd-11fe-4cd3-b0b7-6131dd6f49a8",
+      "statement": "When a Receipt carries a result word outside the ten evidence words, the Gate shall reject the Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:84be8715631985f9d29305696182a641287d2f71d6ee985b80273b981360af95",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-10-closed-ten-word-result-set",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-11",
+      "uid": "3f15e7ce-b3da-4ca0-825d-2cb57a0b4239",
+      "statement": "When a Receipt lists an axiom or named assumption absent from the TrustCatalog entry for that goal, the Gate shall reject the Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:3d3c53faeb9bf1ba7bd51d29ef4b69402026ab70f70ff4c7605be4b4b3e48fa9",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-11-trustcatalog-axiom-and-assumption-enforcement",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-12",
+      "uid": "2c9e44d7-97eb-4e17-9b08-ce8812f2fe80",
+      "statement": "When a lane presents an evidence Receipt in place of a gate Receipt, the stage Gate shall reject the Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:12933e4f4dbd272e26dcfbcc209a333a74494b75e0330710dda70b9a59e014d4",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-12-reject-evidence-receipt-as-gate-verdict",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-13",
+      "uid": "033055f6-3e5c-49de-a30f-048169832c4c",
+      "statement": "The master coordinator shall require a matching ReplayVerifier replay on the same tree and ToolchainDigest for every gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:a28f3aa3187a3a6fc7666a33bb4f7f3dbfeec9f017ca421a6c73e18b86fb1515",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-13-coordinator-replay-prior-to-gate-issuance",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-14",
+      "uid": "b0b06882-2e48-47aa-b26b-93c924737ce0",
+      "statement": "The gate Receipt schema shall require every gate Receipt to reference exactly one parent gate Receipt or the run-open Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:bd6b1997984fdd03cb6dde532541b82356d9b091dfb2982467043aa499682b80",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-14-single-parent-gate-receipt-chain",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-15",
+      "uid": "af8a3888-c9d3-40f5-9594-a0e2c5648253",
+      "statement": "When any file in a Receipt read set changes its sha256 digest, the Receipt cache shall invalidate the cached Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:4e9cec06762ee1ba25cdbb09fc90bf0007b4fc8b1494d30558c95b70474c4126",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-15-cache-invalidation-on-changed-read",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q01-16",
+      "uid": "22e2204a-3f13-4e7d-a115-6929b1352bfe",
+      "statement": "When a Receipt read set omits any input required for its check, the Receipt cache shall invalidate the cached Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:fc171927f15252ff5886fe114e5e135110953b2fe9eb06d9ce1a599211dafece",
+      "specification": "specs/receipt-envelope/spec.md#requirement-q01-16-cache-invalidation-on-incomplete-read-set",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q01-16"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-01",
+      "uid": "8b005966-3ac2-4a33-8bbb-486a3542a284",
+      "statement": "The MARS checker shall compute row closure and EvidenceLevel in separate functions.",
+      "statement_digest": "sha256-ears-utf8-v1:facd0797be3afff44571c430820991607af1e7936e42dcd25e253f9e795a721b",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-01-separate-closure-and-level-functions",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-02",
+      "uid": "29ce20a9-78db-490c-a53b-d0d478a3d083",
+      "statement": "The declared Backend shall provide one deterministic classification function that maps a formal obligation row, its bindings and its current Receipt to one closure status.",
+      "statement_digest": "sha256-ears-utf8-v1:abb17e0bf62b0bf1de669897672da254374d87081ad291d2e818f2767d099e04",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-02-deterministic-formal-row-classification",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-03",
+      "uid": "e8f9f330-df56-4bdd-ab02-f4b13ec71ce3",
+      "statement": "The classification function shall evaluate blocked, assumed, open, binding owed, stale-source, not-audited, failed, dependency owed and closed in strict sequential order.",
+      "statement_digest": "sha256-ears-utf8-v1:a7265a96d30522ed609af59e4fa2e10c388445741a01beff98c7346cd69fadca",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-03-ordered-nine-test-closure-sequence",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-04",
+      "uid": "c46666db-c75c-40d4-aae3-15a495ca0993",
+      "statement": "When tests 1-5 fall through and a current Receipt word lies outside the Backend accept set, the classifier shall return failed.",
+      "statement_digest": "sha256-ears-utf8-v1:2dda6a79e2347bc36e9e005fd5a64555acb6f9ef4c1cb148e679ae422ab2d38f",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-04-failed-status-outside-backend-accept-set",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-05",
+      "uid": "63862d5c-f968-4d73-a714-eaef042a58cc",
+      "statement": "When tests 1-5 fall through on a bound formal row without a current Receipt, the classifier shall return not-audited instead of owed.",
+      "statement_digest": "sha256-ears-utf8-v1:fd20a21b65b368d5b5be51a9ef52c551b985d82b13747f7d273f47dcb555ece9",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-05-not-audited-status-for-missing-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-06",
+      "uid": "61bed699-3fb0-48ac-9ea4-de8920890d0a",
+      "statement": "The MARS checker shall set EvidenceLevel to the minimum of closure eligibility, the declared Backend cap and the USES floor.",
+      "statement_digest": "sha256-ears-utf8-v1:bc3c36c2fb3eaf7f79ce3112f919b7c2db8d00af2932879c8cabd4082955fe00",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-06-minimum-evidence-level-formula",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-07",
+      "uid": "d7a75a56-044e-430a-8464-6fc1d1014ed4",
+      "statement": "The MARS checker shall compute the USES floor from plain USES dependencies and the selected member of each USES ANY group.",
+      "statement_digest": "sha256-ears-utf8-v1:cd55f0255ec0bac6e4258be7bf2ea2ed7e64f74519a1430476b8db06be062e6d",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-07-uses-floor-computation",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-08",
+      "uid": "88908afc-9b55-4bf9-ad99-6abceffc7236",
+      "statement": "When a row declares no plain USES dependency and no USES ANY group, the MARS checker shall set its USES floor to L3.",
+      "statement_digest": "sha256-ears-utf8-v1:25d99a9278d3f358d6a876102e4413c2b268f9b547d3debb845c693e536f7fa2",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-08-neutral-uses-floor-without-dependencies",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-09",
+      "uid": "70e65b98-9eb9-4721-99b9-6cc8d9b3e1a1",
+      "statement": "The MARS checker shall select the highest-level non-refuted closed USES ANY member whose external premises all reside in the consumer GIVEN set.",
+      "statement_digest": "sha256-ears-utf8-v1:843d96863590c7ef9756af8f9cd920db72a16b675b9a5cf8e54db44b8ed71172",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-09-highest-level-qualifying-group-member",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-10",
+      "uid": "43d512eb-f21e-4669-953d-f388bfe2ac1c",
+      "statement": "When qualifying USES ANY members tie at the highest level, the MARS checker shall select the smallest qualified identifier in byte order.",
+      "statement_digest": "sha256-ears-utf8-v1:b0de29ce42191ea27413c4399f4cfd097efa2a848e5936626eec2f985238d25c",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-10-byte-order-tie-break-for-group-selection",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-11",
+      "uid": "3978c9e4-c84d-4146-9d95-468c94ac5b6a",
+      "statement": "When evaluating a USES ANY group, the MARS checker shall record the selected member and its premises on the consumer Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:f7dc3c2a88f1f22221863b9d95746625a392359ce98d6166e93352a5abb840c2",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-11-record-selected-group-member-on-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-12",
+      "uid": "dbac9e3d-efc1-4391-b348-309bb682c0b7",
+      "statement": "The MARS checker shall demote closure to owed only for an unclosed plain USES dependency or an undischarged USES ANY group.",
+      "statement_digest": "sha256-ears-utf8-v1:430413deb82a94889c767c8cbbb687fa9fe813ce7480f33b19dc70c8c9749d27",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-12-dependency-demotion-scope",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-13",
+      "uid": "ce9c0038-3149-43a1-8ebf-7da7ef4a077d",
+      "statement": "The MARS checker shall accept model-proved, implementation-proved and proved as closed statuses on a plain USES edge.",
+      "statement_digest": "sha256-ears-utf8-v1:97b1b7d34c6f195d4fb1a2d67062b6dc871d193de0a82bb1441f97b7aa8c8507",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-13-closed-statuses-on-plain-uses-edge",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-14",
+      "uid": "b290ccfe-94ad-4200-ab87-5f61ee92aebb",
+      "statement": "The MARS checker shall not demote row closure because of an unclosed GIVEN premise, a named assumption or a foreign contract.",
+      "statement_digest": "sha256-ears-utf8-v1:778f07916de7c40ea7b29575d9c349df5106b9ddc32ca0b8bdcf9d8359e8b8a8",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-14-no-closure-demotion-from-premises",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-15",
+      "uid": "ee80dcdc-d9ab-40a7-ba5f-e33bac600a89",
+      "statement": "The MARS checker shall not lower EvidenceLevel because of a GIVEN premise, a named assumption or a foreign contract.",
+      "statement_digest": "sha256-ears-utf8-v1:0d959ad028cff29f0ee2e292c786b1df55aabd93cbb77bfe76faa3c5ffa0c6dc",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-15-no-level-reduction-from-premises",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-16",
+      "uid": "e584ba92-c895-4517-8e4e-0c41020fa7bf",
+      "statement": "When the dependency graph contains a cycle across USES, USES ANY or GIVEN edges, the MARS checker shall reject the graph.",
+      "statement_digest": "sha256-ears-utf8-v1:020328bd96b459255736fbcc7e319aea9f42d7bf4562c598b48c0d7f89d813f6",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-16-dependency-cycle-rejection",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-16"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-17",
+      "uid": "beabbd4a-0215-4b80-9595-548fd214c4d2",
+      "statement": "The MARS checker shall set closure eligibility to L0 for assumed, open, owed, not-audited, failed, stale-source and blocked rows.",
+      "statement_digest": "sha256-ears-utf8-v1:69748f523cb0584d6ec25193fcfe6f1147671c909be7322241bfd31246e90ef2",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-17-zero-eligibility-for-unclosed-statuses",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-17"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-18",
+      "uid": "ece5f6c9-3d67-4a19-9a7d-74dafc0804ed",
+      "statement": "The MARS checker shall set closure eligibility to L3 for model-proved, implementation-proved, proved and refuted rows.",
+      "statement_digest": "sha256-ears-utf8-v1:2a12decbd9348d701bbe6e52d5ed8126c644e4b39f090d79a0d0170a5eb588d1",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-18-full-eligibility-for-closed-statuses",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-18"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-19",
+      "uid": "74b21f3b-a295-467a-98eb-4cf4e74fe151",
+      "statement": "When a release obligation closure polarity fails to match its required polarity, the MARS checker shall mark the obligation unsatisfied.",
+      "statement_digest": "sha256-ears-utf8-v1:2f8a5d56e96a0fc1b661427e8e7d0aaee643c69d8028d411838fca7af910f573",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-19-obligation-polarity-matching",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-19"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-20",
+      "uid": "ee727898-1098-4876-be16-44abbe919881",
+      "statement": "When a release obligation lacks a current Receipt with a word inside the Backend accept set, the checker shall mark it unsatisfied.",
+      "statement_digest": "sha256-ears-utf8-v1:217a1e034bfeea33d5849fba7c23d35e1578469c989eb544456a7f4939a45202",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-20-obligation-current-accepted-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-20"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-21",
+      "uid": "5e67abe0-87a7-4087-a400-9b42e1edd42d",
+      "statement": "When a release obligation EvidenceLevel falls below either its target level or its pack floor, the MARS checker shall mark the obligation unsatisfied.",
+      "statement_digest": "sha256-ears-utf8-v1:5691d237e989f62ecc01880bacd98004682770b993c34b683dd87413becfd9e3",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-21-obligation-target-and-pack-floor",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-21"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-22",
+      "uid": "1756c7c6-2c85-48f3-adec-0d31e98bb14c",
+      "statement": "The MARS checker shall not mark a row with closure eligibility L0 as satisfied.",
+      "statement_digest": "sha256-ears-utf8-v1:f94b93b03c94b0e6be3000611ce3b7755c546724f362c5c574cb99176629c4f4",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-22-unsatisfied-zero-eligibility-rows",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-22"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-23",
+      "uid": "983d7226-6d10-4de9-a9c6-2762e4f9507b",
+      "statement": "The MARS checker shall not close a formal obligation row whose declared Backend has cap L0.",
+      "statement_digest": "sha256-ears-utf8-v1:bbe9ae9b6e0acc80babff2a6dab0bdee2e21c16352420f07dd077d0b5a513081",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-23-no-formal-closure-from-empirical-backends",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-23"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-24",
+      "uid": "0d98ef2b-55c5-4dc5-92ab-8327d8f5338e",
+      "statement": "When a required observation has a current evidence Receipt carrying result word passed, the Gate shall pass the required observation.",
+      "statement_digest": "sha256-ears-utf8-v1:40f44cfc1a1fc546166191f56826cc45be387ecb7b3e66fc1dc4628f6f2336ee",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-24-required-observation-pass-condition",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-24"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-25",
+      "uid": "686a00ee-d9f0-4a00-9371-48b22f62b556",
+      "statement": "When a required observation lacks a current evidence Receipt or carries a result word other than passed, the release Gate shall block the release.",
+      "statement_digest": "sha256-ears-utf8-v1:7be8e4b91dd6e0d6d4ce0f8da54b0dc96fdd442e5566a2c7a0456851fe68e21e",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-25-release-gate-block-on-required-observation",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-25"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-26",
+      "uid": "ac59858e-23a4-4e18-8065-7a7b40bc1de1",
+      "statement": "The MARS checker shall not allow any backing Receipt to raise the EvidenceLevel of a row with closure eligibility L0.",
+      "statement_digest": "sha256-ears-utf8-v1:261699e7f44ecaf8317ac943f4bdd4648a5dd524fd84c38d92bcfcfd2b007b57",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-26-no-backing-upgrade-on-zero-eligibility",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-26"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-27",
+      "uid": "ac59901c-ceed-44f1-bce8-f2b7571de812",
+      "statement": "The MARS checker shall count only evidence Receipts bound to the current tree and current source digest.",
+      "statement_digest": "sha256-ears-utf8-v1:f72a705ed6f816847117b0090435591eae21086ebfd960d53e5fc158af69aa50",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-27-current-tree-and-source-digest-binding",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-27"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-28",
+      "uid": "d4562695-a9c6-4af8-895d-ced74a96ff80",
+      "statement": "The MARS checker shall apply written status assumed, written status blocked, and non-upgradable exclusions before computing any positive EvidenceLevel.",
+      "statement_digest": "sha256-ears-utf8-v1:cb0e0ac09518523c31edf0038434824de8983278f6ef6577f8809f54b6373312",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-28-exclusions-preceding-positive-level",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-28"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-29",
+      "uid": "12262330-c97e-481a-97a7-0dfaa07d934b",
+      "statement": "The MARS checker shall assign L3 exclusively to a closed Lean or Veil-through-Lean row that passes the strict axiom audit.",
+      "statement_digest": "sha256-ears-utf8-v1:a13b0da36fead9ad0f1db76a1b55073566fe5d30abc20bc46688668df386f2c1",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-29-l3-restriction-to-strict-lean-or-veil",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-29"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-30",
+      "uid": "63356f58-b12e-4702-98df-bbe6f837c641",
+      "statement": "When auditing a Lean or Veil-through-Lean row, the strict axiom audit shall reject every native axiom.",
+      "statement_digest": "sha256-ears-utf8-v1:5eea5f445f1bfe6ccef00e20fb63d85fcbcfa0f83a6ebb5fca13737b76ac21d3",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-30-strict-axiom-audit-rejects-native-axioms",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-30"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-31",
+      "uid": "5a88efa2-c507-4013-83b6-b85550d635ce",
+      "statement": "The MARS checker shall cap the lean_bv_decide Backend lane at L2.",
+      "statement_digest": "sha256-ears-utf8-v1:96a94a449ffef37b909b4a5830a9160e25581214ebbab311d2e52e2d314da7a7",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-31-l2-cap-on-lean-bv-decide-lane",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-31"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-32",
+      "uid": "896a8f1c-08de-4cc8-9a41-d7cd55409679",
+      "statement": "The MARS checker shall run the lean_bv_decide lane audit on every lean_bv_decide Receipt regardless of claimed EvidenceLevel.",
+      "statement_digest": "sha256-ears-utf8-v1:bf4ef1cf780665fa62db94d43530b15fee39e080fbec002789e0429a2ddc0667",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-32-mandatory-lean-bv-decide-audit-at-every-level",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-32"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-33",
+      "uid": "973cf10f-5c69-46fd-a86d-5d607f8eb457",
+      "statement": "The lean_bv_decide lane audit shall accept exclusively propext, Classical.choice, Quot.sound and bv_decide native axioms scoped to the audited declaration.",
+      "statement_digest": "sha256-ears-utf8-v1:1ff8a2d6a102c39a9e58fe66af19f8658035983acd55251e547d44bf96220f8b",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-33-lean-bv-decide-axiom-allow-list",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-33"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-34",
+      "uid": "d6014396-0780-4010-9ac7-d9ae5f7a6dc2",
+      "statement": "The lean_bv_decide lane audit shall reject sorryAx, native_decide axioms, Lean.ofReduceBool and Lean.trustCompiler.",
+      "statement_digest": "sha256-ears-utf8-v1:4a4770a7907a50ac78a786a0ccb2369861870ed43b6e26fe8d9d60cb0dfd8bf3",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-34-lean-bv-decide-forbidden-axioms",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-34"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-35",
+      "uid": "2b143f5b-6fec-47ae-ac65-0c114e29b511",
+      "statement": "When a lean_bv_decide Receipt carries an empty or missing axioms_audit field, the lean_bv_decide lane audit shall reject the Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:1ef55e25281c1fd071f4d421229b3fc553695f7d9ddd17308bab2a7c825277fb",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-35-lean-bv-decide-non-empty-axiom-audit",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-35"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-36",
+      "uid": "41871049-0729-479e-bbec-6cbdb1f959de",
+      "statement": "The MARS checker shall cap EasyCrypt and moon prove Receipts at L2.",
+      "statement_digest": "sha256-ears-utf8-v1:d900f9755b6389ed2e056a33fbf0db103fe7216362f640cca0ac7d42b33b65da",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-36-l2-cap-on-easycrypt-and-moon-prove",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-36"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-37",
+      "uid": "327a5482-6a62-407c-9a63-56f091fb246f",
+      "statement": "While plan mode, recorded mode, and the Backend exhaustive predicate affirm exhaustive, the MARS checker shall cap SMT or BMC at L2.",
+      "statement_digest": "sha256-ears-utf8-v1:334090cd0633c541e4828e68a188cdc89413beb61d9e263b081b984bf9db09f0",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-37-exhaustive-smt-and-bmc-l2-cap",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-37"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-38",
+      "uid": "cd88960a-6515-4c33-989e-8d09da937c71",
+      "statement": "If plan mode, recorded mode, or the Backend exhaustive predicate fails exhaustive, then the MARS checker shall cap SMT or BMC at L1.",
+      "statement_digest": "sha256-ears-utf8-v1:e28c0d5396a9e2135d006f1ff9d16aeeed162bd3808d78dcba5740b6bb25c5ef",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-38-bounded-smt-and-bmc-l1-cap",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-38"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-39",
+      "uid": "0a1ce528-2bff-4ea2-a05e-93abb81204d6",
+      "statement": "The SMT or BMC Backend adapter shall define a total exhaustive predicate over its Receipt fields returning false on any missing predicate field.",
+      "statement_digest": "sha256-ears-utf8-v1:4608355074461ddd663a53189db73f478f5eaa7e2bbc1d67dfe1e3811c4d94d7",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-39-total-exhaustive-predicate-per-solver-backend",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-39"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-40",
+      "uid": "396082e2-1ae6-4212-bc99-b2e92efda850",
+      "statement": "The MARS checker shall cap Quint checks, jasmin-ct and jasmin-checksafety Receipts at L1.",
+      "statement_digest": "sha256-ears-utf8-v1:3bf71accabf5764d3a7bddc2d296b35f2e86fa8bfdd14d1182e65c10f5f2c4b4",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-40-l1-cap-on-quint-and-jasmin-checks",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-40"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-41",
+      "uid": "e3e402ef-0e84-4151-ae55-8b36f780ebe1",
+      "statement": "The MARS checker shall cap empirical check Receipts including unit tests, differential tests, fuzz, dudect, ASan and benchmarks at L0.",
+      "statement_digest": "sha256-ears-utf8-v1:60ecd764ac8b3d7f6bb652a2e1726588c4b158fc7b292eda3afbe0e41ab2d2ca",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-41-l0-cap-on-empirical-checks",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-41"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-42",
+      "uid": "d7ff0095-df5d-478e-af7a-c16909e7d3f5",
+      "statement": "The build pipeline shall generate the skill lattice tables and the CAG rank table from the single core lattice table in code.",
+      "statement_digest": "sha256-ears-utf8-v1:741e2bedd61de53b49d3eca3e16266b2b1d04c53b25a8536d0240e49fc43fe4f",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-42-generate-derived-lattice-and-rank-tables",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-42"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-43",
+      "uid": "e3de6a02-16c5-4566-81e4-1d53d5946820",
+      "statement": "When any committed skill lattice table or CAG rank table differs from the table generated from the core lattice table, the CI pipeline shall fail.",
+      "statement_digest": "sha256-ears-utf8-v1:bdda48f27f117f21f10e6d498f785aa618d5d57e4b1d293d8b19106523347a82",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-43-ci-drift-gate-for-lattice-tables",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-43"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-44",
+      "uid": "a65e55fb-b4d8-4dd7-afbc-a327570c8a2c",
+      "statement": "When an owed row holds a valid L2 Receipt from an older tree, the checker fixture suite shall verify that the MARS checker assigns L0.",
+      "statement_digest": "sha256-ears-utf8-v1:5eaf9aea4787a3df0cba0cd7fc2424572934e292b309ee397170f037c773934a",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-44-fixture-stale-older-tree-receipt-on-owed-row",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-44"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-45",
+      "uid": "710276c2-a494-47ee-b471-335c809cc6c2",
+      "statement": "When a formal obligation row has closure failed and target L0, the fixture shall verify that the checker marks it unsatisfied.",
+      "statement_digest": "sha256-ears-utf8-v1:9ca69fece2c76c371eb7ae91f8f71266b485b3037d0142d3db645de6474ec9e4",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-45-fixture-failed-row-at-target-l0-unsatisfied",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-45"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-46",
+      "uid": "e47a9eec-7cd6-4f61-8f20-cdce5168b879",
+      "statement": "When a formal obligation row has closure open and target L0, the fixture shall verify that the checker marks it unsatisfied.",
+      "statement_digest": "sha256-ears-utf8-v1:0fffdc15c92927a9de018a2cf01b73f0f0672df9a330d9ce00566fc96f55da5f",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-46-fixture-open-row-at-target-l0-unsatisfied",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-46"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-47",
+      "uid": "f8dd9aec-91c5-4585-9b5c-3624330c0429",
+      "statement": "When a release obligation requires polarity prove on a refuted statement, the fixture shall verify that the checker marks it unsatisfied.",
+      "statement_digest": "sha256-ears-utf8-v1:c52dfa29c1adec57fc0645a531812e482ff76506e581d4753e2f5f78dacc45f0",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-47-fixture-refuted-row-against-prove-polarity",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-47"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-48",
+      "uid": "8d0103f8-f196-4f41-b923-1955a97e420e",
+      "statement": "When a model-scope formal obligation row holds a current passing Quint Receipt with killed mutants, the checker fixture suite shall verify closure model-proved at L1.",
+      "statement_digest": "sha256-ears-utf8-v1:bb87ce59d3edf8bd3c0a333cee14765202718804606e2171121fa9617024174b",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-48-fixture-passing-quint-model-proved-l1",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-48"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-49",
+      "uid": "db3c1591-96a8-43e8-94e1-2f1c69e2d43d",
+      "statement": "When tests 1-3 fall through on a partially bound row lacking a required binding, the fixture shall verify owed at test 4.",
+      "statement_digest": "sha256-ears-utf8-v1:d3d8a8cb04f089b1447ee12dba128aa6b4fae20dce1909fa94bf3d3a9abfeaac",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-49-fixture-missing-required-binding-owed",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-49"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-50",
+      "uid": "5c1f8c64-376e-4607-a486-f22bd7bce1e5",
+      "statement": "When an exhaustive SMT or BMC Receipt runs against a bounded plan, the fixture shall verify that the checker assigns L1.",
+      "statement_digest": "sha256-ears-utf8-v1:f670422614cd0db1ded9517e9ca650bdb53975bfd9a9b968854c699e85a4eb81",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-50-fixture-exhaustive-receipt-under-bounded-plan",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-50"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-51",
+      "uid": "589113d1-1bba-4235-998e-41703da88851",
+      "statement": "When a discharged USES ANY group contains an unselected owed member, the fixture shall verify that release status remains known.",
+      "statement_digest": "sha256-ears-utf8-v1:ad683b9e71d1972f03ff81836417e518dbdbc1aecfe01217dd3d9c25f6070386",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-51-fixture-unselected-owed-group-member",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-51"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-52",
+      "uid": "6f57a89a-b681-43d4-832c-0779f0ea8171",
+      "statement": "When a USES ANY member has an external premise outside consumer GIVEN, the fixture shall verify that the checker rejects it.",
+      "statement_digest": "sha256-ears-utf8-v1:7bb1ef7867bf69724c10ce1ed16ada9d1d3063456d88901ca200a89a16b1246c",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-52-fixture-reject-unmatched-group-member-premises",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-52"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-53",
+      "uid": "dd8a2306-8e17-4695-8c37-7298cda1a410",
+      "statement": "When auditing the ct_select bv_decide proof in the lean_bv_decide lane, the checker fixture suite shall verify that the MARS checker passes the row at L2.",
+      "statement_digest": "sha256-ears-utf8-v1:fc37ac670196802ba54e0af2167992e742d67d31c9a507fbd8e0732bfd348ee2",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-53-fixture-ct-select-bv-decide-passes-at-l2",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-53"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-54",
+      "uid": "18b21151-c2d9-4392-86ea-89875da6be43",
+      "statement": "When auditing the ct_select bv_decide proof in the strict Lean lane, the checker fixture suite shall verify that the MARS checker rejects the L3 claim.",
+      "statement_digest": "sha256-ears-utf8-v1:7c35c98d97fb0df482b0d0b769d3af0ea3677c9f733f10a5f3f3858ca834349f",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-54-fixture-ct-select-bv-decide-rejected-at-l3",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-54"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-55",
+      "uid": "c6661156-f0f6-48e2-8234-280641bcb209",
+      "statement": "The moon-prove runner shall emit counterexample exclusively alongside a concrete witness input confirmed by replay execution.",
+      "statement_digest": "sha256-ears-utf8-v1:d6b10cf02bd1d35a704628522f33977890b7ef06855b3763069cec57c52a16d4",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-55-moon-prove-counterexample-witness-replay",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-55"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-56",
+      "uid": "a9c15579-9440-4c50-b2c4-795624e450ec",
+      "statement": "When a moon prove in_bounds goal terminates by timeout without a concrete witness, the moon-prove runner shall report timeout with reason_code machine-int-in-bounds.",
+      "statement_digest": "sha256-ears-utf8-v1:b8de4ef8805800410b3054c775729b7abb0de550663350fa0b4d072b235ee6a1",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-56-moon-prove-in-bounds-timeout-reason-code",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-56"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-57",
+      "uid": "464ef2ee-8246-40b5-83a8-42fe522db5af",
+      "statement": "When tests 1-3 fall through on a partially bound row missing a required binding and Receipt, the fixture shall verify owed at test 4.",
+      "statement_digest": "sha256-ears-utf8-v1:618922fabf7ce4b50c3ec89da2b618a8a00225f397e1dbd6784c2a9afbe25a2b",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-57-fixture-partially-bound-missing-receipt-owed",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-57"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q02-58",
+      "uid": "19bdd51c-778f-42f4-82d5-c897c8fa2a6b",
+      "statement": "When tests 1-4 fall through on a stale bound row without a replacement Receipt, the fixture shall verify stale-source at test 5.",
+      "statement_digest": "sha256-ears-utf8-v1:4517edc15d3e9c8db8bada249a409055537e33c1e4f30e056d4ab4808f558271",
+      "specification": "specs/evidence-levels/spec.md#requirement-q02-58-fixture-stale-evidence-without-replacement-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q02-58"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-01",
+      "uid": "4e4c0beb-bcfe-4055-af8c-652ec214b5be",
+      "statement": "The shared MoonBit identity library shall serve as the sole implementation of requirement uid, slug and sha256-ears-utf8-v1 digest computation.",
+      "statement_digest": "sha256-ears-utf8-v1:b06f2f3fbb65fa97bcc38c6c75d6392408799947bcee5d7952dc4332158876ef",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-01-single-authoritative-identity-library",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-02",
+      "uid": "59413060-eeaf-408e-b5cc-8381e7469030",
+      "statement": "The shared MoonBit identity library shall publish uid, slug and sha256-ears-utf8-v1 digest conformance vectors.",
+      "statement_digest": "sha256-ears-utf8-v1:61a89fa4c35490776e012c4135185c8cf0b302f8fb2a26e14209e45f2a5a888d",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-02-published-digest-conformance-vectors",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-03",
+      "uid": "451f1c17-3027-426e-a0cc-34f0dc58c776",
+      "statement": "When pinning any reader of requirement identity, the toolchain lock process shall require passing evidence against the published conformance vectors.",
+      "statement_digest": "sha256-ears-utf8-v1:8b1a19bffdd01f037919e9dc0a1479f285211698439aded873b997d9b7a3fdca",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-03-reader-conformance-gate-prior-to-pinning",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-04",
+      "uid": "f2922119-554f-4935-ae1a-e9477d425f9f",
+      "statement": "The spec generator shall copy the manifest identity sentence byte for byte as the first paragraph of every requirement in spec.md.",
+      "statement_digest": "sha256-ears-utf8-v1:84c5e6af5e4369c32362a1c2d96f3d79b792cfa525c798724adede208777b934",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-04-exact-identity-sentence-copy-in-spec",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-05",
+      "uid": "277a4764-f226-42e7-94d0-cf1ac535e561",
+      "statement": "When generating spec.md for a mandatory priority requirement row, the spec generator shall emit the fixed mandatory priority paragraph immediately below the identity sentence.",
+      "statement_digest": "sha256-ears-utf8-v1:b7dc6553c23d78a932c81a83a802d1e36898dd50d9bc5b50f0df5eb8f0ba89a9",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-05-mandatory-priority-paragraph-generation",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-06",
+      "uid": "5a173486-eb84-4699-b65d-e646827e50df",
+      "statement": "When generating spec.md for non-mandatory priority P, the spec generator shall emit the fixed priority paragraph below the identity sentence.",
+      "statement_digest": "sha256-ears-utf8-v1:85066c06124c6d7bc10880e62ad166d765858ad25a21f77b827c3efb02bc586d",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-06-non-mandatory-priority-paragraph-generation",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-07",
+      "uid": "f49bd3a4-a080-444e-a73e-89d9ca2c5c71",
+      "statement": "The identity library shall exclude the trailing priority paragraph from the sha256-ears-utf8-v1 digest computation.",
+      "statement_digest": "sha256-ears-utf8-v1:68d8dbe75936ea858af8505b79e4d2dee5d68114f4eda4f00cf3c9819ce45614",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-07-exclude-priority-paragraph-from-digest",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-08",
+      "uid": "329b1d6d-cb01-4dc7-be82-72afc79d0b43",
+      "statement": "When generated requirement text including its trailing priority paragraph exceeds 500 characters for a new row, the spec generator shall reject the row without waiver.",
+      "statement_digest": "sha256-ears-utf8-v1:167d11d052d647886073b974dcd2724121bf42f789735aa95cb89debe3ec25a6",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-08-reject-overlong-new-requirement-text",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-09",
+      "uid": "fd466662-f2ac-4b24-89e0-da854ca2e5d5",
+      "statement": "When a legacy requirement exceeds 500 characters, the migration workflow shall split the requirement into compliant new rows with alias records mapping the old uid.",
+      "statement_digest": "sha256-ears-utf8-v1:f2271fb60623104e9f1e81ad9287add665d1a6430725a73b19b83cb4726bd60c",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-09-migrate-overlong-legacy-requirements-with-aliases",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-10",
+      "uid": "6217601e-d406-4803-a3ab-23e62ce923cf",
+      "statement": "The requirement schema shall classify check and timeout as runner fields outside requirement identity computation.",
+      "statement_digest": "sha256-ears-utf8-v1:cb82e2c9407429e328786137ab8d6abe7b401954f3346666d98ed619ee34e80f",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-10-runner-fields-outside-requirement-identity",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-11",
+      "uid": "7d7921e6-90c5-4788-b9f1-a0d59af77925",
+      "statement": "When the first paragraph of a requirement in spec.md differs from its manifest statement, the spec gate shall fail.",
+      "statement_digest": "sha256-ears-utf8-v1:9e7068400e5a7fd4b63d55a102b91604286bb673154b8f4d5527363b51e0dccb",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-11-spec-gate-rejects-statement-drift",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-12",
+      "uid": "5d845405-9a53-4a2a-bb8a-3d201b240d22",
+      "statement": "When any requirement specification anchor fails to resolve to a heading in its target Markdown file, the spec gate shall fail.",
+      "statement_digest": "sha256-ears-utf8-v1:f7db368566e67b41be8e9435ee989d6e7947529aa10575982f9e20fd8d3a2a19",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-12-spec-gate-rejects-unresolved-anchor",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-13",
+      "uid": "136bf4c0-13b7-40dd-b78b-41a48e32e8ff",
+      "statement": "When strict OpenSpec validation exits with an error, the spec gate shall fail.",
+      "statement_digest": "sha256-ears-utf8-v1:dcf10fbf456e0bc64eb6ed913155703cb19cd3d81357be1bf90a4fb50585e815",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-13-spec-gate-enforces-strict-openspec",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-14",
+      "uid": "51b5c2d5-0d34-461a-acaf-e3518c68d5ab",
+      "statement": "When the pinned validator fails or lacks a passing current Receipt, the spec gate shall fail closed.",
+      "statement_digest": "sha256-ears-utf8-v1:dabb86062a7e93b357d6623c8aef94f7713e42229ae79c61112ae6a411e0a287",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-14-spec-gate-enforces-pinned-validator-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q03-15",
+      "uid": "940fd6d6-503b-4def-8a87-fe71e588e1dd",
+      "statement": "The toolchain lock shall pin the validator engine binary by its sha256 digest rather than a wrapper or launcher script.",
+      "statement_digest": "sha256-ears-utf8-v1:06e7b5910487967b5f83fecd871ebd48b88e125563f02b277a77160978401d2f",
+      "specification": "specs/sentence-layer/spec.md#requirement-q03-15-pin-validator-engine-binary-digest",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q03-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-01",
+      "uid": "888567b3-bce7-4289-935b-6c4448aadcfc",
+      "statement": "The Silverfire core shall expose one uniform Backend interface that returns one evidence Receipt per row, Backend and tree.",
+      "statement_digest": "sha256-ears-utf8-v1:1efa20c458776020b119952c18b2ce70e860edd76d2f616d2b68c37bd41c9c92",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-01-uniform-backend-interface-per-row",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-02",
+      "uid": "ee8da555-c49e-4eba-8a69-290efd9a938f",
+      "statement": "The plugin manifest schema shall require every Backend plugin manifest to declare a maximum EvidenceLevel.",
+      "statement_digest": "sha256-ears-utf8-v1:f4cbb381a358f7df188c04ba5dc7cacd8019a07efd7abac36a464243225bb2e2",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-02-plugin-manifest-maximum-evidence-level",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-03",
+      "uid": "1c1605e6-d783-4a90-bac2-c2cfb165e761",
+      "statement": "The Silverfire core shall clamp every plugin manifest maximum EvidenceLevel to the Q02 cap of its declared Backend.",
+      "statement_digest": "sha256-ears-utf8-v1:fd1baf3ea0db32194afa63a41dc3c1ebf7a97adda9350fa31ad18612a39f7c46",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-03-core-clamp-plugin-maximum-to-backend-cap",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-04",
+      "uid": "2a0bb301-8fcc-419e-898b-6b4efef5550a",
+      "statement": "The master coordinator shall run prove-all through the uniform Backend interface once per required Backend.",
+      "statement_digest": "sha256-ears-utf8-v1:c2105972e09de92758819eb494f931e00354a8c7710fba06e77c649c7071adb7",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-04-coordinator-prove-all-via-backend-interface",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-05",
+      "uid": "e4ff538d-2956-4eb3-8855-f03405faea33",
+      "statement": "When a required Backend run lacks a current evidence Receipt on the active tree, the master coordinator shall report NEEDS-RUN in its status report.",
+      "statement_digest": "sha256-ears-utf8-v1:eb964b50ce7f64efdf682a71272f45a2e5456a052a1e1a20a99966bf1ec0b6c6",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-05-coordinator-reports-missing-run-as-needs-run",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-06",
+      "uid": "58babd99-b8c8-4149-a88e-e90ae719d768",
+      "statement": "When a coordinator report lists NEEDS-RUN for any required check, the Gate shall treat that check as not passed.",
+      "statement_digest": "sha256-ears-utf8-v1:0ffe9697fcf358629ce7c5e54badbe12be1e50bb47c8802f8b7f404ec5516d48",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-06-gate-treats-needs-run-as-not-passed",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-07",
+      "uid": "70e5b4ef-49f6-449b-8022-0e2ee7652547",
+      "statement": "The Backend interface shall not issue a gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:82fc50130c6ba03e49da010b373c8162c8a4841b9ca285c886d5515e5f191680",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-07-backend-interface-prohibits-gate-receipts",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-08",
+      "uid": "fa499155-5198-4a25-9f3d-060b08c7c5de",
+      "statement": "When a Receipt records a dirty count above 0, the release Gate shall reject the Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:915577efbc48d886022b1c8755f28beb880bfd3858c5332a2a33e23002c70c40",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-08-release-gate-rejects-dirty-tree-receipts",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q04-09",
+      "uid": "3023c2aa-c009-4d68-bf02-c41f08eed5c0",
+      "statement": "The unified Quint plugin shall replace separate Quint runners with one shared configuration of seeds, step bounds and silverfire-evidence/2 Receipts.",
+      "statement_digest": "sha256-ears-utf8-v1:d826c9e5ce42aa9dc4cb00baf9841267c37417827573861cb43a10b3e9a3f2bf",
+      "specification": "specs/auditor-interface/spec.md#requirement-q04-09-unified-quint-plugin-configuration",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q04-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-01",
+      "uid": "ccb3ef81-11be-47a1-bce4-9966de76f775",
+      "statement": "The toolchain manager shall compute one ToolchainDigest from the core lock and each referenced lane lock.",
+      "statement_digest": "sha256-ears-utf8-v1:3188118140fbf0de38189c6b6df55c68b84f8fcb0bc9f6c568071281a5b32bd6",
+      "specification": "specs/lock-model/spec.md#requirement-q05-01-toolchaindigest-over-core-and-lane-locks",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-02",
+      "uid": "e144292c-6271-41ad-9873-7ede61fe272f",
+      "statement": "The core lock shall own the pin registry.",
+      "statement_digest": "sha256-ears-utf8-v1:b1efd1cb26b4af6dbf3598a399406fd7f185d2065a7906cca62b6c1a42522e39",
+      "specification": "specs/lock-model/spec.md#requirement-q05-02-core-lock-pin-registry-ownership",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-03",
+      "uid": "389da372-1116-4370-90af-3b1b787a1d13",
+      "statement": "The lane lock shall override a pin only through a scoped entry that the core lock records.",
+      "statement_digest": "sha256-ears-utf8-v1:7d194ad8057497fc32be61f5a7c023ae67d288970a352bf44b92b32253ed5a75",
+      "specification": "specs/lock-model/spec.md#requirement-q05-03-scoped-lane-lock-pin-overrides",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-04",
+      "uid": "3592956c-3283-467f-80a2-4e8f6b69d8eb",
+      "statement": "The doctor command shall verify each tool by binary sha256 for the active architecture.",
+      "statement_digest": "sha256-ears-utf8-v1:710879279dfed13ae38da054b920e57e251a9030e0b6089a6754015fe8ea51ab",
+      "specification": "specs/lock-model/spec.md#requirement-q05-04-doctor-binary-sha256-verification",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-05",
+      "uid": "5ac9efa3-2dcf-4751-ac03-266a9d8c7171",
+      "statement": "When invoking a tool, the backend shall verify its tool binary sha256 for the active architecture first.",
+      "statement_digest": "sha256-ears-utf8-v1:6fa6567765393681ecf1a56fe12e7971bfb59105fe6de9a221e6c11670da0ef4",
+      "specification": "specs/lock-model/spec.md#requirement-q05-05-backend-pre-execution-sha256-check",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-06",
+      "uid": "a6007ab8-0825-48b0-9296-a491facafea2",
+      "statement": "When a tool that a release gate runs carries hash NEEDS-RUN, the release gate shall reject that pin.",
+      "statement_digest": "sha256-ears-utf8-v1:350b4a99989112f3476ba979dfc18df2ccf670e773c135da445d701a6f7815fb",
+      "specification": "specs/lock-model/spec.md#requirement-q05-06-release-gate-needs-run-rejection",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-07",
+      "uid": "c925e972-b7b6-4b99-8a37-a9e2d9dd7f8f",
+      "statement": "The CI workflow shall install tools only from the resolved lock.",
+      "statement_digest": "sha256-ears-utf8-v1:f99bae283d8183b8d3e8230c69ea5ea832c57adbb4e26f3fa2961f201110135c",
+      "specification": "specs/lock-model/spec.md#requirement-q05-07-ci-installation-from-resolved-lock",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-08",
+      "uid": "6c09bdad-9f7e-427d-99aa-a396f7e0dd72",
+      "statement": "The container build shall install tools only from the resolved lock.",
+      "statement_digest": "sha256-ears-utf8-v1:a96b71eaf1067da02b845c7704b1314013b68312b4252a9af8bb5cd6860d73cd",
+      "specification": "specs/lock-model/spec.md#requirement-q05-08-container-build-installation-from-lock",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q05-09",
+      "uid": "670a13f7-3f12-46c8-9a50-8d04c67a9c67",
+      "statement": "When preparing a tool binary for installation, the installer shall verify the tool sha256 checksum.",
+      "statement_digest": "sha256-ears-utf8-v1:6eef441c08e68473b5be8a5e66bb8472a36fadbfd72cc64f7a2cb39a23ac20bc",
+      "specification": "specs/lock-model/spec.md#requirement-q05-09-installer-checksum-verification",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q05-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-01",
+      "uid": "c31fb81a-c6e5-4598-b2b7-59adf7900579",
+      "statement": "The Silverfire core shall live in a separate repository under one namespace.",
+      "statement_digest": "sha256-ears-utf8-v1:5779eb396d61ce083a44dd7ceddc8d9bc8022e4e3c1087476e1c5a20db107d52",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-01-separate-repository-and-namespace",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-02",
+      "uid": "a558d2dc-00a1-4640-9f2b-cbb82928d2cc",
+      "statement": "The Silverfire core shall not import crypto, cardano, or Selune packages.",
+      "statement_digest": "sha256-ears-utf8-v1:05c50e234dcdc70773e37f33445b21670ba6fc2a7f97f8eb9493117c957b3cd7",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-02-no-domain-or-consumer-imports",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-03",
+      "uid": "5ba96ffa-7f1f-4885-a24e-5d4580c47b55",
+      "statement": "The build runner shall compile each core module standalone from its moon.mod with --frozen and no sibling moon.work path.",
+      "statement_digest": "sha256-ears-utf8-v1:bdf09b93647b6d2cb67aa8c0a93913bb26e7c3e5e585ad304b88a0df4ac4ca5d",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-03-standalone-frozen-core-module-build",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-04",
+      "uid": "4a88363e-b810-452a-b1f2-c39d35028c1c",
+      "statement": "The Selune consumer shall consume Silverfire modules by exact version and digest.",
+      "statement_digest": "sha256-ears-utf8-v1:2edcf99895841c98d105f729f6ca0f6679e325dfde92b21d90e5534de291eda1",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-04-exact-version-and-digest-consumption",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-05",
+      "uid": "7bade597-5bd9-4373-9f62-a4a8a92879bc",
+      "statement": "The release builder shall install CLI binaries into a staged prefix.",
+      "statement_digest": "sha256-ears-utf8-v1:5175d571a14e7f43cfc689d52a660624c060f1fb6e7167a6c3abd3d4507847c8",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-05-staged-prefix-cli-installation",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-06",
+      "uid": "c31b98a7-472b-4e5c-a3ce-7b9504f1d99b",
+      "statement": "The Silverfire core shall not depend on a domain pack.",
+      "statement_digest": "sha256-ears-utf8-v1:c1d6aee9a4d0e87ee37419cde43a7cb2771a9c63bf4e364ebbc941711d7934af",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-06-core-independence-from-domain-packs",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-07",
+      "uid": "f16ee42a-81e7-4fd8-a0bb-984e49cfc654",
+      "statement": "The Silverfire repository shall keep one MarsAudit.lean.",
+      "statement_digest": "sha256-ears-utf8-v1:39313038b5a8506c313715007b0927903c339d573386c2c299d7299e292f4d22",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-07-single-authoritative-marsaudit-file",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-08",
+      "uid": "87bccf08-9440-4cab-9eb2-780de82d699e",
+      "statement": "The Silverfire repository shall host the DBOS adapter as a module outside the core library.",
+      "statement_digest": "sha256-ears-utf8-v1:ff337da19536edfc7f78e2aef496c60c855e4d6ab6dea4d9b691406412ce695e",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-08-external-dbos-adapter-module",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q06-09",
+      "uid": "129fbc5d-56d8-4fa9-b911-af996a082689",
+      "statement": "The Silverfire core shall define a ReplayVerifier interface that the DBOS adapter implements.",
+      "statement_digest": "sha256-ears-utf8-v1:abc91acf11f361db3ce2935a0a218e44774058817db3e153dbe3b17cb470c76f",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-09-core-replayverifier-interface",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q06-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-01",
+      "uid": "13a1a355-55ab-4581-aaf3-efb1398a67f6",
+      "statement": "The Silverfire platform shall implement its control plane in MoonBit.",
+      "statement_digest": "sha256-ears-utf8-v1:0d5f759f77cd09b6ac4a256303ce99d20da5434c4312d3caf3154e953b3cb9c6",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-01-moonbit-control-plane-implementation",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-02",
+      "uid": "9cd2c14f-24a4-41c9-a707-5ba2cc99d73e",
+      "statement": "The Silverfire platform shall integrate each target language through a LanguageAdapter interface.",
+      "statement_digest": "sha256-ears-utf8-v1:89e3c117a4a39970057ffdda5f29b34238c4f0ad0f4ade1fbbb49f105fd916aa",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-02-languageadapter-integration-boundary",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-03",
+      "uid": "dc6fb319-8435-4d2e-be05-5deaf9a010db",
+      "statement": "The v1.0.0 release shall ship the MoonBit and Jasmin adapters.",
+      "statement_digest": "sha256-ears-utf8-v1:4ee498ef81e73da3fd8f3c541f98236c805f32c7785e6404d2c47d7cbc61376a",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-03-release-moonbit-and-jasmin-adapters",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-04",
+      "uid": "ecdd3163-a4c7-490b-b561-613986f15e4b",
+      "statement": "The contract IR row shall record target, row id, stable goal alias, interface digest, and contract digest.",
+      "statement_digest": "sha256-ears-utf8-v1:dc6f54e1d05fac8dcdfb2d6dd13b81cc3d5527b7cec807a9365d54948a489185",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-04-contract-row-identity-fields",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-05",
+      "uid": "2a969c02-c090-4e95-959e-e3b39979e658",
+      "statement": "The contract IR row shall record scope, preconditions, guarantees, effects, dependencies, named assumptions, and semantic profile.",
+      "statement_digest": "sha256-ears-utf8-v1:b684a31319f2888dda666bdcefdadbf4e086fa671b2ddf4f9ef83ae95f01e86e",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-05-contract-row-semantic-fields",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-06",
+      "uid": "5a050bb6-0437-4c92-8182-7be7387aa06e",
+      "statement": "The contract projection layer shall project goals from the moon prove, MARS, Quint, Veil, and EasyCrypt adapters into contract IR rows.",
+      "statement_digest": "sha256-ears-utf8-v1:4e3cb20cd01113e5b4b25dca50660c191e6712aaa671e7140e64985a20f2c938",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-06-prover-adapter-goal-projection",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-07",
+      "uid": "da8d8dca-cf73-4563-b348-a0dc65f0e0f4",
+      "statement": "The prover projection pipeline shall attach a per-definition translation check to each projected row.",
+      "statement_digest": "sha256-ears-utf8-v1:8203697cd0cc8907a3a7b6c10282520879c4e0a3f5e9489f4e31f1d8cbe35bec",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-07-per-definition-translation-check",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-08",
+      "uid": "107aca7c-5b2a-4571-b49e-ff45c77f0089",
+      "statement": "The contract binder shall bind each caller to callee row ids and interface digests rather than body digests.",
+      "statement_digest": "sha256-ears-utf8-v1:14c96f91db6b4e958ca09bec6410c08aeb9dd1f64f1c1c7a0f0725beb4680631",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-08-caller-binding-by-interface-digest",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q07-09",
+      "uid": "63b4cf2e-4324-4cc6-8b6e-8c902e9e684f",
+      "statement": "The contract model shall not use WhyML as its row format.",
+      "statement_digest": "sha256-ears-utf8-v1:3698491280ca9331ae594f0fad9c35275b024c8893add20f65444709b1c68693",
+      "specification": "specs/host-language-ir/spec.md#requirement-q07-09-no-whyml-contract-row-format",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q07-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-01",
+      "uid": "0c38203e-a13d-41b8-bc9d-814488616d4b",
+      "statement": "The Cell record shall hold one cell_id, one plan state, and one runtime state.",
+      "statement_digest": "sha256-ears-utf8-v1:c950869ee4a99ce231ba79d4168c29e0b3d0d7f97921aa2b9207914fc73c01e2",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-01-unified-cell-record-fields",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-02",
+      "uid": "487dfc2d-04dd-4b58-96a7-48d274466a31",
+      "statement": "The cell state model shall relate each plan state to its allowed runtime states through a total typed map.",
+      "statement_digest": "sha256-ears-utf8-v1:dd08fc62047889cc0836a8987ffae410b86806c58d6ce52076a61587c90875d0",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-02-total-typed-cell-state-map",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-03",
+      "uid": "b0b3682b-81db-44e0-8b53-f386df0ead04",
+      "statement": "If a cell lacks an APPROVED audit, then the coordinator shall not close the cell.",
+      "statement_digest": "sha256-ears-utf8-v1:ae12f0af9284f86e3345517dc43e7729dd9d3dde7ede7c32530e6174784bbcd3",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-03-cell-closure-requires-approved-audit",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-04",
+      "uid": "27104e38-6931-4989-8cb6-800eea183d34",
+      "statement": "If a cell lacks a matching replay through the ReplayVerifier, then the coordinator shall not close the cell.",
+      "statement_digest": "sha256-ears-utf8-v1:359ddc5659ecf8b75037fe76b9e6049783607f2341fb99d37aaedb2017bf97cb",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-04-cell-closure-requires-matching-replay",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-05",
+      "uid": "a19e5c48-e676-4038-82c7-a474a288762a",
+      "statement": "The check registry shall mint MARS obligation ids and Warden check ids in one namespace.",
+      "statement_digest": "sha256-ears-utf8-v1:e3d9f9d19bc5c2d045ea965c9350fcca2b628198a2710e814a3a31d0f4b3abc8",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-05-unified-obligation-and-check-namespace",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-06",
+      "uid": "2f1bf829-d759-4e75-981b-f938d8df41cf",
+      "statement": "The check registry shall hold one severity per id.",
+      "statement_digest": "sha256-ears-utf8-v1:c53a2597b4774c3a006cbacd41ca733913bec00d836fb3885d872e6e45a0ff4c",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-06-single-severity-per-registered-id",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-07",
+      "uid": "da649b35-46f8-42f6-a32e-4c163117ba99",
+      "statement": "The Warden registry shall record a scope class of host, run, cell, or path for each check.",
+      "statement_digest": "sha256-ears-utf8-v1:02218b59f38000b1785990bb7df0f6dca76b6901c1317c12776b55a696123d42",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-07-warden-check-scope-classes",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-08",
+      "uid": "2c9fd713-a6a2-4094-8a8c-2b2726dc6087",
+      "statement": "When evaluating a candidate cell for dispatch, the coordinator shall test host STOP, then invalid arming, then global CRITICAL findings, then scoped holds.",
+      "statement_digest": "sha256-ears-utf8-v1:c3d9c0e1c12ce6c014553b51cebfc444ee1c79a283177a482407fb6e04e87a8b",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-08-ordered-dispatch-predicate-precedence",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-09",
+      "uid": "06b0c6a7-c3fe-465b-93d2-7be9db75f6dd",
+      "statement": "While host STOP exists, the coordinator shall not dispatch any cell.",
+      "statement_digest": "sha256-ears-utf8-v1:a4402bb35b5ead71f56d40ba1c30c68ec445b503d68d3dd457f52172b807c3fc",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-09-host-stop-denies-all-dispatch",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-10",
+      "uid": "a69d1b64-0dd1-4546-ae25-2c79468f3a03",
+      "statement": "While arming is invalid, the coordinator shall not dispatch any cell.",
+      "statement_digest": "sha256-ears-utf8-v1:9553845e06b9247eeb4a2d000703418b9c246813f12fa5c0c97ce4f0422e4917",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-10-invalid-arming-denies-all-dispatch",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-11",
+      "uid": "f128aee7-bfd7-424d-ac43-e24e61fc8cf0",
+      "statement": "When dispatch reaches test 3 under a global CRITICAL finding, the coordinator shall allow only one designated repair cell under a ruling Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:34b96396e315e304e5012505f91020b12360477a6aaa14e6ab9a4992fc5d464f",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-11-global-critical-single-repair-dispatch",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-12",
+      "uid": "c21b7f7e-a31a-48a5-a9ad-d08153a9d3ef",
+      "statement": "When dispatch reaches test 4 under an in-scope non-global CRITICAL or HIGH finding, the coordinator shall hold affected non-repair cells.",
+      "statement_digest": "sha256-ears-utf8-v1:542bfed1288236d22b6ebbc47e093647d73a2cb367bb3ca66a51dde01afe7053",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-12-scoped-finding-holds-non-repair-cells",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-13",
+      "uid": "cca3cc35-7c63-4e17-976b-f79f3d1f5662",
+      "statement": "When dispatch reaches test 4 under a scoped hold, the coordinator shall allow dispatch of a cell designated as repair for that finding.",
+      "statement_digest": "sha256-ears-utf8-v1:defe19da0ae91b617b72a86704fcf29f3b43c14c226f3ca7498cea4e8aac5498",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-13-scoped-hold-allows-designated-repair",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-14",
+      "uid": "05ffa87c-7a87-4e12-a4a9-72ae092be5dc",
+      "statement": "If no fresh verified tick finishes without reporting the open finding, then the coordinator shall not clear the stop or hold.",
+      "statement_digest": "sha256-ears-utf8-v1:8237ad2b1ff98544547e1f5a9d8743bf54c02b97931ca2cdf8e83c855418cd8f",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-14-clearing-requires-fresh-verified-tick",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-15",
+      "uid": "2e00a2ea-ee19-40f9-861e-01ddd890bc9a",
+      "statement": "The coordinator shall not require a new tree to clear a stop or hold.",
+      "statement_digest": "sha256-ears-utf8-v1:2745c3eaacac49cbd7db2d80f2a3a80c0f1f16446ed51a71a41bba2736bdc89e",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-15-same-tree-clearing-of-stops-and-holds",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-16",
+      "uid": "65a3fd6b-ff10-4e0f-9319-5218926345d0",
+      "statement": "If a new Tick-0 Receipt that native lint accepts with a live Warden is absent, then the coordinator shall not clear invalid arming.",
+      "statement_digest": "sha256-ears-utf8-v1:7ed2ea9f416758204a0d08b48fabe1b0b2a5611df10ec8df55b83b4e9a3c4436",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-16-invalid-arming-clearing-criteria",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-16"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-17",
+      "uid": "d43bf908-54bb-4e47-b9bb-950c30671641",
+      "statement": "While host STOP exists alongside a valid repair ruling, the coordinator fixture shall deny dispatch.",
+      "statement_digest": "sha256-ears-utf8-v1:1e67c1e6f661d42775bad42771456530c074a05640e6154efff0a10af0cc5d70",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-17-fixture-denies-dispatch-under-host-stop",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-17"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-18",
+      "uid": "e62bb328-daf4-4f5e-8886-7fe15bf338c4",
+      "statement": "While arming is invalid, the coordinator fixture shall deny dispatch of a repair cell.",
+      "statement_digest": "sha256-ears-utf8-v1:397b1398e9d33f7fdeb2c53b60ddb26e29ad5cb5dd8dadc1cefffbb27a882b0b",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-18-fixture-denies-repair-under-invalid-arming",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-18"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-19",
+      "uid": "7b3e4d34-5cfa-4449-9ee9-ae79f01700c2",
+      "statement": "When a fresh verified tick completes on the same tree without reporting the fault, the coordinator fixture shall clear a global stop.",
+      "statement_digest": "sha256-ears-utf8-v1:ecfc5a5ed400b3b69ed57fcd1d24a1effa72e75ab56b3e797dfd02407c28b79a",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-19-fixture-clears-global-stop-on-same-tree",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-19"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-20",
+      "uid": "f8a49ff6-fba4-48f1-abc1-11b5d45f648e",
+      "statement": "The Warden shall set in_run_scope on each finding.",
+      "statement_digest": "sha256-ears-utf8-v1:a50295068fcafd831efb8eb4a638b7101509908f1bf5ddae33fd81858e2799ef",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-20-warden-sets-finding-run-scope-flag",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-20"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-21",
+      "uid": "9de1e0a6-6b13-4956-9fdf-bcc591a62a2f",
+      "statement": "The coordinator shall treat unknown scope as in scope.",
+      "statement_digest": "sha256-ears-utf8-v1:05324e9257f593bfa7410170db3c7a25cfdbf9cd978802a49be60192336d93fc",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-21-unknown-scope-defaults-to-in-scope",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-21"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-22",
+      "uid": "00364a8c-ff6d-48ce-b686-fc892878d5f9",
+      "statement": "The coordinator shall hold merge of named paths for an out-of-scope CRITICAL or HIGH finding.",
+      "statement_digest": "sha256-ears-utf8-v1:6ec761361071c2bb67bfcda7707c16dd0b9140c69bfba6a8666af78d99d03f72",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-22-merge-hold-for-out-of-scope-findings",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-22"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-23",
+      "uid": "1a54e73e-c5f1-4005-b48b-97e82ce54c11",
+      "statement": "If neither a fix nor an expiring ruling Receipt bound to the tree exists, then the coordinator shall not release the merge hold.",
+      "statement_digest": "sha256-ears-utf8-v1:d770b3c2831620f75867642f52708a9b811738278202ccbc3402ced6dd056613",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-23-merge-hold-release-conditions",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-23"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-24",
+      "uid": "88c91c5e-9d56-4da3-b6fc-cdbc97c403ea",
+      "statement": "The native lint checker shall verify the Tick-0 Receipt bytes and tree.",
+      "statement_digest": "sha256-ears-utf8-v1:70b2967e41ceb0ad00d747241d9eb35943e83e10d7a9131ce4c4631f5863d9b6",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-24-native-lint-tick-0-receipt-check",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-24"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-25",
+      "uid": "4f70ba9e-83fc-4b0b-8346-ed66aa0b20ab",
+      "statement": "The native lint checker shall verify that all time fields use Int64 epoch seconds.",
+      "statement_digest": "sha256-ears-utf8-v1:ceeb63fc5fce8ced29068932534c99e1ad4ed42820245237523653f797c24c32",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-25-native-lint-int64-epoch-timestamp-check",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-25"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-26",
+      "uid": "5d2a1f87-61f0-4c47-8647-9f1816c0424d",
+      "statement": "The native lint checker shall verify that the blocker graph contains no cycles.",
+      "statement_digest": "sha256-ears-utf8-v1:38314b49b5a31b3bbe8e2a8a82dc83ec45635f26b658cdd96909d4580da1bf5b",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-26-native-lint-acyclic-blocker-graph",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-26"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-27",
+      "uid": "360ef479-aa93-4423-afd6-94824c8399fe",
+      "statement": "The coordinator shall take time from its own clock rather than from a caller value.",
+      "statement_digest": "sha256-ears-utf8-v1:19f110a023937eb3a8bffec891efe491659611575f66a2fe9b28e0d3d2bd53da",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-27-coordinator-authoritative-internal-clock",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-27"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-28",
+      "uid": "5ebbc001-db62-4bcf-b506-0162b81d491c",
+      "statement": "The native lint checker shall reject a hold whose only repair depends on held work.",
+      "statement_digest": "sha256-ears-utf8-v1:fc5f7db87ee12c91e7d757a0eae3a75f1c4cd0eff941632ecb5ad934fb1a4376",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-28-native-lint-rejects-self-blocking-holds",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-28"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q08-29",
+      "uid": "49442dd2-723b-4963-b820-09f996e8728a",
+      "statement": "The production coordinator code shall call the proved kernels that the plan cites.",
+      "statement_digest": "sha256-ears-utf8-v1:3fba8bc1d09497a28391e0797383f1a02f9f2b366ccc45c5f006f3cb1725a8dd",
+      "specification": "specs/cells-scope-holds/spec.md#requirement-q08-29-production-code-calls-proved-kernels",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q08-29"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-01",
+      "uid": "8f8eb376-d5fe-4eb6-8b46-1f9726448567",
+      "statement": "The Warden shall load core checks and named packs through one registry.",
+      "statement_digest": "sha256-ears-utf8-v1:b5cfe77cb9bac3b272fcced3c2ce3ad2d2149fb4025e7493533d25d451e2591d",
+      "specification": "specs/warden/spec.md#requirement-q09-01-unified-warden-check-registry",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-02",
+      "uid": "883bbf82-5e56-4e17-929e-505cb0c2f46f",
+      "statement": "The Warden registry shall not allow a pack to disable a core check.",
+      "statement_digest": "sha256-ears-utf8-v1:ae6e8eed749d07ae4d1fbc1941211b2adb2c9773efda5b35490e901e13beac70",
+      "specification": "specs/warden/spec.md#requirement-q09-02-core-checks-immune-to-pack-disable",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-03",
+      "uid": "b5afb7a4-5a3c-40bd-901e-b3b1a1324daf",
+      "statement": "The build pipeline shall generate the Markdown and JSON check catalogs from registered definitions.",
+      "statement_digest": "sha256-ears-utf8-v1:c95af7b3287b470933a73fe4d7c87923b3220778aa536a98c0cb43bb10513280",
+      "specification": "specs/warden/spec.md#requirement-q09-03-generated-markdown-and-json-catalogs",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-04",
+      "uid": "7096b9f4-3d18-4595-a2dc-be9470aaedc5",
+      "statement": "When a committed check catalog differs from the generated catalog, the CI workflow shall fail the build.",
+      "statement_digest": "sha256-ears-utf8-v1:4345cc21d8a87e657433d694b2f8727f57a3e0d65403de20aa280ef196ce4f23",
+      "specification": "specs/warden/spec.md#requirement-q09-04-ci-catalog-drift-failure",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-05",
+      "uid": "169b53d2-fd12-4ef2-816e-fbda02af98e2",
+      "statement": "When a release gate cites a WD-SF check, the Warden shall execute that check as native code over verified Receipt bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:4c7823450f04e509c69c5f4d6e108dfbdcebdf998b5377f014e6119eb2157efc",
+      "specification": "specs/warden/spec.md#requirement-q09-05-gate-cited-wd-sf-native-execution",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-06",
+      "uid": "2d8fcbd9-e371-42c1-b75d-62a88941edb8",
+      "statement": "While an overlay record has no native handler, the Warden shall emit result unknown and level L0 for that record.",
+      "statement_digest": "sha256-ears-utf8-v1:21993a062cec9f687a628320633fd519805a2d7793a7a63f4662019a9630191f",
+      "specification": "specs/warden/spec.md#requirement-q09-06-unbacked-overlay-unknown-l0-verdict",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-07",
+      "uid": "eed23590-f43c-48fd-9c6c-f56d3401b079",
+      "statement": "The tick Receipt shall list enabled packs, executed checks, and skipped checks.",
+      "statement_digest": "sha256-ears-utf8-v1:5f06e92f1e3c6665bec884de59a6261d7b12ce7103c307aff3318351092c64ce",
+      "specification": "specs/warden/spec.md#requirement-q09-07-tick-receipt-pack-and-check-inventory",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q09-08",
+      "uid": "7b125002-890a-4207-9bf0-22309ecffe49",
+      "statement": "When a Warden tick skips a check, the tick Receipt shall record a reason for that skipped check.",
+      "statement_digest": "sha256-ears-utf8-v1:fdb2e400c133f1eb782b5e8ae76f3fa9646b7c50802de45fa84559bcd6e78294",
+      "specification": "specs/warden/spec.md#requirement-q09-08-tick-receipt-skipped-check-reasons",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q09-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-01",
+      "uid": "3e284421-2f9d-4a88-9be4-9d068cb79d71",
+      "statement": "The Silverfire core shall load pack gates, evidence kinds, TrustAssumption rules, Warden checks, and negative controls from silverfire-domain-pack/1 records.",
+      "statement_digest": "sha256-ears-utf8-v1:feac6c54237220c6219674105ce8559d39f00d582c16999a653300e99a057a6e",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-01-load-domain-pack-records",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-02",
+      "uid": "93301f3b-cb43-4e11-a819-5c4c9b5653a6",
+      "statement": "The pack loader shall map each pack evidence kind to a core Backend.",
+      "statement_digest": "sha256-ears-utf8-v1:d2f556796b3e5093f65e577cf27af1f7d60fec46abf971d21c06ec497f26b1e3",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-02-map-pack-evidence-kinds-to-core-backends",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-03",
+      "uid": "dbc22734-3516-4fa6-b093-c5f6463bfbd3",
+      "statement": "The pack loader shall reject a pack that adds an L3 evidence kind.",
+      "statement_digest": "sha256-ears-utf8-v1:cf844fb040f6d222abe1a2ae5eb09b7994bc4e4bf32ba09084fb86b701166261",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-03-reject-pack-l3-evidence-kinds",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-04",
+      "uid": "1d5c2fe4-0953-4796-95cf-894166fce74f",
+      "statement": "The pack loader shall reject a pack that raises a Backend cap.",
+      "statement_digest": "sha256-ears-utf8-v1:606064d5cdeeaff822c19fdf82d3c375045b846e383712ba3a5eca894db5590d",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-04-reject-pack-backend-cap-raises",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-05",
+      "uid": "00c7084a-ad0e-4ca9-8551-c5e3e2b4aa22",
+      "statement": "The pack loader shall reject a pack floor above the Backend cap.",
+      "statement_digest": "sha256-ears-utf8-v1:da89c7f9a2acc5d31e81c36e9ea8e6096ad48fe064b33bb46556daea82cb2f1d",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-05-reject-pack-floor-above-backend-cap",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-06",
+      "uid": "96d366d7-549e-401c-8f71-66918760adc2",
+      "statement": "The core MARS checker shall load A4, A5, and domain-specific rules only from loaded packs.",
+      "statement_digest": "sha256-ears-utf8-v1:99ef3432ee1ba1da1e70c17a7fc6c84103497dfe761d32bb3d3f9da08f7017e6",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-06-load-domain-rules-only-from-packs",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-07",
+      "uid": "a322aaf0-03b1-446b-87e9-1b65d914f166",
+      "statement": "The core verification build shall compile the ct, cat, and mt engines with no crypto or cardano import.",
+      "statement_digest": "sha256-ears-utf8-v1:7fb166bb21ee5eb5b1efc39d31d413f480d596367032c541393bec0e05cd1d70",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-07-build-core-engines-without-crypto-or-cardano-imports",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-08",
+      "uid": "e2e1013a-d7a2-4014-9bb0-080ad16d5009",
+      "statement": "The core MARS grammar shall define each core x-* field.",
+      "statement_digest": "sha256-ears-utf8-v1:d2b18ca98020bd4da9d39e8d58de56e130b7f66064c02156f892ad838c37ab3d",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-08-define-core-extension-fields-in-mars-grammar",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-09",
+      "uid": "61127a5f-dc6a-4fbb-8b60-fc09de629007",
+      "statement": "When a domain pack uses an x-* field, the domain pack shall register that field with a type and a checking effect.",
+      "statement_digest": "sha256-ears-utf8-v1:71c811dbedc83e9f6e86ffeff440990db40104306650e1e1c6d4721b277b28ab",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-09-register-pack-extension-fields-with-type-and-checking-effect",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-10",
+      "uid": "e2f7bc5f-5fde-49e7-87d2-c1ba7039499b",
+      "statement": "The MARS checker shall reject an x-* field that neither the core grammar nor a loaded pack registers.",
+      "statement_digest": "sha256-ears-utf8-v1:40c99821922a83be44390ffd35277c01b09636035e59b6fdbf5078ecdeeaad21",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-10-reject-unregistered-extension-fields",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q10-11",
+      "uid": "28c31c68-eec1-493a-b751-5b8b5d36899d",
+      "statement": "The crypto pack shall register x-ecdsa.assumption.",
+      "statement_digest": "sha256-ears-utf8-v1:aec160a6da87b121e25f67d8711ecfec5a8a700612cbd6b33a2c7909734ec25c",
+      "specification": "specs/domain-packs/spec.md#requirement-q10-11-register-ecdsa-assumption-field-in-crypto-pack",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q10-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-01",
+      "uid": "6974c1cd-32b4-48fb-bb19-a2c7b43e627e",
+      "statement": "The MARS checker shall require a witness Receipt for each assumed statement that states a proposition over program values.",
+      "statement_digest": "sha256-ears-utf8-v1:3e31799ba2c71bdd3df36e4c1d4213d19a676783ba3e9e81496d505b373248ca",
+      "specification": "specs/contract-model/spec.md#requirement-q11-01-require-witness-receipt-for-assumed-program-value-propositions",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-02",
+      "uid": "0be8a0fd-bb59-44c3-bca8-f0f4aec0757d",
+      "statement": "The MARS checker shall require a witness Receipt for each foreign contract.",
+      "statement_digest": "sha256-ears-utf8-v1:08199b94668b9966e8c5d2df2de45aeb75eef8541de2606bb892bd10e194f74f",
+      "specification": "specs/contract-model/spec.md#requirement-q11-02-require-witness-receipt-for-foreign-contracts",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-03",
+      "uid": "3579f545-1b16-44a7-9206-d03721d8465b",
+      "statement": "The MARS checker shall require a witness Receipt for each proof_axiomatized item.",
+      "statement_digest": "sha256-ears-utf8-v1:ada6143a20fa2775982416ef0a9ae24e221113e23004a12db1baa2951334687f",
+      "specification": "specs/contract-model/spec.md#requirement-q11-03-require-witness-receipt-for-proof-axiomatized-items",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-04",
+      "uid": "c232cc58-ad63-457c-ae5c-a69edf350394",
+      "statement": "The MARS checker shall not require a witness Receipt for a trust-catalog flag row or a hardness or hardware TrustAssumption.",
+      "statement_digest": "sha256-ears-utf8-v1:ad355ae21c4292d1042c9fa752903344130877f805ba998925c9a415042ff0d3",
+      "specification": "specs/contract-model/spec.md#requirement-q11-04-exempt-trust-catalog-flags-and-hardness-or-hardware-assumptions",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-05",
+      "uid": "ea777190-cf05-4288-bc40-e2b0f380e372",
+      "statement": "The witness Receipt shall record its provenance as prototype-runtime or formal-inhabitation.",
+      "statement_digest": "sha256-ears-utf8-v1:9afd555128a132711b2e24150dd57864f14c8376196c019487f553b2b4ab05c7",
+      "specification": "specs/contract-model/spec.md#requirement-q11-05-record-witness-receipt-provenance",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-06",
+      "uid": "354d2baf-21e8-4180-96f0-44f0cc797d6f",
+      "statement": "The MARS checker shall require one joint witness for the GIVEN premises of each row.",
+      "statement_digest": "sha256-ears-utf8-v1:438a8116fa6f104fc6220d38e271dcc266110579b04930ab75556bfe49eef28e",
+      "specification": "specs/contract-model/spec.md#requirement-q11-06-require-joint-witness-for-given-premises",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-07",
+      "uid": "768a71d0-4dd0-4163-96f3-d5e8440b64b6",
+      "statement": "The release linker shall follow plain USES edges, GIVEN edges, and the selected member of each USES ANY group.",
+      "statement_digest": "sha256-ears-utf8-v1:80fe6513a2e0180b31f7c6b2b271e267eaac79386236e7f5024926025e37760f",
+      "specification": "specs/contract-model/spec.md#requirement-q11-07-follow-plain-uses-and-given-and-selected-uses-any-edges",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-08",
+      "uid": "226d3edc-7a64-43e2-8530-8097ee41ff6f",
+      "statement": "The release linker shall follow every member of a USES ANY group that has no qualifying member.",
+      "statement_digest": "sha256-ears-utf8-v1:d1bf15a45840b83863ebbb41176b18453b53d6c8290cf8f82b7e10c0e564b1bf",
+      "specification": "specs/contract-model/spec.md#requirement-q11-08-follow-all-members-of-undischarged-uses-any-groups",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-09",
+      "uid": "03d31e69-d59a-4e7a-9ff9-ce766afbfff9",
+      "statement": "When a release target, plain USES edge, GIVEN edge, or selected USES ANY member reaches a failed row, the linker shall return failed.",
+      "statement_digest": "sha256-ears-utf8-v1:03e5a2c4f95d993cb412bbfb776901ccd391113656b84bde02827d0dc25cb98a",
+      "specification": "specs/contract-model/spec.md#requirement-q11-09-return-failed-for-failed-release-target-or-active-path",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-10",
+      "uid": "406bc2dd-1352-4e6e-893f-cb655ffd5135",
+      "statement": "When every member of an undischarged USES ANY group reaches a failed row, the release linker shall give result failed.",
+      "statement_digest": "sha256-ears-utf8-v1:6ec3d5f276041ad56b0038e62fa0f15e8b135f27e9dd20e094d49efb2da97e5e",
+      "specification": "specs/contract-model/spec.md#requirement-q11-10-return-failed-when-all-undischarged-uses-any-members-fail",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-11",
+      "uid": "61feb7e3-c615-4e18-94b3-627edc5e071b",
+      "statement": "When a release path reaches an unsatisfied release obligation and no failed rule applies, the release linker shall give result unknown.",
+      "statement_digest": "sha256-ears-utf8-v1:f5a16acee943f837e6da45de238451ac834b0f191af0276811bebc83d97b1c77",
+      "specification": "specs/contract-model/spec.md#requirement-q11-11-return-unknown-for-unsatisfied-release-obligation-without-failure",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-12",
+      "uid": "7b7d2c34-dfc1-443c-8494-f2365c501cba",
+      "statement": "When a GIVEN premise is neither satisfied nor a listed named assumption and no failed rule applies, the release linker shall give result unknown.",
+      "statement_digest": "sha256-ears-utf8-v1:960ee9c0f0d67cddcf9b911d2537ad5d085d8b7c0505e36cfe4989460dc86f12",
+      "specification": "specs/contract-model/spec.md#requirement-q11-12-return-unknown-for-unsatisfied-unlisted-given-premise-without-failure",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-13",
+      "uid": "cdc93455-fd54-443b-817a-727228f3c13b",
+      "statement": "The link Receipt shall list each release path that reaches an unsatisfied release obligation.",
+      "statement_digest": "sha256-ears-utf8-v1:dc29e14dc5c26962715398c60f0ac98e6dc64c23ba108d2c786ec2f1bb2dcf66",
+      "specification": "specs/contract-model/spec.md#requirement-q11-13-list-paths-reaching-unsatisfied-release-obligations-in-link-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-14",
+      "uid": "1434d767-7237-42cb-a241-82aebdb732b4",
+      "statement": "The link Receipt shall list the leftover premises and assumptions.",
+      "statement_digest": "sha256-ears-utf8-v1:78495aa3f6274ef6784433f1b45b54adc28aa3927faedc902134b8cf4df81aeb",
+      "specification": "specs/contract-model/spec.md#requirement-q11-14-list-leftover-premises-and-assumptions-in-link-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-15",
+      "uid": "e5d94ff9-5ada-4873-ad39-77090119159f",
+      "statement": "The link Receipt shall record the weakest level on each release path.",
+      "statement_digest": "sha256-ears-utf8-v1:8bcb22ef1be51f48dcec8a7f01fd21f4db66bcffe84870b64598bcb9fa2e8f95",
+      "specification": "specs/contract-model/spec.md#requirement-q11-15-record-weakest-level-on-each-release-path",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-16",
+      "uid": "e5f60c88-33fd-40da-b9da-fb296ad3d4b3",
+      "statement": "The release linker shall not lower a caller level because of a discharged foreign contract.",
+      "statement_digest": "sha256-ears-utf8-v1:c44d907acc0e9b3a32d97af852ac3abf8130096ae11c40d9dfb38a6aadc0c1f1",
+      "specification": "specs/contract-model/spec.md#requirement-q11-16-preserve-caller-level-across-discharged-foreign-contracts",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-16"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-17",
+      "uid": "ce5c1b56-5c27-416a-a90a-f073c9043ba5",
+      "statement": "The proof gate shall reject a contract-digest change in v1.0.0.",
+      "statement_digest": "sha256-ears-utf8-v1:6f2a73eace56399623a2d8149f2f6f35df5ec5a01a2b19627127a1dafcbdf644",
+      "specification": "specs/contract-model/spec.md#requirement-q11-17-reject-contract-digest-changes",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-17"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-18",
+      "uid": "afb5c6fd-39bc-42e9-800d-230512dfdc48",
+      "statement": "The proof gate shall require a non-empty expected contract digest list for each release target.",
+      "statement_digest": "sha256-ears-utf8-v1:e6ce2fc295bc5f25c8c1c5ef533ac5aeb0f3cfb5c999437d200637dc663d3414",
+      "specification": "specs/contract-model/spec.md#requirement-q11-18-require-non-empty-expected-contract-digest-list",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-18"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-19",
+      "uid": "a651834f-04df-46f5-92ba-8ae465837287",
+      "statement": "The continuous integration runner shall run the planted-fault matrix.",
+      "statement_digest": "sha256-ears-utf8-v1:c8203bd46ae663ef52c4c075da930ebf36c0bf394da1f0f62d85198ba04a0554",
+      "specification": "specs/contract-model/spec.md#requirement-q11-19-run-planted-fault-matrix-in-continuous-integration",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-19"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-20",
+      "uid": "f4286d0e-4c38-49c3-b960-b4b17430cd11",
+      "statement": "The continuous integration runner shall run the forged-and-honest verifier suites.",
+      "statement_digest": "sha256-ears-utf8-v1:18fb281f3d3cf0e2d56db4d5fb4839eb4728f82a39b7436017abcd0c008d120e",
+      "specification": "specs/contract-model/spec.md#requirement-q11-20-run-forged-and-honest-verifier-suites-in-continuous-integration",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-20"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-21",
+      "uid": "7eb5c8b3-3aca-423b-8a04-971b33cd42ad",
+      "statement": "The continuous integration runner shall run the cached-against-fresh oracle.",
+      "statement_digest": "sha256-ears-utf8-v1:db07b0089037d70e0af538ce59ff07b56958680418f12553fc78b10e2754e6c8",
+      "specification": "specs/contract-model/spec.md#requirement-q11-21-run-cached-against-fresh-oracle-in-continuous-integration",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-21"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-22",
+      "uid": "ce90cc5e-abde-46a0-b226-8442cc9db62c",
+      "statement": "If a planted fault has no matching guard in expected.tsv, then the continuous integration runner shall reject the run with result failed.",
+      "statement_digest": "sha256-ears-utf8-v1:9d0a19dd2b9ba6f95aacfff3b828366021d0d4bd0f0a58f325b7ed1784aab874",
+      "specification": "specs/contract-model/spec.md#requirement-q11-22-reject-unguarded-planted-faults-in-continuous-integration",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-22"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-23",
+      "uid": "f9017ee9-60c2-48d3-8443-08f0aa48fae8",
+      "statement": "The MARS checker shall reject a statement module that imports a proof module.",
+      "statement_digest": "sha256-ears-utf8-v1:3303f8b21806e03bebd2ce1b12f37c55208271a0fa14b4f0c66c387aa07b2a67",
+      "specification": "specs/contract-model/spec.md#requirement-q11-23-reject-proof-module-imports-in-statement-modules",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-23"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-24",
+      "uid": "159e0eb8-a8e1-4cda-b949-340805ce8f82",
+      "statement": "The repository shall maintain an append-only SoundnessRecord with kinds F, S, N, and Q.",
+      "statement_digest": "sha256-ears-utf8-v1:2c2ac67665e7d94d4d85ea59c758604ffe3029093b82642345a07adcdee566b9",
+      "specification": "specs/contract-model/spec.md#requirement-q11-24-maintain-append-only-soundnessrecord",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-24"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-25",
+      "uid": "5ffd49c6-05b4-42c7-879f-159974a14d97",
+      "statement": "When a Backend used by a release target has an open soundness fault, the release Gate shall block the release.",
+      "statement_digest": "sha256-ears-utf8-v1:e168e0e4707b18cd276ab1c5ef56ecdcf7ce2dcadbb4dfa2dadba45c97ec6439",
+      "specification": "specs/contract-model/spec.md#requirement-q11-25-block-release-gate-on-open-backend-soundness-fault",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-25"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-26",
+      "uid": "c06898b4-3f1e-47d1-8fcc-2e1a859836c8",
+      "statement": "When a GIVEN premise on a release path has result failed, the release linker shall give result failed rather than unknown.",
+      "statement_digest": "sha256-ears-utf8-v1:c945a200968073de291b01938cd6b25e6eb14ab778ea487fd7864e8cc1527b37",
+      "specification": "specs/contract-model/spec.md#requirement-q11-26-fixture-for-failed-given-premise-precedence",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-26"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-27",
+      "uid": "ca770153-cd3a-4e76-b2ab-603072fe84a1",
+      "statement": "When a GIVEN premise on a release path is owed and no failed rule applies, the release linker shall give result unknown.",
+      "statement_digest": "sha256-ears-utf8-v1:d615f9e035e866388fbabed0e319bd704264b37d422756a7a444bff75fa912ae",
+      "specification": "specs/contract-model/spec.md#requirement-q11-27-fixture-for-owed-given-premise-returning-unknown",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-27"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q11-28",
+      "uid": "c7c27ff5-b637-4ded-9e34-e491603bc5b0",
+      "statement": "When a GIVEN premise is a listed authorized named assumption, the linker shall not return failed or unknown solely because of that premise.",
+      "statement_digest": "sha256-ears-utf8-v1:faa1d3da98fda4c76f193c509f49584f1abfd188a19b5bdf613da89fde025bb1",
+      "specification": "specs/contract-model/spec.md#requirement-q11-28-fixture-for-authorized-listed-named-assumption",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q11-28"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-01",
+      "uid": "a639f0f1-4761-449f-99b3-7d890eb71333",
+      "statement": "The MoonBit FFI declaration shall carry a named foreign contract.",
+      "statement_digest": "sha256-ears-utf8-v1:801f8676bab2aff4e2abb785682f534ae094c4ab63807ff34ac8487f4587901b",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-01-carry-named-foreign-contract-on-moonbit-ffi-declaration",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-02",
+      "uid": "c4d5f435-8578-475c-8274-042f36339491",
+      "statement": "The EasyCrypt Receipt on the same tree shall discharge each foreign contract.",
+      "statement_digest": "sha256-ears-utf8-v1:34c446c9ae5cd3371bcc8e1019ab06f3d90a8fadf46cd8ceae2a8f78bf1c9e42",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-02-discharge-foreign-contract-with-same-tree-easycrypt-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-03",
+      "uid": "85332891-a5af-49f1-8833-e72e2f3b2e0e",
+      "statement": "If ABI, representation, alias, memory, or result contracts mismatch the linked symbol, then the linker shall reject foreign contract discharge.",
+      "statement_digest": "sha256-ears-utf8-v1:70eeabbdd06cdd59d377218e760d247eee95419de4b56103ed296c428793b7e7",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-03-reject-foreign-discharge-on-mismatched-abi-or-memory-contracts",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-04",
+      "uid": "d0ab9cd5-965e-4d11-973f-079e328ba3a2",
+      "statement": "The rewrite Gate shall accept a candidate only with an EasyCrypt equivalence Receipt through jasmin2ec against the frozen reference.",
+      "statement_digest": "sha256-ears-utf8-v1:87f12e6de0ee94ce2ded063b6c98b0fa21a00f0b0720ad59bb25a7c48af709b9",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-04-require-easycrypt-equivalence-receipt-at-rewrite-gate",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-05",
+      "uid": "8ccb46f3-6a9e-4c04-8677-2cc140ea0d02",
+      "statement": "The rewrite Gate shall require a passed jasmin-ct --doit Receipt for each candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:eab2d34ebd2736752365825ab6b813435562066ca90d79a83816d8ec66042f80",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-05-require-passed-jasmin-ct-doit-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-06",
+      "uid": "1e4caa54-904d-4a3f-bd40-2aaf0a187bfd",
+      "statement": "The rewrite Gate shall require a passed jasmin-ct --sct Receipt for each candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:749802e22b10fbee30f7b04b621ea28694ace386f565b1ec4435553ef4dbf47a",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-06-require-passed-jasmin-ct-sct-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-07",
+      "uid": "2076c37c-9961-44ea-ba9e-aa6a773b67bb",
+      "statement": "The rewrite Gate shall require a passed jasmin-checksafety Receipt for each candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:c2a81d1b0cb69d83e4cabb77005981e967b2591d11e4bb9c53823c0019148c84",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-07-require-passed-jasmin-checksafety-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-08",
+      "uid": "9591a94d-7906-4fae-8775-80c9ee600cb4",
+      "statement": "The rewrite Gate shall require each SLH operator of the reference in the candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:98a17725e90718f5df1efb0687a64bdef246b2595068482bcb673edb081d0937",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-08-require-reference-slh-operators-in-candidate",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-09",
+      "uid": "c1a27655-df79-4b41-a037-e1bd3515ef11",
+      "statement": "The rewrite Gate shall require the -stack-zero mode of the reference.",
+      "statement_digest": "sha256-ears-utf8-v1:6b4608f98dd98119f733e48a079cf134ca876f6af7009cd4a72e381a9f17aca6",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-09-require-reference-stack-zero-mode",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-10",
+      "uid": "dae8ca25-9dc3-48b4-ab18-e4b2091e587f",
+      "statement": "The rewrite Gate shall require a passed binary erasure Receipt for each candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:a6043697b562e5e81b90fd9334e95f9f9f6b1a89b25fa7621bc1df0df69d78a6",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-10-require-passed-binary-erasure-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-11",
+      "uid": "9e502070-316f-4c07-b11e-6def8025d3d9",
+      "statement": "The rewrite Gate shall require the frozen compile flags of the reference for each candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:bcf02bbd8a6c6197202059245774d58aa7676167dc4001d2a94d748fdae8a764",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-11-require-frozen-reference-compile-flags",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-12",
+      "uid": "0241a00b-5d37-4dd7-a8d9-c73d7cc5e253",
+      "statement": "The rewrite Gate shall require two builds of each candidate in the identified build environment with the same artifact sha256.",
+      "statement_digest": "sha256-ears-utf8-v1:2e52b12e94c18b293c636b240acc7812678da1bbbc6e9f786e5baa8148b2bb43",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-12-require-reproducible-candidate-build-sha256",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-13",
+      "uid": "871b6b9e-ed07-4fcc-9161-556bba44bbf1",
+      "statement": "When any required observation Receipt is missing, the rewrite Gate shall reject the candidate with status NEEDS-RUN.",
+      "statement_digest": "sha256-ears-utf8-v1:a404ef8ca675d88244b9043771388fd0313e19452d4c7b99da39f25132ba87e9",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-13-reject-candidate-on-missing-observation-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-14",
+      "uid": "78bf386a-20ee-44ab-bbe5-08a26e60f01e",
+      "statement": "The rewrite Gate shall require a hardware differential test for each instruction that the reference does not use.",
+      "statement_digest": "sha256-ears-utf8-v1:38884f3580fdc54ca389ba269408935670f0594573476cfaed7de29b83b699df",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-14-require-hardware-differential-test-for-new-instructions",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-15",
+      "uid": "9a6d2321-6951-4d3b-b525-7c6bf0200381",
+      "statement": "The search service shall return only reproduced concrete inputs as counterexamples.",
+      "statement_digest": "sha256-ears-utf8-v1:bf03f7044b6847b8f5f8e2a26a6f613c61a12063c90309657bf397d8fe05582f",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-15-return-only-reproduced-concrete-counterexamples",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-16",
+      "uid": "9840139f-b5f5-4666-a171-6afa0640265a",
+      "statement": "The search service shall keep failed proof goals as diagnostics.",
+      "statement_digest": "sha256-ears-utf8-v1:a6deeafbcfe56b63e4d07c4be64dc6224e48150372d787fcefb42b7e1ce5f7f1",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-16-keep-failed-proof-goals-as-diagnostics",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-16"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-17",
+      "uid": "ff5ad251-23e5-4bbb-97bb-704e114fd65e",
+      "statement": "The checker cell shall remain read-only to the search agent.",
+      "statement_digest": "sha256-ears-utf8-v1:2fe15597008f9c436f16a5cd81cf1c2df20af4d76f7e88b1b5ec43aa4649d985",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-17-keep-checker-cell-read-only-to-search-agent",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-17"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-18",
+      "uid": "5bf5b9e8-9212-409a-9c68-5d3e116a144c",
+      "statement": "The checker cell shall verify the frozen reference digests.",
+      "statement_digest": "sha256-ears-utf8-v1:0fb6691121faa321b4612eae06148cea539ab672123660e76ababaac7a522119",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-18-verify-frozen-reference-digests-in-checker-cell",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-18"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-19",
+      "uid": "8f9a02e8-18db-46bb-8f8e-32a51c43e07d",
+      "statement": "The v1.0.0 verified rewrite lane shall target x86-64 on jasminc 2026.09.1 identified by binary sha256.",
+      "statement_digest": "sha256-ears-utf8-v1:a9fd5f10755204538c860338d5c80ba61f5fb6fd5aee3f54de6d0f51e9ef0236",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-19-target-x86-64-on-pinned-jasminc-binary-sha256",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-19"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q12-20",
+      "uid": "4824df0e-ca71-4b22-a8c4-c68b52da80a5",
+      "statement": "The crypto pack shall describe AArch64 Jasmin as at most L1.",
+      "statement_digest": "sha256-ears-utf8-v1:a1ce082b49f2f632dba1e18ca8940ff4f853a13097b548d59262e772a039e790",
+      "specification": "specs/jasmin-lane/spec.md#requirement-q12-20-describe-aarch64-jasmin-as-at-most-l1-in-crypto-pack",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q12-20"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-01",
+      "uid": "1e0be628-3b93-47cd-a80a-038404a11bee",
+      "statement": "The pipeline controller shall execute the six typed stages in fixed order from stage 1 through stage 6.",
+      "statement_digest": "sha256-ears-utf8-v1:7bcfbde525d4b8ad206d06df5dd6c2760b465f38939e5850f1f583fc5cc11ec7",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-01-six-stage-execution-order",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-02",
+      "uid": "3ff5ba69-0cbb-4104-9bbb-763d8bdb1ec8",
+      "statement": "While a stage has no gate Receipt from the master coordinator, the pipeline controller shall not advance to the next stage.",
+      "statement_digest": "sha256-ears-utf8-v1:b24f3fcc0a95f3b41e4bd054dd0b640bb6867d738c7c9edea5e100abf6418be6",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-02-gate-receipt-required-for-advancement",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-03",
+      "uid": "3e293b39-47c6-4416-b3d9-1eeeee57a478",
+      "statement": "While a stage has no matching replay on the same tree and ToolchainDigest, the master coordinator shall not issue a stage gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:d684021f14a29653588a1aca61e78630cd0624ef364ac44a63d6baed953d1183",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-03-gate-receipt-requires-matching-replay",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-04",
+      "uid": "14a2f50f-85d6-41c1-9bc2-676d74649a88",
+      "statement": "While a stage has no APPROVED line from the audit lane, the master coordinator shall not issue a stage gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:7de337d4bdf7986111f92455c4c4fc03954ec52e8d3611bf5a69614709e31645",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-04-gate-receipt-requires-approved-audit",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-05",
+      "uid": "75d9b864-3e3f-4c33-b582-a9d49ba1448e",
+      "statement": "The master coordinator shall issue one run-open Receipt as the parent of the stage 1 gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:ea38c1cc44b99a5482831921eb87ecc21b1a7a5e08a23d602835c12cd14b4e5c",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-05-run-open-receipt-as-stage-1-parent",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-06",
+      "uid": "13f8009b-d297-43dd-a083-fbd988241380",
+      "statement": "The master coordinator shall bind the digests of all evidence Receipts of a stage into that stage gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:3daa042484ba783b1ef130e9b7b94d807367201c2e70497401c1a481eb3f4395",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-06-stage-gate-receipt-evidence-binding",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-07",
+      "uid": "cca59925-3be3-49d4-be1c-7e73d32cbce6",
+      "statement": "The obligation checker shall compute the attainable target of each release obligation from the row graph at stage 2.",
+      "statement_digest": "sha256-ears-utf8-v1:a6cdb70eb3c43036c638769eda8652c275774220a575c076e1e213d5db8d2024",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-07-stage-2-attainable-target-computation",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-08",
+      "uid": "db68f182-5c78-4e98-9b70-2e74703ee3ca",
+      "statement": "When the link Receipt lists a named assumption, the obligation checker shall exclude that assumption from the release obligations and from the unsatisfied count u.",
+      "statement_digest": "sha256-ears-utf8-v1:7fcd0aa69667b95a715923f60c12d0bd1ba24ee7695d5b72d11d6db3a7c72ef9",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-08-listed-named-assumption-exclusion",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-09",
+      "uid": "b48b8d1c-f57b-470c-aa78-631861a62f12",
+      "statement": "While other non-provisional obligations are satisfied and no checker fault is open, the fixture with a listed assumed GIVEN premise shall reach 4a done.",
+      "statement_digest": "sha256-ears-utf8-v1:67d68850cef1583db6fa3a843e6fa0695cb00d0f1f5af8b0816b364b2bde1683",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-09-assumed-given-premise-stage-4a-fixture",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-10",
+      "uid": "587d67c9-4a49-4489-9f96-85f319e6d519",
+      "statement": "If a release obligation has attainable target L0, then the stage 2 gate shall fail.",
+      "statement_digest": "sha256-ears-utf8-v1:fca940aa11be350d691099f1ba248c69f95086855e2c4cfe4c518356830af5d3",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-10-stage-2-rejects-attainable-target-l0",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-11",
+      "uid": "8c0b1141-4801-47d6-b3b5-d5cd361d5afd",
+      "statement": "If a pack floor exceeds the attainable target of a release obligation, then the stage 2 gate shall fail.",
+      "statement_digest": "sha256-ears-utf8-v1:2ecb21579032bc5b3acf5c29908e484d054d468560151d2dac797dc7c96635fd",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-11-stage-2-rejects-floor-above-target",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-12",
+      "uid": "58515179-d849-46dc-b368-7c6ee4e9fb71",
+      "statement": "While any non-provisional release obligation remains unsatisfied or a checker fault remains open, the stage 4a controller shall not exit with stop reason done.",
+      "statement_digest": "sha256-ears-utf8-v1:319a583c66dd0eaa20f2723d947506040861ddbb57c86cdb670a8993de7ebe62",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-12-stage-4a-done-exit-satisfaction-rule",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-13",
+      "uid": "8340ee1d-7f37-442c-a637-7ee957b9a13b",
+      "statement": "The stage 4a controller shall not compare candidate speed.",
+      "statement_digest": "sha256-ears-utf8-v1:2c8db0e26f6a77b020bce2a3ec13a4ccf14079d5bfe82be7aa51958a1b0eabc2",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-13-stage-4a-excludes-speed-comparison",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-14",
+      "uid": "c5f652f0-c91c-4934-a455-7bbd0294638c",
+      "statement": "While no stage 4a gate Receipt carries stop reason done, the pipeline controller shall not start stage 4b.",
+      "statement_digest": "sha256-ears-utf8-v1:5c0b4cb05d93e6fd307e98267207efa088bc52225aa9b410860945936f3eb215",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-14-stage-4b-requires-stage-4a-done-gate",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-15",
+      "uid": "236f7721-c0aa-44aa-8f7e-523192951c7f",
+      "statement": "The stage 5 entry gate shall require the stage 4b gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:eea5a394f56e398b4f4a93475245de4f322b42fbbafbed527c98ee9eaafe279e",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-15-stage-5-requires-stage-4b-gate-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-16",
+      "uid": "93408978-967f-4375-961a-45ecac09a943",
+      "statement": "When stage 4b stops without an accepted candidate and produces an advancing gate Receipt, the pipeline controller shall advance the stage 4a implementation.",
+      "statement_digest": "sha256-ears-utf8-v1:9cf49c70ebe1b513be63efef4aebc98c47bc57c1db718027c0ae683a9f3035f4",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-16-stage-4b-advancing-fallback-to-stage-4a",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-16"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-17",
+      "uid": "a6d65dbc-0006-4a5a-96a7-f97b27528810",
+      "statement": "While any foreign contract has no EasyCrypt discharge, the stage 5 gate shall not issue a stage 5 gate Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:9bc34639e58397eafc1448ce973d2e4e75d0e6875b1f8c76a6e4457e83e4c01c",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-17-stage-5-discharges-every-foreign-contract",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-17"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-18",
+      "uid": "1407e1bd-8425-4864-9d11-03f03de91bb8",
+      "statement": "When a candidate lowers any obligation verdict or evidence level in stage 4a or 4b or 6, the hill-climb evaluator shall reject that candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:5726dc8a82057ca5a82b19f4728629e2089c4635fce008d1c3029104c2fe328c",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-18-reject-candidate-lowering-verdict-or-level",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-18"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-19",
+      "uid": "9ce0ae25-f827-46c8-9d06-6fc9b332b9ea",
+      "statement": "When a candidate adds any new axiom in stage 4a or 4b or 6, the hill-climb evaluator shall reject that candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:8038c0ca586e816467c0b8ebc5f68c0620a40ae7da98c872af47dd9de2a9bace",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-19-reject-candidate-adding-new-axiom",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-19"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-20",
+      "uid": "062c4d11-98e6-4090-8c13-ba1e183409ba",
+      "statement": "When a candidate fails any security gate in stage 4a or 4b or 6, the hill-climb evaluator shall reject that candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:b1de2686c5731cd180bd888a3ea0bbd558eb49b1ced3cfab292621e37a521236",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-20-reject-candidate-failing-security-gate",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-20"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-21",
+      "uid": "cf515eb4-1713-4e41-8506-8bb29f7fef91",
+      "statement": "When a benchmark session initializes, the benchmark runner shall record its configuration in a Receipt ahead of the first timed run.",
+      "statement_digest": "sha256-ears-utf8-v1:9fb688cd623ab56d77a5c36f49d8ff6d21f505fea7b0cb1a061b9eafd8869f01",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-21-benchmark-configuration-receipt-recording",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-21"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-22",
+      "uid": "45529799-8fc2-49b2-ae3d-932828a95d26",
+      "statement": "If the benchmark sample count N is even or below 21, then the benchmark configuration validator shall reject the configuration Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:fc053882701f6c9d0b8e329722dba61643296f97a37242bb440d67c8720f0fce",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-22-benchmark-rejects-invalid-sample-count",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-22"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-23",
+      "uid": "aace20f3-c877-4507-9269-e4e2ad88be0d",
+      "statement": "The benchmark runner shall interleave baseline and candidate pairs in ABBA order on one pinned host.",
+      "statement_digest": "sha256-ears-utf8-v1:c9b6c9499f519f3c38f4df7ae9b20597ad73cdd68a9f0e9e634b5d417a77e2f4",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-23-benchmark-abba-interleaving-on-pinned-host",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-23"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-24",
+      "uid": "0da77fe9-56e4-4f97-9934-132c688aea66",
+      "statement": "The benchmark runner shall check the output of every timed call.",
+      "statement_digest": "sha256-ears-utf8-v1:28456ad27ebd46afe70620cead210afa6212ed6aae7a829533ce8c052aaac761",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-24-benchmark-output-verification-per-call",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-24"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-25",
+      "uid": "b9da272b-aaf0-42a5-9d37-ed64c0ca6a02",
+      "statement": "The benchmark runner shall compute the noise floor nf from an A/A baseline-against-baseline run under the same configuration.",
+      "statement_digest": "sha256-ears-utf8-v1:8005da28677b0c398dfbd5482a85afa86ca51c33e96cbd94d241f23c88cc86e0",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-25-benchmark-noise-floor-from-aa-run",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-25"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-26",
+      "uid": "2dc997f1-4b58-4343-b953-9e5a0957e583",
+      "statement": "The candidate selector shall use the current incumbent as the acceptance baseline.",
+      "statement_digest": "sha256-ears-utf8-v1:29afd6d7a23461f88e3b6c1810fa2cdec73745f3dd125447f805f160536e5bb9",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-26-selector-uses-current-incumbent-baseline",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-26"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-27",
+      "uid": "ede77983-ae32-4aae-8701-8705ff353864",
+      "statement": "If g <= 2 * nf or p95(candidate) > p95(baseline) * (1 + nf), then the candidate selector shall reject the candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:2db98cdfa121d470ae1b89615a7c1b62f47b32f6f68f85b3996c73d16d7489d1",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-27-selector-acceptance-inequality-rule",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-27"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-28",
+      "uid": "812f8fff-e0ca-49ed-9655-7073281a5d0a",
+      "statement": "When the incumbent updates, the pipeline controller shall measure the reference gain G against the stage-start reference under the benchmark protocol.",
+      "statement_digest": "sha256-ears-utf8-v1:1a094dc1ba1194531f037920afdd79e03e6a8fa91800943033b782012eacd016",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-28-reference-gain-measurement-on-update",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-28"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-29",
+      "uid": "2f90d886-8e5f-4291-9a3c-a4e1953dfc74",
+      "statement": "When the selector fixture supplies nf 0.02 and g 0.06 with baseline p95 100 and candidate p95 101, the candidate selector shall accept the candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:8f375c70c6a8f05913fc497b97c3b105dff7a28dcbbd86d249e8670871c7af55",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-29-selector-fixture-accepts-valid-gain",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-29"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-30",
+      "uid": "b7d87621-6390-4993-b511-e4fda28e7dc4",
+      "statement": "When the selector fixture supplies nf 0.02 and g 0.04, the candidate selector shall reject the candidate as a tie.",
+      "statement_digest": "sha256-ears-utf8-v1:ec2b12d1995363c4d95a2a3309bb77c4fbc477feb4470014df5f6329cd6ff6db",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-30-selector-fixture-rejects-gain-tie",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-30"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-31",
+      "uid": "f664cc41-a528-4890-95d6-84014e0c61d2",
+      "statement": "When the selector fixture supplies nf 0.02 and g 0.06 with baseline p95 100 and candidate p95 103, the candidate selector shall reject the candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:1d24a852b394af422b9bbbc9dac2cb5c377becf39995bd100bc6d21cbbe71cfb",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-31-selector-fixture-rejects-p95-regression",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-31"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-32",
+      "uid": "34089e7c-9935-4f26-8a56-932f867010fe",
+      "statement": "When a check or benchmark returns tool-error or timeout, the pipeline controller shall retry the same inputs at most 2 times.",
+      "statement_digest": "sha256-ears-utf8-v1:c322c81264ad770e03f968c3d6e306eae7edcd7ae0b4289e2072aa2456829151",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-32-retry-cap-on-tool-error-or-timeout",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-32"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-33",
+      "uid": "7d5cb944-e7f7-419b-a34f-f7eebf1263ee",
+      "statement": "The pipeline controller shall reject a candidate after its third failed attempt.",
+      "statement_digest": "sha256-ears-utf8-v1:eae51513f0154770586cd568db39208ca039cd4921105337321492dcb1fdea2f",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-33-reject-candidate-on-third-failed-attempt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-33"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-34",
+      "uid": "b9b37737-ca83-4f8c-88df-6887d6ef9bd6",
+      "statement": "The controller shall open a checker fault when the trusted checker returns tool-error on 3 consecutive candidates.",
+      "statement_digest": "sha256-ears-utf8-v1:d139ce867aaa54251fbc60d705de1a1b378c7db939eea3002dd75cb1c2ecafc1",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-34-open-checker-fault-after-three-candidates",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-34"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-35",
+      "uid": "24cc2a30-fc42-4662-982e-2765b643081e",
+      "statement": "The pipeline controller shall evaluate done, plateau, budget, and soundness block as the stage 4a stop triggers.",
+      "statement_digest": "sha256-ears-utf8-v1:f1f7604a6768b14afc29d1b838edd75f584849869114ea420e87f4b5efee0f19",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-35-stage-4a-stop-trigger-set",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-35"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-36",
+      "uid": "0630d33a-0e14-4e61-806d-611505e80096",
+      "statement": "The pipeline controller shall evaluate target met, plateau, budget, and soundness block as the stage 4b and stage 6 stop triggers.",
+      "statement_digest": "sha256-ears-utf8-v1:b6a4b9c1af89a7582e2a5b37716e326bd4f9131a1e83fe28d09c4875b1f3b90b",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-36-stage-4b-and-stage-6-stop-trigger-set",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-36"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-37",
+      "uid": "be13b434-c2ad-4ad7-b26d-eb48bb9b8551",
+      "statement": "When multiple stop triggers hold in one round, the controller shall apply the first in order soundness block, done, target met, budget, plateau.",
+      "statement_digest": "sha256-ears-utf8-v1:c4c003fd2391926a59d2c8af6d67ba5d34f0b224c5428719a9c8d529b89b5e99",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-37-stop-trigger-precedence-order",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-37"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-38",
+      "uid": "44e04c82-53d0-40b6-9541-443a76397621",
+      "statement": "When a search stage stops, the pipeline controller shall record every stop trigger that held in the final stage Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:875d88f35295ea707b75922660a05fb2b9d55934b327c76329a7521b1ed1e071",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-38-final-receipt-records-all-holding-triggers",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-38"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-39",
+      "uid": "b0629392-a43e-444b-a216-87371fd1c84c",
+      "statement": "When a search stage stops, the pipeline controller shall record the applied stop reason in the final stage Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:2f56bd0d8162c3e1361cda82c8de21ee97ab9796a3747adaee06c27cb695c9aa",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-39-final-receipt-records-applied-stop-reason",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-39"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-40",
+      "uid": "bcb97a44-f010-413a-8567-b62edaad0539",
+      "statement": "When a fixture round ends at u equal to 0 with one retry-exhausted candidate and no open fault, the controller shall apply done.",
+      "statement_digest": "sha256-ears-utf8-v1:68f509d85216465a20bdca13bfac7caf8409268df8d37434eaa3546bc77eb2e8",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-40-controller-fixture-gives-done-at-zero-unsatisfied",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-40"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-41",
+      "uid": "98db1455-9ea5-4c66-b7d7-26062fd3690c",
+      "statement": "When stage 4a stops without stop reason done, the controller shall block advancement to stage 4b.",
+      "statement_digest": "sha256-ears-utf8-v1:61058d9d3b729921f5b87746095a1b3fd5c2f29977937f7b8d9352a1d17d6d7a",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-41-non-done-stage-4a-stop-blocks-stage-4b",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-41"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-42",
+      "uid": "e850d7d3-a51f-4164-8b7e-17c4810e83f9",
+      "statement": "When a candidate changes any contract digest, the pipeline controller shall return the run to stage 2.",
+      "statement_digest": "sha256-ears-utf8-v1:15040c5751e0cff86b1483688ca845b6d29ebfbfab171a7125fbc73ec9626171",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-42-contract-digest-change-returns-to-stage-2",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-42"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-43",
+      "uid": "69d4445a-9e08-4b7a-a68d-7bf5a4dc29e9",
+      "statement": "When a stage 6 search ends without an accepted candidate, the pipeline controller shall keep the frozen stage 5 reference.",
+      "statement_digest": "sha256-ears-utf8-v1:75b336c49e2fef1ffe19fcc705359ec83f11ab1577dbdf4b0e48a255a504bb7f",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-43-stage-6-unaccepted-search-keeps-reference",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-43"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-44",
+      "uid": "8f7f4f73-204e-4471-977c-eb0906f9cce8",
+      "statement": "The end-to-end pipeline fixture shall execute all six stages with one foreign contract and one USES chain from L3 to L2.",
+      "statement_digest": "sha256-ears-utf8-v1:e07f8ad9cde5f5249cfbc9cd03b8d10c59e002f4e4bb5f78eb1243a11dc53349",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-44-six-stage-pipeline-fixture-with-foreign-contract",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-44"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-45",
+      "uid": "4595301e-e028-4570-9bd3-db7405e12c8f",
+      "statement": "When the trusted checker finishes a candidate with a result other than tool-error, the controller shall reset the consecutive tool-error count to 0.",
+      "statement_digest": "sha256-ears-utf8-v1:aa3a0cb7da007f0422412f4efd4e39bd93bcd357a6dde147c0e533195be57864",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-45-reset-consecutive-checker-tool-error-count",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-45"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-46",
+      "uid": "19b49e4b-6c30-4b5b-bc6f-69c5240c4556",
+      "statement": "When 3 trusted-checker tool-error attempts exhaust 1 candidate from streak 0, the controller shall not open a checker fault.",
+      "statement_digest": "sha256-ears-utf8-v1:cc25a4ad873a9d98ea770f1011a4fef2efd8eda8cb8cce1a7cb9f3b78a3dbe24",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-46-fixture-three-attempts-on-one-candidate",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-46"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-47",
+      "uid": "f1507ea5-0dcb-400f-887b-1526b18aaadd",
+      "statement": "When 3 consecutive candidates exhaust retries on trusted-checker tool-error at u equal to 0, the controller shall stop with soundness block.",
+      "statement_digest": "sha256-ears-utf8-v1:7f309f0461eaa9512042522441e2cee3183a50d0adc7a48120024e72baf9a6c5",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-47-fixture-three-consecutive-tool-error-candidates",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-47"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q13-48",
+      "uid": "8a78b07c-01b9-4623-993b-ae89d1457f14",
+      "statement": "When the stage 4b fallback fixture stops with soundness block, the controller shall block entry to stage 5.",
+      "statement_digest": "sha256-ears-utf8-v1:db0bf4c504da42fc97de7067c5e613e300d37a8d194d59c56475a8fd6103df58",
+      "specification": "specs/pipeline-stages/spec.md#requirement-q13-48-fixture-stage-4b-soundness-block-stops-entry",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q13-48"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-01",
+      "uid": "d8856dcd-ecb7-4f61-875c-6a2e2af23e42",
+      "statement": "The freeze gate shall read the minimum requirement set from one file whose sha256 digest the run-open Receipt records.",
+      "statement_digest": "sha256-ears-utf8-v1:374c918922640049602299cd4307b7b85a5845ed763a84c2e7871488190b3d20",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-01-freeze-gate-reads-minimum-requirement-set",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-01"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-02",
+      "uid": "6c1f5466-24bf-4e8c-af38-4a1c598f61da",
+      "statement": "The freeze gate shall reject any minimum requirement set whose sha256 digest differs from the council-approved digest.",
+      "statement_digest": "sha256-ears-utf8-v1:d9aa35f8ecf2af91c92b000508b1f7785d02f3dbe7a7082366d960cab27a8bc9",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-02-freeze-gate-rejects-unapproved-set-digest",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-02"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-03",
+      "uid": "936ca3eb-d395-4c0c-b3ed-11d5b8778f2e",
+      "statement": "The freeze gate shall reject any plan that omits an identifier from the minimum requirement set.",
+      "statement_digest": "sha256-ears-utf8-v1:69fe491b0398ce3aaad7399d91fb3d0c5fee4512414ef6e49191e2cbe58e7fdb",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-03-freeze-gate-rejects-plan-omitting-id",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-03"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-04",
+      "uid": "1505472a-f517-4c65-bc60-0a5f4f2abb27",
+      "statement": "While any identifier in the minimum requirement set has no check Receipt with result passed on the current tree, the freeze gate shall fail.",
+      "statement_digest": "sha256-ears-utf8-v1:d744a141aac9cddff9b7d2424b067c5f6448bfae709e364abb0ed9cde4f31724",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-04-freeze-gate-fails-on-missing-passed-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-04"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-05",
+      "uid": "0342db23-5b6f-4e82-85c7-cd5e515c7be3",
+      "statement": "The release gate shall not award discharge credit to any disabled path.",
+      "statement_digest": "sha256-ears-utf8-v1:4180313a76bc0ede47aefe1905b16b8d27536214f3321790c91996dc0e1a8620",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-05-release-gate-refuses-credit-for-disabled-path",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-05"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-06",
+      "uid": "c5980c9e-0fbc-4a0c-85bb-a8e6fb57027b",
+      "statement": "The release build system shall build the crypto pack and the non-crypto example from a clean install.",
+      "statement_digest": "sha256-ears-utf8-v1:d84966051e74f2a75bb16a5b74e472fb32ced0dd289058d0e55df95a37b9e4dc",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-06-clean-install-build-of-pack-and-example",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-06"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-07",
+      "uid": "7973d975-480f-4a32-ad1b-a88424721cd3",
+      "statement": "The crypto pack release lane shall execute all six pipeline stages.",
+      "statement_digest": "sha256-ears-utf8-v1:df557b4a8d7216c6521995e6a6c499e18e4a6eebbbb3833a20f64f146846c8fc",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-07-crypto-pack-runs-all-six-stages",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-07"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-08",
+      "uid": "a6d705a2-db88-404e-8dbf-9068c544950f",
+      "statement": "The non-crypto example lane shall execute stages 1 through 4 on a MoonBit target with zero crypto imports.",
+      "statement_digest": "sha256-ears-utf8-v1:8d2d0d36446bfe55f169a0176874aa56839e3e8f13070bddd1dd9da38df3e687",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-08-non-crypto-example-runs-stages-1-to-4",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-08"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-09",
+      "uid": "59db2cf7-f97a-424b-8f47-cf114be7c603",
+      "statement": "The non-crypto example lane shall execute stages 5 and 6 on one authored straight-line x86-64 .jazz kernel of at most 200 lines.",
+      "statement_digest": "sha256-ears-utf8-v1:fdbadbf20d5dbf649bb4c14888eb2747a256e97633e987dabf72276d1b817280",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-09-non-crypto-example-runs-stages-5-and-6",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-09"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-10",
+      "uid": "1a511aea-47c8-48ba-b473-4c05dc130b60",
+      "statement": "The non-crypto stage 5 kernel package shall provide an EasyCrypt functional specification.",
+      "statement_digest": "sha256-ears-utf8-v1:3ee95a0130988833c9de8a08d60b6d2f655e08dd217e7f43099801c4742adcdf",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-10-non-crypto-stage-5-easycrypt-spec",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-10"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-11",
+      "uid": "ae2168e3-1b19-4213-b30b-595f7fe18075",
+      "statement": "The release gate shall run a dependency-closure check finding zero core edges to any crypto or cardano package.",
+      "statement_digest": "sha256-ears-utf8-v1:cb0398342f2da562b5994071cacfd0fa5678e35471a115f54719d8a3b6fd3ddd",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-11-core-dependency-closure-rejects-crypto-edges",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-11"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-12",
+      "uid": "5c373f27-c90b-426e-8214-90b88c548e1a",
+      "statement": "The release build system shall compile each shipped package with --frozen on the pinned MoonBit toolchain.",
+      "statement_digest": "sha256-ears-utf8-v1:b9586e7cc66bab2c7ff156915dc0e034abe9fb422bb8cb073fe3de4b8ddfdd3e",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-12-frozen-build-of-every-shipped-package",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-12"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-13",
+      "uid": "058fbfb5-05f8-4753-aadc-6c639649a2db",
+      "statement": "When a shipped package fails its --frozen build, the release gate shall reject that package.",
+      "statement_digest": "sha256-ears-utf8-v1:080703fdff921012e1f84e19566947e7779ee5f10c3bb3dd818b9c660c054bce",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-13-release-gate-rejects-failed-frozen-build",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-13"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-14",
+      "uid": "b5c4147d-34d0-4cf8-9a29-aba72012308a",
+      "statement": "The freeze gate shall require a --frozen build Receipt with result passed on the pinned MoonBit toolchain for silverfire_mt.",
+      "statement_digest": "sha256-ears-utf8-v1:7d9dddc11c24b0303ff5f48fcdb8fa5337eb3f9d48f2e90897c849505fc01d2b",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-14-freeze-gate-requires-silverfire-mt-frozen-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-14"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-15",
+      "uid": "51b9f624-0db1-4677-947f-42f80df59d18",
+      "statement": "The freeze gate shall require a --frozen build Receipt with result passed on the pinned MoonBit toolchain for silverfire_mt_web.",
+      "statement_digest": "sha256-ears-utf8-v1:8ced3187adada3920b5e4aaaab611012381e4afa3bd5ae6b04d5eee6a30426e9",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-15-freeze-gate-requires-silverfire-mt-web-frozen-receipt",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-15"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-16",
+      "uid": "eefe50d1-7c60-4186-9d21-5228e0944566",
+      "statement": "The manual generator shall build the release manual from resolved source anchors and verified Receipts.",
+      "statement_digest": "sha256-ears-utf8-v1:6b5ec9928c675ad6e4e5c901708769838233bd2c58012cb100040211a4f1b175",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-16-manual-generator-builds-from-code-and-receipts",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-16"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-17",
+      "uid": "be06a780-6c4f-452e-b60c-f712947e4bf7",
+      "statement": "The release gate shall reject any manual code-fact statement whose source anchor fails to resolve.",
+      "statement_digest": "sha256-ears-utf8-v1:d1d8de002c379d77e26b7cdca8be597b93396e88b91eff67494a6c783fef16f3",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-17-release-gate-rejects-unresolved-manual-anchor",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-17"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-18",
+      "uid": "3af77554-a61c-463d-ab70-216c0019f741",
+      "statement": "The release gate shall reject any manual count, verdict, or level statement that has no verified Receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:f168c76fac7d8980ff93939d2c75a9427908dde42f2f6c274250ac1c752adcae",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-18-release-gate-rejects-unverified-manual-metric",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-18"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-19",
+      "uid": "5148fd17-5df9-4cb7-af08-ea4bfb39d9c8",
+      "statement": "The obligation ledger validator shall require each ledger to import a versioned TrustCatalog by name and digest.",
+      "statement_digest": "sha256-ears-utf8-v1:7cf7ff3ffe07a28818a7ed5bbd219a0587be5c03842a0ca9e2770fccae56ae45",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-19-ledger-imports-versioned-trustcatalog-by-digest",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-19"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-20",
+      "uid": "1624adac-059a-4845-b55c-e4d791551736",
+      "statement": "The obligation checker shall reject any inline copy of TrustCatalog rows in a ledger.",
+      "statement_digest": "sha256-ears-utf8-v1:f46d205e2ea4622775705e695073adbd21e36b64d1fd282c428f4383895a1ee7",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-20-checker-rejects-inline-trustcatalog-copy",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-20"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-21",
+      "uid": "e5e1db07-e1de-44ce-b2ba-847a7ca39c9a",
+      "statement": "The obligation checker shall compute discharge coverage per case of each obligation row.",
+      "statement_digest": "sha256-ears-utf8-v1:c08e7e93b72ca65cf96311577c86ecb5aab102c1705b509c15a58fc1330075b7",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-21-checker-computes-coverage-per-row-case",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-21"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-22",
+      "uid": "eb484487-fb6a-4604-b13e-e42a9f948b6b",
+      "statement": "The obligation checker shall credit a covering proof only for the row cases that the proof explicitly names.",
+      "statement_digest": "sha256-ears-utf8-v1:6bed99673fe9d2f53afa7ab7ef68dd272dac2509f5f43193b67454a06427df86",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-22-covering-proof-credits-named-cases-only",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-22"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-23",
+      "uid": "6ab10eb0-26a5-4719-8f06-66a2dfab2f3a",
+      "statement": "The ledger generator shall write each change ledger at openspec/changes/<change>/obligations.mars.",
+      "statement_digest": "sha256-ears-utf8-v1:38136f8541cc10161b480b4d4cb37add1f3de1a789638bdd90e4574511fd4119",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-23-generator-writes-change-root-ledger-path",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-23"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-24",
+      "uid": "8c0ada27-7860-423c-a993-314686798a69",
+      "statement": "The spec gate shall reject any ledger under openspec/specs and any obligations.delta.mars file.",
+      "statement_digest": "sha256-ears-utf8-v1:f011779143240323018c27f2a736e02bf9cdf37d324f920bf6b573fab2d84a29",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-24-spec-gate-rejects-legacy-ledger-layouts",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-24"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-25",
+      "uid": "03e7b5b1-e937-4133-ba39-4f683784ddc7",
+      "statement": "When the spec-gate fixture validates a change-root ledger at openspec/changes/<change>/obligations.mars, the spec gate shall accept that ledger.",
+      "statement_digest": "sha256-ears-utf8-v1:7c19d327b0b06041aa5ff01b8a0195b29f4c85ee88c6771dd75cb6c175c9414b",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-25-spec-gate-fixture-accepts-change-root-ledger",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-25"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-26",
+      "uid": "ef4f4c3c-f1db-4036-b65e-3298acee07d0",
+      "statement": "When the spec-gate fixture validates a ledger under openspec/specs, the spec gate shall reject that ledger.",
+      "statement_digest": "sha256-ears-utf8-v1:b384573c014b3077e2b0a9b156a09a3c00bbde706334b894822deb36c33a21ef",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-26-spec-gate-fixture-rejects-specs-dir-ledger",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-26"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-27",
+      "uid": "8b26114d-e416-4993-9ffb-f9bf55e92f5c",
+      "statement": "The interoperability specification shall state openspec/changes/<change>/obligations.mars as the canonical change-root ledger layout.",
+      "statement_digest": "sha256-ears-utf8-v1:73772bae122c1a9b702b31c34049ac45a4125a7db69a278ae2474bc3c0617d6a",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-27-interop-spec-states-change-root-layout",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-27"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-28",
+      "uid": "a48bcd01-88b1-4e3c-8d12-9948e624804a",
+      "statement": "When moon prove hits a Bool-lowering type error, the moon-prove runner shall report result tool-error.",
+      "statement_digest": "sha256-ears-utf8-v1:a676f0ec704bb8514d6a273a5ac5e2c494c6ae6847119576a8b48f42735e6772",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-28-moon-prove-runner-reports-bool-lowering-error",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-28"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-29",
+      "uid": "f708a9b9-d4f3-4e3e-932f-bc3c712a5f09",
+      "statement": "The moon-prove containment fixture shall verify result tool-error on the pinned moon prove Bool-lowering defect.",
+      "statement_digest": "sha256-ears-utf8-v1:4ca01fb6249b56d66b7fe84ffb2baebeaeae6e1b2b6f878b558775800eb51640",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-29-bool-lowering-containment-fixture",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-29"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "Q14-30",
+      "uid": "122a79ca-4d57-4d4a-a32e-6404119c166e",
+      "statement": "The toolchain lock shall pin the moon prove machine-integer prelude file by sha256 digest.",
+      "statement_digest": "sha256-ears-utf8-v1:09a58572fbff61a386adc6111661e145f5e76d3305d1bfe4f193461d04591921",
+      "specification": "specs/v1-scope/spec.md#requirement-q14-30-toolchain-lock-pins-prelude-by-digest",
+      "check": [
+        "/bin/false",
+        "NEEDS-RUN: Q14-30"
+      ],
+      "timeout": 30
+    }
+  ]
+}
