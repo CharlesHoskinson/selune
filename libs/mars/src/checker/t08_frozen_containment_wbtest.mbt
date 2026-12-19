@@ -918,6 +918,7 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     #|  THE `row2` SHALL PROVE "Row 2 trying to borrow proofA by name."
     #|end
   let doc = @syntax.parse_mars("borrow.mars", src)
+  let src_digest = t08_sha256_utf8_hex(src)
   let base_res = check_document(doc, CheckContext::empty())
   // Simulate Row1 having audited proof Mod.proofA (ONLY Row1 + Mod.proofA audited, NOT Mod.proofB, NOT Row2!)
   let rows_with_audit : Array[RowStatus] = []
@@ -937,25 +938,56 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     audited_rows: ["Row1"],
     rows: rows_with_audit,
   }
-  let rep = extract_document_case_coverage(audited_res)
-  // Negative control 1: case_a is covered, case_b on Row1 MUST remain open!
-  // Negative control 2: case_x on Row2 MUST remain open (no cross-row borrowing of Mod.proofA)!
+  let tree = t08_wb_tree40("a")
+  let mk_ev = fn(
+    row : String,
+    target : String,
+    cases : Array[String],
+    tr : String,
+    sdig : String,
+  ) {
+    let run_json = match
+      make_verified_case_proof_run_receipt_v2(
+        row, target, cases, Proved, tr, "borrow.mars", sdig,
+      ) {
+      Ok(j) => j
+      Err(e) => abort(e)
+    }
+    make_verified_case_evidence(
+      row,
+      target,
+      cases,
+      Proved,
+      tr,
+      source_digest=sdig,
+      proof_run_receipt_json=run_json,
+    )
+  }
+  let ev_a = mk_ev("Row1", "Mod.proofA", ["case_a"], tree, src_digest)
+  // Negative control 1 (W2-11 r3): audit-only fallback is GONE -> audited_res with NO verified evidence covers 0!
+  let rep_audit_only = extract_document_case_coverage(
+    audited_res,
+    expected_tree_sha=tree,
+    expected_source_digest=src_digest,
+  )
+  assert_false(rep_audit_only.ok)
+  assert_eq(rep_audit_only.covered_cases, 0)
+
+  // Negative control 2: verified evidence for (Row1, Mod.proofA, ["case_a"]) covers ONLY case_a,
+  // NOT case_b on Row1 and NOT case_x on Row2 (no cross-row borrowing)!
+  let rep = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_a],
+    expected_tree_sha=tree,
+    expected_source_digest=src_digest,
+  )
   assert_false(rep.ok)
   assert_eq(rep.covered_cases, 1)
   assert_eq(rep.total_cases, 3)
   assert_true(rep.uncovered_cases.contains(("Row1", "case_b")))
   assert_true(rep.uncovered_cases.contains(("Row2", "case_x")))
 
-  // Negative control 3: Sealed VerifiedCaseProofEvidence bound to (Row1, Mod.proofA, ["case_a"])
-  // MUST NOT cover case_b on Row1 or case_x on Row2, and tampered JSON fails decode closed!
-  let tree = t08_wb_tree40("a")
-  let ev_a = make_verified_case_evidence(
-    "Row1",
-    "Mod.proofA",
-    ["case_a"],
-    Proved,
-    tree,
-  )
+  // Negative control 3: Sealed VerifiedCaseProofEvidence round-trips cleanly and tampered JSON fails decode closed!
   let ev_json = encode_verified_case_evidence_json(ev_a)
   assert_eq(decode_verified_case_evidence_json(ev_json), Ok(ev_a))
   let ev_tampered = ev_json.replace(old="case_a", new="case_b")
@@ -964,30 +996,23 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
   let rep_ev_only_a = extract_document_case_coverage(
     base_res,
     verified_evidence=[ev_a],
+    expected_tree_sha=tree,
+    expected_source_digest=src_digest,
   )
   assert_false(rep_ev_only_a.ok)
   assert_eq(rep_ev_only_a.covered_cases, 1)
   assert_true(rep_ev_only_a.uncovered_cases.contains(("Row1", "case_b")))
   assert_true(rep_ev_only_a.uncovered_cases.contains(("Row2", "case_x")))
 
-  // Positive control: sealed verified evidence explicitly bound to EVERY (row_id, proof_target, cases) covers cleanly!
-  let ev_b = make_verified_case_evidence(
-    "Row1",
-    "Mod.proofB",
-    ["case_b"],
-    Proved,
-    tree,
-  )
-  let ev_r2 = make_verified_case_evidence(
-    "Row2",
-    "Mod.proofA",
-    ["case_x"],
-    Proved,
-    tree,
-  )
+  // Positive control: sealed verified evidence explicitly bound to EVERY (row_id, proof_target, cases),
+  // current tree, current source digest, and verified ReceiptV2 proof run covers cleanly!
+  let ev_b = mk_ev("Row1", "Mod.proofB", ["case_b"], tree, src_digest)
+  let ev_r2 = mk_ev("Row2", "Mod.proofA", ["case_x"], tree, src_digest)
   let rep_full = extract_document_case_coverage(
     base_res,
     verified_evidence=[ev_a, ev_b, ev_r2],
+    expected_tree_sha=tree,
+    expected_source_digest=src_digest,
   )
   assert_true(rep_full.ok)
   assert_eq(rep_full.covered_cases, 3)
@@ -1090,4 +1115,187 @@ test "W2-12 (Q14-19 & Q14-20): Silverfire obligation ledgers enforce TrustCatalo
   )
   let sf_good_res = check_document(sf_good_doc, default_ctx_with_cat)
   assert_true(sf_good_res.ok)
+}
+
+///|
+test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, source-digest mismatch, and unverified proof run" {
+  let src =
+    #|mars 1.0
+    #|module AuditFallbackTest version 1.0.0
+    #|requirement Row1:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  x-case.name "C1"
+    #|  x-case.name "C2"
+    #|  x-case.proof "Mod.proofA:C1,C2"
+    #|  THE `row1` SHALL PROVE "Two-case row claiming both C1 and C2 on already-audited proofA."
+    #|end
+  let doc = @syntax.parse_mars("audit_fallback.mars", src)
+  let src_digest = t08_sha256_utf8_hex(src)
+  let other_src_digest = t08_sha256_utf8_hex(src + "\n// edited\n")
+  let cur_tree = t08_wb_tree40("b")
+  let old_tree = t08_wb_tree40("a")
+  let base_res = check_document(doc, CheckContext::empty())
+  let rows_with_audit : Array[RowStatus] = []
+  for r in base_res.rows {
+    rows_with_audit.push({ ..r, closure: "model-proved", proof_target: "Mod.proofA" })
+  }
+  let audited_res : CheckResult = {
+    ..base_res,
+    audited_rows: ["Row1"],
+    rows: rows_with_audit,
+  }
+  // 1. Audit-only fallback deleted: ZERO evidence -> covers 0!
+  let rep_no_ev = extract_document_case_coverage(
+    audited_res,
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+  )
+  assert_false(rep_no_ev.ok)
+  assert_eq(rep_no_ev.covered_cases, 0)
+  assert_true(rep_no_ev.uncovered_cases.contains(("Row1", "C1")))
+  assert_true(rep_no_ev.uncovered_cases.contains(("Row1", "C2")))
+
+  // 2. Adding second case C2 to already-audited proof covering ONLY [C1] -> C2 MUST fail!
+  let run_c1 = match
+    make_verified_case_proof_run_receipt_v2(
+      "Row1", "Mod.proofA", ["C1"], Proved, cur_tree, "audit_fallback.mars",
+      src_digest,
+    ) {
+    Ok(j) => j
+    Err(e) => fail(e)
+  }
+  let ev_c1_only = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1"],
+    Proved,
+    cur_tree,
+    source_digest=src_digest,
+    proof_run_receipt_json=run_c1,
+  )
+  let rep_c1_only = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_c1_only],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+  )
+  assert_false(rep_c1_only.ok)
+  assert_eq(rep_c1_only.covered_cases, 1)
+  assert_true(rep_c1_only.uncovered_cases.contains(("Row1", "C2")))
+
+  // 3. Reusing old tree's verified record against new current tree -> REJECTED!
+  let run_old_tree = match
+    make_verified_case_proof_run_receipt_v2(
+      "Row1", "Mod.proofA", ["C1", "C2"], Proved, old_tree, "audit_fallback.mars",
+      src_digest,
+    ) {
+    Ok(j) => j
+    Err(e) => fail(e)
+  }
+  let ev_old_tree = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    Proved,
+    old_tree,
+    source_digest=src_digest,
+    proof_run_receipt_json=run_old_tree,
+  )
+  let rep_old_tree = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_old_tree],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+  )
+  assert_false(rep_old_tree.ok)
+  assert_eq(rep_old_tree.covered_cases, 0)
+  assert_true(rep_old_tree.rejected_claims.join(" ").contains("tree-oid-mismatch"))
+
+  // 4. Source-digest mismatch -> REJECTED!
+  let run_stale_src = match
+    make_verified_case_proof_run_receipt_v2(
+      "Row1", "Mod.proofA", ["C1", "C2"], Proved, cur_tree, "audit_fallback.mars",
+      other_src_digest,
+    ) {
+    Ok(j) => j
+    Err(e) => fail(e)
+  }
+  let ev_stale_src = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    Proved,
+    cur_tree,
+    source_digest=other_src_digest,
+    proof_run_receipt_json=run_stale_src,
+  )
+  let rep_stale_src = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_stale_src],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+  )
+  assert_false(rep_stale_src.ok)
+  assert_eq(rep_stale_src.covered_cases, 0)
+  assert_true(
+    rep_stale_src.rejected_claims.join(" ").contains("source-digest-mismatch"),
+  )
+
+  // 5. Raw self-attested record lacking verified ReceiptV2 proof run -> REJECTED!
+  let ev_unverified = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    Proved,
+    cur_tree,
+    source_digest=src_digest,
+    proof_run_receipt_json="{}",
+  )
+  assert_true(
+    decode_verified_case_evidence_json(
+      encode_verified_case_evidence_json(ev_unverified),
+    )
+      is Err(_),
+  )
+  let rep_unver = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_unverified],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+  )
+  assert_false(rep_unver.ok)
+  assert_eq(rep_unver.covered_cases, 0)
+  assert_true(
+    rep_unver.rejected_claims.join(" ").contains("unverified-proof-run"),
+  )
+
+  // 6. Positive control: exact matching current tree + real source digest + verified ReceiptV2 proof run + [C1, C2] -> PASSES!
+  let run_full = match
+    make_verified_case_proof_run_receipt_v2(
+      "Row1", "Mod.proofA", ["C1", "C2"], Proved, cur_tree, "audit_fallback.mars",
+      src_digest,
+    ) {
+    Ok(j) => j
+    Err(e) => fail(e)
+  }
+  let ev_full = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    Proved,
+    cur_tree,
+    source_digest=src_digest,
+    proof_run_receipt_json=run_full,
+  )
+  let rep_ok = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_full],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+  )
+  assert_true(rep_ok.ok)
+  assert_eq(rep_ok.covered_cases, 2)
+  assert_true(rep_ok.uncovered_cases.is_empty())
 }

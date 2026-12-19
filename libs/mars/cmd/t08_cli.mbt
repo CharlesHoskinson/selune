@@ -657,11 +657,13 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
 ///|
 /// Per-row-case discharge coverage CLI command (`Q14-21`, `Q14-22`, `W2-11`).
 /// Strictly rejects plain-text `--verified-proof` name assertions on the
-/// production coverage gate; requires audited ledger rows or sealed
-/// `--evidence <file.json>` bound to exact `(row_id, proof_target, named_cases)`.
+/// production coverage gate; requires sealed `--evidence <file.json>` bound to
+/// exact `(row_id, proof_target, named_cases)`, live current git `HEAD^{tree}`,
+/// exact ledger source SHA-256, and a verified embedded `ReceiptV2` proof run.
 fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 check-case-coverage <file.mars> [--evidence <verified_case_evidence.json>]... [--format json|text]"
+  let usage = "Usage: mars1 check-case-coverage <file.mars> [--tree <git-tree-oid>] [--evidence <verified_case_evidence.json>]... [--format json|text]"
   let mut mars_file = ""
+  let mut tree_override = ""
   let evidence_paths : Array[String] = []
   let mut json_mode = false
   let mut i = 2
@@ -670,8 +672,11 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     if a == "--verified-proof" {
       return (
         2,
-        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> bound to exact (row_id, proof_target, named_cases)",
+        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> bound to exact (row_id, proof_target, named_cases), current tree, source digest, and verified ReceiptV2 proof run",
       )
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree_override = trim_str(args[i + 1])
+      i = i + 2
     } else if a == "--evidence" && i + 1 < args.length() {
       evidence_paths.push(args[i + 1])
       i = i + 2
@@ -701,6 +706,40 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   if mars_file == "" {
     return (2, usage)
   }
+  // W2-11: Resolve actual current git tree OID and actual ledger source bytes SHA-256!
+  let abs_mars = host_realpath(mars_file)
+  let mars_dir = path_dirname(abs_mars)
+  let resolved_tree = match rm_resolve_git_tree_oid(mars_dir) {
+    Ok(live_tree) => {
+      if tree_override != "" && tree_override != live_tree {
+        return (
+          2,
+          "W2-11[tree-oid-mismatch]: --tree '" +
+          tree_override +
+          "' contradicts live git HEAD^{tree} '" +
+          live_tree +
+          "'",
+        )
+      }
+      live_tree
+    }
+    Err(e) =>
+      return (
+        2,
+        "W2-11: cannot resolve live current git HEAD^{tree} for '" +
+        mars_file +
+        "': " +
+        e,
+      )
+  }
+  let actual_source_digest = match sha256_file_hex(abs_mars) {
+    Ok(h) => h
+    Err(e) =>
+      return (
+        2,
+        "W2-11: cannot hash ledger source file '" + mars_file + "': " + e,
+      )
+  }
   let verified_evidence : Array[@checker.VerifiedCaseProofEvidence] = []
   for ep in evidence_paths {
     let raw = @fs.read_file_to_string(ep) catch {
@@ -723,6 +762,8 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   let rep = @checker.extract_document_case_coverage(
     res,
     verified_evidence~,
+    expected_tree_sha=resolved_tree,
+    expected_source_digest=actual_source_digest,
   )
   let out = if json_mode {
     @checker.encode_case_coverage_report_json(rep)
