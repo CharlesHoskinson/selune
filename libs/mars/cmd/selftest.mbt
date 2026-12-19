@@ -1930,12 +1930,17 @@ fn verify_ctoridx_controls(
   let bytes_a = @fs.read_file_to_bytes(auditor) catch {
     _ => return fail_cleanup("ctorIdx controls: cannot read " + auditor)
   }
-  let bytes_b = @fs.read_file_to_bytes(auditor_next) catch {
-    _ => return fail_cleanup("ctorIdx controls: cannot read " + auditor_next)
-  }
-  if sha256_bytes_hex(bytes_a) != sha256_bytes_hex(bytes_b) {
+  let (next_link_rc, _, _) = run_capture(
+    ["test", "-L", auditor_next],
+    repo_root,
+    [],
+  )
+  if next_link_rc == 0 ||
+     (@fs.is_file(auditor_next) catch { _ => false }) ||
+     (@fs.is_dir(auditor_next) catch { _ => false }) {
     return fail_cleanup(
-      "ctorIdx controls: MarsAudit.lean copies are not byte-identical",
+      "ctorIdx controls: Q06-07 duplicate MarsAudit.lean must not exist at " +
+      auditor_next,
     )
   }
   @fs.write_bytes_to_file(tmp + "/MarsAudit.lean", bytes_a) catch {

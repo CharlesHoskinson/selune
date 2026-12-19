@@ -2875,9 +2875,10 @@ fn run_quint_exercise(
 }
 
 ///|
-/// Locate `MarsAudit.lean` cleanly without hardcoded paths:
-/// prefers self-contained `libs/mars/lean/MarsAudit.lean` (or standalone `<mars>/lean/MarsAudit.lean`),
-/// then falls back to `mars-next/lean/MarsAudit.lean`, and finally `MARS_AUDIT`.
+/// Locate the single authoritative `MarsAudit.lean` cleanly without hardcoded paths (`Q06-07`):
+/// uses self-contained `libs/mars/lean/MarsAudit.lean` (or standalone `<mars>/lean/MarsAudit.lean`
+/// outside `mars-next`), never falls back to legacy `mars-next/lean/MarsAudit.lean`,
+/// then checks `MARS_AUDIT` (refusing `mars-next/lean/MarsAudit.lean`) and local installation.
 fn find_mars_audit_lean(mars_file : String) -> String? {
   let seeds : Array[String] = []
   let argv = @env.args()
@@ -2888,7 +2889,7 @@ fn find_mars_audit_lean(mars_file : String) -> String? {
   if mars_file.length() > 0 {
     seeds.push(path_dirname(host_realpath(mars_file)))
   }
-  // Pass 1: self-contained `libs/mars/lean/MarsAudit.lean` (or standalone `lean/MarsAudit.lean` outside `mars-next`)
+  // Pass 1: authoritative `libs/mars/lean/MarsAudit.lean` (or standalone `lean/MarsAudit.lean` outside `mars-next`)
   for seed in seeds {
     let mut cur = seed
     for _ in 0..<10 {
@@ -2910,32 +2911,14 @@ fn find_mars_audit_lean(mars_file : String) -> String? {
       cur = parent
     }
   }
-  // Pass 2: legacy fallback `mars-next/lean/MarsAudit.lean`
-  for seed in seeds {
-    let mut cur = seed
-    for _ in 0..<10 {
-      let base = if cur == "/" { "" } else { cur }
-      for suffix in ["/mars-next/lean/MarsAudit.lean", "/lean/MarsAudit.lean"] {
-        let cand = base + suffix
-        if (@fs.is_file(cand) catch { _ => false }) {
-          return Some(host_realpath(cand))
-        }
-      }
-      let parent = path_dirname(cur)
-      if parent == cur || parent.length() == 0 {
-        break
-      }
-      cur = parent
-    }
-  }
-  // Pass 3: explicit `MARS_AUDIT` environment variable fallback
+  // Pass 2: explicit `MARS_AUDIT` environment variable fallback (refusing duplicate `mars-next/lean/MarsAudit.lean`)
   let env_p = host_getenv("MARS_AUDIT")
-  if env_p.length() > 0 {
+  if env_p.length() > 0 && !env_p.has_suffix("/mars-next/lean/MarsAudit.lean") {
     if (@fs.is_file(env_p) catch { _ => false }) {
       return Some(host_realpath(env_p))
     }
   }
-  // Pass 4: user local share installation fallback (`$HOME/.local/share/mars1/...`)
+  // Pass 3: user local share installation fallback (`$HOME/.local/share/mars1/...`)
   let home_p = host_getenv("HOME")
   if home_p.length() > 0 {
     let installed = home_p +
