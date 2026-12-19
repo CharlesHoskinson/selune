@@ -3,6 +3,5 @@ pkgtype(kind: "executable")
 import {
   "hoskinson/agentic_evidence" @ev,
   "hoskinson/selune_coordinator" @coord,
-  "moonbitlang/core/debug",
   "moonbitlang/core/env",
 }

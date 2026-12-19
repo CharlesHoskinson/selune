@@ -46,7 +46,7 @@ pub fn cmd_cancel(String, String?, String?, String?) -> Result[@json.Json, Strin
 
 pub fn cmd_cli_manual_verify(String, String, String, Array[String]) -> Result[@json.Json, String]
 
-pub fn cmd_cli_pipeline_check(String, String?, String?, Bool) -> Result[@json.Json, String]
+pub fn cmd_cli_pipeline_check(String, String?, String?, Bool, receipt_json_opt? : String?, chain_files? : Array[String], chain_json_opt? : String?, expected_stage_opt? : String?, stop_state_json_opt? : String?, stop_state_file_opt? : String?) -> Result[@json.Json, String]
 
 pub fn cmd_cli_pipeline_run(String, String?, Bool) -> Result[@json.Json, String]
 

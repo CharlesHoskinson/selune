@@ -26,63 +26,150 @@ fn cli_q13_select_fixtures(
 }
 
 ///|
-/// `agentic --repo DIR pipeline-check [--target FIXTURE] [--file RECEIPT.json]`
+/// `agentic --repo DIR pipeline-check [--target FIXTURE] [--file RECEIPT.json | --receipt-json JSON] [--receipt CHAIN.json ... | --chain-json JSON] [--expected-stage STAGE] [--stop-state-json JSON | --stop-state-file PATH] [--require-clean|--strict-proof-gate]`
 pub fn cmd_cli_pipeline_check(
   repo : String,
   target_opt : String?,
   receipt_file_opt : String?,
   require_clean : Bool,
+  receipt_json_opt? : String? = None,
+  chain_files? : Array[String] = [],
+  chain_json_opt? : String? = None,
+  expected_stage_opt? : String? = None,
+  stop_state_json_opt? : String? = None,
+  stop_state_file_opt? : String? = None,
 ) -> Result[Json, String] {
-  match receipt_file_opt {
-    Some(fp) => {
+  let raw_receipt_opt : String? = match (receipt_file_opt, receipt_json_opt) {
+    (Some(fp), _) => {
       let raw = @fs.read_file_to_string(fp) catch {
         e =>
           return Err(
             "failed to read receipt file '" + fp + "': " + @debug.to_string(e),
           )
       }
-      let decoded = match @ev.parse_receipt_v2_json(raw) {
-        Ok(r) => r
+      Some(raw)
+    }
+    (None, Some(raw)) => Some(raw)
+    (None, None) => None
+  }
+  match raw_receipt_opt {
+    Some(raw) => {
+      let tree = match @coord.resolve_repo_tree_oid(repo) {
+        Ok(t) => t
         Err(e) =>
-          return Err(
-            "Q13 pipeline-check invalid ReceiptV2 JSON: " + @debug.to_string(e),
-          )
+          return Err("Q13 pipeline-check failed to resolve HEAD^{tree}: " + e)
       }
-      let tree_ok = @ev.is_valid_nonzero_tree_sha(decoded.tree())
-      if !@cproofs.q13_cli_pipeline_gate_admissible(tree_ok, false, 0, 1, 0) {
+      let dirty = match @coord.resolve_repo_dirty_count(repo) {
+        Ok(d) => d
+        Err(e) =>
+          if require_clean {
+            return Err(
+              "Q13 pipeline-check failed to check git status --porcelain: " + e,
+            )
+          } else {
+            0
+          }
+      }
+      let tree_ok = @ev.is_valid_nonzero_tree_sha(tree)
+      if !@cproofs.q13_cli_pipeline_gate_admissible(
+          tree_ok, require_clean, dirty, 1, 0,
+        ) {
         return Err(
-          "Q13 pipeline-check rejected zero or invalid placeholder tree OID: " +
-          decoded.tree(),
+          "Q13 pipeline-check gate failed (tree_ok=" +
+          tree_ok.to_string() +
+          ", require_clean=" +
+          require_clean.to_string() +
+          ", dirty=" +
+          dirty.to_string() +
+          ")",
         )
       }
-      let holding = @coord.receipt_ext_string_array(
-        decoded,
-        "x-pipeline.holding-triggers",
-      ).unwrap_or([])
-      if !holding.is_empty() {
-        let exp : Array[@coord.StopTrigger] = []
-        for h in holding {
-          match @coord.StopTrigger::from_tag(h) {
-            Some(t) => exp.push(t)
-            None => ()
+      let exp_stage : @coord.PipelineStage? = match expected_stage_opt {
+        None => None
+        Some(tag) =>
+          match @coord.PipelineStage::from_tag(tag) {
+            Some(s) if s.code() >= @coord.Stage1.code() &&
+              s.code() <= @coord.Stage6.code() => Some(s)
+            _ => return Err("Q13 pipeline-check invalid --expected-stage: '" + tag + "'")
           }
+      }
+      let chain_bytes : Array[Bytes] = []
+      match chain_json_opt {
+        Some(cj) =>
+          match @coord.parse_receipt_chain_json_array(cj) {
+            Ok(arr) =>
+              for b in arr {
+                chain_bytes.push(b)
+              }
+            Err(e) => return Err(e)
+          }
+        None => ()
+      }
+      for cf in chain_files {
+        let craw = @fs.read_file_to_string(cf) catch {
+          e =>
+            return Err(
+              "failed to read chain receipt file '" + cf + "': " + @debug.to_string(e),
+            )
         }
-        match
-          @coord.verify_stage_stop_receipt_bytes(
-            decoded.to_canonical_bytes(),
-            exp,
-          ) {
-          Ok(_) => ()
-          Err(e) => return Err(e)
+        match @ev.parse_receipt_v2_json(craw) {
+          Ok(r) => chain_bytes.push(r.to_canonical_bytes())
+          Err(e) =>
+            return Err(
+              "Q13 pipeline-check invalid chain receipt '" +
+              cf +
+              "': " +
+              @debug.to_string(e),
+            )
         }
+      }
+      let stop_state_raw_opt : String? = match (stop_state_file_opt, stop_state_json_opt) {
+        (Some(sf), _) => {
+          let sraw = @fs.read_file_to_string(sf) catch {
+            e =>
+              return Err(
+                "failed to read stop-state file '" + sf + "': " + @debug.to_string(e),
+              )
+          }
+          Some(sraw)
+        }
+        (None, Some(sraw)) => Some(sraw)
+        (None, None) => None
+      }
+      let ind_stop : @coord.IndependentStopState? = match stop_state_raw_opt {
+        None => None
+        Some(sraw) =>
+          match @coord.parse_independent_stop_state_json(sraw) {
+            Ok(st) => Some(st)
+            Err(e) => return Err(e)
+          }
+      }
+      let res = match
+        @coord.verify_pipeline_check_gate_receipt(
+          raw_json=raw,
+          live_tree=Some(tree),
+          dirty_count=Some(dirty),
+          require_clean~,
+          expected_stage=exp_stage,
+          chain_receipt_bytes=chain_bytes,
+          independent_stop_state=ind_stop,
+        ) {
+        Ok(v) => v
+        Err(e) => return Err(e)
       }
       return Ok(
         jobj([
           ("ok", jbool(true)),
+          ("execution_mode", jstr("receipt-verification")),
           ("result", jstr("passed")),
-          ("receipt_sha256", jstr(decoded.receipt_sha256())),
-          ("kind", jstr(decoded.kind().as_str())),
-          ("tree", jstr(decoded.tree())),
+          ("receipt_sha256", jstr(res.receipt_sha256)),
+          ("kind", jstr(res.kind)),
+          ("tree", jstr(res.tree)),
+          ("stage", jstr(res.stage)),
+          ("advancing", jbool(res.advancing)),
+          ("applied_stop_reason", jstr(res.applied_stop_reason)),
+          ("holding_triggers", Json::array(res.holding_triggers.map(jstr))),
+          ("chain_digests", Json::array(res.chain_digests.map(jstr))),
         ]),
       )
     }
@@ -145,6 +232,7 @@ pub fn cmd_cli_pipeline_run(
   Ok(
     jobj([
       ("ok", jbool(true)),
+      ("execution_mode", jstr("simulated-fixture")),
       ("result", jstr("passed")),
       ("resolved_tree", jstr(tree)),
       ("dirty_count", Json::number(dirty.to_double())),

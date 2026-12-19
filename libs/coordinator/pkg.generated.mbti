@@ -43,6 +43,8 @@ pub fn advance_pipeline_stage(PipelineRunState, PipelineStage, Bytes, @agentic_e
 
 pub fn allowed_runtime_states(CellState) -> Array[RuntimeCellState]
 
+pub fn apply_hill_climb_candidate_to_state(PipelineRunState, HillClimbCandidate, HillClimbCandidate) -> (PipelineRunState, HillClimbAdmissibility)
+
 pub fn canonical_runtime_for_plan(CellState) -> RuntimeCellState
 
 pub fn cell_state_pair_allowed(CellState, RuntimeCellState) -> Bool
@@ -159,6 +161,10 @@ pub fn parse_gameplan_json(String) -> Result[Gameplan, String]
 
 pub fn parse_i64_epoch_str(String) -> Result[Int64, String]
 
+pub fn parse_independent_stop_state_json(String) -> Result[IndependentStopState, String]
+
+pub fn parse_receipt_chain_json_array(String) -> Result[Array[Bytes], String]
+
 pub fn parse_unified_cell_json(String) -> Result[UnifiedCell, String]
 
 pub fn parse_utc_iso8601_s(String) -> Result[Int64, String]
@@ -252,6 +258,8 @@ pub fn verify_abba_benchmark_session(AbbaBenchmarkSession) -> Result[Unit, Strin
 pub fn verify_benchmark_config_receipt_bytes(Bytes) -> Result[(String, Int32, Int32, Int32, String), String]
 
 pub fn verify_incumbent_update_receipt_bytes(Bytes) -> Result[Int32, String]
+
+pub fn verify_pipeline_check_gate_receipt(raw_json~ : String, live_tree~ : String?, dirty_count~ : Int32?, require_clean~ : Bool, expected_stage~ : PipelineStage?, chain_receipt_bytes~ : Array[Bytes], independent_stop_state~ : IndependentStopState?) -> Result[PipelineGateCheckResult, String]
 
 pub fn verify_pipeline_gate_chain_bytes(Array[Bytes]) -> Result[Array[String], String]
 
@@ -615,6 +623,16 @@ pub fn HostRepoTreeResolver::new() -> Self
 pub impl RepoTreeResolver for HostRepoTreeResolver
 
 #derive(Eq, @debug.Debug)
+pub(all) struct IndependentStopState {
+  soundness_block : Bool
+  unsatisfied_u : Int32
+  target_met : Bool
+  budget_exhausted : Bool
+  plateau_holds : Bool
+  unsatisfied_rows : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LintMode {
   LiveArming
   PlanOnly
@@ -648,6 +666,18 @@ pub(all) struct PipelineFixtureReport {
   detail : String
 }
 pub fn PipelineFixtureReport::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PipelineGateCheckResult {
+  receipt_sha256 : String
+  kind : String
+  tree : String
+  stage : String
+  advancing : Bool
+  applied_stop_reason : String
+  holding_triggers : Array[String]
+  chain_digests : Array[String]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PipelineObligationNode {

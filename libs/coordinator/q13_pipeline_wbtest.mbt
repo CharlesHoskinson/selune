@@ -2168,3 +2168,297 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
   ).unwrap()
   assert_eq(st6_a.current_stage, Stage6)
 }
+
+///|
+test "W3-10: Stage-2 contract sealing, contract-digest route back to Stage 2, and invalidation/refusal of pre-change gates" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let dig_v1 = "sha256:" + q13_wb_sha("a")
+  let dig_v2 = "sha256:" + q13_wb_sha("f")
+  let master : @ev.ReceiptIssuer = { id: "mc", role: @ev.MasterCoordinator }
+  let worker : @ev.ReceiptIssuer = { id: "wk", role: @ev.BackendLane }
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator("mc")
+  reg.register_backend_lane("wk")
+  let cat = @ev.TrustCatalog::new(
+    catalog_name="q13-w3-10-cat",
+    catalog_sha256="sha256:" + q13_wb_sha("7"),
+  )
+  let gv = @ev.GateVerifier::new(issuers=reg, trust_catalog=cat)
+  let store = @ev.AttachmentStore::new()
+  let replay : PipelineFixtureReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+  }
+  let (st0, ro) = open_pipeline_run(
+    run_id="run-w3-10",
+    issuer=master,
+    registry=reg,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    target="sf",
+    claim="Q13",
+    budget="4h",
+    min_requirements_sha256=q13_wb_sha("9"),
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ro_raw = ro.to_canonical_bytes()
+  let v_ro = gv.ingest_receipt_bytes(
+    ro_raw,
+    attachment_store=store,
+    expected_envelope_sha256=st0.run_open_envelope_sha256,
+  ).unwrap()
+  let st1 = advance_pipeline_stage(
+    st0,
+    Stage1,
+    ro_raw,
+    gv,
+    store,
+    expected_envelope_sha256=st0.run_open_envelope_sha256,
+  ).unwrap()
+  let ev_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="W3-10-ROW",
+    method_name="m",
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ev_raw = ev_r.to_canonical_bytes()
+  let v_ev = gv.ingest_receipt_bytes(
+    ev_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ev_raw),
+  ).unwrap()
+  let appr = store.store_audit_approval({
+    approval_id: "appr-w3-10",
+    subject: "W3-10-ROW",
+    tree_oid: tree,
+    decision: @ev.Approved,
+    auditor_id: "astra",
+    round: 1,
+    report_sha256: q13_wb_sha("b"),
+  }).unwrap().sha256
+
+  let g1 = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage1,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev],
+    parent_receipt=v_ro,
+    audit_approval_sha256=appr,
+    row="W3-10-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+  ).unwrap()
+  let g1_raw = g1.to_canonical_bytes()
+  let v_g1 = gv.ingest_receipt_bytes(
+    g1_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g1_raw),
+  ).unwrap()
+  let st2_unsealed = advance_pipeline_stage(
+    st1,
+    Stage2,
+    g1_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g1_raw),
+  ).unwrap()
+
+  // Unsealed Stage 2 MUST NOT advance to Stage 3!
+  let g2 = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage2,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev],
+    parent_receipt=v_g1,
+    audit_approval_sha256=appr,
+    row="W3-10-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    contract_epoch=0,
+  ).unwrap()
+  let g2_raw = g2.to_canonical_bytes()
+  let v_g2 = gv.ingest_receipt_bytes(
+    g2_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g2_raw),
+  ).unwrap()
+  assert_true(
+    advance_pipeline_stage(
+      st2_unsealed,
+      Stage3,
+      g2_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g2_raw),
+    )
+    is Err(_),
+  )
+
+  // Seal Stage 2 contracts -> sealed_contract_digests populated in controller state!
+  let nodes : Array[PipelineObligationNode] = [
+    { ..q13_wb_node("C1", @ev.L3, @ev.L2), contract_digest: dig_v1 },
+  ]
+  let (st2_sealed, rep_s2) = evaluate_and_seal_stage2(st2_unsealed, nodes, None).unwrap()
+  assert_true(rep_s2.passed)
+  assert_true(st2_sealed.stage2_sealed)
+  assert_eq(st2_sealed.sealed_contract_digests, [("C1", dig_v1)])
+
+  let st3 = advance_pipeline_stage(
+    st2_sealed,
+    Stage3,
+    g2_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g2_raw),
+  ).unwrap()
+  let g3 = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage3,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev],
+    parent_receipt=v_g2,
+    audit_approval_sha256=appr,
+    row="W3-10-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    contract_epoch=0,
+  ).unwrap()
+  let g3_raw = g3.to_canonical_bytes()
+  let v_g3 = gv.ingest_receipt_bytes(
+    g3_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g3_raw),
+  ).unwrap()
+  let st4a = advance_pipeline_stage(
+    st3,
+    Stage4a,
+    g3_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g3_raw),
+  ).unwrap()
+  let g4a = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage4a,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev],
+    parent_receipt=v_g3,
+    audit_approval_sha256=appr,
+    row="W3-10-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    advancing=true,
+    applied_stop_reason="done",
+    holding_triggers=["done"],
+    contract_epoch=0,
+  ).unwrap()
+  let g4a_raw = g4a.to_canonical_bytes()
+  let st4b = advance_pipeline_stage(
+    st4a,
+    Stage4b,
+    g4a_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g4a_raw),
+  ).unwrap()
+
+  // Trigger contract digest change at Stage 4b -> MUST mutate controller state back to Stage 2
+  // and invalidate ALL pre-change gates (Stage 2, Stage 3, Stage 4a)!
+  let inc : HillClimbCandidate = {
+    candidate_id: "inc",
+    tree_oid: tree,
+    obligations: nodes,
+    axioms: [],
+    security_gate_results: [("ct", @ev.Passed)],
+    contract_digests: [("C1", dig_v1)],
+    latency_ns: 1000L,
+  }
+  let changed_cand : HillClimbCandidate = {
+    ..inc,
+    candidate_id: "cand-mutated-contract",
+    contract_digests: [("C1", dig_v2)],
+  }
+  let (st_rolled_back, adm) = apply_hill_climb_candidate_to_state(
+    st4b, inc, changed_cand,
+  )
+  assert_false(adm.admissible)
+  assert_true(adm.contract_digest_changed)
+  assert_eq(st_rolled_back.current_stage, Stage2)
+  assert_false(st_rolled_back.stage2_sealed)
+  assert_eq(st_rolled_back.sealed_contract_digests, [])
+  assert_eq(st_rolled_back.contract_epoch, 1)
+  assert_eq(st_rolled_back.last_gate_digest, g1.receipt_sha256())
+  assert_eq(st_rolled_back.stage_gate_receipt_bytes.length(), 2) // only RunOpen + Stage1 kept
+  assert_true(st_rolled_back.invalidated_gate_digests.contains(g2.receipt_sha256()))
+  assert_true(st_rolled_back.invalidated_gate_digests.contains(g3.receipt_sha256()))
+  assert_true(st_rolled_back.invalidated_gate_digests.contains(g4a.receipt_sha256()))
+
+  // Re-seal Stage 2 in epoch 1, then verify EVERY pre-change gate receipt is STILL REFUSED!
+  let nodes_v2 : Array[PipelineObligationNode] = [
+    { ..q13_wb_node("C1", @ev.L3, @ev.L2), contract_digest: dig_v2 },
+  ]
+  let (st_resealed, _) = evaluate_and_seal_stage2(st_rolled_back, nodes_v2, None).unwrap()
+  assert_true(
+    advance_pipeline_stage(
+      st_resealed,
+      Stage3,
+      g2_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g2_raw),
+    )
+    is Err(_),
+  )
+  assert_true(
+    advance_pipeline_stage(
+      st_resealed,
+      Stage4a,
+      g3_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g3_raw),
+    )
+    is Err(_),
+  )
+  assert_true(
+    advance_pipeline_stage(
+      st_resealed,
+      Stage4b,
+      g4a_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g4a_raw),
+    )
+    is Err(_),
+  )
+}

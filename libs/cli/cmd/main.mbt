@@ -68,6 +68,12 @@ struct ParsedCli {
   hydrate : Bool
   mount : String?
   dreamscape_workspace : String?
+  require_clean : Bool
+  expected_stage : String?
+  receipt_json : String?
+  chain_json : String?
+  stop_state_json : String?
+  stop_state_file : String?
 }
 
 ///|
@@ -135,6 +141,12 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
   let mut hydrate = false
   let mut mount : String? = None
   let mut dreamscape_workspace : String? = None
+  let mut require_clean = false
+  let mut expected_stage : String? = None
+  let mut receipt_json : String? = None
+  let mut chain_json : String? = None
+  let mut stop_state_json : String? = None
+  let mut stop_state_file : String? = None
 
   let n = raw_args.length()
   let mut i = 0
@@ -363,6 +375,24 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     } else if a == "--dreamscape-workspace" && i + 1 < n {
       dreamscape_workspace = Some(raw_args[i + 1])
       i = i + 2
+    } else if a == "--require-clean" {
+      require_clean = true
+      i = i + 1
+    } else if a == "--expected-stage" && i + 1 < n {
+      expected_stage = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--receipt-json" && i + 1 < n {
+      receipt_json = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--chain-json" && i + 1 < n {
+      chain_json = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stop-state-json" && i + 1 < n {
+      stop_state_json = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stop-state-file" && i + 1 < n {
+      stop_state_file = Some(raw_args[i + 1])
+      i = i + 2
     } else if !a.has_prefix("-") {
       if cmd.is_empty() {
         cmd = a
@@ -449,6 +479,12 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     hydrate,
     mount,
     dreamscape_workspace,
+    require_clean,
+    expected_stage,
+    receipt_json,
+    chain_json,
+    stop_state_json,
+    stop_state_file,
   })
 }
 
@@ -738,10 +774,20 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       repo,
       parsed.target,
       parsed.file_path,
-      parsed.strict_proof_gate,
+      parsed.strict_proof_gate || parsed.require_clean,
+      receipt_json_opt=parsed.receipt_json,
+      chain_files=parsed.receipts,
+      chain_json_opt=parsed.chain_json,
+      expected_stage_opt=parsed.expected_stage,
+      stop_state_json_opt=parsed.stop_state_json,
+      stop_state_file_opt=parsed.stop_state_file,
     )
   } else if parsed.cmd == "pipeline-run" {
-    cmd_cli_pipeline_run(repo, parsed.target, parsed.strict_proof_gate)
+    cmd_cli_pipeline_run(
+      repo,
+      parsed.target,
+      parsed.strict_proof_gate || parsed.require_clean,
+    )
   } else if parsed.cmd == "manual-verify" {
     match (parsed.file_path, parsed.revision) {
       (Some(fp), Some(tree)) =>

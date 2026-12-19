@@ -47,6 +47,7 @@ fn q13_render_fixtures_json(
   let sb = StringBuilder()
   sb.write_string("{\"ok\":")
   sb.write_string(if all_ok { "true" } else { "false" })
+  sb.write_string(",\"execution_mode\":\"simulated-fixture\"")
   sb.write_string(",\"command\":")
   sb.write_string(@ev.json_string(cmd))
   sb.write_string(",\"repo_root\":")
@@ -88,6 +89,9 @@ fn dispatch_pipeline_cli(
   let mut repo_root : String? = None
   let mut fixture_name : String? = None
   let mut receipt_json : String? = None
+  let mut chain_json : String? = None
+  let mut expected_stage_str : String? = None
+  let mut stop_state_json : String? = None
   let mut require_clean = false
   let seen : Map[String, Bool] = Map([])
   let mut i = 2
@@ -115,6 +119,12 @@ fn dispatch_pipeline_cli(
       fixture_name = Some(value)
     } else if flag == "--receipt-json" && sub == "pipeline-check" {
       receipt_json = Some(value)
+    } else if flag == "--chain-json" && sub == "pipeline-check" {
+      chain_json = Some(value)
+    } else if flag == "--expected-stage" && sub == "pipeline-check" {
+      expected_stage_str = Some(value)
+    } else if flag == "--stop-state-json" && sub == "pipeline-check" {
+      stop_state_json = Some(value)
     } else {
       return cli_error("unknown flag for " + sub + ": " + flag)
     }
@@ -166,75 +176,91 @@ fn dispatch_pipeline_cli(
     }
   }
 
-  // Receipt JSON verification mode for `pipeline-check --receipt-json JSON`
+  // Strict ReceiptV2 gate verification mode (`W3-10`): `pipeline-check --receipt-json JSON`
   match receipt_json {
     Some(raw_str) => {
-      let decoded = match @ev.parse_receipt_v2_json(raw_str) {
-        Ok(r) => r
+      let exp_stage : @coord.PipelineStage? = match expected_stage_str {
+        None => None
+        Some(tag) =>
+          match @coord.PipelineStage::from_tag(tag) {
+            Some(s) if s.code() >= @coord.Stage1.code() &&
+              s.code() <= @coord.Stage6.code() => Some(s)
+            _ =>
+              return (
+                1,
+                "{\"ok\":false,\"execution_mode\":\"receipt-verification\",\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
+                @ev.json_string("invalid --expected-stage: '" + tag + "'") +
+                "}",
+              )
+          }
+      }
+      let chain_bytes : Array[Bytes] = match chain_json {
+        None => []
+        Some(cj) =>
+          match @coord.parse_receipt_chain_json_array(cj) {
+            Ok(arr) => arr
+            Err(e) =>
+              return (
+                1,
+                "{\"ok\":false,\"execution_mode\":\"receipt-verification\",\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
+                @ev.json_string(e) +
+                "}",
+              )
+          }
+      }
+      let ind_stop : @coord.IndependentStopState? = match stop_state_json {
+        None => None
+        Some(sj) =>
+          match @coord.parse_independent_stop_state_json(sj) {
+            Ok(st) => Some(st)
+            Err(e) =>
+              return (
+                1,
+                "{\"ok\":false,\"execution_mode\":\"receipt-verification\",\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
+                @ev.json_string(e) +
+                "}",
+              )
+          }
+      }
+      match
+        @coord.verify_pipeline_check_gate_receipt(
+          raw_json=raw_str,
+          live_tree~,
+          dirty_count~,
+          require_clean~,
+          expected_stage=exp_stage,
+          chain_receipt_bytes=chain_bytes,
+          independent_stop_state=ind_stop,
+        ) {
+        Ok(res) =>
+          return (
+            0,
+            "{\"ok\":true,\"execution_mode\":\"receipt-verification\",\"command\":\"pipeline-check\",\"result\":\"passed\",\"receipt_sha256\":" +
+            @ev.json_string(res.receipt_sha256) +
+            ",\"kind\":" +
+            @ev.json_string(res.kind) +
+            ",\"tree\":" +
+            @ev.json_string(res.tree) +
+            ",\"stage\":" +
+            @ev.json_string(res.stage) +
+            ",\"advancing\":" +
+            (if res.advancing { "true" } else { "false" }) +
+            ",\"applied_stop_reason\":" +
+            @ev.json_string(res.applied_stop_reason) +
+            ",\"holding_triggers\":" +
+            @ev.json_string_array(res.holding_triggers) +
+            ",\"chain_digests\":" +
+            @ev.json_string_array(res.chain_digests) +
+            "}",
+          )
         Err(e) =>
           return (
             1,
-            "{\"ok\":false,\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
-            @ev.json_string(
-              "invalid ReceiptV2 JSON: " + @debug.to_string(e),
-            ) +
+            "{\"ok\":false,\"execution_mode\":\"receipt-verification\",\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
+            @ev.json_string(e) +
             "}",
           )
       }
-      if !@ev.is_valid_nonzero_tree_sha(decoded.tree()) {
-        return (
-          1,
-          "{\"ok\":false,\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":\"zero or invalid placeholder tree OID rejected\"}",
-        )
-      }
-      let stage_tag = @coord.receipt_ext_string(decoded, "x-pipeline.stage").unwrap_or(
-        "",
-      )
-      let stop_reason = @coord.receipt_ext_string(
-        decoded,
-        "x-pipeline.applied-stop-reason",
-      ).unwrap_or("")
-      let holding = @coord.receipt_ext_string_array(
-        decoded,
-        "x-pipeline.holding-triggers",
-      ).unwrap_or([])
-      if !holding.is_empty() {
-        let exp_triggers : Array[@coord.StopTrigger] = []
-        for h in holding {
-          match @coord.StopTrigger::from_tag(h) {
-            Some(t) => exp_triggers.push(t)
-            None => ()
-          }
-        }
-        match
-          @coord.verify_stage_stop_receipt_bytes(
-            decoded.to_canonical_bytes(),
-            exp_triggers,
-          ) {
-          Ok(_) => ()
-          Err(e) =>
-            return (
-              1,
-              "{\"ok\":false,\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
-              @ev.json_string(e) +
-              "}",
-            )
-        }
-      }
-      return (
-        0,
-        "{\"ok\":true,\"command\":\"pipeline-check\",\"result\":\"passed\",\"receipt_sha256\":" +
-        @ev.json_string(decoded.receipt_sha256()) +
-        ",\"kind\":" +
-        @ev.json_string(decoded.kind().as_str()) +
-        ",\"tree\":" +
-        @ev.json_string(decoded.tree()) +
-        ",\"stage\":" +
-        @ev.json_string(stage_tag) +
-        ",\"applied_stop_reason\":" +
-        @ev.json_string(stop_reason) +
-        "}",
-      )
     }
     None => ()
   }

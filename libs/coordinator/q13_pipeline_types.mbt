@@ -442,6 +442,35 @@ pub(all) struct PipelineRunState {
 }
 
 ///|
+/// Independent controller stop-state inputs used by `pipeline-check` (`W3-10`)
+/// to recompute the complete holding-trigger set and precedence-applied stop
+/// reason instead of trusting the receipt's own `x-pipeline.holding-triggers`.
+#derive(Eq, Debug)
+pub(all) struct IndependentStopState {
+  soundness_block : Bool
+  unsatisfied_u : Int32
+  target_met : Bool
+  budget_exhausted : Bool
+  plateau_holds : Bool
+  unsatisfied_rows : Array[String]
+}
+
+///|
+/// Structured verification result returned by `verify_pipeline_check_gate_receipt`
+/// for both `coordinator pipeline-check` and `agentic pipeline-check` (`W3-10`).
+#derive(Eq, Debug)
+pub(all) struct PipelineGateCheckResult {
+  receipt_sha256 : String
+  kind : String
+  tree : String
+  stage : String
+  advancing : Bool
+  applied_stop_reason : String
+  holding_triggers : Array[String]
+  chain_digests : Array[String]
+}
+
+///|
 /// Standard structured report for executable Q13 fixtures and CLI subcommands.
 #derive(Eq, Debug)
 pub(all) struct PipelineFixtureReport {
@@ -459,7 +488,7 @@ pub(all) struct PipelineFixtureReport {
 ///|
 pub fn PipelineFixtureReport::to_json(self : PipelineFixtureReport) -> String {
   let sb = StringBuilder()
-  sb.write_string("{\"fixture_id\":")
+  sb.write_string("{\"execution_mode\":\"simulated-fixture\",\"fixture_id\":")
   sb.write_string(@ev.json_string(self.fixture_id))
   sb.write_string(",\"requirement_ids\":")
   sb.write_string(@ev.json_string_array(self.requirement_ids))
