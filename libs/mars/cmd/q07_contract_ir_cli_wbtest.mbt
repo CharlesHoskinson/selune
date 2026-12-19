@@ -337,3 +337,74 @@ test "T11 CLI (Q07-07, Q07-08, Q07-09): row validation, translation check, inter
 
   host_rm_rf(tmp)
 }
+
+///|
+test "W3-07 CLI: qualified MoonBit Foo::a/Foo::b, @dep populated, and spoofed Jasmin sfj_k1_fp_mul() rejected against real ffi_contracts.json" {
+  let tmp = match host_mkdtemp("mars-w307-cli-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let p_qual = tmp + "/qual.mbt"
+  let p_dep = tmp + "/caller.mbt"
+  let p_spoof = tmp + "/spoof.jazz"
+  let dig_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let dig_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  @fs.write_string_to_file(
+    p_qual,
+    "/// @ensures res >= 0\npub fn Foo::a(x : Int) -> Int { x }\n\n/// @ensures res >= 1\npub fn Foo::b(x : Int) -> Int { x + 1 }\n",
+  ) catch {
+    _ => fail("write qual failed")
+  }
+  @fs.write_string_to_file(
+    p_dep,
+    "/// @ensures res == 0\n/// @dep callee|" +
+    dig_a +
+    "|" +
+    dig_b +
+    "\npub fn caller() -> Int { 0 }\n",
+  ) catch {
+    _ => fail("write dep failed")
+  }
+  @fs.write_string_to_file(p_spoof, "export fn sfj_k1_fp_mul() { }\n") catch {
+    _ => fail("write spoof failed")
+  }
+
+  // Example 1: Foo::a and Foo::b emit distinct qualified identities & goal aliases
+  let (rc_q, out_q) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", p_qual, "--language", "moonbit",
+    "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_q != 0 {
+    host_rm_rf(tmp)
+    fail("Foo::a/Foo::b CLI failed: " + out_q)
+  }
+  assert_true(out_q.contains("\"id\":\"row.moonbit.Foo::a\""))
+  assert_true(out_q.contains("\"stable_goal_alias\":\"sf.goal.moonbit.Foo::a\""))
+  assert_true(out_q.contains("\"id\":\"row.moonbit.Foo::b\""))
+  assert_true(out_q.contains("\"stable_goal_alias\":\"sf.goal.moonbit.Foo::b\""))
+
+  // Example 2: @dep populates dependencies[]
+  let (rc_d, out_d) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", p_dep, "--language", "moonbit",
+    "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_d != 0 {
+    host_rm_rf(tmp)
+    fail("@dep CLI failed: " + out_d)
+  }
+  assert_true(out_d.contains("\"callee_row_id\":\"callee\""))
+  assert_true(out_d.contains(dig_a))
+  assert_true(out_d.contains(dig_b))
+
+  // Example 3: export fn sfj_k1_fp_mul() { } rejected against real ffi_contracts.json
+  let (rc_s, out_s) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", p_spoof, "--language", "jasmin",
+    "--ffi-contracts", "../crypto_jasmin/ffi_contracts.json", "--repo-root",
+    "../..", "--format", "json",
+  ])
+  assert_eq(rc_s, 1)
+  assert_true(out_s.contains("\"verdict\":\"failed\""))
+  assert_true(out_s.contains("jasmin-source-path-mismatch"))
+
+  host_rm_rf(tmp)
+}

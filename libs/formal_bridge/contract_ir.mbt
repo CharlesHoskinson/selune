@@ -3000,35 +3000,103 @@ pub fn audit_language_adapter_boundary(
 // ---------------------------------------------------------------------------
 
 ///|
+fn q07_is_valid_qualified_ident(sym : String) -> Bool {
+  if sym == "" {
+    return false
+  }
+  if sym.has_prefix(":") || sym.has_suffix(":") {
+    return false
+  }
+  let mut i = 0
+  let n = sym.length()
+  while i < n {
+    let cu = sym.code_unit_at(i).to_int()
+    let is_id = (cu >= 0x61 && cu <= 0x7A) ||
+      (cu >= 0x41 && cu <= 0x5A) ||
+      (cu >= 0x30 && cu <= 0x39) ||
+      cu == 0x5F
+    if cu == 0x3A {
+      if i + 1 >= n || sym.code_unit_at(i + 1).to_int() != 0x3A {
+        return false
+      }
+      if i + 2 < n && sym.code_unit_at(i + 2).to_int() == 0x3A {
+        return false
+      }
+      i = i + 2
+    } else if is_id {
+      i = i + 1
+    } else {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn q07_extract_ident_after(s : String, prefix : String) -> String {
   if !s.has_prefix(prefix) {
     return ""
   }
   let rest = q07_trim(s[prefix.length():s.length()].to_owned())
   let sb = StringBuilder()
-  for i = 0; i < rest.length(); i = i + 1 {
+  let mut i = 0
+  let n = rest.length()
+  while i < n {
     let cu = rest.code_unit_at(i).to_int()
-    let is_ok = (cu >= 0x61 && cu <= 0x7A) ||
+    let is_id = (cu >= 0x61 && cu <= 0x7A) ||
       (cu >= 0x41 && cu <= 0x5A) ||
       (cu >= 0x30 && cu <= 0x39) ||
-      cu == 0x5F ||
-      cu == 0x3A
-    if is_ok {
+      cu == 0x5F
+    if is_id {
       sb.write_char(Int::unsafe_to_char(cu))
+      i = i + 1
+    } else if cu == 0x3A && i + 1 < n && rest.code_unit_at(i + 1).to_int() == 0x3A {
+      sb.write_string("::")
+      i = i + 2
     } else {
       break
     }
   }
-  sb.to_string()
+  let sym = sb.to_string()
+  if q07_is_valid_qualified_ident(sym) {
+    sym
+  } else {
+    ""
+  }
 }
 
 ///|
-fn q07_parse_dep_annotation(raw : String) -> CallerDependencyRef? {
-  // Format: "<callee_row_id>|<digest_kind>|<interface_digest>|<contract_digest>"
-  // or "<callee_row_id>@<interface_digest>@<contract_digest>"
+fn q07_norm_rel_path(path : String) -> String {
+  let mut s = q07_trim(path).replace(old="\\", new="/")
+  while s.has_prefix("./") {
+    s = s[2:s.length()].to_owned()
+  }
+  s
+}
+
+///|
+fn q07_parse_dep_annotation(
+  raw : String,
+) -> Result[CallerDependencyRef, ContractIrError] {
   let trimmed = q07_trim(raw)
+  if trimmed == "" {
+    return Err(
+      AdapterParseError("Q07[malformed-dep-annotation]: empty @dep annotation"),
+    )
+  }
+  let has_pipe = trimmed.contains("|")
+  let has_at = trimmed.contains("@")
+  if (has_pipe && has_at) || (!has_pipe && !has_at) {
+    return Err(
+      AdapterParseError(
+        "Q07[malformed-dep-annotation]: @dep must use consistent '|' or '@' separators: '" +
+        trimmed +
+        "'",
+      ),
+    )
+  }
+  let sep = if has_pipe { 0x7C } else { 0x40 }
   let parts : Array[String] = []
-  let sep = if trimmed.contains("|") { 0x7C } else { 0x40 }
   let sb = StringBuilder()
   for i = 0; i < trimmed.length(); i = i + 1 {
     let cu = trimmed.code_unit_at(i).to_int()
@@ -3040,23 +3108,326 @@ fn q07_parse_dep_annotation(raw : String) -> CallerDependencyRef? {
     }
   }
   parts.push(q07_trim(sb.to_string()))
-  if parts.length() == 4 {
-    Some({
-      callee_row_id: parts[0],
-      digest_kind: parts[1],
-      callee_interface_digest: parts[2],
-      callee_contract_digest: parts[3],
-    })
+  let (callee_id, digest_kind, iface_dig, contract_dig) = if parts.length() == 4 {
+    (parts[0], parts[1], parts[2], parts[3])
   } else if parts.length() == 3 {
-    Some({
-      callee_row_id: parts[0],
-      digest_kind: CALLER_BINDING_KIND_INTERFACE_DIGEST,
-      callee_interface_digest: parts[1],
-      callee_contract_digest: parts[2],
-    })
+    (parts[0], CALLER_BINDING_KIND_INTERFACE_DIGEST, parts[1], parts[2])
   } else {
-    None
+    return Err(
+      AdapterParseError(
+        "Q07[malformed-dep-annotation]: expected 3 or 4 fields in @dep '" +
+        trimmed +
+        "'",
+      ),
+    )
   }
+  if is_blank_string(callee_id) {
+    return Err(
+      AdapterParseError("Q07[malformed-dep-annotation]: blank callee row id"),
+    )
+  }
+  if digest_kind == "body_digest" ||
+    q07_ascii_lower(digest_kind).contains("body") {
+    return Err(
+      BodyDigestBindingForbidden(
+        "Q07[body-digest-binding-forbidden]: @dep cannot bind body_digest for '" +
+        callee_id +
+        "'",
+      ),
+    )
+  }
+  if digest_kind != CALLER_BINDING_KIND_INTERFACE_DIGEST {
+    return Err(
+      AdapterParseError(
+        "Q07[malformed-dep-annotation]: unsupported digest_kind '" +
+        digest_kind +
+        "'",
+      ),
+    )
+  }
+  if !is_valid_sha256_hex(iface_dig) {
+    return Err(
+      InvalidDigestFormat(
+        "Q07[malformed-dep-annotation]: invalid 64-hex interface_digest '" +
+        iface_dig +
+        "'",
+      ),
+    )
+  }
+  if !is_valid_sha256_hex(contract_dig) {
+    return Err(
+      InvalidDigestFormat(
+        "Q07[malformed-dep-annotation]: invalid 64-hex contract_digest '" +
+        contract_dig +
+        "'",
+      ),
+    )
+  }
+  Ok({
+    callee_row_id: callee_id,
+    digest_kind,
+    callee_interface_digest: iface_dig,
+    callee_contract_digest: contract_dig,
+  })
+}
+
+///|
+fn q07_split_ws_tokens(s : String) -> Array[String] {
+  let norm = q07_normalize_ws(s)
+  if norm == "" {
+    return []
+  }
+  let out : Array[String] = []
+  for part in norm.split(" ") {
+    let t = q07_trim(part.to_owned())
+    if t != "" {
+      out.push(t)
+    }
+  }
+  out
+}
+
+///|
+fn q07_parse_jasmin_signature_abi(
+  signature : String,
+) -> Result[(Array[(String, String)], String), String] {
+  let lp = match signature.find("(") {
+    Some(idx) => idx
+    None => return Err("missing '(' in Jasmin export signature")
+  }
+  let mut rp = -1
+  for k = lp + 1; k < signature.length(); k = k + 1 {
+    if signature.code_unit_at(k).to_int() == 0x29 {
+      rp = k
+      break
+    }
+  }
+  if rp < 0 {
+    return Err("missing ')' in Jasmin export signature")
+  }
+  let params_raw = q07_trim(signature[lp + 1:rp].to_owned())
+  let params : Array[(String, String)] = []
+  if params_raw != "" {
+    for chunk_view in params_raw.split(",") {
+      let chunk = q07_trim(chunk_view.to_owned())
+      if chunk == "" {
+        return Err("empty parameter clause in Jasmin export signature")
+      }
+      let toks = q07_split_ws_tokens(chunk)
+      if toks.length() < 2 {
+        return Err("malformed Jasmin parameter '" + chunk + "'")
+      }
+      if toks[0] == "reg" || toks[0] == "stack" || toks[0] == "inline" {
+        let mut type_end = 2
+        if toks.length() >= 3 && (toks[1] == "const" || toks[1] == "ptr") {
+          type_end = 3
+        }
+        if toks.length() <= type_end {
+          return Err("missing parameter name in Jasmin parameter '" + chunk + "'")
+        }
+        let ty_sb = StringBuilder()
+        for t_i = 0; t_i < type_end; t_i = t_i + 1 {
+          if t_i > 0 {
+            ty_sb.write_char(' ')
+          }
+          ty_sb.write_string(toks[t_i])
+        }
+        let ty_s = ty_sb.to_string()
+        for n_i = type_end; n_i < toks.length(); n_i = n_i + 1 {
+          params.push((ty_s, toks[n_i]))
+        }
+      } else {
+        params.push((toks[0], toks[1]))
+      }
+    }
+  }
+  let after = q07_trim(signature[rp + 1:signature.length()].to_owned())
+  let ret_type = if after == "" {
+    ""
+  } else if after.has_prefix("->") {
+    q07_normalize_ws(after[2:after.length()].to_owned())
+  } else {
+    return Err(
+      "unexpected trailing tokens after ')' in Jasmin signature: '" + after + "'",
+    )
+  }
+  Ok((params, ret_type))
+}
+
+///|
+fn q07_parse_layout_params(
+  layout : String,
+) -> Result[Array[(String, String)], String] {
+  let out : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  for entry_view in layout.split(";") {
+    let entry = q07_trim(entry_view.to_owned())
+    if entry == "" {
+      continue
+    }
+    let colon = match entry.find(":") {
+      Some(idx) => idx
+      None => return Err("representation_layout entry missing ':' -> '" + entry + "'")
+    }
+    let pname = q07_trim(entry[0:colon].to_owned())
+    let pspec = q07_trim(entry[colon + 1:entry.length()].to_owned())
+    if pname == "" || pspec == "" {
+      return Err(
+        "representation_layout entry has blank name/spec -> '" + entry + "'",
+      )
+    }
+    if seen.contains(pname) {
+      return Err("duplicate parameter '" + pname + "' in representation_layout")
+    }
+    seen[pname] = true
+    out.push((pname, pspec))
+  }
+  if out.is_empty() {
+    return Err("representation_layout must declare at least one parameter")
+  }
+  Ok(out)
+}
+
+///|
+fn q07_verify_jasmin_export_against_hint(
+  source_path : String,
+  sym : String,
+  signature : String,
+  h : JasminFfiBoundaryHint,
+) -> Result[Unit, ContractIrError] {
+  let norm_src = q07_norm_rel_path(source_path)
+  let norm_hint = q07_norm_rel_path(h.jasmin_source)
+  if norm_hint == "" || norm_src != norm_hint {
+    return Err(
+      AdapterParseError(
+        "Q07[jasmin-source-path-mismatch]: export '" +
+        sym +
+        "' in '" +
+        source_path +
+        "' does not match manifest jasmin_source '" +
+        h.jasmin_source +
+        "'",
+      ),
+    )
+  }
+  let (parsed_params, ret_type) = match q07_parse_jasmin_signature_abi(signature) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        AdapterParseError(
+          "Q07[jasmin-signature-abi-mismatch]: export '" + sym + "': " + e,
+        ),
+      )
+  }
+  let expected_params = match q07_parse_layout_params(h.representation_layout) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        AdapterParseError(
+          "Q07[inconsistent-ffi-manifest]: contract '" +
+          h.contract_name +
+          "': " +
+          e,
+        ),
+      )
+  }
+  if parsed_params.length() != expected_params.length() {
+    return Err(
+      AdapterParseError(
+        "Q07[jasmin-signature-abi-mismatch]: export '" +
+        sym +
+        "' has " +
+        parsed_params.length().to_string() +
+        " param(s), manifest '" +
+        h.contract_name +
+        "' requires " +
+        expected_params.length().to_string(),
+      ),
+    )
+  }
+  if h.abi_calling_convention == "sysv-amd64" && parsed_params.length() > 6 {
+    return Err(
+      AdapterParseError(
+        "Q07[jasmin-signature-abi-mismatch]: sysv-amd64 export '" +
+        sym +
+        "' exceeds 6 register params",
+      ),
+    )
+  }
+  for k = 0; k < expected_params.length(); k = k + 1 {
+    let (actual_ty, actual_name) = parsed_params[k]
+    let (exp_name, exp_spec) = expected_params[k]
+    if actual_name != exp_name {
+      return Err(
+        AdapterParseError(
+          "Q07[jasmin-signature-abi-mismatch]: export '" +
+          sym +
+          "' param #" +
+          k.to_string() +
+          " is '" +
+          actual_name +
+          "', manifest '" +
+          h.contract_name +
+          "' requires '" +
+          exp_name +
+          "'",
+        ),
+      )
+    }
+    if exp_spec.has_prefix("ptr(") &&
+      (h.target_arch == "x86-64" || h.abi_calling_convention == "sysv-amd64") &&
+      actual_ty != "reg u64" {
+      return Err(
+        AdapterParseError(
+          "Q07[jasmin-signature-abi-mismatch]: pointer param '" +
+          actual_name +
+          "' of export '" +
+          sym +
+          "' has type '" +
+          actual_ty +
+          "', expected 'reg u64'",
+        ),
+      )
+    }
+  }
+  if h.result_contract.contains("return:void") {
+    if ret_type != "" {
+      return Err(
+        AdapterParseError(
+          "Q07[jasmin-signature-abi-mismatch]: export '" +
+          sym +
+          "' declares return '" +
+          ret_type +
+          "', manifest requires return:void",
+        ),
+      )
+    }
+  } else if h.result_contract.contains("return:u64") {
+    if ret_type != "reg u64" {
+      return Err(
+        AdapterParseError(
+          "Q07[jasmin-signature-abi-mismatch]: export '" +
+          sym +
+          "' declares return '" +
+          ret_type +
+          "', manifest requires 'reg u64'",
+        ),
+      )
+    }
+  } else if h.result_contract.contains("return:u32") {
+    if ret_type != "reg u32" {
+      return Err(
+        AdapterParseError(
+          "Q07[jasmin-signature-abi-mismatch]: export '" +
+          sym +
+          "' declares return '" +
+          ret_type +
+          "', manifest requires 'reg u32'",
+        ),
+      )
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -3235,6 +3606,9 @@ pub impl LanguageAdapter for MoonBitLanguageAdapter with parse_contract_rows(
   let lines = q07_split_lines(source_text)
   let n = lines.length()
   let rows : Array[ContractRowIR] = []
+  let seen_row_ids : Map[String, Bool] = Map([])
+  let seen_goal_aliases : Map[String, Bool] = Map([])
+  let seen_symbols : Map[String, Bool] = Map([])
 
   let mut doc_lines : Array[String] = []
   let mut i = 0
@@ -3412,54 +3786,244 @@ pub impl LanguageAdapter for MoonBitLanguageAdapter with parse_contract_rows(
     let mut foreign_contract_ref = "none"
     let named_assumptions : Array[String] = []
     let dependencies : Array[CallerDependencyRef] = []
+    let seen_dep_callees : Map[String, CallerDependencyRef] = Map([])
     let uses : Array[String] = []
     let uses_any : Array[String] = []
+    let mut seen_contract_id = false
+    let mut seen_goal_alias = false
+    let mut seen_scope = false
+    let mut seen_semantic_profile = false
+    let mut seen_memory_footprint = false
+    let mut seen_alias_discipline = false
+    let mut seen_representation_layout = false
+    let mut seen_foreign_contract = false
     let mut has_contract_metadata = is_extern ||
       where_requires.length() > 0 ||
       where_ensures.length() > 0
 
     for d in doc_lines {
-      if d.has_prefix("@contract-id ") {
-        row_id = q07_trim(d[13:d.length()].to_owned())
+      if d.has_prefix("@contract-id ") || d == "@contract-id" {
+        if seen_contract_id {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @contract-id on '" + sym + "'",
+            ),
+          )
+        }
+        let v = if d.length() > 13 { q07_trim(d[13:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @contract-id on '" + sym + "'",
+            ),
+          )
+        }
+        seen_contract_id = true
+        row_id = v
         has_contract_metadata = true
-      } else if d.has_prefix("@goal-alias ") {
-        goal_alias = q07_trim(d[12:d.length()].to_owned())
+      } else if d.has_prefix("@goal-alias ") || d == "@goal-alias" {
+        if seen_goal_alias {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @goal-alias on '" + sym + "'",
+            ),
+          )
+        }
+        let v = if d.length() > 12 { q07_trim(d[12:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @goal-alias on '" + sym + "'",
+            ),
+          )
+        }
+        seen_goal_alias = true
+        goal_alias = v
         has_contract_metadata = true
-      } else if d.has_prefix("@scope ") {
-        scope = q07_trim(d[7:d.length()].to_owned())
+      } else if d.has_prefix("@scope ") || d == "@scope" {
+        if seen_scope {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @scope on '" + sym + "'",
+            ),
+          )
+        }
+        let v = if d.length() > 7 { q07_trim(d[7:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @scope on '" + sym + "'",
+            ),
+          )
+        }
+        seen_scope = true
+        scope = v
         has_contract_metadata = true
-      } else if d.has_prefix("@semantic-profile ") {
-        semantic_profile = q07_trim(d[18:d.length()].to_owned())
+      } else if d.has_prefix("@semantic-profile ") || d == "@semantic-profile" {
+        if seen_semantic_profile {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @semantic-profile on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if d.length() > 18 { q07_trim(d[18:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @semantic-profile on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_semantic_profile = true
+        semantic_profile = v
         has_contract_metadata = true
       } else if d.has_prefix("@requires ") {
-        preconditions.push(q07_trim(d[10:d.length()].to_owned()))
+        let v = q07_trim(d[10:d.length()].to_owned())
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @requires on '" + sym + "'",
+            ),
+          )
+        }
+        preconditions.push(v)
         has_contract_metadata = true
       } else if d.has_prefix("requires ") {
         preconditions.push(q07_trim(d[9:d.length()].to_owned()))
         has_contract_metadata = true
       } else if d.has_prefix("@ensures ") {
-        postconditions.push(q07_trim(d[9:d.length()].to_owned()))
+        let v = q07_trim(d[9:d.length()].to_owned())
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @ensures on '" + sym + "'",
+            ),
+          )
+        }
+        postconditions.push(v)
         has_contract_metadata = true
       } else if d.has_prefix("ensures ") {
         postconditions.push(q07_trim(d[8:d.length()].to_owned()))
         has_contract_metadata = true
       } else if d.has_prefix("@invariant ") {
-        invariants.push(q07_trim(d[11:d.length()].to_owned()))
+        let v = q07_trim(d[11:d.length()].to_owned())
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @invariant on '" + sym + "'",
+            ),
+          )
+        }
+        invariants.push(v)
         has_contract_metadata = true
       } else if d.has_prefix("@effects ") {
-        effects.push(q07_trim(d[9:d.length()].to_owned()))
+        let v = q07_trim(d[9:d.length()].to_owned())
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @effects on '" + sym + "'",
+            ),
+          )
+        }
+        effects.push(v)
         has_contract_metadata = true
-      } else if d.has_prefix("@memory-footprint ") {
-        memory_footprint = q07_trim(d[18:d.length()].to_owned())
+      } else if d.has_prefix("@memory-footprint ") || d == "@memory-footprint" {
+        if seen_memory_footprint {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @memory-footprint on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if d.length() > 18 { q07_trim(d[18:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @memory-footprint on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_memory_footprint = true
+        memory_footprint = v
         has_contract_metadata = true
-      } else if d.has_prefix("@alias-discipline ") {
-        alias_discipline = q07_trim(d[18:d.length()].to_owned())
+      } else if d.has_prefix("@alias-discipline ") || d == "@alias-discipline" {
+        if seen_alias_discipline {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @alias-discipline on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if d.length() > 18 { q07_trim(d[18:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @alias-discipline on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_alias_discipline = true
+        alias_discipline = v
         has_contract_metadata = true
-      } else if d.has_prefix("@representation-layout ") {
-        representation_layout = q07_trim(d[23:d.length()].to_owned())
+      } else if d.has_prefix("@representation-layout ") ||
+        d == "@representation-layout" {
+        if seen_representation_layout {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @representation-layout on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if d.length() > 23 { q07_trim(d[23:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @representation-layout on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_representation_layout = true
+        representation_layout = v
         has_contract_metadata = true
-      } else if d.has_prefix("@foreign-contract ") {
-        foreign_contract_ref = q07_trim(d[18:d.length()].to_owned())
+      } else if d.has_prefix("@foreign-contract ") || d == "@foreign-contract" {
+        if seen_foreign_contract {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @foreign-contract on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if d.length() > 18 { q07_trim(d[18:d.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @foreign-contract on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_foreign_contract = true
+        foreign_contract_ref = v
         named_assumptions.push("provisional-given:" + foreign_contract_ref)
         has_contract_metadata = true
       } else if d.has_prefix("@assumption ") {
@@ -3471,13 +4035,31 @@ pub impl LanguageAdapter for MoonBitLanguageAdapter with parse_contract_rows(
       } else if d.has_prefix("@uses ") {
         uses.push(q07_trim(d[6:d.length()].to_owned()))
         has_contract_metadata = true
-      } else if d.has_prefix("@dep ") {
-        match q07_parse_dep_annotation(d[5:d.length()].to_owned()) {
-          Some(dep) => {
-            dependencies.push(dep)
+      } else if d.has_prefix("@dep ") || d == "@dep" {
+        let raw_dep = if d.length() > 5 { d[5:d.length()].to_owned() } else { "" }
+        match q07_parse_dep_annotation(raw_dep) {
+          Ok(dep) => {
+            match seen_dep_callees.get(dep.callee_row_id) {
+              Some(prev) =>
+                if prev != dep {
+                  return Err(
+                    AdapterParseError(
+                      "Q07[ambiguous-annotation]: conflicting @dep entries for callee '" +
+                      dep.callee_row_id +
+                      "' on '" +
+                      sym +
+                      "'",
+                    ),
+                  )
+                }
+              None => {
+                seen_dep_callees[dep.callee_row_id] = dep
+                dependencies.push(dep)
+              }
+            }
             has_contract_metadata = true
           }
-          None => ()
+          Err(e) => return Err(e)
         }
       }
     }
@@ -3552,8 +4134,40 @@ pub impl LanguageAdapter for MoonBitLanguageAdapter with parse_contract_rows(
         uses~,
         uses_any~,
       )
+      if seen_row_ids.contains(row.id) {
+        return Err(
+          AdapterParseError(
+            "Q07[duplicate-contract-identity]: duplicate contract row id '" +
+            row.id +
+            "'",
+          ),
+        )
+      }
+      if seen_goal_aliases.contains(row.stable_goal_alias) {
+        return Err(
+          AdapterParseError(
+            "Q07[duplicate-contract-identity]: duplicate stable_goal_alias '" +
+            row.stable_goal_alias +
+            "'",
+          ),
+        )
+      }
+      if seen_symbols.contains(row.symbol) {
+        return Err(
+          AdapterParseError(
+            "Q07[duplicate-contract-identity]: duplicate contract symbol '" +
+            row.symbol +
+            "'",
+          ),
+        )
+      }
       match validate_contract_row_ir(row) {
-        Ok(_) => rows.push(row)
+        Ok(_) => {
+          seen_row_ids[row.id] = true
+          seen_goal_aliases[row.stable_goal_alias] = true
+          seen_symbols[row.symbol] = true
+          rows.push(row)
+        }
         Err(e) => return Err(e)
       }
     }
@@ -3682,6 +4296,23 @@ pub fn parse_jasmin_ffi_contract_hints_json(
         InvalidJsonPayload("ffi_contracts.json root must be a JSON object"),
       )
   }
+  match obj.get("schema") {
+    Some(JStr(s)) =>
+      if s != "silverfire-ffi-contracts/1" {
+        return Err(
+          InvalidSchema(
+            "ffi_contracts.json schema must be 'silverfire-ffi-contracts/1', got '" +
+            s +
+            "'",
+          ),
+        )
+      }
+    Some(_) =>
+      return Err(
+        InvalidJsonPayload("ffi_contracts.json 'schema' must be a string"),
+      )
+    None => ()
+  }
   let boundaries = match obj.get("boundaries") {
     Some(JArr(arr)) => arr
     _ =>
@@ -3690,69 +4321,151 @@ pub fn parse_jasmin_ffi_contract_hints_json(
       )
   }
   let out : Array[JasminFfiBoundaryHint] = []
+  let seen_syms : Map[String, Bool] = Map([])
+  let seen_contracts : Map[String, Bool] = Map([])
   for item in boundaries {
     let bm = match item {
       JObj(m) => m
-      _ => continue
+      _ =>
+        return Err(
+          InvalidJsonPayload(
+            "Q07[inconsistent-ffi-manifest]: every entry in 'boundaries' must be a JSON object",
+          ),
+        )
     }
     let contract_name = match bm.get("contract_name") {
-      Some(JStr(s)) => s
+      Some(JStr(s)) => q07_trim(s)
       _ => ""
     }
     let symbol_name = match bm.get("symbol_name") {
-      Some(JStr(s)) => s
+      Some(JStr(s)) => q07_trim(s)
       _ => ""
     }
     let jasmin_source = match bm.get("jasmin_source") {
-      Some(JStr(s)) => s
+      Some(JStr(s)) => q07_trim(s)
       _ => ""
     }
     let target_arch = match bm.get("target_arch") {
-      Some(JStr(s)) => s
-      _ => "x86-64"
+      Some(JStr(s)) => q07_trim(s)
+      _ => ""
     }
     let status = match bm.get("status") {
-      Some(JStr(s)) => s
+      Some(JStr(s)) => q07_trim(s)
       _ => "provisional-given"
+    }
+    match bm.get("contract_digest") {
+      Some(JStr(d)) =>
+        if !is_valid_sha256_hex(d) {
+          return Err(
+            AdapterParseError(
+              "Q07[inconsistent-ffi-manifest]: invalid contract_digest for '" +
+              contract_name +
+              "'",
+            ),
+          )
+        }
+      Some(_) =>
+        return Err(
+          AdapterParseError(
+            "Q07[inconsistent-ffi-manifest]: contract_digest must be a 64-hex string",
+          ),
+        )
+      None => ()
     }
     let cm = match bm.get("contract") {
       Some(JObj(m)) => m
-      _ => Map([])
+      _ =>
+        return Err(
+          AdapterParseError(
+            "Q07[inconsistent-ffi-manifest]: boundary '" +
+            contract_name +
+            "' missing 'contract' object",
+          ),
+        )
     }
     let abi_calling_convention = match cm.get("abi_calling_convention") {
-      Some(JStr(s)) => s
-      _ => "sysv-amd64"
-    }
-    let representation_layout = match cm.get("representation_layout") {
-      Some(JStr(s)) => s
-      _ => "u64_registers"
-    }
-    let alias_discipline = match cm.get("alias_discipline") {
-      Some(JStr(s)) => s
-      _ => "out_may_alias_inputs"
-    }
-    let memory_footprint = match cm.get("memory_footprint") {
-      Some(JStr(s)) => s
-      _ => "read_write_abi_pointers"
-    }
-    let result_contract = match cm.get("result_contract") {
-      Some(JStr(s)) => s
+      Some(JStr(s)) => q07_trim(s)
       _ => ""
     }
-    if symbol_name != "" && contract_name != "" {
-      out.push({
-        contract_name,
-        symbol_name,
-        jasmin_source,
-        target_arch,
-        abi_calling_convention,
-        representation_layout,
-        alias_discipline,
-        memory_footprint,
-        result_contract,
-        status,
-      })
+    let representation_layout = match cm.get("representation_layout") {
+      Some(JStr(s)) => q07_trim(s)
+      _ => ""
     }
+    let alias_discipline = match cm.get("alias_discipline") {
+      Some(JStr(s)) => q07_trim(s)
+      _ => ""
+    }
+    let memory_footprint = match cm.get("memory_footprint") {
+      Some(JStr(s)) => q07_trim(s)
+      _ => ""
+    }
+    let result_contract = match cm.get("result_contract") {
+      Some(JStr(s)) => q07_trim(s)
+      _ => ""
+    }
+    if contract_name == "" ||
+      symbol_name == "" ||
+      jasmin_source == "" ||
+      target_arch == "" ||
+      abi_calling_convention == "" ||
+      representation_layout == "" ||
+      alias_discipline == "" ||
+      memory_footprint == "" ||
+      result_contract == "" {
+      return Err(
+        AdapterParseError(
+          "Q07[inconsistent-ffi-manifest]: incomplete boundary entry for contract '" +
+          contract_name +
+          "' / symbol '" +
+          symbol_name +
+          "'",
+        ),
+      )
+    }
+    match q07_parse_layout_params(representation_layout) {
+      Ok(_) => ()
+      Err(e) =>
+        return Err(
+          AdapterParseError(
+            "Q07[inconsistent-ffi-manifest]: boundary '" +
+            contract_name +
+            "': " +
+            e,
+          ),
+        )
+    }
+    if seen_syms.contains(symbol_name) {
+      return Err(
+        AdapterParseError(
+          "Q07[inconsistent-ffi-manifest]: duplicate symbol_name '" +
+          symbol_name +
+          "'",
+        ),
+      )
+    }
+    if seen_contracts.contains(contract_name) {
+      return Err(
+        AdapterParseError(
+          "Q07[inconsistent-ffi-manifest]: duplicate contract_name '" +
+          contract_name +
+          "'",
+        ),
+      )
+    }
+    seen_syms[symbol_name] = true
+    seen_contracts[contract_name] = true
+    out.push({
+      contract_name,
+      symbol_name,
+      jasmin_source,
+      target_arch,
+      abi_calling_convention,
+      representation_layout,
+      alias_discipline,
+      memory_footprint,
+      result_contract,
+      status,
+    })
   }
   Ok(out)
 }
@@ -3910,6 +4623,9 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
   let lines = q07_split_lines(source_text)
   let n = lines.length()
   let rows : Array[ContractRowIR] = []
+  let seen_row_ids : Map[String, Bool] = Map([])
+  let seen_goal_aliases : Map[String, Bool] = Map([])
+  let seen_symbols : Map[String, Bool] = Map([])
   let mut comment_lines : Array[String] = []
   let mut i = 0
   while i < n {
@@ -3979,11 +4695,16 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
     let mut foreign_contract_ref = "none"
     let named_assumptions : Array[String] = []
     let dependencies : Array[CallerDependencyRef] = []
+    let seen_dep_callees : Map[String, CallerDependencyRef] = Map([])
     let uses : Array[String] = []
     let uses_any : Array[String] = []
 
     match hint {
       Some(h) => {
+        match q07_verify_jasmin_export_against_hint(source_path, sym, signature, h) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
         semantic_profile = "jasmin-" +
           h.target_arch +
           "-" +
@@ -4002,15 +4723,98 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
       None => ()
     }
 
+    let mut seen_contract_id = false
+    let mut seen_goal_alias = false
+    let mut seen_scope = false
+    let mut seen_semantic_profile = false
+    let mut seen_memory_footprint = false
+    let mut seen_alias_discipline = false
+    let mut seen_representation_layout = false
+    let mut seen_foreign_contract = false
+
     for c in comment_lines {
-      if c.has_prefix("@contract-id ") {
-        row_id = q07_trim(c[13:c.length()].to_owned())
-      } else if c.has_prefix("@goal-alias ") {
-        goal_alias = q07_trim(c[12:c.length()].to_owned())
-      } else if c.has_prefix("@scope ") {
-        scope = q07_trim(c[7:c.length()].to_owned())
-      } else if c.has_prefix("@semantic-profile ") {
-        semantic_profile = q07_trim(c[18:c.length()].to_owned())
+      if c.has_prefix("@contract-id ") || c == "@contract-id" {
+        if seen_contract_id {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @contract-id on Jasmin export '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 13 { q07_trim(c[13:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @contract-id on '" + sym + "'",
+            ),
+          )
+        }
+        seen_contract_id = true
+        row_id = v
+      } else if c.has_prefix("@goal-alias ") || c == "@goal-alias" {
+        if seen_goal_alias {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @goal-alias on Jasmin export '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 12 { q07_trim(c[12:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @goal-alias on '" + sym + "'",
+            ),
+          )
+        }
+        seen_goal_alias = true
+        goal_alias = v
+      } else if c.has_prefix("@scope ") || c == "@scope" {
+        if seen_scope {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @scope on Jasmin export '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 7 { q07_trim(c[7:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @scope on '" + sym + "'",
+            ),
+          )
+        }
+        seen_scope = true
+        scope = v
+      } else if c.has_prefix("@semantic-profile ") || c == "@semantic-profile" {
+        if seen_semantic_profile {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @semantic-profile on Jasmin export '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 18 { q07_trim(c[18:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @semantic-profile on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_semantic_profile = true
+        semantic_profile = v
       } else if c.has_prefix("@requires ") {
         preconditions.push(q07_trim(c[10:c.length()].to_owned()))
       } else if c.has_prefix("@ensures ") {
@@ -4019,24 +4823,124 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
         invariants.push(q07_trim(c[11:c.length()].to_owned()))
       } else if c.has_prefix("@effects ") {
         effects.push(q07_trim(c[9:c.length()].to_owned()))
-      } else if c.has_prefix("@memory-footprint ") {
-        memory_footprint = q07_trim(c[18:c.length()].to_owned())
-      } else if c.has_prefix("@alias-discipline ") {
-        alias_discipline = q07_trim(c[18:c.length()].to_owned())
-      } else if c.has_prefix("@representation-layout ") {
-        representation_layout = q07_trim(c[23:c.length()].to_owned())
-      } else if c.has_prefix("@foreign-contract ") {
-        foreign_contract_ref = q07_trim(c[18:c.length()].to_owned())
+      } else if c.has_prefix("@memory-footprint ") || c == "@memory-footprint" {
+        if seen_memory_footprint {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @memory-footprint on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 18 { q07_trim(c[18:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @memory-footprint on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_memory_footprint = true
+        memory_footprint = v
+      } else if c.has_prefix("@alias-discipline ") || c == "@alias-discipline" {
+        if seen_alias_discipline {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @alias-discipline on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 18 { q07_trim(c[18:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @alias-discipline on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_alias_discipline = true
+        alias_discipline = v
+      } else if c.has_prefix("@representation-layout ") ||
+        c == "@representation-layout" {
+        if seen_representation_layout {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @representation-layout on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 23 { q07_trim(c[23:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @representation-layout on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_representation_layout = true
+        representation_layout = v
+      } else if c.has_prefix("@foreign-contract ") || c == "@foreign-contract" {
+        if seen_foreign_contract {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @foreign-contract on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 18 { q07_trim(c[18:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @foreign-contract on '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        seen_foreign_contract = true
+        foreign_contract_ref = v
       } else if c.has_prefix("@assumption ") {
         named_assumptions.push(q07_trim(c[12:c.length()].to_owned()))
       } else if c.has_prefix("@uses-any ") {
         uses_any.push(q07_trim(c[10:c.length()].to_owned()))
       } else if c.has_prefix("@uses ") {
         uses.push(q07_trim(c[6:c.length()].to_owned()))
-      } else if c.has_prefix("@dep ") {
-        match q07_parse_dep_annotation(c[5:c.length()].to_owned()) {
-          Some(dep) => dependencies.push(dep)
-          None => ()
+      } else if c.has_prefix("@dep ") || c == "@dep" {
+        let raw_dep = if c.length() > 5 { c[5:c.length()].to_owned() } else { "" }
+        match q07_parse_dep_annotation(raw_dep) {
+          Ok(dep) =>
+            match seen_dep_callees.get(dep.callee_row_id) {
+              Some(prev) =>
+                if prev != dep {
+                  return Err(
+                    AdapterParseError(
+                      "Q07[ambiguous-annotation]: conflicting @dep for callee '" +
+                      dep.callee_row_id +
+                      "' on '" +
+                      sym +
+                      "'",
+                    ),
+                  )
+                }
+              None => {
+                seen_dep_callees[dep.callee_row_id] = dep
+                dependencies.push(dep)
+              }
+            }
+          Err(e) => return Err(e)
         }
       }
     }
@@ -4084,8 +4988,40 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
       uses~,
       uses_any~,
     )
+    if seen_row_ids.contains(row.id) {
+      return Err(
+        AdapterParseError(
+          "Q07[duplicate-contract-identity]: duplicate Jasmin contract row id '" +
+          row.id +
+          "'",
+        ),
+      )
+    }
+    if seen_goal_aliases.contains(row.stable_goal_alias) {
+      return Err(
+        AdapterParseError(
+          "Q07[duplicate-contract-identity]: duplicate Jasmin stable_goal_alias '" +
+          row.stable_goal_alias +
+          "'",
+        ),
+      )
+    }
+    if seen_symbols.contains(row.symbol) {
+      return Err(
+        AdapterParseError(
+          "Q07[duplicate-contract-identity]: duplicate Jasmin symbol '" +
+          row.symbol +
+          "'",
+        ),
+      )
+    }
     match validate_contract_row_ir(row) {
-      Ok(_) => rows.push(row)
+      Ok(_) => {
+        seen_row_ids[row.id] = true
+        seen_goal_aliases[row.stable_goal_alias] = true
+        seen_symbols[row.symbol] = true
+        rows.push(row)
+      }
       Err(e) => return Err(e)
     }
     comment_lines = []

@@ -16,6 +16,32 @@
 /// zero-placeholder tree OIDs or contradictory `--tree` / `--dirty-count` overrides.
 
 ///|
+/// Canonicalize a source path relative to `repo_root` when the resolved real
+/// path lies inside `repo_root`, so in-repo files (e.g.
+/// `../crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz`) bind to their exact
+/// repository-relative path (`libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz`)
+/// while files outside the repository keep their distinct path and cannot spoof
+/// manifest `jasmin_source` entries (`W3-07`).
+fn q07_cli_canonical_source_path(
+  repo_root : String,
+  source_path : String,
+) -> String {
+  let real_root = host_realpath(repo_root)
+  let real_src = host_realpath(source_path)
+  if real_root != "" && real_src != "" {
+    let prefix = if real_root.has_suffix("/") {
+      real_root
+    } else {
+      real_root + "/"
+    }
+    if real_src.has_prefix(prefix) {
+      return real_src[prefix.length():real_src.length()].to_owned()
+    }
+  }
+  source_path
+}
+
+///|
 fn q07_cli_join_path(dir : String, child : String) -> String {
   if dir == "" || dir == "." {
     child
@@ -414,7 +440,9 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
           },
         )
     }
-    let _ = live_root
+    let canon_source_path = q07_cli_canonical_source_path(
+      live_root, source_path,
+    )
     let src_text = @fs.read_file_to_string(source_path) catch {
       _ =>
         return (
@@ -446,7 +474,7 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
         )
     }
     let rows = match
-      reg.parse_contract_rows(language, source_path, src_text, live_tree) {
+      reg.parse_contract_rows(language, canon_source_path, src_text, live_tree) {
       Ok(rs) => rs
       Err(e) =>
         return (
@@ -888,7 +916,7 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
       return (2, "error: --source requires --language <moonbit|jasmin>")
     }
     let hint_dir = if repo_root_arg != "" { repo_root_arg } else { source_path }
-    let (_, live_tree, _) = match
+    let (live_root, live_tree, _) = match
       q07_cli_resolve_and_verify_git(
         hint_dir, tree_override, dirty_override, require_clean,
       ) {
@@ -903,6 +931,9 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
           },
         )
     }
+    let canon_source_path = q07_cli_canonical_source_path(
+      live_root, source_path,
+    )
     let ffi_json = if ffi_contracts_path != "" {
       @fs.read_file_to_string(ffi_contracts_path) catch {
         _ =>
@@ -953,7 +984,7 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
         )
     }
     let rows = match
-      reg.parse_contract_rows(language, source_path, src_text, live_tree) {
+      reg.parse_contract_rows(language, canon_source_path, src_text, live_tree) {
       Ok(rs) => rs
       Err(e) =>
         return (

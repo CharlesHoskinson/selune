@@ -941,3 +941,165 @@ test "Q07-09: strict fail-closed rejection of WhyML across JSON, raw syntax, bac
     _ => fail("expected WhymlContractRowForbidden for WhyML token in dependency")
   }
 }
+
+///|
+test "W3-07 (formal_bridge): qualified MoonBit Foo::a/Foo::b identity, validated @dep, strict Jasmin source/signature/ABI match, ambiguous annotation & inconsistent manifest rejection" {
+  let reg = match
+    try_default_release_language_adapter_registry(
+      ffi_contracts_json=q07_test_ffi_contracts_json(),
+    ) {
+    Ok(r) => r
+    Err(e) => fail("registry build failed: " + e.to_string())
+  }
+  let dig_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let dig_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+  // 1. Qualified MoonBit names Foo::a and Foo::b MUST keep distinct fully-qualified identities & aliases
+  let mbt_qual =
+    #|/// @ensures res >= 0
+    #|pub fn Foo::a(x : Int) -> Int { x }
+    #|
+    #|/// @ensures res >= 1
+    #|pub fn Foo::b(x : Int) -> Int { x + 1 }
+  let qual_rows = match
+    reg.parse_contract_rows(
+      "moonbit",
+      "libs/demo/foo.mbt",
+      mbt_qual,
+      q07_test_tree(),
+    ) {
+    Ok(rs) => rs
+    Err(e) => fail("qualified MoonBit parse failed: " + e.to_string())
+  }
+  assert_eq(qual_rows.length(), 2)
+  assert_eq(qual_rows[0].symbol, "Foo::a")
+  assert_eq(qual_rows[0].id, "row.moonbit.Foo::a")
+  assert_eq(qual_rows[0].stable_goal_alias, "sf.goal.moonbit.Foo::a")
+  assert_eq(qual_rows[1].symbol, "Foo::b")
+  assert_eq(qual_rows[1].id, "row.moonbit.Foo::b")
+  assert_eq(qual_rows[1].stable_goal_alias, "sf.goal.moonbit.Foo::b")
+
+  // 2. @dep callee|a*64|b*64 populates dependencies and malformed @dep fails closed
+  let mbt_dep = "/// @ensures res == 0\n/// @dep callee|" +
+    dig_a +
+    "|" +
+    dig_b +
+    "\npub fn caller() -> Int { 0 }\n"
+  let dep_rows = match
+    reg.parse_contract_rows(
+      "moonbit",
+      "libs/demo/caller.mbt",
+      mbt_dep,
+      q07_test_tree(),
+    ) {
+    Ok(rs) => rs
+    Err(e) => fail("caller @dep parse failed: " + e.to_string())
+  }
+  assert_eq(dep_rows.length(), 1)
+  assert_eq(dep_rows[0].dependencies.length(), 1)
+  assert_eq(dep_rows[0].dependencies[0].callee_row_id, "callee")
+  assert_eq(dep_rows[0].dependencies[0].callee_interface_digest, dig_a)
+  assert_eq(dep_rows[0].dependencies[0].callee_contract_digest, dig_b)
+
+  let mbt_bad_dep =
+    #|/// @ensures res == 0
+    #|/// @dep callee|not-a-sha256|short
+    #|pub fn bad_caller() -> Int { 0 }
+  assert_true(
+    reg.parse_contract_rows(
+      "moonbit",
+      "libs/demo/bad_caller.mbt",
+      mbt_bad_dep,
+      q07_test_tree(),
+    )
+    is Err(_),
+  )
+
+  // 3. Ambiguous duplicate single-value annotation and duplicate explicit @goal-alias MUST fail closed
+  let mbt_ambig =
+    #|/// @contract-id row.one
+    #|/// @contract-id row.two
+    #|/// @ensures res == 0
+    #|pub fn ambig() -> Int { 0 }
+  assert_true(
+    reg.parse_contract_rows(
+      "moonbit",
+      "libs/demo/ambig.mbt",
+      mbt_ambig,
+      q07_test_tree(),
+    )
+    is Err(_),
+  )
+  let mbt_dup_alias =
+    #|/// @goal-alias sf.goal.dup
+    #|/// @ensures res == 0
+    #|pub fn f1() -> Int { 0 }
+    #|/// @goal-alias sf.goal.dup
+    #|/// @ensures res == 1
+    #|pub fn f2() -> Int { 1 }
+  assert_true(
+    reg.parse_contract_rows(
+      "moonbit",
+      "libs/demo/dup_alias.mbt",
+      mbt_dup_alias,
+      q07_test_tree(),
+    )
+    is Err(_),
+  )
+
+  // 4. Jasmin export fn sfj_k1_fp_mul() { } with 0 params or wrong source path MUST NOT inherit fc.sfj_k1_fp_mul
+  let bad_jazz = "export fn sfj_k1_fp_mul() { }\n"
+  assert_true(
+    reg.parse_contract_rows(
+      "jasmin",
+      "libs/demo/spoof.jazz",
+      bad_jazz,
+      q07_test_tree(),
+    )
+    is Err(_),
+  )
+  assert_true(
+    reg.parse_contract_rows(
+      "jasmin",
+      "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      bad_jazz,
+      q07_test_tree(),
+    )
+    is Err(_),
+  )
+  let good_sig_jazz = "export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n"
+  assert_true(
+    reg.parse_contract_rows(
+      "jasmin",
+      "libs/demo/other.jazz",
+      good_sig_jazz,
+      q07_test_tree(),
+    )
+    is Err(_),
+  )
+  let ok_jazz_rows = match
+    reg.parse_contract_rows(
+      "jasmin",
+      "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      good_sig_jazz,
+      q07_test_tree(),
+    ) {
+    Ok(rs) => rs
+    Err(e) => fail("honest Jasmin export failed: " + e.to_string())
+  }
+  assert_eq(ok_jazz_rows.length(), 1)
+  assert_eq(ok_jazz_rows[0].foreign_contract_ref, "fc.sfj_k1_fp_mul")
+
+  // 5. Inconsistent FFI manifest (duplicate symbol_name) MUST be rejected
+  let dup_manifest =
+    #|{"schema":"silverfire-ffi-contracts/1","boundaries":[
+    #|  {"contract_name":"fc.dup1","symbol_name":"sfj_dup","jasmin_source":"a.jazz","target_arch":"x86-64","contract":{"abi_calling_convention":"sysv-amd64","representation_layout":"rp:ptr(u64[4])","alias_discipline":"out_may_alias_inputs","memory_footprint":"write:rp","result_contract":"return:void"},"status":"provisional-given"},
+    #|  {"contract_name":"fc.dup2","symbol_name":"sfj_dup","jasmin_source":"b.jazz","target_arch":"x86-64","contract":{"abi_calling_convention":"sysv-amd64","representation_layout":"rp:ptr(u64[4])","alias_discipline":"out_may_alias_inputs","memory_footprint":"write:rp","result_contract":"return:void"},"status":"provisional-given"}
+    #|]}
+  assert_true(
+    try_default_release_language_adapter_registry(
+      ffi_contracts_json=dup_manifest,
+    )
+    is Err(_),
+  )
+}
