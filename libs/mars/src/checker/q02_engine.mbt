@@ -415,6 +415,7 @@ pub(all) struct Q02EvidenceReceipt {
   witness_input : String?
   witness_replay_confirmed : Bool
   reason_code : String
+  consumer_row : String
   uses_any_bindings : Array[UsesAnySelection]
 }
 
@@ -441,6 +442,7 @@ pub fn Q02EvidenceReceipt::default(
     witness_input: None,
     witness_replay_confirmed: false,
     reason_code: "",
+    consumer_row: "",
     uses_any_bindings: [],
   }
 }
@@ -1418,7 +1420,13 @@ pub fn decode_uses_any_selection_json(
   match v {
     Object(m) => {
       let group_index = match m.get("group_index") {
-        Some(Number(n, ..)) => n.to_int()
+        Some(Number(n, ..)) => {
+          let gi = n.to_int()
+          if gi < 0 || gi.to_double() != n {
+            return Err("uses_any_bindings group_index must be a non-negative integer")
+          }
+          gi
+        }
         _ => return Err("uses_any_bindings entry missing numeric group_index")
       }
       let group_members = match
@@ -1428,7 +1436,7 @@ pub fn decode_uses_any_selection_json(
       }
       let selected_member = match m.get("selected_member") {
         Some(String(s)) => s
-        None => ""
+        None => return Err("uses_any_bindings entry missing selected_member")
         Some(_) => return Err("uses_any_bindings selected_member must be string")
       }
       let selected_level = match m.get("selected_level") {
@@ -1588,6 +1596,9 @@ pub fn encode_q02_evidence_receipt_json(rec : Q02EvidenceReceipt) -> String {
   }
   obj["witness_replay_confirmed"] = Json::boolean(rec.witness_replay_confirmed)
   obj["reason_code"] = Json::string(rec.reason_code)
+  if rec.consumer_row != "" {
+    obj["consumer_row"] = Json::string(rec.consumer_row)
+  }
   let ua : Array[Json] = []
   for sel in rec.uses_any_bindings {
     ua.push(encode_uses_any_selection_json(sel))
@@ -1718,6 +1729,9 @@ pub fn decode_q02_evidence_receipt_json(
         Some(_) => return Err("witness_replay_confirmed must be boolean")
       }
       let reason_code = q02_json_opt_string(m.get("reason_code")).unwrap_or("")
+      let consumer_row = q02_json_opt_string(m.get("consumer_row")).unwrap_or(
+        "",
+      )
       let uses_any_bindings : Array[UsesAnySelection] = match
         m.get("uses_any_bindings") {
         Some(Array(xs)) => {
@@ -1749,6 +1763,7 @@ pub fn decode_q02_evidence_receipt_json(
         witness_input,
         witness_replay_confirmed,
         reason_code,
+        consumer_row,
         uses_any_bindings,
       })
     }
@@ -1810,7 +1825,10 @@ pub fn issue_consumer_uses_any_receipt(
         )
     }
   }
-  Ok(attach_uses_any_selections_to_receipt(base_receipt, selected))
+  Ok({
+    ..attach_uses_any_selections_to_receipt(base_receipt, selected),
+    consumer_row: consumer_id,
+  })
 }
 
 ///|

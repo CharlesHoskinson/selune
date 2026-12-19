@@ -1589,6 +1589,7 @@ pub fn check_document(
     let mut x_mp_status = ""
     let mut x_mp_target = ""
     let mut x_mp_span = blk.span
+    let mut x_consumer_receipt_path = ""
     let mut row_lane = ""
     let mut row_lane_span = blk.span
     let mut row_has_gap_waiver = false
@@ -2467,6 +2468,10 @@ pub fn check_document(
           if !args.is_empty() {
             x_mp_target = strip_delims(args[0])
             x_mp_span = f.span
+          }
+        "x-consumer.receipt" =>
+          if !args.is_empty() {
+            x_consumer_receipt_path = strip_delims(args[0])
           }
         _ => ()
       }
@@ -4624,7 +4629,12 @@ pub fn check_document(
       @syntax.canonical_row_hash(blk)
     }
 
-    row_receipt_path_map[qid] = proof_receipt_path
+    let consumer_receipt_path = if x_consumer_receipt_path != "" {
+      x_consumer_receipt_path
+    } else {
+      proof_receipt_path
+    }
+    row_receipt_path_map[qid] = consumer_receipt_path
     row_span_map[qid] = blk.span
     rows.push({
       id: qid,
@@ -4862,48 +4872,67 @@ pub fn check_document(
       if @proofs.closure_eligibility_rank(r_code) != 3 {
         continue
       }
+      let mut receipt_err : String? = None
       let recorded_bindings : Array[UsesAnySelection] = match
         consumer_receipt_bindings_map.get(r.id) {
         Some(bs) => bs
         None => {
-          let mut found_bs : Array[UsesAnySelection] = []
           let rpath = row_receipt_path_map.get(r.id).unwrap_or("")
-          if rpath != "" {
+          if rpath == "" {
+            // Q02-11 (strict zero-fallback): the consumer row itself MUST bind its own
+            // consumer receipt (`proof ... receipt` or `x-consumer.receipt`); NEVER borrow
+            // `uses_any_bindings` from any backing evidence file (even a single one).
+            receipt_err = Some(
+              "consumer row '" +
+              r.id +
+              "' declares USES ANY without its own bound consumer receipt (borrowing from backing evidence files is forbidden)",
+            )
+            []
+          } else {
             match lookup_receipt_info(ctx, r.prefix, rpath) {
-              Some(ri) if ri.exists && !ri.uses_any_bindings.is_empty() =>
-                found_bs = ri.uses_any_bindings
-              _ => ()
-            }
-          }
-          if found_bs.is_empty() {
-            match backed_by_ev.get(r.id) {
-              Some(ev_list) =>
-                for ev in ev_list {
-                  for rp in ev.2 {
-                    match lookup_receipt_info(ctx, r.prefix, rp) {
-                      Some(ri) if ri.exists && !ri.uses_any_bindings.is_empty() => {
-                        found_bs = ri.uses_any_bindings
-                        break
-                      }
-                      _ => ()
-                    }
-                  }
-                  if !found_bs.is_empty() {
-                    break
-                  }
+              Some(ri) if ri.exists =>
+                if !ri.uses_any_bindings_errors.is_empty() {
+                  receipt_err = Some(
+                    "malformed uses_any_bindings in consumer receipt '" +
+                    rpath +
+                    "': " +
+                    ri.uses_any_bindings_errors[0],
+                  )
+                  []
+                } else if ri.consumer_row != "" && ri.consumer_row != r.id {
+                  receipt_err = Some(
+                    "consumer receipt '" +
+                    rpath +
+                    "' is bound to consumer_row '" +
+                    ri.consumer_row +
+                    "', not '" +
+                    r.id +
+                    "'",
+                  )
+                  []
+                } else {
+                  ri.uses_any_bindings
                 }
-              None => ()
+              _ => {
+                receipt_err = Some(
+                  "consumer receipt '" + rpath + "' missing or unreadable",
+                )
+                []
+              }
             }
           }
-          found_bs
         }
       }
-      match
-        validate_consumer_uses_any_receipt(
-          r.selected_uses_any,
-          recorded_bindings,
-          closure_enum_map,
-        ) {
+      let validation_res : Result[Unit, String] = match receipt_err {
+        Some(e) => Err(e)
+        None =>
+          validate_consumer_uses_any_receipt(
+            r.selected_uses_any,
+            recorded_bindings,
+            closure_enum_map,
+          )
+      }
+      match validation_res {
         Ok(_) => ()
         Err(bind_err) => {
           if !reported_uses_any_receipt_err.contains(r.id) {

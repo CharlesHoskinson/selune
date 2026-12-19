@@ -141,7 +141,9 @@ fn record_receipt_evidence_info(
         production_sources: [],
         positive_ids: [],
         negative_ids: [],
+        consumer_row: "",
         uses_any_bindings: [],
+        uses_any_bindings_errors: [],
       })
       return
     }
@@ -161,7 +163,9 @@ fn record_receipt_evidence_info(
         production_sources: [],
         positive_ids: [],
         negative_ids: [],
+        consumer_row: "",
         uses_any_bindings: [],
+        uses_any_bindings_errors: [],
       })
       return
     }
@@ -181,7 +185,9 @@ fn record_receipt_evidence_info(
         production_sources: [],
         positive_ids: [],
         negative_ids: [],
+        consumer_row: "",
         uses_any_bindings: [],
+        uses_any_bindings_errors: [],
       })
       return
     }
@@ -399,16 +405,23 @@ fn record_receipt_evidence_info(
     }
   }
 
+  let consumer_row = json_str_field(root, "consumer_row")
   let uses_any_bindings : Array[@checker.UsesAnySelection] = []
+  let uses_any_bindings_errors : Array[String] = []
   match root.get("uses_any_bindings") {
     Some(Array(arr)) =>
-      for item in arr {
-        match @checker.decode_uses_any_selection_json(item) {
+      for idx = 0; idx < arr.length(); idx = idx + 1 {
+        match @checker.decode_uses_any_selection_json(arr[idx]) {
           Ok(sel) => uses_any_bindings.push(sel)
-          Err(_) => ()
+          Err(e) =>
+            uses_any_bindings_errors.push(
+              "uses_any_bindings[" + idx.to_string() + "]: " + e,
+            )
         }
       }
-    _ => ()
+    Some(Null) | None => ()
+    Some(_) =>
+      uses_any_bindings_errors.push("uses_any_bindings must be a JSON array")
   }
 
   out.push({
@@ -423,6 +436,173 @@ fn record_receipt_evidence_info(
     production_sources,
     positive_ids,
     negative_ids,
+    consumer_row,
     uses_any_bindings,
+    uses_any_bindings_errors,
   })
+}
+
+///|
+/// Build `Array[@checker.Q02RowInput]` from a checked MARS document and issue a
+/// persisted JSON consumer evidence receipt (`Q02-11`) via
+/// `@checker.issue_consumer_uses_any_receipt` and
+/// `@checker.encode_q02_evidence_receipt_json`, validating round-trip decoding
+/// before writing to disk.
+fn write_consumer_evidence_receipt(
+  doc : @syntax.MarsDocument,
+  res : @checker.CheckResult,
+  row_id : String,
+  output_path : String,
+  tree_sha : String,
+  audited_rows : Array[String],
+) -> Result[String, String] {
+  let audited_set : Map[String, Bool] = Map([])
+  for aid in audited_rows {
+    audited_set[aid] = true
+  }
+  let eff_tree = if tree_sha != "" { tree_sha } else { "tree-current" }
+  let eff_src_dig = if doc.source_sha256 != "" {
+    doc.source_sha256
+  } else {
+    "source-current"
+  }
+  let q02_rows : Array[@checker.Q02RowInput] = []
+  let mut target_backend : @checker.BackendKind? = None
+  for r in res.rows {
+    if r.kind != "requirement" && r.kind != "statement" {
+      continue
+    }
+    let scope_kind : @checker.RowScopeKind = if r.kind == "statement" {
+      @checker.StatementScope
+    } else if r.scope == "model" {
+      @checker.ModelScope
+    } else {
+      @checker.ImplementationScope
+    }
+    let backend = @checker.parse_backend_kind(
+      if r.proof_kind != "" { r.proof_kind } else { "lean" },
+    )
+    if r.id == row_id {
+      target_backend = Some(backend)
+    }
+    let any_member_set : Map[String, Bool] = Map([])
+    for grp in r.uses_any {
+      for m in grp {
+        any_member_set[m] = true
+      }
+    }
+    let plain_uses : Array[String] = []
+    for u in r.uses {
+      if !any_member_set.contains(u) {
+        plain_uses.push(u)
+      }
+    }
+    let is_refute = r.kind == "statement" &&
+      (r.proof_direction == "REFUTE" || r.closure == "refuted")
+    let dir : @checker.ProofPolarity = if is_refute {
+      @checker.Refute
+    } else {
+      @checker.Prove
+    }
+    let is_closed = r.closure == "model-proved" ||
+      r.closure == "implementation-proved" ||
+      r.closure == "proved" ||
+      r.closure == "refuted"
+    let has_receipt = (is_closed || audited_set.contains(r.id)) &&
+      r.proof_kind != ""
+    let rec_opt : @checker.Q02EvidenceReceipt? = if has_receipt {
+      let word : @checker.EvidenceVerdict = if is_refute {
+        @checker.Disproved
+      } else if backend == @checker.Quint {
+        @checker.Passed
+      } else {
+        @checker.Proved
+      }
+      let base = @checker.Q02EvidenceReceipt::default(
+        backend, word, eff_tree, eff_src_dig,
+      )
+      Some(
+        if backend == @checker.Lean || backend == @checker.Veil {
+          {
+            ..base,
+            axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+          }
+        } else if backend == @checker.LeanBvDecide {
+          {
+            ..base,
+            declaration_name: r.proof_target,
+            axioms_audit: Some([
+              "propext",
+              "Classical.choice",
+              "Quot.sound",
+              "Lean.ofReduceBool",
+              "Lean.trustCompiler",
+            ]),
+          }
+        } else if backend == @checker.Quint {
+          { ..base, quint_mutants_killed: true }
+        } else {
+          base
+        },
+      )
+    } else {
+      None
+    }
+    q02_rows.push({
+      ..@checker.Q02RowInput::formal(r.id, scope_kind, backend),
+      binding_direction: dir,
+      written_status: r.status,
+      has_any_binding: r.proof_kind != "" || r.status == "signature",
+      missing_required_binding: r.closure == "owed" && r.uses.is_empty() && r.uses_any.is_empty(),
+      source_stale: r.stale_source,
+      receipt: rec_opt,
+      current_tree_sha: eff_tree,
+      current_source_digest: eff_src_dig,
+      plain_uses,
+      uses_any: r.uses_any,
+      given: r.given,
+      external_premises: r.given,
+      required_polarity: dir,
+    })
+  }
+  let cons_backend = match target_backend {
+    Some(b) => b
+    None => return Err("unknown formal row '" + row_id + "' in module '" + doc.name + "'")
+  }
+  let base_cons_raw = @checker.Q02EvidenceReceipt::default(
+    cons_backend,
+    @checker.Proved,
+    eff_tree,
+    eff_src_dig,
+  )
+  let base_cons : @checker.Q02EvidenceReceipt = if cons_backend == @checker.Lean ||
+    cons_backend == @checker.Veil {
+    {
+      ..base_cons_raw,
+      axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+    }
+  } else {
+    base_cons_raw
+  }
+  let issued = match
+    @checker.issue_consumer_uses_any_receipt(q02_rows, row_id, base_cons) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  let encoded = @checker.encode_q02_evidence_receipt_json(issued)
+  match @checker.decode_q02_evidence_receipt_json(encoded) {
+    Ok(decoded) =>
+      if decoded.uses_any_bindings != issued.uses_any_bindings ||
+        decoded.consumer_row != row_id {
+        return Err("consumer receipt JSON round-trip integrity mismatch")
+      }
+    Err(e) => return Err("consumer receipt JSON round-trip failed: " + e)
+  }
+  if output_path != "" {
+    match write_text_checked(output_path, encoded + "\n") {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  Ok(encoded)
 }

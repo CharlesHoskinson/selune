@@ -503,35 +503,30 @@ test "W1-02 CLI (Q02-03/05/49/57/58): mars1 emit-graph and status enforce ordere
 }
 
 ///|
-test "W1-03 CLI (Q02-11): on-disk JSON consumer receipt uses_any_bindings loaded and validated in check_document" {
+test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer persists USES ANY + external premise and validates on disk" {
   let scratch = match host_mkdtemp("mars-w103-cli-") {
     Some(d) => d
     None => fail("mkdtemp failed")
   }
-  let valid_bindings_json = @checker.encode_uses_any_bindings_json([
-    {
-      group_index: 0,
-      group_members: ["Beta", "Alpha"],
-      selected_member: "Alpha",
-      selected_level: @checker.L3,
-      selected_premises: [],
-    },
-  ])
-  let rec_valid =
-    $|{
-    $|  "obligation_id": "CONS-LEAN",
-    $|  "status": "proved",
-    $|  "uses_any_bindings": \{valid_bindings_json}
-    $|}
-    $|
   let rec_path = resolve_rel_path(scratch, "cons_receipt.json")
-  ignore(write_text_checked(rec_path, rec_valid))
-  let (_, rec_sha) = hash_file_on_disk(rec_path)
-  let mars_src =
+  let mars_path = resolve_rel_path(scratch, "obligations.mars")
+  let placeholder_sha = "0000000000000000000000000000000000000000000000000000000000000000"
+  let mars_template =
     $|mars 1.1
     $|module W103Cli version 1.0.0
     $|
+    $|trust T_P1:
+    $|  admits P1
+    $|end
+    $|
+    $|statement P1:
+    $|  status assumed
+    $|  lean `True`
+    $|end
+    $|
     $|requirement Alpha:
+    $|  trust T_P1
+    $|  GIVEN P1
     $|  status stubbed
     $|  scope model
     $|  subject n : `Nat`
@@ -541,6 +536,8 @@ test "W1-03 CLI (Q02-11): on-disk JSON consumer receipt uses_any_bindings loaded
     $|end
     $|
     $|requirement Beta:
+    $|  trust T_P1
+    $|  GIVEN P1
     $|  status stubbed
     $|  scope model
     $|  subject n : `Nat`
@@ -550,6 +547,235 @@ test "W1-03 CLI (Q02-11): on-disk JSON consumer receipt uses_any_bindings loaded
     $|end
     $|
     $|requirement Cons:
+    $|  trust T_P1
+    $|  GIVEN P1
+    $|  status stubbed
+    $|  scope model
+    $|  USES ANY Beta, Alpha
+    $|  subject n : `Nat`
+    $|  THE `c` SHALL PROVE `c n = n`
+    $|  proof lean `M.c`
+    $|  witness `M.w_c`
+    $|  x-consumer.receipt "cons_receipt.json"
+    $|  x-consumer.receipt-sha256 "__REC_SHA__"
+    $|end
+    $|
+  ignore(
+    write_text_checked(
+      mars_path,
+      mars_template.replace_all(old="__REC_SHA__", new=placeholder_sha),
+    ),
+  )
+
+  // 1. Issue consumer receipt through REAL non-test CLI writer (`mars1 emit-consumer-receipt`)!
+  let (emit_rc, emit_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons", "--output",
+    rec_path, "--tree", "tree-r3-live", "--audited", "Alpha,Beta,Cons",
+  ])
+  if emit_rc != 0 {
+    host_rm_rf(scratch)
+    fail("emit-consumer-receipt failed: rc=" + emit_rc.to_string() + " out=" + emit_out)
+  }
+  // Confirm the written file on disk decodes cleanly and carries Alpha + external premise P1 + consumer_row=Cons
+  let written_raw = @fs.read_file_to_string(rec_path) catch { _ => "" }
+  match @checker.decode_q02_evidence_receipt_json(written_raw) {
+    Ok(dec) => {
+      if dec.consumer_row != "Cons" ||
+        dec.uses_any_bindings.length() != 1 ||
+        dec.uses_any_bindings[0].selected_member != "Alpha" ||
+        dec.uses_any_bindings[0].selected_premises != ["P1"] {
+        host_rm_rf(scratch)
+        fail("emitted consumer receipt payload unexpected: " + written_raw)
+      }
+    }
+    Err(e) => {
+      host_rm_rf(scratch)
+      fail("emitted consumer receipt JSON failed decode: " + e)
+    }
+  }
+
+  // 2. Pin the emitted receipt SHA-256 and validate THAT SAME written file through check_document!
+  let (_, rec_sha) = hash_file_on_disk(rec_path)
+  let mars_pinned = mars_template.replace_all(old="__REC_SHA__", new=rec_sha)
+  ignore(write_text_checked(mars_path, mars_pinned))
+  let doc = @syntax.parse_mars(mars_path, mars_pinned)
+  let (base_ctx, _) = build_check_context_full(mars_path, doc, true, None)
+  let res_ok = @checker.check_document(doc, {
+    ..base_ctx,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+  let mut cons_cl_ok = ""
+  let mut cons_lvl_ok = ""
+  let mut cons_prems : Array[String] = []
+  for r in res_ok.rows {
+    if r.id == "Cons" {
+      cons_cl_ok = r.closure
+      cons_lvl_ok = r.evidence_level
+      if !r.selected_uses_any.is_empty() {
+        cons_prems = r.selected_uses_any[0].selected_premises
+      }
+    }
+  }
+  if !res_ok.ok ||
+    cons_cl_ok != "model-proved" ||
+    cons_lvl_ok != "L3" ||
+    cons_prems != ["P1"] {
+    host_rm_rf(scratch)
+    fail(
+      "expected issued consumer receipt to credit Cons at L3 with P1, got ok=" +
+      res_ok.ok.to_string() +
+      " closure=" +
+      cons_cl_ok +
+      " level=" +
+      cons_lvl_ok,
+    )
+  }
+
+  // 3. Tamper emitted receipt on disk (Alpha -> Beta) -> MUST fail closed with MARS-E087!
+  let rec_bad = written_raw.replace(
+    old="\"selected_member\":\"Alpha\"",
+    new="\"selected_member\":\"Beta\"",
+  )
+  ignore(write_text_checked(rec_path, rec_bad))
+  let (_, bad_sha) = hash_file_on_disk(rec_path)
+  let bad_mars = mars_template.replace_all(old="__REC_SHA__", new=bad_sha)
+  ignore(write_text_checked(mars_path, bad_mars))
+  let doc_bad = @syntax.parse_mars(mars_path, bad_mars)
+  let (bad_ctx, _) = build_check_context_full(mars_path, doc_bad, true, None)
+  let res_bad = @checker.check_document(doc_bad, {
+    ..bad_ctx,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // 4. Tamper consumer_row on disk (Cons -> OtherRow) -> MUST fail closed with MARS-E087!
+  let rec_wrong_row = written_raw.replace(
+    old="\"consumer_row\":\"Cons\"",
+    new="\"consumer_row\":\"OtherRow\"",
+  )
+  ignore(write_text_checked(rec_path, rec_wrong_row))
+  let (_, wrong_row_sha) = hash_file_on_disk(rec_path)
+  let wrong_row_mars = mars_template.replace_all(
+    old="__REC_SHA__",
+    new=wrong_row_sha,
+  )
+  ignore(write_text_checked(mars_path, wrong_row_mars))
+  let doc_wr = @syntax.parse_mars(mars_path, wrong_row_mars)
+  let (wr_ctx, _) = build_check_context_full(mars_path, doc_wr, true, None)
+  let res_wr = @checker.check_document(doc_wr, {
+    ..wr_ctx,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+  host_rm_rf(scratch)
+
+  let mut saw_e087_bad = false
+  for d in res_bad.diagnostics {
+    if d.code == "MARS-E087" {
+      saw_e087_bad = true
+    }
+  }
+  let mut cons_cl_bad = ""
+  for r in res_bad.rows {
+    if r.id == "Cons" {
+      cons_cl_bad = r.closure
+    }
+  }
+  if res_bad.ok || !saw_e087_bad || cons_cl_bad != "failed" {
+    fail(
+      "expected tampered emitted receipt to fail with MARS-E087, got ok=" +
+      res_bad.ok.to_string() +
+      " closure=" +
+      cons_cl_bad,
+    )
+  }
+  let mut saw_e087_wr = false
+  for d in res_wr.diagnostics {
+    if d.code == "MARS-E087" {
+      saw_e087_wr = true
+    }
+  }
+  let mut cons_cl_wr = ""
+  for r in res_wr.rows {
+    if r.id == "Cons" {
+      cons_cl_wr = r.closure
+    }
+  }
+  if res_wr.ok || !saw_e087_wr || cons_cl_wr != "failed" {
+    fail(
+      "expected wrong consumer_row receipt to fail with MARS-E087, got ok=" +
+      res_wr.ok.to_string() +
+      " closure=" +
+      cons_cl_wr,
+    )
+  }
+}
+
+///|
+test "W1-03 r3 (Q02-11): zero backing-file fallback (1 or 2 files) and strict rejection of malformed uses_any_bindings" {
+  let scratch = match host_mkdtemp("mars-w103-r3-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  let valid_bindings_json = @checker.encode_uses_any_bindings_json([
+    {
+      group_index: 0,
+      group_members: ["Beta", "Alpha"],
+      selected_member: "Alpha",
+      selected_level: @checker.L3,
+      selected_premises: ["P1"],
+    },
+  ])
+  let base_rows_src =
+    #|trust T_P1:
+    #|  admits P1
+    #|end
+    #|
+    #|statement P1:
+    #|  status assumed
+    #|  lean `True`
+    #|end
+    #|
+    #|requirement Alpha:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `a` SHALL PROVE `a n = n`
+    #|  proof lean `M.a`
+    #|  witness `M.w_a`
+    #|end
+    #|
+    #|requirement Beta:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `b` SHALL PROVE `b n = n`
+    #|  proof lean `M.b`
+    #|  witness `M.w_b`
+    #|end
+    #|
+
+  let rec_omitted = "{\"obligation_id\":\"CONS-OWN\",\"consumer_row\":\"Cons\",\"status\":\"proved\"}\n"
+  let rec_second = "{\"obligation_id\":\"OTHER-BACKING\",\"status\":\"proved\",\"uses_any_bindings\":" +
+    valid_bindings_json +
+    "}\n"
+  let p_own = resolve_rel_path(scratch, "cons_own.json")
+  let p_sec = resolve_rel_path(scratch, "second_backing.json")
+  ignore(write_text_checked(p_own, rec_omitted))
+  ignore(write_text_checked(p_sec, rec_second))
+  let (_, sha_own) = hash_file_on_disk(p_own)
+  let (_, sha_sec) = hash_file_on_disk(p_sec)
+
+  // (b1) ZERO fallback even with a SINGLE backing evidence file carrying valid uses_any_bindings!
+  let mars_single_backing =
+    $|mars 1.1
+    $|module W103SingleBacking version 1.0.0
+    $|\{base_rows_src}
+    $|requirement Cons:
+    $|  trust T_P1
+    $|  GIVEN P1
     $|  status stubbed
     $|  scope model
     $|  USES ANY Beta, Alpha
@@ -559,77 +785,153 @@ test "W1-03 CLI (Q02-11): on-disk JSON consumer receipt uses_any_bindings loaded
     $|  witness `M.w_c`
     $|end
     $|
-    $|evidence EvConsReceipt:
+    $|evidence EvSingleBacking:
     $|  kind conformance
     $|  label derived
-    $|  file "cons_receipt.json" sha256 "\{rec_sha}"
+    $|  file "second_backing.json" sha256 "\{sha_sec}"
     $|  backs Cons
     $|end
     $|
-  let mars_path = resolve_rel_path(scratch, "obligations.mars")
-  ignore(write_text_checked(mars_path, mars_src))
-  let doc = @syntax.parse_mars(mars_path, mars_src)
-  let (base_ctx, _) = build_check_context_full(mars_path, doc, true, None)
-  let res_ok = @checker.check_document(doc, {
-    ..base_ctx,
+  let p_single = resolve_rel_path(scratch, "single_backing.mars")
+  ignore(write_text_checked(p_single, mars_single_backing))
+  let doc_sb = @syntax.parse_mars(p_single, mars_single_backing)
+  let (ctx_sb, _) = build_check_context_full(p_single, doc_sb, true, None)
+  let res_sb = @checker.check_document(doc_sb, {
+    ..ctx_sb,
     audited_rows: ["Alpha", "Beta", "Cons"],
   })
-  let mut cons_cl_ok = ""
-  let mut cons_lvl_ok = ""
-  for r in res_ok.rows {
-    if r.id == "Cons" {
-      cons_cl_ok = r.closure
-      cons_lvl_ok = r.evidence_level
-    }
-  }
-  if !res_ok.ok || cons_cl_ok != "model-proved" || cons_lvl_ok != "L3" {
-    host_rm_rf(scratch)
-    fail(
-      "expected valid on-disk USES ANY receipt to credit Cons at L3, got ok=" +
-      res_ok.ok.to_string() +
-      " closure=" +
-      cons_cl_ok +
-      " level=" +
-      cons_lvl_ok,
-    )
-  }
 
-  // Tamper on-disk JSON receipt to select Beta instead of Alpha -> MUST fail closed with MARS-E087!
-  let rec_bad = rec_valid.replace(
-    old="\"selected_member\":\"Alpha\"",
-    new="\"selected_member\":\"Beta\"",
-  )
-  ignore(write_text_checked(rec_path, rec_bad))
-  let (_, bad_sha) = hash_file_on_disk(rec_path)
-  let bad_mars = mars_src.replace_all(old=rec_sha, new=bad_sha)
-  ignore(write_text_checked(mars_path, bad_mars))
-  let doc_bad = @syntax.parse_mars(mars_path, bad_mars)
-  let (bad_ctx, _) = build_check_context_full(mars_path, doc_bad, true, None)
-  let res_bad = @checker.check_document(doc_bad, {
-    ..bad_ctx,
+  // (b2) Consumer receipt (`x-consumer.receipt`) omits uses_any_bindings alongside a SECOND backing file carrying nonempty bindings!
+  let mars_omit_plus_second =
+    $|mars 1.1
+    $|module W103OmitPlusSecond version 1.0.0
+    $|\{base_rows_src}
+    $|requirement Cons:
+    $|  trust T_P1
+    $|  GIVEN P1
+    $|  status stubbed
+    $|  scope model
+    $|  USES ANY Beta, Alpha
+    $|  subject n : `Nat`
+    $|  THE `c` SHALL PROVE `c n = n`
+    $|  proof lean `M.c`
+    $|  witness `M.w_c`
+    $|  x-consumer.receipt "cons_own.json"
+    $|  x-consumer.receipt-sha256 "\{sha_own}"
+    $|end
+    $|
+    $|evidence EvSecondBacking:
+    $|  kind conformance
+    $|  label derived
+    $|  file "second_backing.json" sha256 "\{sha_sec}"
+    $|  backs Cons
+    $|end
+    $|
+  let p_omit2 = resolve_rel_path(scratch, "omit_plus_second.mars")
+  ignore(write_text_checked(p_omit2, mars_omit_plus_second))
+  let doc_o2 = @syntax.parse_mars(p_omit2, mars_omit_plus_second)
+  let (ctx_o2, _) = build_check_context_full(p_omit2, doc_o2, true, None)
+  let res_o2 = @checker.check_document(doc_o2, {
+    ..ctx_o2,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // (c1) Consumer receipt has valid entry PLUS malformed extra entry inside uses_any_bindings!
+  let malformed_bindings_json = "[" +
+    @checker.encode_uses_any_selection_json({
+      group_index: 0,
+      group_members: ["Beta", "Alpha"],
+      selected_member: "Alpha",
+      selected_level: @checker.L3,
+      selected_premises: ["P1"],
+    }).stringify() +
+    ",{\"bad_extra\":123}]"
+  let rec_malformed = "{\"obligation_id\":\"CONS-MAL\",\"consumer_row\":\"Cons\",\"status\":\"proved\",\"uses_any_bindings\":" +
+    malformed_bindings_json +
+    "}\n"
+  let p_mal = resolve_rel_path(scratch, "cons_malformed.json")
+  ignore(write_text_checked(p_mal, rec_malformed))
+  let (_, sha_mal) = hash_file_on_disk(p_mal)
+  let mars_mal =
+    $|mars 1.1
+    $|module W103Malformed version 1.0.0
+    $|\{base_rows_src}
+    $|requirement Cons:
+    $|  trust T_P1
+    $|  GIVEN P1
+    $|  status stubbed
+    $|  scope model
+    $|  USES ANY Beta, Alpha
+    $|  subject n : `Nat`
+    $|  THE `c` SHALL PROVE `c n = n`
+    $|  proof lean `M.c`
+    $|  witness `M.w_c`
+    $|  x-consumer.receipt "cons_malformed.json"
+    $|  x-consumer.receipt-sha256 "\{sha_mal}"
+    $|end
+    $|
+  let p_mal_mars = resolve_rel_path(scratch, "malformed.mars")
+  ignore(write_text_checked(p_mal_mars, mars_mal))
+  let doc_m = @syntax.parse_mars(p_mal_mars, mars_mal)
+  let (ctx_m, _) = build_check_context_full(p_mal_mars, doc_m, true, None)
+  let res_m = @checker.check_document(doc_m, {
+    ..ctx_m,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // (c2) Consumer receipt has non-array uses_any_bindings ("garbage") -> MUST fail closed!
+  let rec_nonarr = "{\"obligation_id\":\"CONS-NONARR\",\"consumer_row\":\"Cons\",\"status\":\"proved\",\"uses_any_bindings\":\"garbage\"}\n"
+  let p_na = resolve_rel_path(scratch, "cons_nonarr.json")
+  ignore(write_text_checked(p_na, rec_nonarr))
+  let (_, sha_na) = hash_file_on_disk(p_na)
+  let mars_na = mars_mal
+    .replace(old="cons_malformed.json", new="cons_nonarr.json")
+    .replace(old=sha_mal, new=sha_na)
+  let p_na_mars = resolve_rel_path(scratch, "nonarr.mars")
+  ignore(write_text_checked(p_na_mars, mars_na))
+  let doc_na = @syntax.parse_mars(p_na_mars, mars_na)
+  let (ctx_na, _) = build_check_context_full(p_na_mars, doc_na, true, None)
+  let res_na = @checker.check_document(doc_na, {
+    ..ctx_na,
     audited_rows: ["Alpha", "Beta", "Cons"],
   })
   host_rm_rf(scratch)
-  let mut saw_e087 = false
-  for d in res_bad.diagnostics {
-    if d.code == "MARS-E087" {
-      saw_e087 = true
+
+  for pair in [
+    ("single-backing-no-fallback", res_sb),
+    ("omitted-plus-second-backing", res_o2),
+    ("malformed-extra-entry", res_m),
+    ("non-array-uses-any-bindings", res_na),
+  ] {
+    let lbl = pair.0
+    let rdoc = pair.1
+    let mut saw_e087 = false
+    for d in rdoc.diagnostics {
+      if d.code == "MARS-E087" {
+        saw_e087 = true
+      }
     }
-  }
-  let mut cons_cl_bad = ""
-  for r in res_bad.rows {
-    if r.id == "Cons" {
-      cons_cl_bad = r.closure
+    let mut cl = ""
+    let mut lvl = ""
+    for r in rdoc.rows {
+      if r.id == "Cons" {
+        cl = r.closure
+        lvl = r.evidence_level
+      }
     }
-  }
-  if res_bad.ok || !saw_e087 || cons_cl_bad != "failed" {
-    fail(
-      "expected tampered on-disk USES ANY receipt to fail with MARS-E087, got ok=" +
-      res_bad.ok.to_string() +
-      " saw_e087=" +
-      saw_e087.to_string() +
-      " closure=" +
-      cons_cl_bad,
-    )
+    if rdoc.ok || !saw_e087 || cl != "failed" || lvl != "L0" {
+      fail(
+        "W1-03 r3 case '" +
+        lbl +
+        "' failed check: ok=" +
+        rdoc.ok.to_string() +
+        " saw_e087=" +
+        saw_e087.to_string() +
+        " closure=" +
+        cl +
+        " level=" +
+        lvl,
+      )
+    }
   }
 }

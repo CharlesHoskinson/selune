@@ -1018,6 +1018,16 @@ fn collect_module_artifacts(
             base_dir, prefix, rp, check_fresh, seen_receipt_infos, receipt_infos,
           )
         }
+      } else if f.key == "x-consumer.receipt" {
+        if f.raw_args.length() > 0 {
+          let rp = f.raw_args[0]
+          record_file_digest_prefixed(
+            base_dir, prefix, rp, seen_paths, file_digests,
+          )
+          record_receipt_evidence_info(
+            base_dir, prefix, rp, check_fresh, seen_receipt_infos, receipt_infos,
+          )
+        }
       } else if f.key == "code_pin" || f.key == "x-code-pin.file" {
         if f.raw_args.length() > 0 {
           let cp = f.raw_args[0]
@@ -3266,6 +3276,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "derive-proof-policy" => exec_derive_proof_policy(args)
     "prove-receipt" => exec_prove_receipt(args)
     "verify-proof-receipt" => exec_verify_proof_receipt(args)
+    "emit-consumer-receipt" => exec_emit_consumer_receipt(args)
     "coverage" => exec_coverage(args)
     "status" => exec_status(args)
     "emit-graph" => exec_emit_graph(args)
@@ -3275,6 +3286,69 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
+  }
+}
+
+///|
+fn exec_emit_consumer_receipt(args : Array[String]) -> (Int, String) {
+  let mut mars_file = ""
+  let mut row_id = ""
+  let mut output_path = ""
+  let mut tree_sha = ""
+  let mut check_fresh = false
+  let audited_rows : Array[String] = []
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--row" && i + 1 < args.length() {
+      row_id = args[i + 1]
+      i = i + 2
+    } else if (a == "--output" || a == "-o") && i + 1 < args.length() {
+      output_path = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree_sha = args[i + 1]
+      i = i + 2
+    } else if a == "--audited" && i + 1 < args.length() {
+      for tok in args[i + 1].split(",") {
+        let t = tok.trim().to_owned()
+        if t.length() > 0 {
+          audited_rows.push(t)
+        }
+      }
+      i = i + 2
+    } else if a == "--fresh" {
+      check_fresh = true
+      i = i + 1
+    } else if a.has_prefix("-") {
+      return (2, "error: unknown flag '" + a + "' for emit-consumer-receipt")
+    } else if mars_file == "" {
+      mars_file = a
+      i = i + 1
+    } else {
+      return (2, "error: unexpected positional argument '" + a + "'")
+    }
+  }
+  if mars_file == "" || row_id == "" {
+    return (
+      2,
+      "Usage: mars1 emit-consumer-receipt <file.mars> --row <ROW_ID> [--output <path>] [--tree <sha>] [--audited <r1,r2,...>] [--fresh]",
+    )
+  }
+  let doc = match parse_mars_file_res(mars_file) {
+    Ok(d) => d
+    Err(e) => return (1, e)
+  }
+  let (base_ctx, _) = build_check_context_full(
+    mars_file, doc, check_fresh, None,
+  )
+  let res = @checker.check_document(doc, base_ctx)
+  match
+    write_consumer_evidence_receipt(
+      doc, res, row_id, output_path, tree_sha, audited_rows,
+    ) {
+    Ok(json_str) => (0, json_str)
+    Err(e) => (1, "error: " + e)
   }
 }
 

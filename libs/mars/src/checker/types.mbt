@@ -87,7 +87,9 @@ pub(all) struct ReceiptEvidenceInfo {
   production_sources : Array[(String, String)]
   positive_ids : Array[(String, String)]
   negative_ids : Array[(String, String)]
+  consumer_row : String
   uses_any_bindings : Array[UsesAnySelection]
+  uses_any_bindings_errors : Array[String]
 }
 
 ///|

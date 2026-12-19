@@ -2051,4 +2051,25 @@ test "W1-03 (Q02-11): consumer USES ANY receipt round-trip persistence and rejec
       }
     }
   }
+
+  // 2d. Strict JSON decoding rejects malformed entries (negative/fractional group_index, missing selected_member, extra garbage entry)
+  assert_true(decode_uses_any_bindings_json("[{\"bad\":1}]") is Err(_))
+  assert_true(
+    decode_uses_any_bindings_json(
+      "[{\"group_index\":-1,\"selected_member\":\"Alpha\",\"selected_level\":\"L3\",\"selected_premises\":[]}]",
+    )
+    is Err(_),
+  )
+  assert_true(
+    decode_uses_any_bindings_json(
+      "[{\"group_index\":0.5,\"selected_member\":\"Alpha\",\"selected_level\":\"L3\",\"selected_premises\":[]}]",
+    )
+    is Err(_),
+  )
+  assert_true(
+    decode_uses_any_bindings_json(
+      "[{\"group_index\":0,\"selected_level\":\"L3\",\"selected_premises\":[]}]",
+    )
+    is Err(_),
+  )
 }
