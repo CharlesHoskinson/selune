@@ -1,0 +1,870 @@
+{
+  "schema": "warden-silverfire-wd-sf-010-inventory/1",
+  "run_id": "sf-v1-SF-20",
+  "direct_run_paths_count": 31,
+  "direct_run_paths": [
+    "docs/coordinator",
+    "docs/evidence",
+    "docs/silverfire-manual",
+    "docs/warden",
+    "examples",
+    "libs/adapter",
+    "libs/cache",
+    "libs/cells",
+    "libs/cli",
+    "libs/coordinator",
+    "libs/crypto_jasmin",
+    "libs/evidence",
+    "libs/formal_bridge",
+    "libs/identity",
+    "libs/mars",
+    "libs/policy",
+    "libs/protocol_vocab",
+    "libs/queue",
+    "libs/runtime",
+    "libs/silverfire_ct",
+    "libs/silverfire_mt",
+    "libs/silverfire_mt_web",
+    "libs/sim",
+    "libs/toolchain",
+    "libs/validate",
+    "libs/warden",
+    "proofs/crypto",
+    "proofs/jasmin",
+    "requirements.json",
+    "spec/SELUNE.mars",
+    "spec/SILVERFIRE.mars"
+  ],
+  "transitively_imported_packages_count": 17,
+  "transitively_imported_packages": [
+    "libs/cardano_cek",
+    "libs/cardano_ledger",
+    "libs/crypto_codec",
+    "libs/crypto_core",
+    "libs/crypto_curve",
+    "libs/crypto_custody",
+    "libs/crypto_ecdsa",
+    "libs/crypto_execution",
+    "libs/crypto_ffi",
+    "libs/crypto_field",
+    "libs/crypto_proof_kernels",
+    "libs/crypto_store",
+    "libs/crypto_types",
+    "libs/crypto_vm",
+    "libs/edit",
+    "libs/telemetry",
+    "vendor/moonbitlang_x"
+  ],
+  "import_edges_outside_direct_run_paths": {
+    "libs/adapter": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/cache": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/cardano_cek": [
+      "libs/crypto_codec",
+      "libs/crypto_core",
+      "libs/crypto_curve",
+      "libs/crypto_custody",
+      "libs/crypto_ecdsa",
+      "libs/crypto_execution",
+      "libs/crypto_field",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_types",
+      "vendor/moonbitlang_x"
+    ],
+    "libs/cardano_ledger": [
+      "libs/cardano_cek",
+      "libs/crypto_codec",
+      "libs/crypto_core",
+      "libs/crypto_curve",
+      "libs/crypto_custody",
+      "libs/crypto_ecdsa",
+      "libs/crypto_execution",
+      "libs/crypto_field",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_store",
+      "libs/crypto_types",
+      "libs/crypto_vm"
+    ],
+    "libs/cells": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/cli": [
+      "libs/edit",
+      "libs/telemetry",
+      "vendor/moonbitlang_x"
+    ],
+    "libs/crypto_codec": [
+      "libs/crypto_proof_kernels",
+      "libs/crypto_types"
+    ],
+    "libs/crypto_core": [
+      "libs/crypto_types"
+    ],
+    "libs/crypto_curve": [
+      "libs/crypto_core",
+      "libs/crypto_field",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_types"
+    ],
+    "libs/crypto_custody": [
+      "libs/crypto_types"
+    ],
+    "libs/crypto_ecdsa": [
+      "libs/crypto_codec",
+      "libs/crypto_core",
+      "libs/crypto_curve",
+      "libs/crypto_custody",
+      "libs/crypto_field",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_types",
+      "vendor/moonbitlang_x"
+    ],
+    "libs/crypto_execution": [
+      "libs/crypto_types"
+    ],
+    "libs/crypto_ffi": [
+      "libs/crypto_codec",
+      "libs/crypto_core",
+      "libs/crypto_curve",
+      "libs/crypto_custody",
+      "libs/crypto_ecdsa",
+      "libs/crypto_field",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_types",
+      "vendor/moonbitlang_x"
+    ],
+    "libs/crypto_field": [
+      "libs/crypto_core",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_types"
+    ],
+    "libs/crypto_store": [
+      "libs/crypto_types"
+    ],
+    "libs/crypto_vm": [
+      "libs/crypto_types"
+    ],
+    "libs/edit": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/evidence": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/identity": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/mars": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/policy": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/protocol_vocab": [
+      "libs/crypto_types"
+    ],
+    "libs/silverfire_ct": [
+      "libs/crypto_core",
+      "libs/crypto_types"
+    ],
+    "libs/silverfire_mt": [
+      "libs/cardano_cek",
+      "libs/cardano_ledger",
+      "libs/crypto_codec",
+      "libs/crypto_core",
+      "libs/crypto_curve",
+      "libs/crypto_custody",
+      "libs/crypto_ecdsa",
+      "libs/crypto_execution",
+      "libs/crypto_ffi",
+      "libs/crypto_field",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_store",
+      "libs/crypto_types",
+      "libs/crypto_vm",
+      "vendor/moonbitlang_x"
+    ],
+    "libs/silverfire_mt_web": [
+      "libs/crypto_codec",
+      "libs/crypto_core",
+      "libs/crypto_curve",
+      "libs/crypto_custody",
+      "libs/crypto_ecdsa",
+      "libs/crypto_field",
+      "libs/crypto_proof_kernels",
+      "libs/crypto_types"
+    ],
+    "libs/sim": [
+      "libs/crypto_execution",
+      "libs/crypto_store",
+      "libs/crypto_types",
+      "vendor/moonbitlang_x"
+    ],
+    "libs/telemetry": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/toolchain": [
+      "vendor/moonbitlang_x"
+    ],
+    "libs/validate": [
+      "vendor/moonbitlang_x"
+    ]
+  },
+  "probes": {
+    "native_sources_cmd": "git ls-files -- <48 scoped paths> | rg '\\.(c|h|rs|s|S|jazz)$'",
+    "native_sources_count": 180,
+    "native_sources_sha256": "33707b9cadec5e92fc2ec47fb37cc1c3926788e486c0cc865e1914d04897084c",
+    "extern_c_no_mangle_cmd": "rg -l -e 'extern \"[cC]\"' -e 'no_mangle' --glob '!_build/**' --glob '!node_modules/**' <48 scoped paths>",
+    "extern_c_no_mangle_count": 54,
+    "extern_c_no_mangle_sha256": "62590a45c75d25c007f16c6d0542a36272be8e3c68b56739ac41780bf7d41ea6"
+  },
+  "boundaries": [
+    {
+      "package": "docs",
+      "in_direct_run_paths": false,
+      "transitively_imported": false,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [],
+      "sample_extern_files": [
+        "docs/silverfire-manual/audit/06-custody-wal-v3-rollback-anchor.md"
+      ],
+      "boundary_kind": "native-ffi-boundary",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-engine",
+      "owner_task": "T16-formal-qa-suite",
+      "due_gate": "wave_4",
+      "control": "Native FFI unit + negative control"
+    },
+    {
+      "package": "examples/oracles",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 13,
+      "extern_c_or_no_mangle_count": 3,
+      "sample_native_sources": [
+        "examples/oracles/ecdsa/bench/c_bench.c",
+        "examples/oracles/ecdsa/bench/mbt/native_runner/bench_clock.c",
+        "examples/oracles/ecdsa/bench/wycheproof_corpus.h",
+        "examples/oracles/ecdsa/cag31_interop/cag31_c_oracle.c",
+        "examples/oracles/ecdsa/csrc/ecdsa_oracle.c"
+      ],
+      "sample_extern_files": [
+        "examples/oracles/ecdsa/bench/mbt/native_runner/crash_replay_wbtest.mbt",
+        "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt",
+        "examples/oracles/ecdsa/ct/ffi.mbt"
+      ],
+      "boundary_kind": "crypto-oracle-and-bench-csrc",
+      "mars_lane": "llvm_ct_smt,evidence",
+      "ceiling": "L2 (CT) / L0 (bench/interop)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_4 (crypto pack 6-stage & non-crypto isolation); release_credit_T18 (T-OWN-01 bench hosts)",
+      "control": "ct-gate + neg-control; wycheproof/differential oracle replay"
+    },
+    {
+      "package": "libs/adapter",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/adapter/cmd/proc_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/adapter/cmd/proc_native.mbt"
+      ],
+      "boundary_kind": "control-plane-host-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-platform",
+      "owner_task": "T05-cells-scope-holds, T09-warden-registry-and-spec-gate, T17-provisional-rc-integration",
+      "due_gate": "wave_1 (cells/holds); wave_2 (Warden/spec-gate); wave_4 (provisional RC)",
+      "control": "Hermetic cgroup/ro-bind/subprocess wbtests + negative controls"
+    },
+    {
+      "package": "libs/cardano_cek",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 0,
+      "sample_native_sources": [],
+      "sample_extern_files": [],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/cardano_ledger",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 0,
+      "sample_native_sources": [],
+      "sample_extern_files": [],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/cells",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 2,
+      "sample_native_sources": [
+        "libs/cells/cmd/cells_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/cells/cmd/main.mbt",
+        "libs/cells/cmd/sys_native.mbt"
+      ],
+      "boundary_kind": "control-plane-host-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-platform",
+      "owner_task": "T05-cells-scope-holds, T09-warden-registry-and-spec-gate, T17-provisional-rc-integration",
+      "due_gate": "wave_1 (cells/holds); wave_2 (Warden/spec-gate); wave_4 (provisional RC)",
+      "control": "Hermetic cgroup/ro-bind/subprocess wbtests + negative controls"
+    },
+    {
+      "package": "libs/cli",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 2,
+      "sample_native_sources": [
+        "libs/cli/cmd/cli_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/cli/cmd/cli_sqlite.mbt",
+        "libs/cli/cmd/sys.mbt"
+      ],
+      "boundary_kind": "control-plane-host-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-platform",
+      "owner_task": "T05-cells-scope-holds, T09-warden-registry-and-spec-gate, T17-provisional-rc-integration",
+      "due_gate": "wave_1 (cells/holds); wave_2 (Warden/spec-gate); wave_4 (provisional RC)",
+      "control": "Hermetic cgroup/ro-bind/subprocess wbtests + negative controls"
+    },
+    {
+      "package": "libs/crypto_codec",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/crypto_codec/sha256_hw_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/crypto_codec/sha256_native.mbt"
+      ],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_core",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 0,
+      "sample_native_sources": [],
+      "sample_extern_files": [],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_curve",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 21,
+      "extern_c_or_no_mangle_count": 2,
+      "sample_native_sources": [
+        "libs/crypto_curve/sfj_pub_arm_k1.c",
+        "libs/crypto_curve/sfj_pub_arm_p256.c",
+        "libs/crypto_curve/sfj_pub_deps/aarch64/arm_p256_point_pub_c.h",
+        "libs/crypto_curve/sfj_pub_deps/aarch64/p256_field.h",
+        "libs/crypto_curve/sfj_pub_deps/arm_k1_point_pub_c.h"
+      ],
+      "sample_extern_files": [
+        "libs/crypto_curve/fast_p256_native.mbt",
+        "libs/crypto_curve/fast_secp256k1_native.mbt"
+      ],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_custody",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 2,
+      "extern_c_or_no_mangle_count": 2,
+      "sample_native_sources": [
+        "libs/crypto_custody/csrc/test_custody_fs_stub.c",
+        "libs/crypto_custody/custody_fs_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/crypto_custody/file_sink_native.mbt",
+        "libs/crypto_custody/file_sink_native_wbtest.mbt"
+      ],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_ecdsa",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 25,
+      "extern_c_or_no_mangle_count": 5,
+      "sample_native_sources": [
+        "libs/crypto_ecdsa/ecdsa_sfj_ct_arm_k1.c",
+        "libs/crypto_ecdsa/ecdsa_sfj_ct_arm_p256.c",
+        "libs/crypto_ecdsa/ecdsa_sfj_ct_bridge.c",
+        "libs/crypto_ecdsa/ecdsa_sfj_ct_dispatch.c",
+        "libs/crypto_ecdsa/ecdsa_sfj_ct_k1_asm.S"
+      ],
+      "sample_extern_files": [
+        "libs/crypto_ecdsa/crypto_ecdsa_native_test.mbt",
+        "libs/crypto_ecdsa/sign_native_wbtest.mbt",
+        "libs/crypto_ecdsa/vault_native.mbt",
+        "libs/crypto_ecdsa/verify_native.mbt",
+        "libs/crypto_ecdsa/wycheproof_native/wycheproof_native_wbtest.mbt"
+      ],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_execution",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 0,
+      "sample_native_sources": [],
+      "sample_extern_files": [],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_ffi",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 29,
+      "extern_c_or_no_mangle_count": 6,
+      "sample_native_sources": [
+        "libs/crypto_ffi/csrc/mbcrypto.c",
+        "libs/crypto_ffi/csrc/mbcrypto.h",
+        "libs/crypto_ffi/csrc/mbcrypto_build_stamp.h",
+        "libs/crypto_ffi/csrc/test_mbcrypto.c",
+        "libs/crypto_ffi/csrc/test_sfc_hardening.c"
+      ],
+      "sample_extern_files": [
+        "libs/crypto_ffi/crypto_ffi.mbt",
+        "libs/crypto_ffi/csrc/mbcrypto.h",
+        "libs/crypto_ffi/scoped_view.mbt",
+        "libs/crypto_ffi/secret_arena.mbt",
+        "libs/crypto_ffi/secret_arena_wbtest.mbt"
+      ],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_field",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 0,
+      "sample_native_sources": [],
+      "sample_extern_files": [],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_jasmin",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 62,
+      "extern_c_or_no_mangle_count": 4,
+      "sample_native_sources": [
+        "libs/crypto_jasmin/cbmc/cbmc_harness_schnorr_batch.c",
+        "libs/crypto_jasmin/csrc/aarch64/p256_field.h",
+        "libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c",
+        "libs/crypto_jasmin/csrc/aarch64/p256_field_pub.c",
+        "libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c"
+      ],
+      "sample_extern_files": [
+        "libs/crypto_jasmin/csrc/aarch64/p256_field.h",
+        "libs/crypto_jasmin/csrc/sf_jasmin_abi.h",
+        "libs/crypto_jasmin/csrc/sf_precomp_p256.h",
+        "libs/crypto_jasmin/csrc/sf_precomp_secp.h"
+      ],
+      "boundary_kind": "jasmin-crypto-ffi-and-csrc",
+      "mars_lane": "cbmc,llvm_ct_smt,jasmin2ec(unsupported-until-pinned)",
+      "ceiling": "L2 (x86-64 EasyCrypt/CBMC/CT) / L1 (AArch64)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T10-ffi-foreign-contract-discharge, T15-jasmin-rewrite-lane",
+      "due_gate": "wave_2 (FFI contract Q12-01..03); wave_4 (rewrite gate Q12-04..20); release_credit_T18 (T-OWN-02)",
+      "control": "CBMC unwinding + fault control on csrc; ct-gate + neg-control; EasyCrypt/jasminc pinned check gated on T-OWN-02"
+    },
+    {
+      "package": "libs/crypto_proof_kernels",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 0,
+      "sample_native_sources": [],
+      "sample_extern_files": [],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_store",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/crypto_store/sqlite_wal_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/crypto_store/sqlite_native.mbt"
+      ],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_types",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 0,
+      "sample_native_sources": [],
+      "sample_extern_files": [],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/crypto_vm",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 0,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [],
+      "sample_extern_files": [
+        "libs/crypto_vm/crypto_vm_wbtest.mbt"
+      ],
+      "boundary_kind": "transitively-imported-crypto-or-cardano-package",
+      "mars_lane": "llvm_ct_smt,cbmc,evidence",
+      "ceiling": "L2 (crypto pack CAG-01..36) / L0 (core decoupling)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto, T16-formal-qa-suite",
+      "due_gate": "wave_2 (remove from core closure Q06-02/Q10-07); wave_4 (crypto pack parity Q14-07/Q14-11)",
+      "control": "Core dependency-closure check rejects crypto/cardano edges (Q14-11); crypto pack retains CAG-01..36 + ct-gate"
+    },
+    {
+      "package": "libs/edit",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/edit/cmd/proc_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/edit/cmd/proc_native.mbt"
+      ],
+      "boundary_kind": "native-ffi-boundary",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-engine",
+      "owner_task": "T16-formal-qa-suite",
+      "due_gate": "wave_4",
+      "control": "Native FFI unit + negative control"
+    },
+    {
+      "package": "libs/formal_bridge",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 4,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/formal_bridge/fb_proc_stub.c",
+        "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_branch_mutant.c",
+        "libs/formal_bridge/fixtures/negative_controls/silverfire_ct_leaky_mutant.c",
+        "libs/formal_bridge/fixtures/silverfire_ct_kernels.c"
+      ],
+      "sample_extern_files": [
+        "libs/formal_bridge/runner_native.mbt"
+      ],
+      "boundary_kind": "host-process-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-engine",
+      "owner_task": "T04-toolchain-lock-manager, T06-auditor-backend-interface, T16-formal-qa-suite",
+      "due_gate": "wave_2 (runner contract); wave_4 (ASan/UBSan + fault controls)",
+      "control": "Deterministic exit/timeout/sha256 subprocess stub wbtests + fault injection"
+    },
+    {
+      "package": "libs/mars",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/mars/cmd/proc_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/mars/cmd/proc_native.mbt"
+      ],
+      "boundary_kind": "host-process-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-engine",
+      "owner_task": "T04-toolchain-lock-manager, T06-auditor-backend-interface, T16-formal-qa-suite",
+      "due_gate": "wave_2 (runner contract); wave_4 (ASan/UBSan + fault controls)",
+      "control": "Deterministic exit/timeout/sha256 subprocess stub wbtests + fault injection"
+    },
+    {
+      "package": "libs/policy",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/policy/cmd/proc_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/policy/cmd/proc_native.mbt"
+      ],
+      "boundary_kind": "control-plane-host-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-platform",
+      "owner_task": "T05-cells-scope-holds, T09-warden-registry-and-spec-gate, T17-provisional-rc-integration",
+      "due_gate": "wave_1 (cells/holds); wave_2 (Warden/spec-gate); wave_4 (provisional RC)",
+      "control": "Hermetic cgroup/ro-bind/subprocess wbtests + negative controls"
+    },
+    {
+      "package": "libs/runtime",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/runtime/host_proc/proc_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/runtime/host_proc/host_proc.mbt"
+      ],
+      "boundary_kind": "control-plane-host-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-platform",
+      "owner_task": "T05-cells-scope-holds, T09-warden-registry-and-spec-gate, T17-provisional-rc-integration",
+      "due_gate": "wave_1 (cells/holds); wave_2 (Warden/spec-gate); wave_4 (provisional RC)",
+      "control": "Hermetic cgroup/ro-bind/subprocess wbtests + negative controls"
+    },
+    {
+      "package": "libs/silverfire_ct",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 2,
+      "sample_native_sources": [
+        "libs/silverfire_ct/native_runner/ct_timer.c"
+      ],
+      "sample_extern_files": [
+        "libs/silverfire_ct/cmd/main.mbt",
+        "libs/silverfire_ct/native_runner/runner.mbt"
+      ],
+      "boundary_kind": "ct-cycle-counter-ffi",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T14-v1-scope-freeze-and-noncrypto",
+      "due_gate": "wave_2 (decouple crypto_core/crypto_types imports); wave_4 (Q14-11 closure)",
+      "control": "dudect leaky negative control + zero-crypto dependency closure"
+    },
+    {
+      "package": "libs/silverfire_mt",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 6,
+      "extern_c_or_no_mangle_count": 4,
+      "sample_native_sources": [
+        "libs/silverfire_mt/cmd/sfmt_bench/bench_audit_stub.c",
+        "libs/silverfire_mt/csrc/cbmc_sfmt_pool.c",
+        "libs/silverfire_mt/csrc/sfmt_pool.c",
+        "libs/silverfire_mt/csrc/sfmt_pool.h",
+        "libs/silverfire_mt/csrc/test_sfmt_pool.c"
+      ],
+      "sample_extern_files": [
+        "libs/silverfire_mt/cmd/sfmt_bench/main.mbt",
+        "libs/silverfire_mt/csrc/sfmt_pool.h",
+        "libs/silverfire_mt/mt_native.mbt",
+        "libs/silverfire_mt/mt_native_wbtest.mbt"
+      ],
+      "boundary_kind": "multicore-c-pool-ffi",
+      "mars_lane": "cbmc,evidence",
+      "ceiling": "L2 (exhaustive CBMC) / L0 (ASan/UBSan + frozen build)",
+      "owner_cell": "cell-engine",
+      "owner_task": "T07-domain-packs-and-core-pkg, T08-frozen-builds-and-containment, T16-formal-qa-suite",
+      "due_gate": "wave_2 (decouple crypto/cardano imports + --frozen); wave_4 (CBMC + ASan neg-control)",
+      "control": "CBMC bounds on csrc/sfmt_pool.h + faulty-bound control; zero-crypto dependency closure (Q14-11)"
+    },
+    {
+      "package": "libs/toolchain",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/toolchain/cmd/proc_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/toolchain/cmd/proc_native.mbt"
+      ],
+      "boundary_kind": "host-process-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-engine",
+      "owner_task": "T04-toolchain-lock-manager, T06-auditor-backend-interface, T16-formal-qa-suite",
+      "due_gate": "wave_2 (runner contract); wave_4 (ASan/UBSan + fault controls)",
+      "control": "Deterministic exit/timeout/sha256 subprocess stub wbtests + fault injection"
+    },
+    {
+      "package": "libs/validate",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 2,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/validate/cmd/sandbox_stub.c",
+        "libs/validate/cmd/sqlite_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/validate/cmd/ffi_native.mbt"
+      ],
+      "boundary_kind": "control-plane-host-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-platform",
+      "owner_task": "T05-cells-scope-holds, T09-warden-registry-and-spec-gate, T17-provisional-rc-integration",
+      "due_gate": "wave_1 (cells/holds); wave_2 (Warden/spec-gate); wave_4 (provisional RC)",
+      "control": "Hermetic cgroup/ro-bind/subprocess wbtests + negative controls"
+    },
+    {
+      "package": "libs/warden",
+      "in_direct_run_paths": true,
+      "transitively_imported": false,
+      "native_source_count": 1,
+      "extern_c_or_no_mangle_count": 1,
+      "sample_native_sources": [
+        "libs/warden/cmd/selune_warden/warden_stub.c"
+      ],
+      "sample_extern_files": [
+        "libs/warden/cmd/selune_warden/main.mbt"
+      ],
+      "boundary_kind": "control-plane-host-c-stub",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-platform",
+      "owner_task": "T05-cells-scope-holds, T09-warden-registry-and-spec-gate, T17-provisional-rc-integration",
+      "due_gate": "wave_1 (cells/holds); wave_2 (Warden/spec-gate); wave_4 (provisional RC)",
+      "control": "Hermetic cgroup/ro-bind/subprocess wbtests + negative controls"
+    },
+    {
+      "package": "vendor/moonbitlang_x",
+      "in_direct_run_paths": false,
+      "transitively_imported": true,
+      "native_source_count": 4,
+      "extern_c_or_no_mangle_count": 9,
+      "sample_native_sources": [
+        "vendor/moonbitlang_x/fs/file_native.c",
+        "vendor/moonbitlang_x/fs/fs_native.c",
+        "vendor/moonbitlang_x/time/local_zone_native.c",
+        "vendor/moonbitlang_x/time/local_zone_native_wbtest.c"
+      ],
+      "sample_extern_files": [
+        "vendor/moonbitlang_x/fs/file_native.mbt",
+        "vendor/moonbitlang_x/fs/fs_native.c",
+        "vendor/moonbitlang_x/fs/fs_native.mbt",
+        "vendor/moonbitlang_x/fs/stat_native.mbt",
+        "vendor/moonbitlang_x/fs/stat_test.mbt"
+      ],
+      "boundary_kind": "native-ffi-boundary",
+      "mars_lane": "evidence",
+      "ceiling": "L0",
+      "owner_cell": "cell-engine",
+      "owner_task": "T16-formal-qa-suite",
+      "due_gate": "wave_4",
+      "control": "Native FFI unit + negative control"
+    }
+  ]
+}
