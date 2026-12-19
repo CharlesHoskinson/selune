@@ -109,27 +109,23 @@ pub fn EvidenceStatus::strength_rank(self : EvidenceStatus) -> Int {
 }
 
 ///|
-/// True iff this status is a positive acceptance verdict (`Proved` or `Passed`).
+/// True iff this status is a positive acceptance verdict (`Proved` or `Passed`),
+/// delegated directly to the dual-prelude proved kernel `@proofs.q01_verdict_is_passing`.
 pub fn EvidenceStatus::is_positive(self : EvidenceStatus) -> Bool {
-  match self {
-    Proved | Passed => true
-    _ => false
-  }
+  @proofs.q01_verdict_is_passing(self.code())
 }
 
 ///|
 /// True iff this status is a deterministic verdict determined solely by
 /// (obligation, closure_digest, toolchain_digest, flags) and eligible for cache serving.
 /// Timeouts, tool-errors, cancelled, unknown, and unsupported are NEVER served from cache.
+/// Delegated directly to the dual-prelude proved kernel `@proofs.q01_verdict_is_cache_servable`.
 pub fn EvidenceStatus::is_cache_servable(self : EvidenceStatus) -> Bool {
-  match self {
-    Proved | Passed | Failed | Disproved | Counterexample => true
-    Timeout | ToolError | Cancelled | Unknown | Unsupported => false
-  }
+  @proofs.q01_verdict_is_cache_servable(self.code())
 }
 
 ///|
-/// Enforce the Architecture Sec 8 No-Upgrade Invariant.
+/// Enforce the Architecture Sec 8 No-Upgrade Invariant via `@proofs.q01_verdict_no_upgrade`.
 /// Rejects ANY transition that strengthens a status:
 /// - e.g. Timeout -> Passed, Passed -> Proved, Failed -> Passed, Unknown -> Passed,
 ///   Unsupported -> Passed, Cancelled -> Passed, ToolError -> Passed,
@@ -140,16 +136,11 @@ pub fn verify_no_upgrade(
   from : EvidenceStatus,
   to : EvidenceStatus,
 ) -> Result[Unit, EvidenceError] {
-  if from == to {
-    return Ok(())
+  if @proofs.q01_verdict_no_upgrade(from.code(), to.code()) {
+    Ok(())
+  } else {
+    Err(StatusUpgradeForbidden(from~, to~))
   }
-  if to.strength_rank() > from.strength_rank() {
-    return Err(StatusUpgradeForbidden(from~, to~))
-  }
-  if to.is_positive() {
-    return Err(StatusUpgradeForbidden(from~, to~))
-  }
-  Ok(())
 }
 
 ///|

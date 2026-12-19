@@ -7,9 +7,15 @@ import {
 }
 
 // Values
+pub const SILVERFIRE_EVIDENCE_SCHEMA_V2 : String = "silverfire-evidence/2"
+
 pub fn admit_or_reevaluate(StateView, PreparedOperation, String, @agentic_crypto_types.Digest32, (StateView) -> PreparedOperation, provider_journal? : ProviderJournal?) -> AdmissionVerdict
 
 pub fn admit_prepared(StateView, PreparedOperation, String, @agentic_crypto_types.Digest32, provider_journal? : ProviderJournal?) -> AdmissionVerdict
+
+pub fn all_evidence_verdicts() -> Array[EvidenceVerdict]
+
+pub fn all_receipt_kinds() -> Array[ReceiptKind]
 
 pub fn build_conway_effect_provider(String, ConwayNetwork, Int64, String) -> EffectProvider raise VocabError
 
@@ -96,6 +102,8 @@ pub fn lookup_conway_clause_binding(String) -> ConwayClauseBinding?
 pub fn marginals_equal(HistoryDistribution, HistoryDistribution) -> Bool
 
 pub fn nonce_identity_key(@agentic_crypto_types.NonceIdentity) -> String
+
+pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
 pub fn parse_guard_expr(String, String) -> GuardExpr raise ProjectionError
 
@@ -548,6 +556,38 @@ pub fn EffectProvider::resolve(Self, String) -> PhysicalResource?
 pub fn EffectProvider::restart_with_reimported_aliases(Self, Array[(String, PhysicalResource)]) -> Self raise VocabError
 
 #derive(Eq, @debug.Debug)
+pub(all) enum EvidenceLevel {
+  L0
+  L1
+  L2
+  L3
+}
+pub fn EvidenceLevel::as_str(Self) -> String
+pub fn EvidenceLevel::parse(String) -> Result[Self, String]
+pub fn EvidenceLevel::to_rank(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceVerdict::as_str(Self) -> String
+pub fn EvidenceVerdict::code(Self) -> Int32
+pub fn EvidenceVerdict::is_cache_servable(Self) -> Bool
+pub fn EvidenceVerdict::is_inconclusive(Self) -> Bool
+pub fn EvidenceVerdict::is_passing(Self) -> Bool
+pub fn EvidenceVerdict::parse(String) -> Result[Self, String]
+pub fn EvidenceVerdict::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FailureOutcome {
   Succeeded
   Failed(@agentic_crypto_types.ProtocolErrorCode, String)
@@ -968,6 +1008,16 @@ pub(all) struct QuintArtifact {
   emitted_clauses : Array[(String, String)]
   rendered_quint : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptKind {
+  Evidence
+  Gate
+  RunOpen
+}
+pub fn ReceiptKind::as_str(Self) -> String
+pub fn ReceiptKind::code(Self) -> Int32
+pub fn ReceiptKind::parse(String) -> Result[Self, String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RefutationKind {

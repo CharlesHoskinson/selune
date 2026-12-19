@@ -1,8 +1,14 @@
 import {
+  "hoskinson/agentic_evidence/proofs" @proofs,
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
   "moonbitlang/x/crypto",
 }
 
 import {
   "moonbitlang/core/encoding/utf8",
 } for "test"
+
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"

@@ -1,0 +1,59 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 Q01
+/// Receipt Envelope, 10-word EvidenceVerdict partition, issuer role separation,
+/// single-parent gate chain, replay gate issuance, and read-set cache invalidation.
+
+///|
+/// Exact 10-word EvidenceVerdict codes:
+/// 0 = proved, 1 = passed, 2 = failed, 3 = disproved, 4 = counterexample,
+/// 5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
+predicate valid_verdict_code(v : Int) {
+  0 <= v && v <= 9
+}
+
+///|
+predicate is_passing_verdict(v : Int) {
+  v == 0 || v == 1
+}
+
+///|
+predicate is_failing_verdict(v : Int) {
+  2 <= v && v <= 4
+}
+
+///|
+/// Five inconclusive non-verdict words (NEVER passing, NEVER cache-servable):
+/// 5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
+predicate is_inconclusive_verdict(v : Int) {
+  5 <= v && v <= 9
+}
+
+///|
+/// Deterministic verdicts eligible for cache serving (0..4).
+predicate is_deterministic_verdict(v : Int) {
+  0 <= v && v <= 4
+}
+
+///|
+/// Closed 3-word ReceiptKind codes:
+/// 0 = evidence, 1 = gate, 2 = run-open.
+predicate valid_kind_code(k : Int) {
+  0 <= k && k <= 2
+}
+
+///|
+/// Closed IssuerRole codes:
+/// 0 = backend-lane, 1 = master-coordinator.
+predicate valid_issuer_role_code(r : Int) {
+  r == 0 || r == 1
+}
+
+///|
+/// Strength rank for the non-upgrade verdict lattice.
+predicate verdict_rank_ge(a : Int, b : Int) {
+  (a == 0) ||
+  (a == 1 && b != 0) ||
+  (is_inconclusive_verdict(a) && (is_inconclusive_verdict(b) || is_failing_verdict(b))) ||
+  (a == 2 && is_failing_verdict(b)) ||
+  ((a == 3 || a == 4) && (b == 3 || b == 4))
+}

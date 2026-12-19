@@ -1,0 +1,276 @@
+///|
+/// Pure `moon prove`-verified Q01 Receipt Envelope & Gate Verification kernel
+/// (`hoskinson/agentic_evidence/proofs`).
+///
+/// Imported and called directly by production `libs/evidence` (`q01_types.mbt`,
+/// `q01_gate.mbt`) with zero drift (WD-SF-007, WD-SF-008, WD-SF-009).
+/// Zero external imports, zero `proof_axiomatized` assumptions.
+
+///|
+/// Q01-10: Closed 10-word EvidenceVerdict passing partition.
+/// Only `0` (`proved`) and `1` (`passed`) are passing.
+/// Failing (`2..4`), inconclusive (`5..9`: `timeout`, `unknown`, `unsupported`,
+/// `cancelled`, `tool-error`), and out-of-range codes (e.g. `NEEDS-RUN`) are NEVER passing.
+pub fn q01_verdict_is_passing(verdict_code : Int) -> Bool where {
+  proof_ensure: res => (!valid_verdict_code(verdict_code) ||
+      res == is_passing_verdict(verdict_code)) &&
+    (valid_verdict_code(verdict_code) || !res) &&
+    (!is_inconclusive_verdict(verdict_code) || !res) &&
+    (!is_failing_verdict(verdict_code) || !res),
+} {
+  verdict_code == 0 || verdict_code == 1
+}
+
+///|
+/// Q01-10 / Q01-15: Cache-servable verdict filter.
+/// Inconclusive words (`5..9`) and invalid codes are NEVER cache-servable.
+pub fn q01_verdict_is_cache_servable(verdict_code : Int) -> Bool where {
+  proof_ensure: res => (!is_inconclusive_verdict(verdict_code) || !res) &&
+    (valid_verdict_code(verdict_code) || !res) &&
+    res == is_deterministic_verdict(verdict_code),
+} {
+  0 <= verdict_code && verdict_code <= 4
+}
+
+///|
+/// Q01-10: Strict no-upgrade transition rule over the 10-word verdict set.
+/// Rejects invalid codes, rejects any promotion to `Proved` (0) or `Passed` (1)
+/// from a distinct code, and rejects any rank increase.
+pub fn q01_verdict_no_upgrade(from_code : Int, to_code : Int) -> Bool where {
+  proof_ensure: res => (valid_verdict_code(from_code) || !res) &&
+    (valid_verdict_code(to_code) || !res) &&
+    (!(valid_verdict_code(from_code) && from_code == to_code) || res) &&
+    (!(from_code != to_code && is_passing_verdict(to_code)) || !res) &&
+    (!(is_inconclusive_verdict(from_code) && is_passing_verdict(to_code)) ||
+      !res) &&
+    (!(from_code == 1 && to_code == 0) || !res) &&
+    (!(valid_verdict_code(from_code) &&
+      valid_verdict_code(to_code) &&
+      !verdict_rank_ge(from_code, to_code)) ||
+      !res),
+} {
+  if !(0 <= from_code && from_code <= 9 && 0 <= to_code && to_code <= 9) {
+    false
+  } else if from_code == to_code {
+    true
+  } else if to_code == 0 || to_code == 1 {
+    false
+  } else {
+    let from_rank = if from_code == 0 {
+      100
+    } else if from_code == 1 {
+      80
+    } else if from_code >= 5 {
+      40
+    } else if from_code == 2 {
+      20
+    } else {
+      10
+    }
+    let to_rank = if to_code >= 5 {
+      40
+    } else if to_code == 2 {
+      20
+    } else {
+      10
+    }
+    to_rank <= from_rank
+  }
+}
+
+///|
+/// Q01-06 / Q01-07: Issuer role separation per ReceiptKind.
+/// - `evidence` (`0`) requires a registered `backend-lane` (`0`) issuer.
+/// - `gate` (`1`) and `run-open` (`2`) require a registered `master-coordinator` (`1`) issuer.
+/// Unregistered, unknown kind, or cross-role issuers are strictly rejected.
+pub fn q01_issuer_authorized_for_kind(
+  kind_code : Int,
+  issuer_role_code : Int,
+  issuer_registered : Bool,
+) -> Bool where {
+  proof_ensure: res => (!issuer_registered ||
+      valid_kind_code(kind_code) ||
+      !res) &&
+    (issuer_registered || !res) &&
+    (valid_kind_code(kind_code) || !res) &&
+    (valid_issuer_role_code(issuer_role_code) || !res) &&
+    (!((kind_code == 1 || kind_code == 2) && issuer_role_code != 1) || !res) &&
+    (!(kind_code == 0 && issuer_role_code != 0) || !res) &&
+    res ==
+    (issuer_registered &&
+    ((kind_code == 0 && issuer_role_code == 0) ||
+    ((kind_code == 1 || kind_code == 2) && issuer_role_code == 1))),
+} {
+  if !issuer_registered {
+    false
+  } else if kind_code == 0 {
+    issuer_role_code == 0
+  } else if kind_code == 1 || kind_code == 2 {
+    issuer_role_code == 1
+  } else {
+    false
+  }
+}
+
+///|
+/// Q01-07 / Q01-08 / Q01-11 / Q01-12: Stage Gate verdict acceptance guard.
+/// - An `evidence` receipt (`kind_code == 0`) is NEVER accepted as a stage gate verdict.
+/// - A `run-open` receipt (`kind_code == 2`) is NEVER accepted as a stage gate verdict.
+/// - Only a `gate` receipt (`kind_code == 1`) from `master-coordinator` (`1`)
+///   passing issuer, digest, and TrustCatalog verification is accepted.
+pub fn q01_stage_gate_accepts_receipt(
+  kind_code : Int,
+  issuer_role_code : Int,
+  issuer_verified : Bool,
+  digests_verified : Bool,
+  trust_verified : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(kind_code == 0) || !res) &&
+    (!(kind_code == 2) || !res) &&
+    (!(issuer_role_code != 1) || !res) &&
+    (!(!issuer_verified || !digests_verified || !trust_verified) || !res) &&
+    res ==
+    (kind_code == 1 &&
+    issuer_role_code == 1 &&
+    issuer_verified &&
+    digests_verified &&
+    trust_verified),
+} {
+  kind_code == 1 &&
+  issuer_role_code == 1 &&
+  issuer_verified &&
+  digests_verified &&
+  trust_verified
+}
+
+///|
+/// Q01-08 / Q01-13: Coordinator replay verification precondition for issuing a `gate` receipt.
+/// Refuses issuance unless issuer is master coordinator, tree is clean (`dirty_count == 0`),
+/// ReplayVerifier matched tree, ToolchainDigest, result word, evidence level, and replay log
+/// digest, audit is APPROVED, at least one evidence receipt is bound, and parent link is valid.
+pub fn q01_gate_issuance_replay_ok(
+  issuer_is_coordinator : Bool,
+  dirty_count : Int,
+  same_tree : Bool,
+  same_toolchain : Bool,
+  same_verdict : Bool,
+  same_level : Bool,
+  replay_log_verified : Bool,
+  audit_approved : Bool,
+  evidence_count : Int,
+  parent_valid : Bool,
+) -> Bool where {
+  proof_ensure: res => (issuer_is_coordinator || !res) &&
+    (!(dirty_count != 0) || !res) &&
+    (same_tree || !res) &&
+    (same_toolchain || !res) &&
+    (same_verdict || !res) &&
+    (same_level || !res) &&
+    (replay_log_verified || !res) &&
+    (audit_approved || !res) &&
+    (!(evidence_count <= 0) || !res) &&
+    (parent_valid || !res) &&
+    res ==
+    (issuer_is_coordinator &&
+    dirty_count == 0 &&
+    same_tree &&
+    same_toolchain &&
+    same_verdict &&
+    same_level &&
+    replay_log_verified &&
+    audit_approved &&
+    evidence_count >= 1 &&
+    parent_valid),
+} {
+  issuer_is_coordinator &&
+  dirty_count == 0 &&
+  same_tree &&
+  same_toolchain &&
+  same_verdict &&
+  same_level &&
+  replay_log_verified &&
+  audit_approved &&
+  evidence_count >= 1 &&
+  parent_valid
+}
+
+///|
+/// Q01-14: Single-parent gate receipt chain validity guard.
+/// - `run-open` (`2`) is the sole parentless root (`parent_count == 0`).
+/// - Every `gate` (`1`) MUST have `parent_count == 1`, an existing non-cyclic parent
+///   whose kind is `gate` (`1`) or `run-open` (`2`) — NEVER `evidence` (`0`),
+///   NEVER 0 parents, and NEVER >= 2 parents.
+/// - `evidence` (`0`) and unknown kinds cannot form gate chain links.
+pub fn q01_single_parent_link_valid(
+  kind_code : Int,
+  parent_count : Int,
+  parent_kind_code : Int,
+  parent_exists : Bool,
+  is_cycle : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(kind_code == 0) || !res) &&
+    (valid_kind_code(kind_code) || !res) &&
+    (!(kind_code == 2 && parent_count != 0) || !res) &&
+    (!(kind_code == 1 && parent_count != 1) || !res) &&
+    (!(kind_code == 1 && parent_kind_code == 0) || !res) &&
+    (!(kind_code == 1 && !parent_exists) || !res) &&
+    (!(kind_code == 1 && is_cycle) || !res) &&
+    res ==
+    ((kind_code == 2 && parent_count == 0) ||
+    (kind_code == 1 &&
+    parent_count == 1 &&
+    parent_exists &&
+    !is_cycle &&
+    (parent_kind_code == 1 || parent_kind_code == 2))),
+} {
+  if kind_code == 2 {
+    parent_count == 0
+  } else if kind_code == 1 {
+    parent_count == 1 &&
+    parent_exists &&
+    !is_cycle &&
+    (parent_kind_code == 1 || parent_kind_code == 2)
+  } else {
+    false
+  }
+}
+
+///|
+/// Q01-15 / Q01-16: Read-set cache hit admissibility guard (fail-closed).
+/// Invalidates (returns `false`) whenever:
+/// - ANY recorded read changed SHA-256 (`!all_reads_unchanged`, Q01-15)
+/// - ANY required input is omitted from the read set (`!all_required_covered`, Q01-16)
+/// - Read set has fewer entries than required inputs (`recorded_read_count < required_input_count`, Q01-16)
+/// - ANY read entry lacks a valid SHA-256 hash (`!all_reads_hashed`, Q01-16)
+/// - Receipt verdict is inconclusive (`5..9`) or invalid.
+pub fn q01_cache_hit_allowed(
+  verdict_code : Int,
+  required_input_count : Int,
+  recorded_read_count : Int,
+  all_required_covered : Bool,
+  all_reads_hashed : Bool,
+  all_reads_unchanged : Bool,
+) -> Bool where {
+  proof_ensure: res => (is_deterministic_verdict(verdict_code) || !res) &&
+    (!is_inconclusive_verdict(verdict_code) || !res) &&
+    (!(required_input_count < 0) || !res) &&
+    (!(recorded_read_count < required_input_count) || !res) &&
+    (all_required_covered || !res) &&
+    (all_reads_hashed || !res) &&
+    (all_reads_unchanged || !res) &&
+    res ==
+    (is_deterministic_verdict(verdict_code) &&
+    required_input_count >= 0 &&
+    recorded_read_count >= required_input_count &&
+    all_required_covered &&
+    all_reads_hashed &&
+    all_reads_unchanged),
+} {
+  0 <= verdict_code &&
+  verdict_code <= 4 &&
+  required_input_count >= 0 &&
+  recorded_read_count >= required_input_count &&
+  all_required_covered &&
+  all_reads_hashed &&
+  all_reads_unchanged
+}

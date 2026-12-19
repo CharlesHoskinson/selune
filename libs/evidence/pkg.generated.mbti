@@ -16,9 +16,15 @@ pub const SARIF_VERSION_2_1_0 : String = "2.1.0"
 
 pub const SCHEMA_EVIDENCE_V1 : String = "moonbit-evidence/1"
 
+pub const SCHEMA_EVIDENCE_V2 : String = "silverfire-evidence/2"
+
 pub const SCHEMA_SUPERSESSION_V1 : String = "moonbit-evidence-supersession/1"
 
 pub const SLSA_PROVENANCE_V1 : String = "https://slsa.dev/provenance/v1"
+
+pub fn all_evidence_verdicts() -> Array[EvidenceStatus]
+
+pub fn all_receipt_kinds() -> Array[ReceiptKind]
 
 pub fn all_statuses() -> Array[EvidenceStatus]
 
@@ -33,6 +39,8 @@ pub fn constant_time_eq_bytes(Bytes, Bytes) -> Bool
 pub fn derive_local_signing_key(String) -> (String, Bytes)
 
 pub fn dsse_pae(String, Bytes) -> Bytes
+
+pub fn evaluate_claim_from_receipt_and_prose(VerifiedReceipt?, String) -> Result[GateVerdictReadout, ReceiptError]
 
 pub fn evaluate_policy(EvidenceRecord, ObligationRequirement, String, String) -> Result[Bool, EvidenceError]
 
@@ -50,9 +58,33 @@ pub fn hmac_sha256_fixed(Bytes, Bytes) -> FixedArray[Byte]
 
 pub fn hmac_sha256_hex(Bytes, Bytes) -> String
 
+pub fn is_raw_sha256_hex(String) -> Bool
+
+pub fn is_valid_sha256_digest(String) -> Bool
+
+pub fn is_valid_tree_sha(String) -> Bool
+
+pub fn[V : ReplayVerifier] issue_gate_receipt(verifier~ : V, issuer~ : ReceiptIssuer, registry~ : IssuerRegistry, evidence_receipts~ : Array[VerifiedReceipt], parent_receipt~ : VerifiedReceipt, audit_approved_ref~ : String, row~ : String, method_name~ : String, backend~ : String, checker_digest~ : String, limits~ : ReceiptLimits, provenance~ : ReceiptProvenance, attachment_store~ : AttachmentStore, per_goal_axioms? : Array[GoalAxioms], named_assumptions? : Array[String], reference_subject? : ReferenceSubject?, extensions? : Array[ExtensionSlot]) -> Result[ReceiptV2, ReceiptError]
+
+pub fn issue_run_open_receipt(issuer~ : ReceiptIssuer, registry~ : IssuerRegistry, tree~ : String, toolchain_digest~ : String, checker_digest~ : String, row~ : String, target~ : String, claim~ : String, budget~ : String, min_requirements_sha256~ : String, limits~ : ReceiptLimits, provenance~ : ReceiptProvenance, reads? : Array[ReadEntry], attachments? : Array[AttachmentRef], extensions? : Array[ExtensionSlot]) -> Result[ReceiptV2, ReceiptError]
+
 pub fn json_string(String) -> String
 
 pub fn json_string_array(Array[String]) -> String
+
+pub fn lex_compare_utf8(String, String) -> Int32
+
+pub fn parse_evidence_verdict(String) -> EvidenceStatus?
+
+pub fn parse_evidence_verdict_v2(String) -> Result[EvidenceStatus, ReceiptError]
+
+pub fn parse_receipt_v2_bytes(Bytes) -> Result[ReceiptV2, ReceiptError]
+
+pub fn parse_receipt_v2_json(String) -> Result[ReceiptV2, ReceiptError]
+
+pub fn parse_unverified_receipt_header(Bytes) -> Result[UnverifiedReceiptHeader, ReceiptError]
+
+pub fn read_verified_outcome(VerifiedReceipt) -> GateVerdictReadout
 
 pub fn sha256_bytes(Bytes) -> FixedArray[Byte]
 
@@ -60,7 +92,19 @@ pub fn sha256_utf8_hex(String) -> String
 
 pub fn sign_intoto_slsa(EvidenceRecord, Bytes, String, Array[String], builder_id? : String) -> DsseEnvelope
 
+pub fn sort_strings_lex(Array[String], dedup? : Bool) -> Array[String]
+
 pub fn sorted_strings(Array[String]) -> Array[String]
+
+pub fn verify_attachment_bytes(AttachmentRef, Bytes) -> Result[Unit, ReceiptError]
+
+pub fn verify_cache_freshness(ReceiptV2, Array[ReadEntry], Array[String]) -> Result[Unit, ReceiptError]
+
+pub fn verify_gate_chain(Array[ReceiptV2]) -> Result[String, ReceiptError]
+
+pub fn verify_gate_chain_bytes(Array[Bytes]) -> Result[String, ReceiptError]
+
+pub fn verify_gate_parent_graph(Array[(String, ReceiptKind, Array[String])]) -> Result[String, ReceiptError]
 
 pub fn verify_intoto_slsa(DsseEnvelope, Bytes) -> Result[String, EvidenceError]
 
@@ -68,9 +112,36 @@ pub fn verify_no_upgrade(EvidenceStatus, EvidenceStatus) -> Result[Unit, Evidenc
 
 pub fn verify_subject_binding(EvidenceRecord, String, String) -> Result[Unit, EvidenceError]
 
+pub fn verify_verdict_no_upgrade(EvidenceStatus, EvidenceStatus) -> Result[Unit, ReceiptError]
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AttachmentRef {
+  name : String
+  media_type : String
+  sha256 : String
+  byte_length : Int32
+}
+
+pub struct AttachmentStore {
+  // private fields
+}
+pub fn AttachmentStore::get_raw(Self, String) -> Bytes?
+pub fn AttachmentStore::new() -> Self
+pub fn AttachmentStore::put_unverified_raw(Self, String, Bytes) -> Unit
+pub fn AttachmentStore::store_bytes(Self, name~ : String, media_type~ : String, Bytes) -> AttachmentRef
+pub fn AttachmentStore::store_utf8(Self, name~ : String, media_type~ : String, String) -> AttachmentRef
+pub fn AttachmentStore::verify_ref(Self, AttachmentRef) -> Result[Bytes, ReceiptError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CacheLookupResult {
+  CacheHit(VerifiedReceipt)
+  CacheMiss(String)
+  CacheInvalidated(ReceiptError)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Diagnostic {
   rule_id : String
@@ -135,6 +206,17 @@ pub fn EvidenceLedger::supersessions_of(Self, String) -> Array[SupersessionRecor
 pub fn EvidenceLedger::total_count(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub(all) enum EvidenceLevel {
+  L0
+  L1
+  L2
+  L3
+}
+pub fn EvidenceLevel::as_str(Self) -> String
+pub fn EvidenceLevel::parse(String) -> Result[Self, ReceiptError]
+pub fn EvidenceLevel::to_rank(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
 pub struct EvidenceLimits {
   // private fields
 }
@@ -165,6 +247,7 @@ pub fn EvidenceRecord::toolchain_digest(Self) -> String
 pub fn EvidenceRecord::validate_schema_v1(Self) -> Result[Unit, EvidenceError]
 pub fn EvidenceRecord::verify_integrity(Self) -> Result[Unit, EvidenceError]
 
+#alias(EvidenceVerdict)
 #derive(Eq, @debug.Debug)
 pub(all) enum EvidenceStatus {
   Proved
@@ -179,10 +262,14 @@ pub(all) enum EvidenceStatus {
   ToolError
 }
 pub fn EvidenceStatus::as_str(Self) -> String
+pub fn EvidenceStatus::code(Self) -> Int32
 pub fn EvidenceStatus::is_cache_servable(Self) -> Bool
+pub fn EvidenceStatus::is_inconclusive(Self) -> Bool
+pub fn EvidenceStatus::is_passing(Self) -> Bool
 pub fn EvidenceStatus::is_positive(Self) -> Bool
 pub fn EvidenceStatus::parse(String) -> Result[Self, EvidenceError]
 pub fn EvidenceStatus::strength_rank(Self) -> Int32
+pub fn EvidenceStatus::to_wire_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct EvidenceSubject {
@@ -195,12 +282,226 @@ pub fn EvidenceSubject::new(String, String, Array[String]) -> Self
 pub fn EvidenceSubject::to_canonical_json(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExtensionSlot {
+  key : String
+  value : ExtensionValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtensionValue {
+  ExtString(String)
+  ExtInt(Int32)
+  ExtBool(Bool)
+  ExtStringArray(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GateBinding {
+  evidence_digests : Array[String]
+  replay_log_sha256 : String
+  audit_approved_ref : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GateVerdictReadout {
+  result : EvidenceStatus
+  evidence_level : EvidenceLevel
+  kind : ReceiptKind
+  receipt_sha256 : String
+  raw_bytes_sha256 : String
+}
+
+pub struct GateVerifier {
+  // private fields
+}
+pub fn GateVerifier::ingest_receipt_bytes(Self, Bytes, attachment_store~ : AttachmentStore, expected_envelope_sha256? : String?, live_reads? : Array[ReadEntry]?) -> Result[VerifiedReceipt, ReceiptError]
+pub fn GateVerifier::new(issuers~ : IssuerRegistry, trust_catalog~ : TrustCatalog) -> Self
+pub fn GateVerifier::require_stage_gate_verdict(Self, VerifiedReceipt) -> Result[GateVerdictReadout, ReceiptError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GoalAxioms {
+  goal : String
+  axioms : Array[String]
+}
+
+pub struct IssuerRegistry {
+  // private fields
+}
+pub fn IssuerRegistry::new() -> Self
+pub fn IssuerRegistry::register_backend_lane(Self, String) -> Unit
+pub fn IssuerRegistry::register_master_coordinator(Self, String) -> Unit
+pub fn IssuerRegistry::verify_issuer_for_kind(Self, ReceiptIssuer, ReceiptKind) -> Result[Unit, ReceiptError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IssuerRole {
+  BackendLane
+  MasterCoordinator
+}
+pub fn IssuerRole::as_str(Self) -> String
+pub fn IssuerRole::code(Self) -> Int32
+pub fn IssuerRole::parse(String) -> Result[Self, ReceiptError]
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ObligationRequirement {
   RequireProved
   RequirePassedOrProved
   RequirePassed
 }
 pub fn ObligationRequirement::is_satisfied_by(Self, EvidenceStatus) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadEntry {
+  path : String
+  sha256 : String
+}
+
+pub struct ReceiptCacheV2 {
+  // private fields
+}
+pub fn ReceiptCacheV2::lookup(Self, String, current_reads~ : Array[ReadEntry], required_inputs~ : Array[String]) -> CacheLookupResult
+pub fn ReceiptCacheV2::new() -> Self
+pub fn ReceiptCacheV2::size(Self) -> Int32
+pub fn ReceiptCacheV2::store(Self, String, VerifiedReceipt) -> Result[Unit, ReceiptError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptError {
+  InvalidReceiptSchema(String)
+  InvalidReceiptKind(String)
+  InvalidVerdictWord(String)
+  InvalidEvidenceLevel(String)
+  InvalidIssuerRole(String)
+  MissingRequiredField(String)
+  InvalidFieldValue(field~ : String, detail~ : String)
+  ForbiddenAllowAssumptionsFlag
+  MalformedReferenceSubject(String)
+  UntypedExtensionSlot(key~ : String, detail~ : String)
+  DuplicateExtensionKey(String)
+  InvalidJson(String)
+  UnauthorizedIssuer(issuer_id~ : String, role~ : String, kind~ : String)
+  EnvelopeDigestMismatch(expected~ : String, actual~ : String)
+  ReceiptSelfDigestMismatch(expected~ : String, actual~ : String)
+  AttachmentMissing(String)
+  AttachmentDigestMismatch(name~ : String, expected~ : String, actual~ : String)
+  AttachmentLengthMismatch(name~ : String, expected~ : Int32, actual~ : Int32)
+  ReadDigestMismatch(path~ : String, expected~ : String, actual~ : String)
+  UnverifiedProseRejected(String)
+  UndeclaredAxiom(goal~ : String, axiom~ : String)
+  UndeclaredAssumption(goal~ : String, assumption~ : String)
+  EvidenceNotAllowedAsGateVerdict(String)
+  RunOpenNotAllowedAsGateVerdict(String)
+  ReplayMismatch(field~ : String, expected~ : String, actual~ : String)
+  GateIssuanceRejected(String)
+  InvalidParentChain(String)
+  CacheNonServableVerdict(String)
+  CacheUnhashedRead(String)
+  CacheIncompleteReadSet(String)
+  CacheReadChanged(path~ : String, expected~ : String, actual~ : String)
+  VerdictUpgradeForbidden(from~ : EvidenceStatus, to~ : EvidenceStatus)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptIssuer {
+  id : String
+  role : IssuerRole
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptKind {
+  Evidence
+  Gate
+  RunOpen
+}
+pub fn ReceiptKind::as_str(Self) -> String
+pub fn ReceiptKind::code(Self) -> Int32
+pub fn ReceiptKind::parse(String) -> Result[Self, ReceiptError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptLimits {
+  timeout_s : Int32
+  memory_mb : Int32?
+  cpu_cores : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptProvenance {
+  started_at : String
+  finished_at : String
+  exit_code : Int32
+  tool : String
+  command : Array[String]
+  host : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ReceiptV2 {
+  // private fields
+}
+pub fn ReceiptV2::attachments(Self) -> Array[AttachmentRef]
+pub fn ReceiptV2::backend(Self) -> String
+pub fn ReceiptV2::checker_digest(Self) -> String
+pub fn ReceiptV2::create(kind~ : ReceiptKind, result~ : EvidenceStatus, evidence_level~ : EvidenceLevel, tree~ : String, dirty_count~ : Int32, row~ : String, method_name~ : String, backend~ : String, checker_digest~ : String, toolchain_digest~ : String, limits~ : ReceiptLimits, reads~ : Array[ReadEntry], attachments~ : Array[AttachmentRef], per_goal_axioms~ : Array[GoalAxioms], named_assumptions~ : Array[String], issuer~ : ReceiptIssuer, provenance~ : ReceiptProvenance, reference_subject? : ReferenceSubject?, extensions? : Array[ExtensionSlot], parent_digests? : Array[String], gate_binding? : GateBinding?, run_open_binding? : RunOpenBinding?) -> Result[Self, ReceiptError]
+pub fn ReceiptV2::dirty_count(Self) -> Int32
+pub fn ReceiptV2::evidence_level(Self) -> EvidenceLevel
+pub fn ReceiptV2::extensions(Self) -> Array[ExtensionSlot]
+pub fn ReceiptV2::gate_binding(Self) -> GateBinding?
+pub fn ReceiptV2::issuer(Self) -> ReceiptIssuer
+pub fn ReceiptV2::kind(Self) -> ReceiptKind
+pub fn ReceiptV2::limits(Self) -> ReceiptLimits
+pub fn ReceiptV2::method_name(Self) -> String
+pub fn ReceiptV2::named_assumptions(Self) -> Array[String]
+pub fn ReceiptV2::parent_digests(Self) -> Array[String]
+pub fn ReceiptV2::per_goal_axioms(Self) -> Array[GoalAxioms]
+pub fn ReceiptV2::provenance(Self) -> ReceiptProvenance
+pub fn ReceiptV2::reads(Self) -> Array[ReadEntry]
+pub fn ReceiptV2::receipt_sha256(Self) -> String
+pub fn ReceiptV2::reference_subject(Self) -> ReferenceSubject?
+pub fn ReceiptV2::result(Self) -> EvidenceStatus
+pub fn ReceiptV2::row(Self) -> String
+pub fn ReceiptV2::run_open_binding(Self) -> RunOpenBinding?
+pub fn ReceiptV2::schema(Self) -> String
+pub fn ReceiptV2::to_canonical_body_json(Self) -> String
+pub fn ReceiptV2::to_canonical_bytes(Self) -> Bytes
+pub fn ReceiptV2::to_canonical_json(Self) -> String
+pub fn ReceiptV2::toolchain_digest(Self) -> String
+pub fn ReceiptV2::tree(Self) -> String
+pub fn ReceiptV2::verify_self_digest(Self) -> Result[Unit, ReceiptError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReferenceSubject {
+  artifact_id : String
+  sha256 : String
+  kind : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplayOutcome {
+  tree : String
+  toolchain_digest : String
+  result : EvidenceStatus
+  evidence_level : EvidenceLevel
+  replay_log_bytes : Bytes
+  replay_log_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplayRequest {
+  tree : String
+  toolchain_digest : String
+  row : String
+  method_name : String
+  backend : String
+  evidence_receipt_sha256 : String
+  expected_result : EvidenceStatus
+  expected_level : EvidenceLevel
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunOpenBinding {
+  target : String
+  claim : String
+  budget : String
+  min_requirements_sha256 : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SarifLevel {
@@ -220,6 +521,40 @@ pub fn SupersessionRecord::schema(Self) -> String
 pub fn SupersessionRecord::superseded_by(Self) -> String
 pub fn SupersessionRecord::target_evidence_id(Self) -> String
 
+pub struct TrustCatalog {
+  // private fields
+}
+pub fn TrustCatalog::add_entry(Self, goal~ : String, allowed_axioms~ : Array[String], allowed_assumptions~ : Array[String]) -> Unit
+pub fn TrustCatalog::catalog_name(Self) -> String
+pub fn TrustCatalog::catalog_sha256(Self) -> String
+pub fn TrustCatalog::new(catalog_name~ : String, catalog_sha256~ : String) -> Self
+pub fn TrustCatalog::verify_receipt_trust(Self, ReceiptV2) -> Result[Unit, ReceiptError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrustCatalogEntry {
+  goal : String
+  allowed_axioms : Array[String]
+  allowed_assumptions : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnverifiedReceiptHeader {
+  schema : String
+  kind : ReceiptKind
+  issuer : ReceiptIssuer
+  claimed_receipt_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct VerifiedReceipt {
+  // private fields
+}
+pub fn VerifiedReceipt::raw_bytes_sha256(Self) -> String
+pub fn VerifiedReceipt::receipt(Self) -> ReceiptV2
+
 // Type aliases
 
 // Traits
+pub(open) trait ReplayVerifier {
+  fn replay(Self, ReplayRequest) -> Result[ReplayOutcome, ReceiptError]
+}

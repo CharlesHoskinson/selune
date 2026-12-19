@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_evidence/proofs"
+
+// Values
+pub fn q01_cache_hit_allowed(Int32, Int32, Int32, Bool, Bool, Bool) -> Bool
+
+pub fn q01_gate_issuance_replay_ok(Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool, Int32, Bool) -> Bool
+
+pub fn q01_issuer_authorized_for_kind(Int32, Int32, Bool) -> Bool
+
+pub fn q01_single_parent_link_valid(Int32, Int32, Int32, Bool, Bool) -> Bool
+
+pub fn q01_stage_gate_accepts_receipt(Int32, Int32, Bool, Bool, Bool) -> Bool
+
+pub fn q01_verdict_is_cache_servable(Int32) -> Bool
+
+pub fn q01_verdict_is_passing(Int32) -> Bool
+
+pub fn q01_verdict_no_upgrade(Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
