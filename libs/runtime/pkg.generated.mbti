@@ -71,6 +71,31 @@ pub fn[E] Cause::interrupt(CancelReason) -> Self[E]
 pub fn[E] Cause::is_empty(Self[E]) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CellRunRecord {
+  workflow_id : String
+  cell_id : String
+  subject : String
+  command : Array[String]
+  exit_code : Int32
+  stdout : String
+  stderr : String
+  log_bytes : Bytes
+  log_sha256 : String
+  completed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellRunSpec {
+  workflow_id : String
+  cell_id : String
+  subject : String
+  command : Array[String]
+  cwd : String?
+  env : Map[String, String]
+  timeout_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CheckResult {
   status : EvidenceStatus
   subject_candidate : String
@@ -453,6 +478,16 @@ pub(all) struct WorktreeHandle {
 // Type aliases
 
 // Traits
+pub(open) trait ArtifactStore {
+  fn put_artifact(Self, Bytes) -> Result[String, String]
+  fn get_artifact(Self, String) -> Result[Bytes, String]
+  fn has_artifact(Self, String) -> Bool
+}
+
+pub(open) trait CellRunner {
+  fn run_cell(Self, CellRunSpec) -> Result[CellRunRecord, String]
+}
+
 pub(open) trait ReplayVerifier {
   fn verify_replay_claim(Self, ReplayClaim) -> ReplayCheckOutcome
 }
