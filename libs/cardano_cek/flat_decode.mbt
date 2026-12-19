@@ -21,7 +21,10 @@ pub fn FlatDecodeLimits::default() -> FlatDecodeLimits {
     max_depth: 512,
     max_nodes: 200000,
     max_type_tags: 256,
-    max_integer_bits: 65536,
+    // An integer cannot be longer than the input, so this bound is the input
+    // bound in bits. Upstream has no separate integer bound, and its corpus
+    // holds integer constants longer than 65536 bits.
+    max_integer_bits: 2097152,
     max_cbor_depth: 256,
   }
 }
@@ -702,6 +705,40 @@ fn decode_flat_term(r : FlatReader, depth : Int) -> Term raise FlatErr {
 }
 
 ///|
+/// The first variable of `term` whose de Bruijn index is 0 or is larger than the
+/// number of enclosing `lam` binders, if one exists.
+fn first_free_var(term : Term) -> Int? {
+  let stack : Array[(Term, Int)] = [(term, 0)]
+  while true {
+    match stack.pop() {
+      None => break
+      Some((t, binders)) =>
+        match t {
+          Var(i) => if i < 1 || i > binders { return Some(i) }
+          Lambda(body) => stack.push((body, binders + 1))
+          Delay(inner) | Force(inner) => stack.push((inner, binders))
+          Apply(f, a) => {
+            stack.push((a, binders))
+            stack.push((f, binders))
+          }
+          Constr(_, fields) =>
+            for i = fields.length() - 1; i >= 0; i = i - 1 {
+              stack.push((fields[i], binders))
+            }
+          Case(scrut, branches) => {
+            for i = branches.length() - 1; i >= 0; i = i - 1 {
+              stack.push((branches[i], binders))
+            }
+            stack.push((scrut, binders))
+          }
+          Constant(_) | Builtin(_) | Error => ()
+        }
+    }
+  }
+  None
+}
+
+///|
 /// Strictly decode a FLAT-encoded DeBruijn UPLC program under explicit finite admission limits
 /// and Plutus language profile, returning a structured `FlatDecodeError` on every violation.
 pub fn decode_flat_program_strict(
@@ -740,6 +777,12 @@ pub fn decode_flat_program_strict(
     r.filler()
     if r.pos != r.buffer.length() || r.used_bits != 0 {
       return Err(TrailingBytes(r.buffer.length() - r.pos))
+    }
+    // Upstream refuses an open term when it decodes a script.
+    match first_free_var(term) {
+      Some(idx) =>
+        return Err(MalformedEncoding("free variable: index " + idx.to_string()))
+      None => ()
     }
     Ok({ version, term })
   } catch {

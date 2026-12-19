@@ -242,7 +242,10 @@ fn discharge_value_bounded(
         budget.consume()
         match val {
           Con(c) => results.push(Term::Constant(c))
-          ListVal(_, _) | DataVal(_) | PairVal(_, _, _, _) | ArrayVal(_, _) =>
+          ListVal(_, _)
+          | DataVal(_)
+          | PairVal(_, _, _, _)
+          | ArrayVal(_, _) =>
             results.push(
               Term::Constant(cek_value_to_constant_bounded(val, budget, depth)),
             )
@@ -464,7 +467,11 @@ fn Machine::try_call_builtin(
       raise EvalErr(CekError::UnsupportedBuiltin(fn_tag.name()))
     }
     self.flush_unbudgeted()
-    let (s0, s1, s2) = builtin_cost_sizes(fn_tag, args)
+    let (s0, s1, s2) = builtin_cost_sizes(
+      self.cost_model.builtin_variant,
+      fn_tag,
+      args,
+    )
     self.spend_budget(self.cost_model.builtin_cost_for(fn_tag, s0, s1, s2))
     execute_builtin(fn_tag, args, self.logs, self.version)
   } else {
@@ -610,6 +617,36 @@ fn case_on_constant(
         branches[0],
       )
     }
+    Data(d) => case_on_data(CekData::from_plutus(d), env, branches, ctx)
+    _ => raise EvalErr(CekError::NonConstrScrutinized)
+  }
+}
+
+///|
+/// `case` on a `data` value (upstream `caseBuiltinData`). A `Constr tag fields`
+/// selects branch `tag` and applies it to one argument: the fields as a
+/// `list data`. Every other `data` value is an evaluation failure.
+fn case_on_data(
+  cd : CekData,
+  env : Env,
+  branches : Array[Term],
+  ctx : Frame,
+) -> MachineState raise EvalErr {
+  match cd.kind {
+    DConstr(tag, fields) => {
+      if tag >= branches.length().to_uint64() {
+        raise EvalErr(CekError::MissingCaseBranch(tag))
+      }
+      let field_vals = fields.map(fn(f) { DataVal(f) })
+      Compute(
+        transfer_arg_stack(
+          [ListVal(PlutusType::Data, CekList::from_values(field_vals))],
+          ctx,
+        ),
+        env,
+        branches[tag.to_int()],
+      )
+    }
     _ => raise EvalErr(CekError::NonConstrScrutinized)
   }
 }
@@ -683,6 +720,7 @@ fn Machine::eval_return(
           }
           Compute(transfer_arg_stack([fst, snd], parent), env, branches[0])
         }
+        DataVal(cd) => case_on_data(cd, env, branches, parent)
         Con(c) => case_on_constant(c, env, branches, parent)
         _ => raise EvalErr(CekError::NonConstrScrutinized)
       }

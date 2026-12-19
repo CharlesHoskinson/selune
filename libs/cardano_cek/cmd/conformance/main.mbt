@@ -87,6 +87,8 @@ fn print_usage() -> Unit {
   println("  --include-bls     Include bls12_* tests (skipped by default)")
   println("  --strict-budget   Fail closed if any .budget.expected file is missing/empty")
   println("  --require         Exit non-zero if no conformance tests directory is found")
+  println("  --all-failures    Print every failure (default: the first 100)")
+  println("  --with-flat       Also run each <case>.flat against <case>.flat.expected")
   println("  -h, --help        Show this help")
   println("")
   println("Environment:")
@@ -95,151 +97,272 @@ fn print_usage() -> Unit {
 }
 
 ///|
+/// What a corpus case expects, read from `<case>.uplc.expected` or
+/// `<case>.flat.expected`.
+priv enum Expected {
+  ExpectParseError
+  ExpectEvalFailure
+  ExpectProgram(@cek.Program)
+  ExpectUnreadable(String)
+}
+
+///|
+/// Counters of one suite run. `failures` holds one line per failed case.
+priv struct SuiteStats {
+  mut total : Int
+  mut passed : Int
+  mut failed : Int
+  mut budget_mismatches : Int
+  mut missing_budgets : Int
+  failures : Array[String]
+}
+
+///|
+fn SuiteStats::new() -> SuiteStats {
+  {
+    total: 0,
+    passed: 0,
+    failed: 0,
+    budget_mismatches: 0,
+    missing_budgets: 0,
+    failures: [],
+  }
+}
+
+///|
+fn SuiteStats::fail(self : SuiteStats, line : String) -> Unit {
+  self.failed = self.failed + 1
+  self.failures.push(line)
+}
+
+///|
+/// Upstream writes "parse error" (older corpus) or "parse/decode error".
+fn expected_from_text(exp : String) -> Expected {
+  let t = exp.trim().to_owned()
+  if t.has_prefix("parse error") || t.has_prefix("parse/decode error") {
+    ExpectParseError
+  } else if t.has_prefix("evaluation failure") {
+    ExpectEvalFailure
+  } else {
+    match @cek.parse_uplc_program(exp) {
+      Ok(p) => ExpectProgram(p)
+      Err(e) => ExpectUnreadable(e)
+    }
+  }
+}
+
+///|
+/// A `.flat.expected` file holds the same failure text as a `.uplc.expected`
+/// file, or the FLAT encoding of the result program.
+fn expected_from_flat(raw : Bytes) -> Expected {
+  let n = raw.length()
+  let mut ascii = n > 0
+  let sb = StringBuilder()
+  for i = 0; i < n && i < 32; i = i + 1 {
+    let b = raw[i].to_int()
+    if b == 10 || (b >= 32 && b < 127) {
+      sb.write_char(b.unsafe_to_char())
+    } else {
+      ascii = false
+      break
+    }
+  }
+  if ascii {
+    let t = sb.to_string()
+    if t.has_prefix("parse error") || t.has_prefix("parse/decode error") {
+      return ExpectParseError
+    }
+    if t.has_prefix("evaluation failure") {
+      return ExpectEvalFailure
+    }
+  }
+  match @cek.decode_flat_program(raw) {
+    Ok(p) => ExpectProgram(p)
+    Err(e) => ExpectUnreadable(e)
+  }
+}
+
+///|
+/// Judge one case. `parsed` is the result of the parser or the decoder.
+/// `free_var_is_eval_failure`: the textual parser refuses a free variable, and
+/// upstream reports the same program as an evaluation failure.
+fn judge_case(
+  stats : SuiteStats,
+  rel : String,
+  parsed : Result[@cek.Program, String],
+  expected : Expected,
+  budget_file : String,
+  strict_budget : Bool,
+) -> Unit {
+  stats.total = stats.total + 1
+  let prog = match (parsed, expected) {
+    (_, ExpectUnreadable(e)) => {
+      stats.fail(rel + ": cannot read the expectation (" + e + ")")
+      return
+    }
+    (Err(_), ExpectParseError) => {
+      stats.passed = stats.passed + 1
+      return
+    }
+    (Err(e), ExpectEvalFailure) if e.has_prefix("free variable:") => {
+      stats.passed = stats.passed + 1
+      return
+    }
+    (Err(e), _) => {
+      stats.fail(rel + ": PARSE ERR (" + e + ")")
+      return
+    }
+    (Ok(_), ExpectParseError) => {
+      stats.fail(rel + ": expected parse error, got Ok")
+      return
+    }
+    (Ok(p), _) => p
+  }
+  let outcome = @cek.eval_program(
+    prog,
+    budget=@cek.ExBudget::unlimited(),
+    cost_model=@cek.CostModel::upstream_testing(),
+    restricting=false,
+  )
+  match (outcome, expected) {
+    // A builtin that this machine does not implement is never a pass.
+    (Err(UnsupportedBuiltin(name)), _) =>
+      stats.fail(rel + ": UNSUPPORTED BUILTIN (" + name + ")")
+    (Err(_), ExpectEvalFailure) => stats.passed = stats.passed + 1
+    (Err(e), _) => stats.fail(rel + ": EVAL ERR (" + format_cek_err(e) + ")")
+    (Ok(res), ExpectProgram(exp_prog)) => {
+      let got = @cek.pretty_term(res.term)
+      let want = @cek.pretty_term(exp_prog.term)
+      if got != want {
+        stats.fail(rel + ": TERM MISMATCH got=" + got + " want=" + want)
+        return
+      }
+      let b_got = "({cpu: " +
+        res.budget_spent.cpu.to_string() +
+        "\n| mem: " +
+        res.budget_spent.mem.to_string() +
+        "})"
+      let b_want = try {
+        @fs.read_file_to_string(budget_file).trim().to_owned()
+      } catch {
+        _ => ""
+      }
+      if b_want.length() == 0 {
+        if strict_budget {
+          stats.missing_budgets = stats.missing_budgets + 1
+          stats.fail(
+            rel +
+            ": MISSING BUDGET EXPECTATION FILE (.budget.expected required under --strict-budget)",
+          )
+        } else {
+          stats.passed = stats.passed + 1
+        }
+      } else if b_got != b_want {
+        stats.budget_mismatches = stats.budget_mismatches + 1
+        stats.fail(
+          rel +
+          ": BUDGET MISMATCH got=" +
+          res.budget_spent.cpu.to_string() +
+          "/" +
+          res.budget_spent.mem.to_string() +
+          " want=" +
+          b_want,
+        )
+      } else {
+        stats.passed = stats.passed + 1
+      }
+    }
+    (Ok(res), _) =>
+      stats.fail(
+        rel + ": expected eval failure, got " + @cek.pretty_term(res.term),
+      )
+  }
+}
+
+///|
+/// Run every `<case>.uplc` under `root`. With `with_flat`, also run every
+/// `<case>.flat` against `<case>.flat.expected`, and check that the decoded
+/// program equals the parsed `<case>.uplc` when both exist.
+/// Returns `(uplc stats, flat stats, skipped BLS files)`.
 fn run_uplc_suite(
   root : String,
   include_bls : Bool,
   strict_budget : Bool,
-) -> (Int, Int, Int, Int, Int, Int, Array[String]) {
+  with_flat : Bool,
+) -> (SuiteStats, SuiteStats, Int) {
   let uplc_files : Array[String] = []
   let skipped_bls : Array[String] = []
   collect_files(root, ".uplc", include_bls, uplc_files, skipped_bls)
-  let mut passed = 0
-  let mut failed = 0
-  let mut budget_mismatches = 0
-  let mut missing_budgets = 0
-  let failures : Array[String] = []
+  let stats = SuiteStats::new()
+  let flat_stats = SuiteStats::new()
   if uplc_files.length() == 0 {
-    failed = 1
-    failures.push(root + ": corpus directory contains 0 .uplc test cases (fail-closed)")
-    return (0, 0, failed, skipped_bls.length(), 0, 0, failures)
+    stats.fail(root + ": corpus directory contains 0 .uplc test cases (fail-closed)")
+    return (stats, flat_stats, skipped_bls.length())
   }
   for path in uplc_files {
+    let rel = path.strip_prefix(root + "/").unwrap_or(path[:]).to_owned()
+    // Upstream names the files `<case>.budget.expected` and `<case>.flat`,
+    // next to `<case>.uplc`.
+    let stem = path.strip_suffix(".uplc").unwrap_or(path[:]).to_owned()
+    let budget_file = stem + ".budget.expected"
     let src = @fs.read_file_to_string(path) catch {
       _ => {
-        failed = failed + 1
-        failures.push(path + ": failed to read .uplc")
+        stats.total = stats.total + 1
+        stats.fail(rel + ": failed to read .uplc")
         continue
       }
     }
     let exp = @fs.read_file_to_string(path + ".expected") catch {
       _ => {
-        failed = failed + 1
-        failures.push(path + ": failed to read .expected")
+        stats.total = stats.total + 1
+        stats.fail(rel + ": failed to read .expected")
         continue
       }
     }
-    let exp_budget_opt : String? = try {
-      Some(@fs.read_file_to_string(path + ".budget.expected"))
-    } catch {
-      _ => None
+    let parsed = @cek.parse_uplc_program(src)
+    judge_case(
+      stats,
+      rel,
+      parsed,
+      expected_from_text(exp),
+      budget_file,
+      strict_budget,
+    )
+    if !with_flat {
+      continue
     }
-    let exp_trim = exp.trim().to_owned()
-    let rel = path.strip_prefix(root + "/").unwrap_or(path[:]).to_owned()
-    let expect_parse_err = exp_trim.has_prefix("parse error")
-    let expect_eval_fail = exp_trim.has_prefix("evaluation failure")
-    match @cek.parse_uplc_program(src) {
-      Err(e) =>
-        if expect_parse_err {
-          passed = passed + 1
-        } else if expect_eval_fail && e.has_prefix("free variable:") {
-          passed = passed + 1
-        } else {
-          failed = failed + 1
-          failures.push(rel + ": PARSE ERR (" + e + ")")
-        }
-      Ok(prog) =>
-        if expect_parse_err {
-          failed = failed + 1
-          failures.push(rel + ": expected parse error, got Ok")
-        } else {
-          match
-            @cek.eval_program(
-              prog,
-              budget=@cek.ExBudget::unlimited(),
-              restricting=false,
-            ) {
-            Err(e) =>
-              if expect_eval_fail {
-                passed = passed + 1
-              } else {
-                failed = failed + 1
-                failures.push(rel + ": EVAL ERR (" + format_cek_err(e) + ")")
-              }
-            Ok(res) =>
-              if expect_eval_fail {
-                failed = failed + 1
-                failures.push(
-                  rel +
-                  ": expected eval failure, got " +
-                  @cek.pretty_term(res.term),
-                )
-              } else {
-                match @cek.parse_uplc_program(exp) {
-                  Err(pe) => {
-                    failed = failed + 1
-                    failures.push(rel + ": failed parse expected (" + pe + ")")
-                  }
-                  Ok(exp_prog) => {
-                    let got = @cek.pretty_term(res.term)
-                    let want = @cek.pretty_term(exp_prog.term)
-                    if got != want {
-                      failed = failed + 1
-                      failures.push(
-                        rel + ": TERM MISMATCH got=" + got + " want=" + want,
-                      )
-                    } else {
-                      let b_got = "({cpu: " +
-                        res.budget_spent.cpu.to_string() +
-                        "\n| mem: " +
-                        res.budget_spent.mem.to_string() +
-                        "})"
-                      let b_want = match exp_budget_opt {
-                        Some(raw) => raw.trim().to_owned()
-                        None => ""
-                      }
-                      if b_want.length() == 0 {
-                        if strict_budget {
-                          failed = failed + 1
-                          missing_budgets = missing_budgets + 1
-                          failures.push(
-                            rel +
-                            ": MISSING BUDGET EXPECTATION FILE (.budget.expected required under --strict-budget)",
-                          )
-                        } else {
-                          passed = passed + 1
-                        }
-                      } else if b_got != b_want {
-                        failed = failed + 1
-                        budget_mismatches = budget_mismatches + 1
-                        failures.push(
-                          rel +
-                          ": BUDGET MISMATCH got=" +
-                          res.budget_spent.cpu.to_string() +
-                          "/" +
-                          res.budget_spent.mem.to_string() +
-                          " want=" +
-                          b_want,
-                        )
-                      } else {
-                        passed = passed + 1
-                      }
-                    }
-                  }
-                }
-              }
-          }
-        }
+    let flat_rel = rel.strip_suffix(".uplc").unwrap_or(rel[:]).to_owned() +
+      ".flat"
+    let raw = @fs.read_file_to_bytes(stem + ".flat") catch { _ => continue }
+    let raw_exp = @fs.read_file_to_bytes(stem + ".flat.expected") catch {
+      _ => {
+        flat_stats.total = flat_stats.total + 1
+        flat_stats.fail(flat_rel + ": failed to read .flat.expected")
+        continue
+      }
     }
+    let decoded = @cek.decode_flat_program(raw)
+    match (parsed, decoded) {
+      (Ok(p), Ok(d)) =>
+        if p != d {
+          flat_stats.total = flat_stats.total + 1
+          flat_stats.fail(
+            flat_rel + ": decoded program differs from the parsed .uplc",
+          )
+          continue
+        }
+      _ => ()
+    }
+    judge_case(
+      flat_stats,
+      flat_rel,
+      decoded,
+      expected_from_flat(raw_exp),
+      budget_file,
+      strict_budget,
+    )
   }
-  (
-    uplc_files.length(),
-    passed,
-    failed,
-    skipped_bls.length(),
-    budget_mismatches,
-    missing_budgets,
-    failures,
-  )
+  (stats, flat_stats, skipped_bls.length())
 }
 
 ///|
@@ -300,6 +423,49 @@ fn run_flat_bench(flat_dir : String) -> (Int, Int, Int) {
 }
 
 ///|
+fn print_suite(
+  title : String,
+  dir : String,
+  stats : SuiteStats,
+  skipped : Int,
+  all_failures : Bool,
+) -> Unit {
+  println(
+    title +
+    ": dir=" +
+    dir +
+    " total=" +
+    stats.total.to_string() +
+    " passed=" +
+    stats.passed.to_string() +
+    " failed=" +
+    stats.failed.to_string() +
+    " skipped_bls=" +
+    skipped.to_string() +
+    " (budget_mismatches=" +
+    stats.budget_mismatches.to_string() +
+    ", missing_budgets=" +
+    stats.missing_budgets.to_string() +
+    ")",
+  )
+  let max_show = if stats.failures.length() > 100 && !all_failures {
+    100
+  } else {
+    stats.failures.length()
+  }
+  for idx = 0; idx < max_show; idx = idx + 1 {
+    println("FAIL: " + stats.failures[idx])
+  }
+  if stats.failures.length() > max_show {
+    println(
+      "... and " +
+      (stats.failures.length() - max_show).to_string() +
+      " more failures",
+    )
+  }
+}
+
+///|
 fn main {
   let args = @env.args()
   let mut tests_arg : String? = None
@@ -307,6 +473,8 @@ fn main {
   let mut include_bls = false
   let mut strict_budget = false
   let mut require_dir = false
+  let mut all_failures = false
+  let mut with_flat = false
   let mut i = 1
   while i < args.length() {
     let a = args[i]
@@ -318,6 +486,8 @@ fn main {
       "--include-bls" => include_bls = true
       "--strict-budget" => strict_budget = true
       "--require" => require_dir = true
+      "--all-failures" => all_failures = true
+      "--with-flat" => with_flat = true
       "--tests" => {
         if i + 1 >= args.length() {
           println("error: --tests requires <dir>")
@@ -396,39 +566,24 @@ fn main {
         }
       } else {
         ran_anything = true
-        let (total, passed, failed, skipped, budget_mismatches, missing_budgets, failures) = run_uplc_suite(
-          dir, include_bls, strict_budget,
+        let (stats, flat_stats, skipped) = run_uplc_suite(
+          dir, include_bls, strict_budget, with_flat,
         )
-        println(
-          "Conformance summary: dir=" +
-          dir +
-          " total=" +
-          total.to_string() +
-          " passed=" +
-          passed.to_string() +
-          " failed=" +
-          failed.to_string() +
-          " skipped_bls=" +
-          skipped.to_string() +
-          " (budget_mismatches=" +
-          budget_mismatches.to_string() +
-          ", missing_budgets=" +
-          missing_budgets.to_string() +
-          ")",
-        )
-        let max_show = if failures.length() > 100 { 100 } else { failures.length() }
-        for idx = 0; idx < max_show; idx = idx + 1 {
-          println("FAIL: " + failures[idx])
-        }
-        if failures.length() > max_show {
-          println(
-            "... and " +
-            (failures.length() - max_show).to_string() +
-            " more failures",
-          )
-        }
-        if total == 0 || failed > 0 {
+        print_suite("Conformance summary", dir, stats, skipped, all_failures)
+        if stats.total == 0 || stats.failed > 0 {
           any_failed = true
+        }
+        if with_flat {
+          print_suite(
+            "Conformance FLAT summary",
+            dir,
+            flat_stats,
+            skipped,
+            all_failures,
+          )
+          if flat_stats.total == 0 || flat_stats.failed > 0 {
+            any_failed = true
+          }
         }
       }
   }

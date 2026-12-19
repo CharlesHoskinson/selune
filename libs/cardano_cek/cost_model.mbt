@@ -172,6 +172,10 @@ priv enum TwoArgCost {
   LinearOnDiagonal(Int64, Int64, Int64)
   QuadInY(Int64, Int64, Int64)
   ConstAboveDiagonal(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64)
+  /// `(minimum, c00, c10, c01, c20, c11, c02)`: the quadratic is evaluated at
+  /// `(max(x, y), min(x, y))`. Upstream `above_and_below_diagonal` ignores its
+  /// `constant` field.
+  AboveBelowDiagonal(Int64, Int64, Int64, Int64, Int64, Int64, Int64)
   WithInteraction(Int64, Int64, Int64, Int64)
 }
 
@@ -183,6 +187,31 @@ fn max_i64(a : Int64, b : Int64) -> Int64 {
 ///|
 fn min_i64(a : Int64, b : Int64) -> Int64 {
   if a < b { a } else { b }
+}
+
+///|
+fn quadratic_in_x_and_y(
+  min_v : Int64,
+  c00 : Int64,
+  c10 : Int64,
+  c01 : Int64,
+  c20 : Int64,
+  c11 : Int64,
+  c02 : Int64,
+  x : Int64,
+  y : Int64,
+) -> Int64 {
+  let raw = sat_add_i64(
+    sat_add_i64(
+      sat_add_i64(c00, sat_mul_i64(c10, x)),
+      sat_add_i64(sat_mul_i64(c01, y), sat_mul_i64(c20, sat_mul_i64(x, x))),
+    ),
+    sat_add_i64(
+      sat_mul_i64(c11, sat_mul_i64(x, y)),
+      sat_mul_i64(c02, sat_mul_i64(y, y)),
+    ),
+  )
+  max_i64(min_v, raw)
 }
 
 ///|
@@ -208,18 +237,20 @@ fn TwoArgCost::eval(self : TwoArgCost, x : Int64, y : Int64) -> Int64 {
       if x < y {
         c
       } else {
-        let raw = sat_add_i64(
-          sat_add_i64(
-            sat_add_i64(c00, sat_mul_i64(c10, x)),
-            sat_add_i64(sat_mul_i64(c01, y), sat_mul_i64(c20, sat_mul_i64(x, x))),
-          ),
-          sat_add_i64(
-            sat_mul_i64(c11, sat_mul_i64(x, y)),
-            sat_mul_i64(c02, sat_mul_i64(y, y)),
-          ),
-        )
-        max_i64(min_v, raw)
+        quadratic_in_x_and_y(min_v, c00, c10, c01, c20, c11, c02, x, y)
       }
+    AboveBelowDiagonal(min_v, c00, c10, c01, c20, c11, c02) =>
+      quadratic_in_x_and_y(
+        min_v,
+        c00,
+        c10,
+        c01,
+        c20,
+        c11,
+        c02,
+        max_i64(x, y),
+        min_i64(x, y),
+      )
     WithInteraction(c00, c10, c01, c11) =>
       sat_add_i64(
         sat_add_i64(c00, sat_mul_i64(c10, x)),
@@ -317,6 +348,27 @@ fn bytestring_ex_mem(bs : Bytes) -> Int64 {
 }
 
 ///|
+/// Number of Unicode characters of a MoonBit UTF-16 `String`. An unpaired
+/// surrogate counts as one character.
+fn string_char_count(s : String) -> Int64 {
+  let n = s.length()
+  let mut chars = 0L
+  let mut i = 0
+  while i < n {
+    let u = s[i].to_int()
+    if u >= 0xd800 && u <= 0xdbff && i + 1 < n {
+      let lo = s[i + 1].to_int()
+      if lo >= 0xdc00 && lo <= 0xdfff {
+        i = i + 1
+      }
+    }
+    chars = chars + 1L
+    i = i + 1
+  }
+  chars
+}
+
+///|
 /// Zero-allocation UTF-8 byte length of a MoonBit UTF-16 `String`.
 fn string_ex_mem(s : String) -> Int64 {
   let n = s.length()
@@ -399,12 +451,32 @@ fn value_max_depth(v : LedgerValue) -> Int64 {
 }
 
 ///|
+/// Which upstream builtin costing the machine applies.
+///
+/// - `VariantC`: `builtinCostModelC.json` with the size measures of builtin
+///   semantics variant C. This is the default.
+/// - `VariantG`: `builtinCostModelE.json` with the size measures of builtin
+///   semantics variant G. Upstream uses this pair as its testing default, and
+///   the `plutus-conformance` budget expectations are recorded with it.
+///
+/// The two differ in: the CPU model of `divideInteger`, `modInteger`,
+/// `quotientInteger`, `remainderInteger` and `equalsByteString`; and the size
+/// measure of the string arguments of `appendString`, `equalsString` and
+/// `encodeUtf8` (characters in C, UTF-8 bytes divided by 4 in G).
+#derive(Eq, Debug)
+pub(all) enum BuiltinVariant {
+  VariantC
+  VariantG
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct CostModel {
   version : PlutusVersion
   machine : MachineCosts
   slippage : Int
   builtin_cpu_overrides : Array[(String, Int64)]
+  builtin_variant : BuiltinVariant
 }
 
 ///|
@@ -414,7 +486,16 @@ pub fn CostModel::for_version(v : PlutusVersion) -> CostModel {
     machine: MachineCosts::for_version(v),
     slippage: 200,
     builtin_cpu_overrides: [],
+    builtin_variant: VariantC,
   }
+}
+
+///|
+/// The cost model that upstream `plutus-conformance` evaluates with
+/// (`defaultCostModelParamsForTesting`): Plutus V3 machine costs and
+/// `BuiltinVariant::VariantG`.
+pub fn CostModel::upstream_testing() -> CostModel {
+  { ..CostModel::for_version(V3), builtin_variant: VariantG }
 }
 
 ///|
@@ -457,6 +538,10 @@ pub fn CostModel::language_view_tag(self : CostModel) -> String {
   sb.write_string(self.machine.builtin.cpu.to_string())
   sb.write_string("/")
   sb.write_string(self.machine.builtin.mem.to_string())
+  match self.builtin_variant {
+    VariantC => ()
+    VariantG => sb.write_string(":bv=G")
+  }
   for ov in self.builtin_cpu_overrides {
     sb.write_string(":ov=")
     sb.write_string(ov.0)
@@ -474,7 +559,7 @@ fn CostModel::builtin_cost_for(
   s1 : Int64,
   s2 : Int64,
 ) -> ExBudget {
-  let base = builtin_cost(fn_tag, s0, s1, s2)
+  let base = builtin_cost(self.builtin_variant, fn_tag, s0, s1, s2)
   if self.builtin_cpu_overrides.length() == 0 {
     return base
   }
@@ -514,8 +599,11 @@ fn eval_three(
 }
 
 ///|
-/// Compute the Cardano Conway (Plutus V3) ExBudget cost for a builtin invocation.
+/// Compute the ExBudget cost for a builtin invocation. The constants are those of
+/// upstream `builtinCostModelC.json` (`VariantC`) and `builtinCostModelE.json`
+/// (`VariantG`) at IntersectMBO/plutus commit 0485f672.
 fn builtin_cost(
+  variant : BuiltinVariant,
   fn_tag : DefaultFunction,
   s0 : Int64,
   s1 : Int64,
@@ -526,20 +614,21 @@ fn builtin_cost(
       eval_two(MaxSize(1L, 1L), MaxSize(100788L, 420L), s0, s1)
     MultiplyInteger =>
       eval_two(AddedSizes(0L, 1L), MultipliedSizes(90434L, 519L), s0, s1)
-    DivideInteger | QuotientInteger =>
-      eval_two(
-        SubtractedSizes(0L, 1L, 1L),
-        ConstAboveDiagonal(85848L, 85848L, 123203L, 1716L, 7305L, 57L, 549L, -900L),
-        s0,
-        s1,
-      )
-    RemainderInteger | ModInteger =>
-      eval_two(
-        LinearInY(0L, 1L),
-        ConstAboveDiagonal(85848L, 85848L, 123203L, 1716L, 7305L, 57L, 549L, -900L),
-        s0,
-        s1,
-      )
+    DivideInteger | QuotientInteger | RemainderInteger | ModInteger => {
+      let mem = match fn_tag {
+        DivideInteger | QuotientInteger => SubtractedSizes(0L, 1L, 1L)
+        _ => LinearInY(0L, 1L)
+      }
+      let cpu = match (variant, fn_tag) {
+        (VariantC, _) =>
+          ConstAboveDiagonal(85848L, 85848L, 123203L, 1716L, 7305L, 57L, 549L, -900L)
+        (VariantG, DivideInteger) | (VariantG, ModInteger) =>
+          AboveBelowDiagonal(85848L, 123203L, 1716L, 7305L, 57L, 960L, -900L)
+        (VariantG, _) =>
+          ConstAboveDiagonal(85848L, 85848L, 123203L, 1716L, 7305L, 57L, 960L, -900L)
+      }
+      eval_two(mem, cpu, s0, s1)
+    }
     EqualsInteger =>
       eval_two(TwoConst(1L), MinSize(51775L, 558L), s0, s1)
     LessThanInteger =>
@@ -554,8 +643,13 @@ fn builtin_cost(
       eval_three(ThreeLinearInZ(4L, 0L), ThreeLinearInZ(20467L, 1L), s0, s1, s2)
     LengthOfByteString => { cpu: 22100L, mem: 10L }
     IndexByteString => { cpu: 13169L, mem: 4L }
-    EqualsByteString =>
-      eval_two(TwoConst(1L), LinearOnDiagonal(29498L, 38L, 24548L), s0, s1)
+    EqualsByteString => {
+      let cpu = match variant {
+        VariantC => LinearOnDiagonal(29498L, 38L, 24548L)
+        VariantG => LinearOnDiagonal(28755L, 75L, 30623L)
+      }
+      eval_two(TwoConst(1L), cpu, s0, s1)
+    }
     LessThanByteString | LessThanEqualsByteString =>
       eval_two(TwoConst(1L), MinSize(28999L, 74L), s0, s1)
     Sha2_256 =>
@@ -664,13 +758,13 @@ fn builtin_cost(
       eval_one(OneLinear(7L, 1L), OneLinear(1000L, 24838L), s0)
     IndexArray => { cpu: 232010L, mem: 32L }
     InsertCoin =>
-      eval_one(OneLinear(45L, 21L), OneLinear(356924L, 18413L), s0)
+      eval_one(OneLinear(47L, 27L), OneLinear(390841L, 30257L), s0)
     LookupCoin =>
       eval_three(ThreeConst(1L), ThreeLinearInZ(219951L, 9444L), s0, s1, s2)
     UnionValue =>
       eval_two(
-        AddedSizes(24L, 21L),
-        WithInteraction(1000L, 172116L, 183150L, 6L),
+        AddedSizes(26L, 29L),
+        WithInteraction(1000L, 228052L, 228052L, 3L),
         s0,
         s1,
       )
@@ -682,11 +776,19 @@ fn builtin_cost(
         s1,
       )
     ValueData =>
-      eval_one(OneLinear(2L, 22L), OneLinear(199604L, 39211L), s0)
+      eval_one(OneLinear(2L, 22L), OneLinear(1000L, 38159L), s0)
     UnValueData =>
-      eval_one(OneLinear(11L, 1L), OneQuad(1000L, 204904L, 1L), s0)
+      eval_one(OneLinear(14L, 18L), OneQuad(1000L, 128595L, 1L), s0)
     ScaleValue =>
-      eval_two(LinearInY(12L, 21L), LinearInY(1000L, 277577L), s0, s1)
+      eval_two(LinearInY(14L, 29L), LinearInY(1000L, 383231L), s0, s1)
+    MultiIndexArray =>
+      eval_two(LinearInY(4L, 3L), QuadInY(326163L, 12304L, 2L), s0, s1)
+    Policies => eval_one(OneLinear(4L, 3L), OneLinear(930912L, 13220L), s0)
+    AssetCount => { cpu: 129043L, mem: 10L }
+    KeepPolicies =>
+      eval_two(MultipliedSizes(32L, 32L), MultipliedSizes(335279L, 57077L), s0, s1)
+    DropPolicies =>
+      eval_two(MultipliedSizes(32L, 36L), MultipliedSizes(345402L, 57932L), s0, s1)
     Bls12_381_G1_add => { cpu: 962335L, mem: 18L }
     Bls12_381_G1_neg => { cpu: 267929L, mem: 18L }
     Bls12_381_G1_scalarMul =>

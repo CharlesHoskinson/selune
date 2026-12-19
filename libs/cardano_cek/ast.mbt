@@ -122,9 +122,7 @@ pub fn PlutusVersion::allows_program_version(
 ) -> Bool {
   match self {
     V1 | V2 => v.major == 1U && v.minor == 0U && v.patch == 0U
-    V3 =>
-      (v.major == 1U && v.minor == 0U && v.patch == 0U) ||
-      (v.major == 1U && v.minor == 1U && v.patch == 0U)
+    V3 => v.major == 1U && v.minor <= 2U && v.patch == 0U
   }
 }
 
@@ -151,7 +149,7 @@ pub fn PlutusVersion::allows_builtin(
   match self {
     V1 => tag >= 0 && tag <= 50
     V2 => tag >= 0 && tag <= 53
-    V3 => tag >= 0 && tag <= 100
+    V3 => tag >= 0 && tag <= 105
   }
 }
 
@@ -744,10 +742,15 @@ pub(all) enum DefaultFunction {
   ValueData
   UnValueData
   ScaleValue
+  MultiIndexArray
+  Policies
+  AssetCount
+  KeepPolicies
+  DropPolicies
 }
 
 ///|
-/// Table indexed by FLAT tag `0..=100`: `(fn, canonical_name, arity, force_count)`.
+/// Table indexed by FLAT tag `0..=105`: `(fn, canonical_name, arity, force_count)`.
 let k_builtin_meta : Array[(DefaultFunction, String, Int, Int)] = [
   (AddInteger, "addInteger", 2, 0),
   (SubtractInteger, "subtractInteger", 2, 0),
@@ -850,6 +853,11 @@ let k_builtin_meta : Array[(DefaultFunction, String, Int, Int)] = [
   (ValueData, "valueData", 1, 0),
   (UnValueData, "unValueData", 1, 0),
   (ScaleValue, "scaleValue", 2, 0),
+  (MultiIndexArray, "multiIndexArray", 2, 1),
+  (Policies, "policies", 1, 0),
+  (AssetCount, "assetCount", 1, 0),
+  (KeepPolicies, "keepPolicies", 2, 0),
+  (DropPolicies, "dropPolicies", 2, 0),
 ]
 
 ///|
@@ -994,6 +1002,11 @@ pub fn DefaultFunction::to_tag(self : DefaultFunction) -> Int {
     ValueData => 98
     UnValueData => 99
     ScaleValue => 100
+    MultiIndexArray => 101
+    Policies => 102
+    AssetCount => 103
+    KeepPolicies => 104
+    DropPolicies => 105
   }
 }
 

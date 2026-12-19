@@ -694,17 +694,35 @@ fn Parser::parse_value_constant(self : Parser) -> Constant raise CodecErr {
     p.expect_rparen()
     (ccy, toks)
   })
-  let mut val = LedgerValue::empty()
-  for entry in entries {
-    for tok_pair in entry.1 {
-      let sum = val.lookup_coin(entry.0, tok_pair.0) + tok_pair.1
-      match val.insert_coin(entry.0, tok_pair.0, sum) {
-        Err(e) => codec_err(e)
-        Ok(nv) => val = nv
-      }
+  // Upstream accepts only the canonical form: currencies and the tokens of
+  // each currency in strictly ascending order, no empty token list, and no
+  // zero quantity.
+  let zero = @bigint.BigInt::from_int(0)
+  let out : Array[LedgerCurrencyEntry] = []
+  let mut total = 0
+  for i = 0; i < entries.length(); i = i + 1 {
+    let (ccy, toks) = entries[i]
+    if i > 0 && compare_bytes(entries[i - 1].0, ccy) >= 0 {
+      codec_err("value currency symbols are not in strictly ascending order")
     }
+    if toks.length() == 0 {
+      codec_err("value currency has an empty token list")
+    }
+    let tokens : Array[LedgerTokenEntry] = []
+    for j = 0; j < toks.length(); j = j + 1 {
+      let (name, quantity) = toks[j]
+      if j > 0 && compare_bytes(toks[j - 1].0, name) >= 0 {
+        codec_err("value token names are not in strictly ascending order")
+      }
+      if quantity == zero {
+        codec_err("value quantity is zero")
+      }
+      tokens.push({ name, quantity })
+    }
+    total = total + tokens.length()
+    out.push({ currency: ccy, tokens })
   }
-  Constant::Value(val)
+  Constant::Value({ entries: out, size: total })
 }
 
 ///|
