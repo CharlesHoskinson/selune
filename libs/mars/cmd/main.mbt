@@ -3441,6 +3441,9 @@ fn print_usage() -> Unit {
   println(
     "  mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--package <pkg_dir>] [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]",
   )
+  println(
+    "  mars1 emit-consumer-receipt <file.mars> --row <ROW_ID> [--output <path>] [--tree <sha>] [--audited <r1,r2,...>] [--fresh]",
+  )
   println("  mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println(
@@ -3491,6 +3494,7 @@ fn main {
     | "diffo"
     | "prove-receipt"
     | "verify-proof-receipt"
+    | "emit-consumer-receipt"
     | "coverage"
     | "status"
     | "emit-graph"
