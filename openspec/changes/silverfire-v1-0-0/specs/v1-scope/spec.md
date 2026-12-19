@@ -532,7 +532,7 @@ Evidence ceiling L0.
 
 #### Scenario: Acceptance
 
-- **GIVEN** The published interoperability specification document in the v1.0.0 repository
+- **GIVEN** The published interoperability specification document in the Selune repository
 - **WHEN** The spec conformance check inspects the ledger layout section
 - **THEN** The document specifies openspec/changes/<change>/obligations.mars as the canonical layout and removes capability-directory delta ledgers
 

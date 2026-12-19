@@ -1288,9 +1288,9 @@
     {
       "id": "Q06-01",
       "uid": "c31fb81a-c6e5-4598-b2b7-59adf7900579",
-      "statement": "The Silverfire core shall live in a separate repository under one namespace.",
-      "statement_digest": "sha256-ears-utf8-v1:5779eb396d61ce083a44dd7ceddc8d9bc8022e4e3c1087476e1c5a20db107d52",
-      "specification": "specs/packaging-location/spec.md#requirement-q06-01-separate-repository-and-namespace",
+      "statement": "The Silverfire core packages shall ship inside the Selune repository under libs/ and the Apache-2.0 license.",
+      "statement_digest": "sha256-ears-utf8-v1:aa3f48a95e6c139751b91ad4d1ed7a05ff941562ab653ab8482867ec2a330d6f",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-01-selune-repository-placement-and-apache-20-license",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-01"
@@ -1300,9 +1300,9 @@
     {
       "id": "Q06-02",
       "uid": "a558d2dc-00a1-4640-9f2b-cbb82928d2cc",
-      "statement": "The Silverfire core shall not import crypto, cardano, or Selune packages.",
-      "statement_digest": "sha256-ears-utf8-v1:05c50e234dcdc70773e37f33445b21670ba6fc2a7f97f8eb9493117c957b3cd7",
-      "specification": "specs/packaging-location/spec.md#requirement-q06-02-no-domain-or-consumer-imports",
+      "statement": "The Silverfire core shall not import crypto, cardano, or domain-pack packages.",
+      "statement_digest": "sha256-ears-utf8-v1:26ffe8d0917e53ca1f42085877ddf1ad75704ded232edb74ba3b8c5c18dba45d",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-02-no-crypto-or-domain-pack-imports",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-02"
@@ -1312,9 +1312,9 @@
     {
       "id": "Q06-03",
       "uid": "5ba96ffa-7f1f-4885-a24e-5d4580c47b55",
-      "statement": "The build runner shall compile each core module standalone from its moon.mod with --frozen and no sibling moon.work path.",
-      "statement_digest": "sha256-ears-utf8-v1:bdf09b93647b6d2cb67aa8c0a93913bb26e7c3e5e585ad304b88a0df4ac4ca5d",
-      "specification": "specs/packaging-location/spec.md#requirement-q06-03-standalone-frozen-core-module-build",
+      "statement": "The build runner shall compile each Silverfire core module under libs/ from its moon.mod with --frozen.",
+      "statement_digest": "sha256-ears-utf8-v1:8800888dce72a36429557ac6e361f4fe3e250121daae27e47ed61897149bd9f6",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-03-frozen-core-module-builds-under-selune-libs",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-03"
@@ -1324,9 +1324,9 @@
     {
       "id": "Q06-04",
       "uid": "4a88363e-b810-452a-b1f2-c39d35028c1c",
-      "statement": "The Selune consumer shall consume Silverfire modules by exact version and digest.",
-      "statement_digest": "sha256-ears-utf8-v1:2edcf99895841c98d105f729f6ca0f6679e325dfde92b21d90e5534de291eda1",
-      "specification": "specs/packaging-location/spec.md#requirement-q06-04-exact-version-and-digest-consumption",
+      "statement": "The Selune workspace shall pin every Silverfire core module dependency by exact version and digest under libs/.",
+      "statement_digest": "sha256-ears-utf8-v1:d98164d73779c2cc94465b131ad6a1dce4f5c8bd47b6d27b51a8510ed24461c1",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-04-pinned-in-tree-dependency-resolution-under-selune-libs",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-04"
@@ -1360,9 +1360,9 @@
     {
       "id": "Q06-07",
       "uid": "f16ee42a-81e7-4fd8-a0bb-984e49cfc654",
-      "statement": "The Silverfire repository shall keep one MarsAudit.lean.",
-      "statement_digest": "sha256-ears-utf8-v1:39313038b5a8506c313715007b0927903c339d573386c2c299d7299e292f4d22",
-      "specification": "specs/packaging-location/spec.md#requirement-q06-07-single-authoritative-marsaudit-file",
+      "statement": "The Selune repository shall keep one MarsAudit.lean.",
+      "statement_digest": "sha256-ears-utf8-v1:9ff03189d74f1af48c8f11385d01f128ca8c66b8c3133bce34a36aba13ab8e64",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-07-single-authoritative-marsaudit-file-in-selune",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-07"
@@ -1372,9 +1372,9 @@
     {
       "id": "Q06-08",
       "uid": "87bccf08-9440-4cab-9eb2-780de82d699e",
-      "statement": "The Silverfire repository shall host the DBOS adapter as a module outside the core library.",
-      "statement_digest": "sha256-ears-utf8-v1:ff337da19536edfc7f78e2aef496c60c855e4d6ab6dea4d9b691406412ce695e",
-      "specification": "specs/packaging-location/spec.md#requirement-q06-08-external-dbos-adapter-module",
+      "statement": "The Selune repository shall host the DBOS adapter under libs/ outside the core library.",
+      "statement_digest": "sha256-ears-utf8-v1:152e9b37d152e10f217bc2e6ce5fb118030679b07310bb83f2cb7459acca6e58",
+      "specification": "specs/packaging-location/spec.md#requirement-q06-08-in-tree-dbos-adapter-module-outside-core",
       "check": [
         "/bin/false",
         "NEEDS-RUN: Q06-08"

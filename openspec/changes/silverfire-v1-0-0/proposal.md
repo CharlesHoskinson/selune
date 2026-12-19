@@ -2,7 +2,7 @@
 
 ## Why
 
-Silverfire began as a verified elliptic-curve cryptography library inside Selune, coupling core assurance mechanics to cryptographic packages, ad hoc receipt formats, and split orchestration state. Silverfire v1.0.0 abstracts that assurance machinery into a standalone, domain-neutral MoonBit formal-methods platform with one verified receipt envelope, one core evidence lattice, one shared identity library, one Backend interface, one lock model, one cell and Warden state machine, pluggable domain packs, a contract-row model, an x86-64 Jasmin rewrite gate, and a six-stage pipeline controller.
+Silverfire began as a verified elliptic-curve cryptography library inside Selune, coupling core assurance mechanics to cryptographic packages, ad hoc receipt formats, and split orchestration state. Silverfire v1.0.0 abstracts that assurance machinery into a domain-neutral MoonBit formal-methods platform inside the Selune repository under `libs/` and the Apache-2.0 license (`OWNER-2026-12-19`), with one verified receipt envelope, one core evidence lattice, one shared identity library, one Backend interface, one lock model, one cell and Warden state machine, pluggable domain packs, a contract-row model, an x86-64 Jasmin rewrite gate, and a six-stage pipeline controller.
 
 ## What Changes
 
@@ -15,7 +15,7 @@ This change introduces the complete Silverfire v1.0.0 specification across 14 ca
 | `sentence-layer` | `Q03-01` to `Q03-15` | MoonBit identity library (`uid`, slug, `sha256-ears-utf8-v1`), byte-exact `spec.md` sync, separate priority paragraph outside digest, 500-character limit, fail-closed validator gating |
 | `auditor-interface` | `Q04-01` to `Q04-09` | Unified `Backend` plugin interface, core cap clamping, coordinator `prove-all`, `NEEDS-RUN` reporting, unified Quint plugin |
 | `lock-model` | `Q05-01` to `Q05-09` | Core lock plus scoped lane locks under one `ToolchainDigest`, per-architecture binary sha256 verification, CI and container lock enforcement |
-| `packaging-location` | `Q06-01` to `Q06-09` | Separate repository under `hoskinson/silverfire_*`, zero crypto/Selune core imports, `--frozen` standalone modules, staged CLI install, external DBOS `ReplayVerifier` adapter |
+| `packaging-location` | `Q06-01` to `Q06-09` | Selune repository `libs/` layout under Apache-2.0 (`OWNER-2026-12-19`), zero crypto/cardano/domain-pack core imports, `--frozen` core modules, pinned in-tree dependencies, staged CLI install, in-tree DBOS `ReplayVerifier` adapter outside core |
 | `host-language-ir` | `Q07-01` to `Q07-09` | MoonBit control plane, `LanguageAdapter` interface, MoonBit and Jasmin v1.0.0 adapters, language-neutral contract row IR (non-WhyML) |
 | `cells-scope-holds` | `Q08-01` to `Q08-29` | Unified `Cell` record (plan state + runtime state), total state map, ordered dispatch predicate, scoped repair cells, same-tree fresh-tick clearing, native lint checks |
 | `warden` | `Q09-01` to `Q09-08` | Single check registry, immutable core checks, generated Markdown/JSON catalogs, native gated `WD-SF` handlers, `unknown`/L0 overlay cap, tick Receipts |
@@ -27,7 +27,7 @@ This change introduces the complete Silverfire v1.0.0 specification across 14 ca
 
 ## Impact
 
-- Establishes a standalone Silverfire v1.0.0 specification repository with zero dependency on Selune cryptographic or ledger packages.
+- Establishes the Silverfire v1.0.0 specification inside the Selune repository under `libs/` and the Apache-2.0 license (`OWNER-2026-12-19`) with zero core dependency on cryptographic, cardano, or domain-pack packages.
 - Requires all 121 minimum-set requirements to close with passing check Receipts before dependent interfaces freeze.
 - Defers weakening receipts, a second Lean kernel, a general C adapter, AArch64 above L1 or rewrite lanes, RV64/Thumb-2, an automatic whole-program MoonBit-to-Jasmin translator, Coq/Lean Jasmin validators, `native_decide` as a lane, Apalache until pinned, and uncited `WD-SF` checks out of v1.0.0.
-- Preserves six owner resource, legal, and publication items as open questions in `design.md`.
+- Preserves the remaining five owner resource and publication items as open questions in `design.md` (repository placement in Selune and Apache-2.0 license are settled by `OWNER-2026-12-19`).

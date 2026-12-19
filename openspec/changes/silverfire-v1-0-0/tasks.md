@@ -126,14 +126,14 @@ All requirements start open and `NEEDS-RUN` until implementation, verification, 
 
 ## Q06 Packaging and location (packaging-location)
 
-- [ ] `Q06-01` Separate repository and namespace ([spec](specs/packaging-location/spec.md#requirement-q06-01-separate-repository-and-namespace))
-- [ ] `Q06-02` No domain or consumer imports ([spec](specs/packaging-location/spec.md#requirement-q06-02-no-domain-or-consumer-imports))
-- [ ] `Q06-03` Standalone frozen core module build ([spec](specs/packaging-location/spec.md#requirement-q06-03-standalone-frozen-core-module-build))
-- [ ] `Q06-04` Exact version and digest consumption ([spec](specs/packaging-location/spec.md#requirement-q06-04-exact-version-and-digest-consumption))
+- [ ] `Q06-01` Selune repository placement and Apache-2.0 license ([spec](specs/packaging-location/spec.md#requirement-q06-01-selune-repository-placement-and-apache-20-license))
+- [ ] `Q06-02` No crypto or domain-pack imports ([spec](specs/packaging-location/spec.md#requirement-q06-02-no-crypto-or-domain-pack-imports))
+- [ ] `Q06-03` Frozen core module builds under Selune libs ([spec](specs/packaging-location/spec.md#requirement-q06-03-frozen-core-module-builds-under-selune-libs))
+- [ ] `Q06-04` Pinned in-tree dependency resolution under Selune libs ([spec](specs/packaging-location/spec.md#requirement-q06-04-pinned-in-tree-dependency-resolution-under-selune-libs))
 - [ ] `Q06-05` Staged prefix CLI installation ([spec](specs/packaging-location/spec.md#requirement-q06-05-staged-prefix-cli-installation))
 - [ ] `Q06-06` Core independence from domain packs ([spec](specs/packaging-location/spec.md#requirement-q06-06-core-independence-from-domain-packs))
-- [ ] `Q06-07` Single authoritative MarsAudit file ([spec](specs/packaging-location/spec.md#requirement-q06-07-single-authoritative-marsaudit-file))
-- [ ] `Q06-08` External DBOS adapter module ([spec](specs/packaging-location/spec.md#requirement-q06-08-external-dbos-adapter-module))
+- [ ] `Q06-07` Single authoritative MarsAudit file in Selune ([spec](specs/packaging-location/spec.md#requirement-q06-07-single-authoritative-marsaudit-file-in-selune))
+- [ ] `Q06-08` In-tree DBOS adapter module outside core ([spec](specs/packaging-location/spec.md#requirement-q06-08-in-tree-dbos-adapter-module-outside-core))
 - [ ] `Q06-09` Core ReplayVerifier interface ([spec](specs/packaging-location/spec.md#requirement-q06-09-core-replayverifier-interface))
 
 ## Q07 Host language and contract IR (host-language-ir)

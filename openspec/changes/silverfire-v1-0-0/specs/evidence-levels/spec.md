@@ -168,13 +168,13 @@ Evidence ceiling L3.
 
 #### Scenario: Acceptance
 
-- **GIVEN** A standalone closed row with zero plain USES edges and zero USES ANY groups.
+- **GIVEN** An isolated closed row with zero plain USES edges and zero USES ANY groups.
 - **WHEN** The MARS checker computes its USES floor.
 - **THEN** The USES floor equals L3 as the neutral identity of the minimum.
 
 #### Scenario: Negative control
 
-- **GIVEN** A standalone closed Lean row with no USES edges.
+- **GIVEN** An isolated closed Lean row with no USES edges.
 - **WHEN** A defective checker initializes the USES floor to L0.
 - **THEN** The row wrongly drops to L0 and fails the neutral floor test.
 
