@@ -84,7 +84,11 @@ Run `mars1 status MODULE --json --audit` to compute proof credits and aggregate 
 
 ## Apply an OpenSpec change
 
-Place the module at `openspec/specs/<capability>/obligations.mars` next to its `spec.md`. Put the delta at `openspec/changes/<change>/specs/<capability>/obligations.delta.mars` next to the prose delta. Keep the same `ADDED`, `MODIFIED`, `REMOVED`, and `RENAMED` operations across the two files. OpenSpec reads the Markdown companion. MARS reads the formal companion.
+In Silverfire v1.0.0, place the canonical obligation ledger at the change root `openspec/changes/<change>/obligations.mars` next to `openspec/changes/<change>/requirements.json`.
+
+Keep the same `ADDED`, `MODIFIED`, `REMOVED`, and `RENAMED` operations aligned with the OpenSpec change. OpenSpec reads the Markdown companion. MARS reads the formal companion.
+
+The earlier per-capability paths `openspec/specs/<capability>/obligations.mars` and `openspec/changes/<change>/specs/<capability>/obligations.delta.mars` are superseded legacy layouts and are rejected by the Silverfire v1.0.0 spec gate (`Q14-23`..`Q14-27`). Do not place obligation ledgers under `openspec/specs/` or emit `obligations.delta.mars` files.
 
 Start a formal delta with `mars 1.0` and `delta MODULE:`. Give each operation its own section heading on a line. Include each used section once and give it at least one entry. Close the delta with `end`. A change can contain any nonempty subset of these sections.
 
