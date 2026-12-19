@@ -120,35 +120,6 @@ extern "c" fn ffi_sfmt_validate_ipc_header_raw(
 ) -> Int = "sfmt_validate_ipc_header_raw"
 
 ///|
-#borrow(chunk_buf, out_status)
-extern "c" fn ffi_sfj_pub_verify_ecdsa_k1_chunk(
-  chunk_buf : FixedArray[Byte],
-  chunk_len : Int,
-  item_count : Int,
-  profile : Int,
-  out_status : FixedArray[Byte],
-) -> Int = "sfj_mbt_pub_verify_ecdsa_k1_chunk"
-
-///|
-#borrow(chunk_buf, out_status)
-extern "c" fn ffi_sfj_pub_verify_ecdsa_p256_chunk(
-  chunk_buf : FixedArray[Byte],
-  chunk_len : Int,
-  item_count : Int,
-  out_status : FixedArray[Byte],
-) -> Int = "sfj_mbt_pub_verify_ecdsa_p256_chunk"
-
-///|
-#borrow(chunk_buf, out_status)
-extern "c" fn ffi_sfj_pub_verify_bip340_chunk(
-  chunk_buf : FixedArray[Byte],
-  chunk_len : Int,
-  item_count : Int,
-  flags : Int,
-  out_status : FixedArray[Byte],
-) -> Int = "sfj_mbt_pub_verify_bip340_chunk"
-
-///|
 #borrow(buf)
 extern "c" fn ffi_sfmt_nb_read(
   fd : Int,
@@ -226,7 +197,7 @@ pub fn worker_bootstrap(expected_ppid : Int) -> Int {
 /// Stream-compute the live SHA-256 digest of an already-opened executable FD.
 /// Eliminates intra-hash path TOCTOU and pairs with `sfmt_spawn_worker_fd`.
 fn sfmt_fd_sha256(fd : Int, label : String) -> Result[Bytes, MtBatchError] {
-  let hasher = @crypto_codec.Sha256Hasher::new()
+  let hasher = Sha256Hasher::new()
   let buf : FixedArray[Byte] = FixedArray::make(65536, b'\x00')
   let mut offset : Int64 = 0L
   while true {
@@ -253,8 +224,9 @@ fn sfmt_fd_sha256(fd : Int, label : String) -> Result[Bytes, MtBatchError] {
 /// or `/proc/self/exe`) by opening its FD once (`O_RDONLY | O_CLOEXEC`) and
 /// streaming its exact bytes. Fails closed if invalid, non-executable, unreadable, or empty.
 pub fn sfmt_file_sha256(path : String) -> Result[Bytes, MtBatchError] {
-  let path_bytes = @crypto_codec.utf8_encode_strict(path) catch {
-    _ => return Err(InvalidConfig("executable path is not valid UTF-8"))
+  let path_bytes = match sfmt_utf8_encode_strict(path) {
+    Ok(b) => b
+    Err(_) => return Err(InvalidConfig("executable path is not valid UTF-8"))
   }
   if path_bytes.length() <= 1 || path_bytes[0] != b'/' {
     return Err(InvalidConfig("executable path must be absolute"))
@@ -403,49 +375,15 @@ fn slice_fixed_to_bytes(b : FixedArray[Byte], start : Int, len : Int) -> Bytes {
 }
 
 ///|
+let k_interned_valid_bytes : Bytes = b"valid"
+
+///|
 fn is_valid_ascii_at(b : FixedArray[Byte], pos : Int) -> Bool {
   b[pos] == b'v' &&
   b[pos + 1] == b'a' &&
   b[pos + 2] == b'l' &&
   b[pos + 3] == b'i' &&
   b[pos + 4] == b'd'
-}
-
-///|
-fn map_batch_status_to_verdict(op : MtOpKind, status : Int) -> (Int, Bytes) {
-  if status == VERDICT_OK {
-    return (VERDICT_OK, k_interned_valid_bytes)
-  }
-  if status == VERDICT_INVALID_ITEM {
-    return (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-  }
-  match op {
-    EcdsaSecp256k1Cip49 =>
-      if status == VERDICT_MALFORMED_CRYPTO {
-        (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
-      } else {
-        (VERDICT_INVALID_SIG, b"cip49_invalid")
-      }
-    EcdsaSecp256k1Der =>
-      if status == VERDICT_MALFORMED_CRYPTO {
-        (VERDICT_MALFORMED_CRYPTO, b"secp256k1_der_malformed")
-      } else {
-        (VERDICT_INVALID_SIG, b"secp256k1_der_invalid")
-      }
-    EcdsaP256Der =>
-      if status == VERDICT_MALFORMED_CRYPTO {
-        (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
-      } else {
-        (VERDICT_INVALID_SIG, b"p256_der_invalid")
-      }
-    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
-      if status == VERDICT_MALFORMED_CRYPTO {
-        (VERDICT_MALFORMED_CRYPTO, b"bip340_malformed")
-      } else {
-        (VERDICT_INVALID_SIG, b"bip340_invalid")
-      }
-    _ => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-  }
 }
 
 ///|
@@ -753,8 +691,9 @@ fn decode_worker_to_host_from_fixed(
     }
     Error => {
       let payload = slice_fixed_to_bytes(raw, 0, payload_len)
-      let detail = @crypto_codec.utf8_decode_strict(payload) catch {
-        _ => ""
+      let detail = match sfmt_utf8_decode_strict(payload) {
+        Ok(s) => s
+        Err(_) => ""
       }
       Ok(WorkerToHostMsg::Error(epoch=hdr.epoch, detail~))
     }
@@ -790,182 +729,25 @@ fn worker_write_fixed_all(
 }
 
 ///|
-let native_chunk_pack_buf : Ref[FixedArray[Byte]] = {
-  val: FixedArray::make(32768, b'\x00'),
-}
-
-///|
-let native_chunk_status_buf : FixedArray[Byte] = FixedArray::make(
-  MAX_CHUNK_SIZE,
-  b'\x00',
-)
-
-///|
-fn slice_raw_chunk_item_at(
-  raw_buf : FixedArray[Byte],
-  payload_len : Int,
-  target_idx : Int,
-) -> Bytes? {
-  let mut pos = 0
-  let mut cur = 0
-  while cur <= target_idx {
-    if payload_len - pos < 4 {
-      return None
-    }
-    let len_u = read_u32_le_fixed(raw_buf, pos)
-    pos = pos + 4
-    if len_u > (payload_len - pos).reinterpret_as_uint() {
-      return None
-    }
-    let ilen = len_u.reinterpret_as_int()
-    if cur == target_idx {
-      return Some(slice_fixed_to_bytes(raw_buf, pos, ilen))
-    }
-    pos = pos + ilen
-    cur = cur + 1
-  }
-  None
-}
-
-///|
-/// Native verify-only zero-copy chunk evaluator operating directly on raw
-/// length-prefixed SFMT chunk request payload bytes (`u32_le(len) || item`).
-/// Uses Montgomery batch inversion for ECDSA chunks, unconditionally exact
-/// per-index verification (`SFJ_BATCH_FLAG_EXACT_ONLY`) for `Bip340SchnorrVerify`,
-/// and opt-in 128-bit OS-CSPRNG randomized GLV Pippenger MSM with automatic exact
-/// serial fallback for `Bip340SchnorrBatchProbabilistic`.
-fn eval_chunk_crypto_raw(
-  op : MtOpKind,
-  raw_buf : FixedArray[Byte],
-  payload_len : Int,
-  item_count : Int,
-  flags : Int,
-  status_buf : FixedArray[Byte],
-) -> Array[(Int, Bytes)]? {
-  if item_count < 0 ||
-    item_count > MAX_CHUNK_SIZE ||
-    payload_len < 0 ||
-    payload_len > raw_buf.length() ||
-    status_buf.length() < item_count {
-    return None
-  }
-  if item_count == 0 {
-    return if payload_len == 0 { Some([]) } else { None }
-  }
-  let rc = match op {
-    EcdsaSecp256k1Cip49 =>
-      ffi_sfj_pub_verify_ecdsa_k1_chunk(
-        raw_buf, payload_len, item_count, 1, status_buf,
-      )
-    EcdsaSecp256k1Der =>
-      ffi_sfj_pub_verify_ecdsa_k1_chunk(
-        raw_buf, payload_len, item_count, 2, status_buf,
-      )
-    EcdsaP256Der =>
-      ffi_sfj_pub_verify_ecdsa_p256_chunk(
-        raw_buf, payload_len, item_count, status_buf,
-      )
-    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
-      ffi_sfj_pub_verify_bip340_chunk(
-        raw_buf,
-        payload_len,
-        item_count,
-        effective_bip340_flags(op, flags),
-        status_buf,
-      )
-    _ => return None
-  }
-  if rc != 0 {
-    return None
-  }
-  let out : Array[(Int, Bytes)] = Array(capacity=item_count)
-  for i = 0; i < item_count; i = i + 1 {
-    let st = status_buf[i].to_int()
-    if st == 254 {
-      match slice_raw_chunk_item_at(raw_buf, payload_len, i) {
-        Some(item) => out.push(eval_op_item(op, item))
-        None => return None
-      }
-    } else {
-      out.push(map_batch_status_to_verdict(op, st))
-    }
-  }
-  Some(out)
-}
-
-///|
-/// Native target chunked crypto evaluator backing `eval_op_chunk` (`R9`).
-/// Reuses `native_chunk_pack_buf` across calls (zero per-chunk alloc once warmed).
+/// Native target chunk evaluator backing `eval_op_chunk` (`Q10-07`).
+/// Dispatches through the domain-neutral built-in `Sha256` and pluggable
+/// runtime opcode handler registry (zero crypto/Cardano C FFI coupling).
 fn eval_chunk_crypto_accel(
   op : MtOpKind,
   items : Array[Bytes],
   flags : Int,
 ) -> Array[(Int, Bytes)] {
-  let n = items.length()
-  if n == 0 {
-    return []
-  }
-  if n > MAX_CHUNK_SIZE {
-    let out : Array[(Int, Bytes)] = Array(capacity=n)
-    let mut start = 0
-    while start < n {
-      let rem = n - start
-      let cnt = if rem < MAX_CHUNK_SIZE { rem } else { MAX_CHUNK_SIZE }
-      let sub : Array[Bytes] = Array(capacity=cnt)
-      for j = 0; j < cnt; j = j + 1 {
-        sub.push(items[start + j])
-      }
-      let part = eval_chunk_crypto_accel(op, sub, flags)
-      for j = 0; j < part.length(); j = j + 1 {
-        out.push(part[j])
-      }
-      start = start + cnt
-    }
-    return out
-  }
-  let mut plen = 0
-  for i = 0; i < n; i = i + 1 {
-    let ilen = items[i].length()
-    if ilen > MAX_FRAME_BYTES - plen - 4 {
-      let fallback : Array[(Int, Bytes)] = Array(capacity=n)
-      for k = 0; k < n; k = k + 1 {
-        fallback.push(eval_op_item(op, items[k]))
-      }
-      return fallback
-    }
-    plen = plen + 4 + ilen
-  }
-  let mut pack = native_chunk_pack_buf.val
-  if pack.length() < plen {
-    pack = FixedArray::make(plen, b'\x00')
-    native_chunk_pack_buf.val = pack
-  }
-  let mut pos = 0
-  for i = 0; i < n; i = i + 1 {
-    let item = items[i]
-    let ilen = item.length()
-    write_u32_le(pack, pos, ilen.reinterpret_as_uint())
-    pos = pos + 4
-    if ilen > 0 {
-      pack.blit_from_bytes(pos, item, 0, ilen)
-      pos = pos + ilen
-    }
-  }
-  match eval_chunk_crypto_raw(op, pack, plen, n, flags, native_chunk_status_buf) {
-    Some(res) => res
-    None => eval_chunk_crypto_portable(op, items)
-  }
+  eval_chunk_crypto_portable(op, items, flags~)
 }
 
 ///|
 /// Reusable zero-churn worker I/O session for `selune_mcw` (`R9`).
-/// Pre-allocates RX header, RX payload, TX response, and status scratch buffers
-/// once at worker startup and evaluates ECDSA / BIP-340 chunks directly in-place.
+/// Pre-allocates RX header, RX payload, and TX response scratch buffers once at
+/// worker startup and evaluates chunks via the pluggable opcode evaluator.
 pub struct WorkerIoSession {
   priv rx_hdr : FixedArray[Byte]
   priv mut rx_body : FixedArray[Byte]
   priv mut tx_buf : FixedArray[Byte]
-  priv status_buf : FixedArray[Byte]
 }
 
 ///|
@@ -974,7 +756,6 @@ pub fn WorkerIoSession::new() -> WorkerIoSession {
     rx_hdr: FixedArray::make(SFMT_HEADER_BYTES, b'\x00'),
     rx_body: FixedArray::make(32768, b'\x00'),
     tx_buf: FixedArray::make(8192, b'\x00'),
-    status_buf: FixedArray::make(MAX_CHUNK_SIZE, b'\x00'),
   }
 }
 
@@ -1038,43 +819,14 @@ pub fn WorkerIoSession::serve_once(
       if hdr.item_count < 0 || hdr.item_count > MAX_CHUNK_SIZE {
         return Err((hdr.epoch, ProtocolError("invalid chunk item_count")))
       }
-      let pairs : Array[(Int, Bytes)] = match op {
-        EcdsaSecp256k1Cip49
-        | EcdsaSecp256k1Der
-        | EcdsaP256Der
-        | Bip340SchnorrVerify
-        | Bip340SchnorrBatchProbabilistic =>
-          match
-            eval_chunk_crypto_raw(
-              op,
-              self.rx_body,
-              hdr.payload_len,
-              hdr.item_count,
-              effective_bip340_flags(op, 0),
-              self.status_buf,
-            ) {
-            Some(res) => res
-            None =>
-              match
-                decode_chunk_req_from_fixed(
-                  self.rx_body,
-                  hdr.payload_len,
-                  hdr.item_count,
-                ) {
-                Ok(items) => eval_op_chunk(op, items)
-                Err(e) => return Err((hdr.epoch, e))
-              }
-          }
-        Sha256 | Ed25519Verify | ConwayUtxoPrecheck =>
-          match
-            decode_chunk_req_from_fixed(
-              self.rx_body,
-              hdr.payload_len,
-              hdr.item_count,
-            ) {
-            Ok(items) => eval_op_chunk(op, items)
-            Err(e) => return Err((hdr.epoch, e))
-          }
+      let pairs : Array[(Int, Bytes)] = match
+        decode_chunk_req_from_fixed(
+          self.rx_body,
+          hdr.payload_len,
+          hdr.item_count,
+        ) {
+        Ok(items) => eval_op_chunk(op, items)
+        Err(e) => return Err((hdr.epoch, e))
       }
       let (tx_dst, tx_len) = match
         encode_chunk_resp_pairs_into_fixed(
@@ -1963,8 +1715,9 @@ fn open_pool_internal(
     return Err(DeadlineExceeded(elapsed))
   }
 
-  let bin_bytes = @crypto_codec.utf8_encode_strict(cfg.worker_bin) catch {
-    _ => return Err(InvalidConfig("worker_bin is not valid UTF-8"))
+  let bin_bytes = match sfmt_utf8_encode_strict(cfg.worker_bin) {
+    Ok(b) => b
+    Err(_) => return Err(InvalidConfig("worker_bin is not valid UTF-8"))
   }
   let exec_fd = ffi_sfmt_open_exec_fd(bin_bytes, bin_bytes.length())
   if exec_fd < 0 {

@@ -72,6 +72,8 @@ pub const VERDICT_OK : Int32 = 0
 
 pub fn classify_clone3_spawn_error(Int32, Int32, String) -> MtBatchError
 
+pub fn clear_op_handlers() -> Unit
+
 pub fn compute_canonical_digest(MtOpKind, Array[MtSlotVerdict]) -> Bytes
 
 pub fn decode_chunk_req_payload(Bytes, Int32) -> Result[Array[Bytes], MtBatchError]
@@ -120,13 +122,25 @@ pub fn eval_op_item(MtOpKind, Bytes) -> (Int32, Bytes)
 
 pub fn finalize_batch_receipt(MtOpKind, Int32, Int32, UInt64, Array[MtSlotVerdict], route? : MtExecutionRoute) -> MtBatchReceipt
 
+pub fn has_op_handler(MtOpKind) -> Bool
+
+pub fn register_op_handler(MtOpKind, MtOpHandler) -> Result[Unit, MtBatchError]
+
 pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
 
 pub fn run_batch_serial_with_meta(MtOpKind, Array[Bytes], Int32, UInt64) -> Result[MtBatchReceipt, MtBatchError]
 
+pub fn sfmt_bytes_to_hex(Bytes) -> String
+
 pub fn sfmt_crypto_domain_pack_json() -> String
 
+pub fn sfmt_hex_to_bytes(String) -> Result[Bytes, MtBatchError]
+
+pub fn sfmt_sha256_bytes(Bytes) -> Bytes
+
 pub fn sfmt_table_digest() -> Bytes
+
+pub fn unregister_op_handler(MtOpKind) -> Unit
 
 pub fn validate_batch_config(MtBatchConfig, Bool) -> Result[(Int32, Int32, Int32), MtBatchError]
 
@@ -196,6 +210,13 @@ pub(all) enum MtExecutionRoute {
 pub fn MtExecutionRoute::marker(Self) -> String
 pub impl Show for MtExecutionRoute
 
+pub struct MtOpHandler {
+  eval_item : (Bytes) -> (Int32, Bytes)
+  eval_chunk : ((Array[Bytes], Int32) -> Array[(Int32, Bytes)])?
+}
+pub fn MtOpHandler::from_chunk_and_item((Bytes) -> (Int32, Bytes), (Array[Bytes], Int32) -> Array[(Int32, Bytes)]) -> Self
+pub fn MtOpHandler::from_item_fn((Bytes) -> (Int32, Bytes)) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum MtOpKind {
   Sha256
@@ -257,6 +278,13 @@ pub(all) struct SfmtReadyPayload {
   build_digest : Bytes
   table_digest : Bytes
 }
+
+pub struct Sha256Hasher {
+  // private fields
+}
+pub fn Sha256Hasher::finalize_bytes(Self) -> Bytes
+pub fn Sha256Hasher::new() -> Self
+pub fn Sha256Hasher::update(Self, Bytes) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkerOkVerifyPolicy {

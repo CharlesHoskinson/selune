@@ -1,17 +1,22 @@
 ///|
-/// Shared deterministic pure-MoonBit operation evaluator for ALL 6 `MtOpKind`
-/// opcodes, verify-triple item framing, public-table warmup (`table_digest`),
-/// canonical receipt merger, and direct in-process serial reference.
-/// Strictly verify-only: ZERO signing or secret-scalar symbols referenced.
-/// Identical across `native`, `wasm`, `wasm-gc`, and `js`, and shared by `selune-mcw`.
+/// Shared deterministic pure-MoonBit operation evaluator, pluggable runtime
+/// opcode handler registry, FIPS 180-4 SHA-256 KAT table warmup (`table_digest`),
+/// verify-triple item framing, canonical receipt merger, and direct in-process
+/// serial reference (`Q10-07`).
+///
+/// Built-in opcode: `MtOpKind::Sha256` (pure FIPS 180-4 SHA-256).
+/// External domain packs (crypto/Cardano) register evaluators at runtime via
+/// `register_op_handler` / `MtOpHandler`; any unregistered domain opcode fails
+/// closed cleanly with `VERDICT_NOT_LINKED_YET` (never silently passing).
 
 ///|
 let cached_table_digest : Ref[Bytes?] = { val: None }
 
 ///|
 fn hex_lit(h : String) -> Bytes {
-  @crypto_codec.hex_to_bytes(h) catch {
-    _ => b""
+  match sfmt_hex_to_bytes(h) {
+    Ok(b) => b
+    Err(_) => b""
   }
 }
 
@@ -27,11 +32,80 @@ fn flip_first_byte(b : Bytes) -> Bytes {
 }
 
 ///|
+/// Pluggable runtime opcode evaluator for domain-pack opcodes (`Q10-07`).
+/// - `eval_item` evaluates one opaque item payload and returns `(verdict_code, payload)`.
+/// - Optional `eval_chunk` evaluates a whole chunk `(items, flags)` for vectorized/batch
+///   domain-pack evaluators; if omitted, chunk evaluation invokes `eval_item` per slot.
+pub struct MtOpHandler {
+  eval_item : (Bytes) -> (Int, Bytes)
+  eval_chunk : ((Array[Bytes], Int) -> Array[(Int, Bytes)])?
+}
+
+///|
+pub fn MtOpHandler::from_item_fn(
+  eval_item : (Bytes) -> (Int, Bytes),
+) -> MtOpHandler {
+  { eval_item, eval_chunk: None }
+}
+
+///|
+pub fn MtOpHandler::from_chunk_and_item(
+  eval_item : (Bytes) -> (Int, Bytes),
+  eval_chunk : (Array[Bytes], Int) -> Array[(Int, Bytes)],
+) -> MtOpHandler {
+  { eval_item, eval_chunk: Some(eval_chunk) }
+}
+
+///|
+let op_handler_registry : Map[UInt, MtOpHandler] = Map([])
+
+///|
+/// Register a runtime evaluator for a non-built-in `MtOpKind` opcode.
+/// Rejects attempts to override the built-in `Sha256` opcode fail-closed.
+pub fn register_op_handler(
+  op : MtOpKind,
+  handler : MtOpHandler,
+) -> Result[Unit, MtBatchError] {
+  match op {
+    Sha256 =>
+      Err(
+        InvalidConfig(
+          "cannot override built-in Sha256 opcode via runtime handler registry",
+        ),
+      )
+    _ => {
+      op_handler_registry.set(op.wire_tag(), handler)
+      Ok(())
+    }
+  }
+}
+
+///|
+/// Remove a previously registered runtime opcode handler.
+pub fn unregister_op_handler(op : MtOpKind) -> Unit {
+  op_handler_registry.remove(op.wire_tag())
+}
+
+///|
+/// Check whether a runtime opcode handler is currently registered for `op`
+/// (always `true` for built-in `Sha256`).
+pub fn has_op_handler(op : MtOpKind) -> Bool {
+  match op {
+    Sha256 => true
+    _ => op_handler_registry.contains(op.wire_tag())
+  }
+}
+
+///|
+/// Clear all dynamically registered runtime opcode handlers (retains built-in `Sha256`).
+pub fn clear_op_handlers() -> Unit {
+  op_handler_registry.clear()
+}
+
+///|
 /// Package-internal metadata describing the exact scope of `READY.table_digest`
-/// (`M-04`): distinguishes the 8-KAT pass attestation (`v3` ABI digest retained
-/// for `ffi/c/tests/test_silverfire_c.c` compatibility, plus `v4` extended digest
-/// incorporating `bip340_pub` and all 8 KAT verdict bits) from a raw `192 KiB`
-/// precomputed table image hash.
+/// (`M-04`): distinguishes the 8-KAT FIPS 180-4 SHA-256 self-check attestation
+/// (`v3` wire digest + `v4` extended digest) from a raw precomputed table image hash.
 priv struct PublicTableIdentityRecord {
   attestation_scope : String
   covers_raw_table_image : Bool
@@ -52,124 +126,88 @@ fn compute_public_table_identity_record() -> Result[
     Some(rec) => return Ok(rec)
     None => ()
   }
-  // Frozen corpus k1-priv1-sample (low-S secp256k1).
-  let k1_pub = hex_lit(
-    "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  // NIST FIPS 180-4 SHA-256 Known-Answer Test vectors (4 positive + 4 negative = 8 KATs).
+  let kat_empty_exp = hex_lit(
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   )
-  let k1_dig = hex_lit(
-    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+  let kat_abc_exp = hex_lit(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   )
-  let k1_sig64 = hex_lit(
-    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
-  )
-  let k1_der = hex_lit(
-    "3044022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d650102203a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
-  )
-  // Frozen corpus p256-rfc6979-a25-test (low-S P-256).
-  let p256_pub = hex_lit(
-    "0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
-  )
-  let p256_dig = hex_lit(
-    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-  )
-  let p256_der = hex_lit(
-    "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+  let kat_2blk_msg = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+  let kat_2blk_exp = hex_lit(
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
   )
 
-  // Positive KATs: every verifier MUST accept its valid vector.
-  match @crypto_ecdsa.verify_secp256k1_cip49(k1_pub, k1_dig, k1_sig64) {
-    Valid => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: secp256k1_cip49 positive KAT"),
-      )
+  // Positive KAT 1: SHA-256("")
+  let got_empty = sfmt_sha256_bytes(b"")
+  if got_empty != kat_empty_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 empty positive KAT"),
+    )
   }
-  match @crypto_ecdsa.verify_secp256k1_bitcoin_der(k1_pub, k1_dig, k1_der).outcome {
-    Valid => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: secp256k1_bitcoin_der positive KAT"),
-      )
+  // Positive KAT 2: SHA-256("abc")
+  let got_abc = sfmt_sha256_bytes(b"abc")
+  if got_abc != kat_abc_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 abc positive KAT"),
+    )
   }
-  match @crypto_ecdsa.verify_p256_der(p256_pub, p256_dig, p256_der).outcome {
-    Valid => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: p256_der positive KAT"),
-      )
+  // Positive KAT 3: SHA-256 two-block FIPS 180-4 vector
+  let got_2blk = sfmt_sha256_bytes(kat_2blk_msg)
+  if got_2blk != kat_2blk_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 2-block positive KAT"),
+    )
   }
-
-  // Negative KATs: every verifier MUST reject a 1-bit-flipped digest.
-  let k1_bad_dig = flip_first_byte(k1_dig)
-  let p256_bad_dig = flip_first_byte(p256_dig)
-  match @crypto_ecdsa.verify_secp256k1_cip49(k1_pub, k1_bad_dig, k1_sig64) {
-    InvalidSignature(_) => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: secp256k1_cip49 negative KAT"),
-      )
-  }
-  match
-    @crypto_ecdsa.verify_secp256k1_bitcoin_der(k1_pub, k1_bad_dig, k1_der).outcome {
-    InvalidSignature => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: secp256k1_bitcoin_der negative KAT"),
-      )
-  }
-  match @crypto_ecdsa.verify_p256_der(p256_pub, p256_bad_dig, p256_der).outcome {
-    InvalidSignature => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: p256_der negative KAT"),
-      )
+  // Positive KAT 4: streaming multi-chunk Sha256Hasher matches one-shot SHA-256
+  let stream_h = Sha256Hasher::new()
+  stream_h.update(b"a")
+  stream_h.update(b"")
+  stream_h.update(b"bc")
+  if stream_h.finalize_bytes() != kat_abc_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 streaming positive KAT"),
+    )
   }
 
-  // Official BIP-340 test vector 0 (positive + 1-bit-flipped negative KAT).
-  let bip340_pub = hex_lit(
-    "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-  )
-  let bip340_msg = hex_lit(
-    "0000000000000000000000000000000000000000000000000000000000000000",
-  )
-  let bip340_sig = hex_lit(
-    "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
-  )
-  match @crypto_ecdsa.verify_schnorr_secp256k1(bip340_pub, bip340_msg, bip340_sig) {
-    Valid => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: bip340 positive KAT"),
-      )
+  // Negative KAT 1: 1-bit flipped input must NOT match kat_abc_exp
+  if sfmt_sha256_bytes(flip_first_byte(b"abc")) == kat_abc_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 flipped-abc negative KAT"),
+    )
   }
-  let bip340_bad_msg = flip_first_byte(bip340_msg)
-  match
-    @crypto_ecdsa.verify_schnorr_secp256k1(
-      bip340_pub,
-      bip340_bad_msg,
-      bip340_sig,
-    ) {
-    InvalidSignature(_) => ()
-    _ =>
-      return Err(
-        HandshakeMismatch("public-table self-check failed: bip340 negative KAT"),
-      )
+  // Negative KAT 2: extended input "abcd" must NOT match kat_abc_exp
+  if sfmt_sha256_bytes(b"abcd") == kat_abc_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 abcd negative KAT"),
+    )
+  }
+  // Negative KAT 3: non-empty zero byte must NOT match kat_empty_exp
+  if sfmt_sha256_bytes(b"\x00") == kat_empty_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 zero-byte negative KAT"),
+    )
+  }
+  // Negative KAT 4: 1-bit flipped 2-block input must NOT match kat_2blk_exp
+  if sfmt_sha256_bytes(flip_first_byte(kat_2blk_msg)) == kat_2blk_exp {
+    return Err(
+      HandshakeMismatch("public-table self-check failed: sha256 flipped-2blk negative KAT"),
+    )
   }
 
-  let hasher = @crypto_codec.Sha256Hasher::new()
-  hasher.update(b"silverfire_mt:public-tables:v3:k1+p256-kat-verified:")
-  hasher.update(k1_pub)
-  hasher.update(p256_pub)
-  hasher.update(b"\x01\x01\x01\x00\x00\x00")
+  let hasher = Sha256Hasher::new()
+  hasher.update(b"silverfire_mt:public-tables:v3:fips180-4-sha256-kat-verified:")
+  hasher.update(kat_empty_exp)
+  hasher.update(kat_abc_exp)
+  hasher.update(kat_2blk_exp)
+  hasher.update(b"\x01\x01\x01\x01\x00\x00\x00\x00")
   let v3_dig = hasher.finalize_bytes()
 
-  // Extended v4 attestation binds all 8 KAT inputs/verdicts including BIP-340
-  // while explicitly labeling scope as 8-KAT attestation (not raw 192 KiB table hash).
-  let h4 = @crypto_codec.Sha256Hasher::new()
+  let h4 = Sha256Hasher::new()
   h4.update(b"silverfire_mt:public-tables:v4:8-kat-attestation-non-image:")
-  h4.update(k1_pub)
-  h4.update(p256_pub)
-  h4.update(bip340_pub)
+  h4.update(kat_empty_exp)
+  h4.update(kat_abc_exp)
+  h4.update(kat_2blk_exp)
   h4.update(b"\x01\x01\x01\x01\x00\x00\x00\x00")
   let v4_dig = h4.finalize_bytes()
 
@@ -186,16 +224,9 @@ fn compute_public_table_identity_record() -> Result[
 }
 
 ///|
-/// Warm up AND strictly self-verify the `secp256k1`, `P-256`, and `BIP-340`
-/// public verification routes ONCE per process by asserting BOTH positive
-/// (Valid) AND negative (InvalidSignature on 1-bit-flipped digest) known-answer
-/// vectors (8 KATs total). Fails closed (`Err(HandshakeMismatch)`) if ANY KAT
-/// disagrees with its expected verdict.
-///
-/// Scope (`M-04`): the returned 32-byte `v3` wire digest (`aa6136bd...`) attests
-/// that all 8 selected KATs passed in this process (preserved for C FFI ABI
-/// compatibility); it is an 8-KAT pass attestation rather than a hash of raw
-/// `192 KiB` precomputed table bytes.
+/// Verify built-in FIPS 180-4 SHA-256 positive and negative KATs (8 KATs total)
+/// ONCE per process and return the deterministic 32-byte `READY.table_digest`.
+/// Fails closed (`Err(HandshakeMismatch)`) if ANY KAT disagrees with its expected verdict.
 pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
   match cached_table_digest.val {
     Some(d) => return Ok(d)
@@ -221,7 +252,7 @@ pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
 }
 
 ///|
-/// Warm up and assert all positive and negative public-table KATs, returning
+/// Warm up and assert all positive and negative KATs, returning
 /// the verified 32-byte `READY.table_digest` (aborts fail-closed on KAT failure).
 pub fn warm_public_tables_and_digest() -> Bytes {
   match verify_public_tables_and_digest() {
@@ -314,274 +345,23 @@ pub fn decode_verify_triple_item(
 }
 
 ///|
-/// Evaluate a single public verification item deterministically across all 6 live opcodes.
+/// Evaluate a single verification item deterministically.
+/// - `Sha256`: built-in pure FIPS 180-4 SHA-256 evaluator.
+/// - Domain opcodes: dispatched to the handler registered via `register_op_handler`;
+///   unregistered opcodes fail closed cleanly with `VERDICT_NOT_LINKED_YET`.
 pub fn eval_op_item(op : MtOpKind, item : Bytes) -> (Int, Bytes) {
   match op {
-    Sha256 => (VERDICT_OK, @crypto_codec.sha256_bytes(item))
-    Ed25519Verify =>
-      match decode_verify_triple_item(item) {
-        Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-        Ok((pk, msg, sig)) =>
-          match @crypto_exec.ed25519_verify_strict(pk, msg, sig) {
-            Ok(_) => (VERDICT_OK, b"valid")
-            Err(_) => (VERDICT_INVALID_SIG, b"ed25519_invalid")
-          }
-      }
-    EcdsaSecp256k1Cip49 =>
-      match decode_verify_triple_item(item) {
-        Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-        Ok((pk, dig, sig)) =>
-          match @crypto_ecdsa.verify_secp256k1_cip49(pk, dig, sig) {
-            Valid => (VERDICT_OK, b"valid")
-            InvalidSignature(_) => (VERDICT_INVALID_SIG, b"cip49_invalid")
-            MalformedInputError(_, _) =>
-              (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
-          }
-      }
-    EcdsaSecp256k1Der =>
-      match decode_verify_triple_item(item) {
-        Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-        Ok((pk, dig, sig)) =>
-          match @crypto_ecdsa.verify_secp256k1_bitcoin_der(pk, dig, sig).outcome {
-            Valid => (VERDICT_OK, b"valid")
-            InvalidSignature => (VERDICT_INVALID_SIG, b"secp256k1_der_invalid")
-            MalformedInputError =>
-              (VERDICT_MALFORMED_CRYPTO, b"secp256k1_der_malformed")
-          }
-      }
-    EcdsaP256Der =>
-      match decode_verify_triple_item(item) {
-        Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-        Ok((pk, dig, sig)) =>
-          match @crypto_ecdsa.verify_p256_der(pk, dig, sig).outcome {
-            Valid => (VERDICT_OK, b"valid")
-            InvalidSignature => (VERDICT_INVALID_SIG, b"p256_der_invalid")
-            MalformedInputError =>
-              (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
-          }
-      }
-    ConwayUtxoPrecheck => {
-      let frame = @cardano_ledger.eval_conway_precheck_item(item)
-      let code = if frame.length() > 0 {
-        frame[0].to_int()
-      } else {
-        VERDICT_INVALID_ITEM
-      }
-      (code, frame)
-    }
-    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
-      match decode_verify_triple_item(item) {
-        Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-        Ok((pk, msg, sig)) =>
-          match @crypto_ecdsa.verify_schnorr_secp256k1(pk, msg, sig) {
-            Valid => (VERDICT_OK, b"valid")
-            InvalidSignature(_) => (VERDICT_INVALID_SIG, b"bip340_invalid")
-            MalformedInputError(_) =>
-              (VERDICT_MALFORMED_CRYPTO, b"bip340_malformed")
-          }
+    Sha256 => (VERDICT_OK, sfmt_sha256_bytes(item))
+    _ =>
+      match op_handler_registry.get(op.wire_tag()) {
+        Some(handler) => (handler.eval_item)(item)
+        None => (VERDICT_NOT_LINKED_YET, b"op_handler_not_registered")
       }
   }
 }
 
 ///|
-/// Portable 4-target chunked batch evaluator using Montgomery batch inversion
-/// (`@crypto_curve.batch_verify_ecdsa_*`) for ECDSA and exact per-index BIP-340 verification.
-fn eval_chunk_crypto_portable(
-  op : MtOpKind,
-  items : Array[Bytes],
-) -> Array[(Int, Bytes)] {
-  let n = items.length()
-  let out : Array[(Int, Bytes)] = Array::make(n, (VERDICT_INVALID_ITEM, b""))
-  match op {
-    EcdsaSecp256k1Cip49 => {
-      let active_idx : Array[Int] = Array(capacity=n)
-      let lanes : Array[
-        (
-          @crypto_curve.AffinePointSecp256k1,
-          @crypto_field.FnSecp256k1,
-          @crypto_field.NonZeroScalarSecp256k1,
-          @crypto_field.NonZeroScalarSecp256k1,
-        ),
-      ] = Array(capacity=n)
-      for i = 0; i < n; i = i + 1 {
-        let item = items[i]
-        match decode_verify_triple_item(item) {
-          Err(_) => out[i] = (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-          Ok((pk, dig, sig)) => {
-            if pk.length() != 33 ||
-              (pk[0] != b'\x02' && pk[0] != b'\x03') ||
-              dig.length() != 32 ||
-              sig.length() != 64 {
-              out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
-              continue
-            }
-            let q = match @crypto_curve.AffinePointSecp256k1::from_sec1_bytes(pk) {
-              Ok(pt) => pt
-              Err(_) => {
-                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
-                continue
-              }
-            }
-            let d32 = match @crypto_types.Digest32::from_bytes(dig) {
-              Some(d) => d
-              None => {
-                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
-                continue
-              }
-            }
-            let r_fn = match
-              @crypto_field.FnSecp256k1::from_be_bytes(slice_bytes_safe(sig, 0, 32)) {
-              Ok(v) => v
-              Err(_) => {
-                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
-                continue
-              }
-            }
-            let s_fn = match
-              @crypto_field.FnSecp256k1::from_be_bytes(slice_bytes_safe(sig, 32, 32)) {
-              Ok(v) => v
-              Err(_) => {
-                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
-                continue
-              }
-            }
-            let r_nz = match r_fn.to_nonzero() {
-              Some(v) => v
-              None => {
-                out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
-                continue
-              }
-            }
-            let s_nz = match s_fn.to_nonzero() {
-              Some(v) => v
-              None => {
-                out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
-                continue
-              }
-            }
-            if !@crypto_field.is_low_s_secp256k1(s_nz) {
-              out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
-              continue
-            }
-            let z_fn = @crypto_field.bits2int_mod_n_secp256k1(d32)
-            active_idx.push(i)
-            lanes.push((q, z_fn, r_nz, s_nz))
-          }
-        }
-      }
-      if lanes.length() > 0 {
-        let outcomes = @crypto_curve.batch_verify_ecdsa_secp256k1(lanes)
-        for j = 0; j < outcomes.length(); j = j + 1 {
-          let idx = active_idx[j]
-          out[idx] = match outcomes[j] {
-            Matches => (VERDICT_OK, k_interned_valid_bytes)
-            InfinityResult | Mismatch => (VERDICT_INVALID_SIG, b"cip49_invalid")
-          }
-        }
-      }
-      out
-    }
-    EcdsaP256Der => {
-      let active_idx : Array[Int] = Array(capacity=n)
-      let lanes : Array[
-        (
-          @crypto_curve.AffinePointP256,
-          @crypto_field.FnP256,
-          @crypto_field.NonZeroScalarP256,
-          @crypto_field.NonZeroScalarP256,
-        ),
-      ] = Array(capacity=n)
-      for i = 0; i < n; i = i + 1 {
-        let item = items[i]
-        match decode_verify_triple_item(item) {
-          Err(_) => out[i] = (VERDICT_INVALID_ITEM, b"malformed_verify_item")
-          Ok((pk, dig, sig)) => {
-            let q = match @crypto_curve.AffinePointP256::from_sec1_bytes(pk) {
-              Ok(pt) => pt
-              Err(_) => {
-                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
-                continue
-              }
-            }
-            let d32 = match @crypto_types.Digest32::from_bytes(dig) {
-              Some(d) => d
-              None => {
-                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
-                continue
-              }
-            }
-            let raw = try {
-              @crypto_codec.decode_ecdsa_der_strict(sig)
-            } catch {
-              _ => {
-                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
-                continue
-              }
-            }
-            let r_fn = match @crypto_field.FnP256::from_be_bytes(raw.r) {
-              Ok(v) => v
-              Err(_) => {
-                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
-                continue
-              }
-            }
-            let s_fn = match @crypto_field.FnP256::from_be_bytes(raw.s) {
-              Ok(v) => v
-              Err(_) => {
-                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
-                continue
-              }
-            }
-            let r_nz = match r_fn.to_nonzero() {
-              Some(v) => v
-              None => {
-                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
-                continue
-              }
-            }
-            let s_nz = match s_fn.to_nonzero() {
-              Some(v) => v
-              None => {
-                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
-                continue
-              }
-            }
-            let z_fn = @crypto_field.bits2int_mod_n_p256(d32)
-            active_idx.push(i)
-            lanes.push((q, z_fn, r_nz, s_nz))
-          }
-        }
-      }
-      if lanes.length() > 0 {
-        let outcomes = @crypto_curve.batch_verify_ecdsa_p256(lanes)
-        for j = 0; j < outcomes.length(); j = j + 1 {
-          let idx = active_idx[j]
-          out[idx] = match outcomes[j] {
-            Matches => (VERDICT_OK, k_interned_valid_bytes)
-            InfinityResult | Mismatch =>
-              (VERDICT_INVALID_SIG, b"p256_der_invalid")
-          }
-        }
-      }
-      out
-    }
-    _ => {
-      for i = 0; i < n; i = i + 1 {
-        out[i] = eval_op_item(op, items[i])
-      }
-      out
-    }
-  }
-}
-
-///|
-/// Resolve effective C ABI flags for BIP-340 chunk evaluation.
-/// - `Bip340SchnorrVerify` unconditionally ORs in `SFJ_BATCH_FLAG_EXACT_ONLY` (bit 0),
-///   guaranteeing exact per-index verification with zero probabilistic aggregate
-///   shortcut and zero OS CSPRNG dependency across all callers and worker paths.
-/// - `Bip340SchnorrBatchProbabilistic` passes caller `flags` through (`0` enables
-///   128-bit OS-CSPRNG randomized GLV Pippenger MSM with automatic exact serial
-///   fallback; `SFJ_BATCH_FLAG_EXACT_ONLY` forces exact serial fallback for testing).
+/// Resolve effective flags for BIP-340 chunk evaluation.
 fn effective_bip340_flags(op : MtOpKind, flags : Int) -> Int {
   match op {
     Bip340SchnorrVerify => flags | SFJ_BATCH_FLAG_EXACT_ONLY
@@ -591,10 +371,55 @@ fn effective_bip340_flags(op : MtOpKind, flags : Int) -> Int {
 }
 
 ///|
-/// Package-internal chunk evaluator accepting optional BIP-340 control flags
-/// (`flags == SFJ_BATCH_FLAG_EXACT_ONLY` forces unavailable-CSPRNG exact serial
-/// fallback for testing `Bip340SchnorrBatchProbabilistic`; `Bip340SchnorrVerify`
-/// unconditionally forces `SFJ_BATCH_FLAG_EXACT_ONLY`).
+/// Portable 4-target chunk evaluator using built-in `Sha256` and the pluggable
+/// runtime opcode handler registry. Unregistered domain opcodes fail closed cleanly
+/// with `VERDICT_NOT_LINKED_YET`.
+fn eval_chunk_crypto_portable(
+  op : MtOpKind,
+  items : Array[Bytes],
+  flags? : Int = 0,
+) -> Array[(Int, Bytes)] {
+  let n = items.length()
+  if n == 0 {
+    return []
+  }
+  match op {
+    Sha256 => {
+      let out : Array[(Int, Bytes)] = Array(capacity=n)
+      for i = 0; i < n; i = i + 1 {
+        out.push((VERDICT_OK, sfmt_sha256_bytes(items[i])))
+      }
+      out
+    }
+    _ =>
+      match op_handler_registry.get(op.wire_tag()) {
+        Some(handler) =>
+          match handler.eval_chunk {
+            Some(chunk_fn) => {
+              let eff_flags = effective_bip340_flags(op, flags)
+              let res = chunk_fn(items, eff_flags)
+              if res.length() == n {
+                res
+              } else {
+                Array::make(n, (VERDICT_INVALID_ITEM, b"chunk_handler_arity_mismatch"))
+              }
+            }
+            None => {
+              let out : Array[(Int, Bytes)] = Array(capacity=n)
+              for i = 0; i < n; i = i + 1 {
+                out.push((handler.eval_item)(items[i]))
+              }
+              out
+            }
+          }
+        None =>
+          Array::make(n, (VERDICT_NOT_LINKED_YET, b"op_handler_not_registered"))
+      }
+  }
+}
+
+///|
+/// Package-internal chunk evaluator accepting optional control flags.
 fn eval_op_chunk_with_flags(
   op : MtOpKind,
   items : Array[Bytes],
@@ -604,34 +429,11 @@ fn eval_op_chunk_with_flags(
   if n == 0 {
     return []
   }
-  match op {
-    EcdsaSecp256k1Cip49
-    | EcdsaSecp256k1Der
-    | EcdsaP256Der => eval_chunk_crypto_accel(op, items, flags)
-    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
-      eval_chunk_crypto_accel(op, items, effective_bip340_flags(op, flags))
-    Sha256 | Ed25519Verify | ConwayUtxoPrecheck => {
-      let out : Array[(Int, Bytes)] = Array(capacity=n)
-      for i = 0; i < n; i = i + 1 {
-        out.push(eval_op_item(op, items[i]))
-      }
-      out
-    }
-  }
+  eval_chunk_crypto_accel(op, items, effective_bip340_flags(op, flags))
 }
 
 ///|
-/// Evaluate a bounded chunk of public verification items (`R9`).
-/// - ECDSA (`EcdsaSecp256k1Cip49`, `EcdsaSecp256k1Der`, `EcdsaP256Der`): exact
-///   per-index verification accelerated with Montgomery batch inversion (`s_i^-1 mod n`).
-/// - `Bip340SchnorrVerify` (default exact API): 100% unconditionally exact
-///   per-index BIP-340 verification (`SFJ_BATCH_FLAG_EXACT_ONLY`, zero probabilistic
-///   aggregate shortcut, zero OS CSPRNG dependency), identical to serial
-///   `eval_op_item` across all `W` and chunk partitions (`JASMIN-SF-032`).
-/// - `Bip340SchnorrBatchProbabilistic` (opt-in probabilistic API): 128-bit OS-CSPRNG
-///   randomized GLV Pippenger XYZZ MSM batch check (false-accept error bound
-///   `<= 1 / (2^128 - 1)`, strictly `< 2^-127` per chunk) with automatic exact
-///   per-index serial fallback on aggregate failure or unavailable OS entropy.
+/// Evaluate a bounded chunk of verification items (`R9`).
 pub fn eval_op_chunk(
   op : MtOpKind,
   items : Array[Bytes],
@@ -640,14 +442,9 @@ pub fn eval_op_chunk(
 }
 
 ///|
-/// Explicitly opt-in probabilistic BIP-340 Schnorr chunk verifier.
-/// Uses 128-bit non-zero OS CSPRNG weights drawn after fixing the chunk to verify
-/// the randomized GLV Pippenger XYZZ MSM batch equation (false-accept soundness
-/// error bound `<= 1 / (2^128 - 1)`, strictly `< 2^-127` per chunk under the OS
-/// CSPRNG assumption), with automatic exact per-index serial fallback whenever
-/// the aggregate equation fails or OS entropy is unavailable. For 100%
-/// unconditional exact per-index BIP-340 verification without any probabilistic
-/// assumption, use `eval_op_chunk(Bip340SchnorrVerify, items)`.
+/// Explicitly opt-in probabilistic BIP-340 Schnorr chunk verifier entry point.
+/// Dispatches to the registered `Bip340SchnorrBatchProbabilistic` domain-pack
+/// handler, or fails closed cleanly with `VERDICT_NOT_LINKED_YET` when unregistered.
 pub fn eval_op_chunk_probabilistic_bip340(
   items : Array[Bytes],
 ) -> Array[(Int, Bytes)] {
@@ -661,18 +458,18 @@ pub fn compute_canonical_digest(
   op : MtOpKind,
   verdicts : Array[MtSlotVerdict],
 ) -> Bytes {
-  let hasher = @crypto_codec.Sha256Hasher::new()
+  let hasher = Sha256Hasher::new()
   hasher.update(b"SFMT-RECEIPT-V1\x00")
-  hasher.update(@crypto_codec.encode_u32_le(op.wire_tag()))
+  hasher.update(sfmt_encode_u32_le(op.wire_tag()))
   hasher.update(
-    @crypto_codec.encode_u32_le(verdicts.length().reinterpret_as_uint()),
+    sfmt_encode_u32_le(verdicts.length().reinterpret_as_uint()),
   )
   for i = 0; i < verdicts.length(); i = i + 1 {
     let v = verdicts[i]
-    hasher.update(@crypto_codec.encode_u32_le(v.slot.reinterpret_as_uint()))
-    hasher.update(@crypto_codec.encode_u32_le(v.code.reinterpret_as_uint()))
+    hasher.update(sfmt_encode_u32_le(v.slot.reinterpret_as_uint()))
+    hasher.update(sfmt_encode_u32_le(v.code.reinterpret_as_uint()))
     hasher.update(
-      @crypto_codec.encode_u32_le(v.payload.length().reinterpret_as_uint()),
+      sfmt_encode_u32_le(v.payload.length().reinterpret_as_uint()),
     )
     hasher.update(v.payload)
   }
@@ -714,8 +511,6 @@ pub fn finalize_batch_receipt(
 
 ///|
 /// Direct in-process serial reference implementation (zero IPC overhead).
-/// Evaluates in chunks via `eval_op_chunk` so serial and multicore paths share
-/// exact chunk-level batch verification semantics and canonical digests.
 pub fn run_batch_serial_with_meta(
   op : MtOpKind,
   items : Array[Bytes],
@@ -751,14 +546,6 @@ pub fn run_batch_serial_with_meta(
 
 ///|
 /// Parent-side verification of worker `VERDICT_OK` replies (`A8` / Quint `lyingReply`).
-///
-/// Under `TrustWorker`, accepts the worker verdicts without re-evaluation.
-/// Under `SpotCheckEvery(stride)` (`stride >= 1`), deterministically re-evaluates
-/// every `VERDICT_OK` slot where `(slot + epoch) % stride == 0` via `eval_op_item`.
-/// Under `FullReverify`, re-evaluates EVERY `VERDICT_OK` slot via `eval_op_item`.
-///
-/// Fails closed with `Err(ProtocolError(...))` if any re-verified worker `OK` reply
-/// disagrees with the parent's independent verdict code or payload.
 pub fn verify_worker_ok_policy(
   policy : WorkerOkVerifyPolicy,
   op : MtOpKind,

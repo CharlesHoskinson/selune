@@ -1,15 +1,14 @@
 ///|
 /// Portable (`wasm`, `wasm-gc`, `js`) deterministic serial backend for `hoskinson/silverfire_mt`.
-/// Shares the exact SFMT framing, operation evaluator, and canonical digest code,
-/// using portable Montgomery batch inversion (`@crypto_curve.batch_verify_*`) for ECDSA chunks.
+/// Shares the exact SFMT framing, pluggable operation evaluator, and canonical digest code.
 
 ///|
 fn eval_chunk_crypto_accel(
   op : MtOpKind,
   items : Array[Bytes],
-  _flags : Int,
+  flags : Int,
 ) -> Array[(Int, Bytes)] {
-  eval_chunk_crypto_portable(op, items)
+  eval_chunk_crypto_portable(op, items, flags~)
 }
 
 ///|

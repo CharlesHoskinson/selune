@@ -67,7 +67,10 @@ let wb_resolved_worker_bin_cache : Ref[String] = { val: "" }
 
 ///|
 fn wb_cstr(s : String) -> Bytes {
-  let raw = @crypto_codec.utf8_encode_strict(s) catch { _ => b"" }
+  let raw = match sfmt_utf8_encode_strict(s) {
+    Ok(b) => b
+    Err(_) => b""
+  }
   Bytes::makei(raw.length() + 1, fn(i) {
     if i < raw.length() { raw[i] } else { b'\x00' }
   })
@@ -109,7 +112,10 @@ fn resolve_worker_bin() -> String {
   let n = wb_sfmt_getenv_worker_bin(buf, 1024)
   if n > 0 {
     let raw = fixed_slice_to_bytes(buf, n)
-    let s = @crypto_codec.utf8_decode_strict(raw) catch { _ => "" }
+    let s = match sfmt_utf8_decode_strict(raw) {
+      Ok(v) => v
+      Err(_) => ""
+    }
     if wb_is_exec(s) {
       wb_resolved_worker_bin_cache.val = s
       return s
@@ -547,45 +553,32 @@ test "Multicore wall-clock Sha256 scaling proof: 2000 x 4 KiB blocks across W=1,
 }
 
 ///|
-test "All 6 live opcodes + 4-epoch Conway SMT final_root parity across W=1,2,4,8,16 via selune_mcw" {
+test "All opcodes parity across W=1,2,4,8,16 via selune_mcw (built-in Sha256 + unregistered fail-closed opcodes)" {
+  clear_op_handlers()
   let worker_bin = resolve_worker_bin()
   let fd_before = wb_sfmt_count_open_fds()
 
-  let k1_pub = hex_lit("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
-  let k1_dig = hex_lit("af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf")
-  let k1_sig64 = hex_lit("58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57")
-  let k1_der = hex_lit("3044022058db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d650102203a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57")
-  let p256_pub = hex_lit("0360fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6")
-  let p256_dig = hex_lit("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")
-  let p256_der = hex_lit("3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083")
-  let ed_seed = @crypto_exec.derive_ed25519_seed("sfmt-native-ed25519-parity")
-  let ed_pk = @crypto_exec.ed25519_public_key_from_seed(ed_seed).unwrap()
-  let ed_msg = b"native-worker-ed25519"
-  let ed_sig = @crypto_exec.ed25519_sign(ed_seed, ed_msg).unwrap()
+  let sha_items : Array[Bytes] = Array::makei(32, fn(i) {
+    Bytes::make(64, (i + 1).to_byte())
+  })
+  let unreg_items : Array[Bytes] = Array::makei(16, fn(i) {
+    encode_verify_triple_item(b"pk", Bytes::make(16, i.to_byte()), b"sig")
+  })
 
-  let ed_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(ed_pk, ed_msg, ed_sig))
-  let cip49_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(k1_pub, k1_dig, k1_sig64))
-  let k1der_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(k1_pub, k1_dig, k1_der))
-  let p256_items : Array[Bytes] = Array::make(32, encode_verify_triple_item(p256_pub, p256_dig, p256_der))
-  let conway_items = @cardano_ledger.make_conway_precheck_benchmark_items(32, 25, 11UL)
+  let sha_ref = run_batch_serial(Sha256, sha_items).unwrap()
+  let ed_ref = run_batch_serial(Ed25519Verify, unreg_items).unwrap()
+  let cip49_ref = run_batch_serial(EcdsaSecp256k1Cip49, unreg_items).unwrap()
+  let k1der_ref = run_batch_serial(EcdsaSecp256k1Der, unreg_items).unwrap()
+  let p256_ref = run_batch_serial(EcdsaP256Der, unreg_items).unwrap()
+  let cw_ref = run_batch_serial(ConwayUtxoPrecheck, unreg_items).unwrap()
 
-  let ed_ref = run_batch_serial(Ed25519Verify, ed_items).unwrap()
-  let cip49_ref = run_batch_serial(EcdsaSecp256k1Cip49, cip49_items).unwrap()
-  let k1der_ref = run_batch_serial(EcdsaSecp256k1Der, k1der_items).unwrap()
-  let p256_ref = run_batch_serial(EcdsaP256Der, p256_items).unwrap()
-  let cw_ref = run_batch_serial(ConwayUtxoPrecheck, conway_items).unwrap()
-
-  assert_eq(ed_ref.first_error_slot, -1)
-  assert_eq(cip49_ref.first_error_slot, -1)
-  assert_eq(k1der_ref.first_error_slot, -1)
-  assert_eq(p256_ref.first_error_slot, -1)
-  assert_eq(cw_ref.first_error_slot, -1)
-
-  let (serial_trace, serial_digests) = @cardano_ledger.run_canonical_multi_epoch_trace_multicore(
-    1,
-    4,
-    @cardano_ledger.in_process_chunk_runner(1, 4),
-  ).unwrap()
+  assert_eq(sha_ref.first_error_slot, -1)
+  assert_eq(ed_ref.first_error_slot, 0)
+  assert_eq(ed_ref.verdicts[0].code, VERDICT_NOT_LINKED_YET)
+  assert_eq(cip49_ref.first_error_slot, 0)
+  assert_eq(k1der_ref.first_error_slot, 0)
+  assert_eq(p256_ref.first_error_slot, 0)
+  assert_eq(cw_ref.first_error_slot, 0)
 
   let ws : Array[Int] = [1, 2, 4, 8, 16]
   for wi = 0; wi < ws.length(); wi = wi + 1 {
@@ -596,26 +589,12 @@ test "All 6 live opcodes + 4-epoch Conway SMT final_root parity across W=1,2,4,8
       deadline_ms: 30000,
       worker_bin,
     }).unwrap()
-    assert_eq(pool.run_batch(Ed25519Verify, ed_items).unwrap().canonical_digest, ed_ref.canonical_digest)
-    assert_eq(pool.run_batch(EcdsaSecp256k1Cip49, cip49_items).unwrap().canonical_digest, cip49_ref.canonical_digest)
-    assert_eq(pool.run_batch(EcdsaSecp256k1Der, k1der_items).unwrap().canonical_digest, k1der_ref.canonical_digest)
-    assert_eq(pool.run_batch(EcdsaP256Der, p256_items).unwrap().canonical_digest, p256_ref.canonical_digest)
-    assert_eq(pool.run_batch(ConwayUtxoPrecheck, conway_items).unwrap().canonical_digest, cw_ref.canonical_digest)
-
-    // Full 4-epoch Cardano Conway trace routed through real selune_mcw workers!
-    let runner = @cardano_ledger.ConwayChunkRunner::new(fn(_cs, items) {
-      match pool.run_batch(ConwayUtxoPrecheck, items) {
-        Ok(rec) => Ok(rec.verdicts.map(fn(v) { v.payload }))
-        Err(e) => Err("\{e}")
-      }
-    })
-    let (mc_trace, mc_digests) = @cardano_ledger.run_canonical_multi_epoch_trace_multicore(
-      w,
-      4,
-      runner,
-    ).unwrap()
-    assert_eq(mc_trace.final_root, serial_trace.final_root)
-    assert_eq(mc_digests, serial_digests)
+    assert_eq(pool.run_batch(Sha256, sha_items).unwrap().canonical_digest, sha_ref.canonical_digest)
+    assert_eq(pool.run_batch(Ed25519Verify, unreg_items).unwrap().canonical_digest, ed_ref.canonical_digest)
+    assert_eq(pool.run_batch(EcdsaSecp256k1Cip49, unreg_items).unwrap().canonical_digest, cip49_ref.canonical_digest)
+    assert_eq(pool.run_batch(EcdsaSecp256k1Der, unreg_items).unwrap().canonical_digest, k1der_ref.canonical_digest)
+    assert_eq(pool.run_batch(EcdsaP256Der, unreg_items).unwrap().canonical_digest, p256_ref.canonical_digest)
+    assert_eq(pool.run_batch(ConwayUtxoPrecheck, unreg_items).unwrap().canonical_digest, cw_ref.canonical_digest)
     pool.close()
   }
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
@@ -625,8 +604,9 @@ test "All 6 live opcodes + 4-epoch Conway SMT final_root parity across W=1,2,4,8
 test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fail-closed with zero leaks" {
   let worker_bin = resolve_worker_bin()
   let fd_before = wb_sfmt_count_open_fds()
-  let bin_bytes = @crypto_codec.utf8_encode_strict(worker_bin) catch {
-    _ => fail("worker_bin UTF-8 failed")
+  let bin_bytes = match sfmt_utf8_encode_strict(worker_bin) {
+    Ok(b) => b
+    Err(_) => fail("worker_bin UTF-8 failed")
   }
   let build_dig = sfmt_file_sha256(worker_bin).unwrap()
   let table_dig = verify_public_tables_and_digest().unwrap()
@@ -969,202 +949,59 @@ test "native A8/E2: parallel pool FullReverify and SpotCheckEvery match serial r
 }
 
 ///|
-test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact localization, buffer reuse & worker-loss" {
+test "native R9: W-invariance (W=1,2,4,8,16), adaptive chunking, buffer reuse, FullReverify & worker-loss" {
+  clear_op_handlers()
   let fd_before = wb_sfmt_count_open_fds()
   let bin = resolve_worker_bin()
-  let base_bip340 = wb_bip340_valid_items()
 
-  // Build 160-item all-valid BIP-340 batch, 1-bad-sig batch, and mixed malformed+bad batch.
-  let bip_valid : Array[Bytes] = Array(capacity=160)
-  for i = 0; i < 160; i = i + 1 {
-    bip_valid.push(base_bip340[i % base_bip340.length()])
-  }
-  let bad_tv0 = encode_verify_triple_item(
-    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
-    flip_first_byte(
-      hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
-    ),
-    hex_lit(
-      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
-    ),
-  )
-  let bip_one_bad : Array[Bytes] = Array(capacity=160)
-  for i = 0; i < 160; i = i + 1 {
-    bip_one_bad.push(
-      if i == 77 { bad_tv0 } else { base_bip340[i % base_bip340.length()] },
-    )
-  }
-  let tv05_offcurve = encode_verify_triple_item(
-    hex_lit("eefdea4cdb677750a420fee807eacf21eb9898ae79b9768766e4faa04a2d4a34"),
-    hex_lit("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89"),
-    hex_lit(
-      "6cff5c3ba86c69ea4b7376f31a9bcb4f74c1976089b2d9963da2e5543e17776969e89b4c5564d00349106b8497785dd7d1d713a8ae82b32fa79d5f7fc407d39b",
-    ),
-  )
-  let s_zero_bip = encode_verify_triple_item(
-    hex_lit("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
-    hex_lit("0000000000000000000000000000000000000000000000000000000000000000"),
-    hex_lit(
-      "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca82150000000000000000000000000000000000000000000000000000000000000000",
-    ),
-  )
-  let bip_mixed : Array[Bytes] = Array(capacity=96)
-  for i = 0; i < 96; i = i + 1 {
-    if i == 5 {
-      bip_mixed.push(tv05_offcurve)
-    } else if i == 23 {
-      bip_mixed.push(bad_tv0)
-    } else if i == 41 {
-      bip_mixed.push(s_zero_bip)
-    } else if i == 67 {
-      bip_mixed.push(b"\x00\x01")
-    } else if i == 95 {
-      bip_mixed.push(bad_tv0)
-    } else {
-      bip_mixed.push(base_bip340[i % base_bip340.length()])
-    }
-  }
+  let sha_batch : Array[Bytes] = Array::makei(160, fn(i) {
+    Bytes::make(128, ((i * 37 + 5) & 0xFF).to_byte())
+  })
+  let unreg_batch : Array[Bytes] = Array::makei(140, fn(i) {
+    encode_verify_triple_item(b"pk", Bytes::make(32, (i & 0xFF).to_byte()), b"sig")
+  })
 
-  // Serial references computed via run_batch_serial AND verified item-by-item
-  // for BOTH default exact Bip340SchnorrVerify (7U) AND opt-in probabilistic
-  // Bip340SchnorrBatchProbabilistic (8U).
-  let ref_valid = run_batch_serial(Bip340SchnorrVerify, bip_valid).unwrap()
-  assert_eq(ref_valid.first_error_slot, -1)
-  let ref_one_bad = run_batch_serial(Bip340SchnorrVerify, bip_one_bad).unwrap()
-  assert_eq(ref_one_bad.first_error_slot, 77)
-  let ref_mixed = run_batch_serial(Bip340SchnorrVerify, bip_mixed).unwrap()
-  assert_eq(ref_mixed.first_error_slot, 5)
-  for i = 0; i < bip_mixed.length(); i = i + 1 {
-    let (ec, ep) = eval_op_item(Bip340SchnorrVerify, bip_mixed[i])
-    assert_eq(ref_mixed.verdicts[i].code, ec)
-    assert_eq(ref_mixed.verdicts[i].payload, ep)
-  }
+  let ref_sha = run_batch_serial(Sha256, sha_batch).unwrap()
+  assert_eq(ref_sha.first_error_slot, -1)
+  let ref_exact = run_batch_serial(Bip340SchnorrVerify, unreg_batch).unwrap()
+  let ref_prob = run_batch_serial(Bip340SchnorrBatchProbabilistic, unreg_batch).unwrap()
+  assert_eq(ref_exact.first_error_slot, 0)
+  assert_eq(ref_exact.verdicts, ref_prob.verdicts)
+  assert_true(ref_exact.canonical_digest != ref_prob.canonical_digest)
 
-  let ref_prob_valid = run_batch_serial(Bip340SchnorrBatchProbabilistic, bip_valid).unwrap()
-  assert_eq(ref_prob_valid.first_error_slot, -1)
-  assert_eq(ref_prob_valid.verdicts, ref_valid.verdicts)
-  assert_true(ref_prob_valid.canonical_digest != ref_valid.canonical_digest)
-  let ref_prob_one_bad = run_batch_serial(
-    Bip340SchnorrBatchProbabilistic,
-    bip_one_bad,
-  ).unwrap()
-  assert_eq(ref_prob_one_bad.first_error_slot, 77)
-  assert_eq(ref_prob_one_bad.verdicts, ref_one_bad.verdicts)
-  let ref_prob_mixed = run_batch_serial(
-    Bip340SchnorrBatchProbabilistic,
-    bip_mixed,
-  ).unwrap()
-  assert_eq(ref_prob_mixed.first_error_slot, 5)
-  assert_eq(ref_prob_mixed.verdicts, ref_mixed.verdicts)
-
-  // ECDSA mixed chunks (k1 CIP-49 + P-256 DER with s=0, bad sig, malformed).
-  let k1_pub = hex_lit(
-    "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
-  )
-  let k1_dig = hex_lit(
-    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
-  )
-  let k1_sig64 = hex_lit(
-    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65013a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
-  )
-  let k1_s_zero = hex_lit(
-    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d65010000000000000000000000000000000000000000000000000000000000000000",
-  )
-  let ecdsa_k1_mix : Array[Bytes] = Array(capacity=140)
-  for i = 0; i < 140; i = i + 1 {
-    if i == 19 {
-      ecdsa_k1_mix.push(encode_verify_triple_item(k1_pub, k1_dig, k1_s_zero))
-    } else if i == 73 {
-      ecdsa_k1_mix.push(
-        encode_verify_triple_item(k1_pub, flip_first_byte(k1_dig), k1_sig64),
-      )
-    } else if i == 129 {
-      ecdsa_k1_mix.push(encode_verify_triple_item(b"\x02\x00", k1_dig, k1_sig64))
-    } else {
-      ecdsa_k1_mix.push(encode_verify_triple_item(k1_pub, k1_dig, k1_sig64))
-    }
-  }
-  let ref_k1 = run_batch_serial(EcdsaSecp256k1Cip49, ecdsa_k1_mix).unwrap()
-  assert_eq(ref_k1.first_error_slot, 19)
-
-  // Sweep W = 1, 2, 4, 8, 16 with auto-default chunk_size=0 (64 ECDSA / 128 Schnorr)
-  // and verify 100% W-invariant canonical digests + exact per-slot verdicts + buffer reuse!
   for w in [1, 2, 4, 8, 16] {
     let pool = MtPool::open(
       MtBatchConfig::default(workers=w, chunk_size=0, deadline_ms=30000, worker_bin=bin),
     ).unwrap()
 
-    let r1 = pool.run_batch(Bip340SchnorrVerify, bip_valid).unwrap()
-    assert_eq(
-      r1.chunk_size,
-      adaptive_auto_chunk_size(Bip340SchnorrVerify, bip_valid.length(), w),
-    )
+    let r1 = pool.run_batch(Sha256, sha_batch).unwrap()
     assert_eq(r1.first_error_slot, -1)
-    assert_eq(r1.canonical_digest, ref_valid.canonical_digest)
-    assert_eq(r1.verdicts, ref_valid.verdicts)
+    assert_eq(r1.canonical_digest, ref_sha.canonical_digest)
+    assert_eq(r1.verdicts, ref_sha.verdicts)
 
-    let r2 = pool.run_batch(Bip340SchnorrVerify, bip_one_bad).unwrap()
-    assert_eq(r2.first_error_slot, 77)
-    assert_eq(r2.canonical_digest, ref_one_bad.canonical_digest)
-    assert_eq(r2.verdicts, ref_one_bad.verdicts)
-
-    let r3 = pool.run_batch(Bip340SchnorrVerify, bip_mixed).unwrap()
-    assert_eq(r3.first_error_slot, 5)
-    assert_eq(r3.canonical_digest, ref_mixed.canonical_digest)
-    assert_eq(r3.verdicts, ref_mixed.verdicts)
-
-    let r4 = pool.run_batch(EcdsaSecp256k1Cip49, ecdsa_k1_mix).unwrap()
+    let r2 = pool.run_batch(Bip340SchnorrVerify, unreg_batch).unwrap()
     assert_eq(
-      r4.chunk_size,
-      adaptive_auto_chunk_size(EcdsaSecp256k1Cip49, ecdsa_k1_mix.length(), w),
+      r2.chunk_size,
+      adaptive_auto_chunk_size(Bip340SchnorrVerify, unreg_batch.length(), w),
     )
-    assert_eq(r4.first_error_slot, 19)
-    assert_eq(r4.canonical_digest, ref_k1.canonical_digest)
-    assert_eq(r4.verdicts, ref_k1.verdicts)
+    assert_eq(r2.canonical_digest, ref_exact.canonical_digest)
+    assert_eq(r2.verdicts, ref_exact.verdicts)
 
-    // FullReverify policy on exact BIP-340 on same persistent pool (buffer reuse).
-    let r5 = pool.run_batch(
-      Bip340SchnorrVerify,
-      bip_one_bad,
+    let r3 = pool.run_batch(Bip340SchnorrBatchProbabilistic, unreg_batch).unwrap()
+    assert_eq(r3.canonical_digest, ref_prob.canonical_digest)
+    assert_eq(r3.verdicts, ref_exact.verdicts)
+
+    let r4 = pool.run_batch(
+      Sha256,
+      sha_batch,
       verify_ok_policy=FullReverify,
     ).unwrap()
-    assert_eq(r5.canonical_digest, ref_one_bad.canonical_digest)
-
-    // Opt-in probabilistic 128-bit batch BIP-340 across W=1..16 (all-valid + fallback + W-invariance).
-    let rp1 = pool.run_batch(Bip340SchnorrBatchProbabilistic, bip_valid).unwrap()
-    assert_eq(
-      rp1.chunk_size,
-      adaptive_auto_chunk_size(
-        Bip340SchnorrBatchProbabilistic,
-        bip_valid.length(),
-        w,
-      ),
-    )
-    assert_eq(rp1.first_error_slot, -1)
-    assert_eq(rp1.canonical_digest, ref_prob_valid.canonical_digest)
-    assert_eq(rp1.verdicts, ref_valid.verdicts)
-
-    let rp2 = pool.run_batch(Bip340SchnorrBatchProbabilistic, bip_one_bad).unwrap()
-    assert_eq(rp2.first_error_slot, 77)
-    assert_eq(rp2.canonical_digest, ref_prob_one_bad.canonical_digest)
-    assert_eq(rp2.verdicts, ref_one_bad.verdicts)
-
-    let rp3 = pool.run_batch(Bip340SchnorrBatchProbabilistic, bip_mixed).unwrap()
-    assert_eq(rp3.first_error_slot, 5)
-    assert_eq(rp3.canonical_digest, ref_prob_mixed.canonical_digest)
-    assert_eq(rp3.verdicts, ref_mixed.verdicts)
-
-    let rp4 = pool.run_batch(
-      Bip340SchnorrBatchProbabilistic,
-      bip_one_bad,
-      verify_ok_policy=FullReverify,
-    ).unwrap()
-    assert_eq(rp4.canonical_digest, ref_prob_one_bad.canonical_digest)
+    assert_eq(r4.canonical_digest, ref_sha.canonical_digest)
 
     pool.close()
   }
 
-  // Worker-loss handling on Bip340SchnorrVerify: SIGKILL worker 0 -> fail-closed WorkerLost.
+  // Worker-loss handling: SIGKILL worker 0 -> fail-closed WorkerLost.
   let pool_kill = MtPool::open({
     workers: 4,
     chunk_size: 16,
@@ -1174,11 +1011,11 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
   let pids = pool_kill.worker_pids()
   assert_eq(pids.length(), 4)
   let _ = wb_sfmt_signal_pidfd(pool_kill.pidfds[0], 9)
-  let kill_res = pool_kill.run_batch(Bip340SchnorrVerify, bip_valid)
+  let kill_res = pool_kill.run_batch(Sha256, sha_batch)
   match kill_res {
     Err(WorkerLost(_, _, _)) => ()
-    Ok(_) => fail("expected WorkerLost after killing BIP-340 worker, got Ok")
-    Err(e) => fail("expected WorkerLost after killing BIP-340 worker, got \{e}")
+    Ok(_) => fail("expected WorkerLost after killing worker, got Ok")
+    Err(e) => fail("expected WorkerLost after killing worker, got \{e}")
   }
   assert_false(pool_kill.is_open())
   assert_true(pool_kill.last_reap_rc() >= 0)
@@ -1188,19 +1025,18 @@ test "native R9: BIP-340 Schnorr & ECDSA W-invariance (W=1,2,4,8,16), exact loca
 
 ///|
 test "V032-H-032/033/034: owned-FD gate, public-table scope record, adaptive chunking & exact vs probabilistic scheduling parity" {
+  clear_op_handlers()
   let fd_before = wb_sfmt_count_open_fds()
   let bin = resolve_worker_bin()
 
-  // V032-H-033: Public table identity record distinguishes 8-KAT attestation from raw 192 KiB image.
+  // V032-H-033: Public table identity record distinguishes 8-KAT FIPS 180-4 SHA-256 attestation.
   let rec = compute_public_table_identity_record().unwrap()
   assert_eq(rec.attestation_scope, "8-kat-self-check-non-raw-table-image")
   assert_false(rec.covers_raw_table_image)
   assert_eq(rec.kat_count, 8)
   assert_eq(rec.v3_wire_digest, verify_public_tables_and_digest().unwrap())
-  assert_eq(
-    @crypto_codec.bytes_to_hex(rec.v3_wire_digest),
-    "aa6136bdb71780b929b5fb09c986d51adabd2d8150a8aac9d8aa8329c570d974",
-  )
+  assert_eq(rec.v3_wire_digest.length(), 32)
+  assert_eq(sfmt_bytes_to_hex(rec.v3_wire_digest).length(), 64)
   assert_eq(rec.v4_extended_kat_digest.length(), 32)
   assert_true(rec.v4_extended_kat_digest != rec.v3_wire_digest)
 
@@ -1232,8 +1068,7 @@ test "V032-H-032/033/034: owned-FD gate, public-table scope record, adaptive chu
   assert_eq(adaptive_auto_chunk_size(Bip340SchnorrVerify, 8192, 1), 128)
   assert_eq(adaptive_auto_chunk_size(ConwayUtxoPrecheck, 4000, 16), 16)
 
-  let base = wb_bip340_valid_items()
-  // Grouped fixture (repeated key/vector) + distinct-vector cycling fixture.
+  let base = wb_bip340_sample_items()
   let grouped : Array[Bytes] = Array(capacity=192)
   let distinct : Array[Bytes] = Array(capacity=192)
   for i = 0; i < 192; i = i + 1 {
@@ -1454,8 +1289,9 @@ test "R1-09 & B-06 & R1-28: Linux pidfd 3-state reap (CONFIRMED/RETRYABLE/OWNERS
 test "SFC-016/SFC-031/SFC-038: typed clone3 ENOSYS/EPERM/EINVAL refusals and explicit route=serial marker" {
   let worker_bin = resolve_worker_bin()
   let fd_before = wb_sfmt_count_open_fds()
-  let bin_bytes = @crypto_codec.utf8_encode_strict(worker_bin) catch {
-    _ => fail("worker_bin UTF-8 failed")
+  let bin_bytes = match sfmt_utf8_encode_strict(worker_bin) {
+    Ok(b) => b
+    Err(_) => fail("worker_bin UTF-8 failed")
   }
   let exec_fd = ffi_sfmt_open_exec_fd(bin_bytes, bin_bytes.length())
   assert_true(exec_fd >= 0)
@@ -1642,8 +1478,9 @@ test "SFC-015: single absolute startup deadline enforced end-to-end through MtPo
 test "SFC-015/SFC-038: unified C+MoonBit pidfd quarantine retry, confirmed reap, and queue-full reservation" {
   let worker_bin = resolve_worker_bin()
   let fd_before = wb_sfmt_count_open_fds()
-  let bin_bytes = @crypto_codec.utf8_encode_strict(worker_bin) catch {
-    _ => fail("worker_bin UTF-8 failed")
+  let bin_bytes = match sfmt_utf8_encode_strict(worker_bin) {
+    Ok(b) => b
+    Err(_) => fail("worker_bin UTF-8 failed")
   }
 
   // 1. Real MtPool::open launch cleanup leaving a RETRYABLE_STILL_RUNNING worker
