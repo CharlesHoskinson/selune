@@ -20,6 +20,8 @@ pub fn q05_digest_framing_valid(Int32, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q05_doctor_binary_gate(Int32, Int32, Bool, Bool, Bool) -> Int32
 
+pub fn q05_exec_path_coherent(Bool, Bool, Bool, Bool) -> Bool
+
 pub fn q05_install_checksum_gate(Bool, Int32, Int32, Bool) -> Int32
 
 pub fn q05_length_prefix_entry_bounds(Int32, Int32) -> Bool

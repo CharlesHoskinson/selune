@@ -453,83 +453,47 @@ fn verify_single_reader_binary_conformance(
   expected_corpus_sha : String,
   expected_vector_count : Int,
 ) -> Unit raise LockModelError {
-  let pinned_sha = match pin_state {
-    ConcreteSha256(h) => h
-    _ => {
-      let _ = @proofs.q03_toolchain_reader_pin_gate(
-        true,
-        pin_state.to_code(),
-        false,
-        false,
-        false,
-        LockVerdict::Failed.to_code(),
-        false,
-        0,
-        0,
-        expected_vector_count,
-        false,
-      )
-      raise ReaderConformanceRejected(
-        tool~,
-        detail="reader tool '" +
-        tool +
-        "' (" +
-        arch_label +
-        ") lacks a concrete binary sha256 pin for conformance verification",
-      )
-    }
+  let pinned_sha_opt : String? = match pin_state {
+    ConcreteSha256(h) => Some(h)
+    _ => None
   }
-
   let mut best_match : ReaderConformanceRecord? = None
   let mut same_name_rec : ReaderConformanceRecord? = None
-  for rec in records {
-    if rec.reader_name.trim().to_owned() == tool {
-      if same_name_rec is None {
-        same_name_rec = Some(rec)
+  match pinned_sha_opt {
+    Some(pinned_sha) =>
+      for rec in records {
+        if rec.reader_name.trim().to_owned() == tool {
+          if same_name_rec is None {
+            same_name_rec = Some(rec)
+          }
+          if is_valid_sha256_hex(rec.reader_binary_sha256) &&
+            constant_time_hex_eq(rec.reader_binary_sha256, pinned_sha) {
+            best_match = Some(rec)
+            break
+          }
+        }
       }
-      if is_valid_sha256_hex(rec.reader_binary_sha256) &&
-        constant_time_hex_eq(rec.reader_binary_sha256, pinned_sha) {
-        best_match = Some(rec)
-        break
-      }
-    }
+    None => ()
   }
-
   let chosen = match best_match {
     Some(r) => Some(r)
     None => same_name_rec
   }
-
-  match chosen {
-    None => {
-      let _ = @proofs.q03_toolchain_reader_pin_gate(
-        true,
-        pin_state.to_code(),
-        false,
-        false,
-        false,
-        LockVerdict::Failed.to_code(),
-        false,
-        0,
-        0,
-        expected_vector_count,
-        false,
-      )
-      raise ReaderConformanceRejected(
-        tool~,
-        detail="missing verified reader conformance record for '" +
-        tool +
-        "' (" +
-        arch_label +
-        ") bound to published EARS vectors corpus",
-      )
-    }
-    Some(rec) => {
-      let name_matches = rec.reader_name.trim().to_owned() == tool &&
-        !tool.is_empty()
-      let bin_matches = is_valid_sha256_hex(rec.reader_binary_sha256) &&
+  let (
+    record_present,
+    name_matches,
+    bin_matches,
+    verdict_code,
+    corpus_ok,
+    passed_count,
+    total_count,
+    failures_empty,
+  ) = match (pinned_sha_opt, chosen) {
+    (Some(pinned_sha), Some(rec)) => {
+      let nm = rec.reader_name.trim().to_owned() == tool && !tool.is_empty()
+      let bm = is_valid_sha256_hex(rec.reader_binary_sha256) &&
         constant_time_hex_eq(rec.reader_binary_sha256, pinned_sha)
-      let mut corpus_ok = is_valid_sha256_hex(rec.vectors_sha256) &&
+      let mut cok = is_valid_sha256_hex(rec.vectors_sha256) &&
         constant_time_hex_eq(rec.vectors_sha256, expected_corpus_sha) &&
         constant_time_hex_eq(expected_corpus_sha, published_ears_vectors_sha256)
       match rec.corpus_bytes {
@@ -545,26 +509,53 @@ fn verify_single_reader_binary_conformance(
             _ => false
           }
           if !ok_cb {
-            corpus_ok = false
+            cok = false
           }
         }
         None => ()
       }
-      let allowed = @proofs.q03_toolchain_reader_pin_gate(
+      (
         true,
-        pin_state.to_code(),
-        true,
-        name_matches,
-        bin_matches,
+        nm,
+        bm,
         rec.verdict.to_code(),
-        corpus_ok,
+        cok,
         rec.passed_count,
         rec.total_count,
-        expected_vector_count,
         rec.failures.is_empty(),
       )
-      if !allowed {
-        let reason = if !bin_matches {
+    }
+    _ => (false, false, false, LockVerdict::Failed.to_code(), false, 0, 0, false)
+  }
+  let allowed = @proofs.q03_toolchain_reader_pin_gate(
+    true,
+    pin_state.to_code(),
+    record_present,
+    name_matches,
+    bin_matches,
+    verdict_code,
+    corpus_ok,
+    passed_count,
+    total_count,
+    expected_vector_count,
+    failures_empty,
+  )
+  if !allowed {
+    let reason = match (pinned_sha_opt, chosen) {
+      (None, _) =>
+        "reader tool '" +
+        tool +
+        "' (" +
+        arch_label +
+        ") lacks a concrete binary sha256 pin for conformance verification"
+      (Some(_), None) =>
+        "missing verified reader conformance record for '" +
+        tool +
+        "' (" +
+        arch_label +
+        ") bound to published EARS vectors corpus"
+      (Some(_), Some(rec)) =>
+        if !bin_matches {
           "reader conformance binary sha256 does not match pinned binary for " +
           arch_label
         } else if !corpus_ok {
@@ -586,9 +577,8 @@ fn verify_single_reader_binary_conformance(
           expected_vector_count.to_string() +
           ")"
         }
-        raise ReaderConformanceRejected(tool~, detail=reason)
-      }
     }
+    raise ReaderConformanceRejected(tool~, detail=reason)
   }
 }
 
@@ -784,8 +774,7 @@ pub fn resolve_core_and_lane_locks(
         expected_corpus_sha,
         expected_vector_count,
       )
-    } else {
-      let _ = @proofs.q03_toolchain_reader_pin_gate(
+    } else if !@proofs.q03_toolchain_reader_pin_gate(
         false,
         0,
         false,
@@ -797,6 +786,10 @@ pub fn resolve_core_and_lane_locks(
         0,
         expected_vector_count,
         false,
+      ) {
+      raise ReaderConformanceRejected(
+        tool=t.tool,
+        detail="non-reader conformance gate rejected tool",
       )
     }
   }
@@ -860,10 +853,6 @@ pub fn resolve_core_and_lane_locks(
       validate_tool_pins_syntax(ov.tool, ov.pins)
       let tool_idx_opt = find_core_tool_index(core.tools, ov.tool)
       let in_core = tool_idx_opt is Some(_)
-      if !in_core {
-        let _ = @proofs.q05_core_owns_tool_pin(false, true, false)
-        raise UnregisteredTool(lane=lane_file.lane, tool=ov.tool)
-      }
       let tool_idx = match tool_idx_opt {
         Some(i) => i
         None => -1
@@ -880,17 +869,20 @@ pub fn resolve_core_and_lane_locks(
           }
         }
       }
-      match exact_rec {
-        None => {
-          match other_lane_rec {
-            Some(other) => {
-              let other_lane_idx = match
-                find_lane_binding_index(core.lane_bindings, other.lane) {
-                Some(i) => i
-                None => -2
-              }
-              let _ = @proofs.q05_scoped_override_allowed(
-                true,
+      let has_exact_rec = exact_rec is Some(_)
+      if !@proofs.q05_core_owns_tool_pin(in_core, true, has_exact_rec) {
+        if !in_core {
+          raise UnregisteredTool(lane=lane_file.lane, tool=ov.tool)
+        }
+        match other_lane_rec {
+          Some(other) => {
+            let other_lane_idx = match
+              find_lane_binding_index(core.lane_bindings, other.lane) {
+              Some(i) => i
+              None => -2
+            }
+            if !@proofs.q05_scoped_override_allowed(
+                in_core,
                 true,
                 lane_idx,
                 other_lane_idx,
@@ -898,29 +890,33 @@ pub fn resolve_core_and_lane_locks(
                 tool_idx,
                 override_matches_record(ov, other),
                 best_override_pin_state_code(ov.pins),
-              )
+              ) {
               raise CrossLaneLeakage(
                 requested_lane=lane_file.lane,
                 recorded_lane=other.lane,
                 tool=ov.tool,
               )
             }
-            None => {
-              let _ = @proofs.q05_core_owns_tool_pin(true, true, false)
-              raise UnauthorizedOverride(
-                lane=lane_file.lane,
-                tool=ov.tool,
-                detail="override not recorded in core lock scoped_overrides",
-              )
-            }
+            raise UnauthorizedOverride(
+              lane=lane_file.lane,
+              tool=ov.tool,
+              detail="override not recorded in core lock scoped_overrides",
+            )
           }
+          None =>
+            raise UnauthorizedOverride(
+              lane=lane_file.lane,
+              tool=ov.tool,
+              detail="override not recorded in core lock scoped_overrides",
+            )
         }
+      }
+      match exact_rec {
         Some(rec) => {
           let matches_rec = override_matches_record(ov, rec)
           let pin_state_code = best_override_pin_state_code(ov.pins)
-          let core_ok = @proofs.q05_core_owns_tool_pin(true, true, true)
           let scoped_ok = @proofs.q05_scoped_override_allowed(
-            true,
+            in_core,
             true,
             lane_idx,
             lane_idx,
@@ -929,7 +925,7 @@ pub fn resolve_core_and_lane_locks(
             matches_rec,
             pin_state_code,
           )
-          if !core_ok || !scoped_ok {
+          if !scoped_ok {
             raise UnauthorizedOverride(
               lane=lane_file.lane,
               tool=ov.tool,
@@ -944,6 +940,12 @@ pub fn resolve_core_and_lane_locks(
             None => ()
           }
         }
+        None =>
+          raise UnauthorizedOverride(
+            lane=lane_file.lane,
+            tool=ov.tool,
+            detail="override not recorded in core lock scoped_overrides",
+          )
       }
     }
   }

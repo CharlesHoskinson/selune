@@ -295,6 +295,23 @@ pub fn doctor_verify_environment(
 }
 
 ///|
+/// Q05-05 (W1-09 fu): Enforce checked-vs-executed path coherence using the
+/// proved `@proofs.q05_exec_path_coherent` kernel: rejects empty paths, NUL
+/// bytes, and relative `binary_path` values paired with a separate `cwd`.
+fn check_exec_path_coherent(binary_path : String, cwd : String?) -> Bool {
+  let cwd_differs = match cwd {
+    None => false
+    Some(c) => !c.is_empty() && c != "."
+  }
+  @proofs.q05_exec_path_coherent(
+    !binary_path.is_empty(),
+    !binary_path.contains("\u0000"),
+    binary_path.has_prefix("/"),
+    cwd_differs,
+  )
+}
+
+///|
 /// Q05-05: Backend pre-execution per-architecture binary SHA-256 verification (pure bytes).
 /// Returns `Passed` + verified `CommandSpec` iff binary SHA-256 matches the resolved lock
 /// for `arch`; otherwise returns `ToolError` and blocks execution (`command = None`).
@@ -305,6 +322,7 @@ pub fn backend_preexec_verify_bytes(
   binary_bytes : Bytes?,
   reported_version? : String,
 ) -> BackendPreExecResult {
+  let path_coherent = check_exec_path_coherent(req.binary_path, req.cwd)
   let actual_sha = match binary_bytes {
     Some(b) => Some(sha256_bytes_hex(b))
     None => None
@@ -314,7 +332,7 @@ pub fn backend_preexec_verify_bytes(
       let code = @proofs.q05_backend_preexec_gate(
         arch.to_code(),
         0,
-        binary_bytes is Some(_),
+        path_coherent && (binary_bytes is Some(_)),
         false,
         false,
       )
@@ -340,7 +358,7 @@ pub fn backend_preexec_verify_bytes(
       let code = @proofs.q05_backend_preexec_gate(
         arch.to_code(),
         pin_state.to_code(),
-        binary_bytes is Some(_),
+        path_coherent && (binary_bytes is Some(_)),
         ver_matches,
         sha_matches,
       )
@@ -362,7 +380,10 @@ pub fn backend_preexec_verify_bytes(
           detail: "pre-exec binary sha256 verified for " + arch.canonical_name(),
         }
       } else {
-        let detail = if arch.to_code() == 0 {
+        let detail = if !path_coherent {
+          "backend aborted: binary path must be canonical absolute when executing with separate cwd: " +
+          req.binary_path
+        } else if arch.to_code() == 0 {
           "backend aborted: unsupported architecture " + arch.canonical_name()
         } else if pin_state == Missing {
           "backend aborted: missing binary sha256 pin for " +
@@ -400,7 +421,11 @@ pub fn backend_preexec_verify_file(
   arch : LockArch,
   req : BackendExecRequest,
 ) -> BackendPreExecResult {
-  let bytes_opt = read_bytes_fail_closed(req.binary_path)
+  let bytes_opt = if check_exec_path_coherent(req.binary_path, req.cwd) {
+    read_bytes_fail_closed(req.binary_path)
+  } else {
+    None
+  }
   backend_preexec_verify_bytes(lock, arch, req, bytes_opt)
 }
 
@@ -440,7 +465,11 @@ pub fn backend_invoke_verified_file(
   req : BackendExecRequest,
   runner : (CommandSpec) -> LockVerdict,
 ) -> BackendPreExecResult {
-  let bytes_opt = read_bytes_fail_closed(req.binary_path)
+  let bytes_opt = if check_exec_path_coherent(req.binary_path, req.cwd) {
+    read_bytes_fail_closed(req.binary_path)
+  } else {
+    None
+  }
   backend_invoke_verified(lock, arch, req, bytes_opt, runner)
 }
 
@@ -449,7 +478,8 @@ pub fn backend_invoke_verified_file(
 /// verification backed by the proved `@proofs.q05_mandatory_exec_single_lock_gate`
 /// kernel. Rejects missing/invalid lock (`lock_opt = None`), non-reused lock
 /// (`single_lock_reused = false`), missing tool pin, `NEEDS-RUN`, unsupported
-/// architecture, missing binary, or hash mismatch with `ToolError` (`command = None`).
+/// architecture, non-coherent relative binary path with separate `cwd`,
+/// missing binary, or hash mismatch with `ToolError` (`command = None`).
 pub fn backend_preexec_verify_mandatory_lock(
   lock_opt : ResolvedLock?,
   single_lock_reused : Bool,
@@ -458,6 +488,7 @@ pub fn backend_preexec_verify_mandatory_lock(
   binary_bytes : Bytes?,
   lock_error_detail? : String,
 ) -> BackendPreExecResult {
+  let path_coherent = check_exec_path_coherent(req.binary_path, req.cwd)
   match lock_opt {
     None => {
       let code = @proofs.q05_mandatory_exec_single_lock_gate(
@@ -465,7 +496,7 @@ pub fn backend_preexec_verify_mandatory_lock(
         false,
         arch.to_code(),
         0,
-        binary_bytes is Some(_),
+        path_coherent && (binary_bytes is Some(_)),
         false,
       )
       let detail = match lock_error_detail {
@@ -494,7 +525,7 @@ pub fn backend_preexec_verify_mandatory_lock(
             single_lock_reused,
             arch.to_code(),
             0,
-            binary_bytes is Some(_),
+            path_coherent && (binary_bytes is Some(_)),
             false,
           )
           {
@@ -518,7 +549,7 @@ pub fn backend_preexec_verify_mandatory_lock(
             single_lock_reused,
             arch.to_code(),
             pin_state.to_code(),
-            binary_bytes is Some(_),
+            path_coherent && (binary_bytes is Some(_)),
             sha_matches,
           )
           let verdict = lock_verdict_from_code(code)
@@ -542,6 +573,13 @@ pub fn backend_preexec_verify_mandatory_lock(
           } else {
             let detail = if !single_lock_reused {
               "backend aborted: execution must reuse the single resolved lock"
+            } else if !path_coherent {
+              match lock_error_detail {
+                Some(m) => "backend aborted: " + m
+                None =>
+                  "backend aborted: binary path must be canonical absolute when executing with separate cwd: " +
+                  req.binary_path
+              }
             } else if arch.to_code() == 0 {
               "backend aborted: unsupported architecture " +
               arch.canonical_name()
@@ -586,8 +624,8 @@ pub fn backend_preexec_verify_mandatory_lock(
 ///|
 /// Q05-05 (W1-09 r3): Mandatory disk-backed verified execution enforcing single
 /// resolved lock reuse and active-architecture binary SHA-256 verification.
-/// Never invokes `runner` when lock resolution failed, tool pin is missing, or
-/// binary SHA-256 differs.
+/// Never invokes `runner` when lock resolution failed, binary path is relative
+/// with a separate `cwd`, tool pin is missing, or binary SHA-256 differs.
 pub fn backend_invoke_mandatory_lock_file(
   lock_opt : ResolvedLock?,
   single_lock_reused : Bool,
@@ -596,8 +634,14 @@ pub fn backend_invoke_mandatory_lock_file(
   runner : (CommandSpec) -> LockVerdict,
   lock_error_detail? : String,
 ) -> BackendPreExecResult {
+  let path_coherent = check_exec_path_coherent(req.binary_path, req.cwd)
   let bytes_opt = match lock_opt {
-    Some(_) => read_bytes_fail_closed(req.binary_path)
+    Some(_) =>
+      if path_coherent {
+        read_bytes_fail_closed(req.binary_path)
+      } else {
+        None
+      }
     None => None
   }
   let pre = backend_preexec_verify_mandatory_lock(

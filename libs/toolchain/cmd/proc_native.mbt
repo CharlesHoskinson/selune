@@ -40,6 +40,15 @@ extern "c" fn ffi_tc_proc_realpath(
 ) -> Int = "tc_proc_realpath"
 
 ///|
+#borrow(path_buf, out_buf)
+extern "c" fn ffi_tc_proc_resolve_exec_path(
+  path_buf : Bytes,
+  path_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "tc_proc_resolve_exec_path"
+
+///|
 #borrow(name_buf, out_buf)
 extern "c" fn ffi_tc_proc_getenv(
   name_buf : Bytes,
@@ -164,6 +173,31 @@ fn host_realpath(path : String) -> String {
     path
   } else {
     decode_out_buf(out, n)
+  }
+}
+
+///|
+/// Resolve an explicit executable pathname ONCE against the caller's working
+/// directory into a canonical absolute POSIX path pointing to an existing
+/// regular file (resolving relative segments and symlinks via POSIX `realpath`).
+/// Returns `None` fail-closed on empty, NUL-containing, nonexistent, directory,
+/// or otherwise unresolvable paths.
+fn host_resolve_executable_path(path : String) -> String? {
+  if path.is_empty() || path.contains("\u0000") {
+    return None
+  }
+  let pb = @utf8.encode(path)
+  let out = FixedArray::make(4096, b'\x00')
+  let n = ffi_tc_proc_resolve_exec_path(pb, pb.length(), out, 4096)
+  if n <= 0 {
+    None
+  } else {
+    let resolved = decode_out_buf(out, n)
+    if resolved.has_prefix("/") {
+      Some(resolved)
+    } else {
+      None
+    }
   }
 }
 

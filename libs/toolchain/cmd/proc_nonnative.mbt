@@ -33,6 +33,11 @@ fn host_realpath(path : String) -> String {
 }
 
 ///|
+fn host_resolve_executable_path(_path : String) -> String? {
+  None
+}
+
+///|
 fn host_getenv(_name : String) -> String {
   ""
 }

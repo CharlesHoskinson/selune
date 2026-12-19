@@ -111,6 +111,27 @@ int32_t tc_proc_run(
         env_copy[env_len + 1] = '\0';
     }
 
+    char resolved_prog[PATH_MAX];
+    const char *exec_prog = argv[0];
+    int use_execv = 0;
+    if (argv[0][0] == '/') {
+        use_execv = 1;
+    } else if (strchr(argv[0], '/') != NULL) {
+        if (!realpath(argv[0], resolved_prog) || resolved_prog[0] != '/') {
+            free(argv_copy);
+            if (env_copy) free(env_copy);
+            return 126;
+        }
+        struct stat prog_st;
+        if (stat(resolved_prog, &prog_st) != 0 || !S_ISREG(prog_st.st_mode)) {
+            free(argv_copy);
+            if (env_copy) free(env_copy);
+            return 126;
+        }
+        exec_prog = resolved_prog;
+        use_execv = 1;
+    }
+
     pid_t pid = fork();
     if (pid < 0) {
         free(argv_copy);
@@ -157,7 +178,11 @@ int32_t tc_proc_run(
                 epos++;
             }
         }
-        execvp(argv[0], argv);
+        if (use_execv) {
+            execv(exec_prog, argv);
+        } else {
+            execvp(argv[0], argv);
+        }
         _exit(127);
     }
 
@@ -226,12 +251,33 @@ int32_t tc_proc_realpath(
     const uint8_t *path_buf, int32_t path_len,
     uint8_t *out_buf, int32_t out_cap
 ) {
+    if (path_len <= 0 || (size_t)path_len >= PATH_MAX) return -1;
+    if (memchr(path_buf, '\0', (size_t)path_len) != NULL) return -1;
     char path[PATH_MAX];
     copy_cstr(path_buf, path_len, path, sizeof(path));
     char resolved[PATH_MAX];
-    if (!realpath(path, resolved)) return -1;
+    if (!realpath(path, resolved) || resolved[0] != '/') return -1;
     int32_t rlen = (int32_t)strlen(resolved);
-    if (rlen > out_cap) return -1;
+    if (rlen <= 0 || rlen > out_cap) return -1;
+    memcpy(out_buf, resolved, (size_t)rlen);
+    return rlen;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t tc_proc_resolve_exec_path(
+    const uint8_t *path_buf, int32_t path_len,
+    uint8_t *out_buf, int32_t out_cap
+) {
+    if (path_len <= 0 || (size_t)path_len >= PATH_MAX) return -1;
+    if (memchr(path_buf, '\0', (size_t)path_len) != NULL) return -1;
+    char path[PATH_MAX];
+    copy_cstr(path_buf, path_len, path, sizeof(path));
+    char resolved[PATH_MAX];
+    if (!realpath(path, resolved) || resolved[0] != '/') return -1;
+    struct stat st;
+    if (stat(resolved, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+    int32_t rlen = (int32_t)strlen(resolved);
+    if (rlen <= 0 || rlen > out_cap) return -1;
     memcpy(out_buf, resolved, (size_t)rlen);
     return rlen;
 }
@@ -257,7 +303,9 @@ int32_t tc_proc_which(
     const uint8_t *path_buf, int32_t path_len,
     uint8_t *out_buf, int32_t out_cap
 ) {
-    char exe[256];
+    if (exe_len <= 0 || (size_t)exe_len >= PATH_MAX) return -1;
+    if (memchr(exe_buf, '\0', (size_t)exe_len) != NULL) return -1;
+    char exe[PATH_MAX];
     copy_cstr(exe_buf, exe_len, exe, sizeof(exe));
     if (!exe[0]) return -1;
 
@@ -266,11 +314,13 @@ int32_t tc_proc_which(
 
     char candidate[PATH_MAX];
     char resolved[PATH_MAX];
+    struct stat st;
 
     if (strchr(exe, '/') != NULL) {
-        if (access(exe, X_OK) == 0 && realpath(exe, resolved)) {
+        if (access(exe, X_OK) == 0 && realpath(exe, resolved) &&
+            resolved[0] == '/' && stat(resolved, &st) == 0 && S_ISREG(st.st_mode)) {
             int32_t rlen = (int32_t)strlen(resolved);
-            if (rlen > out_cap) return -1;
+            if (rlen <= 0 || rlen > out_cap) return -1;
             memcpy(out_buf, resolved, (size_t)rlen);
             return rlen;
         }
@@ -287,9 +337,10 @@ int32_t tc_proc_which(
                 memcpy(candidate, p, dlen);
                 candidate[dlen] = '/';
                 strcpy(candidate + dlen + 1, exe);
-                if (access(candidate, X_OK) == 0 && realpath(candidate, resolved)) {
+                if (access(candidate, X_OK) == 0 && realpath(candidate, resolved) &&
+                    resolved[0] == '/' && stat(resolved, &st) == 0 && S_ISREG(st.st_mode)) {
                     int32_t rlen = (int32_t)strlen(resolved);
-                    if (rlen > out_cap) return -1;
+                    if (rlen <= 0 || rlen > out_cap) return -1;
                     memcpy(out_buf, resolved, (size_t)rlen);
                     return rlen;
                 }
@@ -325,4 +376,23 @@ int32_t tc_proc_arch(uint8_t *out_buf, int32_t out_cap) {
     if (rlen <= 0 || rlen > out_cap) return -1;
     memcpy(out_buf, u.machine, (size_t)rlen);
     return rlen;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t tc_proc_getcwd(uint8_t *out_buf, int32_t out_cap) {
+    char buf[PATH_MAX];
+    if (!getcwd(buf, sizeof(buf))) return -1;
+    int32_t rlen = (int32_t)strlen(buf);
+    if (rlen <= 0 || rlen > out_cap) return -1;
+    memcpy(out_buf, buf, (size_t)rlen);
+    return rlen;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t tc_proc_chdir(const uint8_t *path_buf, int32_t path_len) {
+    if (path_len <= 0 || (size_t)path_len >= PATH_MAX) return -1;
+    if (memchr(path_buf, '\0', (size_t)path_len) != NULL) return -1;
+    char path[PATH_MAX];
+    copy_cstr(path_buf, path_len, path, sizeof(path));
+    return chdir(path) == 0 ? 0 : -1;
 }

@@ -224,3 +224,16 @@ test "Q05-05 (W1-09 r3) proved mandatory exec single-lock gate positive and drop
   assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 3, false, true), 9)
   assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 3, true, false), 9)
 }
+
+///|
+test "Q05-05 (W1-09 fu) proved exec path coherence gate positive and drop witnesses" {
+  // Positive: canonical absolute path is coherent whether cwd differs or not.
+  assert_true(q05_exec_path_coherent(true, true, true, true))
+  assert_true(q05_exec_path_coherent(true, true, true, false))
+  // Positive: relative path is coherent ONLY when cwd does not differ from caller.
+  assert_true(q05_exec_path_coherent(true, true, false, false))
+  // Drop controls: relative path with separate cwd, empty path, or embedded NUL rejected.
+  assert_false(q05_exec_path_coherent(true, true, false, true))
+  assert_false(q05_exec_path_coherent(false, true, true, false))
+  assert_false(q05_exec_path_coherent(true, false, true, false))
+}

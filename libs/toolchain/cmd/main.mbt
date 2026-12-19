@@ -542,6 +542,14 @@ fn run_verified_command_native(
       stderr: "native target required to execute binary",
     }
   }
+  guard cmd.program.has_prefix("/") && !cmd.program.contains("\u0000") else {
+    return {
+      exit_code: 126,
+      stdout: "",
+      stderr: "tool-error: verified executable path must be a canonical absolute path: " +
+      cmd.program,
+    }
+  }
   let tmp = match host_mkdtemp("mbt-tc-run-") {
     Some(d) => d
     None =>
@@ -569,16 +577,28 @@ fn run_verified_command_native(
 }
 
 ///|
+/// Resolve the Moon executable path ONCE against the caller's working directory
+/// into a canonical absolute path (via POSIX `realpath` + `S_ISREG`), BEFORE
+/// SHA-256 verification and execution. Fails closed on missing, directory,
+/// NUL-containing, or unresolvable paths.
 fn resolve_moon_binary_path(
   env_list : Array[(String, String)],
   moon_binary_override : String?,
-) -> String {
+) -> Result[String, String] {
   match moon_binary_override {
-    Some(b) => b
+    Some(raw) =>
+      match host_resolve_executable_path(raw) {
+        Some(abs_path) => Ok(abs_path)
+        None =>
+          Err(
+            "explicit moon executable path does not exist or cannot be resolved: " +
+            raw,
+          )
+      }
     None => {
       let custom_path = find_env_var_value(env_list, "PATH")
       let found = host_which("moon", custom_path)
-      if found.is_empty() {
+      let resolved = if found.is_empty() {
         let home = host_getenv("HOME")
         if !home.is_empty() && custom_path.is_empty() {
           host_which("moon", path_join(path_join(home, ".moon"), "bin"))
@@ -588,15 +608,22 @@ fn resolve_moon_binary_path(
       } else {
         found
       }
+      if !resolved.is_empty() && resolved.has_prefix("/") {
+        Ok(resolved)
+      } else {
+        Err("unable to locate executable 'moon' on PATH")
+      }
     }
   }
 }
 
 ///|
-/// Q05-05 (W1-09 r3): Execute `moon` using an ALREADY-RESOLVED `ResolvedLock`
-/// (reused directly without resolving a second time), unconditionally requiring
-/// a concrete active-architecture `moon` binary SHA-256 pin via the proved
-/// `@tc.backend_invoke_mandatory_lock_file` gate. Zero fallthrough on failure.
+/// Q05-05 (W1-09 fu): Execute `moon` using an ALREADY-RESOLVED `ResolvedLock`
+/// (reused directly without resolving a second time), resolving any relative or
+/// symlinked Moon executable ONCE against caller cwd to a canonical absolute
+/// path BEFORE mandatory active-architecture binary SHA-256 verification via
+/// `@tc.backend_invoke_mandatory_lock_file`. Both SHA-256 verification and
+/// `proc_stub.c` execution receive that exact canonical absolute path.
 fn run_moon_with_resolved_lock(
   resolved : @tc.ResolvedLock,
   args : Array[String],
@@ -618,7 +645,25 @@ fn run_moon_with_resolved_lock(
     None => [("LC_ALL", "C"), ("TZ", "UTC"), ("NO_COLOR", "1")]
   }
   let arch = resolve_active_arch(arch_override)
-  let resolved_bin = resolve_moon_binary_path(env_list, moon_binary_override)
+  let resolved_bin = match
+    resolve_moon_binary_path(env_list, moon_binary_override) {
+    Ok(abs_path) => abs_path
+    Err(msg) => {
+      let pre = @tc.backend_invoke_mandatory_lock_file(
+        Some(resolved),
+        true,
+        arch,
+        { tool: "moon", binary_path: "", args, cwd: Some(cwd), env: env_list },
+        fn(_) { @tc.LockVerdict::Failed },
+        lock_error_detail=msg,
+      )
+      return {
+        exit_code: 126,
+        stdout: "",
+        stderr: pre.verdict.as_word() + ": " + pre.detail,
+      }
+    }
+  }
   let mut captured : RunOutput = { exit_code: 126, stdout: "", stderr: "" }
   let pre = @tc.backend_invoke_mandatory_lock_file(
     Some(resolved),
@@ -707,21 +752,6 @@ fn run_moon_captured_verified(
 }
 
 ///|
-/// Default `moon` capture entry point: ALWAYS requires a valid resolved lock
-/// with a verified active-architecture `moon` binary SHA-256 pin (zero fallthrough).
-fn run_moon_captured(
-  args : Array[String],
-  cwd : String,
-  custom_env : Array[(String, String)]?,
-  clear_env : Bool,
-) -> RunOutput {
-  let (out, _) = run_moon_captured_verified(
-    args, cwd, custom_env, clear_env, None, [], None, None, None,
-  )
-  out
-}
-
-///|
 fn cli_doctor_verify(
   lock_path : String,
   lane_locks : Array[String],
@@ -807,12 +837,44 @@ fn cli_exec_tool_verified(
       return (126, buf.to_string(), err_res)
     }
   }
+  let resolved_binary = match host_resolve_executable_path(binary_path) {
+    Some(abs_path) => abs_path
+    None => {
+      let msg = "executable path does not exist or cannot be resolved: " +
+        binary_path
+      let err_res = @tc.backend_invoke_mandatory_lock_file(
+        Some(resolved),
+        true,
+        arch,
+        {
+          tool,
+          binary_path: "",
+          args: tool_args,
+          cwd: Some(cwd),
+          env: extra_env,
+        },
+        fn(_) { @tc.LockVerdict::Failed },
+        lock_error_detail=msg,
+      )
+      let buf = StringBuilder()
+      buf.write_string("{\"verdict\":\"tool-error\",\"executed\":false,\"detail\":")
+      write_json_str(buf, err_res.detail)
+      buf.write_char('}')
+      return (126, buf.to_string(), err_res)
+    }
+  }
   let mut run_out : RunOutput = { exit_code: 126, stdout: "", stderr: "" }
   let res = @tc.backend_invoke_mandatory_lock_file(
     Some(resolved),
     true,
     arch,
-    { tool, binary_path, args: tool_args, cwd: Some(cwd), env: extra_env },
+    {
+      tool,
+      binary_path: resolved_binary,
+      args: tool_args,
+      cwd: Some(cwd),
+      env: extra_env,
+    },
     fn(verified_cmd) {
       run_out = run_verified_command_native(verified_cmd, cwd, clear_env)
       if run_out.exit_code == 0 {
@@ -1252,32 +1314,33 @@ fn mbti_lists_equal(
 }
 
 ///|
-fn run_verify_m0_with_lanes(
+fn run_verify_m0_with_resolved_lock(
+  resolved : @tc.ResolvedLock,
   project_dir : String,
   runs : Int,
   scratch_root : String?,
-  lock_opt : String?,
-  lane_locks : Array[String],
-  target_lane : String?,
   arch_override : String?,
   moon_bin_override : String?,
 ) -> M0Report {
-  let (resolved, _) = match
-    resolve_cli_lock(lock_opt, project_dir, lane_locks, target_lane) {
-    Ok(pair) => pair
-    Err(_) =>
-      return {
-        toolchain_digest: None,
-        project_dir,
-        runs,
-        identical_check_bytes: false,
-        identical_parsed_diagnostics: false,
-        identical_mbti_bytes: false,
-        passed: false,
-        snapshots: [],
-      }
-  }
   let tc_digest : String? = Some(resolved.toolchain_digest)
+  let resolved_moon_override : String? = match moon_bin_override {
+    Some(raw) =>
+      match host_resolve_executable_path(raw) {
+        Some(abs_path) => Some(abs_path)
+        None =>
+          return {
+            toolchain_digest: tc_digest,
+            project_dir,
+            runs,
+            identical_check_bytes: false,
+            identical_parsed_diagnostics: false,
+            identical_mbti_bytes: false,
+            passed: false,
+            snapshots: [],
+          }
+      }
+    None => None
+  }
   let snapshots : Array[M0Snapshot] = []
   let owned_scratch : String? = match scratch_root {
     Some(_) => None
@@ -1305,7 +1368,7 @@ fn run_verify_m0_with_lanes(
       None,
       false,
       arch_override,
-      moon_bin_override,
+      resolved_moon_override,
     )
     let inf = run_moon_with_resolved_lock(
       resolved,
@@ -1314,7 +1377,7 @@ fn run_verify_m0_with_lanes(
       None,
       false,
       arch_override,
-      moon_bin_override,
+      resolved_moon_override,
     )
     let mbtis = collect_mbti_digests(project_dir)
     let combined = chk.stdout + "\n" + chk.stderr
@@ -1385,21 +1448,33 @@ fn run_verify_m0_with_lanes(
 }
 
 ///|
-fn run_verify_m0(
+fn run_verify_m0_with_lanes(
   project_dir : String,
   runs : Int,
   scratch_root : String?,
   lock_opt : String?,
+  lane_locks : Array[String],
+  target_lane : String?,
+  arch_override : String?,
+  moon_bin_override : String?,
 ) -> M0Report {
-  run_verify_m0_with_lanes(
-    project_dir,
-    runs,
-    scratch_root,
-    lock_opt,
-    [],
-    None,
-    None,
-    None,
+  let (resolved, _) = match
+    resolve_cli_lock(lock_opt, project_dir, lane_locks, target_lane) {
+    Ok(pair) => pair
+    Err(_) =>
+      return {
+        toolchain_digest: None,
+        project_dir,
+        runs,
+        identical_check_bytes: false,
+        identical_parsed_diagnostics: false,
+        identical_mbti_bytes: false,
+        passed: false,
+        snapshots: [],
+      }
+  }
+  run_verify_m0_with_resolved_lock(
+    resolved, project_dir, runs, scratch_root, arch_override, moon_bin_override,
   )
 }
 
@@ -1609,20 +1684,99 @@ fn detect_smt_solver() -> (String?, String) {
 }
 
 ///|
-fn run_self_test(cwd : String, lock_opt : String?) -> Int {
+/// Q05-05 (W1-09 fu): Run self-test Step 14a solverless `moon prove` probe in a
+/// fresh scratch project directory outside the repository, reusing the single
+/// resolved lock from self-test entry instead of re-resolving from scratch cwd.
+fn run_selftest_solverless_prove_probe(
+  resolved : @tc.ResolvedLock,
+  pdir : String,
+  empty_bin : String,
+  arch_override : String?,
+  moon_bin_override : String?,
+) -> Result[(String, String), String] {
+  let home = host_getenv("HOME")
+  let moon_bin = path_join(home, ".moon/bin")
+  let tmpdir = host_getenv("TMPDIR")
+  let solverless_env : Array[(String, String)] = [
+    ("HOME", home),
+    ("PATH", moon_bin + ":" + empty_bin),
+    ("LC_ALL", "C"),
+    ("TZ", "UTC"),
+    ("NO_COLOR", "1"),
+  ]
+  if !tmpdir.is_empty() {
+    solverless_env.push(("TMPDIR", tmpdir))
+  }
+  let prv_missing_raw = run_moon_with_resolved_lock(
+    resolved,
+    ["prove", "--output-json"],
+    pdir,
+    Some(solverless_env),
+    true,
+    arch_override,
+    moon_bin_override,
+  )
+  if prv_missing_raw.exit_code == 0 {
+    return Err("expected non-zero exit for solver-less moon prove")
+  }
+  let prv_missing = @tc.parse_prove_output(
+    prv_missing_raw.exit_code,
+    prv_missing_raw.stdout + "\n" + prv_missing_raw.stderr,
+  ) catch {
+    err => return Err("parse_prove_output: " + format_tc_err(err))
+  }
+  let (ms_status, ms_detail) = prove_status_strings(prv_missing.status)
+  if ms_status != "tool-error" || ms_detail != "missing_solver" {
+    return Err(
+      "expected missing_solver, got " +
+      ms_status +
+      "/" +
+      ms_detail +
+      " (stderr=" +
+      prv_missing_raw.stderr +
+      ")",
+    )
+  }
+  Ok((ms_status, ms_detail))
+}
+
+///|
+fn run_self_test_with_options(
+  cwd : String,
+  lock_opt : String?,
+  lane_locks : Array[String],
+  target_lane : String?,
+  arch_override : String?,
+  moon_bin_override : String?,
+) -> Int {
   if !host_is_native() {
     println("ERROR: self-test requires native target")
     return 1
   }
+  let resolved_moon_bin : String? = match moon_bin_override {
+    Some(raw) =>
+      match host_resolve_executable_path(raw) {
+        Some(abs_path) => Some(abs_path)
+        None => {
+          println(
+            "SELF-TEST FAIL: tool-error: explicit moon executable path does not exist or cannot be resolved: " +
+            raw,
+          )
+          return 1
+        }
+      }
+    None => None
+  }
   let tc_dir = resolve_toolchain_dir(cwd)
-  let (lock_path_opt, tc_digest_opt) = read_lock_digest(lock_opt, tc_dir)
-  let expected_tc = match tc_digest_opt {
-    Some(d) => d
-    None => {
-      println("SELF-TEST FAIL: could not locate toolchain.lock from " + tc_dir)
+  let (resolved, resolved_lock_path) = match
+    resolve_cli_lock(lock_opt, tc_dir, lane_locks, target_lane) {
+    Ok(pair) => pair
+    Err(msg) => {
+      println("SELF-TEST FAIL: could not resolve toolchain lock: " + msg)
       return 1
     }
   }
+  let expected_tc = resolved.toolchain_digest
   let scratch = match host_mkdtemp("mbt-tc-selftest-") {
     Some(d) => d
     None => {
@@ -1633,32 +1787,30 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   let mut checks_verified = 0
 
   // 1. lock-digest parses cleanly
-  match lock_path_opt {
-    Some(lp) => {
-      let lock_txt = @fs.read_file_to_string(lp) catch {
-        _ => return fail_selftest("cannot read lock file", scratch)
-      }
-      ignore(
-        @tc.parse_toolchain_lock(lock_txt) catch {
-          err =>
-            return fail_selftest(
-              "parse_toolchain_lock failed: " + format_tc_err(err),
-              scratch,
-            )
-        },
-      )
-      checks_verified = checks_verified + 1
-    }
-    None => return fail_selftest("missing lock path", scratch)
+  let lock_txt = @fs.read_file_to_string(resolved_lock_path) catch {
+    _ => return fail_selftest("cannot read lock file", scratch)
   }
+  ignore(
+    @tc.parse_toolchain_lock(lock_txt) catch {
+      err =>
+        return fail_selftest(
+          "parse_toolchain_lock failed: " + format_tc_err(err),
+          scratch,
+        )
+    },
+  )
+  checks_verified = checks_verified + 1
 
   // 2. moon check --output-json --deny-warn (populates default _build index for moon ide)
   let chk_tdir = path_join(scratch, "chk")
-  let chk_raw = run_moon_captured(
+  let chk_raw = run_moon_with_resolved_lock(
+    resolved,
     ["check", "--output-json", "--deny-warn"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if chk_raw.exit_code != 0 {
     return fail_selftest(
@@ -1680,11 +1832,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
 
   // 3. moon test --test-failure-json
   let tst_tdir = path_join(scratch, "tst")
-  let tst_raw = run_moon_captured(
+  let tst_raw = run_moon_with_resolved_lock(
+    resolved,
     ["test", "--test-failure-json", "--target-dir", tst_tdir],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if tst_raw.exit_code != 0 {
     return fail_selftest(
@@ -1713,11 +1868,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 4. moon info
-  let inf_raw = run_moon_captured(
+  let inf_raw = run_moon_with_resolved_lock(
+    resolved,
     ["info", "--target-dir", chk_tdir],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if inf_raw.exit_code != 0 {
     return fail_selftest("moon info failed", scratch)
@@ -1735,11 +1893,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 5. moon ide peek-def
-  let peek_raw = run_moon_captured(
+  let peek_raw = run_moon_with_resolved_lock(
+    resolved,
     ["ide", "peek-def", "canonical_toolchain_digest", "--json", "--no-check"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if peek_raw.exit_code != 0 {
     return fail_selftest("ide peek-def failed: " + peek_raw.stderr, scratch)
@@ -1754,7 +1915,8 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 6. moon ide find-references
-  let refs_raw = run_moon_captured(
+  let refs_raw = run_moon_with_resolved_lock(
+    resolved,
     [
       "ide",
       "find-references",
@@ -1765,6 +1927,8 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if refs_raw.exit_code != 0 {
     return fail_selftest("ide find-references failed", scratch)
@@ -1788,7 +1952,8 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 7. moon ide rename (dry-run)
-  let ren_raw = run_moon_captured(
+  let ren_raw = run_moon_with_resolved_lock(
+    resolved,
     [
       "ide",
       "rename",
@@ -1799,6 +1964,8 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if ren_raw.exit_code != 0 {
     return fail_selftest("ide rename failed", scratch)
@@ -1820,11 +1987,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
     defs[0].range.start.line.to_string() +
     ":" +
     defs[0].range.start.col.to_string()
-  let hov_raw = run_moon_captured(
+  let hov_raw = run_moon_with_resolved_lock(
+    resolved,
     ["ide", "hover", "--loc", hover_loc, "--json", "--no-check"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if hov_raw.exit_code != 0 {
     return fail_selftest("ide hover failed: " + hov_raw.stderr, scratch)
@@ -1839,11 +2009,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 9. moon ide outline
-  let out_raw = run_moon_captured(
+  let out_raw = run_moon_with_resolved_lock(
+    resolved,
     ["ide", "outline", "./lock.mbt", "--no-check"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if out_raw.exit_code != 0 {
     return fail_selftest("ide outline failed", scratch)
@@ -1864,11 +2037,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 10. moon ide analyze
-  let ana_raw = run_moon_captured(
+  let ana_raw = run_moon_with_resolved_lock(
+    resolved,
     ["ide", "analyze", "--no-check"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if ana_raw.exit_code != 0 {
     return fail_selftest("ide analyze failed", scratch)
@@ -1886,11 +2062,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 11. moon ide doc
-  let doc_raw = run_moon_captured(
+  let doc_raw = run_moon_with_resolved_lock(
+    resolved,
     ["ide", "doc", "canonical_toolchain_digest", "--no-check"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if doc_raw.exit_code != 0 {
     return fail_selftest("ide doc failed", scratch)
@@ -1902,11 +2081,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 12. moon ide workspace-symbols
-  let ws_raw = run_moon_captured(
+  let ws_raw = run_moon_with_resolved_lock(
+    resolved,
     ["ide", "workspace-symbols", "ToolchainLock", "--json", "--no-check"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if ws_raw.exit_code != 0 {
     return fail_selftest("ide workspace-symbols failed", scratch)
@@ -1930,11 +2112,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   checks_verified = checks_verified + 1
 
   // 13. moon ide codelens
-  let cl_raw = run_moon_captured(
+  let cl_raw = run_moon_with_resolved_lock(
+    resolved,
     ["ide", "codelens", "./lock.mbt", "--json", "--no-check"],
     tc_dir,
     None,
     false,
+    arch_override,
+    resolved_moon_bin,
   )
   if cl_raw.exit_code != 0 {
     return fail_selftest("ide codelens failed", scratch)
@@ -1971,44 +2156,12 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
   ) catch {
     _ => return fail_selftest("failed writing prove lib.mbt", scratch)
   }
-  let home = host_getenv("HOME")
-  let moon_bin = path_join(home, ".moon/bin")
-  let tmpdir = host_getenv("TMPDIR")
-  let solverless_env : Array[(String, String)] = [
-    ("HOME", home),
-    ("PATH", moon_bin + ":" + empty_bin),
-    ("LC_ALL", "C"),
-    ("TZ", "UTC"),
-    ("NO_COLOR", "1"),
-  ]
-  if !tmpdir.is_empty() {
-    solverless_env.push(("TMPDIR", tmpdir))
-  }
-  let prv_missing_raw = run_moon_captured(
-    ["prove", "--output-json"],
-    pdir,
-    Some(solverless_env),
-    true,
-  )
-  if prv_missing_raw.exit_code == 0 {
-    return fail_selftest(
-      "expected non-zero exit for solver-less moon prove",
-      scratch,
-    )
-  }
-  let prv_missing = @tc.parse_prove_output(
-    prv_missing_raw.exit_code,
-    prv_missing_raw.stdout + "\n" + prv_missing_raw.stderr,
-  ) catch {
-    err =>
-      return fail_selftest("parse_prove_output: " + format_tc_err(err), scratch)
-  }
-  let (ms_status, ms_detail) = prove_status_strings(prv_missing.status)
-  if ms_status != "tool-error" || ms_detail != "missing_solver" {
-    return fail_selftest(
-      "expected missing_solver, got " + ms_status + "/" + ms_detail,
-      scratch,
-    )
+  match
+    run_selftest_solverless_prove_probe(
+      resolved, pdir, empty_bin, arch_override, resolved_moon_bin,
+    ) {
+    Ok(_) => ()
+    Err(msg) => return fail_selftest(msg, scratch)
   }
   checks_verified = checks_verified + 1
 
@@ -2023,11 +2176,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
         ("TZ", "UTC"),
         ("NO_COLOR", "1"),
       ]
-      let prv_ok_raw = run_moon_captured(
+      let prv_ok_raw = run_moon_with_resolved_lock(
+        resolved,
         ["prove", "--output-json"],
         pdir,
         Some(solver_env),
         false,
+        arch_override,
+        resolved_moon_bin,
       )
       if prv_ok_raw.exit_code != 0 {
         return fail_selftest(
@@ -2077,11 +2233,14 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
       ) catch {
         _ => return fail_selftest("failed writing bad prove lib.mbt", scratch)
       }
-      let prv_bad_raw = run_moon_captured(
+      let prv_bad_raw = run_moon_with_resolved_lock(
+        resolved,
         ["prove", "--output-json"],
         bad_dir,
         Some(solver_env),
         false,
+        arch_override,
+        resolved_moon_bin,
       )
       if prv_bad_raw.exit_code == 0 {
         return fail_selftest(
@@ -2109,9 +2268,16 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
     None => ()
   }
 
-  // 15. M0 3-run byte-identical reproducibility gate
+  // 15. M0 3-run byte-identical reproducibility gate (reusing the exact same resolved lock)
   let m0_scratch = path_join(scratch, "m0")
-  let m0 = run_verify_m0(tc_dir, 3, Some(m0_scratch), lock_opt)
+  let m0 = run_verify_m0_with_resolved_lock(
+    resolved,
+    tc_dir,
+    3,
+    Some(m0_scratch),
+    arch_override,
+    resolved_moon_bin,
+  )
   if !m0.passed ||
     !m0.identical_check_bytes ||
     !m0.identical_mbti_bytes ||
@@ -2149,7 +2315,7 @@ fn run_self_test(cwd : String, lock_opt : String?) -> Int {
 ///|
 fn print_usage() -> Unit {
   println(
-    "Usage: toolchain-cli [--cwd DIR] [--lock PATH] <subcommand> [options]\nAll tool execution subcommands require a verified active-architecture binary sha256 pin by default.\nSubcommands:\n  lock-digest [--raw]\n  verify-m0 [--runs N] [--scratch-root DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  doctor --lock PATH [--lane-lock P]* [--lane L] [--arch A] --probe TOOL:VER:BINPATH...\n  exec --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --binary PATH [-- ARGS...]\n  install --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --artifact FILE --target PATH\n  check-install-plan --lock PATH [--lane-lock P]* [--lane L] [--arch A] --context ci|container --step TOOL|SRC|SHA|PINNED...\n  run-ide <subcmd> [args...] [--loc L] [--include-definition] [--apply] [--no-check] [--target T] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  self-test\n  check [--frozen] [--deny-warn] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  test [--frozen] [--filter F] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  info [--frozen] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  prove [--frozen] [--why3-config P] [--target-dir DIR] [--machine-int --prelude-dir DIR [--prelude-file F]] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]",
+    "Usage: toolchain-cli [--cwd DIR] [--lock PATH] <subcommand> [options]\nAll tool execution subcommands require a verified active-architecture binary sha256 pin by default.\nSubcommands:\n  lock-digest [--raw]\n  verify-m0 [--runs N] [--scratch-root DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  doctor --lock PATH [--lane-lock P]* [--lane L] [--arch A] --probe TOOL:VER:BINPATH...\n  exec --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --binary PATH [-- ARGS...]\n  install --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --artifact FILE --target PATH\n  check-install-plan --lock PATH [--lane-lock P]* [--lane L] [--arch A] --context ci|container --step TOOL|SRC|SHA|PINNED...\n  run-ide <subcmd> [args...] [--loc L] [--include-definition] [--apply] [--no-check] [--target T] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  self-test [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  check [--frozen] [--deny-warn] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  test [--frozen] [--filter F] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  info [--frozen] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  prove [--frozen] [--why3-config P] [--target-dir DIR] [--machine-int --prelude-dir DIR [--prelude-file F]] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]",
   )
 }
 
@@ -2977,6 +3143,10 @@ fn main {
     println(out_json)
     @env.exit(rc)
   } else if cmd == "self-test" {
+    let lane_locks : Array[String] = []
+    let mut target_lane : String? = None
+    let mut arch_override : String? = None
+    let mut moon_bin_override : String? = None
     while idx < args.length() {
       let a = args[idx]
       if a == "--cwd" && idx + 1 < args.length() {
@@ -2985,11 +3155,27 @@ fn main {
       } else if a == "--lock" && idx + 1 < args.length() {
         lock_opt = Some(args[idx + 1])
         idx = idx + 2
+      } else if a == "--lane-lock" && idx + 1 < args.length() {
+        lane_locks.push(args[idx + 1])
+        idx = idx + 2
+      } else if (a == "--lane" || a == "--target-lane") &&
+        idx + 1 < args.length() {
+        target_lane = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--arch" && idx + 1 < args.length() {
+        arch_override = Some(args[idx + 1])
+        idx = idx + 2
+      } else if (a == "--moon-binary" || a == "--moon-bin") &&
+        idx + 1 < args.length() {
+        moon_bin_override = Some(args[idx + 1])
+        idx = idx + 2
       } else {
         idx = idx + 1
       }
     }
-    let rc = run_self_test(cwd, lock_opt)
+    let rc = run_self_test_with_options(
+      cwd, lock_opt, lane_locks, target_lane, arch_override, moon_bin_override,
+    )
     @env.exit(rc)
   } else {
     println("ERROR: unknown subcommand: " + cmd)

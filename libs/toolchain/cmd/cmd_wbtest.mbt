@@ -1,6 +1,43 @@
 ///| Cross-target (native, wasm, js) unit tests for `libs/toolchain/cmd` helpers.
 
 ///|
+fn run_moon_captured(
+  args : Array[String],
+  cwd : String,
+  custom_env : Array[(String, String)]?,
+  clear_env : Bool,
+) -> RunOutput {
+  let (out, _) = run_moon_captured_verified(
+    args, cwd, custom_env, clear_env, None, [], None, None, None,
+  )
+  out
+}
+
+///|
+fn run_verify_m0(
+  project_dir : String,
+  runs : Int,
+  scratch_root : String?,
+  lock_opt : String?,
+) -> M0Report {
+  run_verify_m0_with_lanes(
+    project_dir,
+    runs,
+    scratch_root,
+    lock_opt,
+    [],
+    None,
+    None,
+    None,
+  )
+}
+
+///|
+fn run_self_test(cwd : String, lock_opt : String?) -> Int {
+  run_self_test_with_options(cwd, lock_opt, [], None, None, None)
+}
+
+///|
 test "path_join and path_parent normalize POSIX paths" {
   assert_eq(path_join("/repo/libs", "toolchain"), "/repo/libs/toolchain")
   assert_eq(path_join("/repo/libs/", "toolchain"), "/repo/libs/toolchain")
@@ -821,4 +858,510 @@ test "W1-09 r3: default invocation with NEEDS-RUN active-arch moon pin or missin
   assert_false(@fs.path_exists(marker))
 
   host_rm_rf(tmp)
+}
+
+///|
+test "W1-09 fu: self-test resolves explicit lock once and passes it to all probes including scratch solver probe" {
+  if !host_is_native() {
+    return
+  }
+  let home = host_getenv("HOME")
+  let cur_path = host_getenv("PATH")
+  let moon_in_path = host_which("moon", cur_path)
+  let real_moon = if !moon_in_path.is_empty() {
+    moon_in_path
+  } else if !home.is_empty() {
+    host_which("moon", path_join(path_join(home, ".moon"), "bin"))
+  } else {
+    ""
+  }
+  assert_true(!real_moon.is_empty())
+  let real_moon_bytes = @fs.read_file_to_bytes(real_moon) catch {
+    _ => fail("failed reading real moon binary at " + real_moon)
+  }
+  let real_moon_sha = sha256_bytes_hex(real_moon_bytes)
+
+  let tmp = match host_mkdtemp("mbt-w1-09-fu-selftest-") {
+    Some(d) => d
+    None => fail("failed creating temp dir")
+  }
+  let proj = path_join(tmp, "proj")
+  let lock_dir = path_join(tmp, "explicit")
+  ignore(host_mkdir_p(proj))
+  ignore(host_mkdir_p(lock_dir))
+  @fs.write_string_to_file(
+    path_join(proj, "moon.mod"),
+    "name = \"hoskinson/agentic_toolchain\"\nversion = \"0.1.0\"\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write moon.mod failed")
+    }
+  }
+  @fs.write_string_to_file(path_join(proj, "moon.pkg"), "") catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write moon.pkg failed")
+    }
+  }
+  @fs.write_string_to_file(
+    path_join(proj, "lock.mbt"),
+    "///|\npub(all) struct ToolchainLock {\n  x : Int\n}\n\n///|\npub fn canonical_toolchain_digest(s : String) -> String {\n  s\n}\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lock.mbt failed")
+    }
+  }
+  @fs.write_string_to_file(
+    path_join(proj, "lock_test.mbt"),
+    "///|\ntest \"t1\" { assert_eq(@agentic_toolchain.canonical_toolchain_digest(\"1\"), \"1\") }\n///|\ntest \"t2\" { assert_eq(@agentic_toolchain.canonical_toolchain_digest(\"2\"), \"2\") }\n///|\ntest \"t3\" { assert_eq(@agentic_toolchain.canonical_toolchain_digest(\"3\"), \"3\") }\n///|\ntest \"t4\" { assert_eq(@agentic_toolchain.canonical_toolchain_digest(\"4\"), \"4\") }\n///|\ntest \"t5\" { assert_eq(@agentic_toolchain.canonical_toolchain_digest(\"5\"), \"5\") }\n///|\ntest \"t6\" { assert_eq(@agentic_toolchain.canonical_toolchain_digest(\"6\"), \"6\") }\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lock_test.mbt failed")
+    }
+  }
+
+  let make_lock_toml = fn(moon_sha : String) -> String {
+    "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\ntoolchain = \"1.0.0-rc2+ca74ebe6d\"\ncore = \"1.0.0-rc2+ca74ebe6d\"\nmoon = \"0.1.20261207 (454d7df 2026-12-07)\"\nmoonc = \"v1.0.0-rc2+ca74ebe6d (2026-12-04)\"\nmoonrun = \"0.1.20261207 (454d7df 2026-12-07)\"\nx = \"0.5.9\"\nx_checksum = \"410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    moon_sha +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+    moon_sha +
+    "\"\n\n[verification]\nwhy3 = \"1.7.2\"\nsolvers = [\"z3 5.5.0\"]\n\n[syntax]\ntree_sitter_moonbit = \"dd8c9ebab659cf5cd039342704e42aca88b2b34a\"\nmoonbit_parser = \"d7972eacc35bf9fa6eeaa0d0135096b17227270a\"\nmoonbit_agent_guide = \"7fc203dfb9d0926c1b7d36ff02527cfdf4c8e442\"\ntree_sitter_cli = \"0.26.9\"\n\n[platform]\nfact_extractor = \"0.1.0\"\nfact_schema = \"moonbit-source-facts/1\"\nquint = \"0.35.0\"\ngraphify = \"0.9.121\"\nsqlite3 = \"3.54.0\"\nbubblewrap = \"0.13.1\"\nclang = \"23.1.3\"\nnode = \"26.13.1\"\n"
+  }
+  let valid_lock = path_join(lock_dir, "valid.lock")
+  let bad_lock = path_join(lock_dir, "tampered.lock")
+  @fs.write_string_to_file(valid_lock, make_lock_toml(real_moon_sha)) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write valid_lock failed")
+    }
+  }
+  @fs.write_string_to_file(
+    bad_lock,
+    make_lock_toml(
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    ),
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write bad_lock failed")
+    }
+  }
+
+  // proj and scratch are completely outside the repo with NO toolchain.lock!
+  // Self-test must resolve `valid_lock` ONCE and pass it to every Moon probe,
+  // including Step 14a solverless `moon prove` -> missing_solver and Step 15 M0.
+  let ok_rc = run_self_test(proj, Some(valid_lock))
+  let bad_rc = run_self_test(proj, Some(bad_lock))
+  host_rm_rf(tmp)
+  assert_eq(ok_rc, 0)
+  assert_eq(bad_rc, 1)
+}
+
+///|
+test "W1-09 fu: relative --moon-bin and --binary resolve once against caller cwd before SHA-256 check and exec" {
+  if !host_is_native() {
+    return
+  }
+  let orig_cwd = host_getcwd()
+  assert_true(!orig_cwd.is_empty())
+  let tmp = match host_mkdtemp("mbt-w1-09-fu-relmoon-") {
+    Some(d) => d
+    None => fail("failed creating temp dir")
+  }
+  let dir_a = path_join(tmp, "caller_a")
+  let dir_a_bin = path_join(dir_a, "bin")
+  let dir_b = path_join(tmp, "project_b")
+  let dir_b_bin = path_join(dir_b, "bin")
+  ignore(host_mkdir_p(dir_a_bin))
+  ignore(host_mkdir_p(dir_b_bin))
+
+  let marker_a = path_join(tmp, "marker_a.txt")
+  let marker_b = path_join(tmp, "marker_b.txt")
+  let moon_a = path_join(dir_a_bin, "moon")
+  let moon_b = path_join(dir_b_bin, "moon")
+  let moon_a_link = path_join(dir_a_bin, "moon_link")
+
+  let script_a = "#!/bin/sh\necho DIR_A_RAN > \"" +
+    marker_a +
+    "\"\necho '[]'\nexit 0\n"
+  let script_b = "#!/bin/sh\necho DIR_B_TAMPERED_RAN > \"" +
+    marker_b +
+    "\"\necho '[]'\nexit 0\n"
+  @fs.write_string_to_file(moon_a, script_a) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write moon_a failed")
+    }
+  }
+  @fs.write_string_to_file(moon_b, script_b) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write moon_b failed")
+    }
+  }
+  ignore(
+    host_run_cmd(
+      ["chmod", "+x", moon_a, moon_b],
+      tmp,
+      [],
+      false,
+      path_join(tmp, "ch.out"),
+      path_join(tmp, "ch.err"),
+    ),
+  )
+  ignore(
+    host_run_cmd(
+      ["ln", "-s", "moon", moon_a_link],
+      dir_a_bin,
+      [],
+      false,
+      path_join(tmp, "ln.out"),
+      path_join(tmp, "ln.err"),
+    ),
+  )
+  let sha_a = sha256_bytes_hex(
+    @fs.read_file_to_bytes(moon_a) catch {
+      _ => {
+        host_rm_rf(tmp)
+        fail("read moon_a failed")
+      }
+    },
+  )
+  let sha_b = sha256_bytes_hex(
+    @fs.read_file_to_bytes(moon_b) catch {
+      _ => {
+        host_rm_rf(tmp)
+        fail("read moon_b failed")
+      }
+    },
+  )
+  assert_true(sha_a != sha_b)
+
+  let lock_a = path_join(tmp, "lock_a.lock")
+  let lock_b = path_join(tmp, "lock_b.lock")
+  let make_pin_lock = fn(h : String) -> String {
+    "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    h +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+    h +
+    "\"\n\n[z3]\nversion = \"5.5.0\"\nbinary_sha256_linux_x86_64 = \"" +
+    h +
+    "\"\nbinary_sha256_linux_aarch64 = \"" +
+    h +
+    "\"\n"
+  }
+  @fs.write_string_to_file(lock_a, make_pin_lock(sha_a)) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lock_a failed")
+    }
+  }
+  @fs.write_string_to_file(lock_b, make_pin_lock(sha_b)) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lock_b failed")
+    }
+  }
+
+  let changed = host_chdir(dir_a)
+
+  // Case 1: Caller dir A's ./bin/moon matches lock_a, project --cwd dir B's differs.
+  // Checked AND executed binary MUST be dir A's exact binary (dir B NEVER runs).
+  let (out_1, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    dir_b,
+    None,
+    false,
+    Some(lock_a),
+    [],
+    None,
+    None,
+    Some("./bin/moon"),
+  )
+  let a_ran_1 = @fs.path_exists(marker_a)
+  let b_ran_1 = @fs.path_exists(marker_b)
+  try @fs.remove_file(marker_a) catch { _ => () }
+  try @fs.remove_file(marker_b) catch { _ => () }
+
+  // Case 2: Caller dir A's ./bin/moon mismatches lock_b, even though dir B's matches lock_b.
+  // Must be rejected with tool-error and ZERO executions of either binary!
+  let (out_2, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    dir_b,
+    None,
+    false,
+    Some(lock_b),
+    [],
+    None,
+    None,
+    Some("./bin/moon"),
+  )
+  let a_ran_2 = @fs.path_exists(marker_a)
+  let b_ran_2 = @fs.path_exists(marker_b)
+  try @fs.remove_file(marker_a) catch { _ => () }
+  try @fs.remove_file(marker_b) catch { _ => () }
+
+  // Case 3: Relative symlink ./bin/moon_link in dir A -> dir A's moon, project --cwd dir B.
+  let (out_3, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    dir_b,
+    None,
+    false,
+    Some(lock_a),
+    [],
+    None,
+    None,
+    Some("./bin/moon_link"),
+  )
+  let a_ran_3 = @fs.path_exists(marker_a)
+  let b_ran_3 = @fs.path_exists(marker_b)
+  try @fs.remove_file(marker_a) catch { _ => () }
+  try @fs.remove_file(marker_b) catch { _ => () }
+
+  // Case 4: Non-existent relative path -> tool-error and ZERO executions!
+  let (out_4, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    dir_b,
+    None,
+    false,
+    Some(lock_a),
+    [],
+    None,
+    None,
+    Some("./bin/does_not_exist"),
+  )
+  let a_ran_4 = @fs.path_exists(marker_a)
+  let b_ran_4 = @fs.path_exists(marker_b)
+
+  // Case 5: Directory path ./bin -> tool-error and ZERO executions!
+  let (out_5, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    dir_b,
+    None,
+    false,
+    Some(lock_a),
+    [],
+    None,
+    None,
+    Some("./bin"),
+  )
+  let a_ran_5 = @fs.path_exists(marker_a)
+  let b_ran_5 = @fs.path_exists(marker_b)
+
+  // Case 6: cli_exec_tool_verified with relative ./bin/moon and separate --cwd dir_b!
+  let (exec_ok_rc, _, exec_ok_res) = cli_exec_tool_verified(
+    lock_a,
+    [],
+    None,
+    None,
+    "z3",
+    "./bin/moon",
+    [],
+    dir_b,
+    [("LC_ALL", "C"), ("TZ", "UTC")],
+    false,
+  )
+  let a_ran_6 = @fs.path_exists(marker_a)
+  let b_ran_6 = @fs.path_exists(marker_b)
+  try @fs.remove_file(marker_a) catch { _ => () }
+  try @fs.remove_file(marker_b) catch { _ => () }
+
+  let (exec_bad_rc, _, exec_bad_res) = cli_exec_tool_verified(
+    lock_b,
+    [],
+    None,
+    None,
+    "z3",
+    "./bin/moon",
+    [],
+    dir_b,
+    [("LC_ALL", "C"), ("TZ", "UTC")],
+    false,
+  )
+  let a_ran_7 = @fs.path_exists(marker_a)
+  let b_ran_7 = @fs.path_exists(marker_b)
+
+  // ALWAYS restore caller cwd and remove temp files BEFORE asserting!
+  let restored = host_chdir(orig_cwd)
+  host_rm_rf(tmp)
+
+  assert_true(changed)
+  assert_true(restored)
+
+  // Case 1 assertions
+  assert_eq(out_1.exit_code, 0)
+  assert_true(a_ran_1)
+  assert_false(b_ran_1)
+
+  // Case 2 assertions
+  assert_eq(out_2.exit_code, 126)
+  assert_true(out_2.stderr.contains("tool-error"))
+  assert_false(a_ran_2)
+  assert_false(b_ran_2)
+
+  // Case 3 assertions
+  assert_eq(out_3.exit_code, 0)
+  assert_true(a_ran_3)
+  assert_false(b_ran_3)
+
+  // Case 4 assertions
+  assert_eq(out_4.exit_code, 126)
+  assert_true(out_4.stderr.contains("tool-error"))
+  assert_false(a_ran_4)
+  assert_false(b_ran_4)
+
+  // Case 5 assertions
+  assert_eq(out_5.exit_code, 126)
+  assert_true(out_5.stderr.contains("tool-error"))
+  assert_false(a_ran_5)
+  assert_false(b_ran_5)
+
+  // Case 6 assertions
+  assert_eq(exec_ok_rc, 0)
+  assert_true(exec_ok_res.executed)
+  assert_true(a_ran_6)
+  assert_false(b_ran_6)
+
+  // Case 7 assertions
+  assert_eq(exec_bad_rc, 126)
+  assert_false(exec_bad_res.executed)
+  assert_eq(exec_bad_res.verdict, @tc.LockVerdict::ToolError)
+  assert_false(a_ran_7)
+  assert_false(b_ran_7)
+}
+
+///|
+test "W1-09 fu: self-test solver probe preserves lane-resolved lock in scratch dir outside repo" {
+  if !host_is_native() {
+    return
+  }
+  let home = host_getenv("HOME")
+  let cur_path = host_getenv("PATH")
+  let moon_in_path = host_which("moon", cur_path)
+  let real_moon = if !moon_in_path.is_empty() {
+    moon_in_path
+  } else if !home.is_empty() {
+    host_which("moon", path_join(path_join(home, ".moon"), "bin"))
+  } else {
+    ""
+  }
+  assert_true(!real_moon.is_empty())
+  let real_moon_sha = sha256_bytes_hex(
+    @fs.read_file_to_bytes(real_moon) catch {
+      _ => fail("read real moon failed")
+    },
+  )
+
+  let tmp = match host_mkdtemp("mbt-w1-09-fu-lane-probe-") {
+    Some(d) => d
+    None => fail("failed creating temp dir")
+  }
+  let pdir = path_join(tmp, "valid_prove")
+  let empty_bin = path_join(tmp, "empty_bin")
+  let locks_dir = path_join(tmp, "locks")
+  ignore(host_mkdir_p(pdir))
+  ignore(host_mkdir_p(empty_bin))
+  ignore(host_mkdir_p(locks_dir))
+
+  @fs.write_string_to_file(
+    path_join(pdir, "moon.mod"),
+    "name = \"hoskinson/prove_lane_probe\"\nversion = \"0.1.0\"\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write moon.mod failed")
+    }
+  }
+  @fs.write_string_to_file(
+    path_join(pdir, "moon.pkg"),
+    "proof_enabled = true\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write moon.pkg failed")
+    }
+  }
+  @fs.write_string_to_file(
+    path_join(pdir, "lib.mbt"),
+    "///|\npub fn inc(x : Int) -> Int where {\n  proof_require: x < 100,\n  proof_ensure: r => r == x + 1,\n} {\n  x + 1\n}\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lib.mbt failed")
+    }
+  }
+
+  let lane_path = path_join(locks_dir, "proof.lock")
+  let lane_toml = "[lane]\nname = \"proof\"\nreferenced_tools = []\n\n[override.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
+    real_moon_sha +
+    "\"\nbinary_sha256_linux_aarch64 = \"" +
+    real_moon_sha +
+    "\"\n"
+  @fs.write_string_to_file(lane_path, lane_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lane_path failed")
+    }
+  }
+  let lane_sha = @tc.sha256_utf8_hex(lane_toml)
+  let dummy_core_sha = "2222222222222222222222222222222222222222222222222222222222222222"
+  let core_path = path_join(locks_dir, "core.lock")
+  let core_toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    dummy_core_sha +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+    dummy_core_sha +
+    "\"\n\n[lane_bindings.proof]\npath = \"" +
+    lane_path +
+    "\"\nsha256 = \"" +
+    lane_sha +
+    "\"\n\n[scoped_override.proof.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
+    real_moon_sha +
+    "\"\nbinary_sha256_linux_aarch64 = \"" +
+    real_moon_sha +
+    "\"\nreason = \"proof lane moon pin\"\n"
+  @fs.write_string_to_file(core_path, core_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write core_path failed")
+    }
+  }
+
+  let (resolved_lane, _) = match
+    resolve_cli_lock(Some(core_path), locks_dir, [lane_path], Some("proof")) {
+    Ok(pair) => pair
+    Err(m) => {
+      host_rm_rf(tmp)
+      fail("resolve lane lock failed: " + m)
+    }
+  }
+  let (resolved_core_only, _) = match
+    resolve_cli_lock(Some(core_path), locks_dir, [], None) {
+    Ok(pair) => pair
+    Err(m) => {
+      host_rm_rf(tmp)
+      fail("resolve core lock failed: " + m)
+    }
+  }
+
+  // Lane-resolved lock verifies real moon and establishes missing_solver in lockless scratch pdir.
+  let lane_probe = run_selftest_solverless_prove_probe(
+    resolved_lane, pdir, empty_bin, None, None,
+  )
+  // Core-only lock (dummy moon sha) MUST abort before invoking moon and NOT establish missing_solver!
+  let core_probe = run_selftest_solverless_prove_probe(
+    resolved_core_only, pdir, empty_bin, None, None,
+  )
+
+  host_rm_rf(tmp)
+  match lane_probe {
+    Ok((st, det)) => {
+      assert_eq(st, "tool-error")
+      assert_eq(det, "missing_solver")
+    }
+    Err(msg) => fail("expected lane-resolved missing_solver probe to pass: " + msg)
+  }
+  assert_true(core_probe is Err(_))
 }

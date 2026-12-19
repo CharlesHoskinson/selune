@@ -16,5 +16,7 @@ options(
     "cmd_wbtest.mbt": [ "native", "wasm", "js" ],
     "proc_native.mbt": [ "native" ],
     "proc_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
+    "proc_test_native_wbtest.mbt": [ "native" ],
+    "proc_test_nonnative_wbtest.mbt": [ "wasm", "js", "wasm-gc" ],
   },
 )

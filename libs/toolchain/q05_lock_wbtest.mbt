@@ -1487,3 +1487,80 @@ test "W1-09 commands.mbt: verified command and installer entry points enforce ac
   try @fs.remove_file(pfile) catch { _ => () }
   try @fs.remove_dir(pdir) catch { _ => () }
 }
+
+///|
+test "W1-09 fu: q05_verify rejects relative binary_path paired with separate cwd fail-closed" {
+  let moon_bytes = b"\x7fELF-w1-09-fu-coherence-moon"
+  let moon_sha = sha256_bytes_hex(moon_bytes)
+  let toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    moon_sha +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+    moon_sha +
+    "\"\n"
+  let core = parse_core_lock_toml("toolchain.lock", toml)
+  let resolved = resolve_core_and_lane_locks(core, [])
+
+  // Relative binary_path with separate cwd MUST abort with ToolError and 0 executions,
+  // even when matching bytes are supplied!
+  let rel_bytes_res = backend_preexec_verify_mandatory_lock(
+    Some(resolved),
+    true,
+    LinuxX86_64,
+    {
+      tool: "moon",
+      binary_path: "./bin/moon",
+      args: ["check"],
+      cwd: Some("/tmp/separate-project-dir"),
+      env: [],
+    },
+    Some(moon_bytes),
+  )
+  assert_eq(rel_bytes_res.verdict, ToolError)
+  assert_true(rel_bytes_res.command is None)
+  assert_false(rel_bytes_res.executed)
+
+  // Also test disk-backed backend_invoke_mandatory_lock_file with an actual file at relative path.
+  let rel_file = "_w1_09_fu_rel_moon.bin"
+  @fs.write_bytes_to_file(rel_file, moon_bytes)
+  let mut rel_runs = 0
+  let rel_disk_res = backend_invoke_mandatory_lock_file(
+    Some(resolved),
+    true,
+    LinuxX86_64,
+    {
+      tool: "moon",
+      binary_path: rel_file,
+      args: ["check"],
+      cwd: Some("/tmp/separate-project-dir"),
+      env: [],
+    },
+    fn(_) {
+      rel_runs = rel_runs + 1
+      Passed
+    },
+  )
+  try @fs.remove_file(rel_file) catch { _ => () }
+  assert_eq(rel_runs, 0)
+  assert_eq(rel_disk_res.verdict, ToolError)
+  assert_false(rel_disk_res.executed)
+
+  // Canonical absolute path with separate cwd passes and executes once with exact same path.
+  let abs_res = backend_preexec_verify_mandatory_lock(
+    Some(resolved),
+    true,
+    LinuxX86_64,
+    {
+      tool: "moon",
+      binary_path: "/opt/pinned/bin/moon",
+      args: ["check"],
+      cwd: Some("/tmp/separate-project-dir"),
+      env: [],
+    },
+    Some(moon_bytes),
+  )
+  assert_eq(abs_res.verdict, Passed)
+  match abs_res.command {
+    Some(cmd) => assert_eq(cmd.program, "/opt/pinned/bin/moon")
+    None => fail("expected verified CommandSpec for canonical absolute path")
+  }
+}

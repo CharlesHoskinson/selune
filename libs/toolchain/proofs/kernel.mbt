@@ -537,6 +537,32 @@ pub fn q05_mandatory_exec_single_lock_gate(
 }
 
 ///|
+/// Q05-05 (W1-09 fu): Checked-vs-executed binary path coherence guard.
+/// Ensures that a verified binary path cannot refer to one file during
+/// pre-execution SHA-256 verification and a different file after `chdir(cwd)`:
+/// requires a non-empty path with no NUL byte that is either absolute
+/// (`path_is_absolute == true`) or executed without changing directory away
+/// from the caller's cwd (`!cwd_differs_from_caller`).
+pub fn q05_exec_path_coherent(
+  path_nonempty : Bool,
+  no_nul_byte : Bool,
+  path_is_absolute : Bool,
+  cwd_differs_from_caller : Bool,
+) -> Bool where {
+  proof_ensure: res => (path_nonempty || !res) &&
+    (no_nul_byte || !res) &&
+    (!(cwd_differs_from_caller && !path_is_absolute) || !res) &&
+    res ==
+    (path_nonempty &&
+    no_nul_byte &&
+    (path_is_absolute || !cwd_differs_from_caller)),
+} {
+  path_nonempty &&
+  no_nul_byte &&
+  (path_is_absolute || !cwd_differs_from_caller)
+}
+
+///|
 test "verified M0 transitivity and SARIF severity kernels match runtime behavior" {
   assert_true(m0_three_run_transitive(42, 42, 42))
   assert_true(m0_three_run_agree(7, 7, 7))
