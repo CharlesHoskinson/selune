@@ -238,6 +238,8 @@ pub fn receipt_is_current(Q02EvidenceReceipt, String, String) -> Bool
 
 pub fn release_blocker_count(CheckResult) -> Int32
 
+pub fn reseal_receipt_v2_json(String) -> Result[String, String]
+
 pub fn select_uses_any_member(Int32, Array[String], Array[String], Map[String, ClosureStatus], Map[String, EvidenceLevel], Map[String, Array[String]]) -> UsesAnySelection?
 
 pub fn source_contains_symbol(String, String) -> Bool
@@ -668,6 +670,8 @@ pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String, expecte
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ForeignDischargeRejectionCode {
+  MalformedReceipt
+  InvalidSeal
   InvalidEnvelope
   InvalidReceiptDigest
   InvalidBackend

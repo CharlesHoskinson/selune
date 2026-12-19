@@ -89,6 +89,10 @@ fn t10_format_discharge_text(res : @checker.ForeignDischargeResult) -> String {
   sb.write_string(res.verdict.to_wire_string())
   sb.write_string("\nstatus: ")
   sb.write_string(res.status.to_wire_string())
+  sb.write_string("\ndischarged: ")
+  sb.write_string(if res.ok && res.status == @checker.DischargedL2 { "true" } else { "false" })
+  sb.write_string("\nlevel: ")
+  sb.write_string(res.evidence_level.to_wire_string())
   sb.write_string("\nevidence_level: ")
   sb.write_string(res.evidence_level.to_wire_string())
   sb.write_string(" (target=")
@@ -96,6 +100,16 @@ fn t10_format_discharge_text(res : @checker.ForeignDischargeResult) -> String {
   sb.write_string(", release_obligation=")
   sb.write_string(if res.is_release_obligation { "true" } else { "false" })
   sb.write_string(")\n")
+  if !res.rejection_codes.is_empty() {
+    sb.write_string("rejection_codes: ")
+    for i = 0; i < res.rejection_codes.length(); i = i + 1 {
+      if i > 0 {
+        sb.write_string(", ")
+      }
+      sb.write_string(res.rejection_codes[i].to_wire_string())
+    }
+    sb.write_char('\n')
+  }
   if res.verified_proof_declaration != "" {
     sb.write_string("verified_tree_sha: ")
     sb.write_string(res.verified_tree_sha)

@@ -488,15 +488,32 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
   assert_false(r_l3.ok)
   assert_true(r_l3.rejection_codes.contains(ClaimedLevelExceedsL2))
 
-  // Tampered JSON bytes (fails receipt_sha256 verification before discharge) -> REJECTED
+  // Tampered JSON bytes (fails canonical ReceiptV2 seal verification before discharge) -> REJECTED
   let tampered_json = raw_json.replace(
-    old="\"easycrypt_theorem\":\"sfj_k1_fp_mul_correct\"",
-    new="\"easycrypt_theorem\":\"forged_thm\"",
+    old="\"foreign_contract.easycrypt_theorem\":\"sfj_k1_fp_mul_correct\"",
+    new="\"foreign_contract.easycrypt_theorem\":\"forged_thm\"",
   )
   let r_tamp = discharge_foreign_contract_from_json(b, tampered_json, ctx)
   assert_false(r_tamp.ok)
   assert_eq(r_tamp.status, ProvisionalGiven)
+  assert_true(r_tamp.rejection_codes.contains(InvalidSeal))
   assert_true(r_tamp.rejection_codes.contains(InvalidReceiptDigest))
+
+  // W2-14: Mutate ONLY tree in the exact valid ReceiptV2 JSON and re-seal cleanly -> fails specifically with TreeOidMismatch!
+  let resealed_stale_json = match
+    reseal_receipt_v2_json(
+      raw_json.replace(old=q12_test_tree(), new=q12_test_other_tree()),
+    ) {
+    Ok(s) => s
+    Err(e) => fail("reseal_receipt_v2_json failed: " + e)
+  }
+  let r_resealed_stale = discharge_foreign_contract_from_json(
+    b, resealed_stale_json, ctx,
+  )
+  assert_false(r_resealed_stale.ok)
+  assert_eq(r_resealed_stale.status, ProvisionalGiven)
+  assert_eq(r_resealed_stale.evidence_level, L0)
+  assert_eq(r_resealed_stale.rejection_codes, [TreeOidMismatch])
 }
 
 ///|

@@ -403,3 +403,227 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
 
   host_rm_rf(tmp)
 }
+
+///|
+test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-sealed tree fails specifically with tree-oid-mismatch, malformed/broken seal fails at envelope/seal" {
+  let manifest_path = "../crypto_jasmin/ffi_contracts.json"
+  let lock_path = "../../toolchain.lock"
+  let tc_digest = match t08_compute_toolchain_digest(lock_path) {
+    Ok(d) => d
+    Err(e) => fail("cannot compute ToolchainDigest: " + e)
+  }
+  let tree_oid = match rm_resolve_git_tree_oid("../..") {
+    Ok(t) => t
+    Err(e) => fail("cannot resolve git tree OID: " + e)
+  }
+  let other_tree = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  let pinned_jasminc_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let manifest_raw = @fs.read_file_to_string(manifest_path) catch {
+    _ => fail("cannot read manifest")
+  }
+  let manifest = match @checker.decode_ffi_boundary_manifest_json(manifest_raw) {
+    Ok(m) => m
+    Err(e) => fail("manifest decode failed: " + e)
+  }
+  let boundary = match manifest.find_contract("fc.sfj_k1_fp_mul") {
+    Some(b) => b
+    None => fail("fc.sfj_k1_fp_mul missing")
+  }
+
+  let valid_rec = @checker.make_easycrypt_discharge_receipt(
+    @checker.EasyCrypt,
+    @checker.Proved,
+    @checker.L2,
+    tree_oid,
+    0,
+    [],
+    tc_digest,
+    @checker.JASMIN_LANE_TARGET_ARCH_X86_64,
+    @checker.JASMIN_LANE_PINNED_VERSION,
+    pinned_jasminc_sha,
+    "libs/crypto_jasmin/proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_spec_eq",
+    boundary.contract_name,
+    boundary.symbol_name,
+    boundary.contract,
+  )
+  let valid_json = @checker.encode_easycrypt_discharge_receipt_json(valid_rec)
+
+  // Assert canonical ReceiptV2 envelope keys (NOT legacy custom receipt_kind/verdict/claimed_level/tree_sha!)
+  assert_true(valid_json.contains("\"schema\":\"silverfire-evidence/2\""))
+  assert_true(valid_json.contains("\"kind\":\"evidence\""))
+  assert_true(valid_json.contains("\"result\":\"proved\""))
+  assert_true(valid_json.contains("\"evidence_level\":\"L2\""))
+  assert_true(valid_json.contains("\"tree\":\"" + tree_oid + "\""))
+  assert_true(valid_json.contains("\"reads\":["))
+  assert_true(valid_json.contains("\"extensions\":{"))
+  assert_true(valid_json.contains("\"receipt_sha256\":"))
+  assert_false(valid_json.contains("\"receipt_kind\""))
+  assert_false(valid_json.contains("\"claimed_level\""))
+
+  let tmp = match host_mkdtemp("mars-t10-w2-14-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let linked_mbt = tmp + "/linked.mbt"
+  @fs.write_string_to_file(
+    linked_mbt,
+    "///|\n/// @foreign-contract fc.sfj_k1_fp_mul\n#borrow(rp, ap, bp)\nextern \"c\" fn ffi_sfj_k1_fp_mul(\n  rp : FixedArray[UInt64],\n  ap : FixedArray[UInt64],\n  bp : FixedArray[UInt64],\n) -> Unit = \"sfj_k1_fp_mul\"\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write linked.mbt failed")
+    }
+  }
+  let valid_p = tmp + "/valid_v2.json"
+  @fs.write_string_to_file(valid_p, valid_json) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write valid_v2.json failed")
+    }
+  }
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    valid_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
+    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
+  ])
+  if rc_ok != 0 {
+    host_rm_rf(tmp)
+    fail("canonical ReceiptV2 positive failed: " + out_ok)
+  }
+  assert_true(out_ok.contains("\"discharged\":true"))
+  assert_true(out_ok.contains("\"level\":\"L2\""))
+
+  // Negative 1: take the EXACT valid sealed ReceiptV2 JSON, change ONLY tree, and re-seal cleanly -> MUST fail specifically with tree-oid-mismatch!
+  let resealed_stale_json = match
+    @checker.reseal_receipt_v2_json(
+      valid_json.replace(old=tree_oid, new=other_tree),
+    ) {
+    Ok(s) => s
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("reseal_receipt_v2_json failed: " + e)
+    }
+  }
+  let stale_p = tmp + "/stale_v2.json"
+  @fs.write_string_to_file(stale_p, resealed_stale_json) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write stale_v2.json failed")
+    }
+  }
+  let (rc_stale, out_stale) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    stale_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
+    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
+  ])
+  assert_true(rc_stale != 0)
+  assert_true(out_stale.contains("\"discharged\":false"))
+  assert_true(out_stale.contains("\"level\":\"L0\""))
+  assert_true(out_stale.contains("\"rejection_codes\":[\"tree-oid-mismatch\"]"))
+  assert_false(out_stale.contains("malformed-receipt"))
+  assert_false(out_stale.contains("invalid-seal"))
+
+  // Also verify text format emits explicit discharged=false, level=L0, tree-oid-mismatch
+  let (rc_stale_txt, out_stale_txt) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    stale_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
+    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "text",
+  ])
+  assert_true(rc_stale_txt != 0)
+  assert_true(out_stale_txt.contains("discharged: false"))
+  assert_true(out_stale_txt.contains("level: L0"))
+  assert_true(out_stale_txt.contains("tree-oid-mismatch"))
+
+  // Negative 2a: broken seal (mutate tree WITHOUT re-sealing) -> invalid-seal (distinct from tree-oid-mismatch!)
+  let broken_seal_p = tmp + "/broken_seal_v2.json"
+  @fs.write_string_to_file(
+    broken_seal_p,
+    valid_json.replace(old=tree_oid, new=other_tree),
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write broken_seal_v2.json failed")
+    }
+  }
+  let (rc_seal, out_seal) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    broken_seal_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
+    lock_path, "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format",
+    "json",
+  ])
+  assert_true(rc_seal != 0)
+  assert_true(out_seal.contains("\"discharged\":false"))
+  assert_true(out_seal.contains("\"level\":\"L0\""))
+  assert_true(out_seal.contains("invalid-seal"))
+
+  // Negative 2b: malformed unsealed envelope -> malformed-receipt
+  let malformed_p = tmp + "/malformed_v2.json"
+  @fs.write_string_to_file(
+    malformed_p,
+    "{\"kind\":\"evidence\",\"result\":\"proved\",\"evidence_level\":\"L2\",\"tree\":\"" +
+    other_tree +
+    "\"}",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write malformed_v2.json failed")
+    }
+  }
+  let (rc_mal, out_mal) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    malformed_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
+    lock_path, "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format",
+    "json",
+  ])
+  assert_true(rc_mal != 0)
+  assert_true(out_mal.contains("\"discharged\":false"))
+  assert_true(out_mal.contains("\"level\":\"L0\""))
+  assert_true(out_mal.contains("malformed-receipt"))
+
+  // Negative 3: result="passed" instead of "proved" -> rejected with non-proved-verdict
+  let passed_rec = @checker.make_easycrypt_discharge_receipt(
+    @checker.EasyCrypt,
+    @checker.Passed,
+    @checker.L2,
+    tree_oid,
+    0,
+    [],
+    tc_digest,
+    @checker.JASMIN_LANE_TARGET_ARCH_X86_64,
+    @checker.JASMIN_LANE_PINNED_VERSION,
+    pinned_jasminc_sha,
+    "libs/crypto_jasmin/proofs/ec/secp256k1_fp_mul.ec",
+    "sfj_k1_fp_mul_spec_eq",
+    boundary.contract_name,
+    boundary.symbol_name,
+    boundary.contract,
+  )
+  let passed_p = tmp + "/passed_v2.json"
+  @fs.write_string_to_file(
+    passed_p,
+    @checker.encode_easycrypt_discharge_receipt_json(passed_rec),
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write passed_v2.json failed")
+    }
+  }
+  let (rc_pass, out_pass) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    passed_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
+    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha, "--format", "json",
+  ])
+  assert_true(rc_pass != 0)
+  assert_true(out_pass.contains("\"discharged\":false"))
+  assert_true(out_pass.contains("\"level\":\"L0\""))
+  assert_true(out_pass.contains("non-proved-verdict"))
+
+  host_rm_rf(tmp)
+}
