@@ -865,7 +865,7 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   @fs.write_string_to_file(
     m_mcp,
     "{\"consumer_name\":\"hoskinson/agentic_mcp\",\"pins\":[" +
-    pin_mars + "," + pin_id + "," + pin_tc + "," + pin_ev + "]}",
+    pin_mars + "," + pin_id + "," + pin_tc + "," + pin_ev + "," + pin_coord + "]}",
   ) catch { _ => fail("write m_mcp failed") }
   @fs.write_string_to_file(
     m_val,
