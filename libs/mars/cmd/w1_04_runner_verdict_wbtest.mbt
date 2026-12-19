@@ -480,3 +480,145 @@ test "W1-04 live CLI (Q02-56): mars prove --format json ingests proof.json failu
     fail("expected live=timeout and reason_code=machine-int-in-bounds in mars prove JSON, got: " + out)
   }
 }
+
+///|
+test "W1-04 fu (Q02-56): split single-line multi-goal diagnostics and discard ambiguous multi-goal fallback segments" {
+  let sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  fn mk_joint_case(
+    g1_sym : String,
+    g1_id : String,
+    g2_sym : String,
+    g2_id : String,
+    raw_log : String,
+  ) -> MoonProveRunnerVerdict {
+    let (base_out, base_pol) = w104_mk_live_out(
+      g1_sym,
+      g1_id,
+      @receipts.Timeout,
+      raw_log,
+      1,
+    )
+    let goals : Array[@receipts.GoalVerdictRecord] = [
+      {
+        symbol: g1_sym,
+        goal_id: g1_id,
+        source_span: "probe.mbt:1-4",
+        contract_digest: sha,
+        verdict: @receipts.Timeout,
+        assumptions: [],
+      },
+      {
+        symbol: g2_sym,
+        goal_id: g2_id,
+        source_span: "probe.mbt:6-10",
+        contract_digest: sha,
+        verdict: @receipts.Timeout,
+        assumptions: [],
+      },
+    ]
+    let out : LiveProofReceiptOutput = {
+      ..base_out,
+      receipt: {
+        ..base_out.receipt,
+        summary: { valid: 0, failed: 2 },
+        goals,
+        parent_leaf_sets: @receipts.derive_parent_leaf_sets(goals),
+      },
+      leaf_goal_count: 2,
+      failure_task_pretty_by_goal: Map([]),
+    }
+    let pol : @receipts.ProofGatePolicy = {
+      ..base_pol,
+      required_symbols: [g1_sym, g2_sym],
+      expected_goal_ids: [g1_id, g2_id],
+      expected_contract_digests: [
+        { symbol: g1_sym, contract_digest: sha },
+        { symbol: g2_sym, contract_digest: sha },
+      ],
+    }
+    convert_moon_prove_runner_outcome(out, pol, "")
+  }
+
+  // 1. Astra's exact single-line pipe-delimited multi-goal diagnostic:
+  //    `a'vc.0` gets "machine-int-in-bounds", `b'vc.0` MUST get ""!
+  let v_pipe = mk_joint_case(
+    "a",
+    "a'vc.0",
+    "b",
+    "b'vc.0",
+    "goal a'vc.0: in_bounds timeout | goal b'vc.0: nonlinear timeout\n",
+  )
+  assert_eq(v_pipe.outcomes.length(), 2)
+  assert_eq(v_pipe.outcomes[0].goal_id, "a'vc.0")
+  assert_eq(v_pipe.outcomes[0].verdict, @checker.Timeout)
+  assert_eq(v_pipe.outcomes[0].reason_code, "machine-int-in-bounds")
+  assert_eq(v_pipe.outcomes[1].goal_id, "b'vc.0")
+  assert_eq(v_pipe.outcomes[1].verdict, @checker.Timeout)
+  assert_eq(v_pipe.outcomes[1].reason_code, "")
+
+  // 1b. Semicolon-delimited and repeated `goal <id>` header splitting on a single line:
+  let v_semi = mk_joint_case(
+    "a",
+    "a'vc.0",
+    "b",
+    "b'vc.0",
+    "goal a'vc.0: in_bounds timeout; goal b'vc.0: nonlinear timeout\n",
+  )
+  assert_eq(v_semi.outcomes[0].reason_code, "machine-int-in-bounds")
+  assert_eq(v_semi.outcomes[1].reason_code, "")
+
+  let v_rep = mk_joint_case(
+    "a",
+    "a'vc.0",
+    "b",
+    "b'vc.0",
+    "goal a'vc.0: in_bounds timeout goal b'vc.0: nonlinear timeout\n",
+  )
+  assert_eq(v_rep.outcomes[0].reason_code, "machine-int-in-bounds")
+  assert_eq(v_rep.outcomes[1].reason_code, "")
+
+  // 1c. Reversed order on a single line: `a'vc.0` gets "", `b'vc.0` gets "machine-int-in-bounds"!
+  let v_rev = mk_joint_case(
+    "a",
+    "a'vc.0",
+    "b",
+    "b'vc.0",
+    "goal a'vc.0: nonlinear timeout | goal b'vc.0: in_bounds timeout\n",
+  )
+  assert_eq(v_rev.outcomes[0].reason_code, "")
+  assert_eq(v_rev.outcomes[1].reason_code, "machine-int-in-bounds")
+
+  // 2. Ambiguous unsplit single-line segment mentioning BOTH goals with `in_bounds` -> BOTH get ""!
+  let v_ambig_plural = mk_joint_case(
+    "a",
+    "a'vc.0",
+    "b",
+    "b'vc.0",
+    "goals a'vc.0 and b'vc.0 failed with in_bounds\n",
+  )
+  assert_eq(v_ambig_plural.outcomes[0].verdict, @checker.Timeout)
+  assert_eq(v_ambig_plural.outcomes[0].reason_code, "")
+  assert_eq(v_ambig_plural.outcomes[1].verdict, @checker.Timeout)
+  assert_eq(v_ambig_plural.outcomes[1].reason_code, "")
+
+  let v_ambig_single_hdr = mk_joint_case(
+    "a",
+    "a'vc.0",
+    "b",
+    "b'vc.0",
+    "goal a'vc.0 and b'vc.0 failed with in_bounds\n",
+  )
+  assert_eq(v_ambig_single_hdr.outcomes[0].reason_code, "")
+  assert_eq(v_ambig_single_hdr.outcomes[1].reason_code, "")
+
+  // 2b. Ambiguous unsplit single-line segment with non-'vc known goal IDs -> BOTH get ""!
+  let v_ambig_known = mk_joint_case(
+    "alpha",
+    "alpha_goal",
+    "beta",
+    "beta_goal",
+    "goals alpha_goal and beta_goal failed with in_bounds\n",
+  )
+  assert_eq(v_ambig_known.outcomes[0].reason_code, "")
+  assert_eq(v_ambig_known.outcomes[1].reason_code, "")
+}

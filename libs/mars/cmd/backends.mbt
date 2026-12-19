@@ -6352,17 +6352,140 @@ fn mp_line_mentions_exact_goal_id(line : String, goal_id : String) -> Bool {
 }
 
 ///|
-/// Extract a single diagnostic line from `raw_log` that is explicitly tied to
-/// `goal_id` AND names `in_bounds`. NEVER returns process-wide log text from
-/// other goals (`W1-04`, `Q02-56`).
-fn mp_extract_goal_tied_diag_line(raw_log : String, goal_id : String) -> String {
+fn mp_is_ws_char(code : Int) -> Bool {
+  code == 32 || code == 9 || code == 13
+}
+
+///|
+/// Split a single diagnostic piece at repeated word-bounded `goal <id>` headers
+/// so concatenated multi-goal single-line diagnostics are attributed per goal.
+fn mp_split_on_goal_headers(piece : String) -> Array[String] {
+  let n = piece.length()
+  let starts : Array[Int] = []
+  let mut i = 0
+  while i + 5 <= n {
+    let left_ok = i == 0 || !mp_is_goal_id_char(piece[i - 1].to_int())
+    if left_ok {
+      let kw = piece[i:i + 4].to_owned().to_lower()
+      if kw == "goal" && mp_is_ws_char(piece[i + 4].to_int()) {
+        let mut j = i + 4
+        while j < n && mp_is_ws_char(piece[j].to_int()) {
+          j = j + 1
+        }
+        if j < n && mp_is_goal_id_char(piece[j].to_int()) {
+          starts.push(i)
+          i = j
+          continue
+        }
+      }
+    }
+    i = i + 1
+  }
+  if starts.length() <= 1 {
+    return [piece]
+  }
+  let out : Array[String] = []
+  for k = 0; k < starts.length(); k = k + 1 {
+    let seg_start = if k == 0 { 0 } else { starts[k] }
+    let seg_end = if k + 1 < starts.length() { starts[k + 1] } else { n }
+    let seg = piece[seg_start:seg_end].to_owned().trim().to_owned()
+    if seg.length() > 0 {
+      out.push(seg)
+    }
+  }
+  out
+}
+
+///|
+/// Split raw diagnostic text into per-goal diagnostic segments on newlines,
+/// record separators (`|`, `;`), and repeated `goal <id>` headers (`W1-04`).
+fn mp_split_diag_segments(raw_log : String) -> Array[String] {
+  let segments : Array[String] = []
+  for line_v in raw_log.split("\n") {
+    let line = line_v.to_owned()
+    let n = line.length()
+    let mut start = 0
+    for i = 0; i <= n; i = i + 1 {
+      let is_sep = i == n ||
+        line[i].to_int() == 124 || // '|'
+        line[i].to_int() == 59 // ';'
+      if is_sep {
+        let piece = line[start:i].to_owned().trim().to_owned()
+        if piece.length() > 0 {
+          for seg in mp_split_on_goal_headers(piece) {
+            if seg.length() > 0 {
+              segments.push(seg)
+            }
+          }
+        }
+        start = i + 1
+      }
+    }
+  }
+  segments
+}
+
+///|
+/// Return `true` iff `seg` mentions any distinct goal identifier other than
+/// `goal_id` (either another known goal ID from the receipt or any distinct
+/// `'vc` goal token in `seg`). Such unsplittable multi-goal segments are
+/// ambiguous and MUST be discarded (`W1-04`, `Q02-56`).
+fn mp_segment_mentions_other_goal(
+  seg : String,
+  goal_id : String,
+  known_goal_ids : Array[String],
+) -> Bool {
+  for other in known_goal_ids {
+    if other.length() > 0 &&
+      other != goal_id &&
+      mp_line_mentions_exact_goal_id(seg, other) {
+      return true
+    }
+  }
+  let n = seg.length()
+  let mut i = 0
+  while i < n {
+    if mp_is_goal_id_char(seg[i].to_int()) {
+      let start = i
+      while i < n && mp_is_goal_id_char(seg[i].to_int()) {
+        i = i + 1
+      }
+      let mut tok_end = i
+      while tok_end > start && seg[tok_end - 1].to_int() == 46 {
+        tok_end = tok_end - 1
+      }
+      if tok_end > start {
+        let tok = seg[start:tok_end].to_owned()
+        if tok.contains("'vc") && tok != goal_id {
+          return true
+        }
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  false
+}
+
+///|
+/// Extract a single unambiguous per-goal diagnostic segment from `raw_log` that
+/// uniquely belongs to `goal_id` (mentions `goal_id` at token boundaries and
+/// mentions NO other goal ID) AND names `in_bounds`. Splits multi-record lines
+/// on `|`, `;`, and repeated `goal <id>` headers, and discards ambiguous
+/// multi-goal segments (`W1-04`, `Q02-56`).
+fn mp_extract_goal_tied_diag_line(
+  raw_log : String,
+  goal_id : String,
+  known_goal_ids? : Array[String] = [],
+) -> String {
   if raw_log.length() == 0 || goal_id.length() == 0 {
     return ""
   }
-  for line_v in raw_log.split("\n") {
-    let line = line_v.to_owned()
-    if line.contains("in_bounds") && mp_line_mentions_exact_goal_id(line, goal_id) {
-      return line
+  for seg in mp_split_diag_segments(raw_log) {
+    if seg.contains("in_bounds") &&
+      mp_line_mentions_exact_goal_id(seg, goal_id) &&
+      !mp_segment_mentions_other_goal(seg, goal_id, known_goal_ids) {
+      return seg
     }
   }
   ""
@@ -6374,6 +6497,7 @@ fn mp_default_witness_replay(
   symbol : String,
   raw_log : String,
   failure_task_pretty_by_goal : Map[String, String],
+  known_goal_ids? : Array[String] = [],
 ) -> MoonProveWitnessReplay {
   let json_tp = mp_lookup_failure_task_pretty(
     failure_task_pretty_by_goal, goal_id, symbol,
@@ -6383,7 +6507,11 @@ fn mp_default_witness_replay(
   } else if goal_id.contains("in_bounds") {
     goal_id
   } else {
-    mp_extract_goal_tied_diag_line(raw_log, goal_id)
+    mp_extract_goal_tied_diag_line(
+      raw_log,
+      goal_id,
+      known_goal_ids~,
+    )
   }
   {
     goal_id,
@@ -6400,6 +6528,7 @@ fn mp_find_witness_replay(
   symbol : String,
   raw_log : String,
   failure_task_pretty_by_goal : Map[String, String],
+  known_goal_ids? : Array[String] = [],
 ) -> MoonProveWitnessReplay {
   for r in replays {
     if r.goal_id == goal_id {
@@ -6407,7 +6536,11 @@ fn mp_find_witness_replay(
     }
   }
   mp_default_witness_replay(
-    goal_id, symbol, raw_log, failure_task_pretty_by_goal,
+    goal_id,
+    symbol,
+    raw_log,
+    failure_task_pretty_by_goal,
+    known_goal_ids~,
   )
 }
 
@@ -6424,7 +6557,9 @@ fn convert_moon_prove_runner_outcome(
 ) -> MoonProveRunnerVerdict {
   let vres = @receipts.validate_proof_receipt(live_out.receipt, pol)
   let matching_goals : Array[@receipts.GoalVerdictRecord] = []
+  let all_goal_ids : Array[String] = []
   for g in live_out.receipt.goals {
+    all_goal_ids.push(g.goal_id)
     if sym_opt == "" || g.symbol == sym_opt {
       matching_goals.push(g)
     }
@@ -6438,6 +6573,7 @@ fn convert_moon_prove_runner_outcome(
       g.symbol,
       live_out.raw_log,
       live_out.failure_task_pretty_by_goal,
+      known_goal_ids=all_goal_ids,
     )
     let raw_outcome = @checker.classify_moon_prove_goal_output(
       g.goal_id,
