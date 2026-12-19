@@ -560,6 +560,96 @@ fn is_standard_lean_axiom(ax : String) -> Bool {
 }
 
 ///|
+/// Map a ReceiptV2 backend string to its proved-kernel backend class code (`W2-07`):
+///   0 = empty / unrecognized
+///   1 = moon-prove
+///   2 = Lean / MARS-audit / Veil (`lean4`, `lean`, `mars-audit`, `veil`)
+///   3 = other recognized non-empty backend
+fn classify_wdsf_backend_code(backend : String) -> Int {
+  let b = trim_q09(backend)
+  if b == "" {
+    0
+  } else if b == "moon-prove" {
+    1
+  } else if b == "lean4" || b == "lean" || b == "mars-audit" || b == "veil" {
+    2
+  } else {
+    3
+  }
+}
+
+///|
+/// Expected backend class code for each native `WD-SF-*` check (`W2-07`):
+///   - `WD-SF-007` requires `moon-prove` (`1`)
+///   - `WD-SF-009` and `WD-SF-012` require a Lean backend (`2`)
+///   - `WD-SF-004`, `WD-SF-008`, `WD-SF-015` accept any recognized non-empty backend (`0`)
+fn expected_backend_code_for_wdsf(check_id : String) -> Int {
+  match check_id {
+    "WD-SF-007" => 1
+    "WD-SF-009" => 2
+    "WD-SF-012" => 2
+    _ => 0
+  }
+}
+
+///|
+/// Whether `check_id` requires a non-empty audited declaration/goal set in
+/// `per_goal_axioms` (`W2-07`: empty `per_goal_axioms` MUST fail closed on `WD-SF-012`).
+fn requires_nonempty_goals_for_wdsf(check_id : String) -> Bool {
+  check_id == "WD-SF-012"
+}
+
+///|
+/// Authoritatively resolve `(is_registered, has_native_handler)` from this
+/// `WardenCheckRegistry` (NEVER from caller-supplied booleans).
+pub fn WardenCheckRegistry::has_authoritative_native_handler(
+  self : WardenCheckRegistry,
+  check_id : String,
+) -> (Bool, Bool) {
+  match self.definitions.get(check_id) {
+    None => (false, false)
+    Some(def) =>
+      if def.pack == "silverfire" {
+        (true, def.has_native_handler && self.wdsf_handlers.contains(check_id))
+      } else {
+        (true, def.has_native_handler)
+      }
+  }
+}
+
+///|
+/// Inspect `per_goal_axioms` for completeness and standard-axiom compliance.
+/// Returns `(goal_count, all_names_nonempty, all_axioms_standard, first_violation)`.
+fn inspect_audited_goals(
+  goals : Array[@ev.GoalAxioms],
+) -> (Int, Bool, Bool, String) {
+  let mut all_names_nonempty = true
+  let mut all_axioms_standard = true
+  let mut first_violation = ""
+  for ga in goals {
+    if trim_q09(ga.goal) == "" {
+      all_names_nonempty = false
+      if first_violation == "" {
+        first_violation = "audited goal entry has empty declaration name"
+      }
+    }
+    for ax in ga.axioms {
+      if !is_standard_lean_axiom(ax) {
+        all_axioms_standard = false
+        if first_violation == "" {
+          first_violation = "forbidden axiom '" +
+            ax +
+            "' in goal '" +
+            ga.goal +
+            "'"
+        }
+      }
+    }
+  }
+  (goals.length(), all_names_nonempty, all_axioms_standard, first_violation)
+}
+
+///|
 /// Native handler for `WD-SF-004` (CRITICAL: receipt binds current tree,
 /// raw bytes SHA-256, self-digest, attachments, reads, and clean tree).
 fn wdsf_004_handler(
@@ -600,6 +690,14 @@ fn wdsf_004_handler(
         "WD-SF-004 self-digest check failed: " + @debug.to_string(e),
       )
     Ok(_) => ()
+  }
+  if !rec.result().is_positive() {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-004 underlying receipt verdict is not positive: " +
+      rec.result().as_str(),
+    )
   }
   (
     @ev.EvidenceStatus::Passed,
@@ -716,6 +814,13 @@ fn wdsf_009_handler(
       "WD-SF-009 tree mismatch",
     )
   }
+  if classify_wdsf_backend_code(rec.backend()) != 2 {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-009 expected Lean/MARS-audit backend, got " + rec.backend(),
+    )
+  }
   match ctx.trust_catalog.verify_receipt_trust(rec) {
     Err(e) =>
       return (
@@ -750,6 +855,9 @@ fn wdsf_009_handler(
 
 ///|
 /// Native handler for `WD-SF-012` (CRITICAL: Lean trust budget — standard axioms only).
+/// Enforces expected Lean backend (never `moon-prove`), non-empty audited goal list
+/// (even an axiom-free goal MUST carry an explicit entry), clean tree, exact hash,
+/// TrustCatalog closure, and `Proved` underlying verdict (no verdict upgrade).
 fn wdsf_012_handler(
   verified : @ev.VerifiedReceipt,
   ctx : WdsfExecutionContext,
@@ -762,6 +870,30 @@ fn wdsf_012_handler(
       "WD-SF-012 tree mismatch",
     )
   }
+  if ctx.require_clean_tree && rec.dirty_count() != 0 {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-012 dirty tree credited: dirty_count=" +
+      rec.dirty_count().to_string(),
+    )
+  }
+  if verified.raw_bytes_sha256() != ctx.expected_envelope_sha256 {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-012 raw bytes SHA-256 mismatch",
+    )
+  }
+  if classify_wdsf_backend_code(rec.backend()) != 2 {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-012 expected Lean backend (lean4/lean/mars-audit/veil), got '" +
+      rec.backend() +
+      "'",
+    )
+  }
   match ctx.trust_catalog.verify_receipt_trust(rec) {
     Err(e) =>
       return (
@@ -771,29 +903,38 @@ fn wdsf_012_handler(
       )
     Ok(_) => ()
   }
-  for ga in rec.per_goal_axioms() {
-    for ax in ga.axioms {
-      if !is_standard_lean_axiom(ax) {
-        return (
-          @ev.EvidenceStatus::Failed,
-          @ev.EvidenceLevel::L0,
-          "WD-SF-012 forbidden axiom '" + ax + "' in goal '" + ga.goal + "'",
-        )
-      }
-    }
-  }
-  if !rec.result().is_positive() {
+  let (goal_count, all_names_nonempty, all_axioms_standard, violation) = inspect_audited_goals(
+    rec.per_goal_axioms(),
+  )
+  if goal_count == 0 {
     return (
       @ev.EvidenceStatus::Failed,
       @ev.EvidenceLevel::L0,
-      "WD-SF-012 underlying receipt verdict is not positive: " +
-      rec.result().as_str(),
+      "WD-SF-012 requires non-empty per_goal_axioms audited declaration set (explicit entry required even for axiom-free goals)",
+    )
+  }
+  if !all_names_nonempty || !all_axioms_standard {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-012 " + violation,
+    )
+  }
+  if rec.result() != @ev.EvidenceStatus::Proved {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-012 underlying receipt verdict must be proved (got " +
+      rec.result().as_str() +
+      ")",
     )
   }
   (
     @ev.EvidenceStatus::Proved,
     rec.evidence_level(),
-    "WD-SF-012 verified Lean standard axiom trust budget",
+    "WD-SF-012 verified Lean standard axiom trust budget across " +
+    goal_count.to_string() +
+    " audited goal(s)",
   )
 }
 
@@ -862,19 +1003,16 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
   gate_cited : Bool,
   ctx : WdsfExecutionContext,
 ) -> WdsfCheckOutcome {
-  let def_opt = self.definitions.get(check_id)
-  let is_registered = def_opt is Some(_)
+  let (is_registered, has_handler) = self.has_authoritative_native_handler(
+    check_id,
+  )
   let handler_opt = self.wdsf_handlers.get(check_id)
-  let has_handler = match def_opt {
-    Some(def) => def.has_native_handler && handler_opt is Some(_)
-    None => false
-  }
 
   if !has_handler {
     if gate_cited {
       // Q09-05 negative control: gate rejects unbacked overlay check
       if !@wproofs.q09_gate_cited_check_admissible(
-          is_registered, false, false,
+          is_registered, false, false, false, false, false, false,
         ) {
         return {
           check_id,
@@ -893,10 +1031,16 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
     }
     // Q09-06: unbacked overlay ALWAYS yields unknown / L0 with zero gate credit
     let eff_v = verdict_from_code(
-      @wproofs.q09_overlay_effective_verdict(false, @ev.EvidenceStatus::Unknown.code()),
+      @wproofs.q09_overlay_effective_verdict(
+        false,
+        @ev.EvidenceStatus::Unknown.code(),
+      ),
     )
     let eff_l = level_from_code(
-      @wproofs.q09_overlay_effective_level(false, @ev.EvidenceLevel::L0.to_rank()),
+      @wproofs.q09_overlay_effective_level(
+        false,
+        @ev.EvidenceLevel::L0.to_rank(),
+      ),
     )
     return {
       check_id,
@@ -927,7 +1071,7 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
   match verified_res {
     Err(err) => {
       let admissible = @wproofs.q09_gate_cited_check_admissible(
-        is_registered, true, false,
+        is_registered, true, false, false, false, false, false,
       )
       if !admissible {
         return {
@@ -958,7 +1102,60 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
       }
     }
     Ok(verified) => {
-      if !@wproofs.q09_gate_cited_check_admissible(is_registered, true, true) {
+      let rec = verified.receipt()
+      let tree_matches = ctx.expected_tree != "" &&
+        rec.tree() == ctx.expected_tree &&
+        (!ctx.require_clean_tree || rec.dirty_count() == 0)
+      let hash_matches = verified.raw_bytes_sha256() ==
+        ctx.expected_envelope_sha256
+      let expected_b = expected_backend_code_for_wdsf(check_id)
+      let actual_b = classify_wdsf_backend_code(rec.backend())
+      let req_goals = requires_nonempty_goals_for_wdsf(check_id)
+      let (goal_count, all_names_nonempty, all_axioms_standard, goal_violation) = inspect_audited_goals(
+        rec.per_goal_axioms(),
+      )
+      let bg_ok = @wproofs.q09_wdsf_backend_and_goals_valid(
+        expected_b, actual_b, req_goals, goal_count, all_names_nonempty, all_axioms_standard,
+      )
+      let backend_ok = actual_b > 0 &&
+        (expected_b == 0 || actual_b == expected_b)
+      let goals_ok = (!req_goals || goal_count > 0) &&
+        all_names_nonempty &&
+        all_axioms_standard
+      let admissible = @wproofs.q09_gate_cited_check_admissible(
+        is_registered,
+        has_handler,
+        true,
+        tree_matches,
+        hash_matches,
+        backend_ok,
+        goals_ok && bg_ok,
+      )
+      if !admissible {
+        let reason = if !tree_matches {
+          check_id +
+          " tree/cleanliness mismatch: expected_tree=" +
+          ctx.expected_tree +
+          " actual_tree=" +
+          rec.tree() +
+          " dirty_count=" +
+          rec.dirty_count().to_string()
+        } else if !hash_matches {
+          check_id + " raw bytes SHA-256 mismatch"
+        } else if !backend_ok {
+          check_id +
+          " backend mismatch: receipt backend '" +
+          rec.backend() +
+          "' is not valid for " +
+          check_id
+        } else if req_goals && goal_count == 0 {
+          check_id +
+          " empty per_goal_axioms rejected: explicit audited declaration set required"
+        } else if goal_violation != "" {
+          check_id + " " + goal_violation
+        } else {
+          check_id + " failed admissibility gate"
+        }
         return {
           check_id,
           gate_cited,
@@ -966,9 +1163,9 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
           verdict: @ev.EvidenceStatus::Failed,
           level: @ev.EvidenceLevel::L0,
           credited_gate_proof: false,
-          receipt_sha256: verified.receipt().receipt_sha256(),
+          receipt_sha256: rec.receipt_sha256(),
           raw_bytes_sha256: verified.raw_bytes_sha256(),
-          detail: "check not admissible for native gate execution",
+          detail: reason,
         }
       }
       match handler_opt {
@@ -992,7 +1189,30 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
           let eff_l = level_from_code(
             @wproofs.q09_overlay_effective_level(true, raw_l.to_rank()),
           )
-          let credited = gate_cited && eff_v.is_positive()
+          if !@wproofs.q09_verdict_not_upgraded(
+              rec.result().code(),
+              eff_v.code(),
+              rec.evidence_level().to_rank(),
+              eff_l.to_rank(),
+            ) {
+            return {
+              check_id,
+              gate_cited,
+              has_native_handler: true,
+              verdict: @ev.EvidenceStatus::Failed,
+              level: @ev.EvidenceLevel::L0,
+              credited_gate_proof: false,
+              receipt_sha256: rec.receipt_sha256(),
+              raw_bytes_sha256: verified.raw_bytes_sha256(),
+              detail: check_id +
+              " refused verdict/level upgrade over observed receipt",
+            }
+          }
+          let credited = @wproofs.q09_recompute_gate_credit(
+            gate_cited,
+            admissible,
+            eff_v.code(),
+          )
           {
             check_id,
             gate_cited,
@@ -1000,7 +1220,7 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
             verdict: eff_v,
             level: eff_l,
             credited_gate_proof: credited,
-            receipt_sha256: verified.receipt().receipt_sha256(),
+            receipt_sha256: rec.receipt_sha256(),
             raw_bytes_sha256: verified.raw_bytes_sha256(),
             detail,
           }
@@ -1055,14 +1275,38 @@ pub fn WardenCheckRegistry::unbacked_overlay_record(
 }
 
 ///|
-/// Q09-06 negative-control validator: inspects an emitted `OverlayTickRecord`
-/// and rejects any record lacking a native handler that reports a verdict other
-/// than `unknown`, a level above `L0`, or `credited_gate_proof == true`.
-pub fn validate_overlay_tick_record(
+/// Q09-06 / W2-07 negative-control validator against an explicit authoritative
+/// `WardenCheckRegistry`: resolves handler presence STRICTLY from `reg` (NEVER
+/// trusting caller-supplied `rec.has_native_handler`), rejects spoofed handler
+/// flags, unregistered checks, inflated unbacked overlays, or gate credit
+/// lacking a valid SHA-256 receipt digest or positive verdict.
+pub fn validate_overlay_tick_record_with_registry(
+  reg : WardenCheckRegistry,
   rec : OverlayTickRecord,
 ) -> Result[Unit, String] {
   if trim_q09(rec.id) == "" {
     return Err("overlay tick record has empty check id")
+  }
+  let (is_registered, registry_has_native) = reg.has_authoritative_native_handler(
+    rec.id,
+  )
+  if !is_registered {
+    return Err(
+      "Q09-06 violation: overlay tick record references unregistered check '" +
+      rec.id +
+      "'",
+    )
+  }
+  if rec.has_native_handler != registry_has_native {
+    return Err(
+      "Q09-06 violation: overlay tick record '" +
+      rec.id +
+      "' claimed has_native_handler=" +
+      (if rec.has_native_handler { "true" } else { "false" }) +
+      " contradicting authoritative WardenCheckRegistry (registry=" +
+      (if registry_has_native { "true" } else { "false" }) +
+      ")",
+    )
   }
   let v = match @ev.parse_evidence_verdict_v2(rec.result) {
     Ok(v) => v
@@ -1086,29 +1330,47 @@ pub fn validate_overlay_tick_record(
         "'",
       )
   }
+  let has_verified_receipt_sha = is_exact_sha256_lower_hex(rec.receipt_sha256)
   if !@wproofs.q09_overlay_record_valid(
+      is_registered,
+      registry_has_native,
       rec.has_native_handler,
       v.code(),
       l.to_rank(),
+      rec.credited_gate_proof,
+      has_verified_receipt_sha,
     ) {
+    if !registry_has_native {
+      return Err(
+        "Q09-06 violation: unbacked overlay record '" +
+        rec.id +
+        "' emitted inflated verdict='" +
+        rec.result +
+        "' level='" +
+        rec.level +
+        "' credited_gate_proof=" +
+        (if rec.credited_gate_proof { "true" } else { "false" }) +
+        " (must be result='unknown', level='L0', credited_gate_proof=false)",
+      )
+    }
     return Err(
-      "Q09-06 violation: unbacked overlay record '" +
+      "Q09-06 violation: overlay record '" +
       rec.id +
-      "' emitted inflated verdict='" +
-      rec.result +
-      "' level='" +
-      rec.level +
-      "' (must be result='unknown' and level='L0')",
-    )
-  }
-  if !rec.has_native_handler && rec.credited_gate_proof {
-    return Err(
-      "Q09-06 violation: unbacked overlay record '" +
-      rec.id +
-      "' illegally set credited_gate_proof=true",
+      "' illegally set credited_gate_proof=true without verified receipt SHA-256 and positive verdict",
     )
   }
   Ok(())
+}
+
+///|
+/// Q09-06 / W2-07 validator using the authoritative default `WardenCheckRegistry`.
+pub fn validate_overlay_tick_record(
+  rec : OverlayTickRecord,
+) -> Result[Unit, String] {
+  validate_overlay_tick_record_with_registry(
+    WardenCheckRegistry::default_registry(),
+    rec,
+  )
 }
 
 ///|

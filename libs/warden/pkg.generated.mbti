@@ -253,6 +253,8 @@ pub fn split_nul_paths(Bytes) -> Array[String]
 
 pub fn validate_overlay_tick_record(OverlayTickRecord) -> Result[Unit, String]
 
+pub fn validate_overlay_tick_record_with_registry(WardenCheckRegistry, OverlayTickRecord) -> Result[Unit, String]
+
 pub fn validate_tick_receipt_inventory_json(String) -> Result[TickCheckInventory, String]
 
 // Errors
@@ -605,6 +607,7 @@ pub fn WardenCheckRegistry::audit_registered_check_ids(Self, Array[String]) -> R
 pub fn WardenCheckRegistry::default_registry() -> Self
 pub fn WardenCheckRegistry::evaluate_wdsf_check(Self, String, Bool, WdsfExecutionContext) -> WdsfCheckOutcome
 pub fn WardenCheckRegistry::get_check(Self, String) -> CheckDefinitionRecord?
+pub fn WardenCheckRegistry::has_authoritative_native_handler(Self, String) -> (Bool, Bool)
 pub fn WardenCheckRegistry::list_checks(Self) -> Array[CheckDefinitionRecord]
 pub fn WardenCheckRegistry::list_packs(Self) -> Array[String]
 pub fn WardenCheckRegistry::new() -> Self

@@ -3159,9 +3159,9 @@ fn main {
       }
     }
     "verify-wdsf" => {
-      if wdsf_check_id == "" || wdsf_receipt_path == "" {
+      if wdsf_check_id == "" || wdsf_receipt_path == "" || wdsf_tree == "" {
         println(
-          "[warden] ERROR: verify-wdsf requires --check ID and --receipt PATH",
+          "[warden] ERROR: verify-wdsf requires --check ID, --receipt PATH, and --tree OID",
         )
         ffi_exit(2)
       }

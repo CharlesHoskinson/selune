@@ -1,6 +1,6 @@
 ///|
-/// Formally verified pure-integer Silverfire Q09 Warden registry & overlay
-/// kernels (`libs/warden/proofs/kernel.mbt`).
+/// Formally verified pure-integer Silverfire Q09 Warden registry, overlay,
+/// backend-binding, audited-goal, and gate-credit kernels (`libs/warden/proofs/kernel.mbt`).
 ///
 /// Discharged via `moon prove --deny-warn` under BOTH:
 ///   1. Default mathematical-Int prelude, AND
@@ -29,24 +29,21 @@ pub fn q09_pack_can_disable_check(
 }
 
 ///|
-/// Q09-06: Effective verdict code for an overlay check record.
-/// Verdict encoding (10-word vocabulary):
-///   0 = proved, 1 = passed, 2 = failed, 3 = disproved, 4 = counterexample,
-///   5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
-/// Whenever `has_native_handler == false`, the effective verdict is strictly `6` (`unknown`),
-/// never `proved` (`0`) or `passed` (`1`).
+/// Q09-06: Effective verdict code for an overlay check record, governed strictly
+/// by the registry-resolved `registry_has_native` flag.
+/// Whenever `registry_has_native == false`, the effective verdict is strictly `6`
+/// (`unknown`), never `proved` (`0`) or `passed` (`1`).
 pub fn q09_overlay_effective_verdict(
-  has_native_handler : Bool,
+  registry_has_native : Bool,
   raw_verdict : Int,
 ) -> Int where {
-  proof_require: raw_verdict >= 0 && raw_verdict <= 9,
+  proof_require: valid_verdict_code(raw_verdict),
   proof_ensure: res =>
-    res >= 0 &&
-    res <= 9 &&
-    (if !has_native_handler { res == 6 } else { res == raw_verdict }) &&
-    !(!has_native_handler && (res == 0 || res == 1)),
+    valid_verdict_code(res) &&
+    (if !registry_has_native { res == 6 } else { res == raw_verdict }) &&
+    !(!registry_has_native && is_positive_verdict(res)),
 } {
-  if has_native_handler {
+  if registry_has_native {
     raw_verdict
   } else {
     6
@@ -54,20 +51,20 @@ pub fn q09_overlay_effective_verdict(
 }
 
 ///|
-/// Q09-06: Effective evidence level code (`0=L0, 1=L1, 2=L2, 3=L3`) for an overlay check record.
-/// Whenever `has_native_handler == false`, the effective level is strictly `0` (`L0`).
+/// Q09-06: Effective evidence level code (`0=L0, 1=L1, 2=L2, 3=L3`) for an overlay
+/// check record, governed strictly by `registry_has_native`.
+/// Whenever `registry_has_native == false`, the effective level is strictly `0` (`L0`).
 pub fn q09_overlay_effective_level(
-  has_native_handler : Bool,
+  registry_has_native : Bool,
   raw_level : Int,
 ) -> Int where {
-  proof_require: raw_level >= 0 && raw_level <= 3,
+  proof_require: valid_level_code(raw_level),
   proof_ensure: res =>
-    res >= 0 &&
-    res <= 3 &&
-    (if !has_native_handler { res == 0 } else { res == raw_level }) &&
-    !(!has_native_handler && res > 0),
+    valid_level_code(res) &&
+    (if !registry_has_native { res == 0 } else { res == raw_level }) &&
+    !(!registry_has_native && res > 0),
 } {
-  if has_native_handler {
+  if registry_has_native {
     raw_level
   } else {
     0
@@ -75,48 +72,155 @@ pub fn q09_overlay_effective_level(
 }
 
 ///|
-/// Q09-06 validator: rejects any overlay tick record lacking a native handler
-/// that emits a verdict other than `unknown` (`6`) or a level above `L0` (`0`).
+/// Q09-06 / W2-07 validator: resolves handler presence strictly from the registry
+/// (`is_registered`, `registry_has_native`) and NEVER trusts `claimed_has_native`.
+/// Rejects:
+///   - unregistered check IDs (`!is_registered`);
+///   - spoofed handler claims (`claimed_has_native != registry_has_native`);
+///   - unbacked overlays (`!registry_has_native`) emitting any verdict != `unknown` (6),
+///     any level > `L0` (0), or `credited_gate_proof == true`;
+///   - any `credited_gate_proof == true` lacking a verified receipt SHA-256 or a
+///     positive verdict (`0` or `1`).
 pub fn q09_overlay_record_valid(
-  has_native_handler : Bool,
+  is_registered : Bool,
+  registry_has_native : Bool,
+  claimed_has_native : Bool,
   emitted_verdict : Int,
   emitted_level : Int,
+  credited_gate_proof : Bool,
+  has_verified_receipt_sha : Bool,
 ) -> Bool where {
-  proof_require: emitted_verdict >= 0 &&
-  emitted_verdict <= 9 &&
-  emitted_level >= 0 &&
-  emitted_level <= 3,
+  proof_require: valid_verdict_code(emitted_verdict) &&
+  valid_level_code(emitted_level),
   proof_ensure: res =>
-    (if !has_native_handler {
-      res == (emitted_verdict == 6 && emitted_level == 0)
-    } else {
-      res
-    }) &&
-    !(!has_native_handler && res && (emitted_verdict != 6 || emitted_level != 0)),
+    !(!is_registered && res) &&
+    !(!(claimed_has_native == registry_has_native) && res) &&
+    !(
+      !registry_has_native &&
+      res &&
+      (emitted_verdict != 6 || emitted_level != 0 || credited_gate_proof)
+    ) &&
+    !(
+      credited_gate_proof &&
+      res &&
+      (!registry_has_native || !has_verified_receipt_sha || !is_positive_verdict(emitted_verdict))
+    ),
 } {
-  if has_native_handler {
-    true
+  if !is_registered {
+    false
+  } else if (claimed_has_native && !registry_has_native) ||
+    (!claimed_has_native && registry_has_native) {
+    false
+  } else if !registry_has_native {
+    emitted_verdict == 6 && emitted_level == 0 && !credited_gate_proof
+  } else if credited_gate_proof {
+    has_verified_receipt_sha && (emitted_verdict == 0 || emitted_verdict == 1)
   } else {
-    emitted_verdict == 6 && emitted_level == 0
+    true
   }
 }
 
 ///|
-/// Q09-05: A release gate citing a WD-SF check may accept native execution ONLY
-/// when the check is registered, backed by a native handler, AND verified over
-/// real decoded Receipt bytes.
+/// Q09-05 / W2-07: Verifies expected backend class and audited declaration/goal set.
+/// Rejects wrong backends (e.g. `moon-prove` for Lean check `WD-SF-012`) and
+/// fails closed on empty `per_goal_axioms` when `require_nonempty_goals == true`.
+pub fn q09_wdsf_backend_and_goals_valid(
+  expected_backend : Int,
+  actual_backend : Int,
+  require_nonempty_goals : Bool,
+  audited_goal_count : Int,
+  all_goal_names_nonempty : Bool,
+  all_axioms_standard : Bool,
+) -> Bool where {
+  proof_require: valid_backend_code(expected_backend) &&
+  valid_backend_code(actual_backend) &&
+  audited_goal_count >= 0,
+  proof_ensure: res =>
+    res == (
+      backend_matches(expected_backend, actual_backend) &&
+      audited_goals_complete(
+        require_nonempty_goals,
+        audited_goal_count,
+        all_goal_names_nonempty,
+        all_axioms_standard,
+      )
+    ) &&
+    !(actual_backend == 0 && res) &&
+    !(expected_backend != 0 && actual_backend != expected_backend && res) &&
+    !(require_nonempty_goals && audited_goal_count == 0 && res) &&
+    !(!all_goal_names_nonempty && res) &&
+    !(!all_axioms_standard && res),
+} {
+  let b_ok = actual_backend > 0 &&
+    (expected_backend == 0 || actual_backend == expected_backend)
+  let g_ok = (!require_nonempty_goals || audited_goal_count > 0) &&
+    all_goal_names_nonempty &&
+    all_axioms_standard
+  b_ok && g_ok
+}
+
+///|
+/// Q09-05 / W2-07: A release gate citing a WD-SF check is admissible ONLY when
+/// ALL seven checks hold:
+///   1. registered in WardenCheckRegistry,
+///   2. backed by a registry-resolved native handler,
+///   3. decoded ReceiptV2 raw bytes verified,
+///   4. tree OID & cleanliness verified,
+///   5. exact raw byte SHA-256 verified,
+///   6. expected backend class matched,
+///   7. audited declaration/goal set complete and within standard axiom budget.
 pub fn q09_gate_cited_check_admissible(
   is_registered : Bool,
-  has_native_handler : Bool,
+  registry_has_native : Bool,
   receipt_bytes_verified : Bool,
+  tree_matches : Bool,
+  hash_matches : Bool,
+  backend_ok : Bool,
+  audited_goals_ok : Bool,
 ) -> Bool where {
   proof_ensure: res =>
-    res == (is_registered && has_native_handler && receipt_bytes_verified) &&
+    res == (
+      is_registered &&
+      registry_has_native &&
+      receipt_bytes_verified &&
+      tree_matches &&
+      hash_matches &&
+      backend_ok &&
+      audited_goals_ok
+    ) &&
     !(!is_registered && res) &&
-    !(!has_native_handler && res) &&
-    !(!receipt_bytes_verified && res),
+    !(!registry_has_native && res) &&
+    !(!receipt_bytes_verified && res) &&
+    !(!tree_matches && res) &&
+    !(!hash_matches && res) &&
+    !(!backend_ok && res) &&
+    !(!audited_goals_ok && res),
 } {
-  is_registered && has_native_handler && receipt_bytes_verified
+  is_registered &&
+  registry_has_native &&
+  receipt_bytes_verified &&
+  tree_matches &&
+  hash_matches &&
+  backend_ok &&
+  audited_goals_ok
+}
+
+///|
+/// Q09-05 / W2-07: Recompute `credited_gate_proof` strictly from admissibility
+/// and the verified positive effective verdict.
+pub fn q09_recompute_gate_credit(
+  gate_cited : Bool,
+  admissible : Bool,
+  effective_verdict : Int,
+) -> Bool where {
+  proof_require: valid_verdict_code(effective_verdict),
+  proof_ensure: res =>
+    res == (gate_cited && admissible && is_positive_verdict(effective_verdict)) &&
+    !(!gate_cited && res) &&
+    !(!admissible && res) &&
+    !(!is_positive_verdict(effective_verdict) && res),
+} {
+  gate_cited && admissible && (effective_verdict == 0 || effective_verdict == 1)
 }
 
 ///|
@@ -143,14 +247,10 @@ pub fn q09_verdict_not_upgraded(
   observed_level : Int,
   claimed_level : Int,
 ) -> Bool where {
-  proof_require: observed_verdict >= 0 &&
-  observed_verdict <= 9 &&
-  claimed_verdict >= 0 &&
-  claimed_verdict <= 9 &&
-  observed_level >= 0 &&
-  observed_level <= 3 &&
-  claimed_level >= 0 &&
-  claimed_level <= 3,
+  proof_require: valid_verdict_code(observed_verdict) &&
+  valid_verdict_code(claimed_verdict) &&
+  valid_level_code(observed_level) &&
+  valid_level_code(claimed_level),
   proof_ensure: res =>
     !(res && claimed_level > observed_level) &&
     !(res && observed_verdict >= 2 && claimed_verdict <= 1) &&
@@ -176,22 +276,50 @@ test "q09 proved kernels witness and negative controls" {
   assert_false(q09_pack_can_disable_check(false, false, true))
   assert_false(q09_pack_can_disable_check(false, true, false))
 
-  // Q09-06
+  // Q09-06 & W2-07 registry-backed overlay validation
   assert_eq(q09_overlay_effective_verdict(false, 1), 6)
   assert_eq(q09_overlay_effective_verdict(false, 0), 6)
   assert_eq(q09_overlay_effective_verdict(true, 1), 1)
   assert_eq(q09_overlay_effective_level(false, 3), 0)
   assert_eq(q09_overlay_effective_level(true, 2), 2)
-  assert_true(q09_overlay_record_valid(false, 6, 0))
-  assert_false(q09_overlay_record_valid(false, 1, 0))
-  assert_false(q09_overlay_record_valid(false, 6, 1))
-  assert_true(q09_overlay_record_valid(true, 1, 2))
+  // Valid unbacked overlay (registry=false, claimed=false, unknown/L0, not credited)
+  assert_true(q09_overlay_record_valid(true, false, false, 6, 0, false, false))
+  // Astra probe: spoofed claimed_has_native=true when registry_has_native=false -> REJECT
+  assert_false(q09_overlay_record_valid(true, false, true, 1, 2, true, true))
+  assert_false(q09_overlay_record_valid(true, false, true, 6, 0, false, false))
+  // Unbacked inflated verdict or level -> REJECT
+  assert_false(q09_overlay_record_valid(true, false, false, 1, 0, false, false))
+  assert_false(q09_overlay_record_valid(true, false, false, 6, 1, false, false))
+  // Unregistered check -> REJECT
+  assert_false(q09_overlay_record_valid(false, true, true, 1, 2, true, true))
+  // Native check with credit requires verified receipt sha and positive verdict
+  assert_true(q09_overlay_record_valid(true, true, true, 0, 3, true, true))
+  assert_false(q09_overlay_record_valid(true, true, true, 0, 3, true, false))
+  assert_false(q09_overlay_record_valid(true, true, true, 2, 0, true, true))
 
-  // Q09-05
-  assert_true(q09_gate_cited_check_admissible(true, true, true))
-  assert_false(q09_gate_cited_check_admissible(true, false, true))
-  assert_false(q09_gate_cited_check_admissible(true, true, false))
-  assert_false(q09_gate_cited_check_admissible(false, true, true))
+  // Q09-05 & W2-07 backend + audited goal set
+  // Astra probe: WD-SF-012 (expected lean=2) on moon-prove(1) with 0 goals -> REJECT
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 1, true, 0, true, true))
+  // WD-SF-012 on lean(2) with 0 goals -> REJECT
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 0, true, true))
+  // WD-SF-012 on lean(2) with 1 named standard-axiom goal -> ACCEPT
+  assert_true(q09_wdsf_backend_and_goals_valid(2, 2, true, 1, true, true))
+  // WD-SF-012 on lean(2) with forbidden axiom -> REJECT
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 1, true, false))
+  // WD-SF-007 (expected moon-prove=1) on lean(2) -> REJECT
+  assert_false(q09_wdsf_backend_and_goals_valid(1, 2, false, 0, true, true))
+  // WD-SF-007 on moon-prove(1) -> ACCEPT
+  assert_true(q09_wdsf_backend_and_goals_valid(1, 1, false, 0, true, true))
+
+  // Gate admissibility & credit recomputation
+  assert_true(q09_gate_cited_check_admissible(true, true, true, true, true, true, true))
+  assert_false(q09_gate_cited_check_admissible(true, false, true, true, true, true, true))
+  assert_false(q09_gate_cited_check_admissible(true, true, true, true, true, false, true))
+  assert_false(q09_gate_cited_check_admissible(true, true, true, true, true, true, false))
+  assert_true(q09_recompute_gate_credit(true, true, 0))
+  assert_false(q09_recompute_gate_credit(true, false, 0))
+  assert_false(q09_recompute_gate_credit(true, true, 2))
+  assert_false(q09_recompute_gate_credit(false, true, 0))
 
   // Q09-08
   assert_true(q09_skipped_check_valid(9, 20))
