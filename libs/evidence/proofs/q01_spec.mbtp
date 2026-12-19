@@ -57,3 +57,16 @@ predicate verdict_rank_ge(a : Int, b : Int) {
   (a == 2 && is_failing_verdict(b)) ||
   ((a == 3 || a == 4) && (b == 3 || b == 4))
 }
+
+///|
+/// Closed exact AuditDecision codes (Q01-13):
+/// 1 = APPROVED, 2 = CHANGES_REQUESTED, 3 = REJECTED.
+/// Any other code (0, negative, >= 4, ambiguous/unparsed text) is invalid.
+predicate valid_audit_decision_code(d : Int) {
+  1 <= d && d <= 3
+}
+
+///|
+predicate is_approved_decision_code(d : Int) {
+  d == 1
+}

@@ -53,15 +53,16 @@ test "q01 kernel: issuer role separation and stage gate rejection of evidence ki
   assert_false(q01_issuer_authorized_for_kind(2, 0, true))
   assert_false(q01_issuer_authorized_for_kind(1, 1, false))
   assert_false(q01_issuer_authorized_for_kind(3, 1, true))
-  // Stage gate accepts ONLY verified gate receipt from master coordinator
-  assert_true(q01_stage_gate_accepts_receipt(1, 1, true, true, true))
-  assert_false(q01_stage_gate_accepts_receipt(0, 0, true, true, true))
-  assert_false(q01_stage_gate_accepts_receipt(0, 1, true, true, true))
-  assert_false(q01_stage_gate_accepts_receipt(2, 1, true, true, true))
-  assert_false(q01_stage_gate_accepts_receipt(1, 0, true, true, true))
-  assert_false(q01_stage_gate_accepts_receipt(1, 1, false, true, true))
-  assert_false(q01_stage_gate_accepts_receipt(1, 1, true, false, true))
-  assert_false(q01_stage_gate_accepts_receipt(1, 1, true, true, false))
+  // Stage gate accepts ONLY verified gate receipt from master coordinator with verified approval
+  assert_true(q01_stage_gate_accepts_receipt(1, 1, true, true, true, true))
+  assert_false(q01_stage_gate_accepts_receipt(0, 0, true, true, true, true))
+  assert_false(q01_stage_gate_accepts_receipt(0, 1, true, true, true, true))
+  assert_false(q01_stage_gate_accepts_receipt(2, 1, true, true, true, true))
+  assert_false(q01_stage_gate_accepts_receipt(1, 0, true, true, true, true))
+  assert_false(q01_stage_gate_accepts_receipt(1, 1, false, true, true, true))
+  assert_false(q01_stage_gate_accepts_receipt(1, 1, true, false, true, true))
+  assert_false(q01_stage_gate_accepts_receipt(1, 1, true, true, false, true))
+  assert_false(q01_stage_gate_accepts_receipt(1, 1, true, true, true, false))
 }
 
 ///|
@@ -166,4 +167,22 @@ test "q01 kernel: pre-payload verification barrier fails closed on any missing c
   assert_false(
     q01_pre_payload_checks_ok(true, true, true, true, -1, true, true),
   )
+}
+
+///|
+test "q01 kernel: structured audit approval binding requires exact decision, subject, tree, digest, and round" {
+  // Positive control: resolved, digest verified, decision=Approved(1), subject & tree match, round >= 1
+  assert_true(q01_audit_approval_binding_ok(true, true, 1, true, true, 1))
+  assert_true(q01_audit_approval_binding_ok(true, true, 1, true, true, 3))
+  // Single-premise drops (negative controls)
+  assert_false(q01_audit_approval_binding_ok(false, true, 1, true, true, 1))
+  assert_false(q01_audit_approval_binding_ok(true, false, 1, true, true, 1))
+  assert_false(q01_audit_approval_binding_ok(true, true, 0, true, true, 1))
+  assert_false(q01_audit_approval_binding_ok(true, true, 2, true, true, 1))
+  assert_false(q01_audit_approval_binding_ok(true, true, 3, true, true, 1))
+  assert_false(q01_audit_approval_binding_ok(true, true, 4, true, true, 1))
+  assert_false(q01_audit_approval_binding_ok(true, true, 1, false, true, 1))
+  assert_false(q01_audit_approval_binding_ok(true, true, 1, true, false, 1))
+  assert_false(q01_audit_approval_binding_ok(true, true, 1, true, true, 0))
+  assert_false(q01_audit_approval_binding_ok(true, true, 1, true, true, -1))
 }

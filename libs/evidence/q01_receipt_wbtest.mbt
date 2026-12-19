@@ -149,6 +149,32 @@ fn q01_make_evidence_receipt(
 }
 
 ///|
+fn q01_store_test_approval(
+  store : AttachmentStore,
+  subject? : String = "Q01-01",
+  tree_oid? : String = q01_test_tree(),
+  decision? : AuditDecision = Approved,
+  approval_id? : String = "SF-30-w1-r2-Q01-01",
+  round? : Int = 1,
+) -> (AuditApprovalRecord, String) {
+  let rec : AuditApprovalRecord = {
+    approval_id,
+    subject,
+    tree_oid,
+    decision,
+    auditor_id: "sf-astra-audit",
+    round,
+    report_sha256: q01_test_sha("b"),
+  }
+  let att = match store.store_audit_approval(rec) {
+    Ok(a) => a
+    Err(e) =>
+      abort("failed to store test audit approval: " + @debug.to_string(e))
+  }
+  (rec, att.sha256)
+}
+
+///|
 struct MockReplayVerifier {
   override_tree : String?
   override_toolchain : String?
@@ -477,6 +503,7 @@ test "Q01-06: closed ReceiptKind enumeration accepts 3 kinds and rejects unliste
     override_level: None,
     corrupt_log_digest: false,
   }
+  let (_, ok_approval_sha) = q01_store_test_approval(store, subject="Q01-01")
   let gate_rec = match
     issue_gate_receipt(
       verifier=ok_replay,
@@ -484,7 +511,7 @@ test "Q01-06: closed ReceiptKind enumeration accepts 3 kinds and rejects unliste
       registry=reg,
       evidence_receipts=[v_ev],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1 tree=" + q01_test_tree(),
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -923,6 +950,7 @@ test "Q01-12: stage Gate accepts gate Receipt and rejects evidence Receipt prese
     override_level: None,
     corrupt_log_digest: false,
   }
+  let (_, ok_approval_sha) = q01_store_test_approval(store, subject="Q01-01")
   let g_rec = match
     issue_gate_receipt(
       verifier=ok_replay,
@@ -930,7 +958,7 @@ test "Q01-12: stage Gate accepts gate Receipt and rejects evidence Receipt prese
       registry=reg,
       evidence_receipts=[v_ev],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1 tree=" + q01_test_tree(),
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1029,7 +1057,11 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
-  // Positive control: matching replay binds sorted evidence digests + replay log + APPROVED + parent
+  // Positive control: matching replay binds sorted evidence digests + replay log + structured AuditApprovalRecord + parent
+  let (ok_approval_rec, ok_approval_sha) = q01_store_test_approval(
+    store,
+    subject="Q01-01",
+  )
   let ok_replay : MockReplayVerifier = {
     override_tree: None,
     override_toolchain: None,
@@ -1044,7 +1076,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
       registry=reg,
       evidence_receipts=[v_ev2, v_ev1],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1064,6 +1096,8 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
     gb.evidence_digests,
     sort_strings_lex([ev1.receipt_sha256(), ev2.receipt_sha256()], dedup=true),
   )
+  assert_eq(gb.audit_approval, ok_approval_rec)
+  assert_eq(gb.audit_approval_sha256, ok_approval_sha)
   assert_true(store.get_raw(gb.replay_log_sha256) is Some(_))
   // Negative control 1: different result word from replay refused
   let diff_result : MockReplayVerifier = {
@@ -1080,7 +1114,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
       registry=reg,
       evidence_receipts=[v_ev1],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1106,7 +1140,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
       registry=reg,
       evidence_receipts=[v_ev1],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1132,7 +1166,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
       registry=reg,
       evidence_receipts=[v_ev1],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1158,7 +1192,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
       registry=reg,
       evidence_receipts=[v_ev1],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1184,7 +1218,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
       registry=reg,
       evidence_receipts=[v_ev1],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1215,7 +1249,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
       registry=reg,
       evidence_receipts=[v_dirty],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1 round=1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1282,6 +1316,11 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
     override_level: None,
     corrupt_log_digest: false,
   }
+  let (_, stage1_approval_sha) = q01_store_test_approval(
+    store,
+    subject="Q01-01",
+    approval_id="SF-30-stage1",
+  )
   let g1 = match
     issue_gate_receipt(
       verifier=ok_replay,
@@ -1289,7 +1328,7 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
       registry=reg,
       evidence_receipts=[v_ev],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED stage1",
+      audit_approval_sha256=stage1_approval_sha,
       row="Q01-01",
       method_name="gate-stage-1",
       backend="master-coordinator",
@@ -1312,6 +1351,11 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let (_, stage2_approval_sha) = q01_store_test_approval(
+    store,
+    subject="Q01-01",
+    approval_id="SF-30-stage2",
+  )
   let g2 = match
     issue_gate_receipt(
       verifier=ok_replay,
@@ -1319,7 +1363,7 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
       registry=reg,
       evidence_receipts=[v_ev],
       parent_receipt=v_g1,
-      audit_approved_ref="APPROVED stage2",
+      audit_approval_sha256=stage2_approval_sha,
       row="Q01-01",
       method_name="gate-stage-2",
       backend="master-coordinator",
@@ -1331,6 +1375,11 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
     Ok(g) => g
     Err(e) => abort(@debug.to_string(e))
   }
+  let (q14_approval, q14_approval_sha) = q01_store_test_approval(
+    store,
+    subject="Q01-14",
+    approval_id="SF-30-q14",
+  )
   // Positive control: run-open -> g1 -> g2 validates and returns run-open digest
   assert_eq(
     verify_gate_chain_bytes([
@@ -1364,7 +1413,8 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
       gate_binding=Some({
         evidence_digests: [ev.receipt_sha256()],
         replay_log_sha256: q01_test_sha("3"),
-        audit_approved_ref: "APPROVED",
+        audit_approval: q14_approval,
+        audit_approval_sha256: q14_approval_sha,
       }),
     )
     is Err(InvalidParentChain(_)),
@@ -1393,7 +1443,8 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
       gate_binding=Some({
         evidence_digests: [ev.receipt_sha256()],
         replay_log_sha256: q01_test_sha("3"),
-        audit_approved_ref: "APPROVED",
+        audit_approval: q14_approval,
+        audit_approval_sha256: q14_approval_sha,
       }),
     )
     is Err(InvalidParentChain(_)),
@@ -1422,7 +1473,8 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
       gate_binding=Some({
         evidence_digests: [ev.receipt_sha256()],
         replay_log_sha256: q01_test_sha("3"),
-        audit_approved_ref: "APPROVED",
+        audit_approval: q14_approval,
+        audit_approval_sha256: q14_approval_sha,
       }),
     ) {
     Ok(g) => g
@@ -1696,6 +1748,7 @@ test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing
     override_level: None,
     corrupt_log_digest: false,
   }
+  let (_, ok_approval_sha) = q01_store_test_approval(store, subject="Q01-01")
   // Combining Proved/L2 + Passed/L1 MUST NOT upgrade to Proved or L2 -> yields Passed/L1!
   let combined_gate = match
     issue_gate_receipt(
@@ -1704,7 +1757,7 @@ test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing
       registry=reg,
       evidence_receipts=[v_p2, v_p1],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1726,7 +1779,7 @@ test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing
       registry=reg,
       evidence_receipts=[v_p2, v_fail],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1744,7 +1797,7 @@ test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing
       registry=reg,
       evidence_receipts=[v_p2, v_to],
       parent_receipt=v_root,
-      audit_approved_ref="APPROVED wave1",
+      audit_approval_sha256=ok_approval_sha,
       row="Q01-01",
       method_name="gate-close",
       backend="master-coordinator",
@@ -1949,5 +2002,455 @@ test "W1-05b: declared reads with unavailable or incomplete read_store fail clos
       read_store=Some(rs),
     )
     is Ok(_),
+  )
+}
+
+///|
+/// W1-06 (a): `"NOT_APPROVED"`, ambiguous text, non-Approved typed decisions (`CHANGES_REQUESTED`,
+/// `REJECTED`), and tampered/missing approval records are strictly rejected at BOTH gate issuance
+/// AND gate verification — zero substring matching!
+test "W1-06a: NOT_APPROVED, ambiguous text, and non-Approved decisions rejected at issuance and verification" {
+  let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
+  let reg = q01_test_registry()
+  let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
+  let ev = q01_make_evidence_receipt(store)
+  let root = match
+    issue_run_open_receipt(
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      tree=q01_test_tree(),
+      toolchain_digest="tc:sha256:" + q01_test_sha("e"),
+      checker_digest="sha256:" + q01_test_sha("d"),
+      row="Q01-13",
+      target="silverfire-v1",
+      claim="Q01",
+      budget="4h",
+      min_requirements_sha256=q01_test_sha("9"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+    ) {
+    Ok(r) => r
+    Err(e) => abort(@debug.to_string(e))
+  }
+  let ev_raw = ev.to_canonical_bytes()
+  let v_ev = match
+    gate.ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
+    ) {
+    Ok(v) => v
+    Err(e) => abort(@debug.to_string(e))
+  }
+  let root_raw = root.to_canonical_bytes()
+  let v_root = match
+    gate.ingest_receipt_bytes(
+      root_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(root_raw),
+    ) {
+    Ok(v) => v
+    Err(e) => abort(@debug.to_string(e))
+  }
+  let ok_replay : MockReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+    override_result: None,
+    override_level: None,
+    corrupt_log_digest: false,
+  }
+  // 1. Direct exact parser rejects NOT_APPROVED and every ambiguous/substring text
+  for bad_dec in [
+    "NOT_APPROVED", "UNAPPROVED", "APPROVED wave1", "APPROVED_WITH_CONDITIONS",
+    "approved", "",
+  ] {
+    assert_eq(AuditDecision::parse(bad_dec), Err(InvalidAuditDecision(bad_dec)))
+  }
+  // 2. Raw prose references ("NOT_APPROVED", "APPROVED wave1") rejected at gate issuance
+  for prose_ref in ["NOT_APPROVED", "APPROVED", "APPROVED wave1 round=1"] {
+    assert_true(
+      issue_gate_receipt(
+        verifier=ok_replay,
+        issuer={ id: "master-coord-w8", role: MasterCoordinator },
+        registry=reg,
+        evidence_receipts=[v_ev],
+        parent_receipt=v_root,
+        audit_approval_sha256=prose_ref,
+        row="Q01-01",
+        method_name="gate-close",
+        backend="master-coordinator",
+        checker_digest="sha256:" + q01_test_sha("d"),
+        limits=q01_test_limits(),
+        provenance=q01_test_provenance(),
+        attachment_store=store,
+      )
+      is Err(AuditApprovalRejected(_)),
+    )
+  }
+  // 3. Plain-text "NOT_APPROVED" stored in AttachmentStore and passed by its real SHA-256 rejected!
+  let plain_not_approved = store.store_utf8(
+    name="plain-not-approved.txt",
+    media_type="text/plain",
+    "NOT_APPROVED",
+  )
+  assert_true(
+    issue_gate_receipt(
+      verifier=ok_replay,
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      evidence_receipts=[v_ev],
+      parent_receipt=v_root,
+      audit_approval_sha256=plain_not_approved.sha256,
+      row="Q01-01",
+      method_name="gate-close",
+      backend="master-coordinator",
+      checker_digest="sha256:" + q01_test_sha("d"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+      attachment_store=store,
+    )
+    is Err(InvalidJson(_)),
+  )
+  // 4. Structured JSON containing "decision":"NOT_APPROVED" stored in AttachmentStore rejected with InvalidAuditDecision!
+  let (good_rec, good_sha) = q01_store_test_approval(store, subject="Q01-01")
+  let bad_decision_json = good_rec
+    .to_canonical_json()
+    .replace(old="\"decision\":\"APPROVED\"", new="\"decision\":\"NOT_APPROVED\"")
+  let bad_decision_att = store.store_utf8(
+    name="bad-decision.json",
+    media_type="application/vnd.silverfire.audit-approval+json",
+    bad_decision_json,
+  )
+  assert_eq(
+    issue_gate_receipt(
+      verifier=ok_replay,
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      evidence_receipts=[v_ev],
+      parent_receipt=v_root,
+      audit_approval_sha256=bad_decision_att.sha256,
+      row="Q01-01",
+      method_name="gate-close",
+      backend="master-coordinator",
+      checker_digest="sha256:" + q01_test_sha("d"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+      attachment_store=store,
+    ),
+    Err(InvalidAuditDecision("NOT_APPROVED")),
+  )
+  // 5. Typed non-Approved decisions (ChangesRequested and Rejected) rejected at gate issuance!
+  for non_ok in [AuditDecision::ChangesRequested, Rejected] {
+    let (_, non_ok_sha) = q01_store_test_approval(
+      store,
+      subject="Q01-01",
+      decision=non_ok,
+      approval_id="SF-30-non-ok-" + non_ok.as_str(),
+    )
+    assert_true(
+      issue_gate_receipt(
+        verifier=ok_replay,
+        issuer={ id: "master-coord-w8", role: MasterCoordinator },
+        registry=reg,
+        evidence_receipts=[v_ev],
+        parent_receipt=v_root,
+        audit_approval_sha256=non_ok_sha,
+        row="Q01-01",
+        method_name="gate-close",
+        backend="master-coordinator",
+        checker_digest="sha256:" + q01_test_sha("d"),
+        limits=q01_test_limits(),
+        provenance=q01_test_provenance(),
+        attachment_store=store,
+      )
+      is Err(AuditApprovalRejected(_)),
+    )
+  }
+  // 6. Crafted Gate receipt on wire with "decision":"NOT_APPROVED" (even rehashed!) rejected by GateVerifier!
+  let valid_gate = match
+    issue_gate_receipt(
+      verifier=ok_replay,
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      evidence_receipts=[v_ev],
+      parent_receipt=v_root,
+      audit_approval_sha256=good_sha,
+      row="Q01-01",
+      method_name="gate-close",
+      backend="master-coordinator",
+      checker_digest="sha256:" + q01_test_sha("d"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+      attachment_store=store,
+    ) {
+    Ok(g) => g
+    Err(e) => abort(@debug.to_string(e))
+  }
+  let forged_not_approved_gate_json = q01_rehash_receipt_json(
+    valid_gate
+    .to_canonical_json()
+    .replace(old="\"decision\":\"APPROVED\"", new="\"decision\":\"NOT_APPROVED\"")
+    .replace(old=good_sha, new=bad_decision_att.sha256),
+  )
+  let forged_bytes = @utf8.encode(forged_not_approved_gate_json)
+  assert_eq(
+    gate.ingest_receipt_bytes(
+      forged_bytes,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(forged_bytes),
+      read_store=Some(rs),
+    ),
+    Err(InvalidAuditDecision("NOT_APPROVED")),
+  )
+  // 7. Missing OR tampered AuditApprovalRecord bytes in AttachmentStore rejected BEFORE payload decoding!
+  let tampered_approval_store = AttachmentStore::new()
+  for att in valid_gate.attachments() {
+    match store.get_raw(att.sha256) {
+      Some(b) => tampered_approval_store.put_unverified_raw(att.sha256, b)
+      None => ()
+    }
+  }
+  // Missing approval blob -> AttachmentMissing
+  let valid_gate_bytes = valid_gate.to_canonical_bytes()
+  let valid_gate_sha = sha256_bytes_hex(valid_gate_bytes)
+  assert_true(
+    gate.ingest_receipt_bytes(
+      valid_gate_bytes,
+      attachment_store=tampered_approval_store,
+      expected_envelope_sha256=valid_gate_sha,
+      read_store=Some(rs),
+    )
+    is Err(AttachmentMissing(_)),
+  )
+  // Tampered approval blob + invalid result -> AttachmentDigestMismatch BEFORE result decoding!
+  tampered_approval_store.put_unverified_raw(
+    good_sha,
+    @utf8.encode("{\"tampered\":true}"),
+  )
+  let bad_res_gate = @utf8.encode(
+    q01_rehash_receipt_json(
+      valid_gate
+      .to_canonical_json()
+      .replace(old="\"result\":\"proved\"", new="\"result\":\"BOGUS_UNREAD\""),
+    ),
+  )
+  assert_true(
+    gate.ingest_receipt_bytes(
+      bad_res_gate,
+      attachment_store=tampered_approval_store,
+      expected_envelope_sha256=sha256_bytes_hex(bad_res_gate),
+      read_store=Some(rs),
+    )
+    is Err(AttachmentDigestMismatch(name="audit_approval", ..)),
+  )
+}
+
+///|
+/// W1-06 (b/c/d): Structured subject-and-tree binding rejects unrelated subjects and changed
+/// `tree_oid` at BOTH gate issuance AND gate verification, and accepts exact matching approvals.
+test "W1-06b: unrelated subject and changed tree_oid rejected; exact matching AuditApprovalRecord accepted" {
+  let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
+  let reg = q01_test_registry()
+  let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
+  let ev = q01_make_evidence_receipt(store, row="Q01-01")
+  let root = match
+    issue_run_open_receipt(
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      tree=q01_test_tree(),
+      toolchain_digest="tc:sha256:" + q01_test_sha("e"),
+      checker_digest="sha256:" + q01_test_sha("d"),
+      row="Q01-13",
+      target="silverfire-v1",
+      claim="Q01",
+      budget="4h",
+      min_requirements_sha256=q01_test_sha("9"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+    ) {
+    Ok(r) => r
+    Err(e) => abort(@debug.to_string(e))
+  }
+  let ev_raw = ev.to_canonical_bytes()
+  let v_ev = match
+    gate.ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
+    ) {
+    Ok(v) => v
+    Err(e) => abort(@debug.to_string(e))
+  }
+  let root_raw = root.to_canonical_bytes()
+  let v_root = match
+    gate.ingest_receipt_bytes(
+      root_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(root_raw),
+    ) {
+    Ok(v) => v
+    Err(e) => abort(@debug.to_string(e))
+  }
+  let ok_replay : MockReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+    override_result: None,
+    override_level: None,
+    corrupt_log_digest: false,
+  }
+  // (b) Valid APPROVED record for an UNRELATED subject ("Q02-99" != "Q01-01") rejected at issuance!
+  let (wrong_subj_rec, wrong_subj_sha) = q01_store_test_approval(
+    store,
+    subject="Q02-99",
+    tree_oid=q01_test_tree(),
+    approval_id="SF-30-wrong-subject",
+  )
+  assert_eq(
+    issue_gate_receipt(
+      verifier=ok_replay,
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      evidence_receipts=[v_ev],
+      parent_receipt=v_root,
+      audit_approval_sha256=wrong_subj_sha,
+      row="Q01-01",
+      method_name="gate-close",
+      backend="master-coordinator",
+      checker_digest="sha256:" + q01_test_sha("d"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+      attachment_store=store,
+    ),
+    Err(AuditApprovalMismatch(field="subject", expected="Q01-01", actual="Q02-99")),
+  )
+  // (c) Valid APPROVED record for a CHANGED tree_oid rejected at issuance!
+  let other_tree = "0".repeat(40)
+  let (wrong_tree_rec, wrong_tree_sha) = q01_store_test_approval(
+    store,
+    subject="Q01-01",
+    tree_oid=other_tree,
+    approval_id="SF-30-wrong-tree",
+  )
+  assert_eq(
+    issue_gate_receipt(
+      verifier=ok_replay,
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      evidence_receipts=[v_ev],
+      parent_receipt=v_root,
+      audit_approval_sha256=wrong_tree_sha,
+      row="Q01-01",
+      method_name="gate-close",
+      backend="master-coordinator",
+      checker_digest="sha256:" + q01_test_sha("d"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+      attachment_store=store,
+    ),
+    Err(
+      AuditApprovalMismatch(
+        field="tree_oid",
+        expected=q01_test_tree(),
+        actual=other_tree,
+      ),
+    ),
+  )
+  // (d) Exact matching structured AuditApprovalRecord accepted at issuance AND GateVerifier!
+  let (exact_rec, exact_sha) = q01_store_test_approval(
+    store,
+    subject="Q01-01",
+    tree_oid=q01_test_tree(),
+    decision=Approved,
+    approval_id="SF-30-w1-r2-exact",
+    round=2,
+  )
+  let issued_gate = match
+    issue_gate_receipt(
+      verifier=ok_replay,
+      issuer={ id: "master-coord-w8", role: MasterCoordinator },
+      registry=reg,
+      evidence_receipts=[v_ev],
+      parent_receipt=v_root,
+      audit_approval_sha256=exact_sha,
+      row="Q01-01",
+      method_name="gate-close",
+      backend="master-coordinator",
+      checker_digest="sha256:" + q01_test_sha("d"),
+      limits=q01_test_limits(),
+      provenance=q01_test_provenance(),
+      attachment_store=store,
+    ) {
+    Ok(g) => g
+    Err(e) => abort("expected exact approval to succeed, got " + @debug.to_string(e))
+  }
+  let issued_raw = issued_gate.to_canonical_bytes()
+  let verified_gate = match
+    gate.ingest_receipt_bytes(
+      issued_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(issued_raw),
+      read_store=Some(rs),
+    ) {
+    Ok(v) => v
+    Err(e) => abort("expected gate ingest to succeed, got " + @debug.to_string(e))
+  }
+  match gate.require_stage_gate_verdict(verified_gate) {
+    Ok(out) => {
+      assert_eq(out.kind, Gate)
+      assert_eq(out.result, Proved)
+      assert_eq(out.evidence_level, L2)
+    }
+    Err(e) => abort("expected stage gate verdict, got " + @debug.to_string(e))
+  }
+  // Verify GateVerifier ALSO rejects forged wire gate receipts bound to wrong subject or wrong tree!
+  let forged_wrong_subj = @utf8.encode(
+    q01_rehash_receipt_json(
+      issued_gate
+      .to_canonical_json()
+      .replace(
+        old=exact_rec.to_canonical_json(),
+        new=wrong_subj_rec.to_canonical_json(),
+      )
+      .replace(old=exact_sha, new=wrong_subj_sha),
+    ),
+  )
+  assert_eq(
+    gate.ingest_receipt_bytes(
+      forged_wrong_subj,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(forged_wrong_subj),
+      read_store=Some(rs),
+    ),
+    Err(AuditApprovalMismatch(field="subject", expected="Q01-01", actual="Q02-99")),
+  )
+  let forged_wrong_tree = @utf8.encode(
+    q01_rehash_receipt_json(
+      issued_gate
+      .to_canonical_json()
+      .replace(
+        old=exact_rec.to_canonical_json(),
+        new=wrong_tree_rec.to_canonical_json(),
+      )
+      .replace(old=exact_sha, new=wrong_tree_sha),
+    ),
+  )
+  assert_eq(
+    gate.ingest_receipt_bytes(
+      forged_wrong_tree,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(forged_wrong_tree),
+      read_store=Some(rs),
+    ),
+    Err(
+      AuditApprovalMismatch(
+        field="tree_oid",
+        expected=q01_test_tree(),
+        actual=other_tree,
+      ),
+    ),
   )
 }

@@ -10,6 +10,9 @@
 pub const SCHEMA_EVIDENCE_V2 : String = "silverfire-evidence/2"
 
 ///|
+pub const SCHEMA_AUDIT_APPROVAL_V1 : String = "silverfire-audit-approval/1"
+
+///|
 /// Typed errors raised by `silverfire-evidence/2` receipt creation, parsing,
 /// attachment verification, gate ingestion, replay issuance, chain validation,
 /// and read-set cache invalidation.
@@ -45,6 +48,9 @@ pub(all) enum ReceiptError {
   EvidenceNotAllowedAsGateVerdict(String)
   RunOpenNotAllowedAsGateVerdict(String)
   ReplayMismatch(field~ : String, expected~ : String, actual~ : String)
+  InvalidAuditDecision(String)
+  AuditApprovalRejected(String)
+  AuditApprovalMismatch(field~ : String, expected~ : String, actual~ : String)
   GateIssuanceRejected(String)
   InvalidParentChain(String)
   CacheNonServableVerdict(String)
@@ -332,12 +338,72 @@ pub(all) struct ExtensionSlot {
 }
 
 ///|
+/// Closed exact audit decision vocabulary for structured gate approval binding (Q01-13).
+/// Parsed strictly by exact wire string (`"APPROVED"`, `"CHANGES_REQUESTED"`, `"REJECTED"`);
+/// `"NOT_APPROVED"`, `"APPROVED wave1"`, and any ambiguous text are strictly rejected.
+#derive(Eq, Debug)
+pub(all) enum AuditDecision {
+  Approved
+  ChangesRequested
+  Rejected
+}
+
+///|
+pub fn AuditDecision::as_str(self : AuditDecision) -> String {
+  match self {
+    Approved => "APPROVED"
+    ChangesRequested => "CHANGES_REQUESTED"
+    Rejected => "REJECTED"
+  }
+}
+
+///|
+/// Canonical decision code aligned with `hoskinson/agentic_evidence/proofs`:
+/// 1 = APPROVED, 2 = CHANGES_REQUESTED, 3 = REJECTED.
+pub fn AuditDecision::code(self : AuditDecision) -> Int {
+  match self {
+    Approved => 1
+    ChangesRequested => 2
+    Rejected => 3
+  }
+}
+
+///|
+/// Exact-match parser for `AuditDecision`. Never uses substring search.
+pub fn AuditDecision::parse(
+  s : String,
+) -> Result[AuditDecision, ReceiptError] {
+  match s {
+    "APPROVED" => Ok(Approved)
+    "CHANGES_REQUESTED" => Ok(ChangesRequested)
+    "REJECTED" => Ok(Rejected)
+    _ => Err(InvalidAuditDecision(s))
+  }
+}
+
+///|
+/// Structured, content-addressed audit approval record bound by SHA-256 digest to an exact
+/// gate subject (`row`), exact git `tree_oid`, exact typed `AuditDecision`, auditor identity,
+/// audit round, and audit report SHA-256 (Q01-13).
+#derive(Eq, Debug)
+pub(all) struct AuditApprovalRecord {
+  approval_id : String
+  subject : String
+  tree_oid : String
+  decision : AuditDecision
+  auditor_id : String
+  round : Int
+  report_sha256 : String
+}
+
+///|
 /// Gate binding fields required on `kind == Gate` Receipts (Q01-08, Q01-13, Q01-14).
 #derive(Eq, Debug)
 pub(all) struct GateBinding {
   evidence_digests : Array[String]
   replay_log_sha256 : String
-  audit_approved_ref : String
+  audit_approval : AuditApprovalRecord
+  audit_approval_sha256 : String
 }
 
 ///|
@@ -643,7 +709,8 @@ pub fn ReceiptV2::gate_binding(self : ReceiptV2) -> GateBinding? {
       Some({
         evidence_digests: evs,
         replay_log_sha256: gb.replay_log_sha256,
-        audit_approved_ref: gb.audit_approved_ref,
+        audit_approval: gb.audit_approval,
+        audit_approval_sha256: gb.audit_approval_sha256,
       })
     }
   }

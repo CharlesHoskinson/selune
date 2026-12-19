@@ -2,6 +2,8 @@
 package "hoskinson/agentic_evidence/proofs"
 
 // Values
+pub fn q01_audit_approval_binding_ok(Bool, Bool, Int32, Bool, Bool, Int32) -> Bool
+
 pub fn q01_cache_hit_allowed(Int32, Int32, Int32, Bool, Bool, Bool) -> Bool
 
 pub fn q01_gate_issuance_replay_ok(Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool, Int32, Bool) -> Bool
@@ -12,7 +14,7 @@ pub fn q01_pre_payload_checks_ok(Bool, Bool, Bool, Bool, Int32, Bool, Bool) -> B
 
 pub fn q01_single_parent_link_valid(Int32, Int32, Int32, Bool, Bool) -> Bool
 
-pub fn q01_stage_gate_accepts_receipt(Int32, Int32, Bool, Bool, Bool) -> Bool
+pub fn q01_stage_gate_accepts_receipt(Int32, Int32, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q01_verdict_is_cache_servable(Int32) -> Bool
 

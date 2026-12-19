@@ -113,34 +113,41 @@ pub fn q01_issuer_authorized_for_kind(
 }
 
 ///|
-/// Q01-07 / Q01-08 / Q01-11 / Q01-12: Stage Gate verdict acceptance guard.
+/// Q01-07 / Q01-08 / Q01-11 / Q01-12 / Q01-13: Stage Gate verdict acceptance guard.
 /// - An `evidence` receipt (`kind_code == 0`) is NEVER accepted as a stage gate verdict.
 /// - A `run-open` receipt (`kind_code == 2`) is NEVER accepted as a stage gate verdict.
 /// - Only a `gate` receipt (`kind_code == 1`) from `master-coordinator` (`1`)
-///   passing issuer, digest, and TrustCatalog verification is accepted.
+///   passing issuer, digest, TrustCatalog, and structured audit approval verification is accepted.
 pub fn q01_stage_gate_accepts_receipt(
   kind_code : Int,
   issuer_role_code : Int,
   issuer_verified : Bool,
   digests_verified : Bool,
   trust_verified : Bool,
+  approval_verified : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(kind_code == 0) || !res) &&
     (!(kind_code == 2) || !res) &&
     (!(issuer_role_code != 1) || !res) &&
-    (!(!issuer_verified || !digests_verified || !trust_verified) || !res) &&
+    (!(!issuer_verified ||
+      !digests_verified ||
+      !trust_verified ||
+      !approval_verified) ||
+      !res) &&
     res ==
     (kind_code == 1 &&
     issuer_role_code == 1 &&
     issuer_verified &&
     digests_verified &&
-    trust_verified),
+    trust_verified &&
+    approval_verified),
 } {
   kind_code == 1 &&
   issuer_role_code == 1 &&
   issuer_verified &&
   digests_verified &&
-  trust_verified
+  trust_verified &&
+  approval_verified
 }
 
 ///|
@@ -313,4 +320,45 @@ pub fn q01_pre_payload_checks_ok(
   attachments_verified &&
   declared_read_count >= 0 &&
   (declared_read_count == 0 || (reads_available && reads_verified))
+}
+
+///|
+/// Q01-13: Structured audit approval binding guard (W1-06).
+/// Refuses approval unless:
+/// - the approval record is resolved from trusted bytes (`approval_resolved`)
+/// - its canonical SHA-256 digest matches the bound digest (`approval_digest_verified`)
+/// - its exact typed decision is `Approved` (`decision_code == 1`; never `ChangesRequested`,
+///   `Rejected`, or unparsed/substring text)
+/// - its `subject` matches the gate subject (`subject_matches`)
+/// - its `tree_oid` matches the gate tree (`tree_matches`)
+/// - its audit round is positive (`round >= 1`).
+pub fn q01_audit_approval_binding_ok(
+  approval_resolved : Bool,
+  approval_digest_verified : Bool,
+  decision_code : Int,
+  subject_matches : Bool,
+  tree_matches : Bool,
+  round : Int,
+) -> Bool where {
+  proof_ensure: res => (approval_resolved || !res) &&
+    (approval_digest_verified || !res) &&
+    (valid_audit_decision_code(decision_code) || !res) &&
+    (is_approved_decision_code(decision_code) || !res) &&
+    (subject_matches || !res) &&
+    (tree_matches || !res) &&
+    (!(round <= 0) || !res) &&
+    res ==
+    (approval_resolved &&
+    approval_digest_verified &&
+    decision_code == 1 &&
+    subject_matches &&
+    tree_matches &&
+    round >= 1),
+} {
+  approval_resolved &&
+  approval_digest_verified &&
+  decision_code == 1 &&
+  subject_matches &&
+  tree_matches &&
+  round >= 1
 }

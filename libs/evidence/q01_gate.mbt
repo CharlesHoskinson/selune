@@ -318,11 +318,15 @@ pub fn GateVerifier::ingest_receipt_bytes(
     }
   }
   if header.kind == Gate {
-    let declared_replay_sha = match extract_structural_gate_replay_sha(root) {
-      Ok(s) => extract_sha256_hex(s)
+    let raw_replay_ref = match extract_structural_gate_replay_sha(root) {
+      Ok(s) => s
       Err(e) => return Err(e)
     }
-    if !is_raw_sha256_hex(declared_replay_sha) {
+    let declared_replay_sha = extract_sha256_hex(raw_replay_ref)
+    let replay_fmt_ok = is_raw_sha256_hex(raw_replay_ref) ||
+      (raw_replay_ref.has_prefix("sha256:") &&
+      is_raw_sha256_hex(declared_replay_sha))
+    if !replay_fmt_ok {
       return Err(
         InvalidFieldValue(
           field="gate_binding.replay_log_sha256",
@@ -348,6 +352,42 @@ pub fn GateVerifier::ingest_receipt_bytes(
       }
       None =>
         return Err(AttachmentMissing("replay_log:" + declared_replay_sha))
+    }
+    // Q01-08 / Q01-13: Verify bound AuditApprovalRecord attachment bytes BEFORE payload decoding!
+    let raw_approval_ref = match extract_structural_gate_approval_sha(root) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    let declared_approval_sha = extract_sha256_hex(raw_approval_ref)
+    let approval_fmt_ok = is_raw_sha256_hex(raw_approval_ref) ||
+      (raw_approval_ref.has_prefix("sha256:") &&
+      is_raw_sha256_hex(declared_approval_sha))
+    if !approval_fmt_ok {
+      return Err(
+        AuditApprovalRejected(
+          "gate_binding.audit_approval_sha256 must be a valid SHA-256 digest: " +
+          raw_approval_ref,
+        ),
+      )
+    }
+    match attachment_store.get_raw(declared_approval_sha) {
+      Some(approval_bytes) => {
+        let actual_approval_sha = sha256_bytes_hex(approval_bytes)
+        if !constant_time_eq_bytes(
+            @utf8.encode(declared_approval_sha),
+            @utf8.encode(actual_approval_sha),
+          ) {
+          return Err(
+            AttachmentDigestMismatch(
+              name="audit_approval",
+              expected=declared_approval_sha,
+              actual=actual_approval_sha,
+            ),
+          )
+        }
+      }
+      None =>
+        return Err(AttachmentMissing("audit_approval:" + declared_approval_sha))
     }
   }
   // Step 5 (Q01-08): Verify ALL declared `reads` against trusted bytes in `read_store`
@@ -391,13 +431,142 @@ pub fn GateVerifier::ingest_receipt_bytes(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
+  // Step 9 (Q01-13): For Gate receipts, resolve and verify the structured AuditApprovalRecord
+  // from trusted bytes and bind its exact decision, subject, tree_oid, and SHA-256 digest.
+  if receipt.kind() == Gate {
+    let gb = match receipt.gate_binding() {
+      Some(b) => b
+      None => return Err(MissingRequiredField("gate_binding"))
+    }
+    let resolved = match
+      resolve_and_verify_audit_approval(
+        attachment_store~,
+        audit_approval_sha256=gb.audit_approval_sha256,
+        expected_subject=receipt.row(),
+        expected_tree_oid=receipt.tree(),
+      ) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    if resolved != gb.audit_approval {
+      return Err(
+        AuditApprovalMismatch(
+          field="audit_approval",
+          expected=resolved.to_canonical_json(),
+          actual=gb.audit_approval.to_canonical_json(),
+        ),
+      )
+    }
+  }
   Ok({ receipt, raw_bytes_sha256: actual_raw_sha })
 }
 
 ///|
-/// Q01-12: Stage Gate verdict check — rejects any `evidence` (or `run-open`) receipt
-/// presented in place of a coordinator-issued `gate` verdict receipt.
-/// Backed directly by `@proofs.q01_stage_gate_accepts_receipt`.
+/// Q01-13: Resolve a content-addressed `AuditApprovalRecord` by SHA-256 digest from
+/// `attachment_store`, verify its byte digest, parse strictly without substring matching,
+/// and verify exact `AuditDecision::Approved`, exact `subject`, exact `tree_oid`, and
+/// positive round via `@proofs.q01_audit_approval_binding_ok`.
+pub fn resolve_and_verify_audit_approval(
+  attachment_store~ : AttachmentStore,
+  audit_approval_sha256~ : String,
+  expected_subject~ : String,
+  expected_tree_oid~ : String,
+) -> Result[AuditApprovalRecord, ReceiptError] {
+  let expected_hex = extract_sha256_hex(audit_approval_sha256)
+  let fmt_ok = is_raw_sha256_hex(audit_approval_sha256) ||
+    (audit_approval_sha256.has_prefix("sha256:") &&
+    is_raw_sha256_hex(expected_hex))
+  if !fmt_ok {
+    return Err(
+      AuditApprovalRejected(
+        "audit_approval_sha256 must be a valid SHA-256 reference to a structured AuditApprovalRecord: " +
+        audit_approval_sha256,
+      ),
+    )
+  }
+  let raw_bytes = match attachment_store.get_raw(expected_hex) {
+    Some(b) => b
+    None => return Err(AttachmentMissing("audit_approval:" + expected_hex))
+  }
+  let actual_sha = sha256_bytes_hex(raw_bytes)
+  if !constant_time_eq_bytes(
+      @utf8.encode(expected_hex),
+      @utf8.encode(actual_sha),
+    ) {
+    return Err(
+      AttachmentDigestMismatch(
+        name="audit_approval",
+        expected=expected_hex,
+        actual=actual_sha,
+      ),
+    )
+  }
+  let record = match parse_audit_approval_bytes(raw_bytes) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  let canonical_sha = record.digest_sha256()
+  let digest_ok = constant_time_eq_bytes(
+    @utf8.encode(canonical_sha),
+    @utf8.encode(expected_hex),
+  )
+  if !digest_ok {
+    return Err(
+      AuditApprovalMismatch(
+        field="audit_approval_sha256",
+        expected=canonical_sha,
+        actual=expected_hex,
+      ),
+    )
+  }
+  if record.decision != Approved {
+    return Err(
+      AuditApprovalRejected(
+        "audit approval decision must be exact APPROVED, got " +
+        record.decision.as_str(),
+      ),
+    )
+  }
+  let subject_ok = record.subject == expected_subject
+  if !subject_ok {
+    return Err(
+      AuditApprovalMismatch(
+        field="subject",
+        expected=expected_subject,
+        actual=record.subject,
+      ),
+    )
+  }
+  let tree_ok = record.tree_oid == expected_tree_oid
+  if !tree_ok {
+    return Err(
+      AuditApprovalMismatch(
+        field="tree_oid",
+        expected=expected_tree_oid,
+        actual=record.tree_oid,
+      ),
+    )
+  }
+  if !@proofs.q01_audit_approval_binding_ok(
+      true,
+      digest_ok,
+      record.decision.code(),
+      subject_ok,
+      tree_ok,
+      record.round,
+    ) {
+    return Err(
+      AuditApprovalRejected("structured audit approval proof guard failed"),
+    )
+  }
+  Ok(record)
+}
+
+///|
+/// Q01-12 / Q01-13: Stage Gate verdict check — rejects any `evidence` (or `run-open`) receipt
+/// presented in place of a coordinator-issued `gate` verdict receipt, and re-verifies issuer,
+/// digest, TrustCatalog, and structured audit approval binding.
+/// Backed directly by `@proofs.q01_stage_gate_accepts_receipt` and `@proofs.q01_audit_approval_binding_ok`.
 pub fn GateVerifier::require_stage_gate_verdict(
   self : GateVerifier,
   verified : VerifiedReceipt,
@@ -416,12 +585,34 @@ pub fn GateVerifier::require_stage_gate_verdict(
     Ok(_) => true
     Err(_) => false
   }
+  let approval_ok = match rec.gate_binding() {
+    None => false
+    Some(gb) => {
+      let valid_rec = gb.audit_approval.validate() is Ok(_)
+      let expected_sha = gb.audit_approval.digest_sha256()
+      let declared_sha = extract_sha256_hex(gb.audit_approval_sha256)
+      let digest_match = is_raw_sha256_hex(declared_sha) &&
+        constant_time_eq_bytes(
+          @utf8.encode(expected_sha),
+          @utf8.encode(declared_sha),
+        )
+      @proofs.q01_audit_approval_binding_ok(
+        valid_rec,
+        digest_match,
+        gb.audit_approval.decision.code(),
+        gb.audit_approval.subject == rec.row(),
+        gb.audit_approval.tree_oid == rec.tree(),
+        gb.audit_approval.round,
+      )
+    }
+  }
   if @proofs.q01_stage_gate_accepts_receipt(
       rec.kind().code(),
       rec.issuer().role.code(),
       issuer_ok,
       digest_ok,
       trust_ok,
+      approval_ok,
     ) {
     Ok(read_verified_outcome(verified))
   } else {
@@ -443,13 +634,23 @@ pub fn GateVerifier::require_stage_gate_verdict(
           ),
         )
       Gate =>
-        Err(
-          UnauthorizedIssuer(
-            issuer_id=rec.issuer().id,
-            role=rec.issuer().role.as_str(),
-            kind=rec.kind().as_str(),
-          ),
-        )
+        if !approval_ok {
+          Err(
+            AuditApprovalRejected(
+              "gate receipt " +
+              rec.receipt_sha256() +
+              " lacks valid subject-and-tree AuditApprovalRecord binding",
+            ),
+          )
+        } else {
+          Err(
+            UnauthorizedIssuer(
+              issuer_id=rec.issuer().id,
+              role=rec.issuer().role.as_str(),
+              kind=rec.kind().as_str(),
+            ),
+          )
+        }
     }
   }
 }
@@ -538,15 +739,16 @@ pub fn issue_run_open_receipt(
 ///|
 /// Q01-13 / Q01-08 / Q01-14: Master coordinator gate issuance requiring a matching
 /// `ReplayVerifier` replay on the identical tree and `ToolchainDigest` for every bound
-/// evidence Receipt, verified replay log digest, audit `APPROVED` reference, clean tree,
-/// sorted evidence digests, and a single valid parent (`gate` or `run-open`).
+/// evidence Receipt, verified replay log digest, a resolved structured `AuditApprovalRecord`
+/// bound by SHA-256 to this exact subject (`row`) and `tree_oid` with exact `AuditDecision::Approved`,
+/// clean tree, sorted evidence digests, and a single valid parent (`gate` or `run-open`).
 pub fn[V : ReplayVerifier] issue_gate_receipt(
   verifier~ : V,
   issuer~ : ReceiptIssuer,
   registry~ : IssuerRegistry,
   evidence_receipts~ : Array[VerifiedReceipt],
   parent_receipt~ : VerifiedReceipt,
-  audit_approved_ref~ : String,
+  audit_approval_sha256~ : String,
   row~ : String,
   method_name~ : String,
   backend~ : String,
@@ -577,18 +779,33 @@ pub fn[V : ReplayVerifier] issue_gate_receipt(
       ),
     )
   }
-  let audit_approved = audit_approved_ref.length() > 0 &&
-    audit_approved_ref.contains("APPROVED")
-  if !audit_approved {
-    return Err(
-      GateIssuanceRejected(
-        "gate receipt requires an audit APPROVED reference",
-      ),
-    )
-  }
   let first = evidence_receipts[0].receipt
   let gate_tree = first.tree()
   let gate_tc = first.toolchain_digest()
+  let resolved_approval = match
+    resolve_and_verify_audit_approval(
+      attachment_store~,
+      audit_approval_sha256~,
+      expected_subject=row,
+      expected_tree_oid=gate_tree,
+    ) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  let resolved_approval_sha = resolved_approval.digest_sha256()
+  let audit_approved = @proofs.q01_audit_approval_binding_ok(
+    true,
+    true,
+    resolved_approval.decision.code(),
+    resolved_approval.subject == row,
+    resolved_approval.tree_oid == gate_tree,
+    resolved_approval.round,
+  )
+  if !audit_approved {
+    return Err(
+      AuditApprovalRejected("structured audit approval binding guard failed"),
+    )
+  }
   let mut gate_result : EvidenceVerdict = Proved
   let mut gate_level : EvidenceLevel = first.evidence_level()
   let ev_digests : Array[String] = []
@@ -789,7 +1006,8 @@ pub fn[V : ReplayVerifier] issue_gate_receipt(
     gate_binding=Some({
       evidence_digests: sorted_ev_digests,
       replay_log_sha256,
-      audit_approved_ref,
+      audit_approval: resolved_approval,
+      audit_approval_sha256: resolved_approval_sha,
     }),
     run_open_binding=None,
   )

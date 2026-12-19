@@ -250,6 +250,240 @@ pub fn ReadStore::verify_entry(
 }
 
 ///|
+/// Validate all structural fields of a structured `AuditApprovalRecord` (Q01-13).
+pub fn AuditApprovalRecord::validate(
+  self : AuditApprovalRecord,
+) -> Result[Unit, ReceiptError] {
+  if self.approval_id.length() == 0 {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval.approval_id",
+        detail="approval_id must be non-empty",
+      ),
+    )
+  }
+  if self.subject.length() == 0 {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval.subject",
+        detail="subject must be non-empty",
+      ),
+    )
+  }
+  if !is_valid_tree_sha(self.tree_oid) {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval.tree_oid",
+        detail="tree_oid must be 40-char or 64-char lowercase git tree SHA: " +
+        self.tree_oid,
+      ),
+    )
+  }
+  if self.auditor_id.length() == 0 {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval.auditor_id",
+        detail="auditor_id must be non-empty",
+      ),
+    )
+  }
+  if self.round < 1 {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval.round",
+        detail="audit round must be >= 1",
+      ),
+    )
+  }
+  let report_hex = extract_sha256_hex(self.report_sha256)
+  let report_fmt_ok = is_raw_sha256_hex(self.report_sha256) ||
+    (self.report_sha256.has_prefix("sha256:") && is_raw_sha256_hex(report_hex))
+  if !report_fmt_ok {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval.report_sha256",
+        detail="invalid report_sha256: " + self.report_sha256,
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Write canonical JSON for `AuditApprovalRecord` with strict UTF-8 alphabetical keys:
+/// `approval_id`, `auditor_id`, `decision`, `report_sha256`, `round`, `schema`, `subject`, `tree_oid`.
+fn write_audit_approval_json(
+  buf : StringBuilder,
+  rec : AuditApprovalRecord,
+) -> Unit {
+  buf.write_string("{\"approval_id\":")
+  buf.write_string(json_string(rec.approval_id))
+  buf.write_string(",\"auditor_id\":")
+  buf.write_string(json_string(rec.auditor_id))
+  buf.write_string(",\"decision\":")
+  buf.write_string(json_string(rec.decision.as_str()))
+  buf.write_string(",\"report_sha256\":")
+  buf.write_string(json_string(rec.report_sha256))
+  buf.write_string(",\"round\":")
+  buf.write_string(rec.round.to_string())
+  buf.write_string(",\"schema\":")
+  buf.write_string(json_string(SCHEMA_AUDIT_APPROVAL_V1))
+  buf.write_string(",\"subject\":")
+  buf.write_string(json_string(rec.subject))
+  buf.write_string(",\"tree_oid\":")
+  buf.write_string(json_string(rec.tree_oid))
+  buf.write_char('}')
+}
+
+///|
+/// Canonical UTF-8 JSON representation of an `AuditApprovalRecord` (Q01-13).
+pub fn AuditApprovalRecord::to_canonical_json(
+  self : AuditApprovalRecord,
+) -> String {
+  let buf = StringBuilder()
+  write_audit_approval_json(buf, self)
+  buf.to_string()
+}
+
+///|
+/// Canonical UTF-8 bytes of an `AuditApprovalRecord`.
+pub fn AuditApprovalRecord::to_canonical_bytes(
+  self : AuditApprovalRecord,
+) -> Bytes {
+  @utf8.encode(self.to_canonical_json())
+}
+
+///|
+/// Content-addressed lowercase 64-char SHA-256 hex digest of canonical `AuditApprovalRecord` bytes.
+pub fn AuditApprovalRecord::digest_sha256(
+  self : AuditApprovalRecord,
+) -> String {
+  sha256_utf8_hex(self.to_canonical_json())
+}
+
+///|
+/// Strictly parse an `AuditApprovalRecord` from a JSON object (exact keys, exact schema,
+/// exact `AuditDecision` wire string — never substring matching!).
+fn parse_audit_approval_from_obj(
+  m : Map[String, Json],
+) -> Result[AuditApprovalRecord, ReceiptError] {
+  if m.length() != 8 {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval",
+        detail="audit_approval must contain exactly 8 canonical keys",
+      ),
+    )
+  }
+  let schema = match j_req_string(m, "schema") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  if schema != SCHEMA_AUDIT_APPROVAL_V1 {
+    return Err(
+      InvalidFieldValue(
+        field="audit_approval.schema",
+        detail="expected " + SCHEMA_AUDIT_APPROVAL_V1 + ", got " + schema,
+      ),
+    )
+  }
+  let approval_id = match j_req_string(m, "approval_id") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let auditor_id = match j_req_string(m, "auditor_id") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let decision_s = match j_req_string(m, "decision") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let decision = match AuditDecision::parse(decision_s) {
+    Ok(d) => d
+    Err(e) => return Err(e)
+  }
+  let report_sha256 = match j_req_string(m, "report_sha256") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let round = match j_req_int_val(m, "round") {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  let subject = match j_req_string(m, "subject") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let tree_oid = match j_req_string(m, "tree_oid") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let rec : AuditApprovalRecord = {
+    approval_id,
+    subject,
+    tree_oid,
+    decision,
+    auditor_id,
+    round,
+    report_sha256,
+  }
+  match rec.validate() {
+    Ok(_) => Ok(rec)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Parse and strictly validate an `AuditApprovalRecord` from JSON text (Q01-13).
+pub fn parse_audit_approval_json(
+  raw : String,
+) -> Result[AuditApprovalRecord, ReceiptError] {
+  let parsed = @json.parse(
+    raw,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
+    err => return Err(InvalidJson(err.to_string()))
+  }
+  match parsed {
+    Object(m) => parse_audit_approval_from_obj(m)
+    _ => Err(InvalidJson("audit approval record must be a JSON object"))
+  }
+}
+
+///|
+/// Parse and strictly validate an `AuditApprovalRecord` from UTF-8 bytes (Q01-13).
+pub fn parse_audit_approval_bytes(
+  raw_bytes : Bytes,
+) -> Result[AuditApprovalRecord, ReceiptError] {
+  let raw_str = @utf8.decode(raw_bytes) catch {
+    _ => return Err(InvalidJson("audit approval bytes are not valid UTF-8"))
+  }
+  parse_audit_approval_json(raw_str)
+}
+
+///|
+/// Validate and store a canonical `AuditApprovalRecord` in `AttachmentStore` under its
+/// content-addressed SHA-256 digest (Q01-13).
+pub fn AttachmentStore::store_audit_approval(
+  self : AttachmentStore,
+  record : AuditApprovalRecord,
+) -> Result[AttachmentRef, ReceiptError] {
+  match record.validate() {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  Ok(
+    self.store_bytes(
+      name="audit-approval-" + record.approval_id,
+      media_type="application/vnd.silverfire.audit-approval+json",
+      record.to_canonical_bytes(),
+    ),
+  )
+}
+
+///|
 fn sort_reads_canonical(reads : Array[ReadEntry]) -> Array[ReadEntry] {
   let out : Array[ReadEntry] = []
   for r in reads {
@@ -518,8 +752,11 @@ fn serialize_receipt_v2_json(
   buf.write_char('}')
   match gate_binding {
     Some(gb) => {
-      buf.write_string(",\"gate_binding\":{\"audit_approved_ref\":")
-      buf.write_string(json_string(gb.audit_approved_ref))
+      // Exact alphabetical key order: audit_approval, audit_approval_sha256, evidence_digests, replay_log_sha256
+      buf.write_string(",\"gate_binding\":{\"audit_approval\":")
+      write_audit_approval_json(buf, gb.audit_approval)
+      buf.write_string(",\"audit_approval_sha256\":")
+      buf.write_string(json_string(gb.audit_approval_sha256))
       buf.write_string(",\"evidence_digests\":")
       buf.write_string(json_string_array(gb.evidence_digests))
       buf.write_string(",\"replay_log_sha256\":")
@@ -898,12 +1135,50 @@ fn validate_receipt_v2_fields(
               ),
             )
           }
-          if gb.audit_approved_ref.length() == 0 ||
-            !gb.audit_approved_ref.contains("APPROVED") {
+          match gb.audit_approval.validate() {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+          if gb.audit_approval.decision != Approved {
             return Err(
-              InvalidFieldValue(
-                field="gate_binding.audit_approved_ref",
-                detail="must carry non-empty APPROVED audit reference",
+              AuditApprovalRejected(
+                "gate receipt requires exact AuditDecision::Approved, got " +
+                gb.audit_approval.decision.as_str(),
+              ),
+            )
+          }
+          if gb.audit_approval.subject != row {
+            return Err(
+              AuditApprovalMismatch(
+                field="subject",
+                expected=row,
+                actual=gb.audit_approval.subject,
+              ),
+            )
+          }
+          if gb.audit_approval.tree_oid != tree {
+            return Err(
+              AuditApprovalMismatch(
+                field="tree_oid",
+                expected=tree,
+                actual=gb.audit_approval.tree_oid,
+              ),
+            )
+          }
+          let expected_approval_sha = gb.audit_approval.digest_sha256()
+          let declared_approval_sha = extract_sha256_hex(
+            gb.audit_approval_sha256,
+          )
+          if !is_raw_sha256_hex(declared_approval_sha) ||
+            !constant_time_eq_bytes(
+              @utf8.encode(expected_approval_sha),
+              @utf8.encode(declared_approval_sha),
+            ) {
+            return Err(
+              AuditApprovalMismatch(
+                field="audit_approval_sha256",
+                expected=expected_approval_sha,
+                actual=gb.audit_approval_sha256,
               ),
             )
           }
@@ -1010,7 +1285,8 @@ pub fn ReceiptV2::create(
       Some({
         evidence_digests: sort_strings_lex(raw_evs, dedup=true),
         replay_log_sha256: extract_sha256_hex(gb.replay_log_sha256),
-        audit_approved_ref: gb.audit_approved_ref,
+        audit_approval: gb.audit_approval,
+        audit_approval_sha256: extract_sha256_hex(gb.audit_approval_sha256),
       })
     }
   }
@@ -1605,6 +1881,20 @@ fn extract_structural_gate_replay_sha(
 }
 
 ///|
+/// Extract ONLY `gate_binding.audit_approval_sha256` structurally for `Gate` receipts
+/// prior to payload decoding (Q01-08, Q01-13).
+fn extract_structural_gate_approval_sha(
+  root : Map[String, Json],
+) -> Result[String, ReceiptError] {
+  match root.get("gate_binding") {
+    None | Some(Null) => Err(MissingRequiredField("gate_binding"))
+    Some(Object(m)) => j_req_string(m, "audit_approval_sha256")
+    Some(_) =>
+      Err(InvalidFieldValue(field="gate_binding", detail="expected object"))
+  }
+}
+
+///|
 /// Parse ONLY the outer authentication header (`schema`, `kind`, `issuer`, `receipt_sha256`)
 /// from raw receipt bytes without reading or trusting `result` or `evidence_level` (Q01-07).
 pub fn parse_unverified_receipt_header(
@@ -1934,6 +2224,14 @@ fn decode_receipt_v2_from_verified_root(
   let gate_binding : GateBinding? = match root.get("gate_binding") {
     None | Some(Null) => None
     Some(Object(m)) => {
+      if m.length() != 4 {
+        return Err(
+          InvalidFieldValue(
+            field="gate_binding",
+            detail="gate_binding must contain exactly audit_approval, audit_approval_sha256, evidence_digests, and replay_log_sha256",
+          ),
+        )
+      }
       let evidence_digests = match j_req_string_array(m, "evidence_digests") {
         Ok(d) => d
         Err(e) => return Err(e)
@@ -1942,11 +2240,31 @@ fn decode_receipt_v2_from_verified_root(
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      let audit_approved_ref = match j_req_string(m, "audit_approved_ref") {
+      let audit_approval = match m.get("audit_approval") {
+        None => return Err(MissingRequiredField("gate_binding.audit_approval"))
+        Some(Object(am)) =>
+          match parse_audit_approval_from_obj(am) {
+            Ok(a) => a
+            Err(e) => return Err(e)
+          }
+        Some(_) =>
+          return Err(
+            InvalidFieldValue(
+              field="gate_binding.audit_approval",
+              detail="expected structured AuditApprovalRecord object",
+            ),
+          )
+      }
+      let audit_approval_sha256 = match j_req_string(m, "audit_approval_sha256") {
         Ok(s) => s
         Err(e) => return Err(e)
       }
-      Some({ evidence_digests, replay_log_sha256, audit_approved_ref })
+      Some({
+        evidence_digests,
+        replay_log_sha256,
+        audit_approval,
+        audit_approval_sha256,
+      })
     }
     Some(_) =>
       return Err(
