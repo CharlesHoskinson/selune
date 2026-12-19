@@ -1169,3 +1169,247 @@ test "Q13-32..Q13-40, Q13-43..Q13-48: retry cap, E2 3-candidate fault & reset, s
   assert_true(run_fixture_q13_48_stage4b_soundness_block(tree_oid=Some(tree)).passed)
   assert_eq(proved_q13_kernels.length(), 20)
 }
+
+///|
+test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assumptions, paths, contract & graph digests" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let d1 = "sha256:" + q13_wb_sha("1")
+  let d2 = "sha256:" + q13_wb_sha("2")
+  let nodes : Array[PipelineObligationNode] = [
+    {
+      ..q13_wb_node(
+        "GIVEN-ASSUMED-1",
+        @ev.L0,
+        @ev.L1,
+        is_named_assumption=true,
+        verdict=@ev.Unknown,
+        obs_level=@ev.L0,
+      ),
+      contract_digest: d1,
+    },
+    {
+      ..q13_wb_node("OBL-CORE-1", @ev.L3, @ev.L2, plain_uses=["GIVEN-ASSUMED-1"]),
+      contract_digest: d2,
+    },
+  ]
+  let cdigs : Array[(String, String)] = [
+    ("GIVEN-ASSUMED-1", d1),
+    ("OBL-CORE-1", d2),
+  ]
+  let exp : Stage2LinkExpectation = {
+    release_target: "REL-TARGET-1",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    expected_evidence_level: @ev.L3,
+    expected_named_assumptions: ["GIVEN-ASSUMED-1"],
+    expected_unsatisfied_paths: [],
+    expected_leftover_premises: [],
+    expected_contract_digests: cdigs,
+    expected_method_name: "release-path-link",
+    expected_backend: "mars-release-linker",
+    expected_tool: "mars1",
+  }
+  let gdig = compute_stage2_contract_graph_digest(nodes, "REL-TARGET-1")
+  let make_link_rcpt = fn(
+    target : String,
+    level : @ev.EvidenceLevel,
+    assumps : Array[String],
+    unsat : Array[String],
+    leftover : Array[String],
+    digs : Array[(String, String)],
+    graph_dig : String,
+    tool : String,
+  ) -> Bytes {
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=level,
+      tree~,
+      dirty_count=0,
+      row=target,
+      method_name="release-path-link",
+      backend="mars-release-linker",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=assumps,
+      issuer={ id: "lane-mars", role: @ev.BackendLane },
+      provenance={
+        started_at: "2026-12-19T13:00:00Z",
+        finished_at: "2026-12-19T13:00:02Z",
+        exit_code: 0,
+        tool,
+        command: [tool, "link-release", target],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-link.target", value: @ev.ExtString(target) },
+        { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray(unsat) },
+        { key: "x-link.leftover-premises", value: @ev.ExtStringArray(leftover) },
+        { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
+        { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+        {
+          key: "x-link.contract-digests",
+          value: @ev.ExtStringArray(encode_stage2_contract_digests(digs)),
+        },
+        { key: "x-link.graph-digest", value: @ev.ExtString(graph_dig) },
+      ],
+    )
+    .unwrap()
+    .to_canonical_bytes()
+  }
+
+  // 1. Arbitrary nonzero-tree receipt without expectation rejected
+  let bogus = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    row="WRONG-TARGET",
+    method_name="unrelated-tool",
+    backend="fake-backend",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=["GIVEN-ASSUMED-1", "EXTRA-ASSUMP"],
+    issuer={ id: "attacker", role: @ev.BackendLane },
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  assert_true(
+    evaluate_stage2_gate(nodes, Some(bogus.to_canonical_bytes())) is Err(_),
+  )
+
+  // 2. Positive: exact matching link receipt excludes GIVEN-ASSUMED-1 and passes Stage 2
+  let valid_raw = make_link_rcpt(
+    "REL-TARGET-1",
+    @ev.L3,
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    cdigs,
+    gdig,
+    "mars1",
+  )
+  let ok_rep = evaluate_stage2_gate(
+    nodes,
+    Some(valid_raw),
+    link_expectation=Some(exp),
+  ).unwrap()
+  assert_true(ok_rep.passed)
+  assert_eq(ok_rep.excluded_assumptions, ["GIVEN-ASSUMED-1"])
+
+  // 3. Negative: mismatched target rejected
+  let bad_target = make_link_rcpt(
+    "OTHER-TARGET",
+    @ev.L3,
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    cdigs,
+    gdig,
+    "mars1",
+  )
+  assert_true(
+    evaluate_stage2_gate(nodes, Some(bad_target), link_expectation=Some(exp))
+    is Err(_),
+  )
+
+  // 4. Negative: extra assumption rejected
+  let extra_assump = make_link_rcpt(
+    "REL-TARGET-1",
+    @ev.L3,
+    ["GIVEN-ASSUMED-1", "EXTRA-ASSUMP"],
+    [],
+    [],
+    cdigs,
+    gdig,
+    "mars1",
+  )
+  assert_true(
+    evaluate_stage2_gate(nodes, Some(extra_assump), link_expectation=Some(exp))
+    is Err(_),
+  )
+
+  // 5. Negative: mismatched evidence level rejected
+  let bad_level = make_link_rcpt(
+    "REL-TARGET-1",
+    @ev.L2,
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    cdigs,
+    gdig,
+    "mars1",
+  )
+  assert_true(
+    evaluate_stage2_gate(nodes, Some(bad_level), link_expectation=Some(exp))
+    is Err(_),
+  )
+
+  // 6. Negative: mismatched provenance tool rejected
+  let bad_prov = make_link_rcpt(
+    "REL-TARGET-1",
+    @ev.L3,
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    cdigs,
+    gdig,
+    "forged-tool",
+  )
+  assert_true(
+    evaluate_stage2_gate(nodes, Some(bad_prov), link_expectation=Some(exp))
+    is Err(_),
+  )
+
+  // 7. Negative: extra unsatisfied path / leftover premise rejected
+  let extra_path = make_link_rcpt(
+    "REL-TARGET-1",
+    @ev.L3,
+    ["GIVEN-ASSUMED-1"],
+    ["OBL-CORE-1->UNSAT"],
+    [],
+    cdigs,
+    gdig,
+    "mars1",
+  )
+  assert_true(
+    evaluate_stage2_gate(nodes, Some(extra_path), link_expectation=Some(exp))
+    is Err(_),
+  )
+
+  // 8. Negative: mismatched contract digest rejected
+  let bad_cdigs = make_link_rcpt(
+    "REL-TARGET-1",
+    @ev.L3,
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    [("GIVEN-ASSUMED-1", d1), ("OBL-CORE-1", "sha256:" + q13_wb_sha("f"))],
+    gdig,
+    "mars1",
+  )
+  assert_true(
+    evaluate_stage2_gate(nodes, Some(bad_cdigs), link_expectation=Some(exp))
+    is Err(_),
+  )
+
+  // 9. Negative: receipt reuse across a modified graph (different dependency structure) rejected
+  let alt_nodes : Array[PipelineObligationNode] = [
+    nodes[0],
+    { ..nodes[1], plain_uses: [] },
+  ]
+  assert_true(
+    evaluate_stage2_gate(alt_nodes, Some(valid_raw), link_expectation=Some(exp))
+    is Err(_),
+  )
+}

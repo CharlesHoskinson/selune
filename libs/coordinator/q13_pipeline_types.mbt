@@ -202,6 +202,26 @@ pub(all) struct Stage2GateReport {
 }
 
 ///|
+/// Authoritative Stage 2 link/evidence receipt expectation (`W3-03`, `Q13-08`).
+/// Requires exact agreement on target, tree, toolchain, provenance, evidence level,
+/// named assumptions, unsatisfied paths, leftover premises, contract digests, and
+/// canonical graph digest before any named assumption may be excluded at Stage 2.
+#derive(Eq, Debug)
+pub(all) struct Stage2LinkExpectation {
+  release_target : String
+  tree_oid : String
+  toolchain_digest : String
+  expected_evidence_level : @ev.EvidenceLevel
+  expected_named_assumptions : Array[String]
+  expected_unsatisfied_paths : Array[String]
+  expected_leftover_premises : Array[String]
+  expected_contract_digests : Array[(String, String)]
+  expected_method_name : String
+  expected_backend : String
+  expected_tool : String
+}
+
+///|
 /// Hill-climb candidate snapshot evaluated in Stage 4a, 4b, or 6 (`Q13-12`..`Q13-20`, `Q13-42`).
 #derive(Eq, Debug)
 pub(all) struct HillClimbCandidate {

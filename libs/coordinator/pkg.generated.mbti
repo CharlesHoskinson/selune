@@ -57,6 +57,8 @@ pub fn close_unified_cell_with_verifier(UnifiedCell, AuditApproval, &ReplayVerif
 
 pub fn compute_aa_noise_floor(aa_session~ : AbbaBenchmarkSession, tree~ : String, dirty_count~ : Int32, toolchain_digest~ : String, checker_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[BenchmarkNoiseFloor, String]
 
+pub fn compute_stage2_contract_graph_digest(Array[PipelineObligationNode], String) -> String
+
 pub fn compute_stage4a_unsatisfied(Array[PipelineObligationNode], Array[String], Map[String, @agentic_evidence.EvidenceLevel]) -> (Int32, Array[String])
 
 pub fn count_unblocked_queued(Gameplan) -> Int32
@@ -71,6 +73,8 @@ pub fn detect_hung_cells_i64(Gameplan, Int64) -> Array[String]
 
 pub fn emit_warden_finding(CheckRegistry, String, String, Array[String], Array[String], String) -> Result[UnifiedWardenFinding, String]
 
+pub fn encode_stage2_contract_digests(Array[(String, String)]) -> Array[String]
+
 pub fn evaluate_abba_selector_ppm(Int64, Int64, Int64, Int64) -> AbbaSelectorDecision
 
 pub fn evaluate_candidate_with_retry_cap(String, Array[@agentic_evidence.EvidenceStatus]) -> CandidateRetryResult
@@ -81,7 +85,7 @@ pub fn evaluate_coordinator_warden_i64(Gameplan, Int64) -> AuditReport
 
 pub fn evaluate_hill_climb_candidate(PipelineStage, HillClimbCandidate, HillClimbCandidate, Array[(String, String)]) -> HillClimbAdmissibility
 
-pub fn evaluate_stage2_gate(Array[PipelineObligationNode], Bytes?) -> Result[Stage2GateReport, String]
+pub fn evaluate_stage2_gate(Array[PipelineObligationNode], Bytes?, link_expectation? : Stage2LinkExpectation?) -> Result[Stage2GateReport, String]
 
 pub fn evaluate_stage4a_candidate(HillClimbCandidate, HillClimbCandidate, Array[String], Map[String, @agentic_evidence.EvidenceLevel], Array[(String, String)]) -> (Bool, HillClimbAdmissibility, Int32, Int32)
 
@@ -250,6 +254,8 @@ pub fn verify_incumbent_update_receipt_bytes(Bytes) -> Result[Int32, String]
 pub fn verify_pipeline_gate_chain_bytes(Array[Bytes]) -> Result[Array[String], String]
 
 pub fn verify_production_calls_cited_kernels(Array[(String, String)], Array[String]) -> Array[CoordFinding]
+
+pub fn verify_stage2_link_receipt_bytes(Bytes, Array[PipelineObligationNode], Stage2LinkExpectation) -> Result[Array[String], String]
 
 pub fn verify_stage4b_entry_gate(Bytes) -> Result[@agentic_evidence.ReceiptV2, String]
 
@@ -745,6 +751,21 @@ pub(all) struct Stage2GateReport {
   excluded_assumptions : Array[String]
   l0_failed_rows : Array[String]
   floor_exceeded_rows : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage2LinkExpectation {
+  release_target : String
+  tree_oid : String
+  toolchain_digest : String
+  expected_evidence_level : @agentic_evidence.EvidenceLevel
+  expected_named_assumptions : Array[String]
+  expected_unsatisfied_paths : Array[String]
+  expected_leftover_premises : Array[String]
+  expected_contract_digests : Array[(String, String)]
+  expected_method_name : String
+  expected_backend : String
+  expected_tool : String
 }
 
 #derive(Eq, @debug.Debug)

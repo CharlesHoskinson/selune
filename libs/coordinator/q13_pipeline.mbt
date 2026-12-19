@@ -516,29 +516,318 @@ pub fn advance_pipeline_stage(
 }
 
 ///|
+/// Exact set equality helper for Stage-2 / stop-trigger string collections:
+/// rejects missing items, extra items, AND duplicate items.
+fn q13_exact_string_set_eq(
+  actual : Array[String],
+  expected : Array[String],
+) -> Bool {
+  let act_dedup = @ev.sort_strings_lex(actual, dedup=true)
+  let exp_dedup = @ev.sort_strings_lex(expected, dedup=true)
+  if act_dedup.length() != actual.length() ||
+    exp_dedup.length() != expected.length() ||
+    act_dedup.length() != exp_dedup.length() {
+    return false
+  }
+  for i in 0..<act_dedup.length() {
+    if act_dedup[i] != exp_dedup[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Canonical sorted encoding of `(contract_id, contract_digest)` pairs for
+/// exact contract-digest binding in Stage 2 link/gate receipts (`W3-03`).
+pub fn encode_stage2_contract_digests(
+  pairs : Array[(String, String)],
+) -> Array[String] {
+  let raw : Array[String] = []
+  for pair in pairs {
+    raw.push(pair.0 + "=" + pair.1)
+  }
+  @ev.sort_strings_lex(raw, dedup=false)
+}
+
+///|
+/// Compute canonical SHA-256 digest of the Stage 2 obligation graph and target
+/// so a link receipt from one graph can never be reused on a different graph (`W3-03`).
+pub fn compute_stage2_contract_graph_digest(
+  nodes : Array[PipelineObligationNode],
+  release_target : String,
+) -> String {
+  let encoded_nodes : Array[String] = []
+  for n in nodes {
+    let uses_sorted = @ev.sort_strings_lex(n.plain_uses, dedup=false)
+    let any_encoded : Array[String] = []
+    for grp in n.uses_any_groups {
+      let grp_sorted = @ev.sort_strings_lex(grp, dedup=false)
+      any_encoded.push(@ev.json_string_array(grp_sorted))
+    }
+    let any_sorted = @ev.sort_strings_lex(any_encoded, dedup=false)
+    let sb = StringBuilder()
+    sb.write_string("{\"backend\":")
+    sb.write_string(@ev.json_string(n.backend))
+    sb.write_string(",\"backend_cap\":")
+    sb.write_string(@ev.json_string(n.backend_cap.as_str()))
+    sb.write_string(",\"contract_digest\":")
+    sb.write_string(@ev.json_string(n.contract_digest))
+    sb.write_string(",\"is_named_assumption\":")
+    sb.write_string(if n.is_named_assumption { "true" } else { "false" })
+    sb.write_string(",\"is_provisional_stage5_foreign\":")
+    sb.write_string(
+      if n.is_provisional_stage5_foreign { "true" } else { "false" },
+    )
+    sb.write_string(",\"pack_floor\":")
+    sb.write_string(@ev.json_string(n.pack_floor.as_str()))
+    sb.write_string(",\"plain_uses\":")
+    sb.write_string(@ev.json_string_array(uses_sorted))
+    sb.write_string(",\"requires_proved\":")
+    sb.write_string(if n.requires_proved { "true" } else { "false" })
+    sb.write_string(",\"row_id\":")
+    sb.write_string(@ev.json_string(n.row_id))
+    sb.write_string(",\"uses_any_groups\":[")
+    for i in 0..<any_sorted.length() {
+      if i > 0 {
+        sb.write_char(',')
+      }
+      sb.write_string(any_sorted[i])
+    }
+    sb.write_string("]}")
+    encoded_nodes.push(sb.to_string())
+  }
+  let sorted_nodes = @ev.sort_strings_lex(encoded_nodes, dedup=false)
+  let root = StringBuilder()
+  root.write_string("{\"release_target\":")
+  root.write_string(@ev.json_string(release_target))
+  root.write_string(",\"nodes\":[")
+  for i in 0..<sorted_nodes.length() {
+    if i > 0 {
+      root.write_char(',')
+    }
+    root.write_string(sorted_nodes[i])
+  }
+  root.write_string("]}")
+  "sha256:" + @ev.sha256_utf8_hex(root.to_string())
+}
+
+///|
+/// Verify a Stage 2 contract/link `ReceiptV2` strictly against `Stage2LinkExpectation`
+/// and the Stage 2 node graph (`W3-03`, `Q13-08`): enforces exact agreement on target,
+/// tree, toolchain, provenance, evidence level, named assumptions (rejecting extra or
+/// undeclared assumptions), unsatisfied paths, leftover premises, contract digests,
+/// and canonical graph digest.
+pub fn verify_stage2_link_receipt_bytes(
+  raw : Bytes,
+  nodes : Array[PipelineObligationNode],
+  exp : Stage2LinkExpectation,
+) -> Result[Array[String], String] {
+  let r = match @ev.parse_receipt_v2_bytes(raw) {
+    Ok(v) => v
+    Err(e) =>
+      return Err("Q13-08 invalid link ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  match r.verify_self_digest() {
+    Ok(_) => ()
+    Err(e) =>
+      return Err(
+        "Q13-08/W3-03 link Receipt self-digest failed: " + @debug.to_string(e),
+      )
+  }
+  match q13_validate_nonzero_tree(r.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if exp.release_target.is_empty() ||
+    exp.tree_oid.is_empty() ||
+    exp.toolchain_digest.is_empty() ||
+    exp.expected_method_name.is_empty() ||
+    exp.expected_backend.is_empty() ||
+    exp.expected_tool.is_empty() {
+    return Err(
+      "Q13-08/W3-03 Stage2LinkExpectation missing required target/tree/toolchain/provenance field",
+    )
+  }
+  if r.tree() != exp.tree_oid {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt tree mismatch: expected '" +
+      exp.tree_oid +
+      "', got '" +
+      r.tree() +
+      "'",
+    )
+  }
+  if r.dirty_count() != 0 {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt must be recorded on clean tree (dirty_count=" +
+      r.dirty_count().to_string() +
+      ")",
+    )
+  }
+  if r.toolchain_digest() != exp.toolchain_digest {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt toolchain_digest mismatch",
+    )
+  }
+  if r.kind() != @ev.Evidence {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt must have kind=evidence (got " +
+      r.kind().as_str() +
+      ")",
+    )
+  }
+  if r.result() != @ev.Passed && r.result() != @ev.Proved {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt must carry passing verdict (got " +
+      r.result().as_str() +
+      ")",
+    )
+  }
+  // Exact target agreement (`row` AND `x-link.target`)
+  if r.row() != exp.release_target ||
+    receipt_ext_string(r, "x-link.target") != Some(exp.release_target) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt target mismatch: expected '" +
+      exp.release_target +
+      "'",
+    )
+  }
+  // Exact provenance agreement
+  let prov = r.provenance()
+  if r.method_name() != exp.expected_method_name ||
+    r.backend() != exp.expected_backend ||
+    prov.tool != exp.expected_tool ||
+    prov.exit_code != 0 ||
+    prov.host.is_empty() ||
+    prov.started_at.is_empty() ||
+    prov.finished_at.is_empty() ||
+    !prov.command.contains(exp.release_target) ||
+    r.issuer().id.is_empty() {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt provenance mismatch (method/backend/tool/command/issuer)",
+    )
+  }
+  // Exact evidence level agreement
+  if r.evidence_level() != exp.expected_evidence_level {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt evidence_level mismatch: expected " +
+      exp.expected_evidence_level.as_str() +
+      ", got " +
+      r.evidence_level().as_str(),
+    )
+  }
+  // Exact named assumption collection agreement (rejects extra, missing, or non-assumption rows)
+  let rec_assumps = r.named_assumptions()
+  if !q13_exact_string_set_eq(rec_assumps, exp.expected_named_assumptions) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt named_assumptions mismatch (extra, missing, or duplicate assumption rejected)",
+    )
+  }
+  let declared_assumps : Map[String, Bool] = Map([])
+  let node_digests : Array[(String, String)] = []
+  for n in nodes {
+    if n.is_named_assumption {
+      declared_assumps[n.row_id] = true
+    }
+    if !n.contract_digest.is_empty() {
+      node_digests.push((n.row_id, n.contract_digest))
+    }
+  }
+  for a in rec_assumps {
+    if !declared_assumps.contains(a) {
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt lists undeclared or non-assumption row: " +
+        a,
+      )
+    }
+  }
+  // Exact unsatisfied-paths and leftover-premises collections + contract/soundness flags
+  let rec_unsat = match receipt_ext_string_array(r, "x-link.unsatisfied-paths") {
+    Some(arr) => arr
+    None =>
+      return Err("Q13-08/W3-03 stage-2 link Receipt missing x-link.unsatisfied-paths")
+  }
+  if !q13_exact_string_set_eq(rec_unsat, exp.expected_unsatisfied_paths) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt x-link.unsatisfied-paths collection mismatch",
+    )
+  }
+  let rec_leftover = match receipt_ext_string_array(r, "x-link.leftover-premises") {
+    Some(arr) => arr
+    None =>
+      return Err("Q13-08/W3-03 stage-2 link Receipt missing x-link.leftover-premises")
+  }
+  if !q13_exact_string_set_eq(rec_leftover, exp.expected_leftover_premises) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt x-link.leftover-premises collection mismatch",
+    )
+  }
+  if receipt_ext_bool(r, "x-link.contract-digest-ok") != Some(true) ||
+    receipt_ext_bool(r, "x-link.soundness-gate-ok") != Some(true) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt failed contract-digest-ok or soundness-gate-ok gate",
+    )
+  }
+  // Exact contract-digest agreement across graph nodes, expectation, and receipt
+  let exp_digests_enc = encode_stage2_contract_digests(
+    exp.expected_contract_digests,
+  )
+  let node_digests_enc = encode_stage2_contract_digests(node_digests)
+  if !q13_exact_string_set_eq(node_digests_enc, exp_digests_enc) {
+    return Err(
+      "Q13-08/W3-03 stage-2 node contract digests do not match Stage2LinkExpectation",
+    )
+  }
+  let rec_digests = match receipt_ext_string_array(r, "x-link.contract-digests") {
+    Some(arr) => arr
+    None =>
+      return Err("Q13-08/W3-03 stage-2 link Receipt missing x-link.contract-digests")
+  }
+  if !q13_exact_string_set_eq(rec_digests, exp_digests_enc) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt contract digests mismatch",
+    )
+  }
+  // Exact canonical graph digest prevents reuse across two different graphs
+  let expected_graph_digest = compute_stage2_contract_graph_digest(
+    nodes,
+    exp.release_target,
+  )
+  if receipt_ext_string(r, "x-link.graph-digest") != Some(expected_graph_digest) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt graph digest mismatch (receipt reuse across graphs rejected)",
+    )
+  }
+  Ok(@ev.sort_strings_lex(rec_assumps, dedup=true))
+}
+
+///|
 /// Q13-07, Q13-08, Q13-10, Q13-11: Compute Stage 2 attainable targets for every
 /// release obligation from the row graph (Backend caps, plain `USES`, `USES ANY`
-/// groups, excluding named assumptions explicitly listed in the link `ReceiptV2`),
-/// and evaluate the Stage 2 feasibility gate (`L0` target rejected, `pack_floor > target` rejected).
+/// groups, excluding named assumptions ONLY from a link `ReceiptV2` verified
+/// against an authoritative `Stage2LinkExpectation`), and evaluate the Stage 2
+/// feasibility gate (`L0` target rejected, `pack_floor > target` rejected).
 pub fn evaluate_stage2_gate(
   nodes : Array[PipelineObligationNode],
   link_receipt_bytes : Bytes?,
+  link_expectation? : Stage2LinkExpectation? = None,
 ) -> Result[Stage2GateReport, String] {
-  // Decode listed named assumptions from link ReceiptV2 bytes when provided (`Q13-08`).
-  let listed_assumptions : Array[String] = match link_receipt_bytes {
-    None => []
-    Some(raw) =>
-      match @ev.parse_receipt_v2_bytes(raw) {
-        Ok(r) => {
-          match q13_validate_nonzero_tree(r.tree()) {
-            Ok(_) => r.named_assumptions()
-            Err(e) => return Err(e)
-          }
-        }
-        Err(e) =>
-          return Err(
-            "Q13-08 invalid link ReceiptV2 bytes: " + @debug.to_string(e),
-          )
+  // Verify link ReceiptV2 strictly against authoritative Stage2LinkExpectation (`W3-03`, `Q13-08`).
+  let listed_assumptions : Array[String] = match (link_receipt_bytes, link_expectation) {
+    (None, None) => []
+    (None, Some(_)) =>
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt bytes missing for provided Stage2LinkExpectation",
+      )
+    (Some(_), None) =>
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt cannot exclude assumptions without authoritative Stage2LinkExpectation",
+      )
+    (Some(raw), Some(exp)) =>
+      match verify_stage2_link_receipt_bytes(raw, nodes, exp) {
+        Ok(assumps) => assumps
+        Err(e) => return Err(e)
       }
   }
   let node_map : Map[String, PipelineObligationNode] = Map([])
@@ -2218,6 +2507,24 @@ pub fn run_fixture_q13_09_assumed_given_premise(
       contract_digest: "sha256:" + q13_fixture_sha("2"),
     },
   ]
+  let link_contract_digests : Array[(String, String)] = [
+    ("GIVEN-ASSUMED-1", "sha256:" + q13_fixture_sha("1")),
+    ("OBL-CORE-1", "sha256:" + q13_fixture_sha("2")),
+  ]
+  let link_exp : Stage2LinkExpectation = {
+    release_target: "Q13-09",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    expected_evidence_level: @ev.L3,
+    expected_named_assumptions: ["GIVEN-ASSUMED-1"],
+    expected_unsatisfied_paths: [],
+    expected_leftover_premises: [],
+    expected_contract_digests: link_contract_digests,
+    expected_method_name: "release-path-link",
+    expected_backend: "mars-release-linker",
+    expected_tool: "mars1",
+  }
+  let link_graph_digest = compute_stage2_contract_graph_digest(nodes, "Q13-09")
   let link_rcpt = match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
@@ -2226,8 +2533,8 @@ pub fn run_fixture_q13_09_assumed_given_premise(
       tree~,
       dirty_count=0,
       row="Q13-09",
-      method_name="release-link",
-      backend="mars-linker",
+      method_name="release-path-link",
+      backend="mars-release-linker",
       checker_digest=chk,
       toolchain_digest=tc,
       limits=q13_fixture_limits(),
@@ -2236,7 +2543,28 @@ pub fn run_fixture_q13_09_assumed_given_premise(
       per_goal_axioms=[],
       named_assumptions=["GIVEN-ASSUMED-1"],
       issuer={ id: "lane-mars", role: @ev.BackendLane },
-      provenance=q13_fixture_prov("mars1"),
+      provenance={
+        started_at: "2026-12-19T13:00:00Z",
+        finished_at: "2026-12-19T13:00:05Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "link-release", "Q13-09"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-link.target", value: @ev.ExtString("Q13-09") },
+        { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray([]) },
+        { key: "x-link.leftover-premises", value: @ev.ExtStringArray([]) },
+        { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
+        { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+        {
+          key: "x-link.contract-digests",
+          value: @ev.ExtStringArray(
+            encode_stage2_contract_digests(link_contract_digests),
+          ),
+        },
+        { key: "x-link.graph-digest", value: @ev.ExtString(link_graph_digest) },
+      ],
     ) {
     Ok(r) => r
     Err(e) =>
@@ -2252,7 +2580,12 @@ pub fn run_fixture_q13_09_assumed_given_premise(
         detail: "link receipt failed: " + @debug.to_string(e),
       }
   }
-  let s2 = match evaluate_stage2_gate(nodes, Some(link_rcpt.to_canonical_bytes())) {
+  let s2 = match
+    evaluate_stage2_gate(
+      nodes,
+      Some(link_rcpt.to_canonical_bytes()),
+      link_expectation=Some(link_exp),
+    ) {
     Ok(v) => v
     Err(e) =>
       return {
