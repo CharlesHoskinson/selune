@@ -653,6 +653,7 @@ pub(all) struct WdsfExecutionContext {
   claimed_verdict : @agentic_evidence.EvidenceStatus?
   claimed_level : @agentic_evidence.EvidenceLevel?
   require_clean_tree : Bool
+  required_goals : Array[String]
 }
 
 // Type aliases

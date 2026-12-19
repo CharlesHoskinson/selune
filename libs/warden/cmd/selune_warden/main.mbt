@@ -3007,6 +3007,7 @@ fn main {
   let mut wdsf_claimed_verdict = ""
   let mut wdsf_claimed_level = ""
   let mut wdsf_gate_cited = false
+  let wdsf_required_goals : Array[String] = []
   let mut validate_tick_file = ""
   let disabled_pack_checks : Array[(String, String, String)] = []
 
@@ -3106,6 +3107,14 @@ fn main {
     } else if a == "--gate-cited" {
       wdsf_gate_cited = true
       i = i + 1
+    } else if a == "--required-goal" && i + 1 < args.length() {
+      wdsf_required_goals.push(args[i + 1])
+      i = i + 2
+    } else if a == "--required-goals" && i + 1 < args.length() {
+      for part in args[i + 1].split(",") {
+        wdsf_required_goals.push(part.to_owned())
+      }
+      i = i + 2
     } else if a == "--file" && i + 1 < args.length() {
       validate_tick_file = args[i + 1]
       i = i + 2
@@ -3363,6 +3372,7 @@ fn main {
         claimed_verdict: claimed_v,
         claimed_level: claimed_l,
         require_clean_tree: true,
+        required_goals: wdsf_required_goals,
       }
       let outcome = reg.evaluate_wdsf_check(
         wdsf_check_id,
@@ -3370,23 +3380,25 @@ fn main {
         ctx,
       )
       println(
-        "{\"check_id\":\"" +
-        outcome.check_id +
-        "\",\"gate_cited\":" +
+        "{\"check_id\":" +
+        @ev.json_string(outcome.check_id) +
+        ",\"gate_cited\":" +
         (if outcome.gate_cited { "true" } else { "false" }) +
         ",\"has_native_handler\":" +
         (if outcome.has_native_handler { "true" } else { "false" }) +
-        ",\"result\":\"" +
-        outcome.verdict.as_str() +
-        "\",\"level\":\"" +
-        outcome.level.as_str() +
-        "\",\"credited_gate_proof\":" +
+        ",\"result\":" +
+        @ev.json_string(outcome.verdict.as_str()) +
+        ",\"level\":" +
+        @ev.json_string(outcome.level.as_str()) +
+        ",\"credited_gate_proof\":" +
         (if outcome.credited_gate_proof { "true" } else { "false" }) +
-        ",\"receipt_sha256\":\"" +
-        outcome.receipt_sha256 +
-        "\",\"raw_bytes_sha256\":\"" +
-        outcome.raw_bytes_sha256 +
-        "\"}",
+        ",\"receipt_sha256\":" +
+        @ev.json_string(outcome.receipt_sha256) +
+        ",\"raw_bytes_sha256\":" +
+        @ev.json_string(outcome.raw_bytes_sha256) +
+        ",\"detail\":" +
+        @ev.json_string(outcome.detail) +
+        "}",
       )
       if wdsf_gate_cited && !outcome.verdict.is_positive() {
         ffi_exit(1)

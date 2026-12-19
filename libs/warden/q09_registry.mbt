@@ -98,6 +98,7 @@ pub(all) struct WdsfExecutionContext {
   claimed_verdict : @ev.EvidenceStatus?
   claimed_level : @ev.EvidenceLevel?
   require_clean_tree : Bool
+  required_goals : Array[String]
 }
 
 ///|
@@ -618,24 +619,30 @@ pub fn WardenCheckRegistry::has_authoritative_native_handler(
 }
 
 ///|
-/// Inspect `per_goal_axioms` for completeness and standard-axiom compliance.
-/// Returns `(goal_count, all_names_nonempty, all_axioms_standard, first_violation)`.
+/// Inspect `per_goal_axioms` for completeness, standard-axiom compliance, and
+/// exact coverage of the independently supplied `required_goals` declaration set (`W2-07`).
+/// Returns `(required_count, matched_required_count, audited_goal_count, all_names_nonempty, all_axioms_standard, first_violation)`.
 fn inspect_audited_goals(
   goals : Array[@ev.GoalAxioms],
-) -> (Int, Bool, Bool, String) {
+  required_goals : Array[String],
+) -> (Int, Int, Int, Bool, Bool, String) {
   let mut all_names_nonempty = true
   let mut all_axioms_standard = true
   let mut first_violation = ""
+  let audited_set : Map[String, Bool] = Map([])
   for ga in goals {
-    if trim_q09(ga.goal) == "" {
+    let gname = trim_q09(ga.goal)
+    if gname == "" {
       all_names_nonempty = false
       if first_violation == "" {
         first_violation = "audited goal entry has empty declaration name"
       }
     }
+    let mut goal_standard = true
     for ax in ga.axioms {
       if !is_standard_lean_axiom(ax) {
         all_axioms_standard = false
+        goal_standard = false
         if first_violation == "" {
           first_violation = "forbidden axiom '" +
             ax +
@@ -645,8 +652,42 @@ fn inspect_audited_goals(
         }
       }
     }
+    if gname != "" && goal_standard {
+      audited_set[gname] = true
+    }
   }
-  (goals.length(), all_names_nonempty, all_axioms_standard, first_violation)
+  let unique_req : Array[String] = []
+  let seen_req : Map[String, Bool] = Map([])
+  for req in required_goals {
+    let rname = trim_q09(req)
+    if rname == "" {
+      all_names_nonempty = false
+      if first_violation == "" {
+        first_violation = "required goal entry has empty declaration name"
+      }
+    } else if !seen_req.contains(rname) {
+      seen_req[rname] = true
+      unique_req.push(rname)
+    }
+  }
+  let mut matched_required = 0
+  for rname in unique_req {
+    if audited_set.contains(rname) {
+      matched_required = matched_required + 1
+    } else if first_violation == "" {
+      first_violation = "missing-required-goal: declaration '" +
+        rname +
+        "' absent from audited per_goal_axioms"
+    }
+  }
+  (
+    unique_req.length(),
+    matched_required,
+    goals.length(),
+    all_names_nonempty,
+    all_axioms_standard,
+    first_violation,
+  )
 }
 
 ///|
@@ -903,9 +944,21 @@ fn wdsf_012_handler(
       )
     Ok(_) => ()
   }
-  let (goal_count, all_names_nonempty, all_axioms_standard, violation) = inspect_audited_goals(
-    rec.per_goal_axioms(),
-  )
+  let (
+    req_count,
+    matched_req_count,
+    goal_count,
+    all_names_nonempty,
+    all_axioms_standard,
+    violation,
+  ) = inspect_audited_goals(rec.per_goal_axioms(), ctx.required_goals)
+  if req_count == 0 {
+    return (
+      @ev.EvidenceStatus::Failed,
+      @ev.EvidenceLevel::L0,
+      "WD-SF-012 missing-required-goal: independent required_goals set must be non-empty",
+    )
+  }
   if goal_count == 0 {
     return (
       @ev.EvidenceStatus::Failed,
@@ -913,12 +966,26 @@ fn wdsf_012_handler(
       "WD-SF-012 requires non-empty per_goal_axioms audited declaration set (explicit entry required even for axiom-free goals)",
     )
   }
-  if !all_names_nonempty || !all_axioms_standard {
-    return (
-      @ev.EvidenceStatus::Failed,
-      @ev.EvidenceLevel::L0,
-      "WD-SF-012 " + violation,
-    )
+  if !@wproofs.q09_wdsf_backend_and_goals_valid(
+      2,
+      classify_wdsf_backend_code(rec.backend()),
+      true,
+      req_count,
+      matched_req_count,
+      goal_count,
+      all_names_nonempty,
+      all_axioms_standard,
+    ) {
+    let msg = if violation != "" {
+      "WD-SF-012 " + violation
+    } else {
+      "WD-SF-012 missing-required-goal: covered " +
+      matched_req_count.to_string() +
+      "/" +
+      req_count.to_string() +
+      " required declarations"
+    }
+    return (@ev.EvidenceStatus::Failed, @ev.EvidenceLevel::L0, msg)
   }
   if rec.result() != @ev.EvidenceStatus::Proved {
     return (
@@ -932,7 +999,11 @@ fn wdsf_012_handler(
   (
     @ev.EvidenceStatus::Proved,
     rec.evidence_level(),
-    "WD-SF-012 verified Lean standard axiom trust budget across " +
+    "WD-SF-012 verified Lean standard axiom trust budget covering " +
+    matched_req_count.to_string() +
+    "/" +
+    req_count.to_string() +
+    " required goal(s) across " +
     goal_count.to_string() +
     " audited goal(s)",
   )
@@ -1111,15 +1182,28 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
       let expected_b = expected_backend_code_for_wdsf(check_id)
       let actual_b = classify_wdsf_backend_code(rec.backend())
       let req_goals = requires_nonempty_goals_for_wdsf(check_id)
-      let (goal_count, all_names_nonempty, all_axioms_standard, goal_violation) = inspect_audited_goals(
-        rec.per_goal_axioms(),
-      )
+      let (
+        req_count,
+        matched_req_count,
+        goal_count,
+        all_names_nonempty,
+        all_axioms_standard,
+        goal_violation,
+      ) = inspect_audited_goals(rec.per_goal_axioms(), ctx.required_goals)
       let bg_ok = @wproofs.q09_wdsf_backend_and_goals_valid(
-        expected_b, actual_b, req_goals, goal_count, all_names_nonempty, all_axioms_standard,
+        expected_b, actual_b, req_goals, req_count, matched_req_count, goal_count,
+        all_names_nonempty, all_axioms_standard,
       )
       let backend_ok = actual_b > 0 &&
         (expected_b == 0 || actual_b == expected_b)
-      let goals_ok = (!req_goals || goal_count > 0) &&
+      let goals_ok = (
+          !req_goals ||
+          (
+            req_count > 0 &&
+            goal_count >= req_count &&
+            matched_req_count == req_count
+          )
+        ) &&
         all_names_nonempty &&
         all_axioms_standard
       let admissible = @wproofs.q09_gate_cited_check_admissible(
@@ -1148,6 +1232,9 @@ pub fn WardenCheckRegistry::evaluate_wdsf_check(
           rec.backend() +
           "' is not valid for " +
           check_id
+        } else if req_goals && req_count == 0 {
+          check_id +
+          " missing-required-goal: independent required_goals set must be non-empty"
         } else if req_goals && goal_count == 0 {
           check_id +
           " empty per_goal_axioms rejected: explicit audited declaration set required"

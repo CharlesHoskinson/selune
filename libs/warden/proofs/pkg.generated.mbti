@@ -18,7 +18,7 @@ pub fn q09_skipped_check_valid(Int32, Int32) -> Bool
 
 pub fn q09_verdict_not_upgraded(Int32, Int32, Int32, Int32) -> Bool
 
-pub fn q09_wdsf_backend_and_goals_valid(Int32, Int32, Bool, Int32, Bool, Bool) -> Bool
+pub fn q09_wdsf_backend_and_goals_valid(Int32, Int32, Bool, Int32, Int32, Int32, Bool, Bool) -> Bool
 
 // Errors
 

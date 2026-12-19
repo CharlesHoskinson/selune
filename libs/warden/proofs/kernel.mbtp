@@ -40,12 +40,21 @@ predicate backend_matches(expected_backend : Int, actual_backend : Int) {
 
 ///|
 predicate audited_goals_complete(
-  require_nonempty : Bool,
-  goal_count : Int,
+  require_goals : Bool,
+  required_goal_count : Int,
+  matched_required_count : Int,
+  audited_goal_count : Int,
   all_names_nonempty : Bool,
   all_axioms_standard : Bool,
 ) {
-  (!require_nonempty || goal_count > 0) &&
+  (
+    !require_goals ||
+    (
+      required_goal_count > 0 &&
+      audited_goal_count >= required_goal_count &&
+      matched_required_count == required_goal_count
+    )
+  ) &&
   all_names_nonempty &&
   all_axioms_standard
 }

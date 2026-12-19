@@ -276,6 +276,7 @@ test "q09_05_gate_cited_wdsf_native_execution_over_verified_receipt_bytes" {
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: [],
   })
   assert_eq(out004.verdict, @ev.EvidenceStatus::Passed)
   assert_eq(out004.level, @ev.EvidenceLevel::L0)
@@ -294,6 +295,7 @@ test "q09_05_gate_cited_wdsf_native_execution_over_verified_receipt_bytes" {
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: [],
   })
   assert_eq(out004_tampered.verdict, @ev.EvidenceStatus::Failed)
   assert_false(out004_tampered.credited_gate_proof)
@@ -330,6 +332,7 @@ test "q09_05_gate_cited_wdsf_native_execution_over_verified_receipt_bytes" {
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: [],
   })
   assert_eq(out007.verdict, @ev.EvidenceStatus::Proved)
   assert_eq(out007.level, @ev.EvidenceLevel::L2)
@@ -347,6 +350,7 @@ test "q09_05_gate_cited_wdsf_native_execution_over_verified_receipt_bytes" {
     claimed_verdict: Some(@ev.EvidenceStatus::Proved),
     claimed_level: Some(@ev.EvidenceLevel::L2),
     require_clean_tree: true,
+    required_goals: [],
   })
   assert_eq(out015_upgrade.verdict, @ev.EvidenceStatus::Failed)
   assert_false(out015_upgrade.credited_gate_proof)
@@ -373,6 +377,7 @@ test "q09_05_gate_cited_wdsf_native_execution_over_verified_receipt_bytes" {
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: ["q09_goal"],
   })
   assert_eq(out012_bad.verdict, @ev.EvidenceStatus::Failed)
   assert_false(out012_bad.credited_gate_proof)
@@ -389,6 +394,7 @@ test "q09_05_gate_cited_wdsf_native_execution_over_verified_receipt_bytes" {
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: [],
   })
   assert_eq(out_unbacked_gate.verdict, @ev.EvidenceStatus::Failed)
   assert_false(out_unbacked_gate.has_native_handler)
@@ -422,6 +428,7 @@ test "q09_06_unbacked_overlay_emits_unknown_l0_and_validator_rejects_inflation" 
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: [],
   })
   assert_eq(out.verdict, @ev.EvidenceStatus::Unknown)
   assert_eq(out.level, @ev.EvidenceLevel::L0)
@@ -547,6 +554,7 @@ test "w2_07_negative_controls_reject_wrong_backend_empty_goals_and_spoofed_has_n
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: ["WardenRegistryProofs.registryProtectsCoreChecks"],
   })
   assert_eq(out_mp.verdict, @ev.EvidenceStatus::Failed)
   assert_eq(out_mp.level, @ev.EvidenceLevel::L0)
@@ -574,6 +582,7 @@ test "w2_07_negative_controls_reject_wrong_backend_empty_goals_and_spoofed_has_n
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: ["WardenRegistryProofs.registryProtectsCoreChecks"],
   })
   assert_eq(out_eg.verdict, @ev.EvidenceStatus::Failed)
   assert_false(out_eg.credited_gate_proof)
@@ -619,6 +628,7 @@ test "w2_07_negative_controls_reject_wrong_backend_empty_goals_and_spoofed_has_n
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: ["Warden.q09_goal"],
   })
   assert_eq(out_mp_g.verdict, @ev.EvidenceStatus::Failed)
   assert_false(out_mp_g.credited_gate_proof)
@@ -645,12 +655,14 @@ test "w2_07_negative_controls_reject_wrong_backend_empty_goals_and_spoofed_has_n
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: ["Warden.q09_goal"],
   })
   assert_eq(out_blank.verdict, @ev.EvidenceStatus::Failed)
   assert_false(out_blank.credited_gate_proof)
 
   // Positive control (W2-07): genuine WD-SF-012 Lean receipt with matching backend,
-  // non-empty audited goals (axiom-free + standard axioms only), matching tree/hash -> PASS
+  // independent required_goals covered in audited goals (axiom-free + standard axioms only),
+  // matching tree/hash -> PASS
   let (raw_ok, sha_ok, issuers_ok, trust_ok) = make_q09_test_receipt_bytes(
     tree,
     "lean4",
@@ -688,11 +700,138 @@ test "w2_07_negative_controls_reject_wrong_backend_empty_goals_and_spoofed_has_n
     claimed_verdict: None,
     claimed_level: None,
     require_clean_tree: true,
+    required_goals: [
+      "WardenRegistryProofs.registryProtectsCoreChecks",
+      "WardenRegistryProofs.registryProtectsCoreChecks_witness",
+    ],
   })
   assert_eq(out_ok.verdict, @ev.EvidenceStatus::Proved)
   assert_eq(out_ok.level, @ev.EvidenceLevel::L3)
   assert_true(out_ok.has_native_handler)
   assert_true(out_ok.credited_gate_proof)
+}
+
+///|
+test "w2_07_r3_independent_required_goals_rejects_empty_missing_and_unrelated_and_accepts_full_coverage" {
+  let reg = WardenCheckRegistry::default_registry()
+  let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
+
+  // Build valid Lean receipt covering ONLY ["A"]
+  let (raw_a, sha_a, issuers_a, trust_a) = make_q09_test_receipt_bytes(
+    tree,
+    "lean4",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L3,
+    0,
+    [{ goal: "A", axioms: [] }],
+    [],
+    [],
+  )
+  trust_a.add_entry(goal="A", allowed_axioms=[], allowed_assumptions=[])
+
+  // Negative 1: empty required_goals MUST fail closed even with non-empty audited goals
+  let out_empty_req = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_a,
+    raw_receipt_bytes: raw_a,
+    issuers: issuers_a,
+    trust_catalog: trust_a,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+    required_goals: [],
+  })
+  assert_eq(out_empty_req.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out_empty_req.credited_gate_proof)
+  assert_true(out_empty_req.detail.contains("missing-required-goal"))
+
+  // Negative 2: required_goals=["A", "B"], audited_goals=["A"] (missing goal "B") -> REJECTED!
+  let out_missing_b = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_a,
+    raw_receipt_bytes: raw_a,
+    issuers: issuers_a,
+    trust_catalog: trust_a,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+    required_goals: ["A", "B"],
+  })
+  assert_eq(out_missing_b.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out_missing_b.credited_gate_proof)
+  assert_true(out_missing_b.detail.contains("missing-required-goal"))
+  assert_true(out_missing_b.detail.contains("'B'"))
+
+  // Negative 3: required_goals=["A", "B"], audited_goals=["Z"] (unrelated non-empty goal) -> REJECTED!
+  let (raw_z, sha_z, issuers_z, trust_z) = make_q09_test_receipt_bytes(
+    tree,
+    "lean4",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L3,
+    0,
+    [{ goal: "Z", axioms: [] }],
+    [],
+    [],
+  )
+  trust_z.add_entry(goal="Z", allowed_axioms=[], allowed_assumptions=[])
+  let out_unrelated = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_z,
+    raw_receipt_bytes: raw_z,
+    issuers: issuers_z,
+    trust_catalog: trust_z,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+    required_goals: ["A", "B"],
+  })
+  assert_eq(out_unrelated.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out_unrelated.credited_gate_proof)
+  assert_true(out_unrelated.detail.contains("missing-required-goal"))
+
+  // Positive: required_goals=["A", "B"], audited_goals=["A", "B"] -> ACCEPTED!
+  let (raw_ab, sha_ab, issuers_ab, trust_ab) = make_q09_test_receipt_bytes(
+    tree,
+    "lean4",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L3,
+    0,
+    [
+      { goal: "A", axioms: [] },
+      { goal: "B", axioms: ["propext", "Quot.sound"] },
+    ],
+    [],
+    [],
+  )
+  trust_ab.add_entry(goal="A", allowed_axioms=[], allowed_assumptions=[])
+  trust_ab.add_entry(
+    goal="B",
+    allowed_axioms=["propext", "Quot.sound"],
+    allowed_assumptions=[],
+  )
+  let out_ab = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_ab,
+    raw_receipt_bytes: raw_ab,
+    issuers: issuers_ab,
+    trust_catalog: trust_ab,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+    required_goals: ["A", "B"],
+  })
+  assert_eq(out_ab.verdict, @ev.EvidenceStatus::Proved)
+  assert_eq(out_ab.level, @ev.EvidenceLevel::L3)
+  assert_true(out_ab.has_native_handler)
+  assert_true(out_ab.credited_gate_proof)
 }
 
 ///|

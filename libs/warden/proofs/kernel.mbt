@@ -121,25 +121,36 @@ pub fn q09_overlay_record_valid(
 }
 
 ///|
-/// Q09-05 / W2-07: Verifies expected backend class and audited declaration/goal set.
-/// Rejects wrong backends (e.g. `moon-prove` for Lean check `WD-SF-012`) and
-/// fails closed on empty `per_goal_axioms` when `require_nonempty_goals == true`.
+/// Q09-05 / W2-07: Verifies expected backend class and exact independent required
+/// declaration/goal set coverage.
+/// Rejects:
+///   - wrong backends (e.g. `moon-prove` for Lean check `WD-SF-012`),
+///   - empty independent `required_goal_count` when `require_goals == true`,
+///   - missing required declarations (`matched_required_count < required_goal_count`),
+///   - empty `per_goal_axioms`, blank goal names, or non-standard axioms.
 pub fn q09_wdsf_backend_and_goals_valid(
   expected_backend : Int,
   actual_backend : Int,
-  require_nonempty_goals : Bool,
+  require_goals : Bool,
+  required_goal_count : Int,
+  matched_required_count : Int,
   audited_goal_count : Int,
   all_goal_names_nonempty : Bool,
   all_axioms_standard : Bool,
 ) -> Bool where {
   proof_require: valid_backend_code(expected_backend) &&
   valid_backend_code(actual_backend) &&
+  required_goal_count >= 0 &&
+  matched_required_count >= 0 &&
+  matched_required_count <= required_goal_count &&
   audited_goal_count >= 0,
   proof_ensure: res =>
     res == (
       backend_matches(expected_backend, actual_backend) &&
       audited_goals_complete(
-        require_nonempty_goals,
+        require_goals,
+        required_goal_count,
+        matched_required_count,
         audited_goal_count,
         all_goal_names_nonempty,
         all_axioms_standard,
@@ -147,13 +158,22 @@ pub fn q09_wdsf_backend_and_goals_valid(
     ) &&
     !(actual_backend == 0 && res) &&
     !(expected_backend != 0 && actual_backend != expected_backend && res) &&
-    !(require_nonempty_goals && audited_goal_count == 0 && res) &&
+    !(require_goals && required_goal_count == 0 && res) &&
+    !(require_goals && matched_required_count < required_goal_count && res) &&
+    !(require_goals && audited_goal_count == 0 && res) &&
     !(!all_goal_names_nonempty && res) &&
     !(!all_axioms_standard && res),
 } {
   let b_ok = actual_backend > 0 &&
     (expected_backend == 0 || actual_backend == expected_backend)
-  let g_ok = (!require_nonempty_goals || audited_goal_count > 0) &&
+  let g_ok = (
+      !require_goals ||
+      (
+        required_goal_count > 0 &&
+        audited_goal_count >= required_goal_count &&
+        matched_required_count == required_goal_count
+      )
+    ) &&
     all_goal_names_nonempty &&
     all_axioms_standard
   b_ok && g_ok
@@ -297,19 +317,25 @@ test "q09 proved kernels witness and negative controls" {
   assert_false(q09_overlay_record_valid(true, true, true, 0, 3, true, false))
   assert_false(q09_overlay_record_valid(true, true, true, 2, 0, true, true))
 
-  // Q09-05 & W2-07 backend + audited goal set
+  // Q09-05 & W2-07 backend + exact independent required goal set coverage
   // Astra probe: WD-SF-012 (expected lean=2) on moon-prove(1) with 0 goals -> REJECT
-  assert_false(q09_wdsf_backend_and_goals_valid(2, 1, true, 0, true, true))
-  // WD-SF-012 on lean(2) with 0 goals -> REJECT
-  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 0, true, true))
-  // WD-SF-012 on lean(2) with 1 named standard-axiom goal -> ACCEPT
-  assert_true(q09_wdsf_backend_and_goals_valid(2, 2, true, 1, true, true))
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 1, true, 2, 0, 0, true, true))
+  // WD-SF-012 on lean(2) with empty required_goals (0) -> REJECT fail-closed
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 0, 0, 1, true, true))
+  // WD-SF-012 on lean(2) with 0 audited goals -> REJECT
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 2, 0, 0, true, true))
+  // WD-SF-012 on lean(2) with required=[A,B], audited=[A] (matched 1 < 2) -> REJECT
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 2, 1, 1, true, true))
+  // WD-SF-012 on lean(2) with required=[A,B], audited=[Z] (matched 0 < 2, audited=1) -> REJECT
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 2, 0, 1, true, true))
+  // WD-SF-012 on lean(2) with required=[A,B], audited=[A,B] (matched 2 == 2) -> ACCEPT
+  assert_true(q09_wdsf_backend_and_goals_valid(2, 2, true, 2, 2, 2, true, true))
   // WD-SF-012 on lean(2) with forbidden axiom -> REJECT
-  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 1, true, false))
+  assert_false(q09_wdsf_backend_and_goals_valid(2, 2, true, 2, 2, 2, true, false))
   // WD-SF-007 (expected moon-prove=1) on lean(2) -> REJECT
-  assert_false(q09_wdsf_backend_and_goals_valid(1, 2, false, 0, true, true))
+  assert_false(q09_wdsf_backend_and_goals_valid(1, 2, false, 0, 0, 0, true, true))
   // WD-SF-007 on moon-prove(1) -> ACCEPT
-  assert_true(q09_wdsf_backend_and_goals_valid(1, 1, false, 0, true, true))
+  assert_true(q09_wdsf_backend_and_goals_valid(1, 1, false, 0, 0, 0, true, true))
 
   // Gate admissibility & credit recomputation
   assert_true(q09_gate_cited_check_admissible(true, true, true, true, true, true, true))
