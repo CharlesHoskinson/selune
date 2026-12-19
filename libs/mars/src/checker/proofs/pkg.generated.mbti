@@ -74,6 +74,8 @@ pub fn row_case_coverage_complete(Int32, Int32, Int32) -> Bool
 
 pub fn single_mars_audit_admissible(Int32) -> Bool
 
+pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
+
 pub fn trust_catalog_ledger_admissible(Bool, Bool, Bool, Int32) -> Bool
 
 pub fn uses_any_member_qualifies_kernel(Int32, Bool) -> Bool

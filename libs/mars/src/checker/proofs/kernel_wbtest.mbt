@@ -451,4 +451,12 @@ test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCry
   assert_false(case_proof_binding_admissible(true, true, false, true, true))
   assert_false(case_proof_binding_admissible(true, true, true, false, true))
   assert_false(case_proof_binding_admissible(true, true, true, true, false))
+
+  // W2-12: TrustCatalog enforcement always required on Silverfire obligation ledgers
+  assert_true(trust_catalog_enforcement_required(true, false, false))
+  assert_true(trust_catalog_enforcement_required(true, false, true))
+  assert_true(trust_catalog_enforcement_required(true, true, false))
+  assert_true(trust_catalog_enforcement_required(false, true, false))
+  assert_false(trust_catalog_enforcement_required(false, false, false))
+  assert_false(trust_catalog_enforcement_required(false, true, true))
 }

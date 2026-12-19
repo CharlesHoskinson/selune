@@ -1088,6 +1088,112 @@ fn t08_lookup_file_digest(
 }
 
 ///|
+fn t08_path_basename(raw : String) -> String {
+  let norm = raw.replace(old="\\", new="/")
+  let mut last = norm
+  for part in norm.split("/") {
+    let s = part.to_owned()
+    if s != "" {
+      last = s
+    }
+  }
+  last
+}
+
+///|
+/// Detect whether a parsed MARS document is a Silverfire obligation ledger
+/// (`Q14-19`, `Q14-20`, `W2-12`).
+/// Returns `true` for:
+/// - Change-root obligation ledgers (`openspec/changes/<change>/obligations*.mars`)
+/// - Silverfire spec ledgers (`spec/SILVERFIRE.mars` or `*silverfire*.mars`)
+/// - Modules whose name begins with `Silverfire` (case-insensitive)
+/// - Ledgers declaring Silverfire obligation metadata (`x-council.id`,
+///   `x-council.erratum`, `x-release.minimum_set`, `x-evidence.ceiling`, or
+///   `x-silverfire.*`)
+/// Excludes delta documents and standalone TrustCatalog library modules.
+pub fn is_silverfire_obligation_ledger(
+  doc : @syntax.MarsDocument,
+  file_path? : String = "",
+) -> Bool {
+  if doc.is_delta {
+    return false
+  }
+  let mut resolved_path = file_path.trim().to_owned()
+  if resolved_path == "" {
+    for d in doc.directives {
+      let f = d.span.file.trim().to_owned()
+      if f != "" {
+        resolved_path = f
+        break
+      }
+    }
+  }
+  if resolved_path == "" {
+    for b in doc.blocks {
+      let f = b.span.file.trim().to_owned()
+      if f != "" {
+        resolved_path = f
+        break
+      }
+    }
+  }
+  let norm_l = resolved_path.replace(old="\\", new="/").to_lower()
+  let base_l = t08_path_basename(norm_l)
+  let in_openspec_change = norm_l.contains("/openspec/changes/") ||
+    norm_l.has_prefix("openspec/changes/")
+  let is_change_root_ledger = in_openspec_change &&
+    base_l.has_prefix("obligations") &&
+    base_l.has_suffix(".mars")
+  let is_silverfire_path = base_l == "silverfire.mars" ||
+    (base_l.contains("silverfire") && base_l.has_suffix(".mars"))
+  let is_silverfire_module = doc.name.trim().to_lower().has_prefix("silverfire")
+
+  let mut has_obligation_block = false
+  let mut has_silverfire_field = false
+  for b in doc.blocks {
+    if b.kind == "requirement" || b.kind == "statement" {
+      has_obligation_block = true
+      for f in b.fields {
+        if f.key == "x-council.id" ||
+          f.key == "x-council.erratum" ||
+          f.key == "x-release.minimum_set" ||
+          f.key == "x-evidence.ceiling" ||
+          f.key.has_prefix("x-silverfire.") {
+          has_silverfire_field = true
+        }
+      }
+    }
+  }
+
+  // Standalone TrustCatalog modules (only `trust` blocks, no obligations, and not
+  // located at a Silverfire or change-root ledger path) are catalog definitions,
+  // not obligation ledgers.
+  if !has_obligation_block &&
+    !is_change_root_ledger &&
+    !is_silverfire_path &&
+    !is_silverfire_module {
+    return false
+  }
+  is_change_root_ledger ||
+  is_silverfire_path ||
+  is_silverfire_module ||
+  has_silverfire_field
+}
+
+///|
+/// Governed delegation to the dual-prelude proved kernel
+/// `@proofs.trust_catalog_enforcement_required`.
+pub fn trust_catalog_enforcement_required(
+  is_silverfire_ledger : Bool,
+  explicit_strict : Bool,
+  legacy_opt_out : Bool,
+) -> Bool {
+  @proofs.trust_catalog_enforcement_required(
+    is_silverfire_ledger, explicit_strict, legacy_opt_out,
+  )
+}
+
+///|
 /// Strict obligation ledger TrustCatalog validator (`Q14-19`, `Q14-20`):
 /// - `Q14-19`: Requires the ledger header to declare an `import` of a versioned
 ///   `TrustCatalog` by BOTH catalog name and 64-hex `sha256` digest matching
@@ -1174,7 +1280,31 @@ pub fn validate_ledger_trust_catalog(
       }
     }
     match found_im {
-      None => ()
+      None =>
+        match t08_lookup_file_digest(ctx, dir.target_path) {
+          Some(fd) =>
+            if fd.exists && fd.actual_sha256 != dir.sha256 {
+              any_digest_mismatch = true
+              let msg = "Q14-19: TrustCatalog '" +
+                dir.alias_name +
+                "' sha256 digest mismatch (pinned='" +
+                dir.sha256 +
+                "', actual='" +
+                fd.actual_sha256 +
+                "')"
+              reasons.push(msg)
+              diagnostics.push(
+                err_diag(
+                  "MARS-E091",
+                  msg,
+                  dir.span,
+                  "",
+                  "update the pinned sha256 digest after reviewing the TrustCatalog",
+                ),
+              )
+            }
+          None => ()
+        }
       Some(im) => {
         let trust_ids : Array[String] = []
         for b in im.doc.blocks {

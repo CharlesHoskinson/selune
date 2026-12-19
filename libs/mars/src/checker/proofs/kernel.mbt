@@ -1104,3 +1104,21 @@ pub fn case_proof_binding_admissible(
   evidence_verified &&
   not_wildcard
 }
+
+///|
+/// Default TrustCatalog enforcement policy kernel (`Q14-19`, `Q14-20`, `W2-12`):
+/// Silverfire obligation ledgers ALWAYS enforce versioned TrustCatalog import,
+/// sha256 digest verification, and inline-copy rejection by default (and cannot
+/// be opted out via `--legacy-trust-catalog`). Legacy non-Silverfire ledgers
+/// enforce TrustCatalog checks when `explicit_strict` is set and `legacy_opt_out`
+/// is false.
+pub fn trust_catalog_enforcement_required(
+  is_silverfire_ledger : Bool,
+  explicit_strict : Bool,
+  legacy_opt_out : Bool,
+) -> Bool where {
+  proof_ensure: res => (!is_silverfire_ledger || res) &&
+    res == (is_silverfire_ledger || (explicit_strict && !legacy_opt_out)),
+} {
+  is_silverfire_ledger || (explicit_strict && !legacy_opt_out)
+}

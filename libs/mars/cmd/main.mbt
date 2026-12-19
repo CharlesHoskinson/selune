@@ -840,6 +840,15 @@ fn collect_module_artifacts(
         continue
       }
       let (cexists, csha) = hash_file_on_disk(child_path)
+      let imp_digest_key = prefix + dir.target_path
+      if !seen_paths.contains(imp_digest_key) {
+        seen_paths[imp_digest_key] = true
+        file_digests.push({
+          path: imp_digest_key,
+          actual_sha256: csha,
+          exists: cexists,
+        })
+      }
       if !cexists {
         extra_diags.push(
           make_cli_error(
@@ -1480,6 +1489,7 @@ priv struct ParsedCli {
   moonprove : Bool
   strict_lattice : Bool
   strict_trust_catalog : Bool
+  legacy_trust_catalog : Bool
   strict_mutants : Bool
   complete : Bool
   frozen : String?
@@ -1510,6 +1520,7 @@ fn parse_cli_args_res(
   let mut moonprove = false
   let mut strict_lattice = false
   let mut strict_trust_catalog = false
+  let mut legacy_trust_catalog = false
   let mut strict_mutants = false
   let mut complete = false
   let mut frozen : String? = None
@@ -1531,6 +1542,9 @@ fn parse_cli_args_res(
       i = i + 1
     } else if a == "--strict-trust-catalog" {
       strict_trust_catalog = true
+      i = i + 1
+    } else if a == "--legacy-trust-catalog" {
+      legacy_trust_catalog = true
       i = i + 1
     } else if a == "--strict-mutants" && allow_exercise {
       strict_mutants = true
@@ -1627,6 +1641,11 @@ fn parse_cli_args_res(
   if !trace_dirs.is_empty() && !exercise {
     return Err("error: --trace-dir requires --exercise")
   }
+  if strict_trust_catalog && legacy_trust_catalog {
+    return Err(
+      "error: --strict-trust-catalog and --legacy-trust-catalog cannot be combined",
+    )
+  }
   Ok({
     pos,
     fresh,
@@ -1636,6 +1655,7 @@ fn parse_cli_args_res(
     moonprove,
     strict_lattice,
     strict_trust_catalog,
+    legacy_trust_catalog,
     strict_mutants,
     complete,
     frozen,
@@ -1690,6 +1710,7 @@ fn execute_checked_pipeline_res(
   allow_stale_continue : Bool,
   strict_lattice~ : Bool = false,
   strict_trust_catalog~ : Bool = false,
+  legacy_trust_catalog~ : Bool = false,
   campaigns~ : Map[String, Json] = Map([]),
   pack_paths~ : Array[String] = [],
 ) -> Result[
@@ -1704,11 +1725,25 @@ fn execute_checked_pipeline_res(
     Ok(d) => d
     Err(e) => return Err(e)
   }
+  let is_sf_ledger = @checker.is_silverfire_obligation_ledger(
+    doc,
+    file_path=file,
+  )
+  if legacy_trust_catalog && is_sf_ledger {
+    return Err(
+      "error[MARS-E091]: --legacy-trust-catalog is forbidden on Silverfire obligation ledger '" +
+      file +
+      "'",
+    )
+  }
+  let effective_strict_trust_catalog = @checker.trust_catalog_enforcement_required(
+    is_sf_ledger, strict_trust_catalog, legacy_trust_catalog,
+  )
   let (base_ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
   let ctx : @checker.CheckContext = {
     ..base_ctx,
     strict_lattice,
-    strict_trust_catalog,
+    strict_trust_catalog: effective_strict_trust_catalog,
     loaded_packs,
   }
   let mut res = @checker.check_document(doc, ctx)
@@ -2118,6 +2153,8 @@ fn exec_freeze(args : Array[String]) -> (Int32, String) {
       false,
       cli.gates,
       false,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -2150,6 +2187,8 @@ fn exec_freeze(args : Array[String]) -> (Int32, String) {
         true,
         cli.gates,
         false,
+        strict_trust_catalog=cli.strict_trust_catalog,
+        legacy_trust_catalog=cli.legacy_trust_catalog,
       ) {
       Ok(x) => x
       Err(e) => return (2, e)
@@ -2413,6 +2452,7 @@ fn exec_check(args : Array[String]) -> (Int32, String) {
       false,
       strict_lattice=cli.strict_lattice,
       strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       campaigns~,
       pack_paths=cli.pack_paths,
     ) {
@@ -2547,6 +2587,8 @@ fn exec_audit(args : Array[String]) -> (Int32, String) {
       true,
       cli.gates,
       false,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
@@ -2797,6 +2839,8 @@ fn exec_coverage(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
@@ -2920,6 +2964,8 @@ fn exec_status(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       campaigns~,
       pack_paths=cli.pack_paths,
     ) {
@@ -3003,6 +3049,8 @@ fn exec_emit_graph(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
@@ -3045,7 +3093,25 @@ fn exec_emit_lean(args : Array[String]) -> (Int32, String) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
-  let (ctx, _) = build_check_context_full(file, doc, cli.fresh, cli.gates)
+  let is_sf_ledger = @checker.is_silverfire_obligation_ledger(
+    doc,
+    file_path=file,
+  )
+  if cli.legacy_trust_catalog && is_sf_ledger {
+    return (
+      2,
+      "error[MARS-E091]: --legacy-trust-catalog is forbidden on Silverfire obligation ledger '" +
+      file +
+      "'",
+    )
+  }
+  let (base_ctx, _) = build_check_context_full(file, doc, cli.fresh, cli.gates)
+  let ctx : @checker.CheckContext = {
+    ..base_ctx,
+    strict_trust_catalog: @checker.trust_catalog_enforcement_required(
+      is_sf_ledger, cli.strict_trust_catalog, cli.legacy_trust_catalog,
+    ),
+  }
   let res = @checker.check_document(doc, ctx)
   if !res.ok {
     return (1, format_diagnostics_human(res.diagnostics))
@@ -3190,7 +3256,25 @@ fn exec_prove(args : Array[String]) -> (Int32, String) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
-  let (ctx, mod_dirs) = build_check_context_full(file, doc, true, cli.gates)
+  let is_sf_ledger = @checker.is_silverfire_obligation_ledger(
+    doc,
+    file_path=file,
+  )
+  if cli.legacy_trust_catalog && is_sf_ledger {
+    return (
+      2,
+      "error[MARS-E091]: --legacy-trust-catalog is forbidden on Silverfire obligation ledger '" +
+      file +
+      "'",
+    )
+  }
+  let (base_ctx, mod_dirs) = build_check_context_full(file, doc, true, cli.gates)
+  let ctx : @checker.CheckContext = {
+    ..base_ctx,
+    strict_trust_catalog: @checker.trust_catalog_enforcement_required(
+      is_sf_ledger, cli.strict_trust_catalog, cli.legacy_trust_catalog,
+    ),
+  }
   let res = @checker.check_document(doc, ctx)
   let all_diags = res.diagnostics.copy()
   if has_error_diag(all_diags) {

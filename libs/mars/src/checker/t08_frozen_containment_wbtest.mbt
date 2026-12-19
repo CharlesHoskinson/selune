@@ -863,3 +863,100 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
   assert_eq(rep_full.complete_rows, 2)
   assert_true(rep_full.uncovered_cases.is_empty())
 }
+
+///|
+test "W2-12 (Q14-19 & Q14-20): Silverfire obligation ledgers enforce TrustCatalog import, digest, and no-inline BY DEFAULT" {
+  let cat_src =
+    #|mars 1.0
+    #|module LeanRuntime version 4.35.0
+    #|trust LeanRuntime:
+    #|  flag extern `Nat.add`
+    #|end
+  let cat_sha = @crypto.bytes_to_hex_string(@crypto.sha256(@utf8.encode(cat_src)))
+  let cat_doc = {
+    ..@syntax.parse_mars("LeanRuntime-v4.35.0.mars", cat_src),
+    source_sha256: cat_sha,
+  }
+  let imported_cat : ImportedModule = {
+    alias_name: "LeanRuntimeCatalog",
+    prefix: "LeanRuntimeCatalog.",
+    module_name: "LeanRuntime",
+    declared_path: "LeanRuntime-v4.35.0.mars",
+    sha256: cat_sha,
+    doc: cat_doc,
+  }
+
+  // Negative control 1 (change-root path): missing TrustCatalog import -> REJECTED with CheckContext::empty() (NO strict_trust_catalog flag!)
+  let chg_missing_src =
+    #|mars 1.1
+    #|module ChangeRootMissing version 1.0.0
+    #|requirement R1:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  THE `f` SHALL PROVE "Change-root ledger missing TrustCatalog import."
+    #|end
+  let chg_missing_doc = @syntax.parse_mars(
+    "openspec/changes/demo-change/obligations.mars",
+    chg_missing_src,
+  )
+  let chg_missing_res = check_document(chg_missing_doc, CheckContext::empty())
+  assert_false(chg_missing_res.ok)
+  assert_true(chg_missing_res.diagnostics.any(fn(d) { d.code == "MARS-E091" }))
+
+  // Negative control 2 (SILVERFIRE.mars / Silverfire module): inline TrustCatalog copy -> REJECTED BY DEFAULT (MARS-E092) even WITH valid external import!
+  let sf_inline_src =
+    "mars 1.1\nmodule SilverfireInline version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    cat_sha +
+    "\"\ntrust InlineCopy:\n  flag extern `Nat.add`\nend\nrequirement Q14_20:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-20\"\n  THE `f` SHALL PROVE \"Inline copy forbidden by default.\"\nend\n"
+  let sf_inline_doc = @syntax.parse_mars("spec/SILVERFIRE.mars", sf_inline_src)
+  let default_ctx_with_cat : CheckContext = {
+    ..CheckContext::empty(),
+    imported_modules: [imported_cat],
+  }
+  let sf_inline_res = check_document(sf_inline_doc, default_ctx_with_cat)
+  assert_false(sf_inline_res.ok)
+  assert_true(sf_inline_res.diagnostics.any(fn(d) { d.code == "MARS-E092" }))
+
+  // Negative control 3: Silverfire ledger with wrong TrustCatalog sha256 digest -> REJECTED BY DEFAULT (MARS-E091)
+  let wrong_sha = t08_wb_hex64("e")
+  let sf_bad_digest_src =
+    "mars 1.1\nmodule SilverfireBadDigest version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    wrong_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Digest mismatch forbidden by default.\"\nend\n"
+  let sf_bad_digest_doc = @syntax.parse_mars(
+    "openspec/changes/silverfire-demo/obligations.mars",
+    sf_bad_digest_src,
+  )
+  let sf_bad_digest_res = check_document(
+    sf_bad_digest_doc,
+    {
+      ..CheckContext::empty(),
+      file_digests: [
+        {
+          path: "LeanRuntime-v4.35.0.mars",
+          actual_sha256: cat_sha,
+          exists: true,
+        },
+      ],
+    },
+  )
+  assert_false(sf_bad_digest_res.ok)
+  assert_true(
+    sf_bad_digest_res.diagnostics.any(fn(d) {
+      d.code == "MARS-E091" && d.message.contains("digest mismatch")
+    }),
+  )
+
+  // Positive control: valid Silverfire change-root ledger with pinned versioned TrustCatalog and zero inline trust -> PASSES BY DEFAULT!
+  let sf_good_src =
+    "mars 1.1\nmodule SilverfireGood version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    cat_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Valid pinned TrustCatalog import.\"\nend\n"
+  let sf_good_doc = @syntax.parse_mars(
+    "openspec/changes/silverfire-demo/obligations.mars",
+    sf_good_src,
+  )
+  let sf_good_res = check_document(sf_good_doc, default_ctx_with_cat)
+  assert_true(sf_good_res.ok)
+}

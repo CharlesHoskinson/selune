@@ -198,6 +198,8 @@ pub fn is_known_proof_lane(String) -> Bool
 
 pub fn is_moon_prove_bool_lowering_error(String) -> Bool
 
+pub fn is_silverfire_obligation_ledger(@syntax.MarsDocument, file_path? : String) -> Bool
+
 pub fn is_smt_capped_impl_lane(String) -> Bool
 
 pub fn is_wildcard_or_blank_case_name(String) -> Bool
@@ -263,6 +265,8 @@ pub fn reseal_receipt_v2_json(String) -> Result[String, String]
 pub fn select_uses_any_member(Int32, Array[String], Array[String], Map[String, ClosureStatus], Map[String, EvidenceLevel], Map[String, Array[String]]) -> UsesAnySelection?
 
 pub fn source_contains_symbol(String, String) -> Bool
+
+pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
 
 pub fn validate_and_clamp_q04_plugin(Q04PluginManifest) -> Result[Q04ClampedPlugin, String]
 

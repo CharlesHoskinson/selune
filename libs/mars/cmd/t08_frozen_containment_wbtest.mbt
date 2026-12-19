@@ -587,3 +587,116 @@ test "T08 CLI (Q14-28 & Q14-29): live moon prove Bool-lowering containment fixtu
 
   host_rm_rf(tmp)
 }
+
+///|
+test "W2-12 CLI (Q14-19 & Q14-20): ordinary mars1 check enforces TrustCatalog BY DEFAULT on Silverfire change-root ledgers without extra flags" {
+  let tmp = match host_mkdtemp("mars-w212-cli-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let real_cat = host_realpath("../../mars-next/lib/LeanRuntime-v4.35.0.mars")
+  let (ok_sha, cat_sha) = hash_file_on_disk(real_cat)
+  if !ok_sha || cat_sha.length() != 64 {
+    host_rm_rf(tmp)
+    fail("cannot hash real LeanRuntime-v4.35.0.mars")
+  }
+  let chg_dir = tmp + "/openspec/changes/demo-sf-change"
+  @fs.create_dir(tmp + "/openspec") catch { _ => () }
+  @fs.create_dir(tmp + "/openspec/changes") catch { _ => () }
+  @fs.create_dir(chg_dir) catch { _ => () }
+
+  // 1. Negative control 1: change-root ledger omitting TrustCatalog import -> REJECTED by ordinary `mars1 check` (NO --strict-trust-catalog!)
+  let missing_f = chg_dir + "/obligations.mars"
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Missing catalog import.\"\nend\n",
+  ) catch {
+    _ => fail("write missing obligations.mars failed")
+  }
+  let (rc_miss, out_miss) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  assert_true(rc_miss != 0)
+  assert_true(out_miss.contains("MARS-E091"))
+
+  // 2. Negative control 1b: --legacy-trust-catalog MUST BE REFUSED on Silverfire obligation ledgers!
+  let (rc_leg_sf, out_leg_sf) = exec_mars_inproc([
+    "mars1", "check", "--legacy-trust-catalog", missing_f, "--format", "json",
+  ])
+  assert_true(rc_leg_sf != 0)
+  assert_true(out_leg_sf.contains("--legacy-trust-catalog"))
+
+  // 3. Negative control 2: inline TrustCatalog copy -> REJECTED by ordinary `mars1 check` (NO --strict-trust-catalog!)
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    cat_sha +
+    "\"\ntrust InlineCopy:\n  flag extern `Nat.add`\nend\nrequirement Q14_20:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-20\"\n  THE `f` SHALL PROVE \"Inline copy.\"\nend\n",
+  ) catch {
+    _ => fail("write inline obligations.mars failed")
+  }
+  let (rc_inline, out_inline) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  assert_true(rc_inline != 0)
+  assert_true(out_inline.contains("MARS-E092"))
+
+  // 4. Negative control 3: wrong TrustCatalog sha256 digest -> REJECTED by ordinary `mars1 check` (NO --strict-trust-catalog!)
+  let wrong_sha = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    wrong_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Bad digest.\"\nend\n",
+  ) catch {
+    _ => fail("write bad-digest obligations.mars failed")
+  }
+  let (rc_bad_sha, out_bad_sha) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  assert_true(rc_bad_sha != 0)
+  assert_true(
+    out_bad_sha.contains("MARS-E091") && out_bad_sha.contains("digest mismatch"),
+  )
+
+  // 5. Positive control: valid Silverfire change-root ledger with pinned versioned TrustCatalog -> PASSES ordinary `mars1 check`!
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    cat_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Valid pinned import.\"\nend\n",
+  ) catch {
+    _ => fail("write valid obligations.mars failed")
+  }
+  let (rc_good, out_good) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  if rc_good != 0 {
+    host_rm_rf(tmp)
+    fail("ordinary mars1 check rejected valid Silverfire ledger: " + out_good)
+  }
+
+  // 6. Legacy non-Silverfire compatibility control: explicit --legacy-trust-catalog allows legacy v1.0 ledger without TrustCatalog import
+  let leg_f = tmp + "/legacy_selune.mars"
+  @fs.write_string_to_file(
+    leg_f,
+    "mars 1.0\nmodule LegacySelune version 1.0.0\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Legacy fixture.\"\nend\n",
+  ) catch {
+    _ => fail("write legacy_selune.mars failed")
+  }
+  let (rc_leg, out_leg) = exec_mars_inproc([
+    "mars1", "check", "--legacy-trust-catalog", leg_f, "--format", "json",
+  ])
+  if rc_leg != 0 {
+    host_rm_rf(tmp)
+    fail("--legacy-trust-catalog failed on legacy ledger: " + out_leg)
+  }
+
+  host_rm_rf(tmp)
+}
