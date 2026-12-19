@@ -45,6 +45,8 @@ pub fn allowed_runtime_states(CellState) -> Array[RuntimeCellState]
 
 pub fn apply_hill_climb_candidate_to_state(PipelineRunState, HillClimbCandidate, HillClimbCandidate) -> (PipelineRunState, HillClimbAdmissibility)
 
+pub fn bind_benchmark_config_to_run(PipelineRunState, Bytes) -> Result[PipelineRunState, String]
+
 pub fn canonical_runtime_for_plan(CellState) -> RuntimeCellState
 
 pub fn cell_state_pair_allowed(CellState, RuntimeCellState) -> Bool
@@ -251,9 +253,11 @@ pub fn validate_stage_order_transition(PipelineStage, PipelineStage) -> Result[U
 
 pub fn validate_unified_cell(UnifiedCell) -> Result[Unit, String]
 
-pub fn verify_aa_noise_floor_binding(BenchmarkNoiseFloor, String) -> Result[Int64, String]
+pub fn verify_aa_noise_floor_binding(BenchmarkNoiseFloor, String, expected_host_id? : String?, expected_tree_oid? : String?, expected_toolchain_digest? : String?) -> Result[Int64, String]
 
 pub fn verify_abba_benchmark_session(AbbaBenchmarkSession) -> Result[Unit, String]
+
+pub fn verify_and_recompute_abba_session(AbbaBenchmarkSession, is_reference_run? : Bool) -> Result[VerifiedAbbaSessionSummary, String]
 
 pub fn verify_benchmark_config_receipt_bytes(Bytes) -> Result[(String, Int32, Int32, Int32, String), String]
 
@@ -720,6 +724,8 @@ pub(all) struct PipelineRunState {
   stage2_sealed : Bool
   contract_epoch : Int32
   invalidated_gate_digests : Array[String]
+  benchmark_config_digest : String
+  benchmark_host_id : String
   accepted_in_current_stage : Int32
 }
 
@@ -963,6 +969,17 @@ pub(all) struct UnifiedWardenFinding {
   message : String
 }
 pub fn UnifiedWardenFinding::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedAbbaSessionSummary {
+  host_id : String
+  config_digest : String
+  config_tree : String
+  config_toolchain_digest : String
+  gain_ppm : Int64
+  baseline_p95_ns : Int64
+  candidate_p95_ns : Int64
+}
 
 // Type aliases
 

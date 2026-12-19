@@ -322,6 +322,19 @@ pub(all) struct AbbaBenchmarkSession {
 }
 
 ///|
+/// Recomputed & verified ABBA session metrics derived strictly from verified timed entries (`W3-11`).
+#derive(Eq, Debug)
+pub(all) struct VerifiedAbbaSessionSummary {
+  host_id : String
+  config_digest : String
+  config_tree : String
+  config_toolchain_digest : String
+  gain_ppm : Int64
+  baseline_p95_ns : Int64
+  candidate_p95_ns : Int64
+}
+
+///|
 /// A/A baseline-against-baseline noise floor measurement (`Q13-25`).
 #derive(Eq, Debug)
 pub(all) struct BenchmarkNoiseFloor {
@@ -438,6 +451,8 @@ pub(all) struct PipelineRunState {
   stage2_sealed : Bool
   contract_epoch : Int32
   invalidated_gate_digests : Array[String]
+  benchmark_config_digest : String
+  benchmark_host_id : String
   accepted_in_current_stage : Int32
 }
 

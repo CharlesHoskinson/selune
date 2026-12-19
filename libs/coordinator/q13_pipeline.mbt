@@ -189,6 +189,8 @@ pub fn open_pipeline_run(
     stage2_sealed: false,
     contract_epoch: 0,
     invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
     accepted_in_current_stage: 0,
   }
   Ok((state, run_open))
@@ -2236,9 +2238,9 @@ pub fn create_benchmark_config_receipt(
 
 ///|
 /// Q13-21, Q13-22: Audit decoded benchmark configuration `ReceiptV2` bytes.
-pub fn verify_benchmark_config_receipt_bytes(
+fn verify_benchmark_config_receipt_full(
   raw : Bytes,
-) -> Result[(String, Int32, Int32, Int32, String), String] {
+) -> Result[(String, Int32, Int32, Int32, String, String, String), String] {
   if raw.length() == 0 {
     return Err("Q13-21 missing pre-run sealed benchmark configuration Receipt")
   }
@@ -2247,9 +2249,20 @@ pub fn verify_benchmark_config_receipt_bytes(
     Err(e) =>
       return Err("Q13-21 invalid benchmark config ReceiptV2 bytes: " + @debug.to_string(e))
   }
+  match r.verify_self_digest() {
+    Ok(_) => ()
+    Err(e) =>
+      return Err(
+        "Q13-21 benchmark config ReceiptV2 self-digest failed: " +
+        @debug.to_string(e),
+      )
+  }
   match q13_validate_nonzero_tree(r.tree()) {
     Ok(_) => ()
     Err(e) => return Err(e)
+  }
+  if r.dirty_count() != 0 {
+    return Err("Q13-21 benchmark config Receipt must be recorded on clean tree")
   }
   let n = receipt_ext_int(r, "x-bench.sample-count").unwrap_or(0)
   let min_ms = receipt_ext_int(r, "x-bench.min-run-ms").unwrap_or(0)
@@ -2273,7 +2286,42 @@ pub fn verify_benchmark_config_receipt_bytes(
     !@ev.is_valid_sha256_digest(digest) {
     return Err("Q13-21 benchmark config Receipt missing required sealed fields")
   }
-  Ok((host_id, warmup_w, n, calls_c, digest))
+  Ok((host_id, warmup_w, n, calls_c, digest, r.tree(), r.toolchain_digest()))
+}
+
+///|
+/// Q13-21, W3-11: Bind a verified sealed benchmark configuration `ReceiptV2`
+/// (config digest + pinned host identity) strictly to the active `PipelineRunState`.
+pub fn bind_benchmark_config_to_run(
+  state : PipelineRunState,
+  config_receipt_bytes : Bytes,
+) -> Result[PipelineRunState, String] {
+  let (host_id, _, _, _, digest, cfg_tree, cfg_tc) = match
+    verify_benchmark_config_receipt_full(config_receipt_bytes) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if cfg_tree != state.tree_oid || cfg_tc != state.toolchain_digest {
+    return Err(
+      "Q13-21/W3-11 benchmark config Receipt tree/toolchain disagrees with active run state",
+    )
+  }
+  Ok({
+    ..state,
+    benchmark_config_digest: digest,
+    benchmark_host_id: host_id,
+  })
+}
+
+///|
+pub fn verify_benchmark_config_receipt_bytes(
+  raw : Bytes,
+) -> Result[(String, Int32, Int32, Int32, String), String] {
+  match verify_benchmark_config_receipt_full(raw) {
+    Ok((host_id, warmup_w, n, calls_c, digest, _, _)) =>
+      Ok((host_id, warmup_w, n, calls_c, digest))
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -2399,16 +2447,25 @@ pub fn execute_abba_benchmark_session(
 /// sealed config receipt, one pinned host, warm-up exclusion, strict ABBA order
 /// (rejecting consecutive A..A / B..B blocks), `total_ns / C` sample formula,
 /// and per-call output checking on every call.
-pub fn verify_abba_benchmark_session(
+///|
+/// Q13-21, Q13-23, Q13-24, W3-11: Protocol verifier auditing an ABBA run log AND
+/// recomputing `gain_ppm`, `baseline_p95_ns`, and `candidate_p95_ns` directly from
+/// the verified timed sample entries — rejecting any summary-only mutation with
+/// `Q13[abba-summary-mismatch]` (or `Q13[ref-gain-mismatch]` for reference runs).
+pub fn verify_and_recompute_abba_session(
   session : AbbaBenchmarkSession,
-) -> Result[Unit, String] {
-  let (host_id, warmup_w, sample_n, calls_c, config_digest) = match
-    verify_benchmark_config_receipt_bytes(session.config_receipt_bytes) {
+  is_reference_run? : Bool = false,
+) -> Result[VerifiedAbbaSessionSummary, String] {
+  let (host_id, warmup_w, sample_n, calls_c, config_digest, config_tree, config_tc) = match
+    verify_benchmark_config_receipt_full(session.config_receipt_bytes) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   if session.config_digest != config_digest {
     return Err("Q13-21 session config_digest does not match sealed config Receipt")
+  }
+  if session.baseline_id.trim().is_empty() || session.candidate_id.trim().is_empty() {
+    return Err("Q13-26/W3-11 ABBA session missing baseline_id or candidate_id")
   }
   let expected_entries = (warmup_w + sample_n) * 2
   if session.entries.length() != expected_entries {
@@ -2423,6 +2480,8 @@ pub fn verify_abba_benchmark_session(
     session.timed_candidate_samples.length() != sample_n {
     return Err("Q13-23 timed sample arrays must have exact length N (excluding warm-ups)")
   }
+  let recomputed_a : Array[Int64] = []
+  let recomputed_b : Array[Int64] = []
   let mut timed_a_idx = 0
   let mut timed_b_idx = 0
   let total_pairs = warmup_w + sample_n
@@ -2457,31 +2516,109 @@ pub fn verify_abba_benchmark_session(
       if e.calls_c != calls_c || e.outputs_checked != calls_c || !e.all_outputs_matched {
         return Err("Q13-24 missing or failed per-call output verification")
       }
-      if e.sample_ns_per_call != e.total_ns / calls_c.to_int64() {
-        return Err("Q13-23 sample calculation must equal total_ns / C")
+      if e.total_ns <= 0L {
+        return Err("Q13-23 non-positive total_ns in ABBA entry")
+      }
+      let expected_per_call = e.total_ns / calls_c.to_int64()
+      if expected_per_call <= 0L || e.sample_ns_per_call != expected_per_call {
+        return Err("Q13-23 sample calculation must equal positive total_ns / C")
       }
       if !expect_warmup {
         if e.slot_label == "A" {
-          if session.timed_baseline_samples[timed_a_idx] != e.sample_ns_per_call {
+          if session.timed_baseline_samples[timed_a_idx] != expected_per_call {
             return Err("Q13-23 timed baseline sample does not match entry")
           }
+          recomputed_a.push(expected_per_call)
           timed_a_idx += 1
         } else {
-          if session.timed_candidate_samples[timed_b_idx] != e.sample_ns_per_call {
+          if session.timed_candidate_samples[timed_b_idx] != expected_per_call {
             return Err("Q13-23 timed candidate sample does not match entry")
           }
+          recomputed_b.push(expected_per_call)
           timed_b_idx += 1
         }
       }
     }
   }
-  Ok(())
+  // Recompute gain_ppm, baseline_p95_ns, and candidate_p95_ns directly from verified timed entries (`W3-11`).
+  let ratios_ppm : Array[Int64] = []
+  for i in 0..<sample_n {
+    let base_s = recomputed_a[i]
+    let cand_s = recomputed_b[i]
+    if base_s <= 0L || cand_s <= 0L {
+      return Err("Q13-27 timed ABBA samples must be positive")
+    }
+    ratios_ppm.push(cand_s * PIPELINE_PPM_SCALE / base_s)
+  }
+  let med_r = match q13_median_odd_i64(ratios_ppm) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let recomputed_gain_ppm = PIPELINE_PPM_SCALE - med_r
+  let recomputed_base_p95 = match q13_p95_i64(recomputed_a) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let recomputed_cand_p95 = match q13_p95_i64(recomputed_b) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if session.gain_ppm != recomputed_gain_ppm {
+    let tag = if is_reference_run {
+      "Q13[ref-gain-mismatch]"
+    } else {
+      "Q13[abba-summary-mismatch]"
+    }
+    return Err(
+      tag +
+      " gain_ppm mismatch: reported=" +
+      session.gain_ppm.to_string() +
+      ", recomputed=" +
+      recomputed_gain_ppm.to_string(),
+    )
+  }
+  if session.baseline_p95_ns != recomputed_base_p95 {
+    return Err(
+      "Q13[abba-summary-mismatch] baseline_p95_ns mismatch: reported=" +
+      session.baseline_p95_ns.to_string() +
+      ", recomputed=" +
+      recomputed_base_p95.to_string(),
+    )
+  }
+  if session.candidate_p95_ns != recomputed_cand_p95 {
+    return Err(
+      "Q13[abba-summary-mismatch] candidate_p95_ns mismatch: reported=" +
+      session.candidate_p95_ns.to_string() +
+      ", recomputed=" +
+      recomputed_cand_p95.to_string(),
+    )
+  }
+  Ok({
+    host_id,
+    config_digest,
+    config_tree,
+    config_toolchain_digest: config_tc,
+    gain_ppm: recomputed_gain_ppm,
+    baseline_p95_ns: recomputed_base_p95,
+    candidate_p95_ns: recomputed_cand_p95,
+  })
 }
 
 ///|
-/// Q13-25: Compute noise floor `nf = |1 - median(a)| + median(|a_i - median(a)|)`
+pub fn verify_abba_benchmark_session(
+  session : AbbaBenchmarkSession,
+) -> Result[Unit, String] {
+  match verify_and_recompute_abba_session(session) {
+    Ok(_) => Ok(())
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Q13-25, W3-11: Compute noise floor `nf = |1 - median(a)| + median(|a_i - median(a)|)`
 /// from an A/A baseline-against-baseline run under the exact sealed benchmark config,
-/// and seal an A/A noise-floor `ReceiptV2`.
+/// and seal an A/A noise-floor `ReceiptV2` carrying `x-bench.nf-ppm`, `x-bench.host-id`,
+/// `x-bench.median-ratio-ppm`, and `x-bench.mad-ppm`.
 pub fn compute_aa_noise_floor(
   aa_session~ : AbbaBenchmarkSession,
   tree~ : String,
@@ -2492,12 +2629,18 @@ pub fn compute_aa_noise_floor(
   limits~ : @ev.ReceiptLimits,
   provenance~ : @ev.ReceiptProvenance,
 ) -> Result[BenchmarkNoiseFloor, String] {
-  match verify_abba_benchmark_session(aa_session) {
-    Ok(_) => ()
+  let verified_aa = match verify_and_recompute_abba_session(aa_session) {
+    Ok(v) => v
     Err(e) => return Err(e)
   }
   if aa_session.baseline_id != aa_session.candidate_id {
     return Err("Q13-25 A/A noise floor run must compare baseline against itself")
+  }
+  if verified_aa.config_tree != tree ||
+    verified_aa.config_toolchain_digest != toolchain_digest {
+    return Err(
+      "Q13-25/W3-11 A/A noise floor tree/toolchain disagrees with sealed config Receipt",
+    )
   }
   let n = aa_session.timed_baseline_samples.length()
   let ratios_ppm : Array[Int64] = []
@@ -2522,7 +2665,15 @@ pub fn compute_aa_noise_floor(
     Err(e) => return Err(e)
   }
   let nf_ppm = q13_abs_i64(PIPELINE_PPM_SCALE - med_a) + mad
-  let nf_i32 = if nf_ppm > 2147483647L { 2147483647 } else { nf_ppm.to_int() }
+  let clamp_i32 = fn(v : Int64) -> Int32 {
+    if v > 2147483647L {
+      2147483647
+    } else if v < -2147483648L {
+      -2147483648
+    } else {
+      v.to_int()
+    }
+  }
   let aa_receipt = match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
@@ -2546,17 +2697,27 @@ pub fn compute_aa_noise_floor(
         { key: "x-bench.run-kind", value: @ev.ExtString("aa-noise-floor") },
         {
           key: "x-bench.config-digest",
-          value: @ev.ExtString(aa_session.config_digest),
+          value: @ev.ExtString(verified_aa.config_digest),
+        },
+        { key: "x-bench.host-id", value: @ev.ExtString(verified_aa.host_id) },
+        {
+          key: "x-bench.baseline-id",
+          value: @ev.ExtString(aa_session.baseline_id),
         },
         { key: "x-bench.sample-count", value: @ev.ExtInt(n) },
-        { key: "x-bench.nf-ppm", value: @ev.ExtInt(nf_i32) },
+        { key: "x-bench.nf-ppm", value: @ev.ExtInt(clamp_i32(nf_ppm)) },
+        {
+          key: "x-bench.median-ratio-ppm",
+          value: @ev.ExtInt(clamp_i32(med_a)),
+        },
+        { key: "x-bench.mad-ppm", value: @ev.ExtInt(clamp_i32(mad)) },
       ],
     ) {
     Ok(r) => r
     Err(e) => return Err("Q13-25 A/A Receipt creation failed: " + @debug.to_string(e))
   }
   Ok({
-    config_digest: aa_session.config_digest,
+    config_digest: verified_aa.config_digest,
     aa_receipt_bytes: aa_receipt.to_canonical_bytes(),
     sample_count_n: n,
     nf_ppm,
@@ -2566,12 +2727,17 @@ pub fn compute_aa_noise_floor(
 }
 
 ///|
-/// Q13-25: Verify that an A/A noise-floor `ReceiptV2` exists, decodes cleanly,
-/// and binds to the CURRENT benchmark configuration digest (rejecting hardcoded
-/// or stale A/A noise floors across config changes).
+/// Q13-25, W3-11: Verify an A/A noise-floor `ReceiptV2` decodes cleanly, binds to
+/// the CURRENT benchmark configuration digest (and optional host/tree/toolchain),
+/// extracts `nf_ppm` STRICTLY from the verified Receipt's sealed `x-bench.nf-ppm`
+/// extension (NEVER trusting external `nf.nf_ppm`), and rejects any mismatch with
+/// `Q13[noise-floor-mismatch]`.
 pub fn verify_aa_noise_floor_binding(
   nf : BenchmarkNoiseFloor,
   current_config_digest : String,
+  expected_host_id? : String? = None,
+  expected_tree_oid? : String? = None,
+  expected_toolchain_digest? : String? = None,
 ) -> Result[Int64, String] {
   if nf.aa_receipt_bytes.length() == 0 {
     return Err("Q13-25 missing A/A noise-floor Receipt (hardcoded nf rejected)")
@@ -2579,6 +2745,32 @@ pub fn verify_aa_noise_floor_binding(
   let r = match @ev.parse_receipt_v2_bytes(nf.aa_receipt_bytes) {
     Ok(v) => v
     Err(e) => return Err("Q13-25 invalid A/A ReceiptV2 bytes: " + @debug.to_string(e))
+  }
+  match r.verify_self_digest() {
+    Ok(_) => ()
+    Err(e) =>
+      return Err(
+        "Q13-25/W3-11 A/A ReceiptV2 self-digest failed: " + @debug.to_string(e),
+      )
+  }
+  match q13_validate_nonzero_tree(r.tree()) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if r.dirty_count() != 0 {
+    return Err("Q13-25/W3-11 A/A Receipt must be recorded on clean tree")
+  }
+  match expected_tree_oid {
+    Some(et) if r.tree() != et =>
+      return Err("Q13-25/W3-11 A/A Receipt tree OID disagrees with active run")
+    _ => ()
+  }
+  match expected_toolchain_digest {
+    Some(etc) if r.toolchain_digest() != etc =>
+      return Err(
+        "Q13-25/W3-11 A/A Receipt toolchain_digest disagrees with active run",
+      )
+    _ => ()
   }
   if receipt_ext_string(r, "x-bench.run-kind") != Some("aa-noise-floor") {
     return Err("Q13-25 Receipt is not an aa-noise-floor measurement")
@@ -2589,7 +2781,56 @@ pub fn verify_aa_noise_floor_binding(
       "Q13-25 stale A/A noise floor: bound config digest differs from current config",
     )
   }
-  Ok(nf.nf_ppm)
+  match expected_host_id {
+    Some(eh) =>
+      if receipt_ext_string(r, "x-bench.host-id") != Some(eh) {
+        return Err(
+          "Q13-25/W3-11 A/A Receipt host-id disagrees with pinned benchmark host",
+        )
+      }
+    None => ()
+  }
+  match receipt_ext_int(r, "x-bench.sample-count") {
+    Some(sc) if sc == nf.sample_count_n && sc >= PIPELINE_MIN_SAMPLE_COUNT && sc % 2 == 1 => ()
+    _ =>
+      return Err(
+        "Q13[noise-floor-mismatch] A/A Receipt sample-count missing or disagrees with BenchmarkNoiseFloor",
+      )
+  }
+  let sealed_nf_i64 : Int64 = match receipt_ext_int(r, "x-bench.nf-ppm") {
+    Some(v) if v >= 0 => v.to_int64()
+    _ =>
+      return Err(
+        "Q13[noise-floor-mismatch] A/A Receipt missing non-negative sealed x-bench.nf-ppm",
+      )
+  }
+  match
+    (
+      receipt_ext_int(r, "x-bench.median-ratio-ppm"),
+      receipt_ext_int(r, "x-bench.mad-ppm"),
+    ) {
+    (Some(med), Some(mad)) => {
+      let recomputed_nf = q13_abs_i64(PIPELINE_PPM_SCALE - med.to_int64()) +
+        mad.to_int64()
+      if recomputed_nf != sealed_nf_i64 ||
+        nf.median_ratio_ppm != med.to_int64() ||
+        nf.mad_ppm != mad.to_int64() {
+        return Err(
+          "Q13[noise-floor-mismatch] A/A median/MAD summary disagrees with sealed x-bench.nf-ppm",
+        )
+      }
+    }
+    _ => ()
+  }
+  if nf.nf_ppm != sealed_nf_i64 {
+    return Err(
+      "Q13[noise-floor-mismatch] external nf_ppm=" +
+      nf.nf_ppm.to_string() +
+      " disagrees with sealed A/A Receipt x-bench.nf-ppm=" +
+      sealed_nf_i64.to_string(),
+    )
+  }
+  Ok(sealed_nf_i64)
 }
 
 ///|
@@ -2641,20 +2882,45 @@ pub fn evaluate_abba_selector_ppm(
 }
 
 ///|
-/// Q13-26, Q13-27: Evaluate a paired ABBA candidate session strictly against the
-/// current incumbent baseline (rejecting sessions paired against the stage-start
-/// reference instead of the current incumbent!) and verified A/A noise floor.
+/// Q13-26, Q13-27, W3-11: Evaluate a paired ABBA candidate session strictly against
+/// the current incumbent baseline, active run tree/toolchain/config/host bindings,
+/// recomputed gain & p95 percentiles from verified timed entries, and sealed A/A
+/// noise floor (`x-bench.nf-ppm`).
 pub fn select_abba_candidate(
   state : PipelineRunState,
   candidate_session : AbbaBenchmarkSession,
   noise_floor : BenchmarkNoiseFloor,
 ) -> Result[AbbaSelectorDecision, String] {
-  match verify_abba_benchmark_session(candidate_session) {
-    Ok(_) => ()
+  let verified = match verify_and_recompute_abba_session(candidate_session) {
+    Ok(v) => v
     Err(e) => return Err(e)
   }
+  if verified.config_tree != state.tree_oid ||
+    verified.config_toolchain_digest != state.toolchain_digest {
+    return Err(
+      "Q13-21/W3-11 ABBA session config Receipt tree/toolchain disagrees with active run",
+    )
+  }
+  if !state.benchmark_config_digest.is_empty() &&
+    verified.config_digest != state.benchmark_config_digest {
+    return Err(
+      "Q13-21/W3-11 ABBA session config digest disagrees with run-bound benchmark config",
+    )
+  }
+  if !state.benchmark_host_id.is_empty() &&
+    verified.host_id != state.benchmark_host_id {
+    return Err(
+      "Q13-23/W3-11 ABBA session host disagrees with run-bound pinned host",
+    )
+  }
   let nf_ppm = match
-    verify_aa_noise_floor_binding(noise_floor, candidate_session.config_digest) {
+    verify_aa_noise_floor_binding(
+      noise_floor,
+      verified.config_digest,
+      expected_host_id=Some(verified.host_id),
+      expected_tree_oid=Some(state.tree_oid),
+      expected_toolchain_digest=Some(state.toolchain_digest),
+    ) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -2667,20 +2933,26 @@ pub fn select_abba_candidate(
       "')",
     )
   }
+  if candidate_session.candidate_id == state.incumbent_id {
+    return Err(
+      "Q13-26/W3-11 candidate selector requires distinct candidate_id != incumbent_id",
+    )
+  }
   Ok(
     evaluate_abba_selector_ppm(
-      candidate_session.gain_ppm,
+      verified.gain_ppm,
       nf_ppm,
-      candidate_session.baseline_p95_ns,
-      candidate_session.candidate_p95_ns,
+      verified.baseline_p95_ns,
+      verified.candidate_p95_ns,
     ),
   )
 }
 
 ///|
-/// Q13-28: Promote an accepted candidate to incumbent and measure direct
-/// reference gain `G = 1 - median(r)` via a real paired ABBA run against the
-/// stage-start reference (rejecting multiplicative estimates or missing ref runs!).
+/// Q13-28, W3-11: Promote an accepted candidate to incumbent and measure direct
+/// reference gain `G = 1 - median(r)` recomputed strictly from verified timed ABBA
+/// entries against the stage-start reference (binding config, host, tree, toolchain,
+/// candidate ID, and incumbent ID strictly to the active run!).
 pub fn promote_incumbent_with_reference_gain(
   state~ : PipelineRunState,
   new_incumbent_id~ : String,
@@ -2694,11 +2966,42 @@ pub fn promote_incumbent_with_reference_gain(
   limits~ : @ev.ReceiptLimits,
   provenance~ : @ev.ReceiptProvenance,
 ) -> Result[(PipelineRunState, @ev.ReceiptV2), String] {
-  match verify_abba_benchmark_session(direct_reference_session) {
-    Ok(_) => ()
+  let verified_ref = match
+    verify_and_recompute_abba_session(
+      direct_reference_session,
+      is_reference_run=true,
+    ) {
+    Ok(v) => v
     Err(e) => return Err(e)
   }
-  if direct_reference_session.baseline_id != state.stage_start_reference_id ||
+  if tree != state.tree_oid ||
+    toolchain_digest != state.toolchain_digest ||
+    dirty_count != 0 {
+    return Err(
+      "Q13-28/W3-11 incumbent promotion tree/toolchain/dirty disagrees with active run",
+    )
+  }
+  if verified_ref.config_tree != state.tree_oid ||
+    verified_ref.config_toolchain_digest != state.toolchain_digest {
+    return Err(
+      "Q13-28/W3-11 direct reference session config Receipt tree/toolchain disagrees with active run",
+    )
+  }
+  if !state.benchmark_config_digest.is_empty() &&
+    verified_ref.config_digest != state.benchmark_config_digest {
+    return Err(
+      "Q13-28/W3-11 direct reference session config disagrees with run-bound benchmark config",
+    )
+  }
+  if !state.benchmark_host_id.is_empty() &&
+    verified_ref.host_id != state.benchmark_host_id {
+    return Err(
+      "Q13-28/W3-11 direct reference session host disagrees with run-bound pinned host",
+    )
+  }
+  if new_incumbent_id.trim().is_empty() ||
+    new_incumbent_id == state.stage_start_reference_id ||
+    direct_reference_session.baseline_id != state.stage_start_reference_id ||
     direct_reference_session.candidate_id != new_incumbent_id {
     return Err(
       "Q13-28 reference gain G requires direct paired ABBA run of new incumbent '" +
@@ -2708,7 +3011,7 @@ pub fn promote_incumbent_with_reference_gain(
       "'",
     )
   }
-  let g_ppm = direct_reference_session.gain_ppm
+  let g_ppm = verified_ref.gain_ppm
   let g_i32 = if g_ppm > 2147483647L {
     2147483647
   } else if g_ppm < -2147483648L {
@@ -3985,6 +4288,8 @@ pub fn run_fixture_q13_40_done_with_retry_exhausted(
     stage2_sealed: false,
     contract_epoch: 0,
     invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
     accepted_in_current_stage: 0,
   }
   let cand = evaluate_candidate_with_retry_cap("cand-retry-1", [
@@ -4088,6 +4393,8 @@ pub fn run_fixture_q13_46_three_attempts_one_candidate(
     stage2_sealed: false,
     contract_epoch: 0,
     invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
     accepted_in_current_stage: 0,
   }
   let res = evaluate_candidate_with_retry_cap("cand-1", [
@@ -4168,6 +4475,8 @@ pub fn run_fixture_q13_47_three_consecutive_candidates(
     stage2_sealed: false,
     contract_epoch: 0,
     invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
     accepted_in_current_stage: 0,
   }
   let opened_on : Array[Bool] = []

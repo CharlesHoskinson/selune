@@ -945,6 +945,8 @@ test "Q13-21..Q13-31: benchmark config receipt, N>=21 odd, ABBA protocol, per-ca
     stage2_sealed: false,
     contract_epoch: 0,
     invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
     accepted_in_current_stage: 1,
   }
   // Q13-26 negative: pairing candidate against stage-start ref ("inc-0") instead of current incumbent ("inc-1") rejected
@@ -1067,6 +1069,8 @@ test "Q13-32..Q13-40, Q13-43..Q13-48: retry cap, E2 3-candidate fault & reset, s
     stage2_sealed: false,
     contract_epoch: 0,
     invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
     accepted_in_current_stage: 0,
   }
   for cid in ["c1", "c2"] {
@@ -2461,4 +2465,199 @@ test "W3-10: Stage-2 contract sealing, contract-digest route back to Stage 2, an
     )
     is Err(_),
   )
+}
+
+///|
+test "W3-11: ABBA recomputes gain/p95/nf/ref-gain from verified samples, rejects summary-only mutations, binds run/host/config, and checks +2*NF/+5*NF/+10*NF thresholds" {
+  let tree = q13_wb_tree()
+  let other_tree = "3333333333333333333333333333333333333333"
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let worker : @ev.ReceiptIssuer = { id: "bench-lane", role: @ev.BackendLane }
+  let cfg = q13_wb_bench_cfg(n=21, w=3, c=5, min_ms=10, host="tyr-pinned-0")
+  let cfg_raw = create_benchmark_config_receipt(
+    cfg~,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap().to_canonical_bytes()
+  // A/A session with exact nf = 20000 ppm (2%): a1=100000, a2=102000 -> med=1020000, mad=0, nf=20000
+  let aa_sess = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-0",
+    candidate_id="inc-0",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 510000L },
+  ).unwrap()
+  let nf = compute_aa_noise_floor(
+    aa_session=aa_sess,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  assert_eq(nf.nf_ppm, 20000L)
+
+  let base_st : PipelineRunState = {
+    run_id: "r-w3-11",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    current_stage: Stage4b,
+    run_open_receipt_sha256: q13_wb_sha("b"),
+    run_open_envelope_sha256: q13_wb_sha("b"),
+    last_gate_digest: q13_wb_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: tree,
+    stage5_reference_sha256: "",
+    incumbent_id: "inc-0",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "inc-0",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_contract_digests: [],
+    sealed_foreign_contracts: [],
+    stage2_sealed: true,
+    contract_epoch: 0,
+    invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
+    accepted_in_current_stage: 0,
+  }
+  let st = bind_benchmark_config_to_run(base_st, cfg_raw).unwrap()
+  assert_eq(st.benchmark_config_digest, cfg.canonical_digest())
+  assert_eq(st.benchmark_host_id, "tyr-pinned-0")
+
+  // Threshold fixture 1: +2*NF (gain = 40000 ppm == 2 * 20000 ppm boundary tie) -> REJECTED!
+  let sess_2nf = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-0",
+    candidate_id="cand-2nf",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 480000L },
+  ).unwrap()
+  let dec_2nf = select_abba_candidate(st, sess_2nf, nf).unwrap()
+  assert_false(dec_2nf.accepted)
+  assert_eq(dec_2nf.gain_ppm, 40000L)
+
+  // Threshold fixture 2: +5*NF (gain = 100000 ppm > 2 * 20000 ppm, valid p95) -> ACCEPTED!
+  let sess_5nf = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-0",
+    candidate_id="cand-5nf",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 450000L },
+  ).unwrap()
+  let dec_5nf = select_abba_candidate(st, sess_5nf, nf).unwrap()
+  assert_true(dec_5nf.accepted)
+  assert_eq(dec_5nf.gain_ppm, 100000L)
+
+  // Threshold fixture 3: +10*NF (gain = 200000 ppm > 2 * 20000 ppm, valid p95) -> ACCEPTED!
+  let sess_10nf = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-0",
+    candidate_id="cand-10nf",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 400000L },
+  ).unwrap()
+  let dec_10nf = select_abba_candidate(st, sess_10nf, nf).unwrap()
+  assert_true(dec_10nf.accepted)
+  assert_eq(dec_10nf.gain_ppm, 200000L)
+
+  // Summary-only mutation 1: mutate gain_ppm while keeping entries fixed -> Q13[abba-summary-mismatch]
+  match select_abba_candidate(st, { ..sess_2nf, gain_ppm: 90000L }, nf) {
+    Err(msg) => assert_true(msg.contains("Q13[abba-summary-mismatch]"))
+    Ok(_) => fail("expected Q13[abba-summary-mismatch] for mutated gain_ppm")
+  }
+  // Summary-only mutation 2: mutate candidate_p95_ns -> Q13[abba-summary-mismatch]
+  match select_abba_candidate(st, { ..sess_5nf, candidate_p95_ns: 1000L }, nf) {
+    Err(msg) => assert_true(msg.contains("Q13[abba-summary-mismatch]"))
+    Ok(_) => fail("expected Q13[abba-summary-mismatch] for mutated candidate_p95_ns")
+  }
+  // Summary-only mutation 3: mutate baseline_p95_ns -> Q13[abba-summary-mismatch]
+  match select_abba_candidate(st, { ..sess_5nf, baseline_p95_ns: 999999L }, nf) {
+    Err(msg) => assert_true(msg.contains("Q13[abba-summary-mismatch]"))
+    Ok(_) => fail("expected Q13[abba-summary-mismatch] for mutated baseline_p95_ns")
+  }
+  // Summary-only mutation 4: mutate external nf.nf_ppm while keeping sealed A/A receipt fixed -> Q13[noise-floor-mismatch]
+  match select_abba_candidate(st, sess_2nf, { ..nf, nf_ppm: 1000L }) {
+    Err(msg) => assert_true(msg.contains("Q13[noise-floor-mismatch]"))
+    Ok(_) => fail("expected Q13[noise-floor-mismatch] for mutated external nf_ppm")
+  }
+  // Summary-only mutation 5: mutate direct_reference_session.gain_ppm -> Q13[ref-gain-mismatch]
+  match
+    promote_incumbent_with_reference_gain(
+      state=st,
+      new_incumbent_id="cand-5nf",
+      new_incumbent_tree_oid=tree,
+      direct_reference_session={ ..sess_5nf, gain_ppm: 500000L },
+      tree~,
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      issuer=worker,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+    ) {
+    Err(msg) => assert_true(msg.contains("Q13[ref-gain-mismatch]"))
+    Ok(_) => fail("expected Q13[ref-gain-mismatch] for mutated direct ref gain_ppm")
+  }
+
+  // Run-binding negative tests: wrong host / wrong config / wrong tree / candidate==incumbent
+  let other_host_cfg = q13_wb_bench_cfg(n=21, w=3, c=5, min_ms=10, host="other-host")
+  let other_host_raw = create_benchmark_config_receipt(
+    cfg=other_host_cfg,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap().to_canonical_bytes()
+  let other_host_sess = execute_abba_benchmark_session(
+    config_receipt_bytes=other_host_raw,
+    baseline_id="inc-0",
+    candidate_id="cand-other-host",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 400000L },
+  ).unwrap()
+  assert_true(select_abba_candidate(st, other_host_sess, nf) is Err(_))
+  // Wrong tree on config receipt rejected by bind_benchmark_config_to_run
+  let other_tree_cfg_raw = create_benchmark_config_receipt(
+    cfg~,
+    tree=other_tree,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap().to_canonical_bytes()
+  assert_true(bind_benchmark_config_to_run(base_st, other_tree_cfg_raw) is Err(_))
+  // Candidate ID equal to incumbent ID rejected
+  assert_true(select_abba_candidate(st, aa_sess, nf) is Err(_))
 }
