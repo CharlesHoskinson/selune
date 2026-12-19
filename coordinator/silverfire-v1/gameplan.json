@@ -466,7 +466,7 @@
     },
     {
       "id": "T15-jasmin-rewrite-lane",
-      "title": "Implement Stage 5/6 x86-64 Jasmin rewrite gate (jasmin2ec L2, CT/safety/SLH/erasure/reproducibility/diff-test), AArch64 L1 cap, and non-crypto kernel harness",
+      "title": "Implement Stage 5/6 x86-64 Jasmin rewrite gate (jasmin2ec L2, CT/safety/SLH/erasure/reproducibility/diff-test), AArch64 L1 cap, and runnable <=200-line non-crypto .jazz harness",
       "wave": 4,
       "priority": "Q2",
       "status": "queued",
@@ -490,6 +490,30 @@
         "cvc5",
         "bitwuzla",
         "cbmc",
+        "mars"
+      ]
+    },
+    {
+      "id": "T15b-q14-09-noncrypto-jasmin-exec",
+      "title": "Execute Stages 5 and 6 on the <=200-line straight-line x86-64 non-crypto .jazz kernel with chained gate Receipts (Q14-09; gated on T-OWN-02)",
+      "wave": 4,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T15-jasmin-rewrite-lane",
+        "T-OWN-02-jasmin-recheck-compute"
+      ],
+      "write_paths": [
+        "examples",
+        "proofs/jasmin"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
         "mars"
       ]
     },
@@ -529,8 +553,8 @@
       ]
     },
     {
-      "id": "T17-integration-release-gate",
-      "title": "Single integration owner merges cell branches locally, refreshes shared manifests, and runs mars check --fresh, hygiene, and warden gate",
+      "id": "T17-provisional-rc-integration",
+      "title": "Single integration owner merges provisional cell branches locally, refreshes shared manifests, and runs mars check --fresh, hygiene, and warden gate (NIGHT-RUN.md provisional RC; no owner-gated release credit)",
       "wave": 4,
       "priority": "Q2",
       "status": "queued",
@@ -559,14 +583,40 @@
       ]
     },
     {
+      "id": "T18-release-credit-gate",
+      "title": "Final v1.0.0 release-credit gate requiring provisional RC integration, gated Q14-09 execution, and settled owner decisions (T-OWN-01, T-OWN-02, T-OWN-03, T-OWN-05)",
+      "wave": 4,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T17-provisional-rc-integration",
+        "T15b-q14-09-noncrypto-jasmin-exec",
+        "T-OWN-01-benchmark-hosts",
+        "T-OWN-02-jasmin-recheck-compute",
+        "T-OWN-03-mooncakes-publish",
+        "T-OWN-05-r4-vet-hold"
+      ],
+      "write_paths": [
+        "docs/coordinator",
+        "docs/evidence"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "mars"
+      ]
+    },
+    {
       "id": "T-OWN-01-benchmark-hosts",
       "title": "[blocked-owner] Owner selection of pinned benchmark hosts of record for Stages 4b and 6 (provisional tyr runs permitted)",
-      "wave": 4,
+      "wave": 1,
       "priority": "Q4",
       "status": "blocked",
-      "depends_on": [
-        "T13-pipeline-stages-controller"
-      ],
+      "depends_on": [],
       "write_paths": [],
       "assigned_cell": "",
       "observed_tier": "L0",
@@ -579,12 +629,10 @@
     {
       "id": "T-OWN-02-jasmin-recheck-compute",
       "title": "[blocked-owner] Owner compute budget for re-checking 35 x86-64 EasyCrypt proofs on jasminc 2026.09.1 and non-crypto kernel Stages 5-6 (Q14-09)",
-      "wave": 4,
+      "wave": 1,
       "priority": "Q4",
       "status": "blocked",
-      "depends_on": [
-        "T15-jasmin-rewrite-lane"
-      ],
+      "depends_on": [],
       "write_paths": [],
       "assigned_cell": "",
       "observed_tier": "L0",
@@ -597,12 +645,10 @@
     {
       "id": "T-OWN-03-mooncakes-publish",
       "title": "[blocked-owner] Owner decision on Mooncakes publication timing before or after MoonBit 1.0",
-      "wave": 4,
+      "wave": 1,
       "priority": "Q4",
       "status": "blocked",
-      "depends_on": [
-        "T17-integration-release-gate"
-      ],
+      "depends_on": [],
       "write_paths": [],
       "assigned_cell": "",
       "observed_tier": "L0",
@@ -615,12 +661,10 @@
     {
       "id": "T-OWN-04-rust-dw-fallback",
       "title": "[blocked-owner] Conditional owner choice of validator fallback if Rust dw vetting fails (Q03-14 stays fail-closed)",
-      "wave": 4,
+      "wave": 1,
       "priority": "Q4",
       "status": "blocked",
-      "depends_on": [
-        "T03-identity-sentence-layer"
-      ],
+      "depends_on": [],
       "write_paths": [],
       "assigned_cell": "",
       "observed_tier": "L0",
@@ -633,12 +677,10 @@
     {
       "id": "T-OWN-05-r4-vet-hold",
       "title": "[blocked-owner] Owner ruling to publish public-safe R4 vet receipt artifact or waive a14-hold evidence",
-      "wave": 4,
+      "wave": 1,
       "priority": "Q4",
       "status": "blocked",
-      "depends_on": [
-        "T04-toolchain-lock-manager"
-      ],
+      "depends_on": [],
       "write_paths": [],
       "assigned_cell": "",
       "observed_tier": "L0",
