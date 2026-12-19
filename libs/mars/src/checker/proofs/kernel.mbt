@@ -985,3 +985,91 @@ pub fn foreign_linked_symbol_binding_admissible(
   memory_matches &&
   return_matches
 }
+
+///|
+/// Strict frozen-build receipt admissibility kernel (`Q14-12`, `Q14-13`, `W2-10`):
+/// Requires ACTUAL `moon build` subcommand (never `check` or `test`), pinned
+/// `moon` executable SHA-256, `--frozen`, unchanged lock digests, zero network
+/// fetches, matching toolchain digest, matching repo tree OID, exit code 0,
+/// verdict `passed` (code 1), and non-conflicting canonical `(dir, module)` identity.
+pub fn frozen_build_strict_admissible(
+  is_build_subcmd : Bool,
+  moon_binary_pinned : Bool,
+  identity_consistent : Bool,
+  has_frozen_arg : Bool,
+  lock_unchanged : Bool,
+  zero_network : Bool,
+  toolchain_matches : Bool,
+  tree_matches : Bool,
+  exit_ok : Bool,
+  verdict_code : Int,
+) -> Bool where {
+  proof_require: valid_evidence_verdict_code(verdict_code),
+  proof_ensure: res => res ==
+    (is_build_subcmd &&
+    moon_binary_pinned &&
+    identity_consistent &&
+    has_frozen_arg &&
+    lock_unchanged &&
+    zero_network &&
+    toolchain_matches &&
+    tree_matches &&
+    exit_ok &&
+    verdict_code == 1) &&
+    (is_build_subcmd || !res) &&
+    (moon_binary_pinned || !res) &&
+    (identity_consistent || !res) &&
+    (has_frozen_arg || !res) &&
+    (lock_unchanged || !res) &&
+    (zero_network || !res) &&
+    (toolchain_matches || !res) &&
+    (tree_matches || !res) &&
+    (exit_ok || !res) &&
+    (!(verdict_code != 1) || !res),
+} {
+  is_build_subcmd &&
+  moon_binary_pinned &&
+  identity_consistent &&
+  has_frozen_arg &&
+  lock_unchanged &&
+  zero_network &&
+  toolchain_matches &&
+  tree_matches &&
+  exit_ok &&
+  verdict_code == 1
+}
+
+///|
+/// Freeze-gate MT distinct canonical binding kernel (`Q14-14`, `Q14-15`, `W2-10`):
+/// Requires TWO distinct receipts canonically bound to `(libs/silverfire_mt,
+/// hoskinson/silverfire_mt)` and `(libs/silverfire_mt_web,
+/// hoskinson/silverfire_mt_web)` with zero conflicting identities.
+pub fn freeze_gate_mt_distinct_admissible(
+  mt_canonical_bound : Bool,
+  mt_ok : Bool,
+  web_canonical_bound : Bool,
+  web_ok : Bool,
+  distinct_receipts : Bool,
+  no_identity_conflict : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (mt_canonical_bound &&
+    mt_ok &&
+    web_canonical_bound &&
+    web_ok &&
+    distinct_receipts &&
+    no_identity_conflict) &&
+    (mt_canonical_bound || !res) &&
+    (mt_ok || !res) &&
+    (web_canonical_bound || !res) &&
+    (web_ok || !res) &&
+    (distinct_receipts || !res) &&
+    (no_identity_conflict || !res),
+} {
+  mt_canonical_bound &&
+  mt_ok &&
+  web_canonical_bound &&
+  web_ok &&
+  distinct_receipts &&
+  no_identity_conflict
+}

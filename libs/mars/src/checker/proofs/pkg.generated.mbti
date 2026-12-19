@@ -40,9 +40,13 @@ pub fn foreign_contract_next_status_code(Bool) -> Int32
 
 pub fn foreign_linked_symbol_binding_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
+pub fn freeze_gate_mt_distinct_admissible(Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn freeze_gate_mt_prereqs_admissible(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn frozen_build_receipt_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Bool
+
+pub fn frozen_build_strict_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Bool
 
 pub fn min_level_rank(Int32, Int32) -> Int32
 

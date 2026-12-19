@@ -412,4 +412,35 @@ test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCry
       true, true, true, true, true, false, true,
     ),
   )
+
+  // W2-10: Strict moon build + pinned binary + canonical distinct MT bindings
+  assert_true(
+    frozen_build_strict_admissible(
+      true, true, true, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_false(
+    frozen_build_strict_admissible(
+      false, true, true, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_false(
+    frozen_build_strict_admissible(
+      true, false, true, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_false(
+    frozen_build_strict_admissible(
+      true, true, false, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_true(
+    freeze_gate_mt_distinct_admissible(true, true, true, true, true, true),
+  )
+  assert_false(
+    freeze_gate_mt_distinct_admissible(true, true, true, true, false, true),
+  )
+  assert_false(
+    freeze_gate_mt_distinct_admissible(true, true, true, true, true, false),
+  )
 }

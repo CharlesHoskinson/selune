@@ -8,6 +8,14 @@ import {
 }
 
 // Values
+pub const CANONICAL_SILVERFIRE_MT_DIR : String = "libs/silverfire_mt"
+
+pub const CANONICAL_SILVERFIRE_MT_MOD : String = "hoskinson/silverfire_mt"
+
+pub const CANONICAL_SILVERFIRE_MT_WEB_DIR : String = "libs/silverfire_mt_web"
+
+pub const CANONICAL_SILVERFIRE_MT_WEB_MOD : String = "hoskinson/silverfire_mt_web"
+
 pub const DOMAIN_PACK_SCHEMA_V1 : String = "silverfire-domain-pack/1"
 
 pub const EASYCRYPT_DISCHARGE_RECEIPT_KIND : String = "evidence"
@@ -144,15 +152,15 @@ pub fn eval_smt_exhaustive_predicate_map(BackendKind, Map[String, String]) -> Bo
 
 pub fn evaluate_bool_lowering_containment_fixture(String, Bool, EvidenceVerdict, String) -> BoolLoweringContainmentResult
 
-pub fn evaluate_freeze_gate_mt_prereqs(Array[FrozenBuildReceipt], String, String) -> FreezeGateMtPrereqsResult
+pub fn evaluate_freeze_gate_mt_prereqs(Array[FrozenBuildReceipt], String, String, expected_moon_binary_sha256? : String) -> FreezeGateMtPrereqsResult
 
-pub fn evaluate_frozen_build_receipt(FrozenBuildReceipt, String, String) -> FrozenBuildReceiptCheck
+pub fn evaluate_frozen_build_receipt(FrozenBuildReceipt, String, String, expected_moon_binary_sha256? : String) -> FrozenBuildReceiptCheck
 
 pub fn evaluate_q02_graph(Array[Q02RowInput], Array[String]) -> Q02GraphResult
 
 pub fn evaluate_q04_gate(String, Array[(String, String)], Array[(String, String, Q04CoordinatorRowReport)], Map[String, Q04ClampedPlugin], Bool) -> Q04GateVerdict
 
-pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], String, String) -> FrozenBuildGateResult
+pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], String, String, expected_moon_binary_sha256? : String) -> FrozenBuildGateResult
 
 pub fn evidence_verdict_from_code(Int32) -> EvidenceVerdict
 
@@ -196,7 +204,7 @@ pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLe
 
 pub fn make_ffi_boundary(String, String, String, String, String, String, ForeignContractSpec) -> FFIBoundary
 
-pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict) -> FrozenBuildReceipt
+pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict, moon_binary_sha256? : String) -> FrozenBuildReceipt
 
 pub fn min_evidence_level(EvidenceLevel, EvidenceLevel) -> EvidenceLevel
 
@@ -223,6 +231,10 @@ pub fn parse_moon_pkg_imports(String) -> Array[String]
 pub fn parse_moon_work_members(String) -> Array[String]
 
 pub fn parse_moonbit_ffi_declarations(String, String) -> Array[MoonBitFfiDecl]
+
+pub fn parse_pinned_moon_binary_sha256(String, arch? : String) -> Result[String, String]
+
+pub fn parse_pinned_moon_version(String) -> String
 
 pub fn parse_q04_receipt_kind(String) -> Q04ReceiptKind?
 
@@ -751,6 +763,7 @@ pub(all) struct FrozenBuildReceipt {
   tree_sha : String
   toolchain_digest : String
   moon_version : String
+  moon_binary_sha256 : String
   command_argv : Array[String]
   lock_sha256_before : String
   lock_sha256_after : String
