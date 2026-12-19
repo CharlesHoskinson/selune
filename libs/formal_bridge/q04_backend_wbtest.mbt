@@ -2294,3 +2294,112 @@ test "W2-02 r3: planned_request=None and wrong-method/wrong-toolchain receipts s
   assert_true(ok_plan_gate.gate_passes)
   assert_eq(ok_plan_gate.passed_count, 2)
 }
+
+///|
+test "W2-17 r3: reject all-zero placeholder tree OIDs and contradictory live git overrides" {
+  let zero40 = "0000000000000000000000000000000000000000"
+  let zero64 = "0000000000000000000000000000000000000000000000000000000000000000"
+  let live_tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let other_tree = "22376c352d6cd61039acbb25cefbb80403c0ff99"
+  let chk = sha256_utf8_hex("checker-v1")
+  let tc = sha256_utf8_hex("toolchain-v1")
+  assert_false(is_valid_git_tree_sha(zero40))
+  assert_false(is_valid_git_tree_sha(zero64))
+  assert_true(is_valid_git_tree_sha(live_tree))
+  assert_true(
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictPassed,
+      evidence_level=TierL1,
+      tree=zero40,
+      dirty_count=0,
+      row="Q04-W2-17",
+      method_name="quint-unified-all",
+      backend="quint-unified",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: None, cpu_cores: None },
+      issuer={ id: "quint-unified", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "quint",
+        command: ["quint"],
+        host: "tyr",
+      },
+    )
+      is Err(InvalidField(field="tree", ..)),
+  )
+  let dirty_live : LiveGitWorkspaceState = {
+    repo_root: "/tmp/repo",
+    tree_oid: live_tree,
+    dirty_count: 1,
+    dirty_paths: ["spec/model.qnt"],
+  }
+  // Contradictory --tree override rejected
+  match
+    reconcile_live_git_overrides(
+      dirty_live,
+      tree_override=Some(other_tree),
+      dirty_count_override=None,
+      dirty_paths_override=None,
+    ) {
+    Err(InvalidField(field="tree", detail~)) =>
+      assert_true(detail.contains("tree-override-contradiction"))
+    Err(e) => fail("expected tree-override-contradiction, got: " + e.to_string())
+    Ok(_) => fail("expected tree-override-contradiction, got Ok")
+  }
+  // All-zero --tree override rejected
+  assert_true(
+    reconcile_live_git_overrides(
+      dirty_live,
+      tree_override=Some(zero40),
+      dirty_count_override=None,
+      dirty_paths_override=None,
+    )
+      is Err(InvalidField(field="tree", ..)),
+  )
+  // Contradictory --dirty 0 on dirty checkout rejected
+  match
+    reconcile_live_git_overrides(
+      dirty_live,
+      tree_override=None,
+      dirty_count_override=Some(0),
+      dirty_paths_override=None,
+    ) {
+    Err(InvalidField(field="dirty_count", detail~)) =>
+      assert_true(detail.contains("dirty-override-contradiction"))
+    Err(e) =>
+      fail("expected dirty-override-contradiction, got: " + e.to_string())
+    Ok(_) => fail("expected dirty-override-contradiction, got Ok")
+  }
+  // Contradictory empty --dirty-paths on dirty checkout rejected
+  match
+    reconcile_live_git_overrides(
+      dirty_live,
+      tree_override=None,
+      dirty_count_override=None,
+      dirty_paths_override=Some([]),
+    ) {
+    Err(InvalidField(field="dirty_paths", detail~)) =>
+      assert_true(detail.contains("dirty-override-contradiction"))
+    Err(e) =>
+      fail("expected dirty-override-contradiction, got: " + e.to_string())
+    Ok(_) => fail("expected dirty-override-contradiction, got Ok")
+  }
+  // Matching overrides (or no overrides) preserve exact live git state
+  let ok_dirty = match
+    reconcile_live_git_overrides(
+      dirty_live,
+      tree_override=Some(live_tree),
+      dirty_count_override=Some(1),
+      dirty_paths_override=Some(["spec/model.qnt"]),
+    ) {
+    Ok(s) => s
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(ok_dirty.tree_oid, live_tree)
+  assert_eq(ok_dirty.dirty_count, 1)
+  assert_eq(ok_dirty.dirty_paths, ["spec/model.qnt"])
+}

@@ -1245,6 +1245,120 @@ pub fn evaluate_release_gate(
 }
 
 ///|
+/// Live git workspace identity resolved from `git rev-parse HEAD^{tree}` and
+/// `git status --porcelain` (`W2-17`).
+#derive(Eq, Debug)
+pub(all) struct LiveGitWorkspaceState {
+  repo_root : String
+  tree_oid : String
+  dirty_count : Int
+  dirty_paths : Array[String]
+}
+
+///|
+/// Reconcile optional CLI overrides (`--tree`, `--dirty`/`--dirty-count`,
+/// `--dirty-path(s)`) against the live resolved git workspace state (`W2-17`).
+/// Rejects placeholder all-zero tree OIDs and ANY override that contradicts the
+/// live git tree OID or live git dirtiness fail-closed.
+pub fn reconcile_live_git_overrides(
+  live : LiveGitWorkspaceState,
+  tree_override~ : String?,
+  dirty_count_override~ : Int?,
+  dirty_paths_override~ : Array[String]?,
+) -> Result[LiveGitWorkspaceState, BackendError] {
+  if !is_valid_git_tree_sha(live.tree_oid) {
+    return Err(
+      InvalidField(
+        field="tree",
+        detail="invalid or placeholder live git HEAD^{tree} OID: " +
+        live.tree_oid,
+      ),
+    )
+  }
+  if live.dirty_count < 0 {
+    return Err(
+      InvalidField(field="dirty_count", detail="live dirty_count must be >= 0"),
+    )
+  }
+  let canon_live_paths = sort_strings_utf8_fb(live.dirty_paths, dedup=true)
+  let eff_live_dirty = if canon_live_paths.length() > live.dirty_count {
+    canon_live_paths.length()
+  } else {
+    live.dirty_count
+  }
+  match tree_override {
+    Some(t) => {
+      if !is_valid_git_tree_sha(t) {
+        return Err(
+          InvalidField(
+            field="tree",
+            detail="invalid or all-zero placeholder --tree OID: " + t,
+          ),
+        )
+      }
+      if t != live.tree_oid {
+        return Err(
+          InvalidField(
+            field="tree",
+            detail="tree-override-contradiction: --tree '" +
+            t +
+            "' contradicts live git HEAD^{tree} '" +
+            live.tree_oid +
+            "'",
+          ),
+        )
+      }
+    }
+    None => ()
+  }
+  match dirty_count_override {
+    Some(dc) => {
+      if dc < 0 {
+        return Err(
+          InvalidField(field="dirty_count", detail="dirty_count must be >= 0"),
+        )
+      }
+      if dc != eff_live_dirty {
+        return Err(
+          InvalidField(
+            field="dirty_count",
+            detail="dirty-override-contradiction: --dirty/--dirty-count " +
+            dc.to_string() +
+            " contradicts live git dirty count " +
+            eff_live_dirty.to_string(),
+          ),
+        )
+      }
+    }
+    None => ()
+  }
+  match dirty_paths_override {
+    Some(dp) => {
+      let canon_ov = sort_strings_utf8_fb(dp, dedup=true)
+      if canon_ov != canon_live_paths {
+        return Err(
+          InvalidField(
+            field="dirty_paths",
+            detail="dirty-override-contradiction: --dirty-path(s) (" +
+            canon_ov.length().to_string() +
+            ") contradict live git status --porcelain (" +
+            canon_live_paths.length().to_string() +
+            ")",
+          ),
+        )
+      }
+    }
+    None => ()
+  }
+  Ok({
+    repo_root: live.repo_root,
+    tree_oid: live.tree_oid,
+    dirty_count: eff_live_dirty,
+    dirty_paths: canon_live_paths,
+  })
+}
+
+///|
 /// Standalone release-gate tree cleanliness check (`Q04-08`).
 pub fn verify_release_receipt_clean_tree(
   receipt : BackendReceipt,

@@ -357,3 +357,10 @@ pub fn QuintBackendPlugin::new_live(
     executor=execute_quint_plugin_live,
   )
 }
+
+///|
+pub fn resolve_live_git_workspace_host(
+  _path_hint : String,
+) -> Result[LiveGitWorkspaceState, String] {
+  Err("native git workspace resolution unavailable on non-native target")
+}

@@ -93,6 +93,7 @@ fn q04_is_valid_tree_sha(tree : String) -> Bool {
   if n != 40 && n != 64 {
     return false
   }
+  let mut all_zero = true
   for i = 0; i < n; i = i + 1 {
     let cu = tree.code_unit_at(i).to_int()
     let is_digit = cu >= 0x30 && cu <= 0x39
@@ -100,8 +101,11 @@ fn q04_is_valid_tree_sha(tree : String) -> Bool {
     if !is_digit && !is_lower_hex {
       return false
     }
+    if cu != 0x30 {
+      all_zero = false
+    }
   }
-  true
+  !all_zero
 }
 
 ///|

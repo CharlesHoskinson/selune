@@ -419,13 +419,54 @@ fn parse_nonneg_int_cli(s : String) -> Result[Int, String] {
   Ok(acc)
 }
 
+fn strip_flag_prefix(arg : String, prefix : String) -> String? {
+  if !arg.has_prefix(prefix) {
+    return None
+  }
+  let sb = StringBuilder(capacity=arg.length() - prefix.length())
+  for i = prefix.length(); i < arg.length(); i = i + 1 {
+    sb.write_char(Int::unsafe_to_char(arg.code_unit_at(i).to_int()))
+  }
+  Some(sb.to_string())
+}
+
+///|
+fn parse_dirty_paths_arg(val : String) -> Array[String] {
+  let trimmed = val.trim().to_owned()
+  if trimmed.length() == 0 || trimmed == "0" || trimmed == "none" {
+    return []
+  }
+  let out : Array[String] = []
+  let sb = StringBuilder()
+  for i = 0; i < trimmed.length(); i = i + 1 {
+    let cu = trimmed.code_unit_at(i).to_int()
+    if cu == 0x2C {
+      let item = sb.to_string().trim().to_owned()
+      sb.reset()
+      if item.length() > 0 {
+        out.push(item)
+      }
+    } else {
+      sb.write_char(Int::unsafe_to_char(cu))
+    }
+  }
+  let last = sb.to_string().trim().to_owned()
+  if last.length() > 0 {
+    out.push(last)
+  }
+  out
+}
+
 ///|
 /// Unified live production entry point for `selune_formal quint-run` and
-/// `selune_formal prove-all` (`W2-03` / `Q04-04` / `Q04-09`).
-/// Requires an explicit deterministic `--seed`, constructs `QuintBackendPlugin::new`,
-/// registers it in `BackendRegistry`, and executes `run_prove_all` + gate evaluation.
+/// `selune_formal prove-all` (`W2-03` / `W2-17` / `Q04-04` / `Q04-09`).
+/// Requires an explicit deterministic `--seed`, resolves live git `HEAD^{tree}`
+/// and `git status --porcelain` (rejecting placeholder or contradictory flags),
+/// constructs `QuintBackendPlugin::new`, registers it in `BackendRegistry`,
+/// and executes `run_prove_all` + gate evaluation.
 fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) -> Int {
   let mut model_path = ""
+  let mut repo_hint = ""
   let mut main_module = ""
   let invariants : Array[String] = []
   let witnesses : Array[String] = []
@@ -437,9 +478,9 @@ fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) 
   let mut quint_bin = "quint"
   let mut tool_id = "quint-unified"
   let mut row = "Q04-09"
-  let mut tree = "0000000000000000000000000000000000000000"
-  let mut dirty_count = 0
-  let dirty_paths : Array[String] = []
+  let mut tree_override : String? = None
+  let mut dirty_count_override : Int? = None
+  let mut dirty_paths_override : Array[String]? = None
   let mut is_release_gate = require_release_default
   let mut timeout_s = 120
   let mut i = 2
@@ -447,6 +488,9 @@ fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) 
     let a = args[i]
     if a == "--model" && i + 1 < args.length() {
       model_path = args[i + 1]
+      i = i + 2
+    } else if a == "--repo" && i + 1 < args.length() {
+      repo_hint = args[i + 1]
       i = i + 2
     } else if a == "--main" && i + 1 < args.length() {
       main_module = args[i + 1]
@@ -512,20 +556,66 @@ fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) 
       row = args[i + 1]
       i = i + 2
     } else if a == "--tree" && i + 1 < args.length() {
-      tree = args[i + 1]
+      tree_override = Some(args[i + 1])
       i = i + 2
-    } else if a == "--dirty-count" && i + 1 < args.length() {
+    } else if strip_flag_prefix(a, "--tree=") is Some(v) {
+      tree_override = Some(v)
+      i = i + 1
+    } else if (a == "--dirty-count" || a == "--dirty") && i + 1 < args.length() {
       match parse_nonneg_int_cli(args[i + 1]) {
-        Ok(v) => dirty_count = v
+        Ok(v) => dirty_count_override = Some(v)
+        Err(e) => {
+          @fb.write_stderr_line("FAIL: " + a + " " + e)
+          return 2
+        }
+      }
+      i = i + 2
+    } else if strip_flag_prefix(a, "--dirty-count=") is Some(v) {
+      match parse_nonneg_int_cli(v) {
+        Ok(n) => dirty_count_override = Some(n)
         Err(e) => {
           @fb.write_stderr_line("FAIL: --dirty-count " + e)
           return 2
         }
       }
-      i = i + 2
+      i = i + 1
+    } else if strip_flag_prefix(a, "--dirty=") is Some(v) {
+      match parse_nonneg_int_cli(v) {
+        Ok(n) => dirty_count_override = Some(n)
+        Err(e) => {
+          @fb.write_stderr_line("FAIL: --dirty " + e)
+          return 2
+        }
+      }
+      i = i + 1
     } else if a == "--dirty-path" && i + 1 < args.length() {
-      dirty_paths.push(args[i + 1])
+      let arr = match dirty_paths_override {
+        Some(xs) => xs
+        None => []
+      }
+      arr.push(args[i + 1])
+      dirty_paths_override = Some(arr)
       i = i + 2
+    } else if a == "--dirty-paths" && i + 1 < args.length() {
+      let arr = match dirty_paths_override {
+        Some(xs) => xs
+        None => []
+      }
+      for p in parse_dirty_paths_arg(args[i + 1]) {
+        arr.push(p)
+      }
+      dirty_paths_override = Some(arr)
+      i = i + 2
+    } else if strip_flag_prefix(a, "--dirty-paths=") is Some(v) {
+      let arr = match dirty_paths_override {
+        Some(xs) => xs
+        None => []
+      }
+      for p in parse_dirty_paths_arg(v) {
+        arr.push(p)
+      }
+      dirty_paths_override = Some(arr)
+      i = i + 1
     } else if a == "--release-gate" {
       is_release_gate = true
       i = i + 1
@@ -545,6 +635,16 @@ fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) 
       )
       return 2
     }
+  }
+  match tree_override {
+    Some(t) =>
+      if !@fb.is_valid_git_tree_sha(t) {
+        @fb.write_stderr_line(
+          "FAIL: invalid or all-zero placeholder --tree OID: " + t + " (W2-17)",
+        )
+        return 2
+      }
+    None => ()
   }
   let cfg = @fb.QuintPluginConfig::new(
     model_path~,
@@ -566,6 +666,31 @@ fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) 
       return 2
     }
   }
+  // W2-17: Always resolve live git HEAD^{tree} and git status --porcelain BEFORE receipt issuance!
+  let git_hint = if repo_hint.length() > 0 { repo_hint } else { model_path }
+  let live_git = match @fb.resolve_live_git_workspace_host(git_hint) {
+    Ok(st) => st
+    Err(e) => {
+      @fb.write_stderr_line("FAIL live git resolution (W2-17): " + e)
+      return 2
+    }
+  }
+  let resolved_git = match
+    @fb.reconcile_live_git_overrides(
+      live_git,
+      tree_override~,
+      dirty_count_override~,
+      dirty_paths_override~,
+    ) {
+    Ok(st) => st
+    Err(e) => {
+      @fb.write_stderr_line("FAIL override contradiction (W2-17): " + e.to_string())
+      return 2
+    }
+  }
+  let tree = resolved_git.tree_oid
+  let dirty_count = resolved_git.dirty_count
+  let dirty_paths = resolved_git.dirty_paths
   let plugin = @fb.QuintBackendPlugin::new(
     tool_id~,
     config=cfg,

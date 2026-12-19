@@ -486,11 +486,12 @@ pub fn parse_backend_mode(s : String) -> Result[BackendMode, BackendError] {
 }
 
 ///|
-fn is_valid_git_tree_sha(s : String) -> Bool {
+pub fn is_valid_git_tree_sha(s : String) -> Bool {
   let n = s.length()
   if n != 40 && n != 64 {
     return false
   }
+  let mut all_zero = true
   for i = 0; i < n; i = i + 1 {
     let cu = s.code_unit_at(i).to_int()
     let is_digit = cu >= 0x30 && cu <= 0x39
@@ -498,8 +499,11 @@ fn is_valid_git_tree_sha(s : String) -> Bool {
     if !is_digit && !is_lower_hex {
       return false
     }
+    if cu != 0x30 {
+      all_zero = false
+    }
   }
-  true
+  !all_zero
 }
 
 ///|

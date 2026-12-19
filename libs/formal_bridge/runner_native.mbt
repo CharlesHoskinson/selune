@@ -2690,3 +2690,157 @@ pub fn QuintBackendPlugin::new_live(
     executor=execute_quint_plugin_live,
   )
 }
+
+///|
+fn fb_path_parent_dir(path : String) -> String {
+  let trimmed = path.trim().to_owned()
+  if trimmed.length() == 0 {
+    return "."
+  }
+  let mut end = trimmed.length()
+  while end > 1 && trimmed.code_unit_at(end - 1).to_int() == 0x2F {
+    end = end - 1
+  }
+  let mut last_slash = -1
+  for i = 0; i < end; i = i + 1 {
+    if trimmed.code_unit_at(i).to_int() == 0x2F {
+      last_slash = i
+    }
+  }
+  if last_slash < 0 {
+    "."
+  } else if last_slash == 0 {
+    "/"
+  } else {
+    let sb = StringBuilder(capacity=last_slash)
+    for i = 0; i < last_slash; i = i + 1 {
+      sb.write_char(Int::unsafe_to_char(trimmed.code_unit_at(i).to_int()))
+    }
+    sb.to_string()
+  }
+}
+
+///|
+fn fb_parse_porcelain_dirty_paths(stdout : String) -> Array[String] {
+  let raw : Array[String] = []
+  let line_sb = StringBuilder()
+  let flush = fn() {
+    let s = line_sb.to_string()
+    line_sb.reset()
+    let mut len = s.length()
+    while len > 0 && s.code_unit_at(len - 1).to_int() == 0x0D {
+      len = len - 1
+    }
+    if len == 0 {
+      return
+    }
+    let path_sb = StringBuilder()
+    let start = if len >= 4 { 3 } else { 0 }
+    for i = start; i < len; i = i + 1 {
+      path_sb.write_char(Int::unsafe_to_char(s.code_unit_at(i).to_int()))
+    }
+    let p = path_sb.to_string().trim().to_owned()
+    if p.length() > 0 {
+      raw.push(p)
+    }
+  }
+  for i = 0; i < stdout.length(); i = i + 1 {
+    let cu = stdout.code_unit_at(i).to_int()
+    if cu == 0x0A {
+      flush()
+    } else {
+      line_sb.write_char(Int::unsafe_to_char(cu))
+    }
+  }
+  flush()
+  sort_strings_utf8_fb(raw, dedup=true)
+}
+
+///|
+/// Resolve live git `HEAD^{tree}` and `git status --porcelain` from `path_hint`
+/// (`W2-17`). Fails closed if `path_hint` is not inside a valid git checkout or
+/// if `HEAD^{tree}` is missing/all-zero.
+pub fn resolve_live_git_workspace_host(
+  path_hint : String,
+) -> Result[LiveGitWorkspaceState, String] {
+  let cand_dirs : Array[String] = []
+  let trimmed = path_hint.trim().to_owned()
+  if trimmed.length() == 0 {
+    cand_dirs.push(".")
+  } else {
+    cand_dirs.push(trimmed)
+    let parent = fb_path_parent_dir(trimmed)
+    if parent != trimmed {
+      cand_dirs.push(parent)
+    }
+  }
+  let mut repo_root = ""
+  let mut last_err = ""
+  for dir in cand_dirs {
+    match exec_subproc(["git", "-C", dir, "rev-parse", "--show-toplevel"], 10000L) {
+      Ok(out) =>
+        if out.exit_code == 0 {
+          let r = out.stdout.trim().to_owned()
+          if r.length() > 0 {
+            repo_root = r
+            break
+          }
+        } else {
+          last_err = out.stderr.trim().to_owned()
+        }
+      Err(e) => last_err = e
+    }
+  }
+  if repo_root.length() == 0 {
+    return Err(
+      "cannot resolve live git repository for '" +
+      path_hint +
+      "': " +
+      last_err,
+    )
+  }
+  let tree_out = match
+    exec_subproc(
+      ["git", "-C", repo_root, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"],
+      10000L,
+    ) {
+    Ok(o) => o
+    Err(e) => return Err("git rev-parse HEAD^{tree} failed: " + e)
+  }
+  if tree_out.exit_code != 0 {
+    return Err(
+      "cannot resolve live git HEAD^{tree} in '" +
+      repo_root +
+      "': " +
+      tree_out.stderr.trim().to_owned(),
+    )
+  }
+  let tree_oid = tree_out.stdout.trim().to_owned()
+  if !is_valid_git_tree_sha(tree_oid) {
+    return Err(
+      "git rev-parse HEAD^{tree} returned invalid or placeholder tree OID '" +
+      tree_oid +
+      "'",
+    )
+  }
+  let st_out = match
+    exec_subproc(["git", "-C", repo_root, "status", "--porcelain"], 10000L) {
+    Ok(o) => o
+    Err(e) => return Err("git status --porcelain failed: " + e)
+  }
+  if st_out.exit_code != 0 {
+    return Err(
+      "git status --porcelain failed in '" +
+      repo_root +
+      "': " +
+      st_out.stderr.trim().to_owned(),
+    )
+  }
+  let dirty_paths = fb_parse_porcelain_dirty_paths(st_out.stdout)
+  Ok({
+    repo_root,
+    tree_oid,
+    dirty_count: dirty_paths.length(),
+    dirty_paths,
+  })
+}

@@ -4715,13 +4715,215 @@ fn run_unified_quint_exercise_checked(
 }
 
 ///|
-/// Production `mars1 prove-all` subcommand (`W2-03` / `Q04-04` / `Q04-09`).
-/// Validates the unified seeded `Q04QuintConfigSpec`, executes the unified
-/// `QuintBackendPlugin::new` + `run_prove_all` native bridge (`selune_formal prove-all`),
-/// and independently verifies the returned `silverfire-coordinator-report/1` and
-/// `silverfire-evidence/2` receipt via `@checker.evaluate_q04_gate`.
+fn mars_is_valid_nonzero_tree_oid(s : String) -> Bool {
+  let n = s.length()
+  if n != 40 && n != 64 {
+    return false
+  }
+  let mut all_zero = true
+  for i = 0; i < n; i = i + 1 {
+    let cu = s.code_unit_at(i).to_int()
+    let is_digit = cu >= 0x30 && cu <= 0x39
+    let is_lower_hex = cu >= 0x61 && cu <= 0x66
+    if !is_digit && !is_lower_hex {
+      return false
+    }
+    if cu != 0x30 {
+      all_zero = false
+    }
+  }
+  !all_zero
+}
+
+///|
+fn mars_strip_flag_prefix(arg : String, prefix : String) -> String? {
+  if !arg.has_prefix(prefix) {
+    return None
+  }
+  let sb = StringBuilder(capacity=arg.length() - prefix.length())
+  for i = prefix.length(); i < arg.length(); i = i + 1 {
+    sb.write_char(Int::unsafe_to_char(arg.code_unit_at(i).to_int()))
+  }
+  Some(sb.to_string())
+}
+
+///|
+fn mars_parse_dirty_paths_csv(val : String) -> Array[String] {
+  let trimmed = trim_str(val)
+  if trimmed.length() == 0 || trimmed == "0" || trimmed == "none" {
+    return []
+  }
+  let out : Array[String] = []
+  let sb = StringBuilder()
+  for i = 0; i < trimmed.length(); i = i + 1 {
+    let cu = trimmed.code_unit_at(i).to_int()
+    if cu == 0x2C {
+      let item = trim_str(sb.to_string())
+      sb.reset()
+      if item.length() > 0 {
+        out.push(item)
+      }
+    } else {
+      sb.write_char(Int::unsafe_to_char(cu))
+    }
+  }
+  let last = trim_str(sb.to_string())
+  if last.length() > 0 {
+    out.push(last)
+  }
+  out
+}
+
+///|
+fn mars_sort_dedup_strings(items : Array[String]) -> Array[String] {
+  let copy : Array[String] = []
+  for x in items {
+    copy.push(x)
+  }
+  copy.sort()
+  let out : Array[String] = []
+  for x in copy {
+    if out.length() == 0 || out[out.length() - 1] != x {
+      out.push(x)
+    }
+  }
+  out
+}
+
+///|
+fn mars_parse_porcelain_dirty_paths(stdout : String) -> Array[String] {
+  let raw : Array[String] = []
+  let line_sb = StringBuilder()
+  let flush = fn() {
+    let s = line_sb.to_string()
+    line_sb.reset()
+    let mut len = s.length()
+    while len > 0 && s.code_unit_at(len - 1).to_int() == 0x0D {
+      len = len - 1
+    }
+    if len == 0 {
+      return
+    }
+    let path_sb = StringBuilder()
+    let start = if len >= 4 { 3 } else { 0 }
+    for i = start; i < len; i = i + 1 {
+      path_sb.write_char(Int::unsafe_to_char(s.code_unit_at(i).to_int()))
+    }
+    let p = trim_str(path_sb.to_string())
+    if p.length() > 0 {
+      raw.push(p)
+    }
+  }
+  for i = 0; i < stdout.length(); i = i + 1 {
+    let cu = stdout.code_unit_at(i).to_int()
+    if cu == 0x0A {
+      flush()
+    } else {
+      line_sb.write_char(Int::unsafe_to_char(cu))
+    }
+  }
+  flush()
+  mars_sort_dedup_strings(raw)
+}
+
+///|
+/// Resolve live git repository root, `HEAD^{tree}`, and `git status --porcelain`
+/// directly from the target workspace (`W2-17`). Fails closed outside a git repo.
+fn mars_resolve_live_git_workspace(
+  path_hint : String,
+) -> Result[(String, String, Int, Array[String]), String] {
+  let cand_dirs : Array[String] = []
+  let trimmed = trim_str(path_hint)
+  if trimmed.length() == 0 {
+    cand_dirs.push(".")
+  } else {
+    let rp = host_realpath(trimmed)
+    let is_dir = @fs.is_dir(rp) catch { _ => false }
+    if is_dir {
+      cand_dirs.push(rp)
+    } else {
+      let parent = path_dirname(rp)
+      if parent.length() > 0 {
+        cand_dirs.push(parent)
+      }
+      cand_dirs.push(rp)
+    }
+  }
+  let mut repo_root = ""
+  let mut last_err = ""
+  for dir in cand_dirs {
+    let (rc, out_b, err_s) = run_capture(
+      ["git", "-C", dir, "rev-parse", "--show-toplevel"],
+      "",
+      [],
+    )
+    if rc == 0 {
+      let r = trim_str(bytes_to_string_lossy(out_b))
+      if r.length() > 0 {
+        repo_root = r
+        break
+      }
+    } else {
+      last_err = trim_str(err_s)
+    }
+  }
+  if repo_root.length() == 0 {
+    return Err(
+      "cannot resolve live git repository for '" +
+      path_hint +
+      "': " +
+      last_err,
+    )
+  }
+  let (trc, tout_b, terr_s) = run_capture(
+    ["git", "-C", repo_root, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"],
+    "",
+    [],
+  )
+  if trc != 0 {
+    return Err(
+      "cannot resolve live git HEAD^{tree} in '" +
+      repo_root +
+      "': " +
+      trim_str(terr_s),
+    )
+  }
+  let tree_oid = trim_str(bytes_to_string_lossy(tout_b))
+  if !mars_is_valid_nonzero_tree_oid(tree_oid) {
+    return Err(
+      "git rev-parse HEAD^{tree} returned invalid or placeholder tree OID '" +
+      tree_oid +
+      "'",
+    )
+  }
+  let (src, sout_b, serr_s) = run_capture(
+    ["git", "-C", repo_root, "status", "--porcelain"],
+    "",
+    [],
+  )
+  if src != 0 {
+    return Err(
+      "git status --porcelain failed in '" +
+      repo_root +
+      "': " +
+      trim_str(serr_s),
+    )
+  }
+  let dirty_paths = mars_parse_porcelain_dirty_paths(bytes_to_string_lossy(sout_b))
+  Ok((repo_root, tree_oid, dirty_paths.length(), dirty_paths))
+}
+
+///|
+/// Production `mars1 prove-all` subcommand (`W2-03` / `W2-17` / `Q04-04` / `Q04-09`).
+/// Validates the unified seeded `Q04QuintConfigSpec`, resolves live git `HEAD^{tree}`
+/// and `git status --porcelain` (rejecting placeholder trees and contradictory overrides),
+/// executes the unified `QuintBackendPlugin::new` + `run_prove_all` native bridge
+/// (`selune_formal prove-all`), and independently verifies the returned
+/// `silverfire-coordinator-report/1` and `silverfire-evidence/2` receipt via
+/// `@checker.evaluate_q04_gate`.
 fn exec_prove_all(args : Array[String]) -> (Int32, String) {
   let mut model_path = ""
+  let mut repo_hint = ""
   let mut main_module = ""
   let invariants : Array[String] = []
   let witnesses : Array[String] = []
@@ -4734,15 +4936,18 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
   let mut formal_bin = ""
   let mut tool_id = "quint-unified"
   let mut row = "Q04-09"
-  let mut tree = "0000000000000000000000000000000000000000"
-  let mut dirty_count = 0
-  let dirty_paths : Array[String] = []
+  let mut tree_override : String? = None
+  let mut dirty_count_override : Int? = None
+  let mut dirty_paths_override : Array[String]? = None
   let mut is_release_gate = true
   let mut i = 2
   while i < args.length() {
     let a = args[i]
     if a == "--model" && i + 1 < args.length() {
       model_path = args[i + 1]
+      i = i + 2
+    } else if a == "--repo" && i + 1 < args.length() {
+      repo_hint = args[i + 1]
       i = i + 2
     } else if a == "--main" && i + 1 < args.length() {
       main_module = args[i + 1]
@@ -4793,17 +4998,57 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
       row = args[i + 1]
       i = i + 2
     } else if a == "--tree" && i + 1 < args.length() {
-      tree = args[i + 1]
+      tree_override = Some(args[i + 1])
       i = i + 2
-    } else if a == "--dirty-count" && i + 1 < args.length() {
+    } else if mars_strip_flag_prefix(a, "--tree=") is Some(v) {
+      tree_override = Some(v)
+      i = i + 1
+    } else if (a == "--dirty-count" || a == "--dirty") && i + 1 < args.length() {
       match parse_nonneg_int_mars(args[i + 1]) {
-        Ok(v) => dirty_count = v
-        Err(e) => return (2, "error: --dirty-count " + e)
+        Ok(v) => dirty_count_override = Some(v)
+        Err(e) => return (2, "error: " + a + " " + e)
       }
       i = i + 2
+    } else if mars_strip_flag_prefix(a, "--dirty-count=") is Some(v) {
+      match parse_nonneg_int_mars(v) {
+        Ok(n) => dirty_count_override = Some(n)
+        Err(e) => return (2, "error: --dirty-count " + e)
+      }
+      i = i + 1
+    } else if mars_strip_flag_prefix(a, "--dirty=") is Some(v) {
+      match parse_nonneg_int_mars(v) {
+        Ok(n) => dirty_count_override = Some(n)
+        Err(e) => return (2, "error: --dirty " + e)
+      }
+      i = i + 1
     } else if a == "--dirty-path" && i + 1 < args.length() {
-      dirty_paths.push(args[i + 1])
+      let arr = match dirty_paths_override {
+        Some(xs) => xs
+        None => []
+      }
+      arr.push(args[i + 1])
+      dirty_paths_override = Some(arr)
       i = i + 2
+    } else if a == "--dirty-paths" && i + 1 < args.length() {
+      let arr = match dirty_paths_override {
+        Some(xs) => xs
+        None => []
+      }
+      for p in mars_parse_dirty_paths_csv(args[i + 1]) {
+        arr.push(p)
+      }
+      dirty_paths_override = Some(arr)
+      i = i + 2
+    } else if mars_strip_flag_prefix(a, "--dirty-paths=") is Some(v) {
+      let arr = match dirty_paths_override {
+        Some(xs) => xs
+        None => []
+      }
+      for p in mars_parse_dirty_paths_csv(v) {
+        arr.push(p)
+      }
+      dirty_paths_override = Some(arr)
+      i = i + 1
     } else if a == "--release-gate" {
       is_release_gate = true
       i = i + 1
@@ -4826,6 +5071,18 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
         "error: W2-03 prove-all requires explicit deterministic --seed <N>",
       )
   }
+  match tree_override {
+    Some(t) =>
+      if !mars_is_valid_nonzero_tree_oid(t) {
+        return (
+          2,
+          "error: invalid or all-zero placeholder --tree OID '" +
+          t +
+          "' (W2-17)",
+        )
+      }
+    None => ()
+  }
   let cfg : @checker.Q04QuintConfigSpec = {
     model_path,
     main_module,
@@ -4841,6 +5098,56 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
     Ok(_) => ()
     Err(e) => return (2, "error: " + e)
   }
+  // W2-17: Always resolve live git HEAD^{tree} and git status --porcelain BEFORE running prove-all!
+  let git_hint = if repo_hint.length() > 0 { repo_hint } else { model_path }
+  let (repo_root, live_tree, live_dirty_count, live_dirty_paths) = match
+    mars_resolve_live_git_workspace(git_hint) {
+    Ok(v) => v
+    Err(e) => return (2, "error: W2-17 live git resolution failed: " + e)
+  }
+  match tree_override {
+    Some(t) =>
+      if t != live_tree {
+        return (
+          2,
+          "error: tree-override-contradiction: --tree '" +
+          t +
+          "' contradicts live git HEAD^{tree} '" +
+          live_tree +
+          "' (W2-17)",
+        )
+      }
+    None => ()
+  }
+  match dirty_count_override {
+    Some(dc) =>
+      if dc != live_dirty_count {
+        return (
+          2,
+          "error: dirty-override-contradiction: --dirty/--dirty-count " +
+          dc.to_string() +
+          " contradicts live git dirty count " +
+          live_dirty_count.to_string() +
+          " (W2-17)",
+        )
+      }
+    None => ()
+  }
+  match dirty_paths_override {
+    Some(dp) => {
+      let canon_ov = mars_sort_dedup_strings(dp)
+      if canon_ov != live_dirty_paths {
+        return (
+          2,
+          "error: dirty-override-contradiction: --dirty-path(s) contradict live git status --porcelain (W2-17)",
+        )
+      }
+    }
+    None => ()
+  }
+  let tree = live_tree
+  let dirty_count = live_dirty_count
+  let dirty_paths = live_dirty_paths
   let sf_bin = match find_selune_formal_bin(formal_bin, model_path) {
     Some(p) => p
     None =>
@@ -4852,6 +5159,8 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
   let argv : Array[String] = [
     sf_bin,
     "prove-all",
+    "--repo",
+    repo_root,
     "--model",
     model_path,
     "--main",
@@ -4960,6 +5269,16 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
     Some(Number(n, ..)) => n.to_int()
     _ => 0
   }
+  let rec_dirty_paths : Array[String] = []
+  match rec_m.get("dirty_paths") {
+    Some(Array(arr)) =>
+      for item in arr {
+        if item is String(p) {
+          rec_dirty_paths.push(p)
+        }
+      }
+    _ => ()
+  }
   let issuer_ok = match rec_m.get("issuer") {
     Some(Object(im)) => im.get("role") is Some(String("backend-lane"))
     _ => false
@@ -4985,7 +5304,7 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
     backend=@checker.BackendKind::Quint,
     tree_sha=rec_tree,
     dirty_count=rec_dirty,
-    dirty_paths~,
+    dirty_paths=rec_dirty_paths,
     request_dirty_count=dirty_count,
     request_dirty_paths=dirty_paths,
     result_word_raw=rec_res,
