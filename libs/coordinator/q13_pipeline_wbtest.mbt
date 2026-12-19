@@ -938,6 +938,8 @@ test "Q13-21..Q13-31: benchmark config receipt, N>=21 odd, ABBA protocol, per-ca
     stage_start_reference_id: "inc-0",
     reference_gain_g_ppm: 50000L,
     consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
     sealed_contract_digests: [],
@@ -1062,6 +1064,8 @@ test "Q13-32..Q13-40, Q13-43..Q13-48: retry cap, E2 3-candidate fault & reset, s
     stage_start_reference_id: "inc-0",
     reference_gain_g_ppm: 0L,
     consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
     sealed_contract_digests: [],
@@ -2524,6 +2528,8 @@ test "W3-11: ABBA recomputes gain/p95/nf/ref-gain from verified samples, rejects
     stage_start_reference_id: "inc-0",
     reference_gain_g_ppm: 0L,
     consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
     sealed_contract_digests: [],
@@ -2660,4 +2666,183 @@ test "W3-11: ABBA recomputes gain/p95/nf/ref-gain from verified samples, rejects
   assert_true(bind_benchmark_config_to_run(base_st, other_tree_cfg_raw) is Err(_))
   // Candidate ID equal to incumbent ID rejected
   assert_true(select_abba_candidate(st, aa_sess, nf) is Err(_))
+}
+
+///|
+test "W3-12: E2 tracks distinct (candidate_id, relevant_checker) once, validates attempt history, ignores unused checkers, resets on pass, and opens fault & blocks stage ONLY after 3 distinct exhausted candidates at u=0" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let base_st : PipelineRunState = {
+    run_id: "r-w3-12",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    current_stage: Stage4a,
+    run_open_receipt_sha256: q13_wb_sha("b"),
+    run_open_envelope_sha256: q13_wb_sha("b"),
+    last_gate_digest: q13_wb_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: tree,
+    stage5_reference_sha256: "",
+    incumbent_id: "inc-0",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "inc-0",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_contract_digests: [],
+    sealed_foreign_contracts: [],
+    stage2_sealed: true,
+    contract_epoch: 0,
+    invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
+    accepted_in_current_stage: 0,
+  }
+
+  // Case 1: Duplicate delivery of SAME exhausted candidate C1 three times -> counts as 1, NOT 3, NO fault!
+  let mut st_dup = base_st
+  let c1_exh = evaluate_candidate_with_retry_cap("C1", [
+    @ev.ToolError, @ev.ToolError, @ev.ToolError,
+  ])
+  for _ in 0..<3 {
+    let (ns, opened) = record_candidate_checker_outcome(
+      st_dup,
+      c1_exh,
+      backend="lean",
+    ).unwrap()
+    assert_false(opened)
+    st_dup = ns
+  }
+  assert_eq(st_dup.consecutive_checker_tool_errors, 1)
+  assert_eq(st_dup.recorded_checker_outcomes.length(), 1)
+  assert_eq(st_dup.soundness_ledger.entries.length(), 0)
+  // Conflicting duplicate outcome for C1 rejected!
+  let c1_pass = evaluate_candidate_with_retry_cap("C1", [@ev.Passed])
+  assert_true(
+    record_candidate_checker_outcome(st_dup, c1_pass, backend="lean") is Err(_),
+  )
+  // Stage 4a at u=0 still allows `done` (no ledger fault opened!)
+  assert_eq(
+    evaluate_stage4a_stop_from_state(st_dup, 0).applied,
+    Some(StopDone),
+  )
+
+  // Case 2: Partial retries (< 3 attempts on ToolError/Timeout) REJECTED!
+  let part1 = evaluate_candidate_with_retry_cap("C-part1", [@ev.ToolError])
+  assert_false(part1.rejected_retry_exhausted)
+  assert_false(part1.finished_with_tool_error)
+  assert_true(
+    record_candidate_checker_outcome(base_st, part1, backend="lean") is Err(_),
+  )
+  let part2 = evaluate_candidate_with_retry_cap("C-part2", [
+    @ev.ToolError, @ev.Timeout,
+  ])
+  assert_true(
+    record_candidate_checker_outcome(base_st, part2, backend="lean") is Err(_),
+  )
+  // Forged summary claiming finished_with_tool_error=true on 2-attempt history REJECTED!
+  let forged_part : CandidateRetryResult = {
+    ..part2,
+    attempts_run: 3,
+    retries_used: 2,
+    rejected_retry_exhausted: true,
+    finished_with_tool_error: true,
+  }
+  assert_true(
+    record_candidate_checker_outcome(base_st, forged_part, backend="lean")
+    is Err(_),
+  )
+  // Empty attempt history REJECTED!
+  let empty_res = evaluate_candidate_with_retry_cap("C-empty", [])
+  assert_true(
+    record_candidate_checker_outcome(base_st, empty_res, backend="lean")
+    is Err(_),
+  )
+
+  // Case 3: Unused/irrelevant checker ignored (3 distinct exhausted candidates on unused backend -> 0 streak, 0 faults!)
+  let mut st_unused = base_st
+  for cid in ["U1", "U2", "U3"] {
+    let r = evaluate_candidate_with_retry_cap(cid, [
+      @ev.ToolError, @ev.ToolError, @ev.ToolError,
+    ])
+    let (ns, opened) = record_candidate_checker_outcome(
+      st_unused,
+      r,
+      backend="unused-checker",
+    ).unwrap()
+    assert_false(opened)
+    st_unused = ns
+  }
+  assert_eq(st_unused.consecutive_checker_tool_errors, 0)
+  assert_eq(st_unused.soundness_ledger.entries.length(), 0)
+  assert_eq(
+    evaluate_stage4a_stop_from_state(st_unused, 0).applied,
+    Some(StopDone),
+  )
+
+  // Case 4: Streak reset on passing candidate (2 exhausted -> 1 passed resets to 0 -> 1 exhausted => streak 1, NO fault)
+  let mut st_rst = base_st
+  for cid in ["R1", "R2"] {
+    let r = evaluate_candidate_with_retry_cap(cid, [
+      @ev.ToolError, @ev.ToolError, @ev.ToolError,
+    ])
+    let (ns, opened) = record_candidate_checker_outcome(
+      st_rst,
+      r,
+      backend="lean",
+    ).unwrap()
+    assert_false(opened)
+    st_rst = ns
+  }
+  assert_eq(st_rst.consecutive_checker_tool_errors, 2)
+  let r_pass = evaluate_candidate_with_retry_cap("R3-pass", [@ev.Passed])
+  let (st_rst2, opened_pass) = record_candidate_checker_outcome(
+    st_rst,
+    r_pass,
+    backend="lean",
+  ).unwrap()
+  assert_false(opened_pass)
+  assert_eq(st_rst2.consecutive_checker_tool_errors, 0)
+  assert_eq(st_rst2.checker_error_streak_candidates.length(), 0)
+  let r4 = evaluate_candidate_with_retry_cap("R4-te", [
+    @ev.ToolError, @ev.ToolError, @ev.ToolError,
+  ])
+  let (st_rst3, opened_r4) = record_candidate_checker_outcome(
+    st_rst2,
+    r4,
+    backend="lean",
+  ).unwrap()
+  assert_false(opened_r4)
+  assert_eq(st_rst3.consecutive_checker_tool_errors, 1)
+  assert_eq(st_rst3.soundness_ledger.entries.length(), 0)
+  assert_eq(
+    evaluate_stage4a_stop_from_state(st_rst3, 0).applied,
+    Some(StopDone),
+  )
+
+  // Case 5: 3 DISTINCT exhausted candidates at u=0 on relevant checker open ledger fault & block Stage 4a!
+  let mut st_3 = base_st
+  let opened_seq : Array[Bool] = []
+  for cid in ["D1", "D2", "D3"] {
+    let r = evaluate_candidate_with_retry_cap(cid, [
+      @ev.ToolError, @ev.ToolError, @ev.ToolError,
+    ])
+    let (ns, opened) = record_candidate_checker_outcome(
+      st_3,
+      r,
+      backend="lean",
+    ).unwrap()
+    opened_seq.push(opened)
+    st_3 = ns
+  }
+  assert_eq(opened_seq, [false, false, true])
+  assert_eq(st_3.consecutive_checker_tool_errors, 3)
+  assert_eq(st_3.soundness_ledger.entries.length(), 1)
+  let stop_eval = evaluate_stage4a_stop_from_state(st_3, 0)
+  assert_eq(stop_eval.applied, Some(StopSoundnessBlock))
+  assert_false(stop_eval.holding_triggers.contains(StopDone))
+  assert_false(stage4a_can_exit_done(0, st_3.soundness_ledger, st_3.used_backends))
 }

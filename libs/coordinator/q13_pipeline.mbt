@@ -182,6 +182,8 @@ pub fn open_pipeline_run(
     stage_start_reference_id: "stage-start-ref",
     reference_gain_g_ppm: 0L,
     consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends,
     sealed_contract_digests: [],
@@ -3088,11 +3090,13 @@ pub fn verify_incumbent_update_receipt_bytes(
 }
 
 ///|
-/// Q13-32, Q13-33: Evaluate per-candidate attempts with retry cap 2 (max 3 total
+/// Q13-32, Q13-33, W3-12: Evaluate per-candidate attempts with retry cap 2 (max 3 total
 /// attempts) strictly on `ToolError` / `Timeout`, executing 0 retries on definitive
 /// verdicts (`Failed`, `Disproved`, `Counterexample`, `Passed`, `Proved`, etc.)
-/// and rejecting the candidate on the 3rd failed attempt. Directly governed by
-/// `@proofs.q13_retry_decision`.
+/// and rejecting the candidate ONLY on the 3rd failed attempt. Records the exact
+/// executed `attempt_outcomes` history so `record_candidate_checker_outcome` can
+/// validate attempt completion and reject partial retries.
+/// Directly governed by `@proofs.q13_retry_decision`.
 pub fn evaluate_candidate_with_retry_cap(
   candidate_id : String,
   attempt_outcomes : Array[@ev.EvidenceStatus],
@@ -3102,20 +3106,23 @@ pub fn evaluate_candidate_with_retry_cap(
       candidate_id,
       attempts_run: 0,
       retries_used: 0,
-      final_verdict: @ev.ToolError,
-      rejected_retry_exhausted: true,
-      finished_with_tool_error: true,
+      final_verdict: @ev.Unknown,
+      rejected_retry_exhausted: false,
+      finished_with_tool_error: false,
+      attempt_outcomes: [],
     }
   }
   let mut attempts_run : Int32 = 0
   let mut final_v = @ev.ToolError
   let mut rejected_exhausted = false
+  let executed : Array[@ev.EvidenceStatus] = []
   for idx in 0..<attempt_outcomes.length() {
     if attempts_run >= 3 {
       break
     }
     attempts_run += 1
     let outcome = attempt_outcomes[idx]
+    executed.push(outcome)
     final_v = outcome
     let is_retryable = outcome == @ev.ToolError || outcome == @ev.Timeout
     let decision = @proofs.q13_retry_decision(attempts_run, is_retryable)
@@ -3136,15 +3143,24 @@ pub fn evaluate_candidate_with_retry_cap(
     retries_used: if attempts_run > 0 { attempts_run - 1 } else { 0 },
     final_verdict: final_v,
     rejected_retry_exhausted: rejected_exhausted,
-    finished_with_tool_error: final_v == @ev.ToolError,
+    finished_with_tool_error: rejected_exhausted &&
+    attempts_run == 3 &&
+    final_v == @ev.ToolError,
+    attempt_outcomes: executed,
   }
 }
 
 ///|
-/// Q13-34, Q13-45, Q13-46, Q13-47 (Erratum E2): Update the consecutive distinct
-/// candidate trusted-checker `tool-error` streak and open a real `SoundnessKind::F`
-/// entry in `@ev.SoundnessRecordLedger` ONLY when the streak reaches 3 consecutive
-/// distinct candidates. Resets streak to 0 on ANY non-`tool-error` candidate outcome.
+/// Q13-34, Q13-45, Q13-46, Q13-47, W3-12 (Erratum E2): Track completed outcomes
+/// ONCE per distinct `(candidate_id, relevant_checker)`:
+///   - ignores reports for unused/irrelevant checkers (`!state.used_backends.contains(backend)`),
+///   - validates every report against its recorded `attempt_outcomes` history and
+///     rejects partial retries (`< 3` attempts on `ToolError`/`Timeout`),
+///   - deduplicates repeated deliveries of the same `(candidate_id, backend)` (3
+///     deliveries of candidate `C1` count as 1, NOT 3!) and rejects conflicting duplicates,
+///   - resets the consecutive streak to 0 on any passing/definitive candidate,
+///   - opens a `SoundnessKind::F` entry in `SoundnessRecordLedger` ONLY after 3
+///     DISTINCT consecutive exhausted candidates on a relevant checker!
 /// Directly governed by `@proofs.q13_next_checker_tool_error_streak` and
 /// `@proofs.q13_checker_fault_should_open`.
 pub fn record_candidate_checker_outcome(
@@ -3154,17 +3170,101 @@ pub fn record_candidate_checker_outcome(
   reviewer_model_family? : String = "cross-family-auditor",
   created_at? : String = "2026-12-19T00:00:00Z",
 ) -> Result[(PipelineRunState, Bool), String] {
-  let clamped_prev = if state.consecutive_checker_tool_errors < 0 {
+  if candidate_result.candidate_id.trim().is_empty() || backend.trim().is_empty() {
+    return Err(
+      "Q13-34/E2/W3-12 candidate_id and backend must be non-empty",
+    )
+  }
+  // Ignore reports for unused / irrelevant checkers (`W3-12`)
+  if !state.used_backends.contains(backend) {
+    return Ok((state, false))
+  }
+  // Validate report against attempt history; reject empty history, forged summary, or partial retry (`< 3` attempts)
+  if candidate_result.attempt_outcomes.is_empty() {
+    return Err(
+      "Q13-32/E2/W3-12 candidate outcome missing attempt_outcomes history",
+    )
+  }
+  let replayed = evaluate_candidate_with_retry_cap(
+    candidate_result.candidate_id,
+    candidate_result.attempt_outcomes,
+  )
+  if candidate_result.attempts_run != replayed.attempts_run ||
+    candidate_result.retries_used != replayed.retries_used ||
+    candidate_result.final_verdict != replayed.final_verdict ||
+    candidate_result.rejected_retry_exhausted != replayed.rejected_retry_exhausted ||
+    candidate_result.finished_with_tool_error != replayed.finished_with_tool_error ||
+    candidate_result.attempt_outcomes != replayed.attempt_outcomes {
+    return Err(
+      "Q13-32/E2/W3-12 candidate outcome summary disagrees with attempt_outcomes history",
+    )
+  }
+  if (replayed.final_verdict == @ev.ToolError || replayed.final_verdict == @ev.Timeout) &&
+    (replayed.attempts_run < 3 || !replayed.rejected_retry_exhausted) {
+    return Err(
+      "Q13-32/E2/W3-12 partial retry rejected: candidate '" +
+      candidate_result.candidate_id +
+      "' completed only " +
+      replayed.attempts_run.to_string() +
+      " of 3 attempts",
+    )
+  }
+  // Deduplicate repeated deliveries of the same `(candidate_id, backend)` (`W3-12`)
+  for prev in state.recorded_checker_outcomes {
+    let (prev_cid, prev_backend, prev_te) = prev
+    if prev_cid == candidate_result.candidate_id && prev_backend == backend {
+      if prev_te == replayed.finished_with_tool_error {
+        return Ok((state, false))
+      } else {
+        return Err(
+          "Q13-34/E2/W3-12 conflicting duplicate outcome for candidate '" +
+          prev_cid +
+          "' on checker '" +
+          backend +
+          "'",
+        )
+      }
+    }
+  }
+  // Compute current consecutive distinct candidate streak for this relevant checker
+  let mut prev_backend_streak : Int32 = 0
+  let backend_streak_cids : Array[String] = []
+  for item in state.checker_error_streak_candidates {
+    if item.0 == backend {
+      prev_backend_streak += 1
+      backend_streak_cids.push(item.1)
+    }
+  }
+  let clamped_prev = if prev_backend_streak < 0 {
     0
-  } else if state.consecutive_checker_tool_errors > 3 {
+  } else if prev_backend_streak > 3 {
     3
   } else {
-    state.consecutive_checker_tool_errors
+    prev_backend_streak
   }
   let next_streak = @proofs.q13_next_checker_tool_error_streak(
     clamped_prev,
-    candidate_result.finished_with_tool_error,
+    replayed.finished_with_tool_error,
   )
+  let next_recorded : Array[(String, String, Bool)] = []
+  for prev in state.recorded_checker_outcomes {
+    next_recorded.push(prev)
+  }
+  next_recorded.push(
+    (candidate_result.candidate_id, backend, replayed.finished_with_tool_error),
+  )
+  let next_streak_candidates : Array[(String, String)] = []
+  for item in state.checker_error_streak_candidates {
+    if item.0 != backend {
+      next_streak_candidates.push(item)
+    } else if replayed.finished_with_tool_error {
+      next_streak_candidates.push(item)
+    }
+  }
+  if replayed.finished_with_tool_error {
+    next_streak_candidates.push((backend, candidate_result.candidate_id))
+    backend_streak_cids.push(candidate_result.candidate_id)
+  }
   let should_open_fault = @proofs.q13_checker_fault_should_open(next_streak)
   let next_ledger = if should_open_fault {
     let entry_id = "e2-checker-fault-" +
@@ -3178,8 +3278,8 @@ pub fn record_candidate_checker_outcome(
         backend~,
         status=@ev.Open,
         reviewer_model_family~,
-        summary="Erratum E2: trusted checker returned tool-error on 3 consecutive distinct candidates (last=" +
-        candidate_result.candidate_id +
+        summary="Erratum E2: trusted checker returned tool-error on 3 consecutive distinct candidates (" +
+        backend_streak_cids.join(",") +
         ")",
         tree_oid=state.tree_oid,
         created_at~,
@@ -3198,10 +3298,37 @@ pub fn record_candidate_checker_outcome(
     {
       ..state,
       consecutive_checker_tool_errors: next_streak,
+      recorded_checker_outcomes: next_recorded,
+      checker_error_streak_candidates: next_streak_candidates,
       soundness_ledger: next_ledger,
     },
     should_open_fault,
   ))
+}
+
+///|
+/// Q13-12, Q13-34, Q13-47, W3-12: Derive Stage 4a stop triggers and stage block
+/// directly from `state.soundness_ledger` and `state.used_backends` (never from
+/// an untrusted caller Boolean!).
+pub fn evaluate_stage4a_stop_from_state(
+  state : PipelineRunState,
+  unsatisfied_u : Int32,
+  budget_holds? : Bool = false,
+  plateau_holds? : Bool = false,
+) -> StopTriggerEvaluation {
+  let gate = @ev.check_release_gate_soundness(
+    state.soundness_ledger,
+    state.used_backends,
+  )
+  let soundness_block = !gate.allowed
+  let done_holds = stage4a_can_exit_done(
+    unsatisfied_u,
+    state.soundness_ledger,
+    state.used_backends,
+  )
+  resolve_pipeline_stop_triggers(
+    Stage4a, soundness_block, done_holds, false, budget_holds, plateau_holds,
+  )
 }
 
 ///|
@@ -4281,6 +4408,8 @@ pub fn run_fixture_q13_40_done_with_retry_exhausted(
     stage_start_reference_id: "inc-0",
     reference_gain_g_ppm: 0L,
     consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
     sealed_contract_digests: [],
@@ -4386,6 +4515,8 @@ pub fn run_fixture_q13_46_three_attempts_one_candidate(
     stage_start_reference_id: "inc-0",
     reference_gain_g_ppm: 0L,
     consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
     sealed_contract_digests: [],
@@ -4468,6 +4599,8 @@ pub fn run_fixture_q13_47_three_consecutive_candidates(
     stage_start_reference_id: "inc-0",
     reference_gain_g_ppm: 0L,
     consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
     sealed_contract_digests: [],

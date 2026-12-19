@@ -360,7 +360,7 @@ pub(all) struct AbbaSelectorDecision {
 }
 
 ///|
-/// Per-candidate attempt & retry trace (`Q13-32`, `Q13-33`).
+/// Per-candidate attempt & retry trace (`Q13-32`, `Q13-33`, `W3-12`).
 #derive(Eq, Debug)
 pub(all) struct CandidateRetryResult {
   candidate_id : String
@@ -369,6 +369,7 @@ pub(all) struct CandidateRetryResult {
   final_verdict : @ev.EvidenceStatus
   rejected_retry_exhausted : Bool
   finished_with_tool_error : Bool
+  attempt_outcomes : Array[@ev.EvidenceStatus]
 }
 
 ///|
@@ -444,6 +445,8 @@ pub(all) struct PipelineRunState {
   stage_start_reference_id : String
   reference_gain_g_ppm : Int64
   consecutive_checker_tool_errors : Int32
+  recorded_checker_outcomes : Array[(String, String, Bool)]
+  checker_error_streak_candidates : Array[(String, String)]
   soundness_ledger : @ev.SoundnessRecordLedger
   used_backends : Array[String]
   sealed_contract_digests : Array[(String, String)]

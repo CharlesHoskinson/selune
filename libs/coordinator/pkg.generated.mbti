@@ -95,6 +95,8 @@ pub fn evaluate_stage2_gate(Array[PipelineObligationNode], Bytes?, link_expectat
 
 pub fn evaluate_stage4a_candidate(HillClimbCandidate, HillClimbCandidate, Array[String], Map[String, @agentic_evidence.EvidenceLevel], Array[(String, String)]) -> (Bool, HillClimbAdmissibility, Int32, Int32)
 
+pub fn evaluate_stage4a_stop_from_state(PipelineRunState, Int32, budget_holds? : Bool, plateau_holds? : Bool) -> StopTriggerEvaluation
+
 pub fn evaluate_stage5_gate(PipelineRunState, Stage5GateInputs, verifier? : @agentic_evidence.GateVerifier?, attachment_store? : @agentic_evidence.AttachmentStore?) -> Result[(Bool, Array[String]), String]
 
 pub fn evaluate_stage_plateau(PipelineStage, Int32, Int32, k_rounds? : Int32, perf_g_rise_ppm? : Int64, nf_ppm? : Int64) -> Bool
@@ -389,6 +391,7 @@ pub(all) struct CandidateRetryResult {
   final_verdict : @agentic_evidence.EvidenceStatus
   rejected_retry_exhausted : Bool
   finished_with_tool_error : Bool
+  attempt_outcomes : Array[@agentic_evidence.EvidenceStatus]
 }
 
 #derive(Eq, @debug.Debug)
@@ -717,6 +720,8 @@ pub(all) struct PipelineRunState {
   stage_start_reference_id : String
   reference_gain_g_ppm : Int64
   consecutive_checker_tool_errors : Int32
+  recorded_checker_outcomes : Array[(String, String, Bool)]
+  checker_error_streak_candidates : Array[(String, String)]
   soundness_ledger : @agentic_evidence.SoundnessRecordLedger
   used_backends : Array[String]
   sealed_contract_digests : Array[(String, String)]
