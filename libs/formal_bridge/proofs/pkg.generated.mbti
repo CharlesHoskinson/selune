@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/formal_bridge/proofs"
+
+// Values
+pub fn backend_receipt_kind_allowed(Int32, Int32) -> Bool
+
+pub fn clamp_plugin_max_monotonic(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn clamp_plugin_max_rank(Int32, Int32) -> Int32
+
+pub fn core_backend_cap_rank(Int32, Bool, Bool, Bool) -> Int32
+
+pub fn effective_plugin_registration_cap(Int32, Int32, Bool) -> Int32
+
+pub fn gate_check_passes_kernel(Bool, Bool, Int32, Int32, Int32, Bool, Bool, Bool, Int32, Int32) -> Bool
+
+pub fn quint_plugin_effective_cap(Int32) -> Int32
+
+pub fn receipt_level_within_cap(Int32, Int32) -> Bool
+
+pub fn release_gate_clean_tree_kernel(Int32, Int32) -> Bool
+
+pub fn stage_gate_aggregate_passes_kernel(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

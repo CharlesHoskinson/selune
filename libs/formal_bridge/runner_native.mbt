@@ -349,6 +349,43 @@ fn resolve_tool_bin(
 }
 
 ///|
+/// Convert an elan toolchain spec (e.g. `leanprover/lean4:v4.36.0`) into its
+/// installed `$HOME/.elan/toolchains/<slug>/bin/lean` path so default `"lean"`
+/// invocations honor `spec/lean-toolchain` instead of ambient PATH Lean drift.
+fn resolve_pinned_lean_bin(configured : String) -> String {
+  if configured == "lean" && fb_host_getenv("ELAN_TOOLCHAIN").length() == 0 {
+    let home = fb_host_getenv("HOME")
+    if home.length() > 0 {
+      match detect_repo_root(".") {
+        Ok(root) => {
+          let tc_path = join_repo_path(root, "spec/lean-toolchain")
+          match read_text_file_host(tc_path) {
+            Ok(raw) => {
+              let spec = trim_ascii(raw)
+              if spec.length() > 0 {
+                let slug = spec
+                  .replace_all(old="/", new="--")
+                  .replace_all(old=":", new="---")
+                let cand = join_repo_path(
+                  home,
+                  ".elan/toolchains/\{slug}/bin/lean",
+                )
+                if file_exists_host(cand) && is_tool_available(cand) {
+                  return cand
+                }
+              }
+            }
+            Err(_) => ()
+          }
+        }
+        Err(_) => ()
+      }
+    }
+  }
+  resolve_tool_bin(configured, "lean", ".elan/bin/lean")
+}
+
+///|
 fn resolve_effective_paths(paths : ToolPaths) -> ToolPaths {
   let eff_work_dir = if is_blank_string(paths.work_dir) {
     default_work_dir("selune-formal-work")
@@ -356,7 +393,7 @@ fn resolve_effective_paths(paths : ToolPaths) -> ToolPaths {
     paths.work_dir
   }
   {
-    lean_bin: resolve_tool_bin(paths.lean_bin, "lean", ".elan/bin/lean"),
+    lean_bin: resolve_pinned_lean_bin(paths.lean_bin),
     clang_bin: resolve_tool_bin(paths.clang_bin, "clang", ".local/bin/clang"),
     z3_bin: resolve_tool_bin(paths.z3_bin, "z3", ".local/bin/z3"),
     cvc5_bin: resolve_tool_bin(paths.cvc5_bin, "cvc5", ".local/bin/cvc5"),

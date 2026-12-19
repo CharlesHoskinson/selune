@@ -1,0 +1,1021 @@
+///|
+/// Q04 Auditor / Backend Plugin Interface comprehensive test suite
+/// (`Q04-01`..`Q04-09`, positive + negative controls for every requirement).
+///
+/// Pre-fix test #1 was written and verified failing against unmodified `11376c35`
+/// BEFORE any production code edits.
+
+///|
+/// Reusable mock Backend plugin for deterministic Q04 testing (supports both
+/// compliant formal/empirical plugins and adversarial rogue negative controls).
+priv struct StubBackendPlugin {
+  plugin_manifest : BackendPluginManifest
+  emit_kind : BackendReceiptKind
+  emit_role : BackendIssuerRole
+  emit_verdict : EvidenceVerdict
+  emit_level : LatticeLevel
+  override_row : String?
+  override_tree : String?
+  override_backend : String?
+}
+
+///|
+impl Backend for StubBackendPlugin with manifest(self) {
+  self.plugin_manifest
+}
+
+///|
+impl Backend for StubBackendPlugin with invoke(self, req) {
+  let row = match self.override_row {
+    Some(r) => r
+    None => req.row
+  }
+  let tree = match self.override_tree {
+    Some(t) => t
+    None => req.tree
+  }
+  let backend_name = match self.override_backend {
+    Some(b) => b
+    None => self.plugin_manifest.tool_id
+  }
+  BackendReceipt::create(
+    kind=self.emit_kind,
+    result=self.emit_verdict,
+    evidence_level=self.emit_level,
+    tree~,
+    dirty_count=req.dirty_count,
+    dirty_paths=req.dirty_paths,
+    row~,
+    method_name=req.method_name,
+    backend=backend_name,
+    checker_digest=req.checker_digest,
+    toolchain_digest=req.toolchain_digest,
+    limits=req.limits,
+    reads=req.reads,
+    issuer={ id: self.plugin_manifest.tool_id, role: self.emit_role },
+    provenance={
+      started_at: "2026-12-19T06:00:00Z",
+      finished_at: "2026-12-19T06:00:01Z",
+      exit_code: if self.emit_verdict.is_passing() { 0 } else { 1 },
+      tool: self.plugin_manifest.tool_id,
+      command: [self.plugin_manifest.tool_id, req.target_path],
+      host: "tyr",
+    },
+  )
+}
+
+///|
+fn q04_make_stub(
+  tool_id : String,
+  family : BackendFamily,
+  declared_max : LatticeLevel?,
+  modes : Array[BackendMode],
+  emit_verdict? : EvidenceVerdict = VerdictProved,
+  emit_level? : LatticeLevel = TierL2,
+  emit_kind? : BackendReceiptKind = Evidence,
+  emit_role? : BackendIssuerRole = BackendLane,
+  override_row? : String? = None,
+  override_tree? : String? = None,
+  override_backend? : String? = None,
+) -> StubBackendPlugin {
+  {
+    plugin_manifest: {
+      tool_id,
+      backend_family: family,
+      max_evidence_level: declared_max,
+      supported_modes: modes,
+      plugin_version: "1.0.0",
+    },
+    emit_kind,
+    emit_role,
+    emit_verdict,
+    emit_level,
+    override_row,
+    override_tree,
+    override_backend,
+  }
+}
+
+///|
+fn q04_sample_request(
+  row : String,
+  tool_id : String,
+  tree : String,
+  dirty_count? : Int = 0,
+  dirty_paths? : Array[String] = [],
+) -> BackendRequest {
+  {
+    row,
+    backend_tool_id: tool_id,
+    tree,
+    dirty_count,
+    dirty_paths,
+    method_name: "formal-check",
+    mode: ModeExhaustive,
+    checker_digest: sha256_utf8_hex("checker-v1"),
+    toolchain_digest: sha256_utf8_hex("toolchain-v1"),
+    target_path: "libs/formal_bridge/backend_interface.mbt",
+    limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+    reads: [
+      {
+        path: "libs/formal_bridge/backend_interface.mbt",
+        sha256: sha256_utf8_hex("src-v1"),
+      },
+    ],
+  }
+}
+
+///|
+test "Q04 pre-fix failing test: uniform Backend interface, cap clamping, prove-all NEEDS-RUN, evidence-only, dirty-tree rejection, and Quint plugin" {
+  let tree_sha = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let tc_digest = sha256_utf8_hex("toolchain-v1")
+  let chk_digest = sha256_utf8_hex("checker-v1")
+
+  // Q04-02 + Q04-03 + Q04-09: Unified Quint plugin claiming L3 MUST clamp to L1
+  let quint_cfg = QuintPluginConfig::new(
+    model_path="libs/formal_bridge/spec/backend_interface.qnt",
+    main_module="backend_interface",
+    invariants=["inv_all"],
+    reachability_witnesses=["not_wit_q04_lifecycle"],
+    mutant_paths=[
+      "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+      "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+    ],
+  )
+  let quint_plugin = QuintBackendPlugin::new(
+    tool_id="quint-unified",
+    config=quint_cfg,
+    declared_max=LatticeLevel::TierL3,
+    executor=fn(_cfg, _req) {
+      {
+        invariants_checked: 1,
+        invariants_passed: 1,
+        invariant_counterexample: None,
+        witnesses_checked: 1,
+        witnesses_reached: 1,
+        mutants_checked: 2,
+        mutants_killed: 2,
+        timed_out: false,
+        tool_error: None,
+        exit_code: 0,
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        host: "tyr",
+      }
+    },
+  )
+  let registry = BackendRegistry::new()
+  let reg = match registry.register(quint_plugin) {
+    Ok(r) => r
+    Err(e) => fail("unexpected registration error: " + e.to_string())
+  }
+  assert_eq(reg.effective_max, LatticeLevel::TierL1)
+  assert_true(reg.was_clamped)
+
+  // Q04-01 + Q04-04 + Q04-05 + Q04-06: prove-all with one executed row and one unrun row
+  let plan : ProveAllPlan = {
+    tree: tree_sha,
+    dirty_count: 0,
+    dirty_paths: [],
+    toolchain_digest: tc_digest,
+    items: [
+      {
+        row: "Q04-09",
+        backend_tool_id: "quint-unified",
+        method_name: "quint-sim-witness-mutant",
+        mode: BackendMode::ModeSimulation,
+        target_path: "libs/formal_bridge/spec/backend_interface.qnt",
+        checker_digest: chk_digest,
+        limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+        reads: [],
+      },
+      {
+        row: "Q04-01",
+        backend_tool_id: "lean-strict-unregistered",
+        method_name: "lean-kernel",
+        mode: BackendMode::ModeExhaustive,
+        target_path: "spec/Q04.lean",
+        checker_digest: chk_digest,
+        limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+        reads: [],
+      },
+    ],
+  }
+  let report = match run_prove_all(registry, plan) {
+    Ok(r) => r
+    Err(e) => fail("unexpected prove-all error: " + e.to_string())
+  }
+  assert_eq(report.entries.length(), 2)
+  assert_eq(report.entries[0].status.status_label(), "passed")
+  assert_eq(report.entries[1].status.status_label(), "NEEDS-RUN")
+
+  // Q04-06: Gate MUST NOT pass when NEEDS-RUN is present
+  let gate = evaluate_stage_gate(
+    report,
+    [("Q04-09", "quint-unified"), ("Q04-01", "lean-strict-unregistered")],
+    registry,
+  )
+  assert_false(gate.gate_passes)
+  assert_eq(gate.needs_run_rows, ["Q04-01"])
+
+  // Q04-05 negative control: NEEDS-RUN is NEVER accepted as a Receipt verdict word
+  assert_true(
+    parse_evidence_verdict_strict("NEEDS-RUN") is Err(BackendError::NeedsRunForbiddenInReceipt),
+  )
+
+  // Q04-07 + Q04-08: Dirty tree receipt rejected at Release Gate
+  let dirty_plan : ProveAllPlan = {
+    tree: tree_sha,
+    dirty_count: 1,
+    dirty_paths: ["libs/formal_bridge/backend_interface.mbt"],
+    toolchain_digest: tc_digest,
+    items: [plan.items[0]],
+  }
+  let dirty_report = match run_prove_all(registry, dirty_plan) {
+    Ok(r) => r
+    Err(e) => fail("unexpected dirty prove-all error: " + e.to_string())
+  }
+  let rel_gate = evaluate_release_gate(
+    dirty_report,
+    [("Q04-09", "quint-unified")],
+    registry,
+  )
+  assert_false(rel_gate.gate_passes)
+  assert_eq(rel_gate.dirty_rejected_rows, ["Q04-09"])
+}
+
+///|
+test "Q04-01: uniform Backend interface returns silverfire-evidence/2 receipt and rejects bespoke/multi-row responses" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let registry = BackendRegistry::new()
+  let lean_bv = q04_make_stub(
+    "lean-bv-plugin",
+    FamilyLeanBvDecide,
+    Some(TierL2),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL2,
+  )
+  let fuzz = q04_make_stub(
+    "fuzz-plugin",
+    FamilyFuzz,
+    Some(TierL0),
+    [ModeEmpirical],
+    emit_verdict=VerdictPassed,
+    emit_level=TierL0,
+  )
+  let reg_bv = match registry.register(lean_bv) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(registry.register(fuzz) is Ok(_))
+
+  // Positive: formal and empirical plugins both return valid silverfire-evidence/2 Receipts
+  let req_bv = q04_sample_request("Q04-01", "lean-bv-plugin", tree)
+  let inv_bv = match registry.invoke(req_bv) {
+    Ok(v) => v
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(inv_bv.receipt.schema, SILVERFIRE_EVIDENCE_SCHEMA_V2)
+  assert_eq(inv_bv.receipt.kind, Evidence)
+  assert_eq(inv_bv.receipt.row, "Q04-01")
+  assert_eq(inv_bv.receipt.backend, "lean-bv-plugin")
+  assert_eq(inv_bv.receipt.tree, tree)
+  assert_eq(inv_bv.receipt.result, VerdictProved)
+  assert_true(inv_bv.receipt.verify_self_digest() is Ok(_))
+
+  // Round-trip canonical JSON parsing
+  let json_bv = inv_bv.receipt.to_canonical_json()
+  let parsed_bv = match validate_raw_backend_response_json(req_bv, reg_bv, json_bv) {
+    Ok(v) => v
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(parsed_bv.receipt, inv_bv.receipt)
+
+  // All 10 canonical evidence verdict words parse; non-canonical words fail
+  let all_words = [
+    "proved", "passed", "failed", "disproved", "counterexample", "timeout",
+    "unknown", "unsupported", "cancelled", "tool-error",
+  ]
+  for w in all_words {
+    assert_true(parse_evidence_verdict_strict(w) is Ok(_))
+  }
+  assert_true(parse_evidence_verdict_strict("waived") is Err(InvalidVerdictWord(_)))
+  assert_true(parse_evidence_verdict_strict("NEEDS-RUN") is Err(NeedsRunForbiddenInReceipt))
+
+  // Negative control 1: bespoke verdict object rejected
+  let bespoke_json = "{\"verdict\":\"green\",\"ok\":true}"
+  assert_true(
+    validate_raw_backend_response_json(req_bv, reg_bv, bespoke_json)
+      is Err(NonConformingResponse(_)),
+  )
+
+  // Negative control 2: multi-row aggregate payload rejected
+  let multi_row_json = "{\"schema\":\"silverfire-evidence/2\",\"rows\":[\"Q04-01\",\"Q04-02\"],\"result\":\"proved\"}"
+  assert_true(
+    validate_raw_backend_response_json(req_bv, reg_bv, multi_row_json)
+      is Err(NonConformingResponse(_)),
+  )
+
+  // Negative control 3: comma-joined multi-row key rejected
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-01,Q04-02", "lean-bv-plugin", tree))
+      is Err(InvalidField(field="row", ..)),
+  )
+
+  // Negative control 4: mismatched row or tree in returned receipt rejected
+  let wrong_row_plugin = q04_make_stub(
+    "wrong-row",
+    FamilyMoonProve,
+    Some(TierL2),
+    [ModeExhaustive],
+    override_row=Some("Q04-99"),
+  )
+  assert_true(registry.register(wrong_row_plugin) is Ok(_))
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-01", "wrong-row", tree))
+      is Err(RequestReceiptMismatch(field="row", ..)),
+  )
+
+  // Negative control 5: tampered self-digest rejected
+  let tampered = json_bv.replace(old="\"proved\"", new="\"passed\"")
+  assert_true(
+    validate_raw_backend_response_json(req_bv, reg_bv, tampered)
+      is Err(DigestMismatch(..)),
+  )
+}
+
+///|
+test "Q04-02: plugin manifest requires valid max_evidence_level and rejects missing/unknown levels" {
+  // Positive: valid JSON manifest declaring L2
+  let valid_json = "{\"tool_id\":\"moon-prove-v1\",\"backend_family\":\"moon_prove\",\"max_evidence_level\":\"L2\",\"supported_modes\":[\"exhaustive\"],\"plugin_version\":\"1.0.0\"}"
+  let parsed = match parse_backend_plugin_manifest_json(valid_json) {
+    Ok(m) => m
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(parsed.max_evidence_level, Some(TierL2))
+  let reg = match validate_and_clamp_plugin_manifest(parsed) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(reg.declared_max, TierL2)
+  assert_eq(reg.effective_max, TierL2)
+  assert_false(reg.was_clamped)
+
+  // Negative control 1: JSON manifest omitting max_evidence_level rejected
+  let missing_lvl_json = "{\"tool_id\":\"bad-plugin\",\"backend_family\":\"quint\",\"supported_modes\":[\"simulation\"]}"
+  assert_true(
+    parse_backend_plugin_manifest_json(missing_lvl_json)
+      is Err(MissingMaxEvidenceLevel("bad-plugin")),
+  )
+
+  // Negative control 2: struct manifest with None max_evidence_level rejected
+  let missing_struct : BackendPluginManifest = {
+    tool_id: "missing-struct",
+    backend_family: FamilyQuint,
+    max_evidence_level: None,
+    supported_modes: [ModeSimulation],
+    plugin_version: "1.0.0",
+  }
+  assert_true(
+    validate_and_clamp_plugin_manifest(missing_struct)
+      is Err(MissingMaxEvidenceLevel("missing-struct")),
+  )
+
+  // Negative control 3: invalid / unknown evidence levels rejected
+  let bad_l4 = "{\"tool_id\":\"bad-l4\",\"backend_family\":\"lean\",\"max_evidence_level\":\"L4\",\"supported_modes\":[\"exhaustive\"]}"
+  assert_true(
+    parse_backend_plugin_manifest_json(bad_l4)
+      is Err(InvalidEvidenceLevel("L4")),
+  )
+  let bad_word = "{\"tool_id\":\"bad-word\",\"backend_family\":\"lean\",\"max_evidence_level\":\"high\",\"supported_modes\":[\"exhaustive\"]}"
+  assert_true(
+    parse_backend_plugin_manifest_json(bad_word)
+      is Err(InvalidEvidenceLevel("high")),
+  )
+
+  // Negative control 4: unknown backend family rejected
+  let bad_fam = "{\"tool_id\":\"magic\",\"backend_family\":\"magic_oracle\",\"max_evidence_level\":\"L3\",\"supported_modes\":[\"exhaustive\"]}"
+  assert_true(
+    parse_backend_plugin_manifest_json(bad_fam)
+      is Err(InvalidBackendFamily("magic_oracle")),
+  )
+}
+
+///|
+test "Q04-03: core unconditionally clamps plugin max_evidence_level to Q02 Backend cap" {
+  // Positive 1: Quint declaring L3 clamps to L1
+  let r_quint = match
+    validate_and_clamp_plugin_manifest({
+      tool_id: "quint-l3",
+      backend_family: FamilyQuint,
+      max_evidence_level: Some(TierL3),
+      supported_modes: [ModeSimulation],
+      plugin_version: "1.0.0",
+    }) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(r_quint.core_cap, TierL1)
+  assert_eq(r_quint.effective_max, TierL1)
+  assert_true(r_quint.was_clamped)
+
+  // Positive 2: Empirical fuzz declaring L2 clamps to L0
+  let r_fuzz = match
+    validate_and_clamp_plugin_manifest({
+      tool_id: "fuzz-l2",
+      backend_family: FamilyFuzz,
+      max_evidence_level: Some(TierL2),
+      supported_modes: [ModeEmpirical],
+      plugin_version: "1.0.0",
+    }) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(r_fuzz.core_cap, TierL0)
+  assert_eq(r_fuzz.effective_max, TierL0)
+  assert_true(r_fuzz.was_clamped)
+
+  // Positive 3: lean_bv_decide and moon_prove declaring L3 clamp to L2 (NEVER L3)
+  let r_bv = match
+    validate_and_clamp_plugin_manifest({
+      tool_id: "bv-l3",
+      backend_family: FamilyLeanBvDecide,
+      max_evidence_level: Some(TierL3),
+      supported_modes: [ModeExhaustive],
+      plugin_version: "1.0.0",
+    }) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(r_bv.effective_max, TierL2)
+  assert_true(r_bv.was_clamped)
+
+  let r_mp = match
+    validate_and_clamp_plugin_manifest({
+      tool_id: "mp-l3",
+      backend_family: FamilyMoonProve,
+      max_evidence_level: Some(TierL3),
+      supported_modes: [ModeExhaustive],
+      plugin_version: "1.0.0",
+    }) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(r_mp.effective_max, TierL2)
+  assert_true(r_mp.was_clamped)
+
+  // Positive 4: Bounded-only CBMC declaring L3 clamps to L1; exhaustive CBMC clamps to L2
+  let r_cbmc_b = match
+    validate_and_clamp_plugin_manifest({
+      tool_id: "cbmc-b",
+      backend_family: FamilyCbmc,
+      max_evidence_level: Some(TierL3),
+      supported_modes: [ModeBounded],
+      plugin_version: "1.0.0",
+    }) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(r_cbmc_b.effective_max, TierL1)
+  let r_cbmc_e = match
+    validate_and_clamp_plugin_manifest({
+      tool_id: "cbmc-e",
+      backend_family: FamilyCbmc,
+      max_evidence_level: Some(TierL3),
+      supported_modes: [ModeExhaustive],
+      plugin_version: "1.0.0",
+    }) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(r_cbmc_e.effective_max, TierL2)
+
+  // Negative control 1: defective registry accepting fuzz at L2 fails cap verification
+  let defective_fuzz_reg : RegisteredBackendPlugin = {
+    ..r_fuzz,
+    effective_max: TierL2,
+    was_clamped: false,
+  }
+  assert_true(
+    verify_registered_plugin_cap(defective_fuzz_reg)
+      is Err(PluginCapViolation(_)),
+  )
+  assert_true(verify_registered_plugin_cap(r_fuzz) is Ok(_))
+
+  // Negative control 2: plugin returning receipt above clamped effective_max rejected
+  let registry = BackendRegistry::new()
+  let rogue_bv = q04_make_stub(
+    "rogue-bv",
+    FamilyLeanBvDecide,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+  )
+  let reg_rogue = match registry.register(rogue_bv) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(reg_rogue.effective_max, TierL2)
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-03", "rogue-bv", tree))
+      is Err(EvidenceLevelExceedsCap(claimed=TierL3, effective_cap=TierL2)),
+  )
+}
+
+///|
+test "Q04-04 & Q04-05 & Q04-06: prove-all uniform orchestration, NEEDS-RUN reporting, and fail-closed Gate" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let stale_tree = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let tc = sha256_utf8_hex("tc-v1")
+  let chk = sha256_utf8_hex("chk-v1")
+
+  let registry = BackendRegistry::new()
+  let lean_p = q04_make_stub(
+    "lean-strict",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+  )
+  let mp_p = q04_make_stub(
+    "moon-prove",
+    FamilyMoonProve,
+    Some(TierL2),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL2,
+  )
+  assert_true(registry.register(lean_p) is Ok(_))
+  assert_true(registry.register(mp_p) is Ok(_))
+
+  let plan : ProveAllPlan = {
+    tree,
+    dirty_count: 0,
+    dirty_paths: [],
+    toolchain_digest: tc,
+    items: [
+      {
+        row: "R-1",
+        backend_tool_id: "lean-strict",
+        method_name: "lean-kernel",
+        mode: ModeExhaustive,
+        target_path: "spec/R1.lean",
+        checker_digest: chk,
+        limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+        reads: [],
+      },
+      {
+        row: "R-2",
+        backend_tool_id: "moon-prove",
+        method_name: "moon-prove-dual",
+        mode: ModeExhaustive,
+        target_path: "libs/formal_bridge/proofs/kernel.mbt",
+        checker_digest: chk,
+        limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+        reads: [],
+      },
+    ],
+  }
+
+  // Positive: full multi-Backend prove-all passes audit and release Gate
+  let full_rep = match run_prove_all(registry, plan) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(
+    audit_coordinator_status_report(
+      full_rep,
+      [("R-1", "lean-strict"), ("R-2", "moon-prove")],
+      tree,
+    )
+      is Ok(_),
+  )
+  assert_true(audit_prove_all_raw_json(full_rep.to_canonical_json(), tree) is Ok(_))
+  let rel_ok = evaluate_release_gate(
+    full_rep,
+    [("R-1", "lean-strict"), ("R-2", "moon-prove")],
+    registry,
+  )
+  assert_true(rel_ok.gate_passes)
+  assert_eq(rel_ok.passed_count, 2)
+
+  // Q04-04 negative control: bespoke aggregate verdict JSON rejected
+  let custom_json = "{\"custom_verdict\":\"ALL_GREEN\",\"rows\":2}"
+  assert_true(
+    audit_prove_all_raw_json(custom_json, tree)
+      is Err(CoordinatorAuditFailed(_)),
+  )
+
+  // Q04-04 negative control: bypassed uniform interface rejected
+  let bypassed_rep : CoordinatorStatusReport = {
+    ..full_rep,
+    invoked_via_uniform_interface: false,
+  }
+  assert_true(
+    audit_coordinator_status_report(
+      bypassed_rep,
+      [("R-1", "lean-strict"), ("R-2", "moon-prove")],
+      tree,
+    )
+      is Err(CoordinatorAuditFailed(_)),
+  )
+  let gate_bypass = evaluate_stage_gate(
+    bypassed_rep,
+    [("R-1", "lean-strict"), ("R-2", "moon-prove")],
+    registry,
+  )
+  assert_false(gate_bypass.gate_passes)
+
+  // Q04-05 positive: receipt only on stale_tree => active tree reports NEEDS-RUN
+  let stale_inv = match
+    registry.invoke(q04_sample_request("R-1", "lean-strict", stale_tree)) {
+    Ok(v) => v
+    Err(e) => fail(e.to_string())
+  }
+  let stale_report = match
+    build_coordinator_status_report(
+      tree,
+      [("R-1", "lean-strict")],
+      [stale_inv.receipt],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(stale_report.entries.length(), 1)
+  assert_true(stale_report.entries[0].status.is_needs_run())
+  assert_eq(stale_report.entries[0].status.status_label(), "NEEDS-RUN")
+
+  // Q04-05 negative control: omitting required check fails audit AND blocks Gate
+  let omitted_report : CoordinatorStatusReport = {
+    tree,
+    entries: [full_rep.entries[0]],
+    invoked_via_uniform_interface: true,
+  }
+  assert_true(
+    audit_coordinator_status_report(
+      omitted_report,
+      [("R-1", "lean-strict"), ("R-2", "moon-prove")],
+      tree,
+    )
+      is Err(CoordinatorAuditFailed(_)),
+  )
+  let gate_omitted = evaluate_stage_gate(
+    omitted_report,
+    [("R-1", "lean-strict"), ("R-2", "moon-prove")],
+    registry,
+  )
+  assert_false(gate_omitted.gate_passes)
+  assert_eq(gate_omitted.needs_run_rows, ["R-2"])
+
+  // Q04-06 negative control: deferred run -> NEEDS-RUN blocks stage Gate
+  let partial_rep = match
+    run_prove_all(registry, plan, execute_tools=Some(["lean-strict"])) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let gate_partial = evaluate_stage_gate(
+    partial_rep,
+    [("R-1", "lean-strict"), ("R-2", "moon-prove")],
+    registry,
+  )
+  assert_false(gate_partial.gate_passes)
+  assert_eq(gate_partial.needs_run_rows, ["R-2"])
+
+  // Q04-06 negative control: inconclusive verdict (timeout) NEVER passes Gate
+  let timeout_p = q04_make_stub(
+    "slow-solver",
+    FamilyCbmc,
+    Some(TierL1),
+    [ModeBounded],
+    emit_verdict=VerdictTimeout,
+    emit_level=TierL1,
+  )
+  assert_true(registry.register(timeout_p) is Ok(_))
+  let timeout_rep = match
+    run_prove_all(registry, {
+      tree,
+      dirty_count: 0,
+      dirty_paths: [],
+      toolchain_digest: tc,
+      items: [
+        {
+          row: "R-TO",
+          backend_tool_id: "slow-solver",
+          method_name: "cbmc",
+          mode: ModeBounded,
+          target_path: "c.c",
+          checker_digest: chk,
+          limits: { timeout_s: 10, memory_mb: None, cpu_cores: None },
+          reads: [],
+        },
+      ],
+    }) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let gate_to = evaluate_stage_gate(
+    timeout_rep,
+    [("R-TO", "slow-solver")],
+    registry,
+  )
+  assert_false(gate_to.gate_passes)
+  assert_eq(gate_to.failed_rows, ["R-TO"])
+}
+
+///|
+test "Q04-07: Backend interface strictly prohibits gate and run-open receipts" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let registry = BackendRegistry::new()
+
+  let rogue_gate = q04_make_stub(
+    "rogue-gate-plugin",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_kind=Gate,
+    emit_role=BackendLane,
+  )
+  let rogue_run_open = q04_make_stub(
+    "rogue-runopen-plugin",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_kind=RunOpen,
+    emit_role=BackendLane,
+  )
+  let rogue_coord_role = q04_make_stub(
+    "rogue-coord-role",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_kind=Evidence,
+    emit_role=MasterCoordinator,
+  )
+  assert_true(registry.register(rogue_gate) is Ok(_))
+  assert_true(registry.register(rogue_run_open) is Ok(_))
+  assert_true(registry.register(rogue_coord_role) is Ok(_))
+
+  // Negative controls: Gate, RunOpen, and MasterCoordinator receipts rejected immediately
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-07", "rogue-gate-plugin", tree))
+      is Err(ForbiddenReceiptKind(kind="gate", ..)),
+  )
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-07", "rogue-runopen-plugin", tree))
+      is Err(ForbiddenReceiptKind(kind="run-open", ..)),
+  )
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-07", "rogue-coord-role", tree))
+      is Err(ForbiddenReceiptKind(kind="evidence", issuer_role="master-coordinator")),
+  )
+}
+
+///|
+test "Q04-08: release Gate accepts clean tree (dirty_count == 0) and rejects dirty count > 0 or non-empty dirty paths" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let registry = BackendRegistry::new()
+  let mp = q04_make_stub(
+    "mp-clean",
+    FamilyMoonProve,
+    Some(TierL2),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL2,
+  )
+  assert_true(registry.register(mp) is Ok(_))
+
+  // Positive: dirty_count == 0 and dirty_paths == []
+  let clean_inv = match
+    registry.invoke(q04_sample_request("Q04-08", "mp-clean", tree, dirty_count=0)) {
+    Ok(v) => v
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(verify_release_receipt_clean_tree(clean_inv.receipt) is Ok(_))
+
+  // Negative control 1: dirty_count == 1 rejected at release Gate
+  let dirty_count_inv = match
+    registry.invoke(q04_sample_request("Q04-08", "mp-clean", tree, dirty_count=1)) {
+    Ok(v) => v
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(
+    verify_release_receipt_clean_tree(dirty_count_inv.receipt)
+      is Err(DirtyTreeRejected(dirty_count=1, ..)),
+  )
+  let rep_dirty = match
+    build_coordinator_status_report(
+      tree,
+      [("Q04-08", "mp-clean")],
+      [dirty_count_inv.receipt],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let rel_dirty = evaluate_release_gate(
+    rep_dirty,
+    [("Q04-08", "mp-clean")],
+    registry,
+  )
+  assert_false(rel_dirty.gate_passes)
+  assert_eq(rel_dirty.dirty_rejected_rows, ["Q04-08"])
+
+  // Negative control 2: dirty_count == 0 with non-empty dirty_paths rejected at release Gate
+  let dirty_path_inv = match
+    registry.invoke(
+      q04_sample_request(
+        "Q04-08",
+        "mp-clean",
+        tree,
+        dirty_count=0,
+        dirty_paths=["libs/formal_bridge/receipt.mbt"],
+      ),
+    ) {
+    Ok(v) => v
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(dirty_path_inv.receipt.dirty_count >= 1)
+  assert_true(
+    verify_release_receipt_clean_tree(dirty_path_inv.receipt)
+      is Err(DirtyTreeRejected(..)),
+  )
+
+  // Negative control 3: negative dirty_count rejected at receipt creation
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-08", "mp-clean", tree, dirty_count=-1))
+      is Err(InvalidField(field="dirty_count", ..)),
+  )
+}
+
+///|
+test "Q04-09: unified Quint plugin config shares seed/bounds, caps at L1, enforces strict mutants, and rejects legacy runners" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let cfg = QuintPluginConfig::new(
+    model_path="libs/formal_bridge/spec/backend_interface.qnt",
+    main_module="backend_interface",
+    invariants=["inv_all"],
+    reachability_witnesses=["not_wit_q04_lifecycle"],
+    mutant_paths=[
+      "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+      "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+    ],
+    seed=1337,
+    max_samples=250,
+    max_steps=15,
+    strict_mutants=true,
+  )
+  assert_true(cfg.validate() is Ok(_))
+
+  // Positive: simulation, witness, and mutant argv builders share identical seed & bounds
+  let sim_argv = build_quint_simulation_argv(cfg, "inv_all")
+  let wit_argv = build_quint_witness_argv(cfg, "not_wit_q04_lifecycle")
+  let mut_argv = build_quint_mutant_argv(
+    cfg,
+    "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    "mutant_q04_03_unclamped_cap",
+    "inv_all",
+  )
+  assert_eq(sim_argv[7], "1337")
+  assert_eq(wit_argv[7], "1337")
+  assert_eq(mut_argv[7], "1337")
+  assert_eq(sim_argv[9], "250")
+  assert_eq(wit_argv[9], "250")
+  assert_eq(mut_argv[9], "250")
+  assert_eq(sim_argv[11], "15")
+  assert_eq(wit_argv[11], "15")
+  assert_eq(mut_argv[11], "15")
+
+  // Positive: unified plugin output passes audit_quint_runner_output and stays <= L1
+  let registry = BackendRegistry::new()
+  let q_ok = QuintBackendPlugin::new(
+    tool_id="quint-unified",
+    config=cfg,
+    declared_max=TierL3,
+    executor=fn(_c, _r) {
+      {
+        invariants_checked: 1,
+        invariants_passed: 1,
+        invariant_counterexample: None,
+        witnesses_checked: 1,
+        witnesses_reached: 1,
+        mutants_checked: 2,
+        mutants_killed: 2,
+        timed_out: false,
+        tool_error: None,
+        exit_code: 0,
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:02Z",
+        host: "tyr",
+      }
+    },
+  )
+  let reg = match registry.register(q_ok) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(reg.effective_max, TierL1)
+  let inv = match
+    registry.invoke(q04_sample_request("Q04-09", "quint-unified", tree)) {
+    Ok(v) => v
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(inv.receipt.result, VerdictPassed)
+  assert_eq(inv.receipt.evidence_level, TierL1)
+  assert_true(
+    audit_quint_runner_output(cfg, inv.receipt.to_canonical_json()) is Ok(_),
+  )
+
+  // Negative control 1: surviving mutant under strict_mutants => Failed
+  let v_surv = classify_quint_phase_verdict(cfg, {
+    invariants_checked: 1,
+    invariants_passed: 1,
+    invariant_counterexample: None,
+    witnesses_checked: 1,
+    witnesses_reached: 1,
+    mutants_checked: 2,
+    mutants_killed: 1,
+    timed_out: false,
+    tool_error: None,
+    exit_code: 0,
+    started_at: "2026-12-19T06:00:00Z",
+    finished_at: "2026-12-19T06:00:02Z",
+    host: "tyr",
+  })
+  assert_eq(v_surv, VerdictFailed)
+
+  // Negative control 2: unreached witness => Failed
+  let v_unreached = classify_quint_phase_verdict(cfg, {
+    invariants_checked: 1,
+    invariants_passed: 1,
+    invariant_counterexample: None,
+    witnesses_checked: 1,
+    witnesses_reached: 0,
+    mutants_checked: 2,
+    mutants_killed: 2,
+    timed_out: false,
+    tool_error: None,
+    exit_code: 0,
+    started_at: "2026-12-19T06:00:00Z",
+    finished_at: "2026-12-19T06:00:02Z",
+    host: "tyr",
+  })
+  assert_eq(v_unreached, VerdictFailed)
+
+  // Negative control 3: invariant counterexample => Counterexample
+  let v_cex = classify_quint_phase_verdict(cfg, {
+    invariants_checked: 1,
+    invariants_passed: 0,
+    invariant_counterexample: Some("inv_all violated at step 3"),
+    witnesses_checked: 1,
+    witnesses_reached: 1,
+    mutants_checked: 2,
+    mutants_killed: 2,
+    timed_out: false,
+    tool_error: None,
+    exit_code: 1,
+    started_at: "2026-12-19T06:00:00Z",
+    finished_at: "2026-12-19T06:00:02Z",
+    host: "tyr",
+  })
+  assert_eq(v_cex, VerdictCounterexample)
+
+  // Negative control 4: legacy duplicate Quint runner with divergent seed rejected
+  let divergent_cfg = QuintPluginConfig::new(
+    model_path=cfg.model_path,
+    main_module=cfg.main_module,
+    invariants=cfg.invariants,
+    seed=9999,
+    max_samples=250,
+    max_steps=15,
+  )
+  assert_true(
+    audit_quint_runner_output(divergent_cfg, inv.receipt.to_canonical_json())
+      is Err(LegacyQuintRunnerRejected(_)),
+  )
+
+  // Negative control 5: bespoke legacy Quint JSON rejected
+  let legacy_json = "{\"runner\":\"old_quint.sh\",\"seed\":123,\"ok\":true}"
+  assert_true(
+    audit_quint_runner_output(cfg, legacy_json)
+      is Err(LegacyQuintRunnerRejected(_)),
+  )
+
+  // Negative control 6: invalid config rejected
+  let bad_cfg = QuintPluginConfig::new(
+    model_path="",
+    main_module="m",
+    invariants=["inv"],
+  )
+  assert_true(bad_cfg.validate() is Err(QuintConfigInvalid(_)))
+}

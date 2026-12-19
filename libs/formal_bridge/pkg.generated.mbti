@@ -6,15 +6,41 @@ import {
 }
 
 // Values
+pub const COORDINATOR_NEEDS_RUN_STATUS : String = "NEEDS-RUN"
+
+pub const DEFAULT_QUINT_MAX_SAMPLES : Int32 = 1000
+
+pub const DEFAULT_QUINT_MAX_STEPS : Int32 = 20
+
+pub const DEFAULT_QUINT_SEED : Int32 = 42
+
 pub const DEFAULT_RELEASE_MANIFEST_PATH : String = "libs/formal_bridge/fixtures/release-manifest.json"
 
 pub const RECEIPT_BUNDLE_SCHEMA_V1 : String = "selune.formal_bridge.impl_receipt_bundle.v2"
 
 pub const RELEASE_MANIFEST_SCHEMA_V1 : String = "selune.formal_bridge.release_manifest.v1"
 
+pub const SILVERFIRE_EVIDENCE_SCHEMA_V2 : String = "silverfire-evidence/2"
+
 pub fn analyze_llvm_ir_ct(String, String, Array[Int32]) -> LlvmCtAnalysis
 
+pub fn audit_coordinator_status_report(CoordinatorStatusReport, Array[(String, String)], String) -> Result[Unit, BackendError]
+
+pub fn audit_prove_all_raw_json(String, String) -> Result[Unit, BackendError]
+
+pub fn audit_quint_runner_output(QuintPluginConfig, String) -> Result[BackendReceipt, BackendError]
+
+pub fn build_coordinator_status_report(String, Array[(String, String)], Array[BackendReceipt], BackendRegistry) -> Result[CoordinatorStatusReport, BackendError]
+
 pub fn build_external_command(ImplProofBackend, String, String, Array[String]) -> Array[String]
+
+pub fn build_quint_mutant_argv(QuintPluginConfig, String, String, String) -> Array[String]
+
+pub fn build_quint_simulation_argv(QuintPluginConfig, String) -> Array[String]
+
+pub fn build_quint_witness_argv(QuintPluginConfig, String) -> Array[String]
+
+pub fn classify_quint_phase_verdict(QuintPluginConfig, QuintPhaseOutcome) -> EvidenceVerdict
 
 pub fn cleanup_empty_work_dir(String) -> Unit
 
@@ -38,6 +64,10 @@ pub fn emit_lean_bv_file(BvObligation) -> String
 
 pub fn emit_lean_bv_suite(Array[BvObligation]) -> String
 
+pub fn evaluate_release_gate(CoordinatorStatusReport, Array[(String, String)], BackendRegistry) -> GateEvaluationResult
+
+pub fn evaluate_stage_gate(CoordinatorStatusReport, Array[(String, String)], BackendRegistry) -> GateEvaluationResult
+
 pub fn exit_process(Int32) -> Unit
 
 pub fn external_tool_spec(ImplProofBackend) -> ExternalToolSpec
@@ -56,7 +86,23 @@ pub fn make_add_carry_bv_obligation(Int32, String, String) -> BvObligation
 
 pub fn make_ct_select_bv_obligation(Int32, String, String) -> BvObligation
 
+pub fn parse_backend_family_strict(String) -> Result[BackendFamily, BackendError]
+
+pub fn parse_backend_issuer_role(String) -> Result[BackendIssuerRole, BackendError]
+
+pub fn parse_backend_mode(String) -> Result[BackendMode, BackendError]
+
+pub fn parse_backend_plugin_manifest_json(String) -> Result[BackendPluginManifest, BackendError]
+
+pub fn parse_backend_receipt_json(String) -> Result[BackendReceipt, BackendError]
+
+pub fn parse_backend_receipt_kind(String) -> Result[BackendReceiptKind, BackendError]
+
+pub fn parse_evidence_verdict_strict(String) -> Result[EvidenceVerdict, BackendError]
+
 pub fn parse_external_backend_output(ImplProofBackend, Int32, Bool, String, String) -> (ImplProofStatus, String)
+
+pub fn parse_lattice_level(String) -> Result[LatticeLevel, BackendError]
 
 pub fn parse_lean_axioms(String, String) -> LeanAxiomAudit
 
@@ -92,6 +138,8 @@ pub fn run_lean_file_with_expected_type_on_disk(String, String, String, String, 
 
 pub fn run_llvm_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
 
+pub fn run_prove_all(BackendRegistry, ProveAllPlan, execute_tools? : Array[String]?) -> Result[CoordinatorStatusReport, BackendError]
+
 pub fn run_silverfire_dogfood_bundle(ToolPaths, String) -> ImplReceiptBundle
 
 pub fn sha256_bytes_hex(Bytes) -> String
@@ -118,6 +166,12 @@ pub fn tool_probes_to_json(Array[ToolProbeRecord], String) -> String
 
 pub fn tool_unavailable_receipt(String, ImplProofBackend, String, String, String, String, String) -> ImplProofReceipt
 
+pub fn validate_and_clamp_plugin_manifest(BackendPluginManifest) -> Result[RegisteredBackendPlugin, BackendError]
+
+pub fn validate_backend_receipt_for_request(BackendRequest, RegisteredBackendPlugin, BackendReceipt) -> Result[BackendInvocationResult, BackendError]
+
+pub fn validate_raw_backend_response_json(BackendRequest, RegisteredBackendPlugin, String) -> Result[BackendInvocationResult, BackendError]
+
 pub fn verify_and_replay_bundle(String, ReleaseManifest, String, ToolPaths) -> Result[BundleVerifySummary, String]
 
 pub fn verify_impl_proof_receipt(ImplProofReceipt, String) -> Result[Unit, String]
@@ -132,6 +186,10 @@ pub fn verify_receipt_bundle_with_hashes(String, (String) -> Result[String, Stri
 
 pub fn verify_receipt_manifest_sha256(String, String) -> Result[Unit, String]
 
+pub fn verify_registered_plugin_cap(RegisteredBackendPlugin) -> Result[Unit, BackendError]
+
+pub fn verify_release_receipt_clean_tree(BackendReceipt) -> Result[Unit, BackendError]
+
 pub fn write_stderr_line(String) -> Unit
 
 pub fn write_text_file_host(String, String) -> Result[Unit, String]
@@ -139,6 +197,220 @@ pub fn write_text_file_host(String, String) -> Result[Unit, String]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendAttachmentRef {
+  name : String
+  media_type : String
+  sha256 : String
+  byte_length : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendError {
+  InvalidSchema(String)
+  InvalidManifest(String)
+  MissingMaxEvidenceLevel(String)
+  InvalidEvidenceLevel(String)
+  InvalidBackendFamily(String)
+  InvalidBackendMode(String)
+  DuplicatePlugin(String)
+  PluginNotRegistered(String)
+  PluginCapViolation(String)
+  EvidenceLevelExceedsCap(claimed~ : LatticeLevel, effective_cap~ : LatticeLevel)
+  InvalidVerdictWord(String)
+  NeedsRunForbiddenInReceipt
+  ForbiddenReceiptKind(kind~ : String, issuer_role~ : String)
+  NonConformingResponse(String)
+  RequestReceiptMismatch(field~ : String, expected~ : String, actual~ : String)
+  InvalidField(field~ : String, detail~ : String)
+  DigestMismatch(expected~ : String, actual~ : String)
+  DirtyTreeRejected(dirty_count~ : Int32, dirty_paths~ : Array[String])
+  CoordinatorAuditFailed(String)
+  QuintConfigInvalid(String)
+  LegacyQuintRunnerRejected(String)
+  InvalidJson(String)
+}
+pub fn BackendError::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendExtensionSlot {
+  key : String
+  value : BackendExtensionValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendExtensionValue {
+  ExtString(String)
+  ExtInt(Int32)
+  ExtBool(Bool)
+  ExtStringArray(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendFamily {
+  FamilyLean
+  FamilyVeil
+  FamilyLeanBvDecide
+  FamilyMoonProve
+  FamilyEasyCrypt
+  FamilyLlvmCtSmt
+  FamilyCbmc
+  FamilyBinsecRel
+  FamilyCryptoline
+  FamilySaw
+  FamilyBitwuzla
+  FamilyQuint
+  FamilyJasminCt
+  FamilyJasminChecksafety
+  FamilyUnitTest
+  FamilyDifferentialTest
+  FamilyFuzz
+  FamilyDudect
+  FamilyAsan
+  FamilyBenchmark
+  FamilyEmpiricalOther(String)
+}
+pub fn BackendFamily::canonical_name(Self) -> String
+pub fn BackendFamily::family_code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendGoalAxioms {
+  goal : String
+  axioms : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendInvocationResult {
+  row : String
+  backend_tool_id : String
+  tree : String
+  receipt : BackendReceipt
+  effective_cap : LatticeLevel
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendIssuer {
+  id : String
+  role : BackendIssuerRole
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendIssuerRole {
+  BackendLane
+  MasterCoordinator
+}
+pub fn BackendIssuerRole::as_str(Self) -> String
+pub fn BackendIssuerRole::code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendLimits {
+  timeout_s : Int32
+  memory_mb : Int32?
+  cpu_cores : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendMode {
+  ModeExhaustive
+  ModeBounded
+  ModeSimulation
+  ModeWitnessReachability
+  ModeMutantRefutation
+  ModeEmpirical
+}
+pub fn BackendMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendPluginManifest {
+  tool_id : String
+  backend_family : BackendFamily
+  max_evidence_level : LatticeLevel?
+  supported_modes : Array[BackendMode]
+  plugin_version : String
+}
+pub fn BackendPluginManifest::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendProvenance {
+  started_at : String
+  finished_at : String
+  exit_code : Int32
+  tool : String
+  command : Array[String]
+  host : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendReadEntry {
+  path : String
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendReceipt {
+  schema : String
+  kind : BackendReceiptKind
+  result : EvidenceVerdict
+  evidence_level : LatticeLevel
+  tree : String
+  dirty_count : Int32
+  dirty_paths : Array[String]
+  row : String
+  method_name : String
+  backend : String
+  checker_digest : String
+  toolchain_digest : String
+  limits : BackendLimits
+  reads : Array[BackendReadEntry]
+  attachments : Array[BackendAttachmentRef]
+  per_goal_axioms : Array[BackendGoalAxioms]
+  named_assumptions : Array[String]
+  issuer : BackendIssuer
+  provenance : BackendProvenance
+  extensions : Array[BackendExtensionSlot]
+  receipt_sha256 : String
+}
+pub fn BackendReceipt::create(kind~ : BackendReceiptKind, result~ : EvidenceVerdict, evidence_level~ : LatticeLevel, tree~ : String, dirty_count~ : Int32, dirty_paths? : Array[String], row~ : String, method_name~ : String, backend~ : String, checker_digest~ : String, toolchain_digest~ : String, limits~ : BackendLimits, reads? : Array[BackendReadEntry], attachments? : Array[BackendAttachmentRef], per_goal_axioms? : Array[BackendGoalAxioms], named_assumptions? : Array[String], issuer~ : BackendIssuer, provenance~ : BackendProvenance, extensions? : Array[BackendExtensionSlot]) -> Result[Self, BackendError]
+pub fn BackendReceipt::to_canonical_body_json(Self) -> String
+pub fn BackendReceipt::to_canonical_json(Self) -> String
+pub fn BackendReceipt::verify_self_digest(Self) -> Result[Unit, BackendError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendReceiptKind {
+  Evidence
+  Gate
+  RunOpen
+}
+pub fn BackendReceiptKind::as_str(Self) -> String
+pub fn BackendReceiptKind::code(Self) -> Int32
+
+pub struct BackendRegistry {
+  // private fields
+}
+pub fn BackendRegistry::get_registration(Self, String) -> RegisteredBackendPlugin?
+pub fn BackendRegistry::has_plugin(Self, String) -> Bool
+pub fn BackendRegistry::invoke(Self, BackendRequest) -> Result[BackendInvocationResult, BackendError]
+pub fn BackendRegistry::new() -> Self
+pub fn BackendRegistry::register(Self, &Backend) -> Result[RegisteredBackendPlugin, BackendError]
+pub fn BackendRegistry::register_manifest_only(Self, BackendPluginManifest) -> Result[RegisteredBackendPlugin, BackendError]
+pub fn BackendRegistry::registered_tool_ids(Self) -> Array[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendRequest {
+  row : String
+  backend_tool_id : String
+  tree : String
+  dirty_count : Int32
+  dirty_paths : Array[String]
+  method_name : String
+  mode : BackendMode
+  checker_digest : String
+  toolchain_digest : String
+  target_path : String
+  limits : BackendLimits
+  reads : Array[BackendReadEntry]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct BundleReceiptEntry {
   evidence_level : EvidenceLevel
@@ -198,6 +470,31 @@ pub(all) struct BvParam {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CoordinatorCheckEntry {
+  row : String
+  backend_tool_id : String
+  tree : String
+  status : CoordinatorRowStatus
+  effective_cap : LatticeLevel?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CoordinatorRowStatus {
+  Recorded(BackendReceipt)
+  NeedsRun(String)
+}
+pub fn CoordinatorRowStatus::is_needs_run(Self) -> Bool
+pub fn CoordinatorRowStatus::status_label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoordinatorStatusReport {
+  tree : String
+  entries : Array[CoordinatorCheckEntry]
+  invoked_via_uniform_interface : Bool
+}
+pub fn CoordinatorStatusReport::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CtLeakKind {
   SecretDependentBranch
   SecretDependentMemoryAddress
@@ -221,11 +518,42 @@ pub(all) enum EvidenceLevel {
 pub fn EvidenceLevel::canonical_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  VerdictProved
+  VerdictPassed
+  VerdictFailed
+  VerdictDisproved
+  VerdictCounterexample
+  VerdictTimeout
+  VerdictUnknown
+  VerdictUnsupported
+  VerdictCancelled
+  VerdictToolError
+}
+pub fn EvidenceVerdict::as_str(Self) -> String
+pub fn EvidenceVerdict::code(Self) -> Int32
+pub fn EvidenceVerdict::is_passing(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ExternalToolSpec {
   backend : ImplProofBackend
   default_binary : String
   version_args : Array[String]
   property_kind : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GateEvaluationResult {
+  gate_passes : Bool
+  is_release_gate : Bool
+  required_total : Int32
+  passed_count : Int32
+  needs_run_rows : Array[String]
+  failed_rows : Array[String]
+  dirty_rejected_rows : Array[String]
+  kind_rejected_rows : Array[String]
+  cap_rejected_rows : Array[String]
+  reasons : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -279,6 +607,18 @@ pub(all) struct ImplReceiptBundle {
   external_backend_probes : Array[BundleReceiptEntry]
 }
 pub fn ImplReceiptBundle::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LatticeLevel {
+  TierL0
+  TierL1
+  TierL2
+  TierL3
+}
+pub fn LatticeLevel::as_str(Self) -> String
+pub fn LatticeLevel::from_legacy_level(EvidenceLevel) -> Self
+pub fn LatticeLevel::from_rank(Int32) -> Self
+pub fn LatticeLevel::to_rank(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LeanAxiomAudit {
@@ -360,6 +700,91 @@ pub(all) struct ManifestProductionSource {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProveAllItem {
+  row : String
+  backend_tool_id : String
+  method_name : String
+  mode : BackendMode
+  target_path : String
+  checker_digest : String
+  limits : BackendLimits
+  reads : Array[BackendReadEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProveAllPlan {
+  tree : String
+  dirty_count : Int32
+  dirty_paths : Array[String]
+  toolchain_digest : String
+  items : Array[ProveAllItem]
+}
+
+pub struct QuintBackendPlugin {
+  tool_id : String
+  config : QuintPluginConfig
+  declared_max : LatticeLevel
+  plugin_version : String
+  executor : (QuintPluginConfig, BackendRequest) -> QuintPhaseOutcome
+}
+pub fn QuintBackendPlugin::new(tool_id~ : String, config~ : QuintPluginConfig, declared_max? : LatticeLevel, plugin_version? : String, executor~ : (QuintPluginConfig, BackendRequest) -> QuintPhaseOutcome) -> Self
+pub impl Backend for QuintBackendPlugin
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuintPhaseOutcome {
+  invariants_checked : Int32
+  invariants_passed : Int32
+  invariant_counterexample : String?
+  witnesses_checked : Int32
+  witnesses_reached : Int32
+  mutants_checked : Int32
+  mutants_killed : Int32
+  timed_out : Bool
+  tool_error : String?
+  exit_code : Int32
+  started_at : String
+  finished_at : String
+  host : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuintPluginConfig {
+  model_path : String
+  main_module : String
+  invariants : Array[String]
+  reachability_witnesses : Array[String]
+  mutant_paths : Array[String]
+  seed : Int32
+  max_samples : Int32
+  max_steps : Int32
+  strict_mutants : Bool
+  quint_bin : String
+  mode : QuintRunMode
+}
+pub fn QuintPluginConfig::config_sha256(Self) -> String
+pub fn QuintPluginConfig::new(model_path~ : String, main_module~ : String, invariants~ : Array[String], reachability_witnesses? : Array[String], mutant_paths? : Array[String], seed? : Int32, max_samples? : Int32, max_steps? : Int32, strict_mutants? : Bool, quint_bin? : String, mode? : QuintRunMode) -> Self
+pub fn QuintPluginConfig::to_canonical_json(Self) -> String
+pub fn QuintPluginConfig::validate(Self) -> Result[Unit, BackendError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuintRunMode {
+  QuintSimulation
+  QuintWitnessReachability
+  QuintMutantRefutation
+  QuintUnifiedAll
+}
+pub fn QuintRunMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegisteredBackendPlugin {
+  manifest : BackendPluginManifest
+  declared_max : LatticeLevel
+  core_cap : LatticeLevel
+  effective_max : LatticeLevel
+  was_clamped : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReleaseManifest {
   schema_version : String
   positive_obligations : Array[ManifestPositiveObligation]
@@ -393,3 +818,7 @@ pub(all) struct ToolProbeRecord {
 // Type aliases
 
 // Traits
+pub(open) trait Backend {
+  fn manifest(Self) -> BackendPluginManifest
+  fn invoke(Self, BackendRequest) -> Result[BackendReceipt, BackendError]
+}

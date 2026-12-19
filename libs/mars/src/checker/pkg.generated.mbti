@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub const Q04_EVIDENCE_SCHEMA_V2 : String = "silverfire-evidence/2"
+
+pub const Q04_NEEDS_RUN_STATUS : String = "NEEDS-RUN"
+
 pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
 
 pub fn apply_delta_with_context(@syntax.MarsDocument, @syntax.MarsDocument, CheckContext) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
@@ -24,6 +28,8 @@ pub fn check_backend_accepts_receipt(BackendKind, ProofPolarity, Q02EvidenceRece
 pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
 pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
+
+pub fn clamp_plugin_max_to_q02_cap(EvidenceLevel, BackendKind, SmtMode, Q02EvidenceReceipt?) -> EvidenceLevel
 
 pub fn classify_moon_prove_goal_output(String, String, String, String?, Bool) -> MoonProveGoalOutcome
 
@@ -48,6 +54,8 @@ pub fn eval_smt_exhaustive_predicate(BackendKind, SmtExhaustiveFields) -> Bool
 pub fn eval_smt_exhaustive_predicate_map(BackendKind, Map[String, String]) -> Bool
 
 pub fn evaluate_q02_graph(Array[Q02RowInput], Array[String]) -> Q02GraphResult
+
+pub fn evaluate_q04_gate(String, Array[(String, String)], Array[(String, String, Q04CoordinatorRowReport)], Map[String, Q04ClampedPlugin], Bool) -> Q04GateVerdict
 
 pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
@@ -85,6 +93,8 @@ pub fn parse_evidence_level(String) -> EvidenceLevel?
 
 pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
+pub fn parse_q04_receipt_kind(String) -> Q04ReceiptKind?
+
 pub fn paths_refer_to_same_file(String, String) -> Bool
 
 pub fn production_binding(@syntax.MarsDocument, @syntax.Block) -> (String, String)?
@@ -99,9 +109,17 @@ pub fn select_uses_any_member(Int32, Array[String], Array[String], Map[String, C
 
 pub fn source_contains_symbol(String, String) -> Bool
 
+pub fn validate_and_clamp_q04_plugin(Q04PluginManifest) -> Result[Q04ClampedPlugin, String]
+
 pub fn validate_consumer_uses_any_receipt(Array[UsesAnySelection], Array[UsesAnySelection], Map[String, ClosureStatus]) -> Result[Unit, String]
 
 pub fn validate_moon_prove_runner_outcome(MoonProveGoalOutcome, String) -> Result[Unit, String]
+
+pub fn validate_q04_backend_receipt(Q04BackendReceiptCheck, String, String, Q04ClampedPlugin) -> Result[EvidenceVerdict, String]
+
+pub fn validate_q04_quint_config(Q04QuintConfigSpec, EvidenceLevel) -> Result[EvidenceLevel, String]
+
+pub fn verify_q04_clamped_plugin(Q04ClampedPlugin) -> Result[Unit, String]
 
 pub fn verify_source_symbol(String, String) -> SymbolMatchResult
 
@@ -385,6 +403,80 @@ pub(all) struct Q02RowResult {
   satisfied : Bool
   audit_error : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04BackendReceiptCheck {
+  schema : String
+  kind : Q04ReceiptKind
+  issuer_is_backend_lane : Bool
+  row : String
+  backend : BackendKind
+  tree_sha : String
+  dirty_count : Int32
+  dirty_paths : Array[String]
+  result_word_raw : String
+  claimed_level : EvidenceLevel
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04ClampedPlugin {
+  tool_id : String
+  backend : BackendKind
+  declared_max : EvidenceLevel
+  core_cap : EvidenceLevel
+  effective_max : EvidenceLevel
+  was_clamped : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Q04CoordinatorRowReport {
+  HasReceipt(Q04BackendReceiptCheck)
+  NeedsRun(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04GateVerdict {
+  gate_passes : Bool
+  is_release_gate : Bool
+  required_total : Int32
+  passed_count : Int32
+  needs_run_rows : Array[String]
+  dirty_rejected_rows : Array[String]
+  kind_rejected_rows : Array[String]
+  cap_rejected_rows : Array[String]
+  failed_rows : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04PluginManifest {
+  tool_id : String
+  backend : BackendKind
+  declared_max_level : EvidenceLevel?
+  supports_exhaustive : Bool
+  supported_modes : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04QuintConfigSpec {
+  model_path : String
+  main_module : String
+  invariants : Array[String]
+  reachability_witnesses : Array[String]
+  mutant_paths : Array[String]
+  seed : Int32
+  max_samples : Int32
+  max_steps : Int32
+  strict_mutants : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Q04ReceiptKind {
+  Evidence
+  Gate
+  RunOpen
+}
+pub fn Q04ReceiptKind::as_str(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ReceiptEvidenceInfo {

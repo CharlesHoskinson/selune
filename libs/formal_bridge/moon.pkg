@@ -1,6 +1,7 @@
 pkgtype(kind: "library")
 
 import {
+  "hoskinson/formal_bridge/proofs" @proofs,
   "moonbitlang/core/encoding/utf8",
 }
 
@@ -12,7 +13,11 @@ options(
     "lean_bv.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "llvm_ct.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "adapters.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "backend_interface.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "prove_all.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "quint_plugin.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "formal_bridge_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "q04_backend_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "runner_native.mbt": [ "native" ],
     "live_native_wbtest.mbt": [ "native" ],
     "runner_nonnative.mbt": [ "wasm", "wasm-gc", "js" ],

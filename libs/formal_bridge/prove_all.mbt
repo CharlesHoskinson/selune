@@ -1,0 +1,816 @@
+///|
+/// Silverfire v1.0.0 Q04 Coordinator `prove-all` Orchestration, `NEEDS-RUN`
+/// Status Reporting, and Fail-Closed Stage / Release Gate Evaluation
+/// (`Q04-04`, `Q04-05`, `Q04-06`, `Q04-07`, `Q04-08`).
+///
+/// Gate decisions invoke the dual-prelude `moon prove` kernel in
+/// `hoskinson/formal_bridge/proofs` directly.
+
+///|
+/// One scheduled obligation item inside a `prove-all` plan (`Q04-04`).
+#derive(Eq, Debug)
+pub(all) struct ProveAllItem {
+  row : String
+  backend_tool_id : String
+  method_name : String
+  mode : BackendMode
+  target_path : String
+  checker_digest : String
+  limits : BackendLimits
+  reads : Array[BackendReadEntry]
+}
+
+///|
+/// Single-tree multi-Backend `prove-all` execution plan (`Q04-04`).
+#derive(Eq, Debug)
+pub(all) struct ProveAllPlan {
+  tree : String
+  dirty_count : Int
+  dirty_paths : Array[String]
+  toolchain_digest : String
+  items : Array[ProveAllItem]
+}
+
+///|
+/// Per-row status inside a coordinator status report (`Q04-05`).
+/// `NeedsRun` exists ONLY in coordinator reports and NEVER inside a Receipt.
+#derive(Eq, Debug)
+pub(all) enum CoordinatorRowStatus {
+  Recorded(BackendReceipt)
+  NeedsRun(String)
+}
+
+///|
+pub fn CoordinatorRowStatus::status_label(self : CoordinatorRowStatus) -> String {
+  match self {
+    Recorded(rec) => rec.result.as_str()
+    NeedsRun(_) => COORDINATOR_NEEDS_RUN_STATUS
+  }
+}
+
+///|
+pub fn CoordinatorRowStatus::is_needs_run(self : CoordinatorRowStatus) -> Bool {
+  match self {
+    NeedsRun(_) => true
+    Recorded(_) => false
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct CoordinatorCheckEntry {
+  row : String
+  backend_tool_id : String
+  tree : String
+  status : CoordinatorRowStatus
+  effective_cap : LatticeLevel?
+}
+
+///|
+/// Coordinator status report produced by `run_prove_all` or
+/// `build_coordinator_status_report` (`Q04-04`, `Q04-05`).
+#derive(Eq, Debug)
+pub(all) struct CoordinatorStatusReport {
+  tree : String
+  entries : Array[CoordinatorCheckEntry]
+  invoked_via_uniform_interface : Bool
+}
+
+///|
+pub fn CoordinatorStatusReport::to_canonical_json(
+  self : CoordinatorStatusReport,
+) -> String {
+  let sb = StringBuilder()
+  sb.write_string("{\"entries\":[")
+  for i = 0; i < self.entries.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let e = self.entries[i]
+    sb.write_string("{\"backend_tool_id\":")
+    write_quoted_json_str(sb, e.backend_tool_id)
+    match e.effective_cap {
+      Some(cap) => {
+        sb.write_string(",\"effective_cap\":")
+        write_quoted_json_str(sb, cap.as_str())
+      }
+      None => ()
+    }
+    match e.status {
+      Recorded(rec) => {
+        sb.write_string(",\"receipt\":")
+        sb.write_string(rec.to_canonical_json())
+        sb.write_string(",\"status\":")
+        write_quoted_json_str(sb, rec.result.as_str())
+      }
+      NeedsRun(reason) => {
+        sb.write_string(",\"needs_run_reason\":")
+        write_quoted_json_str(sb, reason)
+        sb.write_string(",\"status\":")
+        write_quoted_json_str(sb, COORDINATOR_NEEDS_RUN_STATUS)
+      }
+    }
+    sb.write_string(",\"row\":")
+    write_quoted_json_str(sb, e.row)
+    sb.write_string(",\"tree\":")
+    write_quoted_json_str(sb, e.tree)
+    sb.write_char('}')
+  }
+  sb.write_string("],\"invoked_via_uniform_interface\":")
+  sb.write_string(if self.invoked_via_uniform_interface { "true" } else { "false" })
+  sb.write_string(",\"schema\":\"silverfire-coordinator-report/1\",\"tree\":")
+  write_quoted_json_str(sb, self.tree)
+  sb.write_char('}')
+  sb.to_string()
+}
+
+///|
+fn array_contains_str(xs : Array[String], needle : String) -> Bool {
+  for s in xs {
+    if s == needle {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Execute `prove-all` across every scheduled `(row, backend)` item strictly
+/// through `BackendRegistry::invoke` on ONE active tree (`Q04-04`).
+///
+/// Any scheduled item whose Backend plugin is not registered (or excluded by
+/// `execute_tools`) is reported as `CoordinatorRowStatus::NeedsRun` with NO
+/// `Receipt` emitted (`Q04-05`).
+pub fn run_prove_all(
+  registry : BackendRegistry,
+  plan : ProveAllPlan,
+  execute_tools? : Array[String]? = None,
+) -> Result[CoordinatorStatusReport, BackendError] {
+  if !is_valid_git_tree_sha(plan.tree) {
+    return Err(
+      InvalidField(
+        field="plan.tree",
+        detail="prove-all requires a valid single active tree SHA: " + plan.tree,
+      ),
+    )
+  }
+  if plan.dirty_count < 0 {
+    return Err(
+      InvalidField(field="plan.dirty_count", detail="dirty_count must be >= 0"),
+    )
+  }
+  if !is_valid_sha256_hex(plan.toolchain_digest) {
+    return Err(
+      InvalidField(
+        field="plan.toolchain_digest",
+        detail="must be 64-char lowercase hex sha256",
+      ),
+    )
+  }
+  let entries : Array[CoordinatorCheckEntry] = []
+  for item in plan.items {
+    if !is_valid_row_key(item.row) {
+      return Err(
+        InvalidField(field="item.row", detail="invalid row key: " + item.row),
+      )
+    }
+    let scheduled_now = match execute_tools {
+      Some(allow) => array_contains_str(allow, item.backend_tool_id)
+      None => true
+    }
+    if !scheduled_now {
+      let cap_opt = match registry.get_registration(item.backend_tool_id) {
+        Some(r) => Some(r.effective_max)
+        None => None
+      }
+      entries.push({
+        row: item.row,
+        backend_tool_id: item.backend_tool_id,
+        tree: plan.tree,
+        status: NeedsRun("backend run deferred on active tree"),
+        effective_cap: cap_opt,
+      })
+      continue
+    }
+    if !registry.has_plugin(item.backend_tool_id) {
+      let cap_opt = match registry.get_registration(item.backend_tool_id) {
+        Some(r) => Some(r.effective_max)
+        None => None
+      }
+      entries.push({
+        row: item.row,
+        backend_tool_id: item.backend_tool_id,
+        tree: plan.tree,
+        status: NeedsRun(
+          "no live backend plugin registered for tool_id=" + item.backend_tool_id,
+        ),
+        effective_cap: cap_opt,
+      })
+      continue
+    }
+    let req : BackendRequest = {
+      row: item.row,
+      backend_tool_id: item.backend_tool_id,
+      tree: plan.tree,
+      dirty_count: plan.dirty_count,
+      dirty_paths: plan.dirty_paths,
+      method_name: item.method_name,
+      mode: item.mode,
+      checker_digest: item.checker_digest,
+      toolchain_digest: plan.toolchain_digest,
+      target_path: item.target_path,
+      limits: item.limits,
+      reads: item.reads,
+    }
+    let inv = match registry.invoke(req) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    entries.push({
+      row: inv.row,
+      backend_tool_id: inv.backend_tool_id,
+      tree: inv.tree,
+      status: Recorded(inv.receipt),
+      effective_cap: Some(inv.effective_cap),
+    })
+  }
+  Ok({ tree: plan.tree, entries, invoked_via_uniform_interface: true })
+}
+
+///|
+/// Build a coordinator status report from collected evidence Receipts on
+/// `active_tree` (`Q04-05`). Any required `(row, backend)` lacking a current-tree
+/// evidence Receipt is explicitly reported as `NeedsRun` (never omitted and never
+/// written as a Receipt result word).
+pub fn build_coordinator_status_report(
+  active_tree : String,
+  required_items : Array[(String, String)],
+  receipts : Array[BackendReceipt],
+  registry : BackendRegistry,
+) -> Result[CoordinatorStatusReport, BackendError] {
+  if !is_valid_git_tree_sha(active_tree) {
+    return Err(
+      InvalidField(
+        field="active_tree",
+        detail="invalid active tree SHA: " + active_tree,
+      ),
+    )
+  }
+  // Pre-validate every supplied receipt for self-digest and evidence-only kind (Q04-07)
+  for rec in receipts {
+    match rec.verify_self_digest() {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    if !@proofs.backend_receipt_kind_allowed(
+        rec.kind.code(),
+        rec.issuer.role.code(),
+      ) {
+      return Err(
+        ForbiddenReceiptKind(
+          kind=rec.kind.as_str(),
+          issuer_role=rec.issuer.role.as_str(),
+        ),
+      )
+    }
+  }
+  let entries : Array[CoordinatorCheckEntry] = []
+  for pair in required_items {
+    let (row, tool_id) = pair
+    let reg_opt = registry.get_registration(tool_id)
+    let cap_opt = match reg_opt {
+      Some(r) => Some(r.effective_max)
+      None => None
+    }
+    let family_name = match reg_opt {
+      Some(r) => r.manifest.backend_family.canonical_name()
+      None => ""
+    }
+    let mut matched : BackendReceipt? = None
+    for rec in receipts {
+      let backend_matches = rec.backend == tool_id ||
+        (family_name.length() > 0 && rec.backend == family_name)
+      if rec.row == row && backend_matches && rec.tree == active_tree {
+        matched = Some(rec)
+        break
+      }
+    }
+    match matched {
+      Some(rec) =>
+        entries.push({
+          row,
+          backend_tool_id: tool_id,
+          tree: active_tree,
+          status: Recorded(rec),
+          effective_cap: cap_opt,
+        })
+      None =>
+        entries.push({
+          row,
+          backend_tool_id: tool_id,
+          tree: active_tree,
+          status: NeedsRun("missing current-tree evidence receipt on " + active_tree),
+          effective_cap: cap_opt,
+        })
+    }
+  }
+  Ok({ tree: active_tree, entries, invoked_via_uniform_interface: true })
+}
+
+///|
+/// Audit a coordinator status report (`Q04-04`, `Q04-05`, `Q04-07` negative controls):
+/// - Rejects reports not produced through the uniform Backend interface
+/// - Rejects divergent trees across entries or receipts
+/// - Rejects reports omitting any required `(row, backend)` obligation
+/// - Rejects any receipt carrying prohibited kind (`gate` / `run-open`)
+pub fn audit_coordinator_status_report(
+  report : CoordinatorStatusReport,
+  required_items : Array[(String, String)],
+  active_tree : String,
+) -> Result[Unit, BackendError] {
+  if !report.invoked_via_uniform_interface {
+    return Err(
+      CoordinatorAuditFailed(
+        "prove-all bypassed the uniform Backend interface",
+      ),
+    )
+  }
+  if report.tree != active_tree {
+    return Err(
+      CoordinatorAuditFailed(
+        "report tree " + report.tree + " != active tree " + active_tree,
+      ),
+    )
+  }
+  for e in report.entries {
+    if e.tree != active_tree {
+      return Err(
+        CoordinatorAuditFailed(
+          "entry for row " +
+          e.row +
+          " recorded on divergent tree " +
+          e.tree +
+          " (expected " +
+          active_tree +
+          ")",
+        ),
+      )
+    }
+    match e.status {
+      Recorded(rec) => {
+        match rec.verify_self_digest() {
+          Ok(_) => ()
+          Err(err) => return Err(err)
+        }
+        if rec.tree != active_tree {
+          return Err(
+            CoordinatorAuditFailed(
+              "receipt for row " +
+              e.row +
+              " bound to divergent tree " +
+              rec.tree +
+              " (expected " +
+              active_tree +
+              ")",
+            ),
+          )
+        }
+        if !@proofs.backend_receipt_kind_allowed(
+            rec.kind.code(),
+            rec.issuer.role.code(),
+          ) {
+          return Err(
+            ForbiddenReceiptKind(
+              kind=rec.kind.as_str(),
+              issuer_role=rec.issuer.role.as_str(),
+            ),
+          )
+        }
+      }
+      NeedsRun(_) => ()
+    }
+  }
+  for pair in required_items {
+    let (row, tool_id) = pair
+    let mut found = false
+    for e in report.entries {
+      if e.row == row && e.backend_tool_id == tool_id {
+        found = true
+        break
+      }
+    }
+    if !found {
+      return Err(
+        CoordinatorAuditFailed(
+          "required check (" +
+          row +
+          ", " +
+          tool_id +
+          ") omitted from coordinator status report",
+        ),
+      )
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Reject custom aggregate verdict files / bespoke prove-all JSON outputs
+/// (`Q04-04` negative control).
+pub fn audit_prove_all_raw_json(
+  raw_json : String,
+  active_tree : String,
+) -> Result[Unit, BackendError] {
+  let root = match parse_json_strict(raw_json) {
+    Ok(v) => v
+    Err(e) => return Err(InvalidJson(e))
+  }
+  let obj = match root {
+    JObj(m) => m
+    _ =>
+      return Err(
+        CoordinatorAuditFailed("prove-all output root must be a JSON object"),
+      )
+  }
+  if obj.contains("custom_verdict") ||
+    obj.contains("aggregate_verdict") ||
+    obj.contains("summary_status") {
+    return Err(
+      CoordinatorAuditFailed(
+        "custom aggregate verdict type is prohibited by Q04-04",
+      ),
+    )
+  }
+  let schema = match obj_get_str(obj, "schema") {
+    Ok(s) => s
+    Err(_) =>
+      return Err(
+        CoordinatorAuditFailed(
+          "prove-all report missing required schema silverfire-coordinator-report/1",
+        ),
+      )
+  }
+  if schema != "silverfire-coordinator-report/1" {
+    return Err(
+      CoordinatorAuditFailed(
+        "unexpected prove-all report schema (bespoke format rejected): " + schema,
+      ),
+    )
+  }
+  let uniform = match obj_get_bool(obj, "invoked_via_uniform_interface") {
+    Ok(b) => b
+    Err(_) => false
+  }
+  if !uniform {
+    return Err(
+      CoordinatorAuditFailed(
+        "prove-all report was not produced via uniform Backend interface",
+      ),
+    )
+  }
+  let tree = match obj_get_str(obj, "tree") {
+    Ok(s) => s
+    Err(e) => return Err(CoordinatorAuditFailed(e))
+  }
+  if tree != active_tree {
+    return Err(
+      CoordinatorAuditFailed(
+        "prove-all tree " + tree + " != active tree " + active_tree,
+      ),
+    )
+  }
+  let entries = match obj_get_arr(obj, "entries") {
+    Ok(a) => a
+    Err(e) => return Err(CoordinatorAuditFailed(e))
+  }
+  for item in entries {
+    match item {
+      JObj(em) => {
+        let et = match obj_get_str(em, "tree") {
+          Ok(s) => s
+          Err(e) => return Err(CoordinatorAuditFailed(e))
+        }
+        if et != active_tree {
+          return Err(
+            CoordinatorAuditFailed(
+              "prove-all entry bound to divergent tree: " + et,
+            ),
+          )
+        }
+        let st = match obj_get_str(em, "status") {
+          Ok(s) => s
+          Err(e) => return Err(CoordinatorAuditFailed(e))
+        }
+        if st == COORDINATOR_NEEDS_RUN_STATUS {
+          if em.contains("receipt") {
+            return Err(
+              CoordinatorAuditFailed(
+                "NEEDS-RUN entry must NOT carry a Receipt object (Q04-05)",
+              ),
+            )
+          }
+        } else {
+          match parse_evidence_verdict_strict(st) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+          match em.get("receipt") {
+            Some(JObj(rm)) => {
+              let rec_schema = match obj_get_str(rm, "schema") {
+                Ok(s) => s
+                Err(_) => ""
+              }
+              if rec_schema != SILVERFIRE_EVIDENCE_SCHEMA_V2 {
+                return Err(
+                  CoordinatorAuditFailed(
+                    "entry receipt is not silverfire-evidence/2",
+                  ),
+                )
+              }
+              let rec_tree = match obj_get_str(rm, "tree") {
+                Ok(s) => s
+                Err(_) => ""
+              }
+              if rec_tree != active_tree {
+                return Err(
+                  CoordinatorAuditFailed(
+                    "entry receipt tree " + rec_tree + " != " + active_tree,
+                  ),
+                )
+              }
+              let rec_kind = match obj_get_str(rm, "kind") {
+                Ok(s) => s
+                Err(_) => ""
+              }
+              if rec_kind != "evidence" {
+                return Err(
+                  ForbiddenReceiptKind(kind=rec_kind, issuer_role="unknown"),
+                )
+              }
+              let rec_res = match obj_get_str(rm, "result") {
+                Ok(s) => s
+                Err(_) => ""
+              }
+              match parse_evidence_verdict_strict(rec_res) {
+                Ok(_) => ()
+                Err(e) => return Err(e)
+              }
+            }
+            _ =>
+              return Err(
+                CoordinatorAuditFailed(
+                  "non-NEEDS-RUN entry must carry a silverfire-evidence/2 receipt",
+                ),
+              )
+          }
+        }
+      }
+      _ =>
+        return Err(
+          CoordinatorAuditFailed("prove-all entry must be a JSON object"),
+        )
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Fail-closed Stage / Release Gate evaluation result (`Q04-06`, `Q04-07`, `Q04-08`).
+#derive(Eq, Debug)
+pub(all) struct GateEvaluationResult {
+  gate_passes : Bool
+  is_release_gate : Bool
+  required_total : Int
+  passed_count : Int
+  needs_run_rows : Array[String]
+  failed_rows : Array[String]
+  dirty_rejected_rows : Array[String]
+  kind_rejected_rows : Array[String]
+  cap_rejected_rows : Array[String]
+  reasons : Array[String]
+}
+
+///|
+fn evaluate_gate_internal(
+  report : CoordinatorStatusReport,
+  required_items : Array[(String, String)],
+  registry : BackendRegistry,
+  is_release_gate : Bool,
+) -> GateEvaluationResult {
+  let needs_run_rows : Array[String] = []
+  let failed_rows : Array[String] = []
+  let dirty_rejected_rows : Array[String] = []
+  let kind_rejected_rows : Array[String] = []
+  let cap_rejected_rows : Array[String] = []
+  let reasons : Array[String] = []
+  let mut passed_count = 0
+
+  if !report.invoked_via_uniform_interface {
+    reasons.push("coordinator report bypassed uniform Backend interface (Q04-04)")
+    return {
+      gate_passes: false,
+      is_release_gate,
+      required_total: required_items.length(),
+      passed_count: 0,
+      needs_run_rows,
+      failed_rows,
+      dirty_rejected_rows,
+      kind_rejected_rows,
+      cap_rejected_rows,
+      reasons,
+    }
+  }
+
+  for pair in required_items {
+    let (row, tool_id) = pair
+    let mut entry_opt : CoordinatorCheckEntry? = None
+    for e in report.entries {
+      if e.row == row && e.backend_tool_id == tool_id {
+        entry_opt = Some(e)
+        break
+      }
+    }
+    match entry_opt {
+      None => {
+        needs_run_rows.push(row)
+        reasons.push(
+          "row " + row + " (" + tool_id + ") omitted from report => NEEDS-RUN",
+        )
+      }
+      Some(entry) =>
+        match entry.status {
+          NeedsRun(reason) => {
+            // Proved kernel check: NEEDS-RUN NEVER passes (Q04-06)
+            let ok = @proofs.gate_check_passes_kernel(
+              false, true, 0, 0, 6, true, true, is_release_gate, 0, 0,
+            )
+            if !ok {
+              needs_run_rows.push(row)
+              reasons.push(
+                "row " + row + " (" + tool_id + ") is NEEDS-RUN: " + reason,
+              )
+            }
+          }
+          Recorded(rec) => {
+            let digest_ok = rec.verify_self_digest() is Ok(_)
+            let kind_ok = @proofs.backend_receipt_kind_allowed(
+              rec.kind.code(),
+              rec.issuer.role.code(),
+            )
+            if !kind_ok {
+              kind_rejected_rows.push(row)
+              reasons.push(
+                "row " +
+                row +
+                " rejected: prohibited receipt kind=" +
+                rec.kind.as_str() +
+                " role=" +
+                rec.issuer.role.as_str() +
+                " (Q04-07)",
+              )
+            }
+            let tree_matches = entry.tree == report.tree &&
+              rec.tree == report.tree &&
+              rec.row == row
+            let cap_ok = match registry.get_registration(tool_id) {
+              Some(reg) =>
+                @proofs.receipt_level_within_cap(
+                  rec.evidence_level.to_rank(),
+                  reg.effective_max.to_rank(),
+                )
+              None =>
+                match entry.effective_cap {
+                  Some(cap) =>
+                    @proofs.receipt_level_within_cap(
+                      rec.evidence_level.to_rank(),
+                      cap.to_rank(),
+                    )
+                  None => false
+                }
+            }
+            if !cap_ok {
+              cap_rejected_rows.push(row)
+              reasons.push(
+                "row " +
+                row +
+                " rejected: evidence_level " +
+                rec.evidence_level.as_str() +
+                " exceeds clamped plugin cap (Q04-03)",
+              )
+            }
+            let clean_ok = @proofs.release_gate_clean_tree_kernel(
+              rec.dirty_count,
+              rec.dirty_paths.length(),
+            )
+            if is_release_gate && !clean_ok {
+              dirty_rejected_rows.push(row)
+              reasons.push(
+                "row " +
+                row +
+                " rejected at release Gate: dirty_count=" +
+                rec.dirty_count.to_string() +
+                ", dirty_paths=" +
+                rec.dirty_paths.length().to_string() +
+                " (Q04-08)",
+              )
+            }
+            let check_passes = digest_ok &&
+              @proofs.gate_check_passes_kernel(
+                true,
+                false,
+                rec.kind.code(),
+                rec.issuer.role.code(),
+                rec.result.code(),
+                tree_matches,
+                cap_ok,
+                is_release_gate,
+                rec.dirty_count,
+                rec.dirty_paths.length(),
+              )
+            if check_passes {
+              passed_count = passed_count + 1
+            } else if kind_ok && cap_ok && (!is_release_gate || clean_ok) {
+              failed_rows.push(row)
+              reasons.push(
+                "row " +
+                row +
+                " failed gate check: verdict=" +
+                rec.result.as_str() +
+                ", tree_matches=" +
+                tree_matches.to_string() +
+                ", digest_ok=" +
+                digest_ok.to_string(),
+              )
+            }
+          }
+        }
+    }
+  }
+
+  let gate_passes = @proofs.stage_gate_aggregate_passes_kernel(
+    required_items.length(),
+    passed_count,
+    needs_run_rows.length(),
+    failed_rows.length(),
+    dirty_rejected_rows.length(),
+    kind_rejected_rows.length(),
+    cap_rejected_rows.length(),
+  )
+  if required_items.length() == 0 {
+    reasons.push("zero required checks cannot pass a Gate")
+  }
+  {
+    gate_passes,
+    is_release_gate,
+    required_total: required_items.length(),
+    passed_count,
+    needs_run_rows,
+    failed_rows,
+    dirty_rejected_rows,
+    kind_rejected_rows,
+    cap_rejected_rows,
+    reasons,
+  }
+}
+
+///|
+/// Evaluate a stage Gate (`Q04-06`, `Q04-07`).
+/// Any `NEEDS-RUN` entry or prohibited receipt kind blocks stage exit.
+pub fn evaluate_stage_gate(
+  report : CoordinatorStatusReport,
+  required_items : Array[(String, String)],
+  registry : BackendRegistry,
+) -> GateEvaluationResult {
+  evaluate_gate_internal(report, required_items, registry, false)
+}
+
+///|
+/// Evaluate a release Gate (`Q04-06`, `Q04-07`, `Q04-08`).
+/// Rejects `NEEDS-RUN`, prohibited receipt kinds, cap violations, AND any
+/// dirty-tree receipt (`dirty_count > 0` or non-empty `dirty_paths`).
+pub fn evaluate_release_gate(
+  report : CoordinatorStatusReport,
+  required_items : Array[(String, String)],
+  registry : BackendRegistry,
+) -> GateEvaluationResult {
+  evaluate_gate_internal(report, required_items, registry, true)
+}
+
+///|
+/// Standalone release-gate tree cleanliness check (`Q04-08`).
+pub fn verify_release_receipt_clean_tree(
+  receipt : BackendReceipt,
+) -> Result[Unit, BackendError] {
+  if !@proofs.release_gate_clean_tree_kernel(
+      receipt.dirty_count,
+      receipt.dirty_paths.length(),
+    ) {
+    return Err(
+      DirtyTreeRejected(
+        dirty_count=receipt.dirty_count,
+        dirty_paths=receipt.dirty_paths,
+      ),
+    )
+  }
+  Ok(())
+}

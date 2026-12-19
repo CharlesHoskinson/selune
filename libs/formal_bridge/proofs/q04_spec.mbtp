@@ -1,0 +1,62 @@
+///|
+/// Formally verified specification predicates for the Silverfire v1.0.0 Q04
+/// Auditor / Backend Plugin Interface (`Q04-01`..`Q04-09`).
+
+///|
+/// Four-tier non-upgradable Silverfire evidence lattice ranks:
+/// 0 = L0 (empirical), 1 = L1 (bounded / Quint), 2 = L2 (implementation / bv_decide / SMT exhaustive),
+/// 3 = L3 (strict Lean / Veil kernel audit).
+predicate valid_level(lvl : Int) {
+  0 <= lvl && lvl <= 3
+}
+
+///|
+/// Declared Backend family codes (aligned 1-to-1 with Q02):
+/// 0 = empirical (tests, fuzz, dudect, asan, benchmark) -> cap L0
+/// 1 = quint / jasmin-ct / jasmin-checksafety -> cap L1
+/// 2 = smt / bmc (llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw, bitwuzla) -> cap L2 iff exhaustive else L1
+/// 3 = moon_prove / easycrypt -> cap L2
+/// 4 = lean_bv_decide -> cap L2 iff lane audit passes else L0 (never L3)
+/// 5 = strict lean / veil -> cap L3 iff strict axiom audit passes else L0
+predicate valid_backend_family(f : Int) {
+  0 <= f && f <= 5
+}
+
+///|
+/// Receipt issuer kind codes:
+/// 0 = evidence (the ONLY kind allowed from the Backend interface, Q04-07)
+/// 1 = gate (prohibited from Backend interface)
+/// 2 = run-open (prohibited from Backend interface)
+predicate valid_receipt_kind(k : Int) {
+  0 <= k && k <= 2
+}
+
+///|
+/// Receipt issuer role codes:
+/// 0 = backend-lane
+/// 1 = master-coordinator
+predicate valid_issuer_role(r : Int) {
+  0 <= r && r <= 1
+}
+
+///|
+/// Strict 10-word Silverfire EvidenceVerdict codes:
+/// 0 = proved, 1 = passed, 2 = failed, 3 = disproved, 4 = counterexample,
+/// 5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
+/// Note: NEEDS-RUN is NOT a verdict code and cannot appear in any Receipt.
+predicate valid_verdict_code(v : Int) {
+  0 <= v && v <= 9
+}
+
+///|
+/// Only `proved` (0) and `passed` (1) are passing verdicts.
+/// `timeout` (5), `unknown` (6), `unsupported` (7), `cancelled` (8), `tool-error` (9)
+/// and negative verdicts (`failed`, `disproved`, `counterexample`) are never passing.
+predicate is_passing_verdict(v : Int) {
+  v == 0 || v == 1
+}
+
+///|
+predicate is_min2(res : Int, a : Int, b : Int) {
+  res <= a && res <= b && (res == a || res == b)
+}
