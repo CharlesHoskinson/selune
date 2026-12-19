@@ -1,0 +1,12 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/silverfire_dbos_adapter" @dbos,
+  "hoskinson/agentic_evidence" @ev,
+  "hoskinson/agentic_runtime" @rt,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+}

@@ -447,6 +447,68 @@ fn print_usage() -> Unit {
   println("  adapter resolve-ext <plugins-dir> <.ext> [--json]")
   println("  adapter run-checks <manifest.json> --repo <dir> [--timeout-s N] [--no-bwrap] [--json]")
   println("  adapter check-json <file>")
+  println("  adapter check-dbos-boundary <repo-root> [--json]")
+}
+
+///|
+fn cmd_check_dbos_boundary(repo_root : String, json_mode : Bool) -> Int {
+  let adapter_mod_path = join_path(
+    repo_root,
+    @src.CANONICAL_DBOS_ADAPTER_REL_PATH + "/moon.mod",
+  )
+  let adapter_mod = @fs.read_file_to_string(adapter_mod_path) catch { _ => "" }
+  let core_paths : Array[String] = [
+    "libs/evidence/moon.mod",
+    "libs/evidence/moon.pkg",
+    "libs/coordinator/moon.mod",
+    "libs/coordinator/moon.pkg",
+    "libs/runtime/moon.mod",
+    "libs/runtime/moon.pkg",
+    "libs/runtime/replay_verifier.mbt",
+    "libs/mars/moon.mod",
+  ]
+  let core_files : Array[(String, String)] = []
+  for rel in core_paths {
+    let full = join_path(repo_root, rel)
+    let exists = @fs.is_file(full) catch { _ => false }
+    if exists {
+      let txt = @fs.read_file_to_string(full) catch { _ => "" }
+      core_files.push((rel, txt))
+    }
+  }
+  let rep = @src.verify_dbos_packaging_boundary(
+    @src.CANONICAL_DBOS_ADAPTER_REL_PATH,
+    adapter_mod,
+    core_files,
+  )
+  if json_mode {
+    let sb = StringBuilder()
+    sb.write_string("{\"ok\":")
+    sb.write_string(if rep.ok { "true" } else { "false" })
+    sb.write_string(",\"result\":\"")
+    sb.write_string(if rep.ok { "passed" } else { "failed" })
+    sb.write_string("\",\"adapter_path\":\"")
+    sb.write_string(@src.escape_json(rep.adapter_path))
+    sb.write_string("\",\"violations\":[")
+    for i = 0; i < rep.violations.length(); i = i + 1 {
+      if i > 0 {
+        sb.write_char(',')
+      }
+      sb.write_char('"')
+      sb.write_string(@src.escape_json(rep.violations[i]))
+      sb.write_char('"')
+    }
+    sb.write_string("]}")
+    println(sb.to_string())
+  } else if rep.ok {
+    println("DBOS BOUNDARY passed: " + rep.adapter_path)
+  } else {
+    println("DBOS BOUNDARY failed:")
+    for v in rep.violations {
+      println("  - " + v)
+    }
+  }
+  if rep.ok { 0 } else { 1 }
 }
 
 ///|
@@ -494,6 +556,13 @@ fn main {
         2
       } else {
         cmd_check_json(pos[0])
+      }
+    "check-dbos-boundary" =>
+      if pos.length() < 1 {
+        println("error: check-dbos-boundary requires <repo-root>")
+        2
+      } else {
+        cmd_check_dbos_boundary(pos[0], json_mode)
       }
     "-h" | "--help" | "help" => {
       print_usage()

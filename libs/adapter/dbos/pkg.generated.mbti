@@ -1,0 +1,48 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/silverfire_dbos_adapter"
+
+import {
+  "hoskinson/agentic_evidence",
+  "hoskinson/agentic_runtime",
+  "hoskinson/selune_coordinator",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_dbos_entry_json(String, Bytes?) -> Result[DbosAgendaEntry, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DbosAgendaEntry {
+  workflow_id : String
+  cell_id : String
+  row : String
+  method_name : String
+  backend : String
+  tree_oid : String
+  toolchain_digest : String
+  evidence_receipt_sha256 : String
+  raw_receipt_bytes : Bytes?
+  observed_result : @agentic_evidence.EvidenceStatus
+  observed_level : @agentic_evidence.EvidenceLevel
+  replay_log_bytes : Bytes
+  replay_log_sha256 : String
+  exit_code : Int32
+}
+
+pub struct DbosReplayAdapter {
+  // private fields
+}
+pub fn DbosReplayAdapter::agenda_id(Self) -> String
+pub fn DbosReplayAdapter::new(agenda_id~ : String) -> Self
+pub fn DbosReplayAdapter::record_entry(Self, DbosAgendaEntry) -> Result[Unit, String]
+pub fn DbosReplayAdapter::record_unverified_entry_for_test(Self, DbosAgendaEntry) -> Unit
+pub impl @agentic_evidence.ReplayVerifier for DbosReplayAdapter
+pub impl @agentic_runtime.ReplayVerifier for DbosReplayAdapter
+pub impl @selune_coordinator.ReplayVerifier for DbosReplayAdapter
+
+// Type aliases
+
+// Traits

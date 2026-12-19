@@ -4,6 +4,7 @@ supported_targets = "native"
 
 import {
   "hoskinson/selune_warden" @warden,
+  "hoskinson/agentic_evidence" @ev,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
 }

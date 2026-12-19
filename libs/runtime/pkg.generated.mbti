@@ -10,6 +10,8 @@ pub fn[R, A, E] bracket_protected_sync(String, CancelToken, ClockService, Int64,
 
 pub fn[R, A, E] bracket_protected_sync_with_cause(String, CancelToken, ClockService, Int64, () -> Outcome[R, E], (R) -> Result[Unit, String], (R, CancelToken) -> Outcome[A, E]) -> (Outcome[A, E], Cause[E])
 
+pub fn replay_sha256_bytes_hex(Bytes) -> String
+
 pub fn[A, E] run_fail_fast_sync(Array[(String, (CancelToken) -> Outcome[A, E])], CancelToken) -> Outcome[Array[A], E]
 
 pub fn[A] run_tx((TxJournal) -> A) -> TxStatus[A]
@@ -19,6 +21,8 @@ pub fn[A] run_tx_isolated((TxJournal) -> A) -> TxStatus[A]
 pub fn[A] run_tx_retry_scheduled(Schedule, ClockService, (TxJournal) -> A, on_retry? : (Int32, Int64) -> Unit, rng_unit? : Double) -> TxStatus[A]
 
 pub fn[A] run_tx_with_retry(Int32, (TxJournal) -> A, on_retry? : (Int32) -> Unit) -> TxStatus[A]
+
+pub fn[V : ReplayVerifier] verify_replay_via_interface(V, ReplayClaim) -> Result[ReplayCheckOutcome, String]
 
 pub fn[A, E] with_scope_sync(CancelToken, ClockService, Int64, (Scope, CancelToken) -> Outcome[A, E]) -> (Outcome[A, E], Cause[E])
 
@@ -274,6 +278,24 @@ pub(all) enum Reason[E] {
   Cleanup(CleanupFailure)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayCheckOutcome {
+  ReplayMatched(tree_oid~ : String, toolchain_digest~ : String, result~ : EvidenceStatus, evidence_level~ : String, replay_log_bytes~ : Bytes, replay_log_sha256~ : String)
+  ReplayDiverged(field~ : String, expected~ : String, actual~ : String, replay_log_sha256~ : String)
+  ReplayUnavailable(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplayClaim {
+  tree_oid : String
+  toolchain_digest : String
+  subject : String
+  command : Array[String]
+  expected_result : EvidenceStatus
+  expected_level : String
+  evidence_receipt_sha256 : String
+}
+
 pub struct ResourceScope {
   entries : Array[CleanupEntry]
   mut closed : Bool
@@ -431,3 +453,6 @@ pub(all) struct WorktreeHandle {
 // Type aliases
 
 // Traits
+pub(open) trait ReplayVerifier {
+  fn verify_replay_claim(Self, ReplayClaim) -> ReplayCheckOutcome
+}

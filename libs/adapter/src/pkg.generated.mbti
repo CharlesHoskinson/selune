@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub const CANONICAL_DBOS_ADAPTER_REL_PATH : String = "libs/adapter/dbos"
+
 pub fn agent_adapter_to_json(AgentAdapter) -> String
 
 pub fn aggregate_adapter_verdict(Array[String]) -> String
@@ -37,6 +39,8 @@ pub fn validate_agent_adapter_json(String, String) -> (ValidationReport, AgentAd
 pub fn validate_language_adapter_json(String, String) -> (ValidationReport, LanguageAdapter?)
 
 pub fn validate_library_adapter_json(String, String) -> (ValidationReport, LibraryAdapter?)
+
+pub fn verify_dbos_packaging_boundary(String, String, Array[(String, String)]) -> DbosBoundaryReport
 
 // Errors
 
@@ -76,6 +80,13 @@ pub(all) struct AgentAdapter {
   install_script : String
   verification_command : String
   raw_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DbosBoundaryReport {
+  ok : Bool
+  adapter_path : String
+  violations : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

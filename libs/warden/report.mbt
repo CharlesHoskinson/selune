@@ -33,14 +33,15 @@ fn sort_findings(findings : Array[Finding]) -> Array[Finding] {
 }
 
 ///| Construct a canonical TickReport with sorted findings, exact severity counts,
-/// and honest verification metrics.
-pub fn build_tick_report_with_metrics(
+/// honest verification metrics, and Q09-07/Q09-08 pack/check/skip inventory.
+pub fn build_tick_report_with_inventory(
   timestamp_utc : String,
   tick_number : Int,
   repo_root : String,
   host : HostSnapshot,
   findings : Array[Finding],
   metrics : AuditMetrics,
+  inventory : TickCheckInventory,
 ) -> TickReport {
   let sorted = sort_findings(findings)
   let mut c = 0
@@ -66,7 +67,30 @@ pub fn build_tick_report_with_metrics(
     medium_count: m,
     improvement_count: imp,
     metrics,
+    inventory,
   }
+}
+
+///| Construct a canonical TickReport with sorted findings, exact severity counts,
+/// and honest verification metrics.
+pub fn build_tick_report_with_metrics(
+  timestamp_utc : String,
+  tick_number : Int,
+  repo_root : String,
+  host : HostSnapshot,
+  findings : Array[Finding],
+  metrics : AuditMetrics,
+) -> TickReport {
+  let inv = default_tick_inventory_for_scope(metrics.scope)
+  build_tick_report_with_inventory(
+    timestamp_utc,
+    tick_number,
+    repo_root,
+    host,
+    findings,
+    metrics,
+    inv,
+  )
 }
 
 ///| Construct a canonical TickReport with sorted findings and exact severity counts.
@@ -300,6 +324,58 @@ pub fn render_json_report(report : TickReport) -> String {
     write_json_escaped(sb, f.evidence)
     sb.write_string(",\"remediation\":")
     write_json_escaped(sb, f.remediation)
+    sb.write_char('}')
+  }
+  sb.write_string("],\"enabled_packs\":[")
+  for i = 0; i < report.inventory.enabled_packs.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    write_json_escaped(sb, report.inventory.enabled_packs[i])
+  }
+  sb.write_string("],\"executed_checks\":[")
+  for i = 0; i < report.inventory.executed_checks.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    write_json_escaped(sb, report.inventory.executed_checks[i])
+  }
+  sb.write_string("],\"skipped_checks\":[")
+  for i = 0; i < report.inventory.skipped_checks.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let sk = report.inventory.skipped_checks[i]
+    sb.write_string("{\"id\":")
+    write_json_escaped(sb, sk.id)
+    sb.write_string(",\"pack\":")
+    write_json_escaped(sb, sk.pack)
+    sb.write_string(",\"reason\":")
+    write_json_escaped(sb, sk.reason)
+    sb.write_char('}')
+  }
+  sb.write_string("],\"overlay_records\":[")
+  for i = 0; i < report.inventory.overlay_records.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let ov = report.inventory.overlay_records[i]
+    sb.write_string("{\"id\":")
+    write_json_escaped(sb, ov.id)
+    sb.write_string(",\"pack\":")
+    write_json_escaped(sb, ov.pack)
+    sb.write_string(",\"has_native_handler\":")
+    sb.write_string(if ov.has_native_handler { "true" } else { "false" })
+    sb.write_string(",\"result\":")
+    write_json_escaped(sb, ov.result)
+    sb.write_string(",\"level\":")
+    write_json_escaped(sb, ov.level)
+    sb.write_string(",\"credited_gate_proof\":")
+    sb.write_string(if ov.credited_gate_proof { "true" } else { "false" })
+    sb.write_string(",\"receipt_sha256\":")
+    write_json_escaped(sb, ov.receipt_sha256)
+    sb.write_string(",\"detail\":")
+    write_json_escaped(sb, ov.detail)
     sb.write_char('}')
   }
   sb.write_string("]}\n")

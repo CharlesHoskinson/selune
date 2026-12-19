@@ -37,6 +37,15 @@ extern "c" fn ffi_append_file(
 ) -> Int = "warden_append_file"
 
 ///|
+#borrow(path_buf, data_buf)
+extern "c" fn ffi_write_file(
+  path_buf : Bytes,
+  path_len : Int,
+  data_buf : Bytes,
+  data_len : Int,
+) -> Int = "warden_write_file"
+
+///|
 #borrow(out_buf)
 extern "c" fn ffi_utc_timestamp(
   out_buf : FixedArray[Byte],
@@ -307,6 +316,21 @@ fn append_file_text(path : String, content : String) -> Bool {
   let pb = @utf8.encode(path)
   let db = @utf8.encode(content)
   ffi_append_file(pb, pb.length(), db, db.length()) == 0
+}
+
+///|
+fn write_file_text(path : String, content : String) -> Bool {
+  let pb = @utf8.encode(path)
+  let db = @utf8.encode(content)
+  ffi_write_file(pb, pb.length(), db, db.length()) == 0
+}
+
+///|
+fn read_file_bytes_exact(path : String, max_bytes : Int) -> Bytes? {
+  match read_file_outcome(path, max_bytes) {
+    ReadOk(b) => Some(b)
+    _ => None
+  }
 }
 
 ///|
@@ -816,7 +840,107 @@ fn run_live_tick(
   verify_quint_head : Bool,
   coord_plan_arg : String,
   coord_now_arg : Int64,
+  disabled_pack_checks : Array[(String, String, String)],
 ) -> @warden.TickReport {
+  let reg = @warden.WardenCheckRegistry::default_registry()
+  let disabled_by_pack : Map[String, Array[(String, String)]] = Map([])
+  for item in disabled_pack_checks {
+    let (pack_name, check_id, reason) = item
+    match disabled_by_pack.get(pack_name) {
+      Some(arr) => arr.push((check_id, reason))
+      None => disabled_by_pack[pack_name] = [(check_id, reason)]
+    }
+  }
+  let get_disabled = fn(pack_name : String) -> Array[(String, String)] {
+    match disabled_by_pack.get(pack_name) {
+      Some(arr) => arr
+      None => []
+    }
+  }
+  let pack_configs : Array[@warden.PackConfig] = match scope {
+    "crypto" =>
+      [
+        {
+          name: "core",
+          enabled: true,
+          disabled_checks: get_disabled("core"),
+        },
+        {
+          name: "crypto",
+          enabled: true,
+          disabled_checks: get_disabled("crypto"),
+        },
+        {
+          name: "selune-product",
+          enabled: false,
+          disabled_checks: get_disabled("selune-product"),
+        },
+        {
+          name: "silverfire",
+          enabled: false,
+          disabled_checks: get_disabled("silverfire"),
+        },
+      ]
+    "project" =>
+      [
+        {
+          name: "core",
+          enabled: true,
+          disabled_checks: get_disabled("core"),
+        },
+        {
+          name: "crypto",
+          enabled: false,
+          disabled_checks: get_disabled("crypto"),
+        },
+        {
+          name: "selune-product",
+          enabled: false,
+          disabled_checks: get_disabled("selune-product"),
+        },
+        {
+          name: "silverfire",
+          enabled: false,
+          disabled_checks: get_disabled("silverfire"),
+        },
+      ]
+    _ =>
+      [
+        {
+          name: "core",
+          enabled: true,
+          disabled_checks: get_disabled("core"),
+        },
+        {
+          name: "crypto",
+          enabled: true,
+          disabled_checks: get_disabled("crypto"),
+        },
+        {
+          name: "selune-product",
+          enabled: true,
+          disabled_checks: get_disabled("selune-product"),
+        },
+        {
+          name: "silverfire",
+          enabled: true,
+          disabled_checks: get_disabled("silverfire"),
+        },
+      ]
+  }
+  let resolved_plan = match reg.resolve_active_checks(pack_configs) {
+    Ok(p) => p
+    Err(e) => {
+      println("[warden] ERROR: registry resolution failed (Q09-02): " + e.to_string())
+      ffi_exit(2)
+      // unreachable
+      { enabled_packs: ["core"], active_checks: [], skipped_checks: [] }
+    }
+  }
+  let skipped_ids : Map[String, Bool] = Map([])
+  for sk in resolved_plan.skipped_checks {
+    skipped_ids[sk.id] = true
+  }
   let cfg = @warden.PolicyConfig::default()
   let crypto_only = scope == "crypto"
   let (files, walk_flags) = walk_repo_files(root)
@@ -2490,6 +2614,56 @@ fn run_live_tick(
     }
   }
 
+  // 8g. Q09-04: Committed check catalog drift guard (`WD-CAT-001`)
+  let cat_md_full = join_path(root, @warden.CHECK_CATALOG_MD_PATH)
+  let cat_json_full = join_path(root, @warden.CHECK_CATALOG_JSON_PATH)
+  let cat_md_exists = file_exists(cat_md_full)
+  let cat_json_exists = file_exists(cat_json_full)
+  let mut cat_skipped_reason = ""
+  if scope != "project" || cat_md_exists || cat_json_exists {
+    let cat_md_txt = if cat_md_exists {
+      match
+        read_file_text_checked(
+          cat_md_full,
+          @warden.CHECK_CATALOG_MD_PATH,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    let cat_json_txt = if cat_json_exists {
+      match
+        read_file_text_checked(
+          cat_json_full,
+          @warden.CHECK_CATALOG_JSON_PATH,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    for f in @warden.check_catalog_drift_findings(
+      reg,
+      cat_md_exists,
+      cat_md_txt,
+      cat_json_exists,
+      cat_json_txt,
+    ) {
+      findings.push(f)
+    }
+  } else {
+    cat_skipped_reason = "downstream project has no committed docs/warden check catalog"
+  }
+
   // 9. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`)
   let col_status : @warden.CollectionStatus = {
     walk_truncated: (walk_flags & 1) != 0,
@@ -2504,6 +2678,7 @@ fn run_live_tick(
   }
 
   let scoped_findings = @warden.filter_findings_by_scope(findings, scope)
+    .filter(fn(f) { !(skipped_ids.get(f.id) is Some(true)) })
   let metrics : @warden.AuditMetrics = {
     scope,
     cag_ids_present,
@@ -2516,19 +2691,79 @@ fn run_live_tick(
     mirror_digests_total,
   }
 
+  let executed_checks : Array[String] = []
+  let skipped_checks : Array[@warden.SkippedCheckEntry] = []
+  for sk in resolved_plan.skipped_checks {
+    skipped_checks.push(sk)
+  }
+  let overlay_records : Array[@warden.OverlayTickRecord] = []
+  let coord_was_active = !crypto_only &&
+    (
+      coord_plan_arg != "" ||
+      file_exists(join_path(root, @warden.COORD_DEFAULT_JSON_PATH)) ||
+      file_exists(join_path(root, @warden.COORD_DEFAULT_MD_PATH))
+    )
+  for def in resolved_plan.active_checks {
+    if def.id == "WD-CAT-001" && cat_skipped_reason != "" {
+      skipped_checks.push({
+        id: def.id,
+        pack: def.pack,
+        reason: cat_skipped_reason,
+      })
+    } else if def.id.has_prefix("WD-COORD-") && !coord_was_active {
+      skipped_checks.push({
+        id: def.id,
+        pack: def.pack,
+        reason: "coordinator gameplan not active on this tick",
+      })
+    } else if def.pack == "silverfire" && !def.has_native_handler {
+      match reg.unbacked_overlay_record(def.id) {
+        Ok(ov) => overlay_records.push(ov)
+        Err(_) => ()
+      }
+      skipped_checks.push({
+        id: def.id,
+        pack: def.pack,
+        reason: "unbacked overlay check (no native handler; emitted unknown/L0)",
+      })
+    } else if def.pack == "silverfire" && def.has_native_handler {
+      skipped_checks.push({
+        id: def.id,
+        pack: def.pack,
+        reason: "gate-cited WD-SF native handler requires bound Receipt bytes via verify-wdsf",
+      })
+    } else if crypto_only &&
+      (def.id.has_prefix("WD-HOST-") || def.id == "WD-GIT-001") {
+      skipped_checks.push({
+        id: def.id,
+        pack: def.pack,
+        reason: "scope=crypto restricts tick to crypto/MARS/receipt checks",
+      })
+    } else {
+      executed_checks.push(def.id)
+    }
+  }
+  let inventory : @warden.TickCheckInventory = {
+    enabled_packs: resolved_plan.enabled_packs,
+    executed_checks,
+    skipped_checks,
+    overlay_records,
+  }
+
   // Compute next tick number from existing log
   let full_log = join_path(root, log_path)
   let tick_num = match read_file_text(full_log, max_read_bytes) {
     None => 1
     Some(txt) => @warden.parse_watch_log_status(true, txt).total_ticks + 1
   }
-  @warden.build_tick_report_with_metrics(
+  @warden.build_tick_report_with_inventory(
     utc_now(),
     tick_num,
     root,
     host,
     scoped_findings,
     metrics,
+    inventory,
   )
 }
 
@@ -2565,8 +2800,41 @@ fn print_help() -> Unit {
   )
   println("  selune warden status [--root DIR] [--log PATH]")
   println("  selune warden brief  [--root DIR] [--log PATH] [--interval MIN]")
+  println(
+    "  selune warden catalog [--root DIR] [--format md|json] [--write] [--check]",
+  )
+  println(
+    "  selune warden verify-wdsf --check ID --receipt PATH --expected-sha256 HEX --tree OID [--issuer-id ID] [--issuer-role backend-lane|master-coordinator] [--claimed-verdict V] [--claimed-level L] [--gate-cited]",
+  )
+  println("  selune warden validate-tick --file PATH")
   println("")
   println("Defaults: --root .  --log docs/warden/WARDEN-LOG.md  --scope all  --interval 5")
+}
+
+///|
+fn parse_disable_spec(raw : String) -> (String, String, String)? {
+  // Format: "<pack>:<check_id>:<reason>" OR "<check_id>:<reason>" (defaults pack to "silverfire" or owner)
+  let parts : Array[String] = []
+  let sb = StringBuilder()
+  let mut colons = 0
+  let bytes = @utf8.encode(raw)
+  for i = 0; i < bytes.length(); i = i + 1 {
+    if bytes[i] == b':' && colons < 2 {
+      parts.push(sb.to_string())
+      sb.reset()
+      colons = colons + 1
+    } else {
+      sb.write_char(bytes[i].to_int().unsafe_to_char())
+    }
+  }
+  parts.push(sb.to_string())
+  if parts.length() == 3 {
+    Some((parts[0], parts[1], parts[2]))
+  } else if parts.length() == 2 {
+    Some(("silverfire", parts[0], parts[1]))
+  } else {
+    None
+  }
 }
 
 ///|
@@ -2597,6 +2865,20 @@ fn main {
   let mut interval_min = 5
   let mut coord_plan_arg = ""
   let mut coord_now_arg = -1L
+  let mut catalog_format = "md"
+  let mut catalog_write = false
+  let mut catalog_check = false
+  let mut wdsf_check_id = ""
+  let mut wdsf_receipt_path = ""
+  let mut wdsf_expected_sha256 = ""
+  let mut wdsf_tree = ""
+  let mut wdsf_issuer_id = "lane-1"
+  let mut wdsf_issuer_role = "backend-lane"
+  let mut wdsf_claimed_verdict = ""
+  let mut wdsf_claimed_level = ""
+  let mut wdsf_gate_cited = false
+  let mut validate_tick_file = ""
+  let disabled_pack_checks : Array[(String, String, String)] = []
 
   let mut i = 2
   while i < args.length() {
@@ -2646,6 +2928,56 @@ fn main {
       i = i + 2
     } else if a == "--coordinator-now" && i + 1 < args.length() {
       coord_now_arg = parse_int_or(args[i + 1], -1).to_int64()
+      i = i + 2
+    } else if a == "--disable-check" && i + 1 < args.length() {
+      match parse_disable_spec(args[i + 1]) {
+        Some(spec) => disabled_pack_checks.push(spec)
+        None => {
+          println(
+            "[warden] ERROR: --disable-check requires <pack>:<check_id>:<reason> or <check_id>:<reason>",
+          )
+          ffi_exit(2)
+        }
+      }
+      i = i + 2
+    } else if a == "--format" && i + 1 < args.length() {
+      catalog_format = args[i + 1]
+      i = i + 2
+    } else if a == "--write" {
+      catalog_write = true
+      i = i + 1
+    } else if a == "--check" && cmd == "catalog" {
+      catalog_check = true
+      i = i + 1
+    } else if a == "--check" && i + 1 < args.length() {
+      wdsf_check_id = args[i + 1]
+      i = i + 2
+    } else if a == "--receipt" && i + 1 < args.length() {
+      wdsf_receipt_path = args[i + 1]
+      i = i + 2
+    } else if a == "--expected-sha256" && i + 1 < args.length() {
+      wdsf_expected_sha256 = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      wdsf_tree = args[i + 1]
+      i = i + 2
+    } else if a == "--issuer-id" && i + 1 < args.length() {
+      wdsf_issuer_id = args[i + 1]
+      i = i + 2
+    } else if a == "--issuer-role" && i + 1 < args.length() {
+      wdsf_issuer_role = args[i + 1]
+      i = i + 2
+    } else if a == "--claimed-verdict" && i + 1 < args.length() {
+      wdsf_claimed_verdict = args[i + 1]
+      i = i + 2
+    } else if a == "--claimed-level" && i + 1 < args.length() {
+      wdsf_claimed_level = args[i + 1]
+      i = i + 2
+    } else if a == "--gate-cited" {
+      wdsf_gate_cited = true
+      i = i + 1
+    } else if a == "--file" && i + 1 < args.length() {
+      validate_tick_file = args[i + 1]
       i = i + 2
     } else if a == "--json" {
       as_json = true
@@ -2726,6 +3058,7 @@ fn main {
         verify_quint_head,
         coord_plan_arg,
         coord_now_arg,
+        disabled_pack_checks,
       )
       if do_append {
         if !file_exists(full_log) {
@@ -2761,11 +3094,205 @@ fn main {
         verify_quint_head,
         coord_plan_arg,
         coord_now_arg,
+        disabled_pack_checks,
       )
       println(@warden.render_gate_table(rep, strict))
       let code = @warden.gate_exit_code(rep, strict)
       if code != 0 {
         ffi_exit(code)
+      }
+    }
+    "catalog" => {
+      let reg = @warden.WardenCheckRegistry::default_registry()
+      let gen_md = @warden.render_check_catalog_markdown(reg)
+      let gen_json = @warden.render_check_catalog_json(reg)
+      let md_path = join_path(root, @warden.CHECK_CATALOG_MD_PATH)
+      let json_path = join_path(root, @warden.CHECK_CATALOG_JSON_PATH)
+      if catalog_write {
+        if !write_file_text(md_path, gen_md) {
+          println("[warden] ERROR: failed to write " + md_path)
+          ffi_exit(1)
+        }
+        if !write_file_text(json_path, gen_json) {
+          println("[warden] ERROR: failed to write " + json_path)
+          ffi_exit(1)
+        }
+        println(
+          "CATALOG WRITE passed: " +
+          @warden.CHECK_CATALOG_MD_PATH +
+          " (" +
+          @warden.sha256_utf8_hex(gen_md) +
+          ") " +
+          @warden.CHECK_CATALOG_JSON_PATH +
+          " (" +
+          @warden.sha256_utf8_hex(gen_json) +
+          ")",
+        )
+      } else if catalog_check {
+        let md_txt = match read_file_text(md_path, 4 * 1024 * 1024) {
+          Some(s) => s
+          None => ""
+        }
+        let json_txt = match read_file_text(json_path, 4 * 1024 * 1024) {
+          Some(s) => s
+          None => ""
+        }
+        let drift = @warden.check_catalog_drift(reg, md_txt, json_txt)
+        if drift.passed {
+          println(
+            "CATALOG CHECK passed: md_sha256=" +
+            drift.expected_md_sha256 +
+            " json_sha256=" +
+            drift.expected_json_sha256,
+          )
+        } else {
+          println("CATALOG CHECK failed:")
+          for d in drift.differences {
+            println("  - " + d)
+          }
+          ffi_exit(1)
+        }
+      } else if catalog_format == "json" {
+        println(gen_json)
+      } else {
+        println(gen_md)
+      }
+    }
+    "verify-wdsf" => {
+      if wdsf_check_id == "" || wdsf_receipt_path == "" {
+        println(
+          "[warden] ERROR: verify-wdsf requires --check ID and --receipt PATH",
+        )
+        ffi_exit(2)
+      }
+      let raw_bytes = match
+        read_file_bytes_exact(wdsf_receipt_path, 4 * 1024 * 1024) {
+        Some(b) => b
+        None => {
+          println(
+            "[warden] ERROR: failed to read receipt bytes from " +
+            wdsf_receipt_path,
+          )
+          ffi_exit(1)
+          Bytes::make(0, b'\x00')
+        }
+      }
+      let expected_sha = if wdsf_expected_sha256 != "" {
+        wdsf_expected_sha256
+      } else {
+        @ev.sha256_bytes_hex(raw_bytes)
+      }
+      let issuers = @ev.IssuerRegistry::new()
+      if wdsf_issuer_role == "master-coordinator" {
+        issuers.register_master_coordinator(wdsf_issuer_id)
+      } else {
+        issuers.register_backend_lane(wdsf_issuer_id)
+      }
+      let trust = @ev.TrustCatalog::new(
+        catalog_name="silverfire-default-v1",
+        catalog_sha256=@warden.sha256_utf8_hex("silverfire-default-v1"),
+      )
+      let claimed_v : @ev.EvidenceStatus? = if wdsf_claimed_verdict != "" {
+        match @ev.parse_evidence_verdict_v2(wdsf_claimed_verdict) {
+          Ok(v) => Some(v)
+          Err(_) => {
+            println(
+              "[warden] ERROR: invalid --claimed-verdict: " +
+              wdsf_claimed_verdict,
+            )
+            ffi_exit(2)
+            None
+          }
+        }
+      } else {
+        None
+      }
+      let claimed_l : @ev.EvidenceLevel? = if wdsf_claimed_level != "" {
+        match @ev.EvidenceLevel::parse(wdsf_claimed_level) {
+          Ok(l) => Some(l)
+          Err(_) => {
+            println(
+              "[warden] ERROR: invalid --claimed-level: " + wdsf_claimed_level,
+            )
+            ffi_exit(2)
+            None
+          }
+        }
+      } else {
+        None
+      }
+      let reg = @warden.WardenCheckRegistry::default_registry()
+      let ctx : @warden.WdsfExecutionContext = {
+        expected_tree: wdsf_tree,
+        expected_envelope_sha256: expected_sha,
+        raw_receipt_bytes: raw_bytes,
+        issuers,
+        trust_catalog: trust,
+        attachment_store: @ev.AttachmentStore::new(),
+        read_store: None,
+        claimed_verdict: claimed_v,
+        claimed_level: claimed_l,
+        require_clean_tree: true,
+      }
+      let outcome = reg.evaluate_wdsf_check(
+        wdsf_check_id,
+        wdsf_gate_cited,
+        ctx,
+      )
+      println(
+        "{\"check_id\":\"" +
+        outcome.check_id +
+        "\",\"gate_cited\":" +
+        (if outcome.gate_cited { "true" } else { "false" }) +
+        ",\"has_native_handler\":" +
+        (if outcome.has_native_handler { "true" } else { "false" }) +
+        ",\"result\":\"" +
+        outcome.verdict.as_str() +
+        "\",\"level\":\"" +
+        outcome.level.as_str() +
+        "\",\"credited_gate_proof\":" +
+        (if outcome.credited_gate_proof { "true" } else { "false" }) +
+        ",\"receipt_sha256\":\"" +
+        outcome.receipt_sha256 +
+        "\",\"raw_bytes_sha256\":\"" +
+        outcome.raw_bytes_sha256 +
+        "\"}",
+      )
+      if wdsf_gate_cited && !outcome.verdict.is_positive() {
+        ffi_exit(1)
+      }
+    }
+    "validate-tick" => {
+      if validate_tick_file == "" {
+        println("[warden] ERROR: validate-tick requires --file PATH")
+        ffi_exit(2)
+      }
+      let raw = match read_file_text(validate_tick_file, 8 * 1024 * 1024) {
+        Some(s) => s
+        None => {
+          println(
+            "[warden] ERROR: failed to read tick file " + validate_tick_file,
+          )
+          ffi_exit(1)
+          ""
+        }
+      }
+      match @warden.validate_tick_receipt_inventory_json(raw) {
+        Ok(inv) =>
+          println(
+            "TICK VALIDATE passed: enabled_packs=" +
+            inv.enabled_packs.length().to_string() +
+            " executed_checks=" +
+            inv.executed_checks.length().to_string() +
+            " skipped_checks=" +
+            inv.skipped_checks.length().to_string() +
+            " overlay_records=" +
+            inv.overlay_records.length().to_string(),
+          )
+        Err(msg) => {
+          println("TICK VALIDATE failed: " + msg)
+          ffi_exit(1)
+        }
       }
     }
     _ => {

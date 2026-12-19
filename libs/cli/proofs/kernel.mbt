@@ -119,6 +119,96 @@ pub fn token_budget_admissible(
 }
 
 ///|
+/// Q14-17: Manual code-fact anchor resolution kernel.
+/// Rejects any anchor with missing file, out-of-range line, unmatched symbol,
+/// or mismatched file SHA-256 digest.
+pub fn q14_manual_anchor_admissible(
+  path_exists : Bool,
+  line_no : Int,
+  file_lines : Int,
+  symbol_matched : Bool,
+  digest_matched : Bool,
+) -> Bool where {
+  proof_require: line_no >= 0 && file_lines >= 0,
+  proof_ensure: res =>
+    res ==
+    (
+      path_exists &&
+      line_no >= 1 &&
+      line_no <= file_lines &&
+      symbol_matched &&
+      digest_matched
+    ) &&
+    !(!path_exists && res) &&
+    !(line_no < 1 && res) &&
+    !(line_no > file_lines && res) &&
+    !(!symbol_matched && res) &&
+    !(!digest_matched && res),
+} {
+  path_exists &&
+  line_no >= 1 &&
+  line_no <= file_lines &&
+  symbol_matched &&
+  digest_matched
+}
+
+///|
+/// Q14-18: Manual metric/verdict/level admissibility kernel.
+/// Rejects any metric statement lacking a verified Receipt matching tree,
+/// verdict, evidence level, and value.
+pub fn q14_manual_metric_admissible(
+  has_receipt : Bool,
+  receipt_bytes_verified : Bool,
+  tree_matches : Bool,
+  verdict_matches : Bool,
+  level_matches : Bool,
+  value_matches : Bool,
+) -> Bool where {
+  proof_ensure: res =>
+    res ==
+    (
+      has_receipt &&
+      receipt_bytes_verified &&
+      tree_matches &&
+      verdict_matches &&
+      level_matches &&
+      value_matches
+    ) &&
+    !(!has_receipt && res) &&
+    !(!receipt_bytes_verified && res) &&
+    !(!tree_matches && res),
+} {
+  has_receipt &&
+  receipt_bytes_verified &&
+  tree_matches &&
+  verdict_matches &&
+  level_matches &&
+  value_matches
+}
+
+///|
+/// Q14-24: Change-root OpenSpec ledger layout admissibility kernel.
+/// Rejects any ledger under `openspec/specs`, any `obligations.delta.mars`,
+/// and any path traversal or non-canonical OpenSpec ledger layout.
+pub fn q14_ledger_layout_admissible(
+  is_under_openspec_specs : Bool,
+  is_delta_file : Bool,
+  is_canonical_change_root : Bool,
+  has_traversal : Bool,
+) -> Bool where {
+  proof_ensure: res =>
+    !(is_under_openspec_specs && res) &&
+    !(is_delta_file && res) &&
+    !(has_traversal && res) &&
+    (!res || is_canonical_change_root),
+} {
+  !is_under_openspec_specs &&
+  !is_delta_file &&
+  !has_traversal &&
+  is_canonical_change_root
+}
+
+///|
 test "verified CLI proof kernels match runtime expectations" {
   assert_true(wal_transition_valid(0, 1))
   assert_true(wal_transition_valid(0, 5))
@@ -154,4 +244,14 @@ test "verified CLI proof kernels match runtime expectations" {
   assert_true(token_budget_admissible(164, 240, 256))
   assert_false(token_budget_admissible(164, 164, 128))
   assert_false(token_budget_admissible(164, 300, 256))
+
+  // Q14-17, Q14-18, Q14-24 kernels
+  assert_true(q14_manual_anchor_admissible(true, 10, 40, true, true))
+  assert_false(q14_manual_anchor_admissible(false, 10, 40, true, true))
+  assert_false(q14_manual_anchor_admissible(true, 41, 40, true, true))
+  assert_true(q14_manual_metric_admissible(true, true, true, true, true, true))
+  assert_false(q14_manual_metric_admissible(false, true, true, true, true, true))
+  assert_true(q14_ledger_layout_admissible(false, false, true, false))
+  assert_false(q14_ledger_layout_admissible(true, false, false, false))
+  assert_false(q14_ledger_layout_admissible(false, true, false, false))
 }

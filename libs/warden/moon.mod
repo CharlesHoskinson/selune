@@ -5,4 +5,5 @@ description = "Selune Warden built-in persistent process watcher: zero-Python hy
 
 import {
   "hoskinson/selune_coordinator@0.1.0",
+  "hoskinson/agentic_evidence@0.1.0",
 }

@@ -8,9 +8,17 @@ import {
 }
 
 // Values
+pub const CANONICAL_CHANGE_LEDGER_TEMPLATE : String = "openspec/changes/<change>/obligations.mars"
+
 pub fn build_bwrap_argv(SandboxSpec, ValidationMethod, Array[String], etc_passwd_path? : String, etc_group_path? : String, has_mooncakes? : Bool) -> Result[Array[String], SandboxPolicyError]
 
 pub fn build_bwrap_job_argv(SandboxSpec, Array[String], etc_passwd_path? : String, etc_group_path? : String, cwd? : String, has_mooncakes? : Bool) -> Result[Array[String], SandboxPolicyError]
+
+pub fn canonical_change_ledger_path(String) -> Result[String, String]
+
+pub fn check_interop_spec_change_root_layout(String) -> Result[Unit, String]
+
+pub fn check_spec_gate_ledger_layout(Array[String]) -> SpecGateReport
 
 pub fn classify_execution(ValidationMethod, RawExecutionResult) -> (@agentic_evidence.EvidenceStatus, Array[String])
 
@@ -18,11 +26,23 @@ pub fn classify_execution_with_policy(ValidationMethod, RawExecutionResult, oom_
 
 pub fn compute_receipt_digest(ValidationMethod, Array[String], RawExecutionResult) -> String
 
+pub fn generate_change_root_ledger(String, String, Array[DraftObligationRow], output_path_override? : String) -> Result[(String, String), String]
+
+pub fn generate_release_manual(ManualBuildInput) -> Result[String, ManualGateError]
+
 pub fn parse_moon_diagnostics(String, ValidationMethod) -> Array[@agentic_evidence.Diagnostic]
 
 pub fn parse_moon_prove_summary(String) -> ProveSummary
 
+pub fn run_spec_gate_fixture_change_root() -> Result[Unit, String]
+
+pub fn run_spec_gate_fixture_specs_dir((Array[String]) -> SpecGateReport) -> Result[Unit, String]
+
+pub fn validate_change_ledger_output_path(String) -> Result[Unit, String]
+
 pub fn verify_bwrap_argv_hermetic(Array[String]) -> Result[Unit, SandboxPolicyError]
+
+pub fn verify_release_manual_gate(String, String, Map[String, String], Map[String, Bytes], @agentic_evidence.IssuerRegistry, @agentic_evidence.TrustCatalog, @agentic_evidence.AttachmentStore, @agentic_evidence.ReadStore?) -> ManualGateReport
 
 // Errors
 
@@ -31,6 +51,54 @@ pub fn verify_bwrap_argv_hermetic(Array[String]) -> Result[Unit, SandboxPolicyEr
 pub(all) enum CandidateMountMode {
   StrictReadOnly
   EphemeralOverlay
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DraftObligationRow {
+  name : String
+  title : String
+  uid : String
+  digest : String
+  statement : String
+}
+
+pub(all) struct ManualBuildInput {
+  title : String
+  release_version : String
+  tree_oid : String
+  anchors : Array[SourceAnchorSpec]
+  metrics : Array[ManualMetricBinding]
+  hand_typed_metrics : Array[String]
+  repo_files : Map[String, String]
+  issuers : @agentic_evidence.IssuerRegistry
+  trust_catalog : @agentic_evidence.TrustCatalog
+  attachment_store : @agentic_evidence.AttachmentStore
+  read_store : @agentic_evidence.ReadStore?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ManualGateError {
+  UnbackedHandTypedMetric(String)
+  UnresolvedManualAnchor(anchor_id~ : String, path~ : String, detail~ : String)
+  UnverifiedManualMetric(metric_id~ : String, detail~ : String)
+  InvalidManualInput(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManualGateReport {
+  passed : Bool
+  anchors_verified : Int32
+  metrics_verified : Int32
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManualMetricBinding {
+  id : String
+  label : String
+  metric_key : String
+  expected_envelope_sha256 : String
+  raw_receipt_bytes : Bytes
 }
 
 #derive(Eq, @debug.Debug)
@@ -88,6 +156,22 @@ pub(all) struct SandboxSpec {
 pub fn SandboxSpec::default(candidate_dir~ : String, moon_home? : String, timeout_s? : Int32, memory_mb? : Int32, mount_mode? : CandidateMountMode, solver_bins? : Array[String]) -> Self
 pub fn SandboxSpec::execution_policy(Self) -> String
 pub fn SandboxSpec::validate_security(Self) -> Result[Unit, SandboxPolicyError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceAnchorSpec {
+  id : String
+  rel_path : String
+  line_no : Int32
+  symbol : String
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecGateReport {
+  passed : Bool
+  accepted_ledgers : Array[String]
+  violations : Array[String]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ValidationBundle {

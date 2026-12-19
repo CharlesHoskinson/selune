@@ -731,6 +731,14 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       Some(fp) => cmd_cypher_query(fp, parsed.node_id, parsed.stats)
       None => Err("missing required option --file")
     }
+  } else if parsed.cmd == "spec-gate" {
+    cmd_cli_spec_gate(repo)
+  } else if parsed.cmd == "manual-verify" {
+    match (parsed.file_path, parsed.revision) {
+      (Some(fp), Some(tree)) =>
+        cmd_cli_manual_verify(repo, fp, tree, parsed.receipts)
+      _ => Err("manual-verify requires --file MANUAL.md and --revision TREE")
+    }
   } else if parsed.cmd == "metrics" {
     Ok(compute_fleet_metrics_mode(repo, parsed.read_only))
   } else if parsed.cmd == "self-test" {

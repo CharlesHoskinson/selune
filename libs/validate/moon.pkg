@@ -1,6 +1,9 @@
 import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "hoskinson/agentic_evidence" @ev,
   "hoskinson/agentic_cache" @cache,
+  "hoskinson/agentic_validate/proofs" @vproofs,
 }
 
 import {

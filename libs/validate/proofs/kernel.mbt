@@ -1,0 +1,171 @@
+///|
+/// Formally verified pure-integer Silverfire Q14 manual-gate and change-root
+/// spec-gate kernels (`libs/validate/proofs/kernel.mbt`).
+///
+/// Discharged via `moon prove --deny-warn` under BOTH:
+///   1. Default mathematical-Int prelude, AND
+///   2. 32-bit signed machine-Int prelude (`prelude_proof_machine_int`).
+///
+/// Zero external imports, zero `proof_axiomatized` assumptions.
+/// Directly imported and called by production code in `libs/validate`.
+
+///|
+/// Q14-17: Manual code-fact anchor resolution kernel.
+/// An anchor is admissible iff the file exists, `1 <= line_no <= file_lines`,
+/// the referenced symbol matches, and the live file SHA-256 digest matches.
+pub fn q14_manual_anchor_admissible(
+  path_exists : Bool,
+  line_no : Int,
+  file_lines : Int,
+  symbol_matched : Bool,
+  digest_matched : Bool,
+) -> Bool where {
+  proof_require: line_no >= 0 && file_lines >= 0,
+  proof_ensure: res =>
+    res ==
+    (
+      path_exists &&
+      line_no >= 1 &&
+      line_no <= file_lines &&
+      symbol_matched &&
+      digest_matched
+    ) &&
+    !(!path_exists && res) &&
+    !(line_no < 1 && res) &&
+    !(line_no > file_lines && res) &&
+    !(!symbol_matched && res) &&
+    !(!digest_matched && res),
+} {
+  path_exists &&
+  line_no >= 1 &&
+  line_no <= file_lines &&
+  symbol_matched &&
+  digest_matched
+}
+
+///|
+/// Q14-18: Manual metric/verdict/level verification kernel.
+/// A count, verdict, or level statement in the generated manual is admissible
+/// iff it is backed by a verified Receipt whose decoded bytes, tree OID,
+/// verdict word, evidence level, and metric value all match independently.
+pub fn q14_manual_metric_admissible(
+  has_receipt : Bool,
+  receipt_bytes_verified : Bool,
+  tree_matches : Bool,
+  verdict_matches : Bool,
+  level_matches : Bool,
+  value_matches : Bool,
+) -> Bool where {
+  proof_ensure: res =>
+    res ==
+    (
+      has_receipt &&
+      receipt_bytes_verified &&
+      tree_matches &&
+      verdict_matches &&
+      level_matches &&
+      value_matches
+    ) &&
+    !(!has_receipt && res) &&
+    !(!receipt_bytes_verified && res) &&
+    !(!tree_matches && res) &&
+    !(!verdict_matches && res) &&
+    !(!level_matches && res) &&
+    !(!value_matches && res),
+} {
+  has_receipt &&
+  receipt_bytes_verified &&
+  tree_matches &&
+  verdict_matches &&
+  level_matches &&
+  value_matches
+}
+
+///|
+/// Q14-23 & Q14-24: Change-root ledger layout kernel.
+/// Strictly rejects any path under `openspec/specs`, any `obligations.delta.mars`
+/// file, any path traversal, and any non-canonical OpenSpec ledger path.
+pub fn q14_ledger_layout_admissible(
+  is_under_openspec_specs : Bool,
+  is_delta_file : Bool,
+  is_canonical_change_root : Bool,
+  has_traversal : Bool,
+) -> Bool where {
+  proof_ensure: res =>
+    !(is_under_openspec_specs && res) &&
+    !(is_delta_file && res) &&
+    !(has_traversal && res) &&
+    (!res || is_canonical_change_root) &&
+    (
+      res ==
+      (
+        !is_under_openspec_specs &&
+        !is_delta_file &&
+        !has_traversal &&
+        is_canonical_change_root
+      )
+    ),
+} {
+  !is_under_openspec_specs &&
+  !is_delta_file &&
+  !has_traversal &&
+  is_canonical_change_root
+}
+
+///|
+/// Q14-27: Interoperability specification layout conformance kernel.
+/// Accepts a spec document iff it states `openspec/changes/<change>/obligations.mars`
+/// as canonical and does NOT prescribe legacy `openspec/specs` or `obligations.delta.mars`.
+pub fn q14_interop_doc_conforms(
+  has_canonical_change_root : Bool,
+  prescribes_legacy_specs_dir : Bool,
+  prescribes_legacy_delta : Bool,
+) -> Bool where {
+  proof_ensure: res =>
+    res ==
+    (
+      has_canonical_change_root &&
+      !prescribes_legacy_specs_dir &&
+      !prescribes_legacy_delta
+    ) &&
+    !(!has_canonical_change_root && res) &&
+    !(prescribes_legacy_specs_dir && res) &&
+    !(prescribes_legacy_delta && res),
+} {
+  has_canonical_change_root &&
+  !prescribes_legacy_specs_dir &&
+  !prescribes_legacy_delta
+}
+
+///|
+test "q14 proved kernels witness and negative controls" {
+  // Q14-17
+  assert_true(q14_manual_anchor_admissible(true, 10, 50, true, true))
+  assert_false(q14_manual_anchor_admissible(false, 10, 50, true, true))
+  assert_false(q14_manual_anchor_admissible(true, 0, 50, true, true))
+  assert_false(q14_manual_anchor_admissible(true, 51, 50, true, true))
+  assert_false(q14_manual_anchor_admissible(true, 10, 50, false, true))
+  assert_false(q14_manual_anchor_admissible(true, 10, 50, true, false))
+
+  // Q14-18
+  assert_true(q14_manual_metric_admissible(true, true, true, true, true, true))
+  assert_false(q14_manual_metric_admissible(false, true, true, true, true, true))
+  assert_false(q14_manual_metric_admissible(true, false, true, true, true, true))
+  assert_false(q14_manual_metric_admissible(true, true, false, true, true, true))
+  assert_false(q14_manual_metric_admissible(true, true, true, false, true, true))
+  assert_false(q14_manual_metric_admissible(true, true, true, true, false, true))
+  assert_false(q14_manual_metric_admissible(true, true, true, true, true, false))
+
+  // Q14-23 / Q14-24
+  assert_true(q14_ledger_layout_admissible(false, false, true, false))
+  assert_false(q14_ledger_layout_admissible(true, false, false, false))
+  assert_false(q14_ledger_layout_admissible(false, true, false, false))
+  assert_false(q14_ledger_layout_admissible(false, false, true, true))
+  assert_false(q14_ledger_layout_admissible(false, false, false, false))
+
+  // Q14-27
+  assert_true(q14_interop_doc_conforms(true, false, false))
+  assert_false(q14_interop_doc_conforms(false, false, false))
+  assert_false(q14_interop_doc_conforms(true, true, false))
+  assert_false(q14_interop_doc_conforms(true, false, true))
+}

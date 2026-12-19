@@ -2,10 +2,17 @@
 package "hoskinson/selune_warden"
 
 import {
+  "hoskinson/agentic_evidence",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub const CHECK_CATALOG_JSON_PATH : String = "docs/warden/check-catalog.json"
+
+pub const CHECK_CATALOG_MD_PATH : String = "docs/warden/CHECK-CATALOG.md"
+
+pub const CHECK_CATALOG_SCHEMA : String = "selune.warden.check-catalog.v1"
+
 pub const COORD_DEFAULT_JSON_PATH : String = "gameplan.json"
 
 pub const COORD_DEFAULT_MD_PATH : String = "COORDINATOR-GAMEPLAN.md"
@@ -44,6 +51,8 @@ pub fn blender_python_exempt_files() -> Array[String]
 
 pub fn build_tick_report(String, Int32, String, HostSnapshot, Array[Finding]) -> TickReport
 
+pub fn build_tick_report_with_inventory(String, Int32, String, HostSnapshot, Array[Finding], AuditMetrics, TickCheckInventory) -> TickReport
+
 pub fn build_tick_report_with_metrics(String, Int32, String, HostSnapshot, Array[Finding], AuditMetrics) -> TickReport
 
 pub fn check_abi_parity(Array[AbiSurface]) -> Array[Finding]
@@ -63,6 +72,10 @@ pub fn check_benchmark_receipt_provenance(String, String) -> Array[Finding]
 pub fn check_benchmark_receipt_provenance_bound(String, String, String) -> Array[Finding]
 
 pub fn check_benchmark_receipt_provenance_merkle(String, String, String, String, Map[String, ReceiptCommitBinding], String) -> Array[Finding]
+
+pub fn check_catalog_drift(WardenCheckRegistry, String, String) -> CatalogDriftResult
+
+pub fn check_catalog_drift_findings(WardenCheckRegistry, Bool, String, Bool, String) -> Array[Finding]
 
 pub fn check_checklist_receipt_presence(Array[ChecklistReceiptRef], Map[String, ReceiptEntry]) -> Array[Finding]
 
@@ -136,6 +149,8 @@ pub fn decode_ascii_codes(Array[Int32]) -> String
 
 pub fn default_mirror_registry() -> Array[(String, String)]
 
+pub fn default_tick_inventory_for_scope(String) -> TickCheckInventory
+
 pub fn discover_proof_scope(ProofScopeFile) -> DiscoveredProofScope
 
 pub fn evaluate_mars_checks(MarsFileSummary, Map[String, String]) -> Array[Finding]
@@ -198,6 +213,10 @@ pub fn parse_watch_log_status(Bool, String) -> LogStatus
 
 pub fn parse_worktree_branches(String) -> Array[String]
 
+pub fn render_check_catalog_json(WardenCheckRegistry) -> String
+
+pub fn render_check_catalog_markdown(WardenCheckRegistry) -> String
+
 pub fn render_gate_table(TickReport, Bool) -> String
 
 pub fn render_init_header(String) -> String
@@ -232,6 +251,10 @@ pub fn sha256_utf8_hex(String) -> String
 
 pub fn split_nul_paths(Bytes) -> Array[String]
 
+pub fn validate_overlay_tick_record(OverlayTickRecord) -> Result[Unit, String]
+
+pub fn validate_tick_receipt_inventory_json(String) -> Result[TickCheckInventory, String]
+
 // Errors
 
 // Types and methods
@@ -265,6 +288,34 @@ pub(all) struct BodyTokenDigest {
   token_count : Int32
   canonical_tokens : String
   sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CatalogDriftResult {
+  passed : Bool
+  md_matches : Bool
+  json_matches : Bool
+  expected_md_sha256 : String
+  actual_md_sha256 : String
+  expected_json_sha256 : String
+  actual_json_sha256 : String
+  differences : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckDefinitionRecord {
+  id : String
+  pack : String
+  is_core : Bool
+  optional : Bool
+  severity : Severity
+  scope : String
+  hold_action : String
+  handler_version : String
+  has_native_handler : Bool
+  fixture : String
+  title : String
+  description : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -389,6 +440,25 @@ pub(all) struct MtimePair {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct OverlayTickRecord {
+  id : String
+  pack : String
+  has_native_handler : Bool
+  result : String
+  level : String
+  credited_gate_proof : Bool
+  receipt_sha256 : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackConfig {
+  name : String
+  enabled : Bool
+  disabled_checks : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PolicyConfig {
   max_scratch_pct : Int32
   max_tmp_mib : Int32
@@ -441,6 +511,27 @@ pub(all) struct ReceiptEntry {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RegistryError {
+  DuplicateCheckId(String)
+  UnknownCheckId(String)
+  UnknownPack(String)
+  CoreCheckDisableForbidden(pack~ : String, check_id~ : String)
+  NonOptionalCheckDisableForbidden(pack~ : String, check_id~ : String)
+  CrossPackDisableForbidden(pack~ : String, owner_pack~ : String, check_id~ : String)
+  EmptySkipReason(pack~ : String, check_id~ : String)
+  BypassedCheckPath(check_id~ : String, detail~ : String)
+  InvalidCheckDefinition(check_id~ : String, detail~ : String)
+}
+pub fn RegistryError::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedCheckPlan {
+  enabled_packs : Array[String]
+  active_checks : Array[CheckDefinitionRecord]
+  skipped_checks : Array[SkippedCheckEntry]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ScqaSnapshot {
   skill_doc_exists : Bool
   skill_doc_nonempty : Bool
@@ -477,6 +568,22 @@ pub fn Severity::rank(Self) -> Int32
 pub fn Severity::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SkippedCheckEntry {
+  id : String
+  pack : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TickCheckInventory {
+  enabled_packs : Array[String]
+  executed_checks : Array[String]
+  skipped_checks : Array[SkippedCheckEntry]
+  overlay_records : Array[OverlayTickRecord]
+}
+pub fn TickCheckInventory::empty() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct TickReport {
   timestamp_utc : String
   tick_number : Int32
@@ -488,6 +595,49 @@ pub(all) struct TickReport {
   medium_count : Int32
   improvement_count : Int32
   metrics : AuditMetrics
+  inventory : TickCheckInventory
+}
+
+pub struct WardenCheckRegistry {
+  // private fields
+}
+pub fn WardenCheckRegistry::audit_registered_check_ids(Self, Array[String]) -> Result[Unit, RegistryError]
+pub fn WardenCheckRegistry::default_registry() -> Self
+pub fn WardenCheckRegistry::evaluate_wdsf_check(Self, String, Bool, WdsfExecutionContext) -> WdsfCheckOutcome
+pub fn WardenCheckRegistry::get_check(Self, String) -> CheckDefinitionRecord?
+pub fn WardenCheckRegistry::list_checks(Self) -> Array[CheckDefinitionRecord]
+pub fn WardenCheckRegistry::list_packs(Self) -> Array[String]
+pub fn WardenCheckRegistry::new() -> Self
+pub fn WardenCheckRegistry::register_check(Self, CheckDefinitionRecord) -> Result[Unit, RegistryError]
+pub fn WardenCheckRegistry::register_pack(Self, String) -> Result[Unit, RegistryError]
+pub fn WardenCheckRegistry::register_wdsf_handler(Self, String, String, (@agentic_evidence.VerifiedReceipt, WdsfExecutionContext) -> (@agentic_evidence.EvidenceStatus, @agentic_evidence.EvidenceLevel, String)) -> Result[Unit, RegistryError]
+pub fn WardenCheckRegistry::resolve_active_checks(Self, Array[PackConfig]) -> Result[ResolvedCheckPlan, RegistryError]
+pub fn WardenCheckRegistry::unbacked_overlay_record(Self, String) -> Result[OverlayTickRecord, RegistryError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WdsfCheckOutcome {
+  check_id : String
+  gate_cited : Bool
+  has_native_handler : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  level : @agentic_evidence.EvidenceLevel
+  credited_gate_proof : Bool
+  receipt_sha256 : String
+  raw_bytes_sha256 : String
+  detail : String
+}
+
+pub(all) struct WdsfExecutionContext {
+  expected_tree : String
+  expected_envelope_sha256 : String
+  raw_receipt_bytes : Bytes
+  issuers : @agentic_evidence.IssuerRegistry
+  trust_catalog : @agentic_evidence.TrustCatalog
+  attachment_store : @agentic_evidence.AttachmentStore
+  read_store : @agentic_evidence.ReadStore?
+  claimed_verdict : @agentic_evidence.EvidenceStatus?
+  claimed_level : @agentic_evidence.EvidenceLevel?
+  require_clean_tree : Bool
 }
 
 // Type aliases

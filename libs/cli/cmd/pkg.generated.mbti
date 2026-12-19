@@ -44,6 +44,10 @@ pub fn chmod_path(String, Int32) -> Bool
 
 pub fn cmd_cancel(String, String?, String?, String?) -> Result[@json.Json, String]
 
+pub fn cmd_cli_manual_verify(String, String, String, Array[String]) -> Result[@json.Json, String]
+
+pub fn cmd_cli_spec_gate(String) -> Result[@json.Json, String]
+
 pub fn cmd_commit(String, String, Array[String], strict_proof_gate? : Bool, cell_hub? : String?) -> Result[@json.Json, String]
 
 pub fn cmd_context_build(String, String, String?, String?, Int32, Int32, Int32, Bool, String?, Bool, module_filter? : String?) -> Result[@json.Json, String]

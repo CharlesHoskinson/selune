@@ -1,0 +1,520 @@
+///| Comprehensive executable positive and negative control test suite for
+/// Silverfire `Q09-01`..`Q09-08` (unified Warden check registry, core check
+/// immunity, generated Markdown/JSON catalogs, CI drift detection, gate-cited
+/// native WD-SF execution over verified ReceiptV2 bytes, unbacked overlay
+/// unknown/L0 cap, tick Receipt pack/check/skip-reason inventory, and
+/// backward compatibility with `selune.warden.tick.v1` consumers).
+
+///|
+fn make_q09_test_receipt_bytes(
+  tree : String,
+  backend : String,
+  result : @ev.EvidenceStatus,
+  level : @ev.EvidenceLevel,
+  dirty_count : Int,
+  per_goal_axioms : Array[@ev.GoalAxioms],
+  extensions : Array[@ev.ExtensionSlot],
+  reads : Array[@ev.ReadEntry],
+) -> (Bytes, String, @ev.IssuerRegistry, @ev.TrustCatalog) {
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_backend_lane("lane-w2-t09")
+  let trust = @ev.TrustCatalog::new(
+    catalog_name="silverfire-v1-trust",
+    catalog_sha256=sha256_utf8_hex("silverfire-v1-trust"),
+  )
+  trust.add_entry(
+    goal="q09_goal",
+    allowed_axioms=["propext", "Classical.choice", "Quot.sound"],
+    allowed_assumptions=[],
+  )
+  let rec = match
+    @ev.ReceiptV2::create(
+      kind=@ev.ReceiptKind::Evidence,
+      result~,
+      evidence_level=level,
+      tree~,
+      dirty_count~,
+      row="Q09-05",
+      method_name="native-check",
+      backend~,
+      checker_digest=sha256_utf8_hex("checker-v1"),
+      toolchain_digest=sha256_utf8_hex("toolchain-v1"),
+      limits={ timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(2) },
+      reads~,
+      attachments=[],
+      per_goal_axioms~,
+      named_assumptions=[],
+      issuer={ id: "lane-w2-t09", role: @ev.IssuerRole::BackendLane },
+      provenance={
+        started_at: "2026-12-19T12:00:00Z",
+        finished_at: "2026-12-19T12:00:05Z",
+        exit_code: 0,
+        tool: backend,
+        command: [backend, "verify"],
+        host: "tyr",
+      },
+      extensions~,
+    ) {
+    Ok(r) => r
+    Err(e) => abort("failed to build test receipt: " + @debug.to_string(e))
+  }
+  let raw = rec.to_canonical_bytes()
+  let env_sha = @ev.sha256_bytes_hex(raw)
+  (raw, env_sha, issuers, trust)
+}
+
+///|
+test "q09_pre_fix_tick_json_inventory_and_wdsf_overlay_contract" {
+  let rep = build_tick_report(
+    "2026-12-19T12:00:00Z",
+    1,
+    "/repo",
+    HostSnapshot::clean(),
+    [],
+  )
+  let js = render_json_report(rep)
+  // Q09-07 & Q09-08: tick Receipt must list enabled_packs, executed_checks, skipped_checks
+  assert_true(js.contains("\"enabled_packs\":"))
+  assert_true(js.contains("\"executed_checks\":"))
+  assert_true(js.contains("\"skipped_checks\":"))
+  // Q09-06: tick Receipt must expose overlay_records carrying unknown/L0 when unbacked
+  assert_true(js.contains("\"overlay_records\":"))
+  // Validate via strict inventory parser
+  match validate_tick_receipt_inventory_json(js) {
+    Ok(inv) => {
+      assert_true(inv.enabled_packs.contains("core"))
+      assert_true(inv.executed_checks.length() > 0)
+      assert_true(inv.overlay_records.length() > 0)
+    }
+    Err(e) => abort("expected valid default tick inventory: " + e)
+  }
+}
+
+///|
+test "q09_01_unified_registry_loads_core_and_packs_and_flags_bypass" {
+  let reg = WardenCheckRegistry::default_registry()
+  let packs = reg.list_packs()
+  assert_true(packs.contains("core"))
+  assert_true(packs.contains("crypto"))
+  assert_true(packs.contains("selune-product"))
+  assert_true(packs.contains("silverfire"))
+
+  // Positive: core + named packs load through the single registry
+  let plan = match
+    reg.resolve_active_checks([
+      { name: "core", enabled: true, disabled_checks: [] },
+      { name: "crypto", enabled: true, disabled_checks: [] },
+      { name: "silverfire", enabled: true, disabled_checks: [] },
+    ]) {
+    Ok(p) => p
+    Err(e) => abort("unexpected resolve failure: " + e.to_string())
+  }
+  assert_true(plan.enabled_packs.contains("core"))
+  assert_true(plan.enabled_packs.contains("crypto"))
+  assert_true(plan.enabled_packs.contains("silverfire"))
+  let ids = plan.active_checks.map(fn(d) { d.id })
+  assert_true(ids.contains("WD-HOST-STOP"))
+  assert_true(ids.contains("WD-CAG-001"))
+  assert_true(ids.contains("WD-SF-004"))
+  assert_true(reg.audit_registered_check_ids(ids) is Ok(_))
+
+  // Negative control: check wired through hard-coded side filter bypassing registry
+  match reg.audit_registered_check_ids(["WD-HOST-STOP", "WD-SIDE-BYPASS-999"]) {
+    Err(BypassedCheckPath(check_id~, ..)) =>
+      assert_eq(check_id, "WD-SIDE-BYPASS-999")
+    _ => abort("expected BypassedCheckPath for unregistered side-filtered check")
+  }
+}
+
+///|
+test "q09_02_core_checks_immune_to_pack_disable_and_optional_pack_check_skips" {
+  let reg = WardenCheckRegistry::default_registry()
+
+  // Acceptance: named pack attempting to disable a core check id is rejected
+  match
+    reg.resolve_active_checks([
+      {
+        name: "silverfire",
+        enabled: true,
+        disabled_checks: [("WD-HOST-STOP", "attempt to bypass host stop")],
+      },
+    ]) {
+    Err(CoreCheckDisableForbidden(pack~, check_id~)) => {
+      assert_eq(pack, "silverfire")
+      assert_eq(check_id, "WD-HOST-STOP")
+    }
+    _ => abort("expected CoreCheckDisableForbidden for WD-HOST-STOP")
+  }
+
+  // Attempting to disable core pack itself is also rejected
+  match
+    reg.resolve_active_checks([
+      { name: "core", enabled: false, disabled_checks: [] },
+    ]) {
+    Err(CoreCheckDisableForbidden(..)) => ()
+    _ => abort("expected CoreCheckDisableForbidden when disabling core pack")
+  }
+
+  // Negative control: named pack disabling one of its own optional pack checks
+  let plan = match
+    reg.resolve_active_checks([
+      { name: "core", enabled: true, disabled_checks: [] },
+      {
+        name: "silverfire",
+        enabled: true,
+        disabled_checks: [
+          ("WD-SF-016", "pre-freeze bug-hunt deferred until wave 3"),
+        ],
+      },
+    ]) {
+    Ok(p) => p
+    Err(e) => abort("expected optional pack check disable to succeed: " + e.to_string())
+  }
+  let active_ids = plan.active_checks.map(fn(d) { d.id })
+  assert_true(active_ids.contains("WD-HOST-STOP"))
+  assert_true(active_ids.contains("WD-ATTR-001"))
+  assert_false(active_ids.contains("WD-SF-016"))
+  let mut found_skip = false
+  for sk in plan.skipped_checks {
+    if sk.id == "WD-SF-016" {
+      found_skip = true
+      assert_eq(sk.pack, "silverfire")
+      assert_eq(sk.reason, "pre-freeze bug-hunt deferred until wave 3")
+    }
+  }
+  assert_true(found_skip)
+}
+
+///|
+test "q09_03_and_q09_04_generated_catalogs_and_ci_drift_detection" {
+  let reg = WardenCheckRegistry::default_registry()
+  let md = render_check_catalog_markdown(reg)
+  let js = render_check_catalog_json(reg)
+
+  // Q09-03: generated MD and JSON contain registered metadata fields
+  assert_true(md.contains("WD-HOST-STOP"))
+  assert_true(md.contains("WD-SF-004"))
+  assert_true(md.contains("halt_all_dispatch"))
+  assert_true(js.contains("\"schema\": \"selune.warden.check-catalog.v1\""))
+  assert_true(js.contains("\"handler_version\""))
+  assert_true(js.contains("\"hold_action\""))
+  assert_true(js.contains("\"fixture\""))
+  assert_true(is_valid_json_object(js))
+
+  // Q09-04 negative control: exact byte-for-byte match reports passed
+  let clean_drift = check_catalog_drift(reg, md, js)
+  assert_true(clean_drift.passed)
+  assert_true(clean_drift.md_matches)
+  assert_true(clean_drift.json_matches)
+  assert_eq(clean_drift.differences.length(), 0)
+  assert_eq(
+    check_catalog_drift_findings(reg, true, md, true, js).length(),
+    0,
+  )
+
+  // Q09-03 negative control + Q09-04 acceptance: newly registered check omitted
+  // from hand-edited catalog exposes drift and fails CI check
+  let reg2 = WardenCheckRegistry::default_registry()
+  match
+    reg2.register_check({
+      id: "WD-CUSTOM-001",
+      pack: "silverfire",
+      is_core: false,
+      optional: true,
+      severity: Severity::Medium,
+      scope: "silverfire",
+      hold_action: "hold_strict_gate",
+      handler_version: "1.0.0",
+      has_native_handler: true,
+      fixture: "libs/warden/q09_registry_wbtest.mbt::custom",
+      title: "Custom test check",
+      description: "Verifies catalog drift detection on newly registered check.",
+    }) {
+    Ok(_) => ()
+    Err(e) => abort("failed to register custom check: " + e.to_string())
+  }
+  let gen_md2 = render_check_catalog_markdown(reg2)
+  let gen_js2 = render_check_catalog_json(reg2)
+  assert_true(gen_md2.contains("WD-CUSTOM-001"))
+  assert_true(gen_js2.contains("WD-CUSTOM-001"))
+
+  let drifted = check_catalog_drift(reg2, md, js)
+  assert_false(drifted.passed)
+  assert_false(drifted.md_matches)
+  assert_false(drifted.json_matches)
+  assert_eq(drifted.differences.length(), 2)
+  let findings = check_catalog_drift_findings(reg2, true, md, true, js)
+  assert_eq(findings.length(), 2)
+  assert_eq(findings[0].id, "WD-CAT-001")
+  assert_eq(findings[0].severity, Severity::High)
+}
+
+///|
+test "q09_05_gate_cited_wdsf_native_execution_over_verified_receipt_bytes" {
+  let reg = WardenCheckRegistry::default_registry()
+  let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
+
+  // Acceptance 1: WD-SF-004 native execution over real verified ReceiptV2 bytes
+  let (raw004, sha004, issuers004, trust004) = make_q09_test_receipt_bytes(
+    tree,
+    "moon-test",
+    @ev.EvidenceStatus::Passed,
+    @ev.EvidenceLevel::L0,
+    0,
+    [],
+    [],
+    [],
+  )
+  let out004 = reg.evaluate_wdsf_check("WD-SF-004", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha004,
+    raw_receipt_bytes: raw004,
+    issuers: issuers004,
+    trust_catalog: trust004,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out004.verdict, @ev.EvidenceStatus::Passed)
+  assert_eq(out004.level, @ev.EvidenceLevel::L0)
+  assert_true(out004.has_native_handler)
+  assert_true(out004.credited_gate_proof)
+
+  // Tampered Receipt bytes MUST fail cryptographic verification
+  let out004_tampered = reg.evaluate_wdsf_check("WD-SF-004", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha256_utf8_hex("wrong-digest"),
+    raw_receipt_bytes: raw004,
+    issuers: issuers004,
+    trust_catalog: trust004,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out004_tampered.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out004_tampered.credited_gate_proof)
+
+  // Acceptance 2: WD-SF-007 dual-prelude moon-prove native check
+  let (raw007, sha007, issuers007, trust007) = make_q09_test_receipt_bytes(
+    tree,
+    "moon-prove",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L2,
+    0,
+    [],
+    [
+      {
+        key: "x-sf.prelude_math_proved",
+        value: @ev.ExtensionValue::ExtBool(true),
+      },
+      {
+        key: "x-sf.prelude_machine_int_proved",
+        value: @ev.ExtensionValue::ExtBool(true),
+      },
+      { key: "x-sf.goals_proved", value: @ev.ExtensionValue::ExtInt(7) },
+    ],
+    [],
+  )
+  let out007 = reg.evaluate_wdsf_check("WD-SF-007", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha007,
+    raw_receipt_bytes: raw007,
+    issuers: issuers007,
+    trust_catalog: trust007,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out007.verdict, @ev.EvidenceStatus::Proved)
+  assert_eq(out007.level, @ev.EvidenceLevel::L2)
+  assert_true(out007.credited_gate_proof)
+
+  // Acceptance 3: WD-SF-015 rejects verdict/level upgrade over verified bytes
+  let out015_upgrade = reg.evaluate_wdsf_check("WD-SF-015", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha004,
+    raw_receipt_bytes: raw004,
+    issuers: issuers004,
+    trust_catalog: trust004,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: Some(@ev.EvidenceStatus::Proved),
+    claimed_level: Some(@ev.EvidenceLevel::L2),
+    require_clean_tree: true,
+  })
+  assert_eq(out015_upgrade.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out015_upgrade.credited_gate_proof)
+
+  // Acceptance 4: WD-SF-012 rejects non-standard Lean axiom (sorryAx)
+  let (raw012_bad, sha012_bad, issuers012_bad, trust012_bad) = make_q09_test_receipt_bytes(
+    tree,
+    "lean4",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L3,
+    0,
+    [{ goal: "q09_goal", axioms: ["propext", "sorryAx"] }],
+    [],
+    [],
+  )
+  let out012_bad = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha012_bad,
+    raw_receipt_bytes: raw012_bad,
+    issuers: issuers012_bad,
+    trust_catalog: trust012_bad,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out012_bad.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out012_bad.credited_gate_proof)
+
+  // Negative control (Q09-05): gate citing unbacked overlay check WD-SF-001 MUST FAIL
+  let out_unbacked_gate = reg.evaluate_wdsf_check("WD-SF-001", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha004,
+    raw_receipt_bytes: raw004,
+    issuers: issuers004,
+    trust_catalog: trust004,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out_unbacked_gate.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out_unbacked_gate.has_native_handler)
+  assert_false(out_unbacked_gate.credited_gate_proof)
+}
+
+///|
+test "q09_06_unbacked_overlay_emits_unknown_l0_and_validator_rejects_inflation" {
+  let reg = WardenCheckRegistry::default_registry()
+  let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
+  let (raw, sha, issuers, trust) = make_q09_test_receipt_bytes(
+    tree,
+    "moon-test",
+    @ev.EvidenceStatus::Passed,
+    @ev.EvidenceLevel::L1,
+    0,
+    [],
+    [],
+    [],
+  )
+
+  // Acceptance: unbacked overlay evaluated during tick yields result=unknown and level=L0
+  let out = reg.evaluate_wdsf_check("WD-SF-001", false, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha,
+    raw_receipt_bytes: raw,
+    issuers,
+    trust_catalog: trust,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out.verdict, @ev.EvidenceStatus::Unknown)
+  assert_eq(out.level, @ev.EvidenceLevel::L0)
+  assert_false(out.credited_gate_proof)
+
+  let ov = match reg.unbacked_overlay_record("WD-SF-001") {
+    Ok(r) => r
+    Err(e) => abort("unexpected error: " + e.to_string())
+  }
+  assert_eq(ov.result, "unknown")
+  assert_eq(ov.level, "L0")
+  assert_false(ov.credited_gate_proof)
+  assert_true(validate_overlay_tick_record(ov) is Ok(_))
+
+  // Negative control: unbacked overlay reporting passed or L1 MUST be rejected
+  assert_true(
+    validate_overlay_tick_record({ ..ov, result: "passed" }) is Err(_),
+  )
+  assert_true(validate_overlay_tick_record({ ..ov, level: "L1" }) is Err(_))
+  assert_true(
+    validate_overlay_tick_record({ ..ov, credited_gate_proof: true }) is Err(_),
+  )
+}
+
+///|
+test "q09_07_and_q09_08_tick_inventory_validation_and_coord_compat" {
+  let inv = default_tick_inventory_for_scope("project")
+  let rep = build_tick_report_with_inventory(
+    "2026-12-19T12:30:00Z",
+    42,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    inv,
+  )
+  let raw_json = render_json_report(rep)
+
+  // Q09-07 & Q09-08 positive: parses cleanly, has enabled_packs, executed_checks, skipped_checks with non-empty reasons
+  let parsed = match validate_tick_receipt_inventory_json(raw_json) {
+    Ok(v) => v
+    Err(e) => abort("expected valid project tick inventory: " + e)
+  }
+  assert_eq(parsed.enabled_packs, ["core"])
+  assert_true(parsed.executed_checks.length() > 0)
+  assert_true(parsed.skipped_checks.length() > 0)
+  for sk in parsed.skipped_checks {
+    assert_true(sk.reason.length() > 0)
+  }
+
+  // Backward compatibility check: libs/coordinator `lint_tick0_receipt_json`
+  // accepts the emitted `selune.warden.tick.v1` JSON verbatim!
+  let tick_sha = sha256_utf8_hex(raw_json)
+  let tree_oid = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
+  let now_s = 1797683460L // 2026-12-19T12:31:00Z (60s after 2026-12-19T12:30:00Z)
+  let tick0_json = "{\"schema\":\"selune-coordinator-tick0/2\",\"run_id\":\"run-q09\",\"warden_id\":\"warden\",\"observed_at_s\":1797683400,\"ok\":true,\"warden_tick\":{\"path\":\"warden/tick0.json\",\"sha256\":\"" +
+    tick_sha +
+    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"scope\":\"project\",\"tree\":\"" +
+    tree_oid +
+    "\"}}"
+  let tick0_sha = sha256_utf8_hex(tick0_json)
+  match
+    @coord.lint_tick0_receipt_json(
+      tick0_json,
+      tick0_sha,
+      raw_json,
+      tree_oid,
+      now_s,
+    ) {
+    Ok(tr) => {
+      assert_true(tr.gate_pass)
+      assert_eq(tr.scope, "project")
+    }
+    Err(errs) =>
+      abort(
+        "selune.warden.tick.v1 backward compatibility broken in libs/coordinator: " +
+        @debug.to_string(errs),
+      )
+  }
+
+  // Q09-07 negative control: tick Receipt omitting skipped_checks or enabled_packs rejected
+  let missing_skipped = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\"],\"executed_checks\":[\"WD-HOST-STOP\"]}"
+  assert_true(validate_tick_receipt_inventory_json(missing_skipped) is Err(_))
+  let missing_packs = "{\"schema\":\"selune.warden.tick.v1\",\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[]}"
+  assert_true(validate_tick_receipt_inventory_json(missing_packs) is Err(_))
+
+  // Q09-08 negative control: skipped check with empty or missing reason rejected
+  let empty_reason = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\"],\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[{\"id\":\"WD-SF-016\",\"pack\":\"silverfire\",\"reason\":\"\"}]}"
+  assert_true(validate_tick_receipt_inventory_json(empty_reason) is Err(_))
+  let missing_reason = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\"],\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[{\"id\":\"WD-SF-016\",\"pack\":\"silverfire\"}]}"
+  assert_true(validate_tick_receipt_inventory_json(missing_reason) is Err(_))
+
+  // Q09-06 negative control inside tick JSON: unbacked overlay claiming passed/L1 rejected
+  let inflated_overlay = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\",\"silverfire\"],\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[],\"overlay_records\":[{\"id\":\"WD-SF-001\",\"pack\":\"silverfire\",\"has_native_handler\":false,\"result\":\"passed\",\"level\":\"L1\",\"credited_gate_proof\":false,\"receipt_sha256\":\"\",\"detail\":\"bad\"}]}"
+  assert_true(validate_tick_receipt_inventory_json(inflated_overlay) is Err(_))
+}

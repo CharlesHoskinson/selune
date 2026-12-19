@@ -164,6 +164,30 @@ int32_t warden_append_file(
 }
 
 MOONBIT_FFI_EXPORT
+int32_t warden_write_file(
+    const uint8_t *path_buf, int32_t path_len,
+    const uint8_t *data_buf, int32_t data_len) {
+  if (data_len < 0) return -1;
+  char path[PATH_MAX];
+  copy_cstr(path_buf, path_len, path, sizeof(path));
+  if (mkdir_parents(path) != 0) return -1;
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fd < 0) return -1;
+  int32_t off = 0;
+  while (off < data_len) {
+    ssize_t w = write(fd, data_buf + off, (size_t)(data_len - off));
+    if (w < 0) {
+      if (errno == EINTR) continue;
+      close(fd);
+      return -1;
+    }
+    off += (int32_t)w;
+  }
+  close(fd);
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT
 int32_t warden_utc_timestamp(uint8_t *out_buf, int32_t out_cap) {
   if (out_cap < 21) return -1;
   time_t now = time(NULL);

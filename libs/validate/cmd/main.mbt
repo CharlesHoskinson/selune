@@ -788,6 +788,11 @@ fn print_usage() -> Unit {
   host_stdout_line("  validate --method moon-check|moon-test|moon-prove --candidate ID --candidate-dir DIR ...")
   host_stdout_line("  job --candidate-dir DIR [--timeout-s N] [--memory-mb N] [--overlay-candidate] -- <cmd...>")
   host_stdout_line("  test-escape")
+  host_stdout_line("  spec-gate --root DIR [--interop-doc PATH] [--run-fixtures]")
+  host_stdout_line("  ledger-gen --root DIR --change NAME [--module MOD] [--out PATH]")
+  host_stdout_line("  manual-generate --root DIR --tree OID --receipt PATH --out PATH [--anchor id|path|line|sym|desc] ...")
+  host_stdout_line("  manual-verify --root DIR --manual PATH --tree OID [--receipts-dir DIR] [--issuer-id ID]")
+  host_stdout_line("  emit-proof-receipt --out PATH --tree OID --goals N [--row ROW] [--issuer-id ID]")
 }
 
 ///|
@@ -801,6 +806,11 @@ fn main {
     "validate" => cmd_validate(args)
     "job" => cmd_job(args)
     "test-escape" => run_test_escape_suite()
+    "spec-gate" => cmd_spec_gate(args)
+    "ledger-gen" => cmd_ledger_gen(args)
+    "manual-generate" => cmd_manual_generate(args)
+    "manual-verify" => cmd_manual_verify(args)
+    "emit-proof-receipt" => cmd_emit_proof_receipt(args)
     "__probe-escape" => run_internal_probe_escape(args)
     "__probe-spam" => run_internal_probe_spam(args)
     "__probe-oom" => run_internal_probe_oom(args)

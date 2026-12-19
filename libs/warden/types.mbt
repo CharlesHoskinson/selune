@@ -267,6 +267,46 @@ pub fn AuditMetrics::empty() -> AuditMetrics {
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct SkippedCheckEntry {
+  id : String
+  pack : String
+  reason : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct OverlayTickRecord {
+  id : String
+  pack : String
+  has_native_handler : Bool
+  result : String
+  level : String
+  credited_gate_proof : Bool
+  receipt_sha256 : String
+  detail : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct TickCheckInventory {
+  enabled_packs : Array[String]
+  executed_checks : Array[String]
+  skipped_checks : Array[SkippedCheckEntry]
+  overlay_records : Array[OverlayTickRecord]
+}
+
+///|
+pub fn TickCheckInventory::empty() -> TickCheckInventory {
+  {
+    enabled_packs: ["core"],
+    executed_checks: [],
+    skipped_checks: [],
+    overlay_records: [],
+  }
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) struct TickReport {
   timestamp_utc : String
   tick_number : Int
@@ -278,6 +318,7 @@ pub(all) struct TickReport {
   medium_count : Int
   improvement_count : Int
   metrics : AuditMetrics
+  inventory : TickCheckInventory
 }
 
 ///|
