@@ -22,17 +22,17 @@ fn is_sha256(value : String) -> Bool {
 }
 
 ///|
-fn healthy_warden(gp : Gameplan, now_s : Int32) -> Bool {
+fn healthy_warden_i64(gp : Gameplan, now_s : Int64) -> Bool {
   gp.warden_armed_tick0 &&
   is_sha256(gp.tick0_receipt_sha256) &&
+  now_s >= 0L &&
   gp.cells
   .iter()
   .any(fn(cell) {
     cell.role == Warden &&
     cell.state == Active &&
-    cell.last_progress_s >= 0 &&
-    cell.last_progress_s <= now_s &&
-    now_s - cell.last_progress_s <= HEARTBEAT_MAX_AGE_SEC
+    cell.last_progress_s >= 0L &&
+    @proofs.q08_warden_heartbeat_fresh(cell.last_progress_s, now_s)
   })
 }
 
@@ -222,8 +222,12 @@ pub fn lint_gameplan(gp : Gameplan) -> Array[CoordFinding] {
 }
 
 ///|
-/// Evaluates a trusted snapshot. The host supplies live process and receipt evidence.
-pub fn evaluate_coordinator_warden(gp : Gameplan, now_s : Int32) -> AuditReport {
+/// Evaluates a trusted snapshot using `Int64` epoch seconds (supporting post-2038 epochs, `Q08-25`).
+/// The host supplies live process and receipt evidence.
+pub fn evaluate_coordinator_warden_i64(
+  gp : Gameplan,
+  now_s : Int64,
+) -> AuditReport {
   let findings = lint_gameplan(gp)
   let mut active_workers = 0
   let mut idle_workers = 0
@@ -264,7 +268,7 @@ pub fn evaluate_coordinator_warden(gp : Gameplan, now_s : Int32) -> AuditReport 
       ),
     )
   }
-  if !healthy_warden(gp, now_s) {
+  if !healthy_warden_i64(gp, now_s) {
     findings.push(
       coord_finding(
         "WD-COORD-003",
@@ -274,7 +278,7 @@ pub fn evaluate_coordinator_warden(gp : Gameplan, now_s : Int32) -> AuditReport 
     )
   }
 
-  let hung_cells = detect_hung_cells(gp, now_s)
+  let hung_cells = detect_hung_cells_i64(gp, now_s)
   for cell in hung_cells {
     findings.push(
       coord_finding(
@@ -284,15 +288,15 @@ pub fn evaluate_coordinator_warden(gp : Gameplan, now_s : Int32) -> AuditReport 
       ),
     )
   }
-  let heartbeat_stale = heartbeat_is_stale(gp, now_s)
-  let invalid_clock = now_s < 0 ||
+  let heartbeat_stale = heartbeat_is_stale_i64(gp, now_s)
+  let invalid_clock = now_s < 0L ||
     gp.last_heartbeat_s > now_s ||
-    gp.last_heartbeat_s < 0 ||
+    gp.last_heartbeat_s < 0L ||
     gp.cells
     .iter()
     .any(fn(cell) {
       cell.state == Active &&
-      (cell.last_progress_s < 0 || cell.last_progress_s > now_s)
+      (cell.last_progress_s < 0L || cell.last_progress_s > now_s)
     })
   if invalid_clock {
     findings.push(
@@ -333,4 +337,10 @@ pub fn evaluate_coordinator_warden(gp : Gameplan, now_s : Int32) -> AuditReport 
     medium_count,
     findings,
   }
+}
+
+///|
+/// Int32 compatibility wrapper for `evaluate_coordinator_warden_i64` (preserving `libs/warden` compatibility).
+pub fn evaluate_coordinator_warden(gp : Gameplan, now_s : Int32) -> AuditReport {
+  evaluate_coordinator_warden_i64(gp, now_s.to_int64())
 }

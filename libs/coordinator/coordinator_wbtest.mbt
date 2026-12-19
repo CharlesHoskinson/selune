@@ -196,8 +196,22 @@ test "JSON rejects duplicate keys and rounded numerals and escapes Unicode and c
     )
     is Err(_),
   )
+  // Int64 epoch fields accept post-2038 timestamps (> 2^31-1) and reject Int64 overflow (Q08-25)
   assert_true(
-    parse_gameplan_json(encoded.replace(old="1000", new="2147483648")) is Err(_),
+    parse_gameplan_json(encoded.replace(old="1000", new="2147483648")) is Ok(_),
+  )
+  assert_true(
+    parse_gameplan_json(
+      encoded.replace(old="1000", new="9223372036854775808"),
+    )
+    is Err(_),
+  )
+  // Int32 non-time fields still reject Int32 overflow
+  assert_true(
+    parse_gameplan_json(
+      encoded.replace(old="\"free_ram_mb\":65536", new="\"free_ram_mb\":2147483648"),
+    )
+    is Err(_),
   )
 }
 

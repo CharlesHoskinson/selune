@@ -86,22 +86,114 @@ fn make_tick_json(
 }
 
 ///|
-fn make_flat_tick0_json(
+fn make_warden_tick_report_json(
+  timestamp_utc : String,
+  gate_pass? : Bool = true,
+  critical? : Int32 = 0,
+  high? : Int32 = 0,
+  dirty_count? : Int32 = 0,
+  stop_flag_present? : Bool = false,
+  scope? : String = "all",
+  extra_findings_json? : String = "",
+) -> (String, String) {
+  let raw = "{\"schema\":\"selune.warden.tick.v1\",\"timestamp_utc\":\"" +
+    timestamp_utc +
+    "\",\"tick_number\":423,\"repo_root\":\"/home/charl/code/selune-sf-v1\",\"host\":{\"stop_flag_present\":" +
+    (if stop_flag_present { "true" } else { "false" }) +
+    ",\"git_head\":\"1c79bee2\",\"dirty_count\":" +
+    dirty_count.to_string() +
+    "},\"scope\":\"" +
+    scope +
+    "\",\"counts\":{\"critical\":" +
+    critical.to_string() +
+    ",\"high\":" +
+    high.to_string() +
+    ",\"medium\":0,\"improvement\":0,\"total\":" +
+    (critical + high).to_string() +
+    "},\"gate_pass\":" +
+    (if gate_pass { "true" } else { "false" }) +
+    ",\"findings\":[" +
+    extra_findings_json +
+    "]}"
+  (raw, q08_sha256_utf8_hex(raw))
+}
+
+///|
+fn make_nested_tick0_bundle(
   run_id : String,
   warden_id : String,
   observed_at_s : Int64,
+  timestamp_utc : String,
   tree : String,
-) -> (String, String) {
-  let raw = "{\"run_id\":\"" +
+  scope? : String = "all",
+) -> (String, String, String) {
+  let (report_raw, report_sha) = make_warden_tick_report_json(
+    timestamp_utc,
+    scope~,
+  )
+  let rcpt_raw = "{\"schema\":\"selune-coordinator-tick0/2\",\"ok\":true,\"run_id\":\"" +
     run_id +
     "\",\"warden_id\":\"" +
     warden_id +
     "\",\"observed_at_s\":" +
     observed_at_s.to_string() +
-    ",\"tree\":\"" +
+    ",\"warden_tick\":{\"path\":\"warden/tick0.json\",\"sha256\":\"" +
+    report_sha +
+    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"scope\":\"" +
+    scope +
+    "\",\"tree\":\"" +
     tree +
-    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"dirty_count\":0}"
-  (raw, q08_sha256_utf8_hex(raw))
+    "\"}}"
+  (rcpt_raw, q08_sha256_utf8_hex(rcpt_raw), report_raw)
+}
+
+///|
+/// Test-only deterministic clock (strictly isolated to whitebox tests, never in production code).
+priv struct SimulatedClock {
+  mut now_s : Int64
+}
+
+///|
+fn SimulatedClock::new(initial_s : Int64) -> Result[SimulatedClock, String] {
+  if initial_s < 0L {
+    return Err("simulated clock initial_s must be non-negative Int64")
+  }
+  Ok({ now_s: initial_s })
+}
+
+///|
+fn SimulatedClock::advance_to(
+  self : SimulatedClock,
+  next_s : Int64,
+) -> Result[Int64, String] {
+  if next_s < self.now_s {
+    return Err(
+      "simulated clock cannot move backwards (" +
+      next_s.to_string() +
+      " < " +
+      self.now_s.to_string() +
+      ")",
+    )
+  }
+  self.now_s = next_s
+  Ok(self.now_s)
+}
+
+///|
+impl ClockSource for SimulatedClock with now_epoch_s(self) {
+  Ok(self.now_s)
+}
+
+///|
+fn make_test_engine(
+  reg : CheckRegistry,
+  tree : String,
+  tc : String,
+  initial_s : Int64,
+) -> (CoordinatorEngine, SimulatedClock) {
+  let clk = SimulatedClock::new(initial_s).unwrap()
+  let eng = CoordinatorEngine::new_with_clock_for_test(reg, tree, tc, clk).unwrap()
+  (eng, clk)
 }
 
 ///|
@@ -110,10 +202,13 @@ fn arm_engine_verified(
   run_id : String,
   tree : String,
   observed_at_s : Int64,
+  timestamp_utc : String,
 ) -> Unit {
   eng.record_warden_heartbeat()
-  let (raw, sha) = make_flat_tick0_json(run_id, "warden-0", observed_at_s, tree)
-  match eng.rearm_with_tick0_bytes(raw, sha) {
+  let (rcpt_raw, rcpt_sha, report_raw) = make_nested_tick0_bundle(
+    run_id, "warden-0", observed_at_s, timestamp_utc, tree,
+  )
+  match eng.rearm_with_tick0_bytes(rcpt_raw, rcpt_sha, report_raw) {
     Ok(_) => ()
     Err(e) => abort("arm_engine_verified failed: " + e)
   }
@@ -133,11 +228,10 @@ test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global
   let registry = CheckRegistry::with_default_coordinator_checks()
   let tree = "1111111111111111111111111111111111111111"
   let tc = valid_sha("a")
-  let eng = match CoordinatorEngine::new(registry, tree, tc, 1_700_000_000L) {
-    Ok(e) => e
-    Err(e) => fail("engine init failed: " + e)
-  }
-  arm_engine_verified(eng, "r-init-1", tree, 1_700_000_000L)
+  let (eng, clk) = make_test_engine(registry, tree, tc, 1_700_000_000L)
+  arm_engine_verified(
+    eng, "r-init-1", tree, 1_700_000_000L, "2023-11-14T22:13:20Z",
+  )
 
   let repair_cell : UnifiedCell = {
     cell_id: "cell-repair-1",
@@ -183,7 +277,7 @@ test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global
   assert_eq(d1.deciding_test, 1)
 
   // Clear host STOP ONLY via a fresh verified tick that still reports F-GLOB-1
-  let _ = eng.advance_clock(1_700_000_040L)
+  let _ = clk.advance_to(1_700_000_040L)
   let (clear_stop_raw, clear_stop_sha) = make_tick_json(
     "t-clear-stop",
     1_700_000_010L,
@@ -214,7 +308,7 @@ test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global
   assert_eq(d3.deciding_test, 3)
 
   // Same-tree clearing on fresh verified tick (Q08-14, Q08-15, Q08-19)
-  let _ = eng.advance_clock(1_700_000_100L)
+  let _ = clk.advance_to(1_700_000_100L)
   let (tick_raw, tick_sha) = make_tick_json(
     "t2",
     1_700_000_060L,
@@ -337,13 +431,12 @@ test "Q08-03 & Q08-04 cell closure requires BOTH APPROVED audit and matching Rep
     assert_eq(closed.runtime_state, rt)
   }
 
-  // Also test through CoordinatorEngine::close_cell
+  // Also test through CoordinatorEngine::close_cell (live HostClock constructor)
   let eng = match
     CoordinatorEngine::new(
       CheckRegistry::with_default_coordinator_checks(),
       tree,
       tc,
-      1_700_000_000L,
     ) {
     Ok(e) => e
     Err(e) => fail(e)
@@ -429,16 +522,12 @@ test "Q08-05, Q08-06, Q08-07 unified MARS/Warden namespace, single severity, and
 test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL single repair, scoped holds" {
   let tree = "3333333333333333333333333333333333333333"
   let tc = valid_sha("e")
-  let eng = match
-    CoordinatorEngine::new(
-      CheckRegistry::with_default_coordinator_checks(),
-      tree,
-      tc,
-      1_700_000_000L,
-    ) {
-    Ok(e) => e
-    Err(e) => fail(e)
-  }
+  let (eng, clk) = make_test_engine(
+    CheckRegistry::with_default_coordinator_checks(),
+    tree,
+    tc,
+    1_700_000_000L,
+  )
   assert_true(
     eng.register_cell(
       make_cell("c-rep1", Idle, Created, ["libs/a"], repair_for=Some("F-GC")),
@@ -498,7 +587,9 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
   })
 
   // Q08-09 & Q08-17: Test 1 host STOP denies ALL cells even with valid repair ruling
-  arm_engine_verified(eng, "r-disp-1", tree, 1_700_000_000L)
+  arm_engine_verified(
+    eng, "r-disp-1", tree, 1_700_000_000L, "2023-11-14T22:13:20Z",
+  )
   eng.activate_host_stop()
   let t1_rep = eng.evaluate_dispatch("c-rep1").unwrap()
   assert_false(t1_rep.allowed)
@@ -513,7 +604,7 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
   assert_not_eq(mutated_allows_under_stop(true, true), t1_rep.allowed)
 
   // Clear host STOP via verified fresh tick (retaining F-GC), then invalidate arming for Test 2
-  let _ = eng.advance_clock(1_700_000_040L)
+  let _ = clk.advance_to(1_700_000_040L)
   let f_gc : UnifiedWardenFinding = {
     finding_id: "F-GC",
     check_id: "WD-COORD-002",
@@ -572,7 +663,9 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
 
   // Q08-11: Test 3 global CRITICAL allows at most ONE designated repair cell under ruling Receipt
   // Re-arm exclusively via new verified Tick-0 receipt + live fresh Warden
-  arm_engine_verified(eng, "r-disp-2", tree, 1_700_000_040L)
+  arm_engine_verified(
+    eng, "r-disp-2", tree, 1_700_000_040L, "2023-11-14T22:14:00Z",
+  )
   // Non-repair cell denied at Test 3
   let t3_norm = eng.evaluate_dispatch("c-norm-b").unwrap()
   assert_false(t3_norm.allowed)
@@ -592,7 +685,7 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
   assert_eq(t3_rep2.deciding_test, 3)
 
   // Clear global CRITICAL via same-tree fresh verified tick (Q08-14, Q08-15, Q08-19)
-  let _ = eng.advance_clock(1_700_000_120L)
+  let _ = clk.advance_to(1_700_000_120L)
   let (clear_raw, clear_sha) = make_tick_json(
     "t-clear",
     1_700_000_050L,
@@ -652,17 +745,15 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
 test "Q08-14, Q08-15, Q08-16, Q08-19 clearing stops/holds on same tree and re-arming Tick-0" {
   let tree = "4444444444444444444444444444444444444444"
   let tc = valid_sha("f")
-  let eng = match
-    CoordinatorEngine::new(
-      CheckRegistry::with_default_coordinator_checks(),
-      tree,
-      tc,
-      1_700_000_000L,
-    ) {
-    Ok(e) => e
-    Err(e) => fail(e)
-  }
-  arm_engine_verified(eng, "r-clear-0", tree, 1_700_000_000L)
+  let (eng, clk) = make_test_engine(
+    CheckRegistry::with_default_coordinator_checks(),
+    tree,
+    tc,
+    1_700_000_000L,
+  )
+  arm_engine_verified(
+    eng, "r-clear-0", tree, 1_700_000_000L, "2023-11-14T22:13:20Z",
+  )
   eng.activate_host_stop()
   let glob_f : UnifiedWardenFinding = {
     finding_id: "F-GSTOP",
@@ -674,7 +765,7 @@ test "Q08-14, Q08-15, Q08-16, Q08-19 clearing stops/holds on same tree and re-ar
     message: "global stop fault",
   }
   eng.add_finding(glob_f)
-  let _ = eng.advance_clock(1_700_000_200L)
+  let _ = clk.advance_to(1_700_000_200L)
 
   // Negative controls (Q08-14, Q08-19):
   // 1. Stale tick (started before fix at 1_700_000_100L) does NOT clear
@@ -757,17 +848,21 @@ test "Q08-14, Q08-15, Q08-16, Q08-19 clearing stops/holds on same tree and re-ar
   // Q08-16: Invalid arming clearing criteria
   eng.invalidate_arming()
   assert_false(eng.is_arming_valid())
-  let (t0_raw, t0_sha) = make_flat_tick0_json("r1", "w1", 1_700_000_200L, tree)
+  let (t0_raw, t0_sha, t0_rep) = make_nested_tick0_bundle(
+    "r1", "w1", 1_700_000_200L, "2023-11-14T22:16:40Z", tree,
+  )
   // Negative control 1: dead Warden cannot clear invalid arming
   eng.mark_warden_down()
-  assert_true(eng.rearm_with_tick0_bytes(t0_raw, t0_sha) is Err(_))
+  assert_true(eng.rearm_with_tick0_bytes(t0_raw, t0_sha, t0_rep) is Err(_))
   assert_false(eng.is_arming_valid())
   // Negative control 2: live Warden + tampered Tick-0 Receipt rejected by native lint
   eng.record_warden_heartbeat()
-  assert_true(eng.rearm_with_tick0_bytes(t0_raw, valid_sha("0")) is Err(_))
+  assert_true(
+    eng.rearm_with_tick0_bytes(t0_raw, valid_sha("0"), t0_rep) is Err(_),
+  )
   assert_false(eng.is_arming_valid())
   // Positive: live fresh Warden + native-lint-accepted NEW Tick-0 Receipt on SAME TREE clears invalid arming
-  assert_true(eng.rearm_with_tick0_bytes(t0_raw, t0_sha) is Ok(_))
+  assert_true(eng.rearm_with_tick0_bytes(t0_raw, t0_sha, t0_rep) is Ok(_))
   assert_true(eng.is_arming_valid())
 }
 
@@ -810,8 +905,10 @@ test "Q08-20, Q08-21, Q08-22, Q08-23 Warden in_run_scope, unknown defaults in-sc
   assert_true(InScope.effective_in_scope())
   assert_false(OutOfScope.effective_in_scope())
 
-  let eng = CoordinatorEngine::new(reg, tree, tc, 1_700_000_000L).unwrap()
-  arm_engine_verified(eng, "r-merge-1", tree, 1_700_000_000L)
+  let (eng, clk) = make_test_engine(reg, tree, tc, 1_700_000_000L)
+  arm_engine_verified(
+    eng, "r-merge-1", tree, 1_700_000_000L, "2023-11-14T22:13:20Z",
+  )
   assert_true(
     eng.register_cell(make_cell("c-coord", Idle, Created, ["libs/coordinator"]))
     is Ok(_),
@@ -868,7 +965,7 @@ test "Q08-20, Q08-21, Q08-22, Q08-23 Warden in_run_scope, unknown defaults in-sc
   ).unwrap()
   eng.add_finding(out_f2)
   assert_false(eng.evaluate_merge(["libs/third/bar.mbt"]).allowed)
-  let _ = eng.advance_clock(1_700_000_200L)
+  let _ = clk.advance_to(1_700_000_200L)
   let (merge_fix_raw, merge_fix_sha) = make_tick_json(
     "merge-fix",
     1_700_000_100L,
@@ -919,25 +1016,36 @@ test "Q08-24, Q08-25, Q08-26, Q08-27, Q08-28, Q08-29 native lint, authoritative 
   let tree = "6666666666666666666666666666666666666666"
   let tc = valid_sha("8")
 
-  // Q08-24: Native lint Tick-0 Receipt bytes & tree
-  let good_raw = "{\"run_id\":\"sf-v1\",\"warden_id\":\"warden-0\",\"observed_at_s\":1700000100,\"tree\":\"" +
-    tree +
-    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"dirty_count\":0}"
-  let good_sha = q08_sha256_utf8_hex(good_raw)
-  assert_true(
-    lint_tick0_receipt_json(good_raw, good_sha, tree, 1_700_000_200L) is Ok(_),
+  // Q08-24: Native lint nested selune-coordinator-tick0/2 Receipt + referenced tick report bytes & tree
+  let (good_raw, good_sha, good_rep) = make_nested_tick0_bundle(
+    "sf-v1", "warden-0", 1_700_000_200L, "2023-11-14T22:16:40Z", tree,
   )
-  // Negative control 1: altered bytes
+  assert_true(
+    lint_tick0_receipt_json(good_raw, good_sha, good_rep, tree, 1_700_000_200L)
+    is Ok(_),
+  )
+  // Negative control 1: altered receipt bytes
   let altered_raw = good_raw.replace(old="sf-v1", new="sf-v2")
   assert_true(
-    lint_tick0_receipt_json(altered_raw, good_sha, tree, 1_700_000_200L)
+    lint_tick0_receipt_json(
+      altered_raw, good_sha, good_rep, tree, 1_700_000_200L,
+    )
     is Err(_),
   )
-  // Negative control 2: mismatched tree hash
+  // Negative control 2: altered referenced tick report bytes
+  let altered_rep = good_rep.replace(old="423", new="424")
+  assert_true(
+    lint_tick0_receipt_json(
+      good_raw, good_sha, altered_rep, tree, 1_700_000_200L,
+    )
+    is Err(_),
+  )
+  // Negative control 3: mismatched tree hash
   assert_true(
     lint_tick0_receipt_json(
       good_raw,
       good_sha,
+      good_rep,
       "7777777777777777777777777777777777777777",
       1_700_000_200L,
     )
@@ -974,13 +1082,13 @@ test "Q08-24, Q08-25, Q08-26, Q08-27, Q08-28, Q08-29 native lint, authoritative 
   assert_true(!cyc_f.is_empty())
 
   // Q08-27: Coordinator authoritative internal clock ignores caller backdated timestamps
-  let eng = CoordinatorEngine::new(
+  let (eng, clk) = make_test_engine(
     CheckRegistry::with_default_coordinator_checks(),
     tree,
     tc,
     1_700_001_000L,
-  ).unwrap()
-  assert_true(eng.advance_clock(1_700_000_500L) is Err(_))
+  )
+  assert_true(clk.advance_to(1_700_000_500L) is Err(_))
   let expired_ruling : RulingReceipt = {
     receipt_id: "R-OLD",
     finding_id: "F-1",
@@ -1044,6 +1152,8 @@ test "Q08-24, Q08-25, Q08-26, Q08-27, Q08-28, Q08-29 native lint, authoritative 
     "@proofs.q08_effective_in_scope(a)\n" +
     "@proofs.q08_dispatch_decision(a, b, c, d, e, f, g)\n" +
     "@proofs.q08_can_clear_hold(a, b, c, d, e, f, g, h)\n" +
+    "@proofs.q08_hang_cutoff_exact_i64(a, b)\n" +
+    "@proofs.q08_heartbeat_overdue_exact_i64(a, b)\n" +
     "@proofs.q08_warden_heartbeat_fresh(a, b)\n" +
     "@proofs.q08_can_clear_invalid_arming(a, b)\n" +
     "@proofs.q08_ruling_unexpired(a, b)\n" +
@@ -1074,7 +1184,7 @@ test "W1-10 verified byte-decoded clearing, contradictory payloads rejected, and
   let reg = CheckRegistry::with_default_coordinator_checks()
   let tree = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   let tc = valid_sha("a")
-  let eng = CoordinatorEngine::new(reg, tree, tc, 1_700_000_000L).unwrap()
+  let (eng, clk) = make_test_engine(reg, tree, tc, 1_700_000_000L)
   assert_true(
     eng.register_cell(make_cell("c-w10", Idle, Created, ["libs/a"])) is Ok(_),
   )
@@ -1087,14 +1197,13 @@ test "W1-10 verified byte-decoded clearing, contradictory payloads rejected, and
   assert_eq(d_unarmed.deciding_test, 2)
   assert_eq(d_unarmed.reason, DeniedInvalidArming)
 
-  // Genuine initial arming via byte-decoded verified Tick-0 receipt succeeds
-  let (t0_1_raw, t0_1_sha) = make_flat_tick0_json(
-    "r-w10-1",
-    "warden-0",
-    1_700_000_000L,
-    tree,
+  // Genuine initial arming via byte-decoded verified nested Tick-0/2 receipt succeeds
+  let (t0_1_raw, t0_1_sha, t0_1_rep) = make_nested_tick0_bundle(
+    "r-w10-1", "warden-0", 1_700_000_000L, "2023-11-14T22:13:20Z", tree,
   )
-  assert_true(eng.rearm_with_tick0_bytes(t0_1_raw, t0_1_sha) is Ok(_))
+  assert_true(
+    eng.rearm_with_tick0_bytes(t0_1_raw, t0_1_sha, t0_1_rep) is Ok(_),
+  )
   assert_true(eng.is_arming_valid())
   assert_true(eng.evaluate_dispatch("c-w10").unwrap().allowed)
 
@@ -1110,7 +1219,7 @@ test "W1-10 verified byte-decoded clearing, contradictory payloads rejected, and
     message: "still open in bytes",
   }
   eng.add_finding(open_f)
-  let _ = eng.advance_clock(1_700_000_120L)
+  let _ = clk.advance_to(1_700_000_120L)
 
   // 1. Still-open finding in verified raw bytes refuses to clear F-W10-OPEN (and HOST_STOP)
   let (still_open_raw, still_open_sha) = make_tick_json(
@@ -1255,9 +1364,9 @@ test "W1-10 verified byte-decoded clearing, contradictory payloads rejected, and
   assert_eq(eng.open_finding_ids().length(), 0)
 
   // 4. Expired Warden heartbeat (> 300s) invalidates is_arming_valid() and latches invalidation
-  let _ = eng.advance_clock(1_700_000_300L)
+  let _ = clk.advance_to(1_700_000_300L)
   assert_true(eng.is_arming_valid()) // exact boundary 300s is still fresh
-  let _ = eng.advance_clock(1_700_000_301L)
+  let _ = clk.advance_to(1_700_000_301L)
   assert_false(eng.is_arming_valid()) // 301s > 300s invalidates arming!
   let d_expired = eng.evaluate_dispatch("c-w10").unwrap()
   assert_false(d_expired.allowed)
@@ -1269,40 +1378,222 @@ test "W1-10 verified byte-decoded clearing, contradictory payloads rejected, and
   eng.record_warden_heartbeat()
   assert_false(eng.is_arming_valid())
   // (b) Replaying old consumed Tick-0 #1 is refused!
-  assert_true(eng.rearm_with_tick0_bytes(t0_1_raw, t0_1_sha) is Err(_))
+  assert_true(
+    eng.rearm_with_tick0_bytes(t0_1_raw, t0_1_sha, t0_1_rep) is Err(_),
+  )
   assert_false(eng.is_arming_valid())
   // (c) Pre-invalidation Tick-0 (observed_at_s < 1_700_000_301L) is refused!
-  let (t0_old_raw, t0_old_sha) = make_flat_tick0_json(
-    "r-w10-old",
-    "warden-0",
-    1_700_000_300L,
-    tree,
-  )
-  assert_true(eng.rearm_with_tick0_bytes(t0_old_raw, t0_old_sha) is Err(_))
-  assert_false(eng.is_arming_valid())
-  // (d) New Tick-0 when Warden heartbeat is stale (> 300s) is refused!
-  let _ = eng.advance_clock(1_700_000_700L)
-  let (t0_stale_w_raw, t0_stale_w_sha) = make_flat_tick0_json(
-    "r-w10-stale-w",
-    "warden-0",
-    1_700_000_700L,
-    tree,
+  let (t0_old_raw, t0_old_sha, t0_old_rep) = make_nested_tick0_bundle(
+    "r-w10-old", "warden-0", 1_700_000_300L, "2023-11-14T22:18:20Z", tree,
   )
   assert_true(
-    eng.rearm_with_tick0_bytes(t0_stale_w_raw, t0_stale_w_sha) is Err(_),
+    eng.rearm_with_tick0_bytes(t0_old_raw, t0_old_sha, t0_old_rep) is Err(_),
+  )
+  assert_false(eng.is_arming_valid())
+  // (d) New Tick-0 when Warden heartbeat is stale (> 300s) is refused!
+  let _ = clk.advance_to(1_700_000_700L)
+  let (t0_stale_w_raw, t0_stale_w_sha, t0_stale_w_rep) = make_nested_tick0_bundle(
+    "r-w10-stale-w", "warden-0", 1_700_000_700L, "2023-11-14T22:25:00Z", tree,
+  )
+  assert_true(
+    eng.rearm_with_tick0_bytes(t0_stale_w_raw, t0_stale_w_sha, t0_stale_w_rep)
+    is Err(_),
   )
   assert_false(eng.is_arming_valid())
 
-  // 6. Genuine fresh Warden heartbeat + new native-lint-accepted Tick-0 restores arming!
+  // 6. Genuine fresh Warden heartbeat + new native-lint-accepted Tick-0/2 restores arming!
   eng.record_warden_heartbeat()
   assert_false(eng.is_arming_valid())
-  let (t0_new_raw, t0_new_sha) = make_flat_tick0_json(
-    "r-w10-new",
-    "warden-0",
-    1_700_000_700L,
-    tree,
+  let (t0_new_raw, t0_new_sha, t0_new_rep) = make_nested_tick0_bundle(
+    "r-w10-new", "warden-0", 1_700_000_700L, "2023-11-14T22:25:00Z", tree,
   )
-  assert_true(eng.rearm_with_tick0_bytes(t0_new_raw, t0_new_sha) is Ok(_))
+  assert_true(
+    eng.rearm_with_tick0_bytes(t0_new_raw, t0_new_sha, t0_new_rep) is Ok(_),
+  )
   assert_true(eng.is_arming_valid())
   assert_true(eng.evaluate_dispatch("c-w10").unwrap().allowed)
+}
+
+///|
+priv struct RewindingClock {
+  mut now_s : Int64
+}
+
+///|
+impl ClockSource for RewindingClock with now_epoch_s(self) {
+  Ok(self.now_s)
+}
+
+///|
+test "W1-11 genuine nested selune-coordinator-tick0/2 lint, post-2038 Int64 epochs, and authoritative live clock" {
+  // 1. Exact UTC ISO-8601 Int64 parser matches real tick0 and post-2038 epoch 2200000000L
+  assert_eq(parse_utc_iso8601_s("2026-12-19T03:49:58Z"), Ok(1_797_652_198L))
+  assert_eq(parse_utc_iso8601_s("2039-09-18T23:06:40Z"), Ok(2_200_000_000L))
+  assert_true(parse_utc_iso8601_s("2026-02-29T00:00:00Z") is Err(_))
+
+  // 2. Genuine nested selune-coordinator-tick0/2 receipt (matching coordinator/silverfire-v1/tick0-receipt.json shape)
+  let tree = "64dbd9ffa4565d5a17761f17d073d3bcc5b3b581"
+  let (rep_raw, rep_sha) = make_warden_tick_report_json("2026-12-19T03:49:58Z")
+  let nested_receipt = "{\"schema\":\"selune-coordinator-tick0/2\",\"ok\":true,\"run_id\":\"sf-v1-SF-20\",\"warden_id\":\"warden\",\"observed_at_s\":1797652198,\"warden_tick\":{\"path\":\"/home/charl/teamwork_projects/silverfire-v1/run/warden/tick0.json\",\"sha256\":\"" +
+    rep_sha +
+    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"scope\":\"all\",\"tree\":\"" +
+    tree +
+    "\"},\"notes\":\"real nested shape\"}"
+  let rcpt_sha = q08_sha256_utf8_hex(nested_receipt)
+  let ok_rcpt = lint_tick0_receipt_json(
+    nested_receipt, rcpt_sha, rep_raw, tree, 1_797_652_250L,
+  ).unwrap()
+  assert_eq(ok_rcpt.schema, TICK0_RECEIPT_SCHEMA)
+  assert_eq(ok_rcpt.tree_oid, tree)
+  assert_eq(ok_rcpt.tick_report_sha256, rep_sha)
+  assert_eq(ok_rcpt.dirty_count, 0)
+
+  // Negative controls on nested tick0/2:
+  // (a) legacy flat receipt rejected
+  let flat_legacy = "{\"run_id\":\"sf-v1-SF-20\",\"warden_id\":\"warden\",\"observed_at_s\":1797652198,\"tree\":\"" +
+    tree +
+    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"dirty_count\":0}"
+  assert_true(
+    lint_tick0_receipt_json(
+      flat_legacy,
+      q08_sha256_utf8_hex(flat_legacy),
+      rep_raw,
+      tree,
+      1_797_652_250L,
+    )
+    is Err(_),
+  )
+  // (b) wrong tree rejected
+  assert_true(
+    lint_tick0_receipt_json(
+      nested_receipt,
+      rcpt_sha,
+      rep_raw,
+      "1111111111111111111111111111111111111111",
+      1_797_652_250L,
+    )
+    is Err(_),
+  )
+  // (c) altered tick report bytes rejected
+  let tampered_rep = rep_raw.replace(old="1c79bee2", new="deadbeef")
+  assert_true(
+    lint_tick0_receipt_json(
+      nested_receipt, rcpt_sha, tampered_rep, tree, 1_797_652_250L,
+    )
+    is Err(_),
+  )
+  // (d) dirty_count != 0 in referenced tick report rejected even with matching sha256
+  let (dirty_rep_raw, dirty_rep_sha) = make_warden_tick_report_json(
+    "2026-12-19T03:49:58Z",
+    dirty_count=1,
+  )
+  let dirty_rcpt = nested_receipt.replace(old=rep_sha, new=dirty_rep_sha)
+  assert_true(
+    lint_tick0_receipt_json(
+      dirty_rcpt,
+      q08_sha256_utf8_hex(dirty_rcpt),
+      dirty_rep_raw,
+      tree,
+      1_797_652_250L,
+    )
+    is Err(_),
+  )
+  // (e) host.stop_flag_present=true in referenced tick report rejected
+  let (stop_rep_raw, stop_rep_sha) = make_warden_tick_report_json(
+    "2026-12-19T03:49:58Z",
+    stop_flag_present=true,
+  )
+  let stop_rcpt = nested_receipt.replace(old=rep_sha, new=stop_rep_sha)
+  assert_true(
+    lint_tick0_receipt_json(
+      stop_rcpt,
+      q08_sha256_utf8_hex(stop_rcpt),
+      stop_rep_raw,
+      tree,
+      1_797_652_250L,
+    )
+    is Err(_),
+  )
+
+  // 3. Post-2038 Int64 epoch (2200000000L > Int32.max 2147483647) cleanly accepted across lint, gameplan, and evaluator
+  let (rcpt_2039, sha_2039, rep_2039) = make_nested_tick0_bundle(
+    "sf-2039", "warden", 2_200_000_000L, "2039-09-18T23:06:40Z", tree,
+  )
+  assert_true(
+    lint_tick0_receipt_json(
+      rcpt_2039, sha_2039, rep_2039, tree, 2_200_000_100L,
+    )
+    is Ok(_),
+  )
+  let base_gp = sample_gameplan("sf-2039")
+  let gp_2039 : Gameplan = {
+    ..base_gp,
+    tick0_receipt_sha256: sha_2039,
+    last_heartbeat_s: 2_200_000_100L,
+    cells: base_gp.cells.map(fn(c) { { ..c, last_progress_s: 2_200_000_100L } }),
+  }
+  let gp_2039_json = gp_2039.to_json()
+  assert_eq(parse_gameplan_json(gp_2039_json), Ok(gp_2039))
+  assert_eq(
+    lint_gameplan_with_tick0_json(
+      gp_2039_json,
+      rcpt_2039,
+      rep_2039,
+      expected_tree_oid=tree,
+      clock_now_s=2_200_000_100L,
+    ).length(),
+    0,
+  )
+  let eval_2039 = evaluate_coordinator_warden_i64(gp_2039, 2_200_000_200L)
+  assert_true(eval_2039.ok)
+  assert_false(eval_2039.heartbeat_stale)
+  assert_true(is_cell_hung_i64(2_200_000_000L, 2_200_001_800L))
+  assert_false(is_cell_hung_i64(2_200_000_000L, 2_200_001_799L))
+  let (_, bf_2039) = schedule_backfill_i64(gp_2039, now_s=2_200_000_150L)
+  assert_eq(bf_2039.length(), 2)
+
+  // 4. Authoritative live HostClock in CoordinatorEngine::new + monotonic anti-rewind protection
+  let live_eng = CoordinatorEngine::new(
+    CheckRegistry::with_default_coordinator_checks(),
+    tree,
+    valid_sha("c"),
+  ).unwrap()
+  let live_now = live_eng.clock_s().unwrap()
+  assert_true(live_now >= 1_700_000_000L)
+  let expired_live_ruling : RulingReceipt = {
+    receipt_id: "R-EXP-LIVE",
+    finding_id: "F-1",
+    designated_cell_id: "c1",
+    owned_paths: ["libs/a"],
+    tree_oid: tree,
+    expires_at_s: live_now - 10L,
+  }
+  assert_false(
+    live_eng.is_ruling_unexpired(
+      expired_live_ruling,
+      caller_hint_s=live_now - 1000L,
+    ),
+  )
+
+  // Monotonic floor: even if an underlying clock steps backwards, engine refuses to resurrect expired ruling
+  let rw_clk : RewindingClock = { now_s: 2_200_001_000L }
+  let rw_eng = CoordinatorEngine::new_with_clock_for_test(
+    CheckRegistry::with_default_coordinator_checks(),
+    tree,
+    valid_sha("d"),
+    rw_clk,
+  ).unwrap()
+  let rw_ruling : RulingReceipt = {
+    receipt_id: "R-RW",
+    finding_id: "F-1",
+    designated_cell_id: "c1",
+    owned_paths: ["libs/a"],
+    tree_oid: tree,
+    expires_at_s: 2_200_000_900L,
+  }
+  assert_false(rw_eng.is_ruling_unexpired(rw_ruling))
+  // Attempt rewind to 2_200_000_000L -> monotonic floor clamps to 2_200_001_000L!
+  rw_clk.now_s = 2_200_000_000L
+  assert_eq(rw_eng.clock_s(), Ok(2_200_001_000L))
+  assert_false(rw_eng.is_ruling_unexpired(rw_ruling))
 }

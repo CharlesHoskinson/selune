@@ -275,7 +275,7 @@ pub fn parse_gameplan_json(raw : String) -> Result[Gameplan, String] {
     Ok(a) => a
     Err(e) => return Err(e)
   }
-  let last_heartbeat_s = match j_req_int(root, "last_heartbeat_s") {
+  let last_heartbeat_s = match j_req_i64_epoch(root, "last_heartbeat_s") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -353,7 +353,7 @@ pub fn parse_gameplan_json(raw : String) -> Result[Gameplan, String] {
       Ok(s) => s
       Err(e) => return Err(e)
     }
-    let last_progress_s = match j_req_int(co, "last_progress_s") {
+    let last_progress_s = match j_req_i64_epoch(co, "last_progress_s") {
       Ok(v) => v
       Err(e) => return Err(e)
     }

@@ -33,14 +33,44 @@ pub struct TickReceipt {
 }
 
 ///|
+/// Authoritative coordinator clock provider (`Q08-27`).
+/// Live production engines bind `HostClock` backed by the host POSIX epoch clock;
+/// simulated clocks are strictly isolated to package-private test fixtures and
+/// explicit offline snapshot audits.
+pub(open) trait ClockSource {
+  now_epoch_s(Self) -> Result[Int64, String]
+}
+
+///|
+/// Coordinator-owned live wall-clock provider backed by `host_unix_epoch_s()`.
+pub struct HostClock {
+  priv _tag : Unit
+}
+
+///|
+pub fn HostClock::new() -> HostClock {
+  { _tag: () }
+}
+
+///|
+pub impl ClockSource for HostClock with now_epoch_s(_self) {
+  host_unix_epoch_s()
+}
+
+///|
 /// Tick-0 Warden arming Receipt constructed exclusively by decoding SHA-256-checked
-/// raw JSON bytes via `lint_tick0_receipt_json` (`Q08-10`, `Q08-16`, `Q08-24`).
+/// nested `selune-coordinator-tick0/2` JSON + referenced `selune.warden.tick.v1`
+/// report bytes via `lint_tick0_receipt_json` (`Q08-10`, `Q08-16`, `Q08-24`).
 #derive(Eq, Debug)
 pub struct Tick0Receipt {
+  schema : String
   run_id : String
   warden_id : String
   observed_at_s : Int64
   tree_oid : String
+  tick_report_path : String
+  tick_report_sha256 : String
+  scope : String
   raw_bytes : String
   recorded_sha256 : String
   gate_pass : Bool
@@ -86,7 +116,8 @@ pub(all) struct MergeHoldDecision {
 /// (`Q08-05`..`Q08-07`), ordered dispatch evaluator (`Q08-08`..`Q08-13`),
 /// same-tree clearing (`Q08-14`..`Q08-16`), and out-of-scope merge holds (`Q08-22`, `Q08-23`).
 pub struct CoordinatorEngine {
-  priv mut clock_s : Int64
+  priv clock_source : &ClockSource
+  priv mut last_observed_clock_s : Int64
   registry : CheckRegistry
   tree_oid : String
   toolchain_digest : String
@@ -105,23 +136,29 @@ pub struct CoordinatorEngine {
 }
 
 ///|
-pub fn CoordinatorEngine::new(
+/// Package-private constructor taking an injected `ClockSource` for whitebox
+/// tests ONLY. Public callers MUST use `CoordinatorEngine::new`, which binds
+/// `HostClock::new()` directly (`Q08-27`).
+fn CoordinatorEngine::new_with_clock_for_test(
   registry : CheckRegistry,
   tree_oid : String,
   toolchain_digest : String,
-  initial_clock_s : Int64,
+  clock_source : &ClockSource,
 ) -> Result[CoordinatorEngine, String] {
-  if tree_oid.trim().is_empty() {
-    return Err("tree_oid must be non-empty")
+  if !is_git_oid(tree_oid) {
+    return Err("tree_oid must be a valid 40..64-hex git OID")
   }
-  if toolchain_digest.trim().is_empty() {
-    return Err("toolchain_digest must be non-empty")
+  if !is_sha256(toolchain_digest) {
+    return Err("toolchain_digest must be a valid 64-hex SHA-256")
   }
-  if initial_clock_s < 0L {
-    return Err("initial_clock_s must be non-negative Int64 epoch seconds")
+  let initial_s = match clock_source.now_epoch_s() {
+    Ok(t) if t >= 0L => t
+    Ok(_) => return Err("clock_source returned negative Int64 epoch seconds")
+    Err(e) => return Err("authoritative clock unavailable: " + e)
   }
   Ok({
-    clock_s: initial_clock_s,
+    clock_source,
+    last_observed_clock_s: initial_s,
     registry,
     tree_oid,
     toolchain_digest,
@@ -141,29 +178,49 @@ pub fn CoordinatorEngine::new(
 }
 
 ///|
-/// Reads the coordinator's own authoritative Int64 epoch clock (`Q08-27`).
-pub fn CoordinatorEngine::clock_s(self : CoordinatorEngine) -> Int64 {
-  self.clock_s
+/// Constructs a live `CoordinatorEngine` bound exclusively to the coordinator's
+/// own authoritative `HostClock` (`Q08-27`). Accepts no caller-supplied clock
+/// value and exposes no public clock-mutation or rewind method.
+pub fn CoordinatorEngine::new(
+  registry : CheckRegistry,
+  tree_oid : String,
+  toolchain_digest : String,
+) -> Result[CoordinatorEngine, String] {
+  CoordinatorEngine::new_with_clock_for_test(
+    registry,
+    tree_oid,
+    toolchain_digest,
+    HostClock::new(),
+  )
 }
 
 ///|
-/// Advances the coordinator's authoritative internal clock monotonically (`Q08-27`).
-/// Refuses negative or backdated timestamps.
-pub fn CoordinatorEngine::advance_clock(
+/// Internal monotonic read of the coordinator's authoritative clock (`Q08-27`).
+/// Clamps against backward host clock steps so expired rulings can never be
+/// resurrected by a clock rewind, and fails closed if the clock is unavailable.
+fn CoordinatorEngine::read_clock_s(
   self : CoordinatorEngine,
-  new_now_s : Int64,
 ) -> Result[Int64, String] {
-  if new_now_s < self.clock_s {
-    return Err(
-      "coordinator clock cannot move backwards (" +
-      new_now_s.to_string() +
-      " < " +
-      self.clock_s.to_string() +
-      ")",
-    )
+  match self.clock_source.now_epoch_s() {
+    Err(e) => Err(e)
+    Ok(t) =>
+      if t < 0L {
+        Err("authoritative clock returned negative epoch seconds")
+      } else if t < self.last_observed_clock_s {
+        Ok(self.last_observed_clock_s)
+      } else {
+        self.last_observed_clock_s = t
+        Ok(t)
+      }
   }
-  self.clock_s = new_now_s
-  Ok(self.clock_s)
+}
+
+///|
+/// Reads the coordinator's own authoritative monotonic Int64 epoch clock (`Q08-27`).
+pub fn CoordinatorEngine::clock_s(
+  self : CoordinatorEngine,
+) -> Result[Int64, String] {
+  self.read_clock_s()
 }
 
 ///|
@@ -171,8 +228,12 @@ pub fn CoordinatorEngine::advance_clock(
 /// Host STOP can ONLY be cleared via `process_tick_for_clearing_bytes` with a
 /// fresh verified tick.
 pub fn CoordinatorEngine::activate_host_stop(self : CoordinatorEngine) -> Unit {
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(_) => self.last_observed_clock_s
+  }
   if !self.host_stop {
-    self.host_stop_opened_at_s = self.clock_s
+    self.host_stop_opened_at_s = now
   }
   self.host_stop = true
 }
@@ -182,40 +243,52 @@ pub fn CoordinatorEngine::activate_host_stop(self : CoordinatorEngine) -> Unit {
 /// Invalid arming can ONLY be cleared via `rearm_with_tick0_bytes` with a new
 /// native-lint-accepted Tick-0 Receipt and a live fresh Warden.
 pub fn CoordinatorEngine::invalidate_arming(self : CoordinatorEngine) -> Unit {
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(_) => self.last_observed_clock_s
+  }
   self.arming_valid = false
-  self.arming_invalidated_at_s = self.clock_s
+  self.arming_invalidated_at_s = now
 }
 
 ///|
 /// Fail-closed one-way Warden down transition (`Q08-10`, `Q08-16`).
 /// Immediately marks Warden down and invalidates arming.
 pub fn CoordinatorEngine::mark_warden_down(self : CoordinatorEngine) -> Unit {
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(_) => self.last_observed_clock_s
+  }
   self.warden_live = false
   self.arming_valid = false
-  self.arming_invalidated_at_s = self.clock_s
+  self.arming_invalidated_at_s = now
 }
 
 ///|
-/// Records a live Warden heartbeat at the coordinator's clock (`Q08-10`, `Q08-16`).
+/// Records a live Warden heartbeat at the coordinator's authoritative clock (`Q08-10`, `Q08-16`).
 /// Never restores `arming_valid`; if Warden was previously down or its prior
 /// heartbeat had already expired (`> 300s`), arming stays latched invalid until
 /// a new Tick-0 Receipt is verified via `rearm_with_tick0_bytes`.
 pub fn CoordinatorEngine::record_warden_heartbeat(
   self : CoordinatorEngine,
 ) -> Unit {
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(_) => {
+      self.arming_valid = false
+      return
+    }
+  }
   let had_continuous_fresh_heartbeat = self.warden_live &&
     self.warden_last_heartbeat_s >= 0L &&
-    self.clock_s >= 0L &&
-    @proofs.q08_warden_heartbeat_fresh(
-      self.warden_last_heartbeat_s,
-      self.clock_s,
-    )
+    now >= 0L &&
+    @proofs.q08_warden_heartbeat_fresh(self.warden_last_heartbeat_s, now)
   if !had_continuous_fresh_heartbeat && self.arming_valid {
     self.arming_valid = false
-    self.arming_invalidated_at_s = self.clock_s
+    self.arming_invalidated_at_s = now
   }
   self.warden_live = true
-  self.warden_last_heartbeat_s = self.clock_s
+  self.warden_last_heartbeat_s = now
 }
 
 ///|
@@ -241,16 +314,20 @@ pub fn CoordinatorEngine::warden_last_heartbeat_s(
 /// `@proofs.q08_warden_heartbeat_fresh`). Latches invalidation on expiry so a
 /// subsequent heartbeat alone cannot re-arm without a new Tick-0 Receipt (`Q08-16`).
 pub fn CoordinatorEngine::is_arming_valid(self : CoordinatorEngine) -> Bool {
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(_) => {
+      self.arming_valid = false
+      return false
+    }
+  }
   let fresh = self.warden_live &&
     self.warden_last_heartbeat_s >= 0L &&
-    self.clock_s >= 0L &&
-    @proofs.q08_warden_heartbeat_fresh(
-      self.warden_last_heartbeat_s,
-      self.clock_s,
-    )
+    now >= 0L &&
+    @proofs.q08_warden_heartbeat_fresh(self.warden_last_heartbeat_s, now)
   if !fresh && self.arming_valid {
     self.arming_valid = false
-    self.arming_invalidated_at_s = self.clock_s
+    self.arming_invalidated_at_s = now
   }
   self.arming_valid && fresh
 }
@@ -303,8 +380,12 @@ pub fn CoordinatorEngine::add_finding(
   self : CoordinatorEngine,
   finding : UnifiedWardenFinding,
 ) -> Unit {
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(_) => self.last_observed_clock_s
+  }
   self.open_findings.push(finding)
-  self.finding_opened_at_s[finding.finding_id] = self.clock_s
+  self.finding_opened_at_s[finding.finding_id] = now
 }
 
 ///|
@@ -335,7 +416,11 @@ pub fn CoordinatorEngine::is_ruling_unexpired(
   if ruling.expires_at_s < 0L {
     return false
   }
-  @proofs.q08_ruling_unexpired(ruling.expires_at_s, self.clock_s)
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(_) => return false
+  }
+  @proofs.q08_ruling_unexpired(ruling.expires_at_s, now)
 }
 
 ///|
@@ -465,6 +550,10 @@ pub fn CoordinatorEngine::evaluate_dispatch(
   caller_hint_s? : Int64,
 ) -> Result[DispatchDecision, String] {
   let _ = caller_hint_s
+  match self.read_clock_s() {
+    Err(e) => return Err("authoritative clock unavailable: " + e)
+    Ok(_) => ()
+  }
   let cell = match self.cells.get(cell_id) {
     Some(c) => c
     None => return Err("unknown cell_id: " + cell_id)
@@ -593,12 +682,16 @@ pub fn CoordinatorEngine::dispatch_cell(
     Err(e) => return Err(e)
   }
   if dec.allowed {
+    let now = match self.read_clock_s() {
+      Ok(t) => t
+      Err(e) => return Err("authoritative clock unavailable: " + e)
+    }
     match self.cells.get(cell_id) {
       Some(cell) => {
         let next_cell : UnifiedCell = {
           ..cell,
           plan_state: Active,
-          last_progress_s: self.clock_s,
+          last_progress_s: now,
         }
         match validate_unified_cell(next_cell) {
           Err(e) => return Err(e)
@@ -630,6 +723,10 @@ pub fn CoordinatorEngine::process_tick_for_clearing_bytes(
   if fix_applied_at_s < 0L {
     return Err("negative Int64 epoch timestamp in fix_applied_at_s")
   }
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(e) => return Err("authoritative clock unavailable: " + e)
+  }
   let tick = match parse_verified_tick_bytes(raw_tick_json, expected_sha256) {
     Ok(t) => t
     Err(e) => return Err("tick verification failed (Q08-14): " + e)
@@ -655,7 +752,7 @@ pub fn CoordinatorEngine::process_tick_for_clearing_bytes(
       tick.started_at_s,
       effective_host_fix_s,
       tick.finished_at_s,
-      self.clock_s,
+      now,
       bytes_ok,
       tree_ok,
       tc_ok,
@@ -687,7 +784,7 @@ pub fn CoordinatorEngine::process_tick_for_clearing_bytes(
       tick.started_at_s,
       effective_fix_s,
       tick.finished_at_s,
-      self.clock_s,
+      now,
       bytes_ok,
       tree_ok,
       tc_ok,
@@ -713,26 +810,30 @@ pub fn CoordinatorEngine::process_tick_for_clearing_bytes(
 }
 
 ///|
-/// Re-arms invalid arming using raw bytes of a NEW Tick-0 Receipt accepted by
+/// Re-arms invalid arming using raw bytes of a NEW nested `selune-coordinator-tick0/2`
+/// Receipt AND its referenced raw `selune.warden.tick.v1` report bytes accepted by
 /// native lint together with a live Warden whose heartbeat is fresh (`<= 300s`)
 /// (`Q08-16`, `Q08-24`, `Q08-29`). Same git tree is permitted.
 pub fn CoordinatorEngine::rearm_with_tick0_bytes(
   self : CoordinatorEngine,
   raw_receipt_json : String,
   expected_receipt_sha256 : String,
+  raw_tick_report_json : String,
 ) -> Result[Unit, String] {
+  let now = match self.read_clock_s() {
+    Ok(t) => t
+    Err(e) => return Err("cannot clear invalid arming (Q08-16): " + e)
+  }
   let warden_live_and_fresh = self.warden_live &&
     self.warden_last_heartbeat_s >= 0L &&
-    self.clock_s >= 0L &&
-    @proofs.q08_warden_heartbeat_fresh(
-      self.warden_last_heartbeat_s,
-      self.clock_s,
-    )
+    now >= 0L &&
+    @proofs.q08_warden_heartbeat_fresh(self.warden_last_heartbeat_s, now)
   let lint_res = lint_tick0_receipt_json(
     raw_receipt_json,
     expected_receipt_sha256,
+    raw_tick_report_json,
     self.tree_oid,
-    self.clock_s,
+    now,
   )
   let (lint_ok, is_new_receipt, err_detail) = match lint_res {
     Err(findings) => {

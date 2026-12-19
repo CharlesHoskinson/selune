@@ -289,6 +289,38 @@ pub fn q08_can_clear_hold(
 }
 
 ///|
+/// Q08-25: Overflow-safe 64-bit epoch hang cutoff predicate (`elapsed_s >= 1800L`,
+/// supporting post-2038 `Int64` timestamps cleanly).
+pub fn q08_hang_cutoff_exact_i64(
+  last_progress_s : Int64,
+  now_s : Int64,
+) -> Bool where {
+  proof_require: last_progress_s >= 0L && now_s >= last_progress_s,
+  proof_ensure: res => {
+    (if now_s - last_progress_s >= 1800L { res } else { !res }) &&
+    res == (now_s - last_progress_s >= 1800L)
+  },
+} {
+  now_s - last_progress_s >= 1800L
+}
+
+///|
+/// Q08-25: Overflow-safe 64-bit epoch heartbeat staleness predicate
+/// (`elapsed_s > 300L`, supporting post-2038 `Int64` timestamps cleanly).
+pub fn q08_heartbeat_overdue_exact_i64(
+  last_heartbeat_s : Int64,
+  now_s : Int64,
+) -> Bool where {
+  proof_require: last_heartbeat_s >= 0L && now_s >= last_heartbeat_s,
+  proof_ensure: res => {
+    (if now_s - last_heartbeat_s > 300L { res } else { !res }) &&
+    res == (now_s - last_heartbeat_s > 300L)
+  },
+} {
+  now_s - last_heartbeat_s > 300L
+}
+
+///|
 /// Q08-10 / Q08-16: Warden heartbeat freshness predicate (`<= 300s` and non-future).
 pub fn q08_warden_heartbeat_fresh(
   last_heartbeat_s : Int64,

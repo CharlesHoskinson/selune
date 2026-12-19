@@ -17,7 +17,15 @@ fn usable_ram_mb(free_ram_mb : Int32) -> Int32 {
 }
 
 ///|
-/// True iff a worker cell has shown no progress for at least 30 minutes (`elapsed_s >= 1800`).
+/// True iff a worker cell has shown no progress for at least 30 minutes (`elapsed_s >= 1800L`, Int64 epoch seconds).
+pub fn is_cell_hung_i64(last_progress_s : Int64, now_s : Int64) -> Bool {
+  last_progress_s >= 0L &&
+  now_s >= last_progress_s &&
+  @proofs.q08_hang_cutoff_exact_i64(last_progress_s, now_s)
+}
+
+///|
+/// Int32 compatibility wrapper for `is_cell_hung_i64`.
 pub fn is_cell_hung(last_progress_s : Int32, now_s : Int32) -> Bool {
   last_progress_s >= 0 &&
   now_s >= last_progress_s &&
@@ -25,14 +33,14 @@ pub fn is_cell_hung(last_progress_s : Int32, now_s : Int32) -> Bool {
 }
 
 ///|
-/// Detects all non-terminal active cells whose silence meets or exceeds `HANG_CUTOFF_SEC`.
-pub fn detect_hung_cells(gp : Gameplan, now_s : Int32) -> Array[String] {
+/// Detects all non-terminal active cells whose silence meets or exceeds `HANG_CUTOFF_SEC_I64`.
+pub fn detect_hung_cells_i64(gp : Gameplan, now_s : Int64) -> Array[String] {
   let hung : Array[String] = []
   for cell in gp.cells {
     if cell.role != Worker {
       continue
     }
-    if cell.state == Active && is_cell_hung(cell.last_progress_s, now_s) {
+    if cell.state == Active && is_cell_hung_i64(cell.last_progress_s, now_s) {
       hung.push(cell.id)
     } else if cell.state == Hung {
       hung.push(cell.id)
@@ -42,11 +50,23 @@ pub fn detect_hung_cells(gp : Gameplan, now_s : Int32) -> Array[String] {
 }
 
 ///|
-/// True iff the coordinator's 5-minute heartbeat is overdue (`now_s - last_heartbeat_s > 300`).
-pub fn heartbeat_is_stale(gp : Gameplan, now_s : Int32) -> Bool {
-  gp.last_heartbeat_s < 0 ||
+/// Int32 compatibility wrapper for `detect_hung_cells_i64`.
+pub fn detect_hung_cells(gp : Gameplan, now_s : Int32) -> Array[String] {
+  detect_hung_cells_i64(gp, now_s.to_int64())
+}
+
+///|
+/// True iff the coordinator's 5-minute heartbeat is overdue (`now_s - last_heartbeat_s > 300L`, Int64 epoch seconds).
+pub fn heartbeat_is_stale_i64(gp : Gameplan, now_s : Int64) -> Bool {
+  gp.last_heartbeat_s < 0L ||
   gp.last_heartbeat_s > now_s ||
-  @proofs.heartbeat_overdue_exact(gp.last_heartbeat_s, now_s)
+  @proofs.q08_heartbeat_overdue_exact_i64(gp.last_heartbeat_s, now_s)
+}
+
+///|
+/// Int32 compatibility wrapper for `heartbeat_is_stale_i64`.
+pub fn heartbeat_is_stale(gp : Gameplan, now_s : Int32) -> Bool {
+  heartbeat_is_stale_i64(gp, now_s.to_int64())
 }
 
 ///|
@@ -134,13 +154,14 @@ fn has_dispatchable_work(gp : Gameplan) -> Bool {
 }
 
 ///|
-/// Proposes deterministic assignments. The caller applies them through the live cell manager.
-pub fn schedule_backfill(
+/// Proposes deterministic assignments using `Int64` epoch seconds (`Q08-25`).
+/// The caller applies them through the live cell manager.
+pub fn schedule_backfill_i64(
   gp : Gameplan,
-  now_s? : Int32,
+  now_s? : Int64,
 ) -> (Gameplan, Array[BackfillDecision]) {
   let now = now_s.unwrap_or(gp.last_heartbeat_s)
-  let audit = evaluate_coordinator_warden(gp, now)
+  let audit = evaluate_coordinator_warden_i64(gp, now)
   if audit.findings
     .iter()
     .any(fn(f) { f.code != "WD-COORD-001" && f.severity != Info }) {
@@ -203,4 +224,16 @@ pub fn schedule_backfill(
     }
   }
   ({ ..gp, cells, tasks, }, decisions)
+}
+
+///|
+/// Int32 compatibility wrapper for `schedule_backfill_i64`.
+pub fn schedule_backfill(
+  gp : Gameplan,
+  now_s? : Int32,
+) -> (Gameplan, Array[BackfillDecision]) {
+  match now_s {
+    Some(v) => schedule_backfill_i64(gp, now_s=v.to_int64())
+    None => schedule_backfill_i64(gp)
+  }
 }

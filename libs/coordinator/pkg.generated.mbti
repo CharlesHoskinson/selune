@@ -10,11 +10,19 @@ pub const GAMEPLAN_SCHEMA : String = "selune-coordinator-gameplan/1"
 
 pub const HANG_CUTOFF_SEC : Int32 = 1800
 
+pub const HANG_CUTOFF_SEC_I64 : Int64 = 1800
+
 pub const HEARTBEAT_MAX_AGE_SEC : Int32 = 300
+
+pub const HEARTBEAT_MAX_AGE_SEC_I64 : Int64 = 300
 
 pub const MAX_IDLE_WORKERS_WITH_BACKLOG : Int32 = 2
 
 pub const TICK0_MAX_AGE_SEC : Int64 = 900
+
+pub const TICK0_RECEIPT_SCHEMA : String = "selune-coordinator-tick0/2"
+
+pub const WARDEN_TICK_REPORT_SCHEMA : String = "selune.warden.tick.v1"
 
 pub fn allowed_runtime_states(CellState) -> Array[RuntimeCellState]
 
@@ -34,9 +42,13 @@ pub fn count_unblocked_queued(Gameplan) -> Int32
 
 pub fn detect_hung_cells(Gameplan, Int32) -> Array[String]
 
+pub fn detect_hung_cells_i64(Gameplan, Int64) -> Array[String]
+
 pub fn emit_warden_finding(CheckRegistry, String, String, Array[String], Array[String], String) -> Result[UnifiedWardenFinding, String]
 
 pub fn evaluate_coordinator_warden(Gameplan, Int32) -> AuditReport
+
+pub fn evaluate_coordinator_warden_i64(Gameplan, Int64) -> AuditReport
 
 pub fn evidence_tier_allows_claim(EvidenceTier, EvidenceTier) -> Bool
 
@@ -46,7 +58,13 @@ pub fn finding_affects_paths(Array[String], Array[String]) -> Bool
 
 pub fn heartbeat_is_stale(Gameplan, Int32) -> Bool
 
+pub fn heartbeat_is_stale_i64(Gameplan, Int64) -> Bool
+
+pub fn host_unix_epoch_s() -> Result[Int64, String]
+
 pub fn is_cell_hung(Int32, Int32) -> Bool
+
+pub fn is_cell_hung_i64(Int64, Int64) -> Bool
 
 pub fn is_task_unblocked(TaskRecord, Map[String, Bool]) -> Bool
 
@@ -54,11 +72,13 @@ pub fn lint_blocker_graph(Array[BlockerNode]) -> (Array[String], Array[CoordFind
 
 pub fn lint_gameplan(Gameplan) -> Array[CoordFinding]
 
+pub fn lint_gameplan_with_tick0_json(String, String, String, expected_tree_oid? : String, clock_now_s? : Int64) -> Array[CoordFinding]
+
 pub fn lint_json_time_fields_int64(String) -> Array[CoordFinding]
 
 pub fn lint_self_blocking_holds(Array[UnifiedCell], Array[UnifiedWardenFinding]) -> Array[CoordFinding]
 
-pub fn lint_tick0_receipt_json(String, String, String, Int64) -> Result[Tick0Receipt, Array[CoordFinding]]
+pub fn lint_tick0_receipt_json(String, String, String, String, Int64) -> Result[Tick0Receipt, Array[CoordFinding]]
 
 pub fn normalize_posix_path(String) -> Result[String, String]
 
@@ -71,6 +91,8 @@ pub fn parse_gameplan_json(String) -> Result[Gameplan, String]
 pub fn parse_i64_epoch_str(String) -> Result[Int64, String]
 
 pub fn parse_unified_cell_json(String) -> Result[UnifiedCell, String]
+
+pub fn parse_utc_iso8601_s(String) -> Result[Int64, String]
 
 pub fn parse_verified_tick_bytes(String, String) -> Result[TickReceipt, String]
 
@@ -89,6 +111,8 @@ pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
 pub fn sample_gameplan(String) -> Gameplan
 
 pub fn schedule_backfill(Gameplan, now_s? : Int32) -> (Gameplan, Array[BackfillDecision])
+
+pub fn schedule_backfill_i64(Gameplan, now_s? : Int64) -> (Gameplan, Array[BackfillDecision])
 
 pub fn severity_from_tag(String) -> FindingSeverity?
 
@@ -145,7 +169,7 @@ pub(all) struct CellRecord {
   state : CellState
   write_paths : Array[String]
   assigned_task : String
-  last_progress_s : Int32
+  last_progress_s : Int64
   memory_cap_mb : Int32
 }
 
@@ -229,8 +253,7 @@ pub struct CoordinatorEngine {
 pub fn CoordinatorEngine::activate_host_stop(Self) -> Unit
 pub fn CoordinatorEngine::add_finding(Self, UnifiedWardenFinding) -> Unit
 pub fn CoordinatorEngine::add_ruling(Self, RulingReceipt) -> Unit
-pub fn CoordinatorEngine::advance_clock(Self, Int64) -> Result[Int64, String]
-pub fn CoordinatorEngine::clock_s(Self) -> Int64
+pub fn CoordinatorEngine::clock_s(Self) -> Result[Int64, String]
 pub fn CoordinatorEngine::close_cell(Self, String, AuditApproval, &ReplayVerifier) -> Result[UnifiedCell, String]
 pub fn CoordinatorEngine::dispatch_cell(Self, String, caller_hint_s? : Int64) -> Result[DispatchDecision, String]
 pub fn CoordinatorEngine::evaluate_dispatch(Self, String, caller_hint_s? : Int64) -> Result[DispatchDecision, String]
@@ -242,10 +265,10 @@ pub fn CoordinatorEngine::is_host_stop(Self) -> Bool
 pub fn CoordinatorEngine::is_ruling_unexpired(Self, RulingReceipt, caller_hint_s? : Int64) -> Bool
 pub fn CoordinatorEngine::is_warden_live(Self) -> Bool
 pub fn CoordinatorEngine::mark_warden_down(Self) -> Unit
-pub fn CoordinatorEngine::new(CheckRegistry, String, String, Int64) -> Result[Self, String]
+pub fn CoordinatorEngine::new(CheckRegistry, String, String) -> Result[Self, String]
 pub fn CoordinatorEngine::open_finding_ids(Self) -> Array[String]
 pub fn CoordinatorEngine::process_tick_for_clearing_bytes(Self, String, String, Int64) -> Result[Array[String], String]
-pub fn CoordinatorEngine::rearm_with_tick0_bytes(Self, String, String) -> Result[Unit, String]
+pub fn CoordinatorEngine::rearm_with_tick0_bytes(Self, String, String, String) -> Result[Unit, String]
 pub fn CoordinatorEngine::record_warden_heartbeat(Self) -> Unit
 pub fn CoordinatorEngine::register_cell(Self, UnifiedCell) -> Result[Unit, String]
 pub fn CoordinatorEngine::update_cell_runtime_state(Self, String, RuntimeCellState) -> Result[UnifiedCell, String]
@@ -315,7 +338,7 @@ pub(all) struct Gameplan {
   warden_armed_tick0 : Bool
   tick0_receipt_sha256 : String
   frozen_paths : Array[String]
-  last_heartbeat_s : Int32
+  last_heartbeat_s : Int64
   coordinator_direct_edits : Int32
   installed_formal_tools : Array[String]
   host_budget : HostBudget
@@ -331,6 +354,12 @@ pub(all) struct HostBudget {
   disk_avail_gb : Int32
   disk_stop_flag : Bool
 }
+
+pub struct HostClock {
+  // private fields
+}
+pub fn HostClock::new() -> Self
+pub impl ClockSource for HostClock
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MergeHoldDecision {
@@ -422,10 +451,14 @@ pub fn TaskStatus::to_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct Tick0Receipt {
+  schema : String
   run_id : String
   warden_id : String
   observed_at_s : Int64
   tree_oid : String
+  tick_report_path : String
+  tick_report_sha256 : String
+  scope : String
   raw_bytes : String
   recorded_sha256 : String
   gate_pass : Bool
@@ -477,6 +510,10 @@ pub fn UnifiedWardenFinding::to_json(Self) -> String
 // Type aliases
 
 // Traits
+pub(open) trait ClockSource {
+  fn now_epoch_s(Self) -> Result[Int64, String]
+}
+
 pub(open) trait ReplayVerifier {
   fn verify_replay(Self, String, String, String) -> ReplayOutcome
 }

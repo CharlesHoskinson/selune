@@ -11,8 +11,16 @@ pub const MAX_IDLE_WORKERS_WITH_BACKLOG : Int32 = 2
 pub const HANG_CUTOFF_SEC : Int32 = 1800
 
 ///|
+/// Hang detection cutoff in Int64 seconds (30 minutes, Q08-25).
+pub const HANG_CUTOFF_SEC_I64 : Int64 = 1800L
+
+///|
 /// Maximum heartbeat age in seconds (5 minutes, Invariant 7).
 pub const HEARTBEAT_MAX_AGE_SEC : Int32 = 300
+
+///|
+/// Maximum heartbeat age in Int64 seconds (5 minutes, Q08-25).
+pub const HEARTBEAT_MAX_AGE_SEC_I64 : Int64 = 300L
 
 ///|
 /// Non-upgradable L0..L3 verification evidence tiers (Invariant 5).
@@ -319,7 +327,7 @@ pub(all) struct CellRecord {
   state : CellState
   write_paths : Array[String]
   assigned_task : String
-  last_progress_s : Int32
+  last_progress_s : Int64
   memory_cap_mb : Int32
 }
 
@@ -359,7 +367,7 @@ pub(all) struct Gameplan {
   warden_armed_tick0 : Bool
   tick0_receipt_sha256 : String
   frozen_paths : Array[String]
-  last_heartbeat_s : Int32
+  last_heartbeat_s : Int64
   coordinator_direct_edits : Int32
   installed_formal_tools : Array[String]
   host_budget : HostBudget

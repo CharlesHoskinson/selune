@@ -3,3 +3,11 @@ import {
   "moonbitlang/core/json",
   "hoskinson/selune_coordinator/proofs",
 }
+
+options(
+  "native-stub": [ "coord_clock_stub.c" ],
+  targets: {
+    "clock_native.mbt": [ "native" ],
+    "clock_nonnative.mbt": [ "wasm", "wasm-gc", "js" ],
+  },
+)

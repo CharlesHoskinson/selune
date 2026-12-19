@@ -30,6 +30,10 @@ pub fn q08_dispatch_decision(Bool, Bool, Bool, Bool, Int32, Bool, Bool) -> Int32
 
 pub fn q08_effective_in_scope(Int32) -> Bool
 
+pub fn q08_hang_cutoff_exact_i64(Int64, Int64) -> Bool
+
+pub fn q08_heartbeat_overdue_exact_i64(Int64, Int64) -> Bool
+
 pub fn q08_hold_repair_viable(Int32, Int32) -> Bool
 
 pub fn q08_ruling_unexpired(Int64, Int64) -> Bool
