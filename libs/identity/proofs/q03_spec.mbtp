@@ -1,0 +1,64 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 Q03
+/// Sentence Layer & Shared Identity Library (`Q03-01`..`Q03-15`):
+/// - 500-character generated requirement text cap without waiver (`Q03-08`)
+/// - Priority paragraph and runner field exclusion from digest (`Q03-07`, `Q03-10`)
+/// - Mandatory vs non-mandatory priority paragraph classification (`Q03-05`, `Q03-06`)
+/// - Legacy overlong requirement split & alias preservation (`Q03-09`)
+/// - Reader conformance gate prior to pinning (`Q03-03`)
+/// - Single authoritative MoonBit identity library governance (`Q03-01`)
+/// - Fail-closed spec gate & compiled validator binary pin (`Q03-11`..`Q03-15`)
+
+///|
+/// Maximum allowed character count for generated requirement text including
+/// its trailing priority paragraph for a new row (`Q03-08`).
+predicate within_new_req_char_cap(n : Int) {
+  0 <= n && n <= 500
+}
+
+///|
+/// Field classification codes for `Q03-07` and `Q03-10`:
+/// 0 = identity sentence (`statement`)
+/// 1 = trailing priority paragraph (`priority`)
+/// 2 = runner `check` command
+/// 3 = runner `timeout`
+/// 4 = runner `evidence_ceiling`
+/// 5 = specification anchor (`specification`)
+/// 6 = display label (`id` / `title`)
+predicate valid_req_field_code(f : Int) {
+  0 <= f && f <= 6
+}
+
+///|
+predicate is_non_identity_excluded_field(f : Int) {
+  f == 1 || f == 2 || f == 3 || f == 4
+}
+
+///|
+/// Priority codes for `Q03-05` and `Q03-06`:
+/// 0 = MUST (mandatory)
+/// 1 = SHOULD (non-mandatory)
+/// 2 = MAY (non-mandatory)
+/// 3 = Custom non-mandatory priority P
+predicate valid_priority_code(p : Int) {
+  0 <= p && p <= 3
+}
+
+///|
+/// Closed 10-word EvidenceVerdict codes (matching Q01 / Q02):
+/// 0 = proved, 1 = passed, 2 = failed, 3 = disproved, 4 = counterexample,
+/// 5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
+/// Any code outside 0..9 (e.g. -1 for NEEDS-RUN or missing) is invalid.
+predicate valid_q03_verdict_code(v : Int) {
+  0 <= v && v <= 9
+}
+
+///|
+predicate is_q03_passing_verdict(v : Int) {
+  v == 0 || v == 1
+}
+
+///|
+predicate is_q03_inconclusive_verdict(v : Int) {
+  5 <= v && v <= 9
+}

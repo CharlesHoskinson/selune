@@ -1,0 +1,240 @@
+{
+  "schema": "silverfire-ears-identity-vectors/1",
+  "authority": "hoskinson/agentic_identity",
+  "digest_domain": "drwatt:requirement-statement:v1",
+  "digest_prefix": "sha256-ears-utf8-v1:",
+  "vector_count": 21,
+  "vectors": [
+    {
+      "name": "silverfire-q03-01",
+      "category": "frozen-silverfire",
+      "id": "Q03-01",
+      "title": "Single Authoritative Identity Library",
+      "heading": "Requirement: Q03-01 Single Authoritative Identity Library",
+      "uid": "4e4c0beb-bcfe-4055-af8c-652ec214b5be",
+      "statement": "The shared MoonBit identity library shall serve as the sole implementation of requirement uid, slug and sha256-ears-utf8-v1 digest computation.",
+      "expected_slug": "requirement-q03-01-single-authoritative-identity-library",
+      "expected_digest": "sha256-ears-utf8-v1:b06f2f3fbb65fa97bcc38c6c75d6392408799947bcee5d7952dc4332158876ef"
+    },
+    {
+      "name": "silverfire-q03-02",
+      "category": "frozen-silverfire",
+      "id": "Q03-02",
+      "title": "Published Digest Conformance Vectors",
+      "heading": "Requirement: Q03-02 Published Digest Conformance Vectors",
+      "uid": "59413060-eeaf-408e-b5cc-8381e7469030",
+      "statement": "The shared MoonBit identity library shall publish uid, slug and sha256-ears-utf8-v1 digest conformance vectors.",
+      "expected_slug": "requirement-q03-02-published-digest-conformance-vectors",
+      "expected_digest": "sha256-ears-utf8-v1:61a89fa4c35490776e012c4135185c8cf0b302f8fb2a26e14209e45f2a5a888d"
+    },
+    {
+      "name": "silverfire-q03-03",
+      "category": "frozen-silverfire",
+      "id": "Q03-03",
+      "title": "Reader Conformance Gate Prior To Pinning",
+      "heading": "Requirement: Q03-03 Reader Conformance Gate Prior To Pinning",
+      "uid": "451f1c17-3027-426e-a0cc-34f0dc58c776",
+      "statement": "When pinning any reader of requirement identity, the toolchain lock process shall require passing evidence against the published conformance vectors.",
+      "expected_slug": "requirement-q03-03-reader-conformance-gate-prior-to-pinning",
+      "expected_digest": "sha256-ears-utf8-v1:8b1a19bffdd01f037919e9dc0a1479f285211698439aded873b997d9b7a3fdca"
+    },
+    {
+      "name": "silverfire-q03-04",
+      "category": "frozen-silverfire",
+      "id": "Q03-04",
+      "title": "Exact Identity Sentence Copy In Spec",
+      "heading": "Requirement: Q03-04 Exact Identity Sentence Copy In Spec",
+      "uid": "f2922119-554f-4935-ae1a-e9477d425f9f",
+      "statement": "The spec generator shall copy the manifest identity sentence byte for byte as the first paragraph of every requirement in spec.md.",
+      "expected_slug": "requirement-q03-04-exact-identity-sentence-copy-in-spec",
+      "expected_digest": "sha256-ears-utf8-v1:84c5e6af5e4369c32362a1c2d96f3d79b792cfa525c798724adede208777b934"
+    },
+    {
+      "name": "silverfire-q03-05",
+      "category": "frozen-silverfire",
+      "id": "Q03-05",
+      "title": "Mandatory Priority Paragraph Generation",
+      "heading": "Requirement: Q03-05 Mandatory Priority Paragraph Generation",
+      "uid": "277a4764-f226-42e7-94d0-cf1ac535e561",
+      "statement": "When generating spec.md for a mandatory priority requirement row, the spec generator shall emit the fixed mandatory priority paragraph immediately below the identity sentence.",
+      "expected_slug": "requirement-q03-05-mandatory-priority-paragraph-generation",
+      "expected_digest": "sha256-ears-utf8-v1:b7dc6553c23d78a932c81a83a802d1e36898dd50d9bc5b50f0df5eb8f0ba89a9"
+    },
+    {
+      "name": "silverfire-q03-06",
+      "category": "frozen-silverfire",
+      "id": "Q03-06",
+      "title": "Non Mandatory Priority Paragraph Generation",
+      "heading": "Requirement: Q03-06 Non Mandatory Priority Paragraph Generation",
+      "uid": "5a173486-eb84-4699-b65d-e646827e50df",
+      "statement": "When generating spec.md for non-mandatory priority P, the spec generator shall emit the fixed priority paragraph below the identity sentence.",
+      "expected_slug": "requirement-q03-06-non-mandatory-priority-paragraph-generation",
+      "expected_digest": "sha256-ears-utf8-v1:85066c06124c6d7bc10880e62ad166d765858ad25a21f77b827c3efb02bc586d"
+    },
+    {
+      "name": "silverfire-q03-07",
+      "category": "frozen-silverfire",
+      "id": "Q03-07",
+      "title": "Exclude Priority Paragraph From Digest",
+      "heading": "Requirement: Q03-07 Exclude Priority Paragraph From Digest",
+      "uid": "f49bd3a4-a080-444e-a73e-89d9ca2c5c71",
+      "statement": "The identity library shall exclude the trailing priority paragraph from the sha256-ears-utf8-v1 digest computation.",
+      "expected_slug": "requirement-q03-07-exclude-priority-paragraph-from-digest",
+      "expected_digest": "sha256-ears-utf8-v1:68d8dbe75936ea858af8505b79e4d2dee5d68114f4eda4f00cf3c9819ce45614"
+    },
+    {
+      "name": "silverfire-q03-08",
+      "category": "frozen-silverfire",
+      "id": "Q03-08",
+      "title": "Reject Overlong New Requirement Text",
+      "heading": "Requirement: Q03-08 Reject Overlong New Requirement Text",
+      "uid": "329b1d6d-cb01-4dc7-be82-72afc79d0b43",
+      "statement": "When generated requirement text including its trailing priority paragraph exceeds 500 characters for a new row, the spec generator shall reject the row without waiver.",
+      "expected_slug": "requirement-q03-08-reject-overlong-new-requirement-text",
+      "expected_digest": "sha256-ears-utf8-v1:167d11d052d647886073b974dcd2724121bf42f789735aa95cb89debe3ec25a6"
+    },
+    {
+      "name": "silverfire-q03-09",
+      "category": "frozen-silverfire",
+      "id": "Q03-09",
+      "title": "Migrate Overlong Legacy Requirements With Aliases",
+      "heading": "Requirement: Q03-09 Migrate Overlong Legacy Requirements With Aliases",
+      "uid": "fd466662-f2ac-4b24-89e0-da854ca2e5d5",
+      "statement": "When a legacy requirement exceeds 500 characters, the migration workflow shall split the requirement into compliant new rows with alias records mapping the old uid.",
+      "expected_slug": "requirement-q03-09-migrate-overlong-legacy-requirements-with-aliases",
+      "expected_digest": "sha256-ears-utf8-v1:f2271fb60623104e9f1e81ad9287add665d1a6430725a73b19b83cb4726bd60c"
+    },
+    {
+      "name": "silverfire-q03-10",
+      "category": "frozen-silverfire",
+      "id": "Q03-10",
+      "title": "Runner Fields Outside Requirement Identity",
+      "heading": "Requirement: Q03-10 Runner Fields Outside Requirement Identity",
+      "uid": "6217601e-d406-4803-a3ab-23e62ce923cf",
+      "statement": "The requirement schema shall classify check and timeout as runner fields outside requirement identity computation.",
+      "expected_slug": "requirement-q03-10-runner-fields-outside-requirement-identity",
+      "expected_digest": "sha256-ears-utf8-v1:cb82e2c9407429e328786137ab8d6abe7b401954f3346666d98ed619ee34e80f"
+    },
+    {
+      "name": "silverfire-q03-11",
+      "category": "frozen-silverfire",
+      "id": "Q03-11",
+      "title": "Spec Gate Rejects Statement Drift",
+      "heading": "Requirement: Q03-11 Spec Gate Rejects Statement Drift",
+      "uid": "7d7921e6-90c5-4788-b9f1-a0d59af77925",
+      "statement": "When the first paragraph of a requirement in spec.md differs from its manifest statement, the spec gate shall fail.",
+      "expected_slug": "requirement-q03-11-spec-gate-rejects-statement-drift",
+      "expected_digest": "sha256-ears-utf8-v1:9e7068400e5a7fd4b63d55a102b91604286bb673154b8f4d5527363b51e0dccb"
+    },
+    {
+      "name": "silverfire-q03-12",
+      "category": "frozen-silverfire",
+      "id": "Q03-12",
+      "title": "Spec Gate Rejects Unresolved Anchor",
+      "heading": "Requirement: Q03-12 Spec Gate Rejects Unresolved Anchor",
+      "uid": "5d845405-9a53-4a2a-bb8a-3d201b240d22",
+      "statement": "When any requirement specification anchor fails to resolve to a heading in its target Markdown file, the spec gate shall fail.",
+      "expected_slug": "requirement-q03-12-spec-gate-rejects-unresolved-anchor",
+      "expected_digest": "sha256-ears-utf8-v1:f7db368566e67b41be8e9435ee989d6e7947529aa10575982f9e20fd8d3a2a19"
+    },
+    {
+      "name": "silverfire-q03-13",
+      "category": "frozen-silverfire",
+      "id": "Q03-13",
+      "title": "Spec Gate Enforces Strict OpenSpec",
+      "heading": "Requirement: Q03-13 Spec Gate Enforces Strict OpenSpec",
+      "uid": "136bf4c0-13b7-40dd-b78b-41a48e32e8ff",
+      "statement": "When strict OpenSpec validation exits with an error, the spec gate shall fail.",
+      "expected_slug": "requirement-q03-13-spec-gate-enforces-strict-openspec",
+      "expected_digest": "sha256-ears-utf8-v1:dcf10fbf456e0bc64eb6ed913155703cb19cd3d81357be1bf90a4fb50585e815"
+    },
+    {
+      "name": "silverfire-q03-14",
+      "category": "frozen-silverfire",
+      "id": "Q03-14",
+      "title": "Spec Gate Enforces Pinned Validator Receipt",
+      "heading": "Requirement: Q03-14 Spec Gate Enforces Pinned Validator Receipt",
+      "uid": "51b5c2d5-0d34-461a-acaf-e3518c68d5ab",
+      "statement": "When the pinned validator fails or lacks a passing current Receipt, the spec gate shall fail closed.",
+      "expected_slug": "requirement-q03-14-spec-gate-enforces-pinned-validator-receipt",
+      "expected_digest": "sha256-ears-utf8-v1:dabb86062a7e93b357d6623c8aef94f7713e42229ae79c61112ae6a411e0a287"
+    },
+    {
+      "name": "silverfire-q03-15",
+      "category": "frozen-silverfire",
+      "id": "Q03-15",
+      "title": "Pin Validator Engine Binary Digest",
+      "heading": "Requirement: Q03-15 Pin Validator Engine Binary Digest",
+      "uid": "940fd6d6-503b-4def-8a87-fe71e588e1dd",
+      "statement": "The toolchain lock shall pin the validator engine binary by its sha256 digest rather than a wrapper or launcher script.",
+      "expected_slug": "requirement-q03-15-pin-validator-engine-binary-digest",
+      "expected_digest": "sha256-ears-utf8-v1:06e7b5910487967b5f83fecd871ebd48b88e125563f02b277a77160978401d2f"
+    },
+    {
+      "name": "drwatt-ref-gate",
+      "category": "drwatt-spec",
+      "id": "DRW-001",
+      "title": "Gate Input Rejection",
+      "heading": "Requirement: DRW-001 Gate Input Rejection",
+      "uid": "11111111-1111-4111-8111-111111111111",
+      "statement": "The gate shall reject the input.",
+      "expected_slug": "requirement-drw-001-gate-input-rejection",
+      "expected_digest": "sha256-ears-utf8-v1:87cf81faf2e5d433f36208acc73b298ca0f3e38a65e635c3c9f138739f28a8f0"
+    },
+    {
+      "name": "mars-interop-missing-key",
+      "category": "drwatt-spec",
+      "id": "CAT-001",
+      "title": "Missing Key Rejection",
+      "heading": "Requirement: CAT-001 Missing Key Rejection",
+      "uid": "18018f72-7194-4af9-b585-0756d8eb3e2c",
+      "statement": "If a sample has a missing key, then the catalog shall reject the sample.",
+      "expected_slug": "requirement-cat-001-missing-key-rejection",
+      "expected_digest": "sha256-ears-utf8-v1:e4c241bde322a6534762d775ff12c88d23c10d85b446099c1bf65a40b37feddb"
+    },
+    {
+      "name": "token-escrow-esc-001",
+      "category": "drwatt-spec",
+      "id": "ESC-001",
+      "title": "Token Conservation",
+      "heading": "Requirement: ESC-001 Token Conservation",
+      "uid": "96e708c6-1190-4f00-b2f9-90f1dcf85f96",
+      "statement": "The escrow model shall conserve one token across the sender, escrow and recipient accounts.",
+      "expected_slug": "requirement-esc-001-token-conservation",
+      "expected_digest": "sha256-ears-utf8-v1:a51aa484d29771291ffc32d175fc77ee086401e95f761b2f2b5fe2c608f02053"
+    },
+    {
+      "name": "edge-punctuation-and-accents",
+      "category": "punctuation-utf8",
+      "id": "EDGE-01",
+      "title": "Selûne_v1.0 & `code`: Foo - Bar--Baz",
+      "heading": "Requirement: EDGE-01 Selûne_v1.0 & `code`: Foo - Bar--Baz",
+      "uid": "22222222-2222-4222-9222-222222222222",
+      "statement": "When Selûne receives `v1.0` — UTF-8 bytes, the identity library shall hash exact UTF-8 bytes.",
+      "expected_slug": "requirement-edge-01-selnev10-code-foo---bar--baz",
+      "expected_digest": "sha256-ears-utf8-v1:c7927f9c549bc26d203a2f2a4151144cc8ed9329e1edecdba6afdc2f48e0dbfa"
+    },
+    {
+      "name": "edge-whitespace-heading",
+      "category": "whitespace",
+      "id": "EDGE-02",
+      "title": "  Multiple   Spaces\tand\tTabs  ",
+      "heading": "Requirement: EDGE-02   Multiple   Spaces\tand\tTabs  ",
+      "uid": "33333333-3333-4333-a333-333333333333",
+      "statement": "The parser shall preserve  two  spaces inside a statement byte for byte.",
+      "expected_slug": "requirement-edge-02-multiple-spaces-and-tabs",
+      "expected_digest": "sha256-ears-utf8-v1:0852f5b5527d528e6d3e6a496473bb881d7feaf67224dd2a68a7bb964f2af2e4"
+    },
+    {
+      "name": "edge-unicode-nonbmp",
+      "category": "utf8-multibyte",
+      "id": "EDGE-03",
+      "title": "Math ∀x and Key 🔐",
+      "heading": "Requirement: EDGE-03 Math ∀x and Key 🔐",
+      "uid": "44444444-4444-4444-b444-444444444444",
+      "statement": "When an input contains ∀x and 🔐, the identity library shall encode UTF-8 rather than UTF-16.",
+      "expected_slug": "requirement-edge-03-math-x-and-key",
+      "expected_digest": "sha256-ears-utf8-v1:9d5440e2613af7cfd2e9d10b340ba8b2fdaf7dcbb88888db7c9cfd19c4a636a9"
+    }
+  ]
+}

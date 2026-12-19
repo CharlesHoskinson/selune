@@ -5,6 +5,10 @@
 ///   interface-digest <mbti_entry> [--coherence <impl1> ...]
 ///   body-digest <source_file>
 ///   verify-corpus <m1_mutation_corpus.json>
+///   ears-digest <statement>
+///   drwatt-slug <heading>
+///   emit-ears-vectors
+///   verify-ears-vectors <ears_digest_vectors.json>
 
 ///|
 fn j_obj(j : Json) -> Map[String, Json] {
@@ -253,11 +257,36 @@ fn compute_interface_digest_cli(args : Array[String]) -> Result[String, String] 
 }
 
 ///|
+fn verify_ears_vectors_file(path : String) -> Result[Int, String] {
+  let raw = @fs.read_file_to_string(path) catch {
+    _ => return Err("io error reading " + path)
+  }
+  let parsed = match @id.parse_conformance_vectors_json(raw) {
+    Ok(vs) => vs
+    Err(e) => return Err("parse error: " + e.to_string())
+  }
+  match @id.verify_conformance_vectors(parsed) {
+    Ok(n) => Ok(n)
+    Err(errs) => Err("verification failed: " + errs.join("; "))
+  }
+}
+
+///|
 fn main {
   let args = @env.args()
+  if args.length() >= 2 && args[1] == "emit-ears-vectors" {
+    let j = @id.published_conformance_vectors_json()
+    let trimmed = if j.has_suffix("\n") {
+      j[0:j.length() - 1].to_owned()
+    } else {
+      j
+    }
+    println(trimmed)
+    return
+  }
   if args.length() < 3 {
     println(
-      "Usage: identity-cli <toolchain-digest|pkg-interface-digest|interface-digest|body-digest|verify-corpus> <arg> [--coherence <impl1> ...]",
+      "Usage: identity-cli <toolchain-digest|pkg-interface-digest|interface-digest|body-digest|verify-corpus|ears-digest|drwatt-slug|emit-ears-vectors|verify-ears-vectors> [arg] [--coherence <impl1> ...]",
     )
     return
   }
@@ -288,6 +317,19 @@ fn main {
       println(@id.compute_body_digest(data).to_string())
     }
     "verify-corpus" => verify_corpus_file(target)
+    "ears-digest" =>
+      println(@id.compute_ears_statement_digest(target).to_string())
+    "drwatt-slug" => println(@id.compute_drwatt_slug(target))
+    "verify-ears-vectors" =>
+      match verify_ears_vectors_file(target) {
+        Ok(count) =>
+          println(
+            "{\"status\":\"EARS_VECTORS_PASS\",\"verified\":" +
+            count.to_string() +
+            "}",
+          )
+        Err(msg) => abort(msg)
+      }
     _ => abort("unknown command: " + cmd)
   }
 }

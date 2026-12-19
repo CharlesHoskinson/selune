@@ -1,4 +1,6 @@
 import {
+  "hoskinson/agentic_identity/proofs" @proofs,
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
   "moonbitlang/x/crypto",
 }

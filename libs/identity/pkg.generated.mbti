@@ -6,9 +6,21 @@ import {
 }
 
 // Values
+pub const AUTHORITATIVE_IDENTITY_PACKAGE : String = "hoskinson/agentic_identity"
+
+pub const CONFORMANCE_VECTORS_SCHEMA : String = "silverfire-ears-identity-vectors/1"
+
+pub const EARS_DIGEST_DOMAIN : String = "drwatt:requirement-statement:v1"
+
+pub const EARS_DIGEST_PREFIX : String = "sha256-ears-utf8-v1:"
+
+pub const MAX_NEW_REQUIREMENT_TEXT_CHARS : Int32 = 500
+
 pub fn all_identifier_types() -> Array[String]
 
 pub fn build_canonical_body_payload(String, BodyContext) -> String
+
+pub fn build_legacy_migration_plan(LegacyRequirement, Array[RequirementRecord], String) -> Result[MigrationSplitPlan, SentenceError]
 
 pub fn canonicalize_body(String) -> String
 
@@ -20,11 +32,17 @@ pub fn canonicalize_trait_coherence_set(Array[String]) -> Array[String]
 
 pub fn classify_change(SymbolHandle, SymbolHandle) -> ChangeImpact
 
+pub fn classify_requirement_field(String) -> RequirementFieldClass
+
 pub fn compute_body_digest(String, ctx? : BodyContext) -> BodyDigest
 
 pub fn compute_closure_digest(SymbolHandle, Array[DepDigestEntry]) -> ClosureDigest
 
 pub fn compute_context_pack_id(String) -> ContextPackId
+
+pub fn compute_drwatt_slug(String) -> String
+
+pub fn compute_ears_statement_digest(String) -> EarsStatementDigest
 
 pub fn compute_evidence_id(String) -> EvidenceId
 
@@ -38,15 +56,63 @@ pub fn compute_manifest_digest(String) -> ManifestDigest
 
 pub fn compute_package_interface_digest(String) -> InterfaceDigest
 
+pub fn compute_record_identity(RequirementRecord) -> (RequirementUid, EarsStatementDigest)
+
+pub fn compute_rendered_requirement_digest(String) -> Result[EarsStatementDigest, SentenceError]
+
+pub fn compute_requirement_heading(String, String) -> String
+
+pub fn compute_requirement_slug(String, String) -> String
+
 pub fn compute_scc_closure_digests(Map[LogicalDefId, SymbolHandle], Map[LogicalDefId, Array[LogicalDefId]]) -> SccClosureResult
 
 pub fn compute_toolchain_digest(String) -> ToolchainDigest
 
+pub fn detect_launcher_script_bytes(Bytes) -> Bool
+
+pub fn encode_conformance_vectors_json(Array[EarsConformanceVector]) -> String
+
+pub fn evaluate_reader_conformance(String, String, Array[EarsConformanceVector], String, Array[ReaderVectorObservation]) -> ReaderConformanceReceipt
+
+pub fn evaluate_spec_gate(SpecGateInput) -> SpecGateReport
+
+pub fn extract_first_paragraph(String) -> String
+
+pub fn extract_markdown_anchors(String) -> Array[MarkdownAnchor]
+
+pub fn field_affects_requirement_digest(RequirementFieldClass) -> Bool
+
+pub fn generate_priority_paragraph(RequirementPriority) -> Result[String, SentenceError]
+
+pub fn is_compiled_binary_magic(Bytes) -> Bool
+
+pub fn is_valid_ears_statement_digest(String) -> Bool
+
 pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn is_valid_uuidv4(String) -> Bool
 
 pub fn lex_moonbit(String) -> Array[Token]
 
+pub fn parse_conformance_vectors_json(String) -> Result[Array[EarsConformanceVector], SentenceError]
+
 pub fn parse_registry_key(String) -> (String, String, String)?
+
+pub fn parse_spec_markdown_requirements(String) -> Array[ParsedSpecRequirement]
+
+pub fn published_conformance_vectors() -> Array[EarsConformanceVector]
+
+pub fn published_conformance_vectors_json() -> String
+
+pub fn published_conformance_vectors_sha256() -> String
+
+pub fn q03_verdict_to_code(String) -> Int32
+
+pub fn records_have_same_identity_digest(RequirementRecord, RequirementRecord) -> Bool
+
+pub fn render_requirement_block(RequirementRecord, String, waiver_requested? : Bool) -> Result[String, SentenceError]
+
+pub fn render_requirement_body(String, String, RequirementPriority, waiver_requested? : Bool) -> Result[String, SentenceError]
 
 pub fn sha256_bytes_hex(Bytes) -> String
 
@@ -55,6 +121,24 @@ pub fn sha256_domain_hex(String, String) -> String
 pub fn sha256_utf8_hex(String) -> String
 
 pub fn sort_dedup(Array[String]) -> Array[String]
+
+pub fn strip_atx_heading(String) -> (Int32, String)?
+
+pub fn unicode_char_count(String) -> Int32
+
+pub fn validate_legacy_migration(MigrationSplitPlan) -> Result[Unit, SentenceError]
+
+pub fn verify_conformance_vectors(Array[EarsConformanceVector]) -> Result[Int32, Array[String]]
+
+pub fn verify_exact_sentence_copy(String, String, String) -> Result[Unit, SentenceError]
+
+pub fn verify_identity_authority(IdentityAuthorityClaim) -> Result[Unit, SentenceError]
+
+pub fn verify_priority_paragraph(String, RequirementPriority, String?) -> Result[Unit, SentenceError]
+
+pub fn verify_reader_pin_gate(ReaderConformanceReceipt?, String, String) -> Result[Unit, SentenceError]
+
+pub fn verify_validator_binary_pin(ValidatorPinEntry, target_bytes? : Bytes?) -> Result[Unit, SentenceError]
 
 // Errors
 
@@ -115,6 +199,29 @@ pub(all) struct DepDigestEntry {
   body : BodyDigest
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct EarsConformanceVector {
+  name : String
+  category : String
+  id : String
+  title : String
+  heading : String
+  uid : String
+  statement : String
+  expected_slug : String
+  expected_digest : String
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EarsStatementDigest {
+  raw : String
+}
+pub fn EarsStatementDigest::from_hex(String) -> Self?
+pub fn EarsStatementDigest::hex(Self) -> String
+pub fn EarsStatementDigest::parse(String) -> Self?
+pub fn EarsStatementDigest::to_string(Self) -> String
+pub impl Show for EarsStatementDigest
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct EvidenceId {
   raw : String
@@ -123,6 +230,14 @@ pub fn EvidenceId::from_hex(String) -> Self
 pub fn EvidenceId::parse(String) -> Self?
 pub fn EvidenceId::to_string(Self) -> String
 pub impl Show for EvidenceId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdentityAuthorityClaim {
+  tool_name : String
+  implementation_lang : String
+  authority_package : String
+  conforms_to_vectors : Bool
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct InterfaceDigest {
@@ -142,6 +257,24 @@ pub(all) struct InvalidationPlan {
   unaffected_dependents : Array[LogicalDefId]
   rerun_obligations : Array[String]
   unaffected_obligations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyAliasRecord {
+  legacy_uid : RequirementUid
+  legacy_id : String
+  legacy_statement_digest : EarsStatementDigest
+  replacement_uids : Array[RequirementUid]
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyRequirement {
+  id : String
+  uid : RequirementUid
+  statement : String
+  statement_digest : EarsStatementDigest
+  priority : RequirementPriority
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -181,10 +314,111 @@ pub fn ManifestDigest::to_string(Self) -> String
 pub impl Show for ManifestDigest
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MarkdownAnchor {
+  level : Int32
+  heading : String
+  slug : String
+  line_no : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationSplitPlan {
+  legacy : LegacyRequirement
+  replacements : Array[RequirementRecord]
+  alias_record : LegacyAliasRecord
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ObligationRef {
   id : String
   closure : Array[LogicalDefId]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OpenSpecStrictResult {
+  exit_code : Int32
+  defect_count : Int32
+  checked_requirement_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedSpecRequirement {
+  id : String
+  title : String
+  heading : String
+  slug : String
+  section_header : String
+  first_paragraph : String
+  second_paragraph : String?
+  rendered_body_text : String
+  scenario_count : Int32
+  contains_rfc2119_upper : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReaderConformanceReceipt {
+  reader_name : String
+  reader_binary_sha256 : String
+  vectors_sha256 : String
+  verdict : String
+  passed_count : Int32
+  total_count : Int32
+  failures : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReaderVectorObservation {
+  vector_name : String
+  observed_uid : String
+  observed_slug : String
+  observed_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequirementFieldClass {
+  IdentityStatement
+  PriorityParagraph
+  RunnerCheck
+  RunnerTimeout
+  RunnerEvidenceCeiling
+  SpecAnchorLink
+  DisplayLabel
+  UnknownField
+}
+pub fn RequirementFieldClass::code(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum RequirementPriority {
+  Must
+  Should
+  May
+  Custom(String)
+}
+pub fn RequirementPriority::code(Self) -> Int32
+pub fn RequirementPriority::is_mandatory(Self) -> Bool
+pub fn RequirementPriority::label(Self) -> String
+pub fn RequirementPriority::parse(String) -> Self?
+pub impl Show for RequirementPriority
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequirementRecord {
+  id : String
+  title : String
+  uid : RequirementUid
+  statement : String
+  statement_digest : EarsStatementDigest
+  specification : String
+  priority : RequirementPriority
+  runner : RunnerFields
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RequirementUid {
+  raw : String
+}
+pub fn RequirementUid::parse(String) -> Self?
+pub fn RequirementUid::to_string(Self) -> String
+pub impl Show for RequirementUid
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct RevisionId {
@@ -200,10 +434,70 @@ pub fn RevisionId::to_string(Self) -> String
 pub impl Show for RevisionId
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RunnerFields {
+  check : Array[String]
+  timeout : Int32
+  evidence_ceiling : String?
+}
+pub fn RunnerFields::is_valid(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SccClosureResult {
   components : Array[Array[LogicalDefId]]
   closure_by_def : Map[LogicalDefId, ClosureDigest]
   cyclic_defs : Array[LogicalDefId]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SentenceError {
+  InvalidUuidV4(String)
+  InvalidEarsDigest(String)
+  EmptyStatement
+  MultilineStatement(String)
+  StatementDigestMismatch(String, String, String)
+  UnauthorizedIdentityImplementation(String)
+  InvalidConformanceVectors(String)
+  ReaderConformanceRejected(String)
+  ExactSentenceCopyMismatch(String, String, String)
+  InvalidPriorityParagraph(String, String, String)
+  OverlongNewRequirement(String, Int32, Int32)
+  InvalidLegacyMigration(String)
+  InvalidRunnerFields(String)
+  UnresolvedAnchor(String, String)
+  AmbiguousAnchor(String, String)
+  StrictOpenSpecFailed(String)
+  ValidatorReceiptRejected(String)
+  ValidatorBinaryPinRejected(String)
+}
+pub fn SentenceError::to_string(Self) -> String
+pub impl Show for SentenceError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecGateFinding {
+  code : String
+  requirement_id : String
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecGateInput {
+  manifest_records : Array[RequirementRecord]
+  markdown_files : Map[String, String]
+  openspec_strict : OpenSpecStrictResult
+  validator_receipt : ValidatorReceiptStatus?
+  validator_pin : ValidatorPinEntry
+  validator_binary_bytes : Bytes?
+  enforce_priority_paragraphs : Bool
+  enforce_500_char_cap : Bool
+  enforce_strict_markdown_structure : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecGateReport {
+  verdict : String
+  passed : Bool
+  checked_requirements : Int32
+  findings : Array[SpecGateFinding]
 }
 
 #derive(Eq, @debug.Debug)
@@ -244,6 +538,34 @@ pub fn ToolchainDigest::hex(Self) -> String
 pub fn ToolchainDigest::parse(String) -> Self?
 pub fn ToolchainDigest::to_string(Self) -> String
 pub impl Show for ToolchainDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValidatorBinaryKind {
+  CompiledEngineBinary
+  WrapperOrLauncherScript
+  UnknownTarget
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidatorPinEntry {
+  tool_name : String
+  target_path : String
+  target_kind : ValidatorBinaryKind
+  pinned_sha256 : String
+  observed_engine_sha256 : String
+  observed_is_script : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidatorReceiptStatus {
+  validator_name : String
+  vetted : Bool
+  receipt_present : Bool
+  verdict : String
+  receipt_tree_sha : String
+  active_tree_sha : String
+  fallback_python_requested : Bool
+}
 
 // Type aliases
 

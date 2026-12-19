@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_identity/proofs"
+
+// Values
+pub fn q03_digest_input_invariant(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn q03_field_affects_digest(Int32) -> Bool
+
+pub fn q03_generated_total_len_ok(Int32, Int32, Bool) -> Bool
+
+pub fn q03_identity_authority_allowed(Bool, Bool, Bool) -> Bool
+
+pub fn q03_legacy_migration_valid(Int32, Int32, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q03_new_requirement_length_ok(Int32, Bool) -> Bool
+
+pub fn q03_priority_paragraph_kind(Int32) -> Int32
+
+pub fn q03_reader_pin_allowed(Bool, Int32, Bool, Int32, Int32, Bool) -> Bool
+
+pub fn q03_spec_gate_passes(Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Int32, Bool, Bool, Bool) -> Bool
+
+pub fn q03_validator_binary_pin_valid(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

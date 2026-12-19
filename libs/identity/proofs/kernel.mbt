@@ -1,0 +1,336 @@
+///|
+/// Pure `moon prove`-verified Q03 Sentence Layer & Identity kernel
+/// (`hoskinson/agentic_identity/proofs`).
+///
+/// Imported and called directly by production `libs/identity` (`q03_types.mbt`,
+/// `q03_vectors.mbt`, `q03_spec_layer.mbt`) with zero drift (WD-SF-007, WD-SF-008, WD-SF-009).
+/// Zero external imports, zero `proof_axiomatized` assumptions.
+/// Proved under BOTH default mathematical-integer prelude AND `--machine-int` prelude.
+
+///|
+/// Q03-01: Authoritative MoonBit identity governance gate.
+/// Only the single shared MoonBit identity library (`hoskinson/agentic_identity`)
+/// passing conformance vectors is authoritative; any Python prototype or
+/// non-conforming independent implementation is strictly rejected.
+pub fn q03_identity_authority_allowed(
+  is_authoritative_moonbit_lib : Bool,
+  is_python_prototype : Bool,
+  conforms_to_vectors : Bool,
+) -> Bool where {
+  proof_ensure: res => (!is_python_prototype || !res) &&
+    (is_authoritative_moonbit_lib || !res) &&
+    (conforms_to_vectors || !res) &&
+    res ==
+    (is_authoritative_moonbit_lib && !is_python_prototype && conforms_to_vectors),
+} {
+  is_authoritative_moonbit_lib && !is_python_prototype && conforms_to_vectors
+}
+
+///|
+/// Q03-03: Reader conformance gate prior to toolchain lock pinning.
+/// Requires a present Receipt with a passing verdict (`proved` = 0 or `passed` = 1),
+/// exact conformance-vector bundle digest match, all `total_vectors > 0` vectors
+/// passed, and a valid reader binary pin. Missing, failing, inconclusive (`5..9`),
+/// or `NEEDS-RUN` (`-1`) verdicts are strictly rejected.
+pub fn q03_reader_pin_allowed(
+  receipt_present : Bool,
+  verdict_code : Int,
+  vectors_digest_matches : Bool,
+  passed_vectors : Int,
+  total_vectors : Int,
+  binary_pin_valid : Bool,
+) -> Bool where {
+  proof_ensure: res => (receipt_present || !res) &&
+    (valid_q03_verdict_code(verdict_code) || !res) &&
+    (is_q03_passing_verdict(verdict_code) || !res) &&
+    (!is_q03_inconclusive_verdict(verdict_code) || !res) &&
+    (vectors_digest_matches || !res) &&
+    (!(total_vectors <= 0) || !res) &&
+    (!(passed_vectors != total_vectors) || !res) &&
+    (binary_pin_valid || !res) &&
+    res ==
+    (receipt_present &&
+    is_q03_passing_verdict(verdict_code) &&
+    vectors_digest_matches &&
+    total_vectors > 0 &&
+    passed_vectors == total_vectors &&
+    binary_pin_valid),
+} {
+  receipt_present &&
+  (verdict_code == 0 || verdict_code == 1) &&
+  vectors_digest_matches &&
+  total_vectors > 0 &&
+  passed_vectors == total_vectors &&
+  binary_pin_valid
+}
+
+///|
+/// Q03-05 / Q03-06: Deterministic priority paragraph template selector.
+/// Returns:
+/// - `0` for mandatory (`MUST`) -> `"Priority MUST."`
+/// - `1` for non-mandatory (`SHOULD`, `MAY`, `Custom(P)`) -> `"Priority P. The check of this requirement MUST run."`
+/// - `-1` for invalid priority code.
+pub fn q03_priority_paragraph_kind(priority_code : Int) -> Int where {
+  proof_ensure: res => (priority_code != 0 || res == 0) &&
+    (!(1 <= priority_code && priority_code <= 3) || res == 1) &&
+    (valid_priority_code(priority_code) || res == -1) &&
+    (-1 <= res && res <= 1),
+} {
+  if priority_code == 0 {
+    0
+  } else if 1 <= priority_code && priority_code <= 3 {
+    1
+  } else {
+    -1
+  }
+}
+
+///|
+/// Q03-07 / Q03-10: Strict field inclusion predicate for `sha256-ears-utf8-v1`.
+/// ONLY field `0` (`statement`) contributes bytes to the digest.
+/// Trailing priority paragraph (`1`) and runner fields (`check` = 2, `timeout` = 3,
+/// `evidence_ceiling` = 4), plus display/link metadata (`5`, `6`) and unknown codes,
+/// NEVER affect the digest.
+pub fn q03_field_affects_digest(field_code : Int) -> Bool where {
+  proof_ensure: res => (field_code != 0 || res) &&
+    (!is_non_identity_excluded_field(field_code) || !res) &&
+    (valid_req_field_code(field_code) || !res) &&
+    res == (field_code == 0),
+} {
+  field_code == 0
+}
+
+///|
+/// Q03-07 / Q03-10: Identity digest input equivalence selector.
+/// Two requirement records select the same identity digest input if and only if
+/// their identity sentence hashes match — strictly invariant under changes to
+/// trailing priority paragraph (`prio`), runner `check` command (`check_tag`),
+/// or runner `timeout` (`timeout_s`).
+pub fn q03_digest_input_invariant(
+  stmt_tag_a : Int,
+  prio_a : Int,
+  check_tag_a : Int,
+  timeout_a : Int,
+  stmt_tag_b : Int,
+  prio_b : Int,
+  check_tag_b : Int,
+  timeout_b : Int,
+) -> Bool where {
+  proof_ensure: res => (stmt_tag_a != stmt_tag_b || res) &&
+    (stmt_tag_a == stmt_tag_b || !res) &&
+    (!(stmt_tag_a == stmt_tag_b && prio_a != prio_b) || res) &&
+    (!(stmt_tag_a == stmt_tag_b && check_tag_a != check_tag_b) || res) &&
+    (!(stmt_tag_a == stmt_tag_b && timeout_a != timeout_b) || res) &&
+    res == (stmt_tag_a == stmt_tag_b),
+} {
+  let _ = prio_a
+  let _ = check_tag_a
+  let _ = timeout_a
+  let _ = prio_b
+  let _ = check_tag_b
+  let _ = timeout_b
+  stmt_tag_a == stmt_tag_b
+}
+
+///|
+/// Q03-08: Strict 500-character cap for generated new requirement text
+/// (identity sentence + blank line + trailing priority paragraph).
+/// Accepts `0 <= text_char_len <= 500`; strictly rejects `text_char_len > 500`
+/// and negative lengths EVEN WHEN `waiver_requested` is `true` (no waiver).
+pub fn q03_new_requirement_length_ok(
+  text_char_len : Int,
+  waiver_requested : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(text_char_len > 500) || !res) &&
+    (!(text_char_len < 0) || !res) &&
+    (!(text_char_len == 500) || res) &&
+    (!(text_char_len == 501) || !res) &&
+    (!(text_char_len > 500 && waiver_requested) || !res) &&
+    res == within_new_req_char_cap(text_char_len),
+} {
+  let _ = waiver_requested
+  0 <= text_char_len && text_char_len <= 500
+}
+
+///|
+/// Q03-08: Overflow-safe combined length guard for `statement + "\n\n" + priority_paragraph`.
+/// Guards both individual lengths within `0..500` before adding the 2-char `"\n\n"`
+/// separator so 32-bit machine integer addition can never overflow.
+pub fn q03_generated_total_len_ok(
+  statement_char_len : Int,
+  priority_para_char_len : Int,
+  waiver_requested : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(statement_char_len <= 0) || !res) &&
+    (!(priority_para_char_len <= 0) || !res) &&
+    (!(statement_char_len > 500 || priority_para_char_len > 500) || !res) &&
+    (!(0 < statement_char_len &&
+      statement_char_len <= 500 &&
+      0 < priority_para_char_len &&
+      priority_para_char_len <= 500 &&
+      statement_char_len + 2 + priority_para_char_len > 500) ||
+      !res) &&
+    (!(0 < statement_char_len &&
+      statement_char_len <= 500 &&
+      0 < priority_para_char_len &&
+      priority_para_char_len <= 500 &&
+      statement_char_len + 2 + priority_para_char_len > 500 &&
+      waiver_requested) ||
+      !res) &&
+    res ==
+    (statement_char_len > 0 &&
+    statement_char_len <= 500 &&
+    priority_para_char_len > 0 &&
+    priority_para_char_len <= 500 &&
+    statement_char_len + 2 + priority_para_char_len <= 500),
+} {
+  let _ = waiver_requested
+  if statement_char_len <= 0 ||
+    statement_char_len > 500 ||
+    priority_para_char_len <= 0 ||
+    priority_para_char_len > 500 {
+    false
+  } else {
+    statement_char_len + 2 + priority_para_char_len <= 500
+  }
+}
+
+///|
+/// Q03-09: Legacy overlong (> 500 chars) requirement migration guard.
+/// Requires the legacy requirement to exceed 500 chars, be split into at least
+/// 2 compliant replacement rows (`<= 500` chars each), with fresh distinct UIDs,
+/// an explicit alias record mapping the old UID, and untouched legacy digest.
+pub fn q03_legacy_migration_valid(
+  legacy_char_len : Int,
+  replacement_count : Int,
+  all_replacements_within_cap : Bool,
+  all_uids_fresh_and_distinct : Bool,
+  alias_maps_old_uid : Bool,
+  legacy_digest_preserved : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(legacy_char_len <= 500) || !res) &&
+    (!(replacement_count < 2) || !res) &&
+    (all_replacements_within_cap || !res) &&
+    (all_uids_fresh_and_distinct || !res) &&
+    (alias_maps_old_uid || !res) &&
+    (legacy_digest_preserved || !res) &&
+    res ==
+    (legacy_char_len > 500 &&
+    replacement_count >= 2 &&
+    all_replacements_within_cap &&
+    all_uids_fresh_and_distinct &&
+    alias_maps_old_uid &&
+    legacy_digest_preserved),
+} {
+  legacy_char_len > 500 &&
+  replacement_count >= 2 &&
+  all_replacements_within_cap &&
+  all_uids_fresh_and_distinct &&
+  alias_maps_old_uid &&
+  legacy_digest_preserved
+}
+
+///|
+/// Q03-15: Toolchain lock validator engine binary SHA-256 pin guard.
+/// Accepts ONLY a compiled engine binary (never a wrapper/launcher script)
+/// whose pinned and observed SHA-256 digests are both valid and equal.
+pub fn q03_validator_binary_pin_valid(
+  is_compiled_binary : Bool,
+  is_script_or_wrapper : Bool,
+  pinned_hash_valid : Bool,
+  observed_hash_valid : Bool,
+  digests_equal : Bool,
+) -> Bool where {
+  proof_ensure: res => (is_compiled_binary || !res) &&
+    (!is_script_or_wrapper || !res) &&
+    (pinned_hash_valid || !res) &&
+    (observed_hash_valid || !res) &&
+    (digests_equal || !res) &&
+    res ==
+    (is_compiled_binary &&
+    !is_script_or_wrapper &&
+    pinned_hash_valid &&
+    observed_hash_valid &&
+    digests_equal),
+} {
+  is_compiled_binary &&
+  !is_script_or_wrapper &&
+  pinned_hash_valid &&
+  observed_hash_valid &&
+  digests_equal
+}
+
+///|
+/// Q03-11 / Q03-12 / Q03-13 / Q03-14 / Q03-15: Fail-closed Spec Gate master guard.
+/// Rejects (`false`) on ANY of:
+/// - empty manifest
+/// - any statement drift (`statement_drift_count != 0`, Q03-11)
+/// - any unresolved/ambiguous anchor (`unresolved_anchor_count != 0`, Q03-12)
+/// - any priority paragraph violation (`priority_violation_count != 0`, Q03-05/06)
+/// - any overlong new requirement (`overlong_count != 0`, Q03-08)
+/// - strict OpenSpec non-zero exit, defects, or zero checked requirements (Q03-13)
+/// - unvetted validator, missing Receipt, non-passing/inconclusive/NEEDS-RUN verdict,
+///   stale tree, or unvetted Python prototype fallback (Q03-14, T-OWN-04)
+/// - invalid, wrapper-script, or mismatched validator engine binary SHA-256 pin (Q03-15)
+pub fn q03_spec_gate_passes(
+  manifest_nonempty : Bool,
+  statement_drift_count : Int,
+  unresolved_anchor_count : Int,
+  priority_violation_count : Int,
+  overlong_count : Int,
+  openspec_exit_code : Int,
+  openspec_defect_count : Int,
+  openspec_checked_count : Int,
+  validator_vetted : Bool,
+  validator_receipt_present : Bool,
+  validator_verdict_code : Int,
+  validator_tree_current : Bool,
+  validator_python_fallback : Bool,
+  validator_pin_valid : Bool,
+) -> Bool where {
+  proof_ensure: res => (manifest_nonempty || !res) &&
+    (!(statement_drift_count != 0) || !res) &&
+    (!(unresolved_anchor_count != 0) || !res) &&
+    (!(priority_violation_count != 0) || !res) &&
+    (!(overlong_count != 0) || !res) &&
+    (!(openspec_exit_code != 0) || !res) &&
+    (!(openspec_defect_count != 0) || !res) &&
+    (!(openspec_checked_count <= 0) || !res) &&
+    (validator_vetted || !res) &&
+    (validator_receipt_present || !res) &&
+    (is_q03_passing_verdict(validator_verdict_code) || !res) &&
+    (!is_q03_inconclusive_verdict(validator_verdict_code) || !res) &&
+    (validator_tree_current || !res) &&
+    (!validator_python_fallback || !res) &&
+    (validator_pin_valid || !res) &&
+    res ==
+    (manifest_nonempty &&
+    statement_drift_count == 0 &&
+    unresolved_anchor_count == 0 &&
+    priority_violation_count == 0 &&
+    overlong_count == 0 &&
+    openspec_exit_code == 0 &&
+    openspec_defect_count == 0 &&
+    openspec_checked_count > 0 &&
+    validator_vetted &&
+    validator_receipt_present &&
+    is_q03_passing_verdict(validator_verdict_code) &&
+    validator_tree_current &&
+    !validator_python_fallback &&
+    validator_pin_valid),
+} {
+  manifest_nonempty &&
+  statement_drift_count == 0 &&
+  unresolved_anchor_count == 0 &&
+  priority_violation_count == 0 &&
+  overlong_count == 0 &&
+  openspec_exit_code == 0 &&
+  openspec_defect_count == 0 &&
+  openspec_checked_count > 0 &&
+  validator_vetted &&
+  validator_receipt_present &&
+  (validator_verdict_code == 0 || validator_verdict_code == 1) &&
+  validator_tree_current &&
+  !validator_python_fallback &&
+  validator_pin_valid
+}
