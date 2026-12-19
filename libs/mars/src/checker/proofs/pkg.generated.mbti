@@ -32,6 +32,8 @@ pub fn foreign_contract_discharge_admissible(Bool, Bool, Int32, Bool, Int32, Boo
 
 pub fn foreign_contract_discharged_level_rank(Bool) -> Int32
 
+pub fn foreign_contract_identity_admissible(Bool, Int32, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn foreign_contract_next_status_code(Bool) -> Int32
 
 pub fn freeze_gate_mt_prereqs_admissible(Bool, Bool, Bool, Bool) -> Bool

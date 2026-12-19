@@ -96,6 +96,17 @@ fn t10_format_discharge_text(res : @checker.ForeignDischargeResult) -> String {
   sb.write_string(", release_obligation=")
   sb.write_string(if res.is_release_obligation { "true" } else { "false" })
   sb.write_string(")\n")
+  if res.verified_proof_declaration != "" {
+    sb.write_string("verified_tree_sha: ")
+    sb.write_string(res.verified_tree_sha)
+    sb.write_string("\nverified_source_digest: ")
+    sb.write_string(res.verified_source_digest)
+    sb.write_string("\nverified_proof_declaration: ")
+    sb.write_string(res.verified_proof_declaration)
+    sb.write_string(" (")
+    sb.write_string(res.verified_proof_file)
+    sb.write_string(")\n")
+  }
   for r in res.reasons {
     sb.write_string("  - ")
     sb.write_string(r)
@@ -225,10 +236,12 @@ fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
 
 ///|
 fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --receipt <easycrypt_receipt.json> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]"
+  let usage = "Usage: mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --receipt <easycrypt_receipt.json> --expected-theorem <name> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--source-digest <64-hex>] [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]"
   let mut manifest_path = ""
   let mut contract_name = ""
   let mut receipt_path = ""
+  let mut expected_theorem = ""
+  let mut source_digest = ""
   let mut toolchain_lock = ""
   let mut toolchain_digest = ""
   let mut tree_sha = ""
@@ -248,6 +261,12 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--receipt" && i + 1 < args.length() {
       receipt_path = args[i + 1]
+      i = i + 2
+    } else if a == "--expected-theorem" && i + 1 < args.length() {
+      expected_theorem = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--source-digest" && i + 1 < args.length() {
+      source_digest = trim_str(args[i + 1])
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
@@ -348,6 +367,11 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
       Err(e) => return (2, "Q12-02: cannot resolve git tree OID: " + e)
     }
   }
+  let resolved_source_digest = if source_digest != "" {
+    source_digest
+  } else {
+    boundary.contract_digest
+  }
   let gate_ctx : @checker.ForeignDischargeGateContext = {
     expected_tree_sha: resolved_tree,
     expected_toolchain_digest: resolved_tc,
@@ -355,6 +379,8 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
     expected_jasminc_version: jasminc_version,
     expected_jasminc_binary_sha256: jasminc_sha256,
     gate_dirty_count: dirty_count,
+    expected_easycrypt_theorem: expected_theorem,
+    expected_source_digest: resolved_source_digest,
   }
   let res = @checker.discharge_foreign_contract_from_json(
     boundary, receipt_raw, gate_ctx,

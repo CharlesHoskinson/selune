@@ -885,3 +885,44 @@ pub fn foreign_contract_discharged_level_rank(
     0
   }
 }
+
+///|
+/// Foreign-contract discharge identity and Q02 bridge kernel (`Q12-02`, `Q02-36`, `W2-04`):
+/// Admits L2 discharge and Q02 row promotion ONLY when:
+/// 1. Base discharge succeeded (`base_discharged`),
+/// 2. Verified receipt claimed level is strictly `L2` (`claimed_level_rank == 2`;
+///    rejects `L0`, `L1`, and `L3` — never awards `L2` on lower-level input),
+/// 3. Verified receipt tree OID independently matches the caller's current tree (`same_tree_oid`),
+/// 4. Verified receipt source digest independently matches the caller's current source digest (`same_source_digest`),
+/// 5. Verified receipt proof declaration / theorem name matches the expected theorem (`same_theorem`),
+/// 6. Verified proof file, receipt digest, and toolchain digest are valid (`metadata_present`).
+pub fn foreign_contract_identity_admissible(
+  base_discharged : Bool,
+  claimed_level_rank : Int,
+  same_tree_oid : Bool,
+  same_source_digest : Bool,
+  same_theorem : Bool,
+  metadata_present : Bool,
+) -> Bool where {
+  proof_require: valid_level(claimed_level_rank),
+  proof_ensure: res => res ==
+    (base_discharged &&
+    claimed_level_rank == 2 &&
+    same_tree_oid &&
+    same_source_digest &&
+    same_theorem &&
+    metadata_present) &&
+    (base_discharged || !res) &&
+    (!(claimed_level_rank != 2) || !res) &&
+    (same_tree_oid || !res) &&
+    (same_source_digest || !res) &&
+    (same_theorem || !res) &&
+    (metadata_present || !res),
+} {
+  base_discharged &&
+  claimed_level_rank == 2 &&
+  same_tree_oid &&
+  same_source_digest &&
+  same_theorem &&
+  metadata_present
+}

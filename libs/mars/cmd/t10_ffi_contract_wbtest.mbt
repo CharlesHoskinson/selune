@@ -154,6 +154,8 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
       "fc.sfj_k1_fp_mul",
       "--receipt",
       p,
+      "--expected-theorem",
+      "sfj_k1_fp_mul_spec_eq",
       "--toolchain-lock",
       lock_path,
       "--tree",
@@ -317,6 +319,7 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
       boundary.contract_name,
       boundary.symbol_name,
       bad_spec,
+      source_digest=boundary.contract_digest,
     )
     let (rc_m, out_m) = run_discharge(fname, bad_rec, 0)
     assert_true(rc_m != 0)

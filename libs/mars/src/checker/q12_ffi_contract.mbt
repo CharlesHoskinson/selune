@@ -1077,6 +1077,7 @@ pub(all) struct EasyCryptDischargeReceipt {
   symbol_name : String
   contract : ForeignContractSpec
   contract_digest : String
+  source_digest : String
   receipt_sha256 : String
 }
 
@@ -1113,6 +1114,7 @@ pub fn compute_easycrypt_discharge_receipt_sha256(
   t08_len_prefix(sb, r.contract.memory_footprint)
   t08_len_prefix(sb, r.contract.result_contract)
   t08_len_prefix(sb, r.contract_digest)
+  t08_len_prefix(sb, r.source_digest)
   t08_sha256_utf8_hex(sb.to_string())
 }
 
@@ -1135,10 +1137,12 @@ pub fn make_easycrypt_discharge_receipt(
   contract_name : String,
   symbol_name : String,
   contract : ForeignContractSpec,
+  source_digest? : String = "",
 ) -> EasyCryptDischargeReceipt {
   let cdig = compute_foreign_contract_digest(
     contract_name, symbol_name, target_arch, contract,
   )
+  let sdig = if dp_is_blank(source_digest) { cdig } else { source_digest }
   let base : EasyCryptDischargeReceipt = {
     schema: Q04_EVIDENCE_SCHEMA_V2,
     receipt_kind: EASYCRYPT_DISCHARGE_RECEIPT_KIND,
@@ -1159,6 +1163,7 @@ pub fn make_easycrypt_discharge_receipt(
     symbol_name,
     contract,
     contract_digest: cdig,
+    source_digest: sdig,
     receipt_sha256: "",
   }
   { ..base, receipt_sha256: compute_easycrypt_discharge_receipt_sha256(base) }
@@ -1211,6 +1216,8 @@ pub fn encode_easycrypt_discharge_receipt_json(
   q12_encode_contract_spec_json(sb, r.contract)
   sb.write_string(",\"contract_digest\":")
   sb.write_string(t08_json_escape(r.contract_digest))
+  sb.write_string(",\"source_digest\":")
+  sb.write_string(t08_json_escape(r.source_digest))
   sb.write_string(",\"receipt_sha256\":")
   sb.write_string(t08_json_escape(r.receipt_sha256))
   sb.write_char('}')
@@ -1335,6 +1342,10 @@ pub fn decode_easycrypt_discharge_receipt_json(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let source_digest = match q12_req_json_str(m, ctx, "source_digest") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let receipt_sha256 = match q12_req_json_str(m, ctx, "receipt_sha256") {
     Ok(v) => v
     Err(e) => return Err(e)
@@ -1359,6 +1370,7 @@ pub fn decode_easycrypt_discharge_receipt_json(
     symbol_name,
     contract,
     contract_digest,
+    source_digest,
     receipt_sha256,
   }
   let computed_sha = compute_easycrypt_discharge_receipt_sha256(rec)
@@ -1385,6 +1397,8 @@ pub(all) struct ForeignDischargeGateContext {
   expected_jasminc_version : String
   expected_jasminc_binary_sha256 : String
   gate_dirty_count : Int
+  expected_easycrypt_theorem : String
+  expected_source_digest : String
 }
 
 ///|
@@ -1393,6 +1407,8 @@ pub fn ForeignDischargeGateContext::x86_64_clean(
   expected_tree_sha : String,
   expected_toolchain_digest : String,
   expected_jasminc_binary_sha256 : String,
+  expected_easycrypt_theorem? : String = "",
+  expected_source_digest? : String = "",
 ) -> ForeignDischargeGateContext {
   {
     expected_tree_sha,
@@ -1401,6 +1417,8 @@ pub fn ForeignDischargeGateContext::x86_64_clean(
     expected_jasminc_version: JASMIN_LANE_PINNED_VERSION,
     expected_jasminc_binary_sha256,
     gate_dirty_count: 0,
+    expected_easycrypt_theorem,
+    expected_source_digest,
   }
 }
 
@@ -1413,6 +1431,9 @@ pub(all) enum ForeignDischargeRejectionCode {
   InvalidBackend
   NonProvedVerdict
   ClaimedLevelExceedsL2
+  ClaimedLevelBelowL2
+  TheoremMismatch
+  SourceDigestMismatch
   TreeOidMismatch
   DirtyWorkingTree
   ToolchainDigestMismatch
@@ -1438,6 +1459,9 @@ pub fn ForeignDischargeRejectionCode::to_wire_string(
     InvalidBackend => "invalid-backend"
     NonProvedVerdict => "non-proved-verdict"
     ClaimedLevelExceedsL2 => "claimed-level-exceeds-l2"
+    ClaimedLevelBelowL2 => "claimed-level-below-l2"
+    TheoremMismatch => "theorem-mismatch"
+    SourceDigestMismatch => "source-digest-mismatch"
     TreeOidMismatch => "tree-oid-mismatch"
     DirtyWorkingTree => "dirty-working-tree"
     ToolchainDigestMismatch => "toolchain-digest-mismatch"
@@ -1456,6 +1480,9 @@ pub fn ForeignDischargeRejectionCode::to_wire_string(
 
 ///|
 /// Result of evaluating stage-5 EasyCrypt discharge for one `FFIBoundary`.
+/// Preserves all verified original evidence identity (tree OID, source digest,
+/// exact proof declaration/theorem, proof file, evidence level, receipt digest,
+/// and toolchain digest) so downstream Q02 bridges never synthesize fresh claims.
 #derive(Eq, @debug.Debug)
 pub(all) struct ForeignDischargeResult {
   ok : Bool
@@ -1466,6 +1493,12 @@ pub(all) struct ForeignDischargeResult {
   is_release_obligation : Bool
   boundary : FFIBoundary
   receipt_sha256 : String
+  verified_tree_sha : String
+  verified_source_digest : String
+  verified_proof_declaration : String
+  verified_proof_file : String
+  verified_evidence_level : EvidenceLevel
+  verified_toolchain_digest : String
   rejection_codes : Array[ForeignDischargeRejectionCode]
   reasons : Array[String]
 }
@@ -1516,13 +1549,49 @@ pub fn discharge_foreign_contract(
     reasons.push(
       "Q12-02: EasyCrypt foreign discharge caps strictly at L2 (claimed L3 rejected)",
     )
+  } else if receipt.claimed_level != L2 {
+    envelope_and_digest_ok = false
+    codes.push(ClaimedLevelBelowL2)
+    reasons.push(
+      "Q12-02: EasyCrypt foreign discharge requires exact L2 input (got '" +
+      receipt.claimed_level.to_wire_string() +
+      "'; lower-level evidence is never promoted to L2)",
+    )
   }
-  if dp_is_blank(receipt.easycrypt_proof_file) ||
-     dp_is_blank(receipt.easycrypt_theorem) {
+  let proof_file_ok = !dp_is_blank(receipt.easycrypt_proof_file)
+  if !proof_file_ok {
     envelope_and_digest_ok = false
     codes.push(InvalidEnvelope)
     reasons.push(
-      "Q12-02: EasyCrypt discharge receipt must name non-empty easycrypt_proof_file and easycrypt_theorem",
+      "Q12-02: EasyCrypt discharge receipt must name non-empty easycrypt_proof_file",
+    )
+  }
+  let theorem_matches = !dp_is_blank(gate_ctx.expected_easycrypt_theorem) &&
+    !dp_is_blank(receipt.easycrypt_theorem) &&
+    receipt.easycrypt_theorem == gate_ctx.expected_easycrypt_theorem
+  if !theorem_matches {
+    envelope_and_digest_ok = false
+    codes.push(TheoremMismatch)
+    reasons.push(
+      "Q12-02: EasyCrypt theorem mismatch (expected='" +
+      gate_ctx.expected_easycrypt_theorem +
+      "', receipt='" +
+      receipt.easycrypt_theorem +
+      "')",
+    )
+  }
+  let source_digest_matches = dp_is_lower_hex_64(gate_ctx.expected_source_digest) &&
+    dp_is_lower_hex_64(receipt.source_digest) &&
+    receipt.source_digest == gate_ctx.expected_source_digest
+  if !source_digest_matches {
+    envelope_and_digest_ok = false
+    codes.push(SourceDigestMismatch)
+    reasons.push(
+      "Q12-02: EasyCrypt receipt source_digest mismatch (expected='" +
+      gate_ctx.expected_source_digest +
+      "', receipt='" +
+      receipt.source_digest +
+      "')",
     )
   }
   let recomputed_receipt_sha = compute_easycrypt_discharge_receipt_sha256(
@@ -1779,11 +1848,22 @@ pub fn discharge_foreign_contract(
     }
   }
 
-  // 8. Final kernel-governed admission, state transition, and L2 level cap
-  let ok = @proofs.foreign_contract_discharge_admissible(
+  // 8. Final kernel-governed admission, identity check, state transition, and L2 level cap
+  let base_ok = @proofs.foreign_contract_discharge_admissible(
     envelope_and_digest_ok, backend_is_easycrypt, verdict_code, same_tree_oid, effective_dirty,
     toolchain_and_jasmin_pin_ok, abi_matches, representation_matches, alias_matches,
     memory_matches, result_matches,
+  )
+  let metadata_present = proof_file_ok &&
+    dp_is_lower_hex_64(receipt.receipt_sha256) &&
+    t08_is_valid_toolchain_digest(receipt.toolchain_digest)
+  let ok = @proofs.foreign_contract_identity_admissible(
+    base_ok,
+    receipt.claimed_level.to_rank(),
+    same_tree_oid,
+    source_digest_matches,
+    theorem_matches,
+    metadata_present,
   )
   let next_status = ForeignContractStatus::from_code(
     @proofs.foreign_contract_next_status_code(ok),
@@ -1805,6 +1885,12 @@ pub fn discharge_foreign_contract(
     is_release_obligation: ok,
     boundary: updated_boundary,
     receipt_sha256: receipt.receipt_sha256,
+    verified_tree_sha: if ok { receipt.tree_sha } else { "" },
+    verified_source_digest: if ok { receipt.source_digest } else { "" },
+    verified_proof_declaration: if ok { receipt.easycrypt_theorem } else { "" },
+    verified_proof_file: if ok { receipt.easycrypt_proof_file } else { "" },
+    verified_evidence_level: if ok { receipt.claimed_level } else { L0 },
+    verified_toolchain_digest: if ok { receipt.toolchain_digest } else { "" },
     rejection_codes: codes,
     reasons,
   }
@@ -1841,6 +1927,12 @@ pub fn discharge_foreign_contract_from_json(
         is_release_obligation: false,
         boundary: { ..boundary, status: next_status, is_release_obligation: false },
         receipt_sha256: "",
+        verified_tree_sha: "",
+        verified_source_digest: "",
+        verified_proof_declaration: "",
+        verified_proof_file: "",
+        verified_evidence_level: L0,
+        verified_toolchain_digest: "",
         rejection_codes: [code],
         reasons: [err],
       }
@@ -1850,32 +1942,64 @@ pub fn discharge_foreign_contract_from_json(
 
 ///|
 /// Map a `ForeignDischargeResult` into a `Q02RowInput` (`ImplementationScope`,
-/// `BackendKind::EasyCrypt`, `target_level = L2`) so `evaluate_q02_graph`
-/// reflects discharged `L2` release obligations while keeping provisional
-/// contracts `open` and preserving `L3` callers across `GIVEN` edges (`Q02-15`,
-/// `Q11-16`, `Q12-02`).
+/// `BackendKind::EasyCrypt`, `target_level = L2`) by consuming ONLY the
+/// preserved verified original evidence inside `res` and independently comparing
+/// it against the caller's current `(current_tree_sha, current_source_digest,
+/// expected_theorem)` (`Q02-15`, `Q02-36`, `Q11-16`, `Q12-02`, `W2-04`).
+///
+/// NEVER synthesizes a fresh receipt from caller-supplied tree/source digests
+/// or substitutes the FFI symbol name for the verified EasyCrypt theorem.
 pub fn foreign_contract_to_q02_row(
   res : ForeignDischargeResult,
   current_tree_sha : String,
   current_source_digest : String,
+  expected_theorem : String,
 ) -> Q02RowInput {
   let base = Q02RowInput::formal(
     res.boundary.contract_name,
     ImplementationScope,
     EasyCrypt,
   )
-  if res.ok && res.status == DischargedL2 {
+  let same_tree = t08_is_valid_tree_oid(res.verified_tree_sha) &&
+    t08_is_valid_tree_oid(current_tree_sha) &&
+    res.verified_tree_sha == current_tree_sha
+  let same_source = dp_is_lower_hex_64(res.verified_source_digest) &&
+    dp_is_lower_hex_64(current_source_digest) &&
+    res.verified_source_digest == current_source_digest
+  let same_theorem = !dp_is_blank(expected_theorem) &&
+    !dp_is_blank(res.verified_proof_declaration) &&
+    res.verified_proof_declaration == expected_theorem
+  let metadata_ok = !dp_is_blank(res.verified_proof_file) &&
+    dp_is_lower_hex_64(res.receipt_sha256) &&
+    t08_is_valid_toolchain_digest(res.verified_toolchain_digest)
+  let base_discharged = res.ok &&
+    res.status == DischargedL2 &&
+    res.verdict == Proved &&
+    res.evidence_level == L2
+  let identity_ok = @proofs.foreign_contract_identity_admissible(
+    base_discharged,
+    res.verified_evidence_level.to_rank(),
+    same_tree,
+    same_source,
+    same_theorem,
+    metadata_ok,
+  )
+  if identity_ok {
     {
       ..base,
       written_status: "stubbed",
       has_any_binding: true,
       missing_required_binding: false,
-      declared_proof_target: res.boundary.symbol_name,
+      declared_proof_target: expected_theorem,
       receipt: Some({
         ..Q02EvidenceReceipt::default(
-          EasyCrypt, Proved, current_tree_sha, current_source_digest,
+          EasyCrypt,
+          res.verdict,
+          res.verified_tree_sha,
+          res.verified_source_digest,
         ),
-        declaration_name: res.boundary.symbol_name,
+        claimed_level: Some(res.verified_evidence_level),
+        declaration_name: res.verified_proof_declaration,
       }),
       current_tree_sha,
       current_source_digest,
@@ -1888,7 +2012,7 @@ pub fn foreign_contract_to_q02_row(
       written_status: "open",
       has_any_binding: false,
       missing_required_binding: false,
-      declared_proof_target: res.boundary.symbol_name,
+      declared_proof_target: expected_theorem,
       receipt: None,
       current_tree_sha,
       current_source_digest,
@@ -1980,6 +2104,18 @@ pub fn encode_foreign_discharge_result_json(
   sb.write_string(t08_json_escape(res.boundary.contract_digest))
   sb.write_string(",\"receipt_sha256\":")
   sb.write_string(t08_json_escape(res.receipt_sha256))
+  sb.write_string(",\"verified_tree_sha\":")
+  sb.write_string(t08_json_escape(res.verified_tree_sha))
+  sb.write_string(",\"verified_source_digest\":")
+  sb.write_string(t08_json_escape(res.verified_source_digest))
+  sb.write_string(",\"verified_proof_declaration\":")
+  sb.write_string(t08_json_escape(res.verified_proof_declaration))
+  sb.write_string(",\"verified_proof_file\":")
+  sb.write_string(t08_json_escape(res.verified_proof_file))
+  sb.write_string(",\"verified_evidence_level\":")
+  sb.write_string(t08_json_escape(res.verified_evidence_level.to_wire_string()))
+  sb.write_string(",\"verified_toolchain_digest\":")
+  sb.write_string(t08_json_escape(res.verified_toolchain_digest))
   sb.write_string(",\"rejection_codes\":[")
   for i = 0; i < res.rejection_codes.length(); i = i + 1 {
     if i > 0 {

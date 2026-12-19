@@ -164,7 +164,7 @@ pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
 pub fn extract_x_sha256_pairs(@syntax.Block) -> Array[(String, String, String, @syntax.Span)]
 
-pub fn foreign_contract_to_q02_row(ForeignDischargeResult, String, String) -> Q02RowInput
+pub fn foreign_contract_to_q02_row(ForeignDischargeResult, String, String, String) -> Q02RowInput
 
 pub fn generate_cag_rank_table_markdown() -> String
 
@@ -192,7 +192,7 @@ pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceRe
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
 
-pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec) -> EasyCryptDischargeReceipt
+pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec, source_digest? : String) -> EasyCryptDischargeReceipt
 
 pub fn make_ffi_boundary(String, String, String, String, String, String, ForeignContractSpec) -> FFIBoundary
 
@@ -528,6 +528,7 @@ pub(all) struct EasyCryptDischargeReceipt {
   symbol_name : String
   contract : ForeignContractSpec
   contract_digest : String
+  source_digest : String
   receipt_sha256 : String
 }
 
@@ -647,8 +648,10 @@ pub(all) struct ForeignDischargeGateContext {
   expected_jasminc_version : String
   expected_jasminc_binary_sha256 : String
   gate_dirty_count : Int32
+  expected_easycrypt_theorem : String
+  expected_source_digest : String
 }
-pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String) -> Self
+pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String, expected_easycrypt_theorem? : String, expected_source_digest? : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ForeignDischargeRejectionCode {
@@ -657,6 +660,9 @@ pub(all) enum ForeignDischargeRejectionCode {
   InvalidBackend
   NonProvedVerdict
   ClaimedLevelExceedsL2
+  ClaimedLevelBelowL2
+  TheoremMismatch
+  SourceDigestMismatch
   TreeOidMismatch
   DirtyWorkingTree
   ToolchainDigestMismatch
@@ -683,6 +689,12 @@ pub(all) struct ForeignDischargeResult {
   is_release_obligation : Bool
   boundary : FFIBoundary
   receipt_sha256 : String
+  verified_tree_sha : String
+  verified_source_digest : String
+  verified_proof_declaration : String
+  verified_proof_file : String
+  verified_evidence_level : EvidenceLevel
+  verified_toolchain_digest : String
   rejection_codes : Array[ForeignDischargeRejectionCode]
   reasons : Array[String]
 }

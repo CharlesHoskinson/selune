@@ -352,4 +352,33 @@ test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCry
   assert_eq(foreign_contract_next_status_code(false), 0)
   assert_eq(foreign_contract_discharged_level_rank(true), 2)
   assert_eq(foreign_contract_discharged_level_rank(false), 0)
+
+  // W2-04: Exact L2 claimed level + independent tree, source, theorem, metadata identity
+  assert_true(
+    foreign_contract_identity_admissible(true, 2, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 0, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 1, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 3, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(false, 2, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, false, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, true, false, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, true, true, false, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, true, true, true, false),
+  )
 }
