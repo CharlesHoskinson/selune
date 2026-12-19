@@ -1151,6 +1151,7 @@ fn build_check_context_full(
     receipt_infos,
     lean_import_files,
     strict_lattice: false,
+    strict_trust_catalog: false,
     consumer_uses_any_receipts: [],
     loaded_packs: [],
   }
@@ -1478,6 +1479,7 @@ priv struct ParsedCli {
   exercise : Bool
   moonprove : Bool
   strict_lattice : Bool
+  strict_trust_catalog : Bool
   strict_mutants : Bool
   complete : Bool
   frozen : String?
@@ -1507,6 +1509,7 @@ fn parse_cli_args_res(
   let mut exercise = false
   let mut moonprove = false
   let mut strict_lattice = false
+  let mut strict_trust_catalog = false
   let mut strict_mutants = false
   let mut complete = false
   let mut frozen : String? = None
@@ -1525,6 +1528,9 @@ fn parse_cli_args_res(
       i = i + 1
     } else if a == "--strict-lattice" {
       strict_lattice = true
+      i = i + 1
+    } else if a == "--strict-trust-catalog" {
+      strict_trust_catalog = true
       i = i + 1
     } else if a == "--strict-mutants" && allow_exercise {
       strict_mutants = true
@@ -1629,6 +1635,7 @@ fn parse_cli_args_res(
     exercise,
     moonprove,
     strict_lattice,
+    strict_trust_catalog,
     strict_mutants,
     complete,
     frozen,
@@ -1682,6 +1689,7 @@ fn execute_checked_pipeline_res(
   gates : String?,
   allow_stale_continue : Bool,
   strict_lattice~ : Bool = false,
+  strict_trust_catalog~ : Bool = false,
   campaigns~ : Map[String, Json] = Map([]),
   pack_paths~ : Array[String] = [],
 ) -> Result[
@@ -1697,7 +1705,12 @@ fn execute_checked_pipeline_res(
     Err(e) => return Err(e)
   }
   let (base_ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
-  let ctx : @checker.CheckContext = { ..base_ctx, strict_lattice, loaded_packs }
+  let ctx : @checker.CheckContext = {
+    ..base_ctx,
+    strict_lattice,
+    strict_trust_catalog,
+    loaded_packs,
+  }
   let mut res = @checker.check_document(doc, ctx)
 
   let all_diags = res.diagnostics.copy()
@@ -2399,6 +2412,7 @@ fn exec_check(args : Array[String]) -> (Int32, String) {
       cli.gates,
       false,
       strict_lattice=cli.strict_lattice,
+      strict_trust_catalog=cli.strict_trust_catalog,
       campaigns~,
       pack_paths=cli.pack_paths,
     ) {
@@ -3339,6 +3353,11 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "check-lattice-drift" => exec_check_lattice_drift(args)
     "validate-pack" => exec_validate_pack(args)
     "check-packaging" => exec_check_packaging(args)
+    "frozen-build" => exec_frozen_build(args)
+    "verify-frozen-builds" => exec_verify_frozen_builds(args)
+    "check-case-coverage" => exec_check_case_coverage(args)
+    "check-bool-lowering-containment" =>
+      exec_check_bool_lowering_containment(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -3804,7 +3823,7 @@ fn print_usage() -> Unit {
   println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
   println("Usage:")
   println(
-    "  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--pack <pack.json>]... [--frozen <record>] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]",
+    "  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--strict-lattice] [--strict-trust-catalog] [--pack <pack.json>]... [--frozen <record>] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]",
   )
   println(
     "  mars1 audit <file> [--fresh] [--complete] [--gates DIR] [--format json]",
@@ -3841,6 +3860,18 @@ fn print_usage() -> Unit {
   )
   println(
     "  mars1 check-packaging [--repo <dir>] [--engines] [--format json]",
+  )
+  println(
+    "  mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]",
+  )
+  println(
+    "  mars1 verify-frozen-builds (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --receipt <file.json>... [--require-package <name>]... [--freeze-gate] [--format json|text]",
+  )
+  println(
+    "  mars1 check-case-coverage <file.mars> [--verified-proof <id>]... [--format json|text]",
+  )
+  println(
+    "  mars1 check-bool-lowering-containment [--prelude default|machine-int] [--format json|text]",
   )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
@@ -3889,6 +3920,10 @@ fn main {
     | "check-lattice-drift"
     | "validate-pack"
     | "check-packaging"
+    | "frozen-build"
+    | "verify-frozen-builds"
+    | "check-case-coverage"
+    | "check-bool-lowering-containment"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

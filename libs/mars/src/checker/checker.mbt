@@ -5584,6 +5584,16 @@ pub fn check_document(
     }
   }
 
+  // Q14-19 & Q14-20: Strict versioned TrustCatalog digest-import & inline-copy rejection.
+  if ctx.strict_trust_catalog {
+    let tc_res = validate_ledger_trust_catalog(doc, ctx)
+    if !tc_res.ok {
+      for d in tc_res.diagnostics {
+        diags.push(d)
+      }
+    }
+  }
+
   // MARS 1.1 additions (per declaring module; graph toolchain must agree).
   let mut graph_toolchain = ""
   let mut graph_toolchain_span : @syntax.Span? = None

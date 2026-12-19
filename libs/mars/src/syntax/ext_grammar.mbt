@@ -540,6 +540,20 @@ pub fn core_mars_ext_grammar() -> Array[CoreExtFieldDef] {
       allowed_blocks: [],
       description: "Marks obligation as part of the minimum release gate set",
     },
+    {
+      name: "x-case.name",
+      value_type: StringVal,
+      checking_effect: GateFilter,
+      allowed_blocks: ["requirement", "statement"],
+      description: "Declares a named discharge case for per-case row coverage (Q14-21)",
+    },
+    {
+      name: "x-case.proof",
+      value_type: StringVal,
+      checking_effect: GateFilter,
+      allowed_blocks: ["requirement", "statement", "evidence"],
+      description: "Explicitly binds a covering proof id to named row case(s) (Q14-22)",
+    },
   ]
 }
 

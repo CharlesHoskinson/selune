@@ -1,0 +1,533 @@
+///|
+/// Whitebox positive & negative unit tests for T08 requirements:
+/// - `Q14-12`, `Q14-13`: `--frozen` builds & release gate rejection
+/// - `Q14-14`, `Q14-15`: freeze gate `silverfire_mt` & `silverfire_mt_web` receipts
+/// - `Q14-19`, `Q14-20`: versioned `TrustCatalog` digest import & inline copy rejection
+/// - `Q14-21`, `Q14-22`: per-row-case coverage & named-case-only proof credit
+/// - `Q14-28`, `Q14-29`: `moon prove` Bool-lowering `tool-error` classification & containment
+
+///|
+fn t08_wb_hex64(ch : String) -> String {
+  let sb = StringBuilder()
+  for _ in 0..<64 {
+    sb.write_string(ch)
+  }
+  sb.to_string()
+}
+
+///|
+fn t08_wb_tree40(ch : String) -> String {
+  let sb = StringBuilder()
+  for _ in 0..<40 {
+    sb.write_string(ch)
+  }
+  sb.to_string()
+}
+
+///|
+test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and release gate enforcement" {
+  let tc = "tc:sha256:" + t08_wb_hex64("a")
+  let tree = t08_wb_tree40("b")
+  let lock_h = t08_wb_hex64("c")
+  let lock_mut = t08_wb_hex64("d")
+
+  let ok_mars = make_frozen_build_receipt(
+    "hoskinson/agentic_mars",
+    "libs/mars",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+  )
+  let ok_mt = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+  )
+
+  // Round-trip JSON encode/decode verifies canonical SHA-256 sealing
+  let encoded = encode_frozen_build_receipt_json(ok_mars)
+  let decoded = match decode_frozen_build_receipt_json(encoded) {
+    Ok(r) => r
+    Err(e) => fail("unexpected decode failure: " + e)
+  }
+  assert_eq(decoded, ok_mars)
+
+  // Tampered JSON bytes MUST fail decode closed
+  let tampered = encoded.replace(old="\"exit_code\":0", new="\"exit_code\":1")
+  assert_true(decode_frozen_build_receipt_json(tampered) is Err(_))
+
+  // Q14-12 positive & Q14-13 negative control: all shipped packages pass --frozen
+  let rel_ok = evaluate_release_frozen_builds(
+    ["hoskinson/agentic_mars", "hoskinson/silverfire_mt"],
+    [ok_mars, ok_mt],
+    tc,
+    tree,
+  )
+  assert_true(rel_ok.ok)
+  assert_eq(rel_ok.verdict, Passed)
+  assert_eq(rel_ok.accepted_packages.length(), 2)
+  assert_true(rel_ok.rejected_packages.is_empty())
+  assert_true(rel_ok.missing_packages.is_empty())
+
+  // Q14-12 negative control: build omits --frozen and mutates lock state -> REJECTED
+  let unfrozen_mutated = make_frozen_build_receipt(
+    "hoskinson/agentic_mars",
+    "libs/mars",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--deny-warn"],
+    lock_h,
+    lock_mut,
+    1,
+    0,
+    Passed,
+  )
+  let rel_unfrozen = evaluate_release_frozen_builds(
+    ["hoskinson/agentic_mars"],
+    [unfrozen_mutated],
+    tc,
+    tree,
+  )
+  assert_false(rel_unfrozen.ok)
+  assert_eq(rel_unfrozen.verdict, Failed)
+  assert_eq(rel_unfrozen.rejected_packages.length(), 1)
+  assert_true(rel_unfrozen.reasons.join(" ").contains("--frozen"))
+
+  // Q14-13 acceptance: failed --frozen build rejected by release gate
+  let failed_pkg = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    1,
+    Failed,
+  )
+  let rel_fail = evaluate_release_frozen_builds(
+    ["hoskinson/agentic_mars", "hoskinson/silverfire_mt"],
+    [ok_mars, failed_pkg],
+    tc,
+    tree,
+  )
+  assert_false(rel_fail.ok)
+  assert_eq(rel_fail.verdict, Failed)
+  assert_eq(rel_fail.accepted_packages, ["hoskinson/agentic_mars"])
+  assert_eq(rel_fail.rejected_packages.length(), 1)
+
+  // Mismatched toolchain digest or NEEDS-RUN rejected
+  let rel_wrong_tc = evaluate_release_frozen_builds(
+    ["hoskinson/agentic_mars"],
+    [ok_mars],
+    "NEEDS-RUN",
+    tree,
+  )
+  assert_false(rel_wrong_tc.ok)
+}
+
+///|
+test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for silverfire_mt and silverfire_mt_web" {
+  let tc = "tc:sha256:" + t08_wb_hex64("1")
+  let tree = t08_wb_tree40("2")
+  let lock_h = t08_wb_hex64("3")
+
+  let mt_pass = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+  )
+  let web_pass = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt_web",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+  )
+
+  // Positive: both silverfire_mt and silverfire_mt_web carry passing --frozen receipts
+  let fg_ok = evaluate_freeze_gate_mt_prereqs([mt_pass, web_pass], tc, tree)
+  assert_true(fg_ok.ok)
+  assert_eq(fg_ok.verdict, Passed)
+  assert_eq(fg_ok.silverfire_mt_verdict, Passed)
+  assert_eq(fg_ok.silverfire_mt_web_verdict, Passed)
+
+  // Q14-14 negative control: missing silverfire_mt receipt -> blocks freeze
+  let fg_no_mt = evaluate_freeze_gate_mt_prereqs([web_pass], tc, tree)
+  assert_false(fg_no_mt.ok)
+  assert_eq(fg_no_mt.silverfire_mt_verdict, Failed)
+  assert_eq(fg_no_mt.silverfire_mt_web_verdict, Passed)
+
+  // Q14-14 negative control: silverfire_mt carrying `unknown` -> blocks freeze
+  let mt_unknown = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Unknown,
+  )
+  let fg_mt_unk = evaluate_freeze_gate_mt_prereqs([mt_unknown, web_pass], tc, tree)
+  assert_false(fg_mt_unk.ok)
+  assert_eq(fg_mt_unk.silverfire_mt_verdict, Failed)
+
+  // Q14-15 negative control: missing silverfire_mt_web receipt -> blocks freeze
+  let fg_no_web = evaluate_freeze_gate_mt_prereqs([mt_pass], tc, tree)
+  assert_false(fg_no_web.ok)
+  assert_eq(fg_no_web.silverfire_mt_verdict, Passed)
+  assert_eq(fg_no_web.silverfire_mt_web_verdict, Failed)
+
+  // Q14-15 negative control: silverfire_mt_web carrying `failed` -> blocks freeze
+  let web_fail = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt_web",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    1,
+    Failed,
+  )
+  let fg_web_fail = evaluate_freeze_gate_mt_prereqs([mt_pass, web_fail], tc, tree)
+  assert_false(fg_web_fail.ok)
+  assert_eq(fg_web_fail.silverfire_mt_web_verdict, Failed)
+
+  // Wrong tree OID blocks both
+  let fg_stale = evaluate_freeze_gate_mt_prereqs(
+    [mt_pass, web_pass],
+    tc,
+    t08_wb_tree40("9"),
+  )
+  assert_false(fg_stale.ok)
+}
+
+///|
+test "T08 (Q14-19 & Q14-20): versioned TrustCatalog digest import required and inline copy rejected" {
+  let cat_src =
+    #|mars 1.0
+    #|module LeanRuntimeCatalog version 4.35.0
+    #|trust LeanRuntime:
+    #|  flag extern `Nat.add`
+    #|end
+  let cat_doc = @syntax.parse_mars("LeanRuntime-v4.35.0.mars", cat_src)
+  let cat_sha = t08_sha256_utf8_hex(cat_src)
+  let cat_doc_pinned : @syntax.MarsDocument = { ..cat_doc, source_sha256: cat_sha }
+  let imported_cat : ImportedModule = {
+    alias_name: "LeanRuntimeCatalog",
+    prefix: "LeanRuntimeCatalog.",
+    module_name: "LeanRuntimeCatalog",
+    declared_path: "LeanRuntime-v4.35.0.mars",
+    sha256: cat_sha,
+    doc: cat_doc_pinned,
+  }
+
+  // Q14-19 positive & Q14-20 negative control: external versioned TrustCatalog import, zero inline trust blocks
+  let good_src =
+    "mars 1.0\nmodule GoodLedger version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    cat_sha +
+    "\"\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Good obligation.\"\nend\n"
+  let good_doc = @syntax.parse_mars("good.mars", good_src)
+  let good_ctx : CheckContext = {
+    ..CheckContext::empty(),
+    imported_modules: [imported_cat],
+    strict_trust_catalog: true,
+  }
+  let good_tc = validate_ledger_trust_catalog(good_doc, good_ctx)
+  if !good_tc.ok {
+    fail(
+      "good_tc failed: reasons=" +
+      good_tc.reasons.join(" | ") +
+      " cat_blocks=" +
+      cat_doc.blocks.length().to_string() +
+      " cat_diags=" +
+      cat_doc.diagnostics.length().to_string() +
+      " good_dirs=" +
+      good_doc.directives.length().to_string() +
+      " good_diags=" +
+      good_doc.diagnostics.length().to_string(),
+    )
+  }
+  assert_eq(good_tc.verdict, Passed)
+  assert_eq(good_tc.resolved_catalogs.length(), 1)
+  assert_true(good_tc.inline_trust_blocks.is_empty())
+  let good_check = check_document(good_doc, good_ctx)
+  assert_true(good_check.ok)
+
+  // Q14-19 negative control 1: ledger omits TrustCatalog import -> REJECTED (MARS-E091)
+  let no_imp_src =
+    #|mars 1.0
+    #|module NoImportLedger version 1.0.0
+    #|requirement R1:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  THE `f` SHALL PROVE "Missing trust catalog import."
+    #|end
+  let no_imp_doc = @syntax.parse_mars("no_imp.mars", no_imp_src)
+  let no_imp_res = validate_ledger_trust_catalog(no_imp_doc, CheckContext::empty())
+  assert_false(no_imp_res.ok)
+  assert_eq(no_imp_res.verdict, Failed)
+  assert_true(no_imp_res.diagnostics.any(fn(d) { d.code == "MARS-E091" }))
+
+  // Q14-19 negative control 2: pinned digest mismatches actual resolved catalog -> REJECTED (MARS-E091)
+  let wrong_sha = t08_wb_hex64("f")
+  let mismatch_src =
+    "mars 1.0\nmodule BadDigestLedger version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    wrong_sha +
+    "\"\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Bad digest.\"\nend\n"
+  let mismatch_doc = @syntax.parse_mars("mismatch.mars", mismatch_src)
+  let mismatch_res = validate_ledger_trust_catalog(mismatch_doc, good_ctx)
+  assert_false(mismatch_res.ok)
+  assert_true(mismatch_res.diagnostics.any(fn(d) { d.code == "MARS-E091" }))
+
+  // Q14-20 acceptance: inline copy of TrustCatalog rows -> REJECTED (MARS-E092) even WITH valid external import!
+  let inline_src =
+    "mars 1.0\nmodule InlineCopyLedger version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    cat_sha +
+    "\"\ntrust LeanRuntime:\n  flag extern `Nat.add`\nend\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Inline copy.\"\nend\n"
+  let inline_doc = @syntax.parse_mars("inline.mars", inline_src)
+  let inline_res = validate_ledger_trust_catalog(inline_doc, good_ctx)
+  assert_false(inline_res.ok)
+  assert_eq(inline_res.inline_trust_blocks, ["LeanRuntime"])
+  assert_true(inline_res.diagnostics.any(fn(d) { d.code == "MARS-E092" }))
+  let strict_check = check_document(inline_doc, good_ctx)
+  assert_false(strict_check.ok)
+
+  // Compatibility control: legacy mode (`strict_trust_catalog: false`) preserves existing Selune ledgers
+  let legacy_check = check_document(
+    inline_doc,
+    { ..CheckContext::empty(), imported_modules: [imported_cat] },
+  )
+  assert_true(legacy_check.ok)
+}
+
+///|
+test "T08 (Q14-21 & Q14-22): per-row-case coverage and named-case-only proof credit" {
+  // Q14-21 acceptance: 3 named cases, 2 covered, 1 left open -> incomplete
+  let three_cases : Array[RowCase] = [
+    { row_id: "Row3", case_name: "case_a", description: "first" },
+    { row_id: "Row3", case_name: "case_b", description: "second" },
+    { row_id: "Row3", case_name: "case_c", description: "third" },
+  ]
+  let two_proofs : Array[CoveringProofCredit] = [
+    {
+      proof_id: "thm_a",
+      target_row_id: "Row3",
+      named_cases: ["case_a"],
+      verified: true,
+    },
+    {
+      proof_id: "thm_b",
+      target_row_id: "Row3",
+      named_cases: ["case_b"],
+      verified: true,
+    },
+  ]
+  let partial_rep = compute_case_coverage(three_cases, two_proofs)
+  assert_false(partial_rep.ok)
+  assert_eq(partial_rep.verdict, Failed)
+  assert_eq(partial_rep.total_cases, 3)
+  assert_eq(partial_rep.covered_cases, 2)
+  assert_eq(partial_rep.uncovered_cases, [("Row3", "case_c")])
+  assert_eq(partial_rep.incomplete_rows, ["Row3"])
+  assert_false(partial_rep.row_summaries[0].complete)
+
+  // Q14-21 negative control: all 3 cases covered by verified proofs -> 3-of-3 complete
+  let three_proofs = two_proofs.copy()
+  three_proofs.push({
+    proof_id: "thm_c",
+    target_row_id: "Row3",
+    named_cases: ["case_c"],
+    verified: true,
+  })
+  let full_rep = compute_case_coverage(three_cases, three_proofs)
+  assert_true(full_rep.ok)
+  assert_eq(full_rep.verdict, Passed)
+  assert_eq(full_rep.total_cases, 3)
+  assert_eq(full_rep.covered_cases, 3)
+  assert_true(full_rep.uncovered_cases.is_empty())
+  assert_true(full_rep.row_summaries[0].complete)
+  assert_true(audit_case_coverage_credit(three_cases, three_proofs, full_rep) is Ok(_))
+
+  // Q14-22 acceptance: row with cases A and B, proof naming only A -> credits A only, leaves B uncovered
+  let ab_cases : Array[RowCase] = [
+    { row_id: "RowAB", case_name: "A", description: "" },
+    { row_id: "RowAB", case_name: "B", description: "" },
+  ]
+  let only_a_proofs : Array[CoveringProofCredit] = [
+    {
+      proof_id: "thm_only_a",
+      target_row_id: "RowAB",
+      named_cases: ["A"],
+      verified: true,
+    },
+  ]
+  let ab_rep = compute_case_coverage(ab_cases, only_a_proofs)
+  assert_false(ab_rep.ok)
+  assert_eq(ab_rep.covered_cases, 1)
+  assert_eq(ab_rep.uncovered_cases, [("RowAB", "B")])
+  assert_true(ab_rep.row_summaries[0].cases[0].covered)
+  assert_false(ab_rep.row_summaries[0].cases[1].covered)
+
+  // Q14-22 negative control: defective checker tries to credit whole row / unnamed case B -> audit FAILS
+  let defective_report : CaseCoverageReport = {
+    ok: true,
+    verdict: Passed,
+    total_rows: 1,
+    complete_rows: 1,
+    incomplete_rows: [],
+    total_cases: 2,
+    covered_cases: 2,
+    uncovered_cases: [],
+    row_summaries: [
+      {
+        row_id: "RowAB",
+        total_cases: 2,
+        covered_cases: 2,
+        uncovered_cases: [],
+        complete: true,
+        cases: [
+          { row_id: "RowAB", case_name: "A", covered: true, covering_proofs: ["thm_only_a"] },
+          { row_id: "RowAB", case_name: "B", covered: true, covering_proofs: ["thm_only_a"] },
+        ],
+      },
+    ],
+    rejected_claims: [],
+  }
+  match audit_case_coverage_credit(ab_cases, only_a_proofs, defective_report) {
+    Ok(_) => fail("audit_case_coverage_credit MUST reject unauthorized credit for unnamed case B")
+    Err(msg) => assert_true(msg.contains("RowAB::B"))
+  }
+
+  // Wildcard / blank / empty / unverified proof claims grant ZERO credit
+  let bad_proofs : Array[CoveringProofCredit] = [
+    { proof_id: "thm_wild", target_row_id: "RowAB", named_cases: ["*"], verified: true },
+    { proof_id: "thm_all", target_row_id: "RowAB", named_cases: ["all"], verified: true },
+    { proof_id: "thm_empty", target_row_id: "RowAB", named_cases: [], verified: true },
+    { proof_id: "thm_unverified", target_row_id: "RowAB", named_cases: ["A", "B"], verified: false },
+  ]
+  let bad_rep = compute_case_coverage(ab_cases, bad_proofs)
+  assert_false(bad_rep.ok)
+  assert_eq(bad_rep.covered_cases, 0)
+  assert_false(bad_rep.rejected_claims.is_empty())
+}
+
+///|
+test "T08 (Q14-28 & Q14-29): moon prove Bool-lowering error strictly maps to tool-error and containment rejects illegal verdicts" {
+  let real_why3_err = "\"/tmp/verif/pkg.mlw\", line 7, characters 5-6: This expression has type bool, but is expected to have type int"
+  let term_why3_err = "\"/tmp/verif/pkg.mlw\", line 9, characters 10-11: This term has type bool, but is expected to have type int32"
+
+  assert_true(is_moon_prove_bool_lowering_error(real_why3_err))
+  assert_true(is_moon_prove_bool_lowering_error(term_why3_err))
+  assert_false(is_moon_prove_bool_lowering_error("goal add'vc.0: Timeout (5.00s)"))
+
+  // Q14-28 acceptance: Bool-lowering error maps strictly to `tool-error` (NEVER `passed`/`proved`/`unknown`/`failed`)
+  let o1 = classify_moon_prove_goal_output("eq_bool'vc.0", "failed", real_why3_err, None, false)
+  assert_eq(o1.verdict, ToolError)
+  assert_eq(o1.reason_code, MOON_PROVE_BOOL_LOWERING_REASON)
+  assert_true(validate_moon_prove_runner_outcome(o1, real_why3_err) is Ok(_))
+
+  let o2 = classify_moon_prove_bool_lowering_outcome("eq_bool'vc.0", term_why3_err, false, Passed)
+  assert_eq(o2.verdict, ToolError)
+  assert_eq(o2.reason_code, MOON_PROVE_BOOL_LOWERING_REASON)
+
+  // Empty prover exit without goals also maps strictly to `tool-error`
+  let o_empty = classify_moon_prove_bool_lowering_outcome("eq_bool'vc.0", "", true, Proved)
+  assert_eq(o_empty.verdict, ToolError)
+  assert_eq(o_empty.reason_code, MOON_PROVE_EMPTY_EXIT_REASON)
+
+  // Q14-28 negative controls: illegal positive or unknown verdicts on Bool-lowering MUST FAIL validation
+  let bad_verdicts : Array[EvidenceVerdict] = [
+    EvidenceVerdict::Proved,
+    EvidenceVerdict::Passed,
+    EvidenceVerdict::Unknown,
+    EvidenceVerdict::Failed,
+  ]
+  for bad_v in bad_verdicts {
+    let bad_outcome : MoonProveGoalOutcome = {
+      goal_id: "eq_bool'vc.0",
+      verdict: bad_v,
+      reason_code: MOON_PROVE_BOOL_LOWERING_REASON,
+      witness_input: None,
+      witness_replay_confirmed: false,
+    }
+    assert_true(validate_moon_prove_runner_outcome(bad_outcome, real_why3_err) is Err(_))
+  }
+
+  // Q14-29 acceptance: containment fixture passes iff defect triggered, goal executed, and `tool-error` observed
+  let cf_ok = evaluate_bool_lowering_containment_fixture(
+    real_why3_err,
+    true,
+    ToolError,
+    MOON_PROVE_BOOL_LOWERING_REASON,
+  )
+  assert_true(cf_ok.ok)
+  assert_eq(cf_ok.verdict, Passed)
+  assert_true(cf_ok.defect_detected)
+
+  // Q14-29 negative controls: proved / passed / unknown / skipped goal / untriggered defect MUST FAIL
+  assert_false(
+    evaluate_bool_lowering_containment_fixture(
+      real_why3_err, true, Proved, MOON_PROVE_BOOL_LOWERING_REASON,
+    ).ok,
+  )
+  assert_false(
+    evaluate_bool_lowering_containment_fixture(
+      real_why3_err, true, Passed, MOON_PROVE_BOOL_LOWERING_REASON,
+    ).ok,
+  )
+  assert_false(
+    evaluate_bool_lowering_containment_fixture(
+      real_why3_err, true, Unknown, MOON_PROVE_BOOL_LOWERING_REASON,
+    ).ok,
+  )
+  assert_false(
+    evaluate_bool_lowering_containment_fixture(
+      real_why3_err, false, ToolError, MOON_PROVE_BOOL_LOWERING_REASON,
+    ).ok,
+  )
+  assert_false(
+    evaluate_bool_lowering_containment_fixture(
+      "0 goals proved (no type error)", true, ToolError, MOON_PROVE_BOOL_LOWERING_REASON,
+    ).ok,
+  )
+}

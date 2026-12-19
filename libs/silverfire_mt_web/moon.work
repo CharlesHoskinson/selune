@@ -1,5 +1,6 @@
 members = [
   ".",
+  "../../vendor/moonbitlang_x",
   "../crypto_types",
   "../crypto_core",
   "../crypto_proof_kernels",

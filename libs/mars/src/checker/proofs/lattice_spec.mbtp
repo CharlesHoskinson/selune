@@ -71,3 +71,18 @@ predicate valid_pack_evidence_level(lvl : Int) {
 predicate nonneg_count(n : Int) {
   0 <= n
 }
+
+///|
+/// Ten-word EvidenceVerdict codes (Q01, Q14-12..15, Q14-28..29):
+/// 0 = proved, 1 = passed, 2 = failed, 3 = disproved, 4 = counterexample,
+/// 5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
+predicate valid_evidence_verdict_code(v : Int) {
+  0 <= v && v <= 9
+}
+
+///|
+/// Positive verdict words (`proved` = 0, `passed` = 1) that must NEVER be emitted
+/// for a `moon prove` Bool-lowering defect or failed frozen build.
+predicate is_positive_verdict_code(v : Int) {
+  v == 0 || v == 1
+}

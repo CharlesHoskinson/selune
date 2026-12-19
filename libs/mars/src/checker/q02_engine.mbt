@@ -2886,6 +2886,21 @@ pub fn classify_moon_prove_goal_output(
   }
   let is_in_bounds = task_pretty.contains("in_bounds") ||
     goal_id.contains("in_bounds")
+  // Q14-28: Bool-lowering type errors on the pinned `moon prove` binary MUST
+  // strictly map to `tool-error` (NEVER `proved`, `passed`, `unknown`, or `failed`),
+  // governed directly by `@proofs.classify_bool_lowering_verdict_code`.
+  let is_bool_lowering = is_moon_prove_bool_lowering_error(task_pretty) ||
+    is_moon_prove_bool_lowering_error(raw_status)
+  if is_bool_lowering {
+    let vcode = @proofs.classify_bool_lowering_verdict_code(true, false, 2)
+    return {
+      goal_id,
+      verdict: evidence_verdict_from_code(vcode),
+      reason_code: MOON_PROVE_BOOL_LOWERING_REASON,
+      witness_input: None,
+      witness_replay_confirmed: false,
+    }
+  }
   if lower_st == "valid" || lower_st == "proved" {
     return {
       goal_id,
@@ -2975,7 +2990,7 @@ pub fn classify_moon_prove_goal_output(
 }
 
 ///|
-/// Gate conformance validator for `moon prove` runner outcomes (`Q02-55`, `Q02-56`).
+/// Gate conformance validator for `moon prove` runner outcomes (`Q02-55`, `Q02-56`, `Q14-28`).
 pub fn validate_moon_prove_runner_outcome(
   outcome : MoonProveGoalOutcome,
   task_pretty : String,
@@ -2986,6 +3001,29 @@ pub fn validate_moon_prove_runner_outcome(
   }
   let is_in_bounds = task_pretty.contains("in_bounds") ||
     outcome.goal_id.contains("in_bounds")
+  let is_bool_lowering = is_moon_prove_bool_lowering_error(task_pretty)
+  let bool_ok = @proofs.bool_lowering_containment_admissible(
+    is_bool_lowering,
+    true,
+    evidence_verdict_to_code(outcome.verdict),
+  )
+  if !bool_ok {
+    return Err(
+      "Q14-28 violation: Bool-lowering defect goal '" +
+      outcome.goal_id +
+      "' emitted illegal verdict '" +
+      outcome.verdict.to_wire_string() +
+      "' (must be 'tool-error')",
+    )
+  }
+  if is_bool_lowering && outcome.reason_code != MOON_PROVE_BOOL_LOWERING_REASON {
+    return Err(
+      "Q14-28 violation: Bool-lowering defect goal '" +
+      outcome.goal_id +
+      "' missing reason_code=" +
+      MOON_PROVE_BOOL_LOWERING_REASON,
+    )
+  }
   if outcome.verdict == Counterexample {
     if !has_witness || !outcome.witness_replay_confirmed {
       return Err(

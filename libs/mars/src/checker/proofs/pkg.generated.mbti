@@ -4,6 +4,12 @@ package "hoskinson/agentic_mars/src/checker/proofs"
 // Values
 pub fn backend_cap_rank(Int32, Bool, Bool, Bool, Bool, Bool) -> Int32
 
+pub fn bool_lowering_containment_admissible(Bool, Bool, Int32) -> Bool
+
+pub fn case_proof_credit_allowed(Bool, Bool, Bool, Bool) -> Bool
+
+pub fn classify_bool_lowering_verdict_code(Bool, Bool, Int32) -> Int32
+
 pub fn classify_formal_closure_code(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Int32
 
 pub fn closure_eligibility_rank(Int32) -> Int32
@@ -17,6 +23,10 @@ pub fn core_module_imports_admissible(Bool, Bool, Bool, Bool, Bool, Bool) -> Boo
 pub fn evidence_level_monotonic(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
 
 pub fn ext_field_admissible(Bool, Bool, Bool) -> Bool
+
+pub fn freeze_gate_mt_prereqs_admissible(Bool, Bool, Bool, Bool) -> Bool
+
+pub fn frozen_build_receipt_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Bool
 
 pub fn min_level_rank(Int32, Int32) -> Int32
 
@@ -34,9 +44,15 @@ pub fn pack_gate_floor_admissible(Int32, Int32, Bool) -> Bool
 
 pub fn plain_uses_edge_closed_kernel(Int32) -> Bool
 
+pub fn release_frozen_builds_admissible(Int32, Int32, Int32, Int32) -> Bool
+
 pub fn required_observation_passes_kernel(Bool, Bool) -> Bool
 
+pub fn row_case_coverage_complete(Int32, Int32, Int32) -> Bool
+
 pub fn single_mars_audit_admissible(Int32) -> Bool
+
+pub fn trust_catalog_ledger_admissible(Bool, Bool, Bool, Int32) -> Bool
 
 pub fn uses_any_member_qualifies_kernel(Int32, Bool) -> Bool
 

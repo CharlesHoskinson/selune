@@ -187,3 +187,60 @@ test "T07 proof kernel: domain pack L3/cap/floor, x-* admissibility, Q06 packagi
   assert_true(single_mars_audit_admissible(1))
   assert_false(single_mars_audit_admissible(2))
 }
+
+///|
+test "T08 proof kernel: Q14-12..15 frozen builds, Q14-19..20 TrustCatalog, Q14-21..22 case credit, Q14-28..29 Bool-lowering" {
+  // Q14-12 / Q14-13: frozen build receipt & release aggregate
+  assert_true(frozen_build_receipt_admissible(true, true, true, true, true, true, 1))
+  assert_false(frozen_build_receipt_admissible(false, true, true, true, true, true, 1))
+  assert_false(frozen_build_receipt_admissible(true, false, true, true, true, true, 1))
+  assert_false(frozen_build_receipt_admissible(true, true, false, true, true, true, 1))
+  assert_false(frozen_build_receipt_admissible(true, true, true, false, true, true, 1))
+  assert_false(frozen_build_receipt_admissible(true, true, true, true, false, true, 1))
+  assert_false(frozen_build_receipt_admissible(true, true, true, true, true, false, 1))
+  assert_false(frozen_build_receipt_admissible(true, true, true, true, true, true, 2))
+  assert_false(frozen_build_receipt_admissible(true, true, true, true, true, true, 6))
+  assert_true(release_frozen_builds_admissible(3, 3, 0, 0))
+  assert_false(release_frozen_builds_admissible(0, 0, 0, 0))
+  assert_false(release_frozen_builds_admissible(3, 2, 1, 0))
+  assert_false(release_frozen_builds_admissible(3, 2, 0, 1))
+
+  // Q14-14 / Q14-15: freeze gate requires both silverfire_mt and silverfire_mt_web
+  assert_true(freeze_gate_mt_prereqs_admissible(true, true, true, true))
+  assert_false(freeze_gate_mt_prereqs_admissible(false, true, true, true))
+  assert_false(freeze_gate_mt_prereqs_admissible(true, false, true, true))
+  assert_false(freeze_gate_mt_prereqs_admissible(true, true, false, true))
+  assert_false(freeze_gate_mt_prereqs_admissible(true, true, true, false))
+
+  // Q14-19 / Q14-20: TrustCatalog digest import & inline copy rejection
+  assert_true(trust_catalog_ledger_admissible(true, true, true, 0))
+  assert_false(trust_catalog_ledger_admissible(false, true, true, 0))
+  assert_false(trust_catalog_ledger_admissible(true, false, true, 0))
+  assert_false(trust_catalog_ledger_admissible(true, true, false, 0))
+  assert_false(trust_catalog_ledger_admissible(true, true, true, 1))
+
+  // Q14-21 / Q14-22: named-case-only credit & per-row-case completeness
+  assert_true(case_proof_credit_allowed(true, true, true, false))
+  assert_false(case_proof_credit_allowed(false, true, true, false))
+  assert_false(case_proof_credit_allowed(true, false, true, false))
+  assert_false(case_proof_credit_allowed(true, true, false, false))
+  assert_false(case_proof_credit_allowed(true, true, true, true))
+  assert_true(row_case_coverage_complete(3, 3, 0))
+  assert_false(row_case_coverage_complete(0, 0, 0))
+  assert_false(row_case_coverage_complete(3, 2, 0))
+  assert_false(row_case_coverage_complete(3, 3, 1))
+
+  // Q14-28 / Q14-29: Bool-lowering maps strictly to tool-error (9)
+  assert_eq(classify_bool_lowering_verdict_code(true, false, 0), 9)
+  assert_eq(classify_bool_lowering_verdict_code(true, false, 1), 9)
+  assert_eq(classify_bool_lowering_verdict_code(true, false, 2), 9)
+  assert_eq(classify_bool_lowering_verdict_code(true, false, 6), 9)
+  assert_eq(classify_bool_lowering_verdict_code(false, true, 1), 9)
+  assert_eq(classify_bool_lowering_verdict_code(false, false, 0), 0)
+  assert_eq(classify_bool_lowering_verdict_code(false, false, 5), 5)
+  assert_true(bool_lowering_containment_admissible(true, true, 9))
+  assert_false(bool_lowering_containment_admissible(true, true, 0))
+  assert_false(bool_lowering_containment_admissible(true, true, 1))
+  assert_false(bool_lowering_containment_admissible(true, true, 6))
+  assert_false(bool_lowering_containment_admissible(true, false, 9))
+}
