@@ -7,6 +7,7 @@ fn build_q14_test_receipt(
   metric_key : String,
   metric_count : Int,
   reads? : Array[@ev.ReadEntry] = [],
+  extra_extensions? : Array[@ev.ExtensionSlot] = [],
 ) -> (Bytes, String, String, @ev.IssuerRegistry, @ev.TrustCatalog) {
   let issuers = @ev.IssuerRegistry::new()
   issuers.register_backend_lane("lane-manual")
@@ -14,6 +15,12 @@ fn build_q14_test_receipt(
     catalog_name="silverfire-v1-trust",
     catalog_sha256=@ev.sha256_utf8_hex("silverfire-v1-trust"),
   )
+  let extensions : Array[@ev.ExtensionSlot] = [
+    { key: metric_key, value: @ev.ExtensionValue::ExtInt(metric_count) },
+  ]
+  for ext in extra_extensions {
+    extensions.push(ext)
+  }
   let rec = match
     @ev.ReceiptV2::create(
       kind=@ev.ReceiptKind::Evidence,
@@ -40,9 +47,7 @@ fn build_q14_test_receipt(
         command: ["moon", "prove", "--deny-warn"],
         host: "tyr",
       },
-      extensions=[
-        { key: metric_key, value: @ev.ExtensionValue::ExtInt(metric_count) },
-      ],
+      extensions~,
     ) {
     Ok(r) => r
     Err(e) => abort("failed to build Q14 receipt: " + @debug.to_string(e))
@@ -345,6 +350,210 @@ test "w2_09_negative_controls_reject_edited_visible_prose_empty_reads_and_unrela
     verify_release_manual_gate(
       md_valid, "not-a-hex-tree-oid", repo_files, receipts_ok, issuers3, trust3, store, None,
     ).passed,
+  )
+}
+
+///|
+test "w2_09_r3_manual_derives_and_verifies_exact_package_list_and_per_package_subtotals" {
+  let tree = "b5f10ec886d15707169e7e2fdc0ae9d45add8738"
+  let warden_src = "pub fn q09_pack_can_disable_check() -> Bool { false }\n"
+  let validate_src = "pub fn q14_ledger_layout_admissible() -> Bool { true }\n"
+  let repo_files : Map[String, String] = Map([
+    ("libs/warden/proofs/kernel.mbt", warden_src),
+    ("libs/validate/proofs/kernel.mbt", validate_src),
+  ])
+  let store = @ev.AttachmentStore::new()
+
+  // Build verified receipt strictly for subset {libs/warden/proofs (9), libs/validate/proofs (7)} (NO CLI!)
+  let (raw, raw_sha, rcpt_sha, issuers, trust) = build_q14_test_receipt(
+    tree,
+    "x-sf.goals_proved",
+    16,
+    reads=[
+      {
+        path: "libs/warden/proofs/kernel.mbt",
+        sha256: @ev.sha256_utf8_hex(warden_src),
+      },
+      {
+        path: "libs/validate/proofs/kernel.mbt",
+        sha256: @ev.sha256_utf8_hex(validate_src),
+      },
+    ],
+    extra_extensions=[
+      {
+        key: "x-sf.pkg.libs/warden/proofs.goals_proved",
+        value: @ev.ExtensionValue::ExtInt(9),
+      },
+      {
+        key: "x-sf.pkg.libs/validate/proofs.goals_proved",
+        value: @ev.ExtensionValue::ExtInt(7),
+      },
+    ],
+  )
+  let receipts_map : Map[String, Bytes] = Map([
+    (raw_sha, raw),
+    (rcpt_sha, raw),
+  ])
+
+  // Generator MUST reject hardcoded package paths in metric.label
+  assert_true(
+    generate_release_manual({
+      title: "Bad Hardcoded Label",
+      release_version: "1.0.0",
+      tree_oid: tree,
+      anchors: [],
+      metrics: [
+        {
+          id: "METRIC-DUAL-PRELUDE-PROOFS",
+          label: "Goals across libs/warden/proofs, libs/validate/proofs, and libs/cli/proofs",
+          metric_key: "x-sf.goals_proved",
+          expected_envelope_sha256: raw_sha,
+          raw_receipt_bytes: raw,
+        },
+      ],
+      hand_typed_metrics: [],
+      repo_files,
+      issuers,
+      trust_catalog: trust,
+      attachment_store: store,
+      read_store: None,
+    })
+    is Err(UnverifiedManualMetric(..)),
+  )
+
+  // Positive: subset {Warden, Validate} derives ONLY those 2 packages with exact subtotals and ZERO mention of CLI!
+  let manual_md = match
+    generate_release_manual({
+      title: "Silverfire v1.0.0 Generated Release Manual",
+      release_version: "1.0.0",
+      tree_oid: tree,
+      anchors: [
+        {
+          id: "ANCHOR-WARDEN-PROOF",
+          rel_path: "libs/warden/proofs/kernel.mbt",
+          line_no: 1,
+          symbol: "q09_pack_can_disable_check",
+          description: "Warden proof kernel",
+        },
+      ],
+      metrics: [
+        {
+          id: "METRIC-DUAL-PRELUDE-PROOFS",
+          label: "Live dual-prelude proved goals",
+          metric_key: "x-sf.goals_proved",
+          expected_envelope_sha256: raw_sha,
+          raw_receipt_bytes: raw,
+        },
+      ],
+      hand_typed_metrics: [],
+      repo_files,
+      issuers,
+      trust_catalog: trust,
+      attachment_store: store,
+      read_store: None,
+    }) {
+    Ok(md) => md
+    Err(e) => abort("expected subset manual generation to pass: " + @debug.to_string(e))
+  }
+  assert_true(
+    manual_md.contains(
+      "packages: `libs/validate/proofs (7), libs/warden/proofs (9)`",
+    ),
+  )
+  assert_false(manual_md.contains("cli"))
+  assert_false(manual_md.contains("CLI"))
+  let rep_ok = verify_release_manual_gate(
+    manual_md, tree, repo_files, receipts_map, issuers, trust, store, None,
+  )
+  assert_true(rep_ok.passed)
+  assert_eq(rep_ok.metrics_verified, 1)
+
+  // Helper to replace ONLY the displayed package list while keeping total `16` and sf-metric marker intact!
+  let orig_pkgs = "packages: `libs/validate/proofs (7), libs/warden/proofs (9)`"
+
+  // Negative 1: add unrun package `libs/cli/proofs (0)` (keeping total 16 and marker intact) -> MUST FAIL!
+  let added_cli = manual_md.replace(
+    old=orig_pkgs,
+    new="packages: `libs/validate/proofs (7), libs/warden/proofs (9), libs/cli/proofs (0)`",
+  )
+  assert_true(added_cli != manual_md)
+  let rep_added_cli = verify_release_manual_gate(
+    added_cli, tree, repo_files, receipts_map, issuers, trust, store, None,
+  )
+  assert_false(rep_added_cli.passed)
+  assert_true(
+    rep_added_cli.violations.length() > 0 &&
+    rep_added_cli.violations[0].contains("package-list/subtotal mismatch"),
+  )
+
+  // Negative 1b: add unrun short label `CLI (0)` (keeping total 16 and marker intact) -> MUST FAIL!
+  let added_short_cli = manual_md.replace(
+    old=orig_pkgs,
+    new="packages: `libs/validate/proofs (7), libs/warden/proofs (9), CLI (0)`",
+  )
+  let rep_short_cli = verify_release_manual_gate(
+    added_short_cli, tree, repo_files, receipts_map, issuers, trust, store, None,
+  )
+  assert_false(rep_short_cli.passed)
+  assert_true(
+    rep_short_cli.violations.length() > 0 &&
+    rep_short_cli.violations[0].contains("package-list/subtotal mismatch"),
+  )
+
+  // Negative 2: swap package name `libs/validate/proofs` -> `libs/cli/proofs` (keeping counts 7, 9, total 16, and marker intact!) -> MUST FAIL!
+  let swapped_name = manual_md.replace(
+    old=orig_pkgs,
+    new="packages: `libs/cli/proofs (7), libs/warden/proofs (9)`",
+  )
+  let rep_swapped_name = verify_release_manual_gate(
+    swapped_name, tree, repo_files, receipts_map, issuers, trust, store, None,
+  )
+  assert_false(rep_swapped_name.passed)
+  assert_true(
+    rep_swapped_name.violations.length() > 0 &&
+    rep_swapped_name.violations[0].contains("package-list/subtotal mismatch"),
+  )
+
+  // Negative 3: swap per-package subtotals `7 <-> 9` (keeping total 16 and marker intact!) -> MUST FAIL!
+  let swapped_counts = manual_md.replace(
+    old=orig_pkgs,
+    new="packages: `libs/validate/proofs (9), libs/warden/proofs (7)`",
+  )
+  let rep_swapped_counts = verify_release_manual_gate(
+    swapped_counts, tree, repo_files, receipts_map, issuers, trust, store, None,
+  )
+  assert_false(rep_swapped_counts.passed)
+  assert_true(
+    rep_swapped_counts.violations.length() > 0 &&
+    rep_swapped_counts.violations[0].contains("package-list/subtotal mismatch"),
+  )
+
+  // Negative 4: omit a run package (keeping total 16 and marker intact!) -> MUST FAIL!
+  let omitted_pkg = manual_md.replace(
+    old=orig_pkgs,
+    new="packages: `libs/warden/proofs (9)`",
+  )
+  let rep_omitted = verify_release_manual_gate(
+    omitted_pkg, tree, repo_files, receipts_map, issuers, trust, store, None,
+  )
+  assert_false(rep_omitted.passed)
+  assert_true(
+    rep_omitted.violations.length() > 0 &&
+    rep_omitted.violations[0].contains("package-list/subtotal mismatch"),
+  )
+
+  // Negative 5: inject unrun package reference in prose label outside `packages: ...` -> MUST FAIL!
+  let prose_unrun = manual_md.replace(
+    old="Live dual-prelude proved goals — ",
+    new="Live dual-prelude proved goals (and libs/cli/proofs) — ",
+  )
+  let rep_prose_unrun = verify_release_manual_gate(
+    prose_unrun, tree, repo_files, receipts_map, issuers, trust, store, None,
+  )
+  assert_false(rep_prose_unrun.passed)
+  assert_true(
+    rep_prose_unrun.violations.length() > 0 &&
+    rep_prose_unrun.violations[0].contains("package-list/subtotal mismatch"),
   )
 }
 

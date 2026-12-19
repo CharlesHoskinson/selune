@@ -26,6 +26,10 @@ pub fn classify_execution_with_policy(ValidationMethod, RawExecutionResult, oom_
 
 pub fn compute_receipt_digest(ValidationMethod, Array[String], RawExecutionResult) -> String
 
+pub fn extract_receipt_package_subtotals(@agentic_evidence.ReceiptV2) -> Array[(String, Int32)]
+
+pub fn format_package_subtotals(Array[(String, Int32)]) -> String
+
 pub fn generate_change_root_ledger(String, String, Array[DraftObligationRow], output_path_override? : String) -> Result[(String, String), String]
 
 pub fn generate_release_manual(ManualBuildInput) -> Result[String, ManualGateError]

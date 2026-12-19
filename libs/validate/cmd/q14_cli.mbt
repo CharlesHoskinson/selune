@@ -654,10 +654,31 @@ fn cmd_manual_gen(args : Array[String]) -> Int {
     }
   }
 
-  let pkgs_to_prove : Array[String] = if proof_pkgs.length() > 0 {
+  let raw_pkgs_to_prove : Array[String] = if proof_pkgs.length() > 0 {
     proof_pkgs
   } else {
     ["libs/warden/proofs", "libs/validate/proofs", "libs/cli/proofs"]
+  }
+  let pkgs_to_prove : Array[String] = []
+  let seen_pkgs : Map[String, Bool] = Map([])
+  for p in raw_pkgs_to_prove {
+    let norm = q14_trim_str(p)
+    if norm == "" {
+      host_stderr_line(
+        "{\"result\":\"failed\",\"error\":\"empty --proof-pkg path\"}",
+      )
+      return 1
+    }
+    if seen_pkgs.contains(norm) {
+      host_stderr_line(
+        "{\"result\":\"failed\",\"error\":" +
+        @ev.json_string("duplicate --proof-pkg: " + norm) +
+        "}",
+      )
+      return 1
+    }
+    seen_pkgs[norm] = true
+    pkgs_to_prove.push(norm)
   }
 
   let moon_bin = match host_which("moon") {
@@ -997,7 +1018,7 @@ fn cmd_manual_gen(args : Array[String]) -> Int {
       metrics: [
         {
           id: "METRIC-DUAL-PRELUDE-PROOFS",
-          label: "Live dual-prelude proved goals across libs/warden/proofs, libs/validate/proofs, and libs/cli/proofs",
+          label: "Live dual-prelude proved goals",
           metric_key: "x-sf.goals_proved",
           expected_envelope_sha256: rcpt_raw_sha,
           raw_receipt_bytes: rcpt_bytes,

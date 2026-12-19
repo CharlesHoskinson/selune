@@ -366,6 +366,459 @@ fn mg_extract_ext_metric_value(
 }
 
 ///|
+/// Strict lexicographical UTF-8 byte comparison (avoids MoonBit's shortlex `String::compare`).
+fn mg_lex_gt(a : String, b : String) -> Bool {
+  let ba = @utf8.encode(a)
+  let bb = @utf8.encode(b)
+  let min_len = if ba.length() < bb.length() { ba.length() } else { bb.length() }
+  for i = 0; i < min_len; i = i + 1 {
+    if ba[i] != bb[i] {
+      return ba[i] > bb[i]
+    }
+  }
+  ba.length() > bb.length()
+}
+
+///|
+/// Extract canonical sorted `(package_name, goals_proved)` pairs strictly from
+/// verified `ReceiptV2` per-package extension slots (`x-sf.pkg.<pkg>.goals_proved`, `W2-09`).
+pub fn extract_receipt_package_subtotals(
+  rec : @ev.ReceiptV2,
+) -> Array[(String, Int)] {
+  let out : Array[(String, Int)] = []
+  let seen : Map[String, Bool] = Map([])
+  for slot in rec.extensions() {
+    if slot.key.has_prefix("x-sf.pkg.") && slot.key.has_suffix(".goals_proved") {
+      match slot.value {
+        @ev.ExtensionValue::ExtInt(n) => {
+          let pkg_len = slot.key.length() - 9 - 13
+          if pkg_len > 0 {
+            let pkg = mg_trim(slot.key[9 : 9 + pkg_len].to_owned())
+            if pkg != "" && !seen.contains(pkg) {
+              seen[pkg] = true
+              out.push((pkg, n))
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+  for i = 1; i < out.length(); i = i + 1 {
+    let key = out[i]
+    let mut j = i - 1
+    while j >= 0 && mg_lex_gt(out[j].0, key.0) {
+      out[j + 1] = out[j]
+      j = j - 1
+    }
+    out[j + 1] = key
+  }
+  out
+}
+
+///|
+/// Format canonical sorted per-package subtotals as `<pkg1> (<n1>), <pkg2> (<n2>)` (`W2-09`).
+pub fn format_package_subtotals(subtotals : Array[(String, Int)]) -> String {
+  let sorted : Array[(String, Int)] = []
+  for item in subtotals {
+    sorted.push(item)
+  }
+  for i = 1; i < sorted.length(); i = i + 1 {
+    let key = sorted[i]
+    let mut j = i - 1
+    while j >= 0 && mg_lex_gt(sorted[j].0, key.0) {
+      sorted[j + 1] = sorted[j]
+      j = j - 1
+    }
+    sorted[j + 1] = key
+  }
+  let sb = StringBuilder()
+  for i = 0; i < sorted.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(sorted[i].0)
+    sb.write_string(" (")
+    sb.write_string(sorted[i].1.to_string())
+    sb.write_string(")")
+  }
+  sb.to_string()
+}
+
+///|
+fn mg_parse_nonneg_int(s : String) -> Int? {
+  let t = mg_trim(s)
+  let b = @utf8.encode(t)
+  if b.length() == 0 {
+    return None
+  }
+  let mut acc = 0
+  for i = 0; i < b.length(); i = i + 1 {
+    if b[i] < b'0' || b[i] > b'9' {
+      return None
+    }
+    acc = acc * 10 + (b[i].to_int() - 48)
+  }
+  Some(acc)
+}
+
+///|
+/// Parse a displayed package breakdown segment like
+/// `libs/validate/proofs (7), libs/warden/proofs (9)` into `(package, count)` pairs.
+fn mg_parse_package_subtotals_segment(
+  segment : String,
+) -> Result[Array[(String, Int)], String] {
+  let trimmed = mg_trim(segment)
+  if trimmed == "" {
+    return Err("empty package breakdown segment")
+  }
+  let out : Array[(String, Int)] = []
+  let seen : Map[String, Bool] = Map([])
+  for part_view in trimmed.split(",") {
+    let part = mg_trim(part_view.to_owned())
+    if part == "" {
+      return Err("empty entry in displayed package list")
+    }
+    let b = @utf8.encode(part)
+    if b.length() < 4 || b[b.length() - 1] != b')' {
+      return Err("malformed package subtotal entry '" + part + "' (expected '<pkg> (<n>)')")
+    }
+    let mut lparen = -1
+    for i = b.length() - 2; i >= 0; i = i - 1 {
+      if b[i] == b'(' {
+        lparen = i
+        break
+      }
+    }
+    if lparen <= 0 {
+      return Err("missing parenthesized subtotal in package entry '" + part + "'")
+    }
+    let pkg_sb = StringBuilder()
+    for i = 0; i < lparen; i = i + 1 {
+      pkg_sb.write_char(b[i].to_int().unsafe_to_char())
+    }
+    let num_sb = StringBuilder()
+    for i = lparen + 1; i < b.length() - 1; i = i + 1 {
+      num_sb.write_char(b[i].to_int().unsafe_to_char())
+    }
+    let pkg = mg_trim(pkg_sb.to_string())
+    if pkg == "" {
+      return Err("empty package name in entry '" + part + "'")
+    }
+    if seen.contains(pkg) {
+      return Err("duplicate package '" + pkg + "' in displayed package list")
+    }
+    let n = match mg_parse_nonneg_int(num_sb.to_string()) {
+      Some(v) => v
+      None =>
+        return Err(
+          "invalid non-negative integer subtotal in package entry '" + part + "'",
+        )
+    }
+    seen[pkg] = true
+    out.push((pkg, n))
+  }
+  Ok(out)
+}
+
+///|
+/// Scan a rendered line for any `libs/<...>/proofs` path token not present in `expected_map`.
+fn mg_find_unrun_pkg_path_ref(
+  line : String,
+  expected_map : Map[String, Int],
+) -> String? {
+  let b = @utf8.encode(line)
+  let prefix = b"libs/"
+  let mut i = 0
+  while i + prefix.length() <= b.length() {
+    let mut matched = true
+    for j = 0; j < prefix.length(); j = j + 1 {
+      if b[i + j] != prefix[j] {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      let mut k = i
+      let sb = StringBuilder()
+      while k < b.length() &&
+            b[k] != b' ' &&
+            b[k] != b'\t' &&
+            b[k] != b',' &&
+            b[k] != b')' &&
+            b[k] != b'(' &&
+            b[k] != b'`' &&
+            b[k] != b';' &&
+            b[k] != b':' &&
+            b[k] != b'|' {
+        sb.write_char(b[k].to_int().unsafe_to_char())
+        k = k + 1
+      }
+      let tok = sb.to_string()
+      if tok.contains("/proofs") && !expected_map.contains(tok) {
+        return Some(tok)
+      }
+      i = k
+      continue
+    }
+    i = i + 1
+  }
+  None
+}
+
+///|
+/// Extract the displayed package breakdown segment from a rendered metric line.
+/// Supports `packages: \`...\`` (canonical) and unquoted `packages: ...):` fallback detection.
+fn mg_extract_rendered_packages_segment(line : String) -> String? {
+  match mg_extract_backtick_after(line, "packages: `") {
+    Some(s) => return Some(s)
+    None => ()
+  }
+  let b = @utf8.encode(line)
+  let prefix = b"packages:"
+  if b.length() < prefix.length() {
+    return None
+  }
+  for i = 0; i <= b.length() - prefix.length(); i = i + 1 {
+    let mut matched = true
+    for j = 0; j < prefix.length(); j = j + 1 {
+      if b[i + j] != prefix[j] {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      let mut k = i + prefix.length()
+      while k < b.length() && (b[k] == b' ' || b[k] == b'\t') {
+        k = k + 1
+      }
+      let sb = StringBuilder()
+      while k < b.length() {
+        if k + 1 < b.length() && b[k] == b')' && b[k + 1] == b':' {
+          break
+        }
+        sb.write_char(b[k].to_int().unsafe_to_char())
+        k = k + 1
+      }
+      let seg = mg_trim(sb.to_string())
+      if seg != "" {
+        return Some(seg)
+      }
+      return None
+    }
+  }
+  None
+}
+
+///|
+/// Verify displayed package list and every per-package subtotal directly against
+/// verified per-package proof evidence (`W2-09`), governed by the dual-prelude
+/// proved kernel `@vproofs.q14_manual_package_breakdown_admissible`.
+fn mg_verify_rendered_package_breakdown(
+  line : String,
+  expected_subtotals : Array[(String, Int)],
+  verified_total_str : String,
+  explicit_segment_override? : String? = None,
+) -> (Bool, String) {
+  let expected_map : Map[String, Int] = Map([])
+  let mut subtotal_sum = 0
+  let mut all_positive = true
+  for item in expected_subtotals {
+    expected_map[item.0] = item.1
+    if item.1 <= 0 {
+      all_positive = false
+    } else {
+      subtotal_sum = subtotal_sum + item.1
+    }
+  }
+  let total_goals = match mg_parse_nonneg_int(verified_total_str) {
+    Some(v) => v
+    None => 0
+  }
+  let unrun_ref_opt = if expected_subtotals.length() > 0 {
+    mg_find_unrun_pkg_path_ref(line, expected_map)
+  } else {
+    None
+  }
+  let no_unrun_refs = unrun_ref_opt is None
+  let seg_opt = match explicit_segment_override {
+    Some(s) => Some(s)
+    None => mg_extract_rendered_packages_segment(line)
+  }
+  if expected_subtotals.length() == 0 {
+    match seg_opt {
+      None => {
+        let ok = @vproofs.q14_manual_package_breakdown_admissible(
+          0, 0, 0, 0, total_goals, true, true,
+        )
+        return (ok, "")
+      }
+      Some(seg) => {
+        let _ = @vproofs.q14_manual_package_breakdown_admissible(
+          0, 1, 0, 0, total_goals, true, false,
+        )
+        return (
+          false,
+          "package-list/subtotal mismatch: rendered package list '" +
+          seg +
+          "' has no backing x-sf.pkg.*.goals_proved evidence in receipt",
+        )
+      }
+    }
+  }
+  if !all_positive {
+    let _ = @vproofs.q14_manual_package_breakdown_admissible(
+      expected_subtotals.length(),
+      0,
+      0,
+      subtotal_sum,
+      total_goals,
+      false,
+      no_unrun_refs,
+    )
+    return (
+      false,
+      "package-list/subtotal mismatch: receipt contains non-positive per-package goal count",
+    )
+  }
+  if subtotal_sum != total_goals {
+    let _ = @vproofs.q14_manual_package_breakdown_admissible(
+      expected_subtotals.length(),
+      0,
+      0,
+      subtotal_sum,
+      total_goals,
+      all_positive,
+      no_unrun_refs,
+    )
+    return (
+      false,
+      "package-list/subtotal mismatch: receipt per-package subtotal sum (" +
+      subtotal_sum.to_string() +
+      ") != total goals (" +
+      total_goals.to_string() +
+      ")",
+    )
+  }
+  match unrun_ref_opt {
+    Some(tok) => {
+      let _ = @vproofs.q14_manual_package_breakdown_admissible(
+        expected_subtotals.length(),
+        0,
+        0,
+        subtotal_sum,
+        total_goals,
+        all_positive,
+        false,
+      )
+      return (
+        false,
+        "package-list/subtotal mismatch: unrun package reference '" +
+        tok +
+        "' appears on rendered metric line",
+      )
+    }
+    None => ()
+  }
+  let seg = match seg_opt {
+    Some(s) => s
+    None => {
+      let _ = @vproofs.q14_manual_package_breakdown_admissible(
+        expected_subtotals.length(),
+        0,
+        0,
+        subtotal_sum,
+        total_goals,
+        all_positive,
+        no_unrun_refs,
+      )
+      return (
+        false,
+        "package-list/subtotal mismatch: missing required packages breakdown (`packages: `" +
+        format_package_subtotals(expected_subtotals) +
+        "``)",
+      )
+    }
+  }
+  let parsed = match mg_parse_package_subtotals_segment(seg) {
+    Ok(arr) => arr
+    Err(e) => {
+      let _ = @vproofs.q14_manual_package_breakdown_admissible(
+        expected_subtotals.length(),
+        0,
+        0,
+        subtotal_sum,
+        total_goals,
+        all_positive,
+        no_unrun_refs,
+      )
+      return (false, "package-list/subtotal mismatch: " + e)
+    }
+  }
+  let parsed_map : Map[String, Int] = Map([])
+  let mut first_err = ""
+  for item in parsed {
+    parsed_map[item.0] = item.1
+    match expected_map.get(item.0) {
+      None =>
+        if first_err == "" {
+          first_err = "package-list/subtotal mismatch: unexpected unrun package '" +
+            item.0 +
+            "' (" +
+            item.1.to_string() +
+            ") in displayed package list"
+        }
+      Some(exp_n) =>
+        if item.1 != exp_n && first_err == "" {
+          first_err = "package-list/subtotal mismatch: package '" +
+            item.0 +
+            "' rendered subtotal " +
+            item.1.to_string() +
+            " != verified " +
+            exp_n.to_string()
+        }
+    }
+  }
+  let mut matched = 0
+  for item in expected_subtotals {
+    match parsed_map.get(item.0) {
+      Some(n) if n == item.1 => matched = matched + 1
+      Some(_) => ()
+      None =>
+        if first_err == "" {
+          first_err = "package-list/subtotal mismatch: missing run package '" +
+            item.0 +
+            "' (verified subtotal " +
+            item.1.to_string() +
+            ")"
+        }
+    }
+  }
+  let ok = @vproofs.q14_manual_package_breakdown_admissible(
+    expected_subtotals.length(),
+    parsed.length(),
+    matched,
+    subtotal_sum,
+    total_goals,
+    all_positive,
+    no_unrun_refs,
+  )
+  if !ok {
+    let msg = if first_err != "" {
+      first_err
+    } else {
+      "package-list/subtotal mismatch: expected '" +
+      format_package_subtotals(expected_subtotals) +
+      "' got '" +
+      seg +
+      "'"
+    }
+    return (false, msg)
+  }
+  (true, "")
+}
+
+///|
 fn mg_collect_receipt_ext_ints(rec : @ev.ReceiptV2) -> Map[String, Bool] {
   let allowed : Map[String, Bool] = Map([])
   for slot in rec.extensions() {
@@ -516,15 +969,17 @@ priv struct PendingMetricExpectation {
   reads_nonempty : Bool
   all_reads_match : Bool
   allowed_ext_ints : Map[String, Bool]
+  expected_pkg_subtotals : Array[(String, Int)]
 }
 
 ///|
 /// Verify every rendered visible claim on the Markdown line following a verified
-/// `<!-- sf-metric ... -->` marker directly against the verified receipt data.
+/// `<!-- sf-metric ... -->` marker directly against the verified receipt data,
+/// including exact per-package list and per-package subtotals (`W2-09`).
 fn mg_verify_rendered_metric_line(
   line : String,
   exp : PendingMetricExpectation,
-) -> (Bool, Bool, Bool, Bool, String) {
+) -> (Bool, Bool, Bool, Bool, Bool, String) {
   let trimmed = mg_trim(line)
   if trimmed == "" || trimmed.has_prefix("<!--") || trimmed.has_prefix("#") {
     return (
@@ -532,14 +987,16 @@ fn mg_verify_rendered_metric_line(
       false,
       false,
       false,
+      false,
       "missing visible rendered metric line after sf-metric '" + exp.id + "'",
     )
   }
-  // Support Markdown table row: | id | count | verdict | level | receipt |
+  // Support Markdown table row: | id | count | verdict | level | receipt [| packages] |
   match mg_parse_table_cells(trimmed) {
     Some(cells) => {
       if cells.length() < 5 {
         return (
+          false,
           false,
           false,
           false,
@@ -554,6 +1011,18 @@ fn mg_verify_rendered_metric_line(
       let verdict_ok = cells[2] == exp.verdict
       let level_ok = cells[3] == exp.level
       let receipt_ok = cells[4] == exp.receipt_sha256
+      let pkg_cell : String? = if cells.length() >= 6 &&
+        mg_trim(cells[5]) != "" {
+        Some(cells[5])
+      } else {
+        None
+      }
+      let (pkgs_ok, pkgs_err) = mg_verify_rendered_package_breakdown(
+        trimmed,
+        exp.expected_pkg_subtotals,
+        exp.value,
+        explicit_segment_override=pkg_cell,
+      )
       let detail = if !id_ok {
         "rendered table id '" + cells[0] + "' != '" + exp.id + "'"
       } else if !count_ok {
@@ -572,16 +1041,20 @@ fn mg_verify_rendered_metric_line(
         "' != verified '" +
         exp.receipt_sha256 +
         "'"
+      } else if !pkgs_ok {
+        pkgs_err
       } else {
         ""
       }
-      return (count_ok, verdict_ok, level_ok, receipt_ok, detail)
+      return (count_ok, verdict_ok, level_ok, receipt_ok, pkgs_ok, detail)
     }
     None => ()
   }
-  // Standard bullet/prose line: must carry count, verdict, level, receipt matching verified ReceiptV2
+  // Standard bullet/prose line: must carry count, verdict, level, receipt, and
+  // exact per-package list + subtotals (when receipt carries x-sf.pkg.*.goals_proved).
   if !trimmed.contains(exp.id) {
     return (
+      false,
       false,
       false,
       false,
@@ -600,6 +1073,11 @@ fn mg_verify_rendered_metric_line(
       count_ok = false
     }
   }
+  let (pkgs_ok, pkgs_err) = mg_verify_rendered_package_breakdown(
+    trimmed,
+    exp.expected_pkg_subtotals,
+    exp.value,
+  )
   // Also reject any edited parenthesized integer counts in the visible line
   // that are not backed by the verified receipt's ExtInt extensions or primary value!
   let paren_ints = mg_extract_paren_ints(trimmed)
@@ -628,7 +1106,11 @@ fn mg_verify_rendered_metric_line(
       receipt_ok = false
     }
   }
-  let detail = if !count_ok {
+  // Check package breakdown error BEFORE generic paren_bad so editing ONLY the
+  // package list (e.g. adding `CLI (0)`) always reports exact package-list/subtotal mismatch!
+  let detail = if !pkgs_ok {
+    pkgs_err
+  } else if !count_ok {
     if paren_bad != "" {
       "rendered parenthesized count '(" +
       paren_bad +
@@ -657,7 +1139,7 @@ fn mg_verify_rendered_metric_line(
   } else {
     ""
   }
-  (count_ok, verdict_ok, level_ok, receipt_ok, detail)
+  (count_ok, verdict_ok, level_ok, receipt_ok, pkgs_ok, detail)
 }
 
 ///|
@@ -826,8 +1308,47 @@ pub fn generate_release_manual(
       rec,
       input.repo_files,
     )
+    let pkg_subtotals = extract_receipt_package_subtotals(rec)
+    let mut pkg_ok = true
+    let mut pkg_err = ""
+    if pkg_subtotals.length() > 0 {
+      if metric.label.contains("libs/") || metric.label.contains("packages:") {
+        pkg_ok = false
+        pkg_err = "metric label must not hardcode package paths or packages: breakdown (derived strictly from receipt evidence)"
+      } else {
+        let mut sub_sum = 0
+        let mut all_pos = true
+        for item in pkg_subtotals {
+          if item.1 <= 0 {
+            all_pos = false
+          } else {
+            sub_sum = sub_sum + item.1
+          }
+        }
+        let tot = match mg_parse_nonneg_int(value_str) {
+          Some(n) => n
+          None => 0
+        }
+        if !@vproofs.q14_manual_package_breakdown_admissible(
+            pkg_subtotals.length(),
+            pkg_subtotals.length(),
+            pkg_subtotals.length(),
+            sub_sum,
+            tot,
+            all_pos,
+            true,
+          ) {
+          pkg_ok = false
+          pkg_err = "receipt per-package proof subtotals (" +
+            sub_sum.to_string() +
+            ") disagree with verified total (" +
+            value_str +
+            ") or contain non-positive count"
+        }
+      }
+    }
     if !@vproofs.q14_manual_rendered_metric_admissible(
-        marker_ok, reads_nonempty, reads_match, true, true, true, true,
+        marker_ok, reads_nonempty, reads_match, true, true, true, true, pkg_ok,
       ) {
       return Err(
         UnverifiedManualMetric(
@@ -836,6 +1357,8 @@ pub fn generate_release_manual(
             "Receipt tree mismatch or missing metric extension '" +
             metric.metric_key +
             "'"
+          } else if !pkg_ok {
+            pkg_err
           } else {
             reads_err
           },
@@ -867,6 +1390,11 @@ pub fn generate_release_manual(
     sb.write_string(metric.id)
     sb.write_string("`** (")
     sb.write_string(metric.label)
+    if pkg_subtotals.length() > 0 {
+      sb.write_string(" — packages: `")
+      sb.write_string(format_package_subtotals(pkg_subtotals))
+      sb.write_string("`")
+    }
     sb.write_string("): count=`")
     sb.write_string(value_str)
     sb.write_string("`, verdict=`")
@@ -940,11 +1468,11 @@ pub fn verify_release_manual_gate(
     }
 
     // If previous line was a verified `sf-metric` marker, THIS line MUST be its
-    // rendered visible claim matching EVERY verified receipt field!
+    // rendered visible claim matching EVERY verified receipt field AND per-package breakdown!
     match pending_metric {
       Some(exp) => {
         pending_metric = None
-        let (c_ok, v_ok, l_ok, r_ok, detail) = mg_verify_rendered_metric_line(
+        let (c_ok, v_ok, l_ok, r_ok, p_ok, detail) = mg_verify_rendered_metric_line(
           trimmed, exp,
         )
         if !@vproofs.q14_manual_rendered_metric_admissible(
@@ -955,6 +1483,7 @@ pub fn verify_release_manual_gate(
             v_ok,
             l_ok,
             r_ok,
+            p_ok,
           ) {
           violations.push(
             "Q14-18 violation: rendered prose/table claim for metric '" +
@@ -1113,6 +1642,7 @@ pub fn verify_release_manual_gate(
       let mut reads_err = ""
       let mut verified_rcpt_sha = rcpt_sha
       let mut allowed_ext_ints : Map[String, Bool] = Map([])
+      let mut expected_pkg_subtotals : Array[(String, Int)] = []
       match raw_bytes_opt {
         None => ()
         Some(raw_bytes) => {
@@ -1148,6 +1678,7 @@ pub fn verify_release_manual_gate(
               reads_match = rm
               reads_err = re
               allowed_ext_ints = mg_collect_receipt_ext_ints(rec)
+              expected_pkg_subtotals = extract_receipt_package_subtotals(rec)
             }
           }
         }
@@ -1157,7 +1688,7 @@ pub fn verify_release_manual_gate(
         value_matches,
       )
       if !@vproofs.q14_manual_rendered_metric_admissible(
-          marker_ok, reads_nonempty, reads_match, true, true, true, true,
+          marker_ok, reads_nonempty, reads_match, true, true, true, true, true,
         ) {
         pending_metric = None
         violations.push(
@@ -1194,6 +1725,7 @@ pub fn verify_release_manual_gate(
           reads_nonempty,
           all_reads_match: reads_match,
           allowed_ext_ints,
+          expected_pkg_subtotals,
         })
       }
       continue
