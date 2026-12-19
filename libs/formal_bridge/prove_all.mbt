@@ -445,6 +445,7 @@ pub fn build_coordinator_status_report(
   receipts : Array[BackendReceipt],
   registry : BackendRegistry,
   planned_modes? : Map[String, BackendMode] = Map([]),
+  planned_requests? : Map[String, BackendRequest] = Map([]),
 ) -> Result[CoordinatorStatusReport, BackendError] {
   if !is_valid_git_tree_sha(active_tree) {
     return Err(
@@ -515,6 +516,10 @@ pub fn build_coordinator_status_report(
           None => ModeBounded
         }
     }
+    let plan_req_opt = match planned_requests.get(row + "\u0000" + tool_id) {
+      Some(r) => Some(r)
+      None => None
+    }
     if matches.length() == 1 {
       let (midx, rec) = matches[0]
       if consumed_idx.contains(midx) ||
@@ -531,17 +536,48 @@ pub fn build_coordinator_status_report(
         Some(r) => r
         None => return Err(PluginNotRegistered(tool_id))
       }
+      // Require an independent planned_request for EVERY imported receipt (W2-02)
+      let req = match plan_req_opt {
+        Some(r) => r
+        None => return Err(MissingPlannedRequest(row~, backend_tool_id=tool_id))
+      }
+      if req.row != row {
+        return Err(
+          RequestReceiptMismatch(field="row", expected=row, actual=req.row),
+        )
+      }
+      if req.backend_tool_id != tool_id {
+        return Err(
+          RequestReceiptMismatch(
+            field="backend_tool_id",
+            expected=tool_id,
+            actual=req.backend_tool_id,
+          ),
+        )
+      }
+      if req.tree != active_tree {
+        return Err(
+          RequestReceiptMismatch(
+            field="tree",
+            expected=active_tree,
+            actual=req.tree,
+          ),
+        )
+      }
+      let validated = match validate_backend_receipt_for_request(req, reg, rec) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
       consumed_idx[midx] = true
       consumed_digests[rec.receipt_sha256] = true
-      let eff_cap = Some(compute_effective_run_cap(reg, plan_mode, rec))
       entries.push({
         row,
         backend_tool_id: tool_id,
         tree: active_tree,
-        status: Recorded(rec),
-        effective_cap: eff_cap,
-        planned_mode: plan_mode,
-        planned_request: None,
+        status: Recorded(validated.receipt),
+        effective_cap: Some(validated.effective_cap),
+        planned_mode: req.mode,
+        planned_request: Some(req),
       })
     } else {
       entries.push({
@@ -551,7 +587,7 @@ pub fn build_coordinator_status_report(
         status: NeedsRun("missing current-tree evidence receipt on " + active_tree),
         effective_cap: cap_opt,
         planned_mode: plan_mode,
-        planned_request: None,
+        planned_request: plan_req_opt,
       })
     }
   }
@@ -614,6 +650,26 @@ pub fn audit_coordinator_status_report(
     }
     match e.status {
       Recorded(rec) => {
+        match e.planned_request {
+          None =>
+            return Err(
+              MissingPlannedRequest(row=e.row, backend_tool_id=e.backend_tool_id),
+            )
+          Some(req) =>
+            if req.row != e.row ||
+              req.backend_tool_id != e.backend_tool_id ||
+              req.tree != active_tree {
+              return Err(
+                CoordinatorAuditFailed(
+                  "planned_request identity mismatch for (" +
+                  e.row +
+                  ", " +
+                  e.backend_tool_id +
+                  ")",
+                ),
+              )
+            }
+        }
         match rec.verify_self_digest() {
           Ok(_) => ()
           Err(err) => return Err(err)
@@ -1028,7 +1084,14 @@ fn evaluate_gate_internal(
                   }
                 }
               (Some(_), None) => false
-              (None, _) => true
+              (None, _) => {
+                reasons.push(
+                  "row " +
+                  row +
+                  " rejected: missing-planned-request (unplanned-receipt-refused, W2-02)",
+                )
+                false
+              }
             }
             let tree_matches = entry.tree == report.tree &&
               rec.tree == report.tree &&

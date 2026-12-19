@@ -30,7 +30,7 @@ pub fn audit_prove_all_raw_json(String, String) -> Result[Unit, BackendError]
 
 pub fn audit_quint_runner_output(QuintPluginConfig, String) -> Result[BackendReceipt, BackendError]
 
-pub fn build_coordinator_status_report(String, Array[(String, String)], Array[BackendReceipt], BackendRegistry, planned_modes? : Map[String, BackendMode]) -> Result[CoordinatorStatusReport, BackendError]
+pub fn build_coordinator_status_report(String, Array[(String, String)], Array[BackendReceipt], BackendRegistry, planned_modes? : Map[String, BackendMode], planned_requests? : Map[String, BackendRequest]) -> Result[CoordinatorStatusReport, BackendError]
 
 pub fn build_coordinator_status_report_for_plan(ProveAllPlan, Array[BackendReceipt], BackendRegistry) -> Result[CoordinatorStatusReport, BackendError]
 
@@ -245,6 +245,7 @@ pub(all) enum BackendError {
   InvalidField(field~ : String, detail~ : String)
   DigestMismatch(expected~ : String, actual~ : String)
   DirtyTreeRejected(dirty_count~ : Int32, dirty_paths~ : Array[String])
+  MissingPlannedRequest(row~ : String, backend_tool_id~ : String)
   CoordinatorAuditFailed(String)
   QuintConfigInvalid(String)
   LegacyQuintRunnerRejected(String)

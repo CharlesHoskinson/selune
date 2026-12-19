@@ -317,6 +317,7 @@ pub(all) enum BackendError {
   InvalidField(field~ : String, detail~ : String)
   DigestMismatch(expected~ : String, actual~ : String)
   DirtyTreeRejected(dirty_count~ : Int, dirty_paths~ : Array[String])
+  MissingPlannedRequest(row~ : String, backend_tool_id~ : String)
   CoordinatorAuditFailed(String)
   QuintConfigInvalid(String)
   LegacyQuintRunnerRejected(String)
@@ -366,6 +367,11 @@ pub fn BackendError::to_string(self : BackendError) -> String {
       dirty_count.to_string() +
       ", dirty_paths=" +
       dirty_paths.length().to_string()
+    MissingPlannedRequest(row~, backend_tool_id~) =>
+      "missing-planned-request (unplanned-receipt-refused): row=" +
+      row +
+      ", backend_tool_id=" +
+      backend_tool_id
     CoordinatorAuditFailed(s) => "coordinator audit failed: " + s
     QuintConfigInvalid(s) => "invalid Quint plugin configuration: " + s
     LegacyQuintRunnerRejected(s) => "legacy Quint runner rejected: " + s
