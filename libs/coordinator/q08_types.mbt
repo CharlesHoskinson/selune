@@ -1075,23 +1075,30 @@ pub fn UnifiedWardenFinding::to_json(self : UnifiedWardenFinding) -> String {
 }
 
 ///|
-/// Strict JSON schema validator/parser for `UnifiedWardenFinding` (`Q08-20`).
-/// Rejects any serialized finding omitting `in_run_scope` or carrying an invalid
-/// `scope_class` or `severity`.
-pub fn parse_warden_finding_json(
-  raw : String,
+/// Validates a lowercase hexadecimal git object/tree OID (40..64 hex chars, non-zero).
+fn is_git_oid(value : String) -> Bool {
+  let len = value.length()
+  if len < 40 || len > 64 {
+    return false
+  }
+  let mut all_zero = true
+  for i in 0..<len {
+    let c = value[i].to_int()
+    if !((48 <= c && c <= 57) || (97 <= c && c <= 102)) {
+      return false
+    }
+    if c != 48 {
+      all_zero = false
+    }
+  }
+  !all_zero
+}
+
+///|
+/// Strict JSON object decoder for `UnifiedWardenFinding` (`Q08-20`).
+fn parse_warden_finding_obj(
+  obj : Map[String, Json],
 ) -> Result[UnifiedWardenFinding, String] {
-  let parsed = @json.parse(
-    raw,
-    reject_duplicate_keys=true,
-    preserve_number_repr=true,
-  ) catch {
-    err => return Err("invalid JSON: " + err.to_string())
-  }
-  let obj = match parsed {
-    Object(m) => m
-    _ => return Err("WardenFinding must be JSON object")
-  }
   let finding_id = match j_req_str(obj, "finding_id") {
     Ok(s) if valid_identity(s) => s
     Ok(s) => return Err("invalid finding_id: " + s)
@@ -1155,4 +1162,102 @@ pub fn parse_warden_finding_json(
     paths,
     message,
   })
+}
+
+///|
+/// Decodes a finding entry inside raw verified tick JSON bytes.
+/// Accepts either canonical `UnifiedWardenFinding` objects (`finding_id`, `check_id`,
+/// `severity`, `scope_class`, `in_run_scope`) or native `selune.warden.tick.v1`
+/// finding objects (`id`, `severity`, optional `paths`/`title`/`evidence`),
+/// failing closed on any unrecognized or malformed entry.
+fn parse_tick_finding_obj(
+  obj : Map[String, Json],
+) -> Result[UnifiedWardenFinding, String] {
+  if obj.contains("finding_id") {
+    return parse_warden_finding_obj(obj)
+  }
+  let id = match j_req_str(obj, "id") {
+    Ok(s) if valid_identity(s) => s
+    Ok(s) => return Err("invalid tick finding id: " + s)
+    Err(_) =>
+      return Err("tick finding object missing 'finding_id' or 'id'")
+  }
+  let sev_s = match j_req_str(obj, "severity") {
+    Ok(s) => s
+    Err(e) => return Err("tick finding missing severity: " + e)
+  }
+  let severity = match severity_from_tag(sev_s) {
+    Some(sv) => sv
+    None =>
+      if sev_s == "IMPROVEMENT" || sev_s == "improvement" {
+        Info
+      } else {
+        return Err("invalid tick finding severity: " + sev_s)
+      }
+  }
+  let scope_class = match obj.get("scope_class") {
+    None => Run
+    Some(String(sc_s)) =>
+      match CheckScopeClass::from_tag(sc_s) {
+        Some(sc) => sc
+        None => return Err("invalid tick finding scope_class: " + sc_s)
+      }
+    Some(_) => return Err("non-string tick finding scope_class")
+  }
+  let in_run_scope = match obj.get("in_run_scope") {
+    None | Some(Null) => InScope
+    Some(True) => InScope
+    Some(False) => OutOfScope
+    Some(String("in_scope")) => InScope
+    Some(String("out_of_scope")) => OutOfScope
+    Some(String("unknown")) => UnknownScope
+    Some(_) => return Err("invalid tick finding in_run_scope")
+  }
+  let paths = match obj.get("paths") {
+    None => []
+    Some(_) =>
+      match j_req_str_arr(obj, "paths") {
+        Ok(a) => a
+        Err(e) => return Err(e)
+      }
+  }
+  let message = match obj.get("message") {
+    Some(String(s)) => s
+    Some(_) => return Err("non-string tick finding message")
+    None =>
+      match obj.get("title") {
+        Some(String(s)) => s
+        _ => ""
+      }
+  }
+  Ok({
+    finding_id: id,
+    check_id: id,
+    severity,
+    scope_class,
+    in_run_scope,
+    paths,
+    message,
+  })
+}
+
+///|
+/// Strict JSON schema validator/parser for `UnifiedWardenFinding` (`Q08-20`).
+/// Rejects any serialized finding omitting `in_run_scope` or carrying an invalid
+/// `scope_class` or `severity`.
+pub fn parse_warden_finding_json(
+  raw : String,
+) -> Result[UnifiedWardenFinding, String] {
+  let parsed = @json.parse(
+    raw,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
+    err => return Err("invalid JSON: " + err.to_string())
+  }
+  let obj = match parsed {
+    Object(m) => m
+    _ => return Err("WardenFinding must be JSON object")
+  }
+  parse_warden_finding_obj(obj)
 }

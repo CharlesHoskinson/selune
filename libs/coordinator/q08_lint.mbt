@@ -17,6 +17,7 @@ pub let proved_q08_kernels : Array[String] = [
   "proofs/q08_prove.mbt::q08_effective_in_scope",
   "proofs/q08_prove.mbt::q08_dispatch_decision",
   "proofs/q08_prove.mbt::q08_can_clear_hold",
+  "proofs/q08_prove.mbt::q08_warden_heartbeat_fresh",
   "proofs/q08_prove.mbt::q08_can_clear_invalid_arming",
   "proofs/q08_prove.mbt::q08_ruling_unexpired",
   "proofs/q08_prove.mbt::q08_can_release_merge_hold",
@@ -24,9 +25,9 @@ pub let proved_q08_kernels : Array[String] = [
 ]
 
 ///|
-/// Native lint check for a `Tick0Receipt`: verifies raw bytes SHA-256, tree hash,
-/// Int64 epoch timestamp freshness, clean checkout, and passing gate (`Q08-24`, `Q08-25`).
-pub fn lint_tick0_receipt(
+/// Package-private validator for a `Tick0Receipt` whose fields were already
+/// decoded exclusively from SHA-256-verified raw JSON bytes (`Q08-24`, `Q08-25`).
+fn validate_decoded_tick0_receipt(
   receipt : Tick0Receipt,
   expected_tree_oid : String,
   clock_now_s : Int64,
@@ -64,8 +65,7 @@ pub fn lint_tick0_receipt(
       )
     }
   }
-  if expected_tree_oid.trim().is_empty() ||
-    receipt.tree_oid != expected_tree_oid {
+  if !is_git_oid(expected_tree_oid) || receipt.tree_oid != expected_tree_oid {
     findings.push(
       coord_finding(
         "WD-TICK0-ARMING",
@@ -105,14 +105,225 @@ pub fn lint_tick0_receipt(
 }
 
 ///|
-/// Parses a raw Tick-0 Receipt JSON payload, verifies Int64 epoch seconds (`Q08-25`),
-/// and verifies raw bytes SHA-256 and tree hash (`Q08-24`).
+/// Parses and verifies a raw Warden clearing tick JSON payload exclusively from
+/// its SHA-256-checked raw bytes (`Q08-14`, `Q08-15`, `Q08-19`, `Q08-25`).
+/// Never accepts separate caller-supplied struct fields alongside raw bytes.
+pub fn parse_verified_tick_bytes(
+  raw_tick_json : String,
+  expected_sha256 : String,
+) -> Result[TickReceipt, String] {
+  if !is_sha256(expected_sha256) {
+    return Err("tick expected_sha256 is not a valid 64-hex SHA-256")
+  }
+  let actual_sha = q08_sha256_utf8_hex(raw_tick_json)
+  if actual_sha != expected_sha256 {
+    return Err(
+      "tick raw bytes SHA-256 mismatch: expected " +
+      expected_sha256 +
+      ", computed " +
+      actual_sha,
+    )
+  }
+  let time_findings = lint_json_time_fields_int64(raw_tick_json)
+  if !time_findings.is_empty() {
+    return Err("tick JSON failed Int64 time lint: " + time_findings[0].message)
+  }
+  let parsed = @json.parse(
+    raw_tick_json,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
+    err => return Err("invalid tick JSON: " + err.to_string())
+  }
+  let obj = match parsed {
+    Object(m) => m
+    _ => return Err("tick JSON root must be object")
+  }
+  let tick_id = match j_req_str(obj, "tick_id") {
+    Ok(s) if valid_identity(s) => s
+    Ok(s) => return Err("invalid tick_id: " + s)
+    Err(e) => return Err(e)
+  }
+  let started_at_s = match j_req_i64_epoch(obj, "started_at_s") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let finished_at_s = match j_req_i64_epoch(obj, "finished_at_s") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let tree_oid = match j_req_str(obj, "tree") {
+    Ok(s) if is_git_oid(s) => s
+    Ok(s) => return Err("tick tree must be a valid 40..64-hex git OID, got: " + s)
+    Err(e) => return Err(e)
+  }
+  match obj.get("tree_oid") {
+    None => ()
+    Some(String(alt_tree)) if alt_tree == tree_oid => ()
+    Some(_) =>
+      return Err("tick JSON has conflicting tree and tree_oid fields")
+  }
+  let toolchain_digest = match j_req_str(obj, "toolchain_digest") {
+    Ok(s) if is_sha256(s) => s
+    Ok(s) => return Err("invalid tick toolchain_digest: " + s)
+    Err(e) => return Err(e)
+  }
+  let flat_stop : Bool? = match obj.get("host_stop_present") {
+    None => None
+    Some(True) => Some(true)
+    Some(False) => Some(false)
+    Some(_) => return Err("tick host_stop_present must be boolean")
+  }
+  let nested_stop : Bool? = match obj.get("host") {
+    None => None
+    Some(Object(host_obj)) =>
+      match host_obj.get("stop_flag_present") {
+        None => None
+        Some(True) => Some(true)
+        Some(False) => Some(false)
+        Some(_) => return Err("tick host.stop_flag_present must be boolean")
+      }
+    Some(_) => return Err("tick host field must be JSON object")
+  }
+  let host_stop_present = match (flat_stop, nested_stop) {
+    (Some(a), Some(b)) =>
+      if a != b {
+        return Err(
+          "tick JSON has conflicting host_stop_present and host.stop_flag_present",
+        )
+      } else {
+        a
+      }
+    (Some(a), None) => a
+    (None, Some(b)) => b
+    (None, None) =>
+      return Err(
+        "tick JSON missing required host_stop_present (or host.stop_flag_present)",
+      )
+  }
+  let findings : Array[UnifiedWardenFinding] = []
+  let mut decoded_crit = 0
+  let mut decoded_high = 0
+  match obj.get("findings") {
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          Object(f_obj) =>
+            match parse_tick_finding_obj(f_obj) {
+              Ok(f) => {
+                if f.severity == Critical {
+                  decoded_crit += 1
+                } else if f.severity == High {
+                  decoded_high += 1
+                }
+                findings.push(f)
+              }
+              Err(e) => return Err("invalid finding in tick JSON: " + e)
+            }
+          _ => return Err("non-object entry in tick findings array")
+        }
+      }
+    _ => return Err("missing or non-array field: findings")
+  }
+  match obj.get("counts") {
+    None => ()
+    Some(Object(cnt_obj)) => {
+      match cnt_obj.get("critical") {
+        None => ()
+        Some(_) =>
+          match j_req_int(cnt_obj, "critical") {
+            Ok(c) if c == decoded_crit => ()
+            Ok(c) =>
+              return Err(
+                "tick counts.critical (" +
+                c.to_string() +
+                ") contradicts decoded findings (" +
+                decoded_crit.to_string() +
+                ")",
+              )
+            Err(e) => return Err(e)
+          }
+      }
+      match cnt_obj.get("high") {
+        None => ()
+        Some(_) =>
+          match j_req_int(cnt_obj, "high") {
+            Ok(h) if h == decoded_high => ()
+            Ok(h) =>
+              return Err(
+                "tick counts.high (" +
+                h.to_string() +
+                ") contradicts decoded findings (" +
+                decoded_high.to_string() +
+                ")",
+              )
+            Err(e) => return Err(e)
+          }
+      }
+    }
+    Some(_) => return Err("tick counts field must be JSON object")
+  }
+  match obj.get("gate_pass") {
+    None => ()
+    Some(True) =>
+      if host_stop_present || decoded_crit > 0 || decoded_high > 0 {
+        return Err(
+          "tick gate_pass=true contradicts host_stop_present or CRITICAL/HIGH findings",
+        )
+      }
+    Some(False) =>
+      if !host_stop_present && findings.is_empty() {
+        return Err(
+          "tick gate_pass=false contradicts empty findings and host_stop_present=false",
+        )
+      }
+    Some(_) => return Err("tick gate_pass must be boolean")
+  }
+  Ok({
+    tick_id,
+    started_at_s,
+    finished_at_s,
+    tree_oid,
+    toolchain_digest,
+    raw_bytes: raw_tick_json,
+    expected_sha256,
+    host_stop_present,
+    findings,
+  })
+}
+
+///|
+/// Parses a raw Tick-0 Receipt JSON payload, verifies raw bytes SHA-256 first,
+/// verifies Int64 epoch seconds (`Q08-25`), and verifies tree hash & gate fields
+/// exclusively from the verified raw bytes (`Q08-24`).
 pub fn lint_tick0_receipt_json(
   raw_json : String,
   recorded_sha256 : String,
   expected_tree_oid : String,
   clock_now_s : Int64,
 ) -> Result[Tick0Receipt, Array[CoordFinding]] {
+  if !is_sha256(recorded_sha256) {
+    return Err([
+      coord_finding(
+        "WD-TICK0-ARMING",
+        Critical,
+        "Tick-0 Receipt recorded_sha256 is not a valid 64-hex SHA-256",
+      ),
+    ])
+  }
+  let actual_sha = q08_sha256_utf8_hex(raw_json)
+  if actual_sha != recorded_sha256 {
+    return Err([
+      coord_finding(
+        "WD-TICK0-ARMING",
+        Critical,
+        "Tick-0 Receipt bytes SHA-256 mismatch: expected " +
+        recorded_sha256 +
+        ", computed " +
+        actual_sha,
+      ),
+    ])
+  }
   let time_findings = lint_json_time_fields_int64(raw_json)
   if !time_findings.is_empty() {
     return Err(time_findings)
@@ -190,7 +401,9 @@ pub fn lint_tick0_receipt_json(
     high_count,
     dirty_count,
   }
-  let findings = lint_tick0_receipt(receipt, expected_tree_oid, clock_now_s)
+  let findings = validate_decoded_tick0_receipt(
+    receipt, expected_tree_oid, clock_now_s,
+  )
   if findings.is_empty() {
     Ok(receipt)
   } else {

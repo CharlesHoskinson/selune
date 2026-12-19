@@ -51,6 +51,75 @@ fn make_cell(
 }
 
 ///|
+fn make_tick_json(
+  tick_id : String,
+  started_at_s : Int64,
+  finished_at_s : Int64,
+  tree : String,
+  tc : String,
+  host_stop_present : Bool,
+  findings : Array[UnifiedWardenFinding],
+) -> (String, String) {
+  let sb = StringBuilder()
+  sb.write_string("{\"tick_id\":\"")
+  sb.write_string(tick_id)
+  sb.write_string("\",\"started_at_s\":")
+  sb.write_string(started_at_s.to_string())
+  sb.write_string(",\"finished_at_s\":")
+  sb.write_string(finished_at_s.to_string())
+  sb.write_string(",\"tree\":\"")
+  sb.write_string(tree)
+  sb.write_string("\",\"toolchain_digest\":\"")
+  sb.write_string(tc)
+  sb.write_string("\",\"host_stop_present\":")
+  sb.write_string(if host_stop_present { "true" } else { "false" })
+  sb.write_string(",\"findings\":[")
+  for i in 0..<findings.length() {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(findings[i].to_json())
+  }
+  sb.write_string("]}")
+  let raw = sb.to_string()
+  (raw, q08_sha256_utf8_hex(raw))
+}
+
+///|
+fn make_flat_tick0_json(
+  run_id : String,
+  warden_id : String,
+  observed_at_s : Int64,
+  tree : String,
+) -> (String, String) {
+  let raw = "{\"run_id\":\"" +
+    run_id +
+    "\",\"warden_id\":\"" +
+    warden_id +
+    "\",\"observed_at_s\":" +
+    observed_at_s.to_string() +
+    ",\"tree\":\"" +
+    tree +
+    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"dirty_count\":0}"
+  (raw, q08_sha256_utf8_hex(raw))
+}
+
+///|
+fn arm_engine_verified(
+  eng : CoordinatorEngine,
+  run_id : String,
+  tree : String,
+  observed_at_s : Int64,
+) -> Unit {
+  eng.record_warden_heartbeat()
+  let (raw, sha) = make_flat_tick0_json(run_id, "warden-0", observed_at_s, tree)
+  match eng.rearm_with_tick0_bytes(raw, sha) {
+    Ok(_) => ()
+    Err(e) => abort("arm_engine_verified failed: " + e)
+  }
+}
+
+///|
 /// Pre-fix TDD test (written and verified failing BEFORE production edits).
 test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global CRITICAL single repair, same-tree clearing" {
   // 1. Unified Cell record with total typed plan <-> runtime state map (Q08-01, Q08-02)
@@ -68,8 +137,7 @@ test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global
     Ok(e) => e
     Err(e) => fail("engine init failed: " + e)
   }
-  eng.set_warden_live(true)
-  eng.set_arming_valid(true)
+  arm_engine_verified(eng, "r-init-1", tree, 1_700_000_000L)
 
   let repair_cell : UnifiedCell = {
     cell_id: "cell-repair-1",
@@ -106,7 +174,7 @@ test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global
   })
 
   // Test 1: host STOP denies even valid repair cell with ruling Receipt (Q08-09, Q08-17)
-  eng.set_host_stop(true)
+  eng.activate_host_stop()
   let d1 = match eng.evaluate_dispatch("cell-repair-1") {
     Ok(d) => d
     Err(e) => fail("dispatch error: " + e)
@@ -114,8 +182,30 @@ test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global
   assert_false(d1.allowed)
   assert_eq(d1.deciding_test, 1)
 
+  // Clear host STOP ONLY via a fresh verified tick that still reports F-GLOB-1
+  let _ = eng.advance_clock(1_700_000_040L)
+  let (clear_stop_raw, clear_stop_sha) = make_tick_json(
+    "t-clear-stop",
+    1_700_000_010L,
+    1_700_000_030L,
+    tree,
+    tc,
+    false,
+    [global_crit],
+  )
+  let stop_cleared = match
+    eng.process_tick_for_clearing_bytes(
+      clear_stop_raw,
+      clear_stop_sha,
+      1_700_000_005L,
+    ) {
+    Ok(c) => c
+    Err(e) => fail("clear host stop error: " + e)
+  }
+  assert_true(stop_cleared.contains("HOST_STOP"))
+  assert_false(stop_cleared.contains("F-GLOB-1"))
+
   // Test 3: without host STOP and with valid arming, single repair cell allowed (Q08-11)
-  eng.set_host_stop(false)
   let d3 = match eng.evaluate_dispatch("cell-repair-1") {
     Ok(d) => d
     Err(e) => fail("dispatch error: " + e)
@@ -125,19 +215,17 @@ test "Q08 pre-fix failing test: unified Cell, ordered dispatch tests 1-5, global
 
   // Same-tree clearing on fresh verified tick (Q08-14, Q08-15, Q08-19)
   let _ = eng.advance_clock(1_700_000_100L)
-  let tick_bytes = "{\"tick\":\"t2\",\"tree\":\"" + tree + "\",\"findings\":[]}"
-  let tick : TickReceipt = {
-    tick_id: "t2",
-    started_at_s: 1_700_000_060L,
-    finished_at_s: 1_700_000_090L,
-    tree_oid: tree,
-    toolchain_digest: tc,
-    raw_bytes: tick_bytes,
-    expected_sha256: q08_sha256_utf8_hex(tick_bytes),
-    host_stop_present: false,
-    findings: [],
-  }
-  let cleared = match eng.process_tick_for_clearing(tick, 1_700_000_050L) {
+  let (tick_raw, tick_sha) = make_tick_json(
+    "t2",
+    1_700_000_060L,
+    1_700_000_090L,
+    tree,
+    tc,
+    false,
+    [],
+  )
+  let cleared = match
+    eng.process_tick_for_clearing_bytes(tick_raw, tick_sha, 1_700_000_050L) {
     Ok(c) => c
     Err(e) => fail("clear error: " + e)
   }
@@ -410,9 +498,8 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
   })
 
   // Q08-09 & Q08-17: Test 1 host STOP denies ALL cells even with valid repair ruling
-  eng.set_warden_live(true)
-  eng.set_arming_valid(true)
-  eng.set_host_stop(true)
+  arm_engine_verified(eng, "r-disp-1", tree, 1_700_000_000L)
+  eng.activate_host_stop()
   let t1_rep = eng.evaluate_dispatch("c-rep1").unwrap()
   assert_false(t1_rep.allowed)
   assert_eq(t1_rep.deciding_test, 1)
@@ -425,9 +512,33 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
   assert_true(mutated_allows_under_stop(true, true))
   assert_not_eq(mutated_allows_under_stop(true, true), t1_rep.allowed)
 
+  // Clear host STOP via verified fresh tick (retaining F-GC), then invalidate arming for Test 2
+  let _ = eng.advance_clock(1_700_000_040L)
+  let f_gc : UnifiedWardenFinding = {
+    finding_id: "F-GC",
+    check_id: "WD-COORD-002",
+    severity: Critical,
+    scope_class: Run,
+    in_run_scope: InScope,
+    paths: ["libs/a"],
+    message: "global critical",
+  }
+  let (clear_hs_raw, clear_hs_sha) = make_tick_json(
+    "t-hs-clear",
+    1_700_000_010L,
+    1_700_000_030L,
+    tree,
+    tc,
+    false,
+    [f_gc],
+  )
+  let hs_cleared = eng
+    .process_tick_for_clearing_bytes(clear_hs_raw, clear_hs_sha, 1_700_000_005L)
+    .unwrap()
+  assert_true(hs_cleared.contains("HOST_STOP"))
+
   // Q08-10 & Q08-18: Test 2 invalid arming denies ALL cells including repair cell with ruling
-  eng.set_host_stop(false)
-  eng.set_arming_valid(false)
+  eng.invalidate_arming()
   let t2_rep = eng.evaluate_dispatch("c-rep1").unwrap()
   assert_false(t2_rep.allowed)
   assert_eq(t2_rep.deciding_test, 2)
@@ -460,7 +571,8 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
   assert_true(reordered_dispatch(true, false, true))
 
   // Q08-11: Test 3 global CRITICAL allows at most ONE designated repair cell under ruling Receipt
-  eng.set_arming_valid(true)
+  // Re-arm exclusively via new verified Tick-0 receipt + live fresh Warden
+  arm_engine_verified(eng, "r-disp-2", tree, 1_700_000_040L)
   // Non-repair cell denied at Test 3
   let t3_norm = eng.evaluate_dispatch("c-norm-b").unwrap()
   assert_false(t3_norm.allowed)
@@ -481,19 +593,18 @@ test "Q08-08..Q08-13 & Q08-17/18 ordered dispatch tests 1-5, global CRITICAL sin
 
   // Clear global CRITICAL via same-tree fresh verified tick (Q08-14, Q08-15, Q08-19)
   let _ = eng.advance_clock(1_700_000_120L)
-  let clear_bytes = "{\"tick\":\"t-clear\",\"tree\":\"" + tree + "\",\"findings\":[]}"
-  let clear_tick : TickReceipt = {
-    tick_id: "t-clear",
-    started_at_s: 1_700_000_050L,
-    finished_at_s: 1_700_000_100L,
-    tree_oid: tree,
-    toolchain_digest: tc,
-    raw_bytes: clear_bytes,
-    expected_sha256: q08_sha256_utf8_hex(clear_bytes),
-    host_stop_present: false,
-    findings: [],
-  }
-  let cleared = eng.process_tick_for_clearing(clear_tick, 1_700_000_010L).unwrap()
+  let (clear_raw, clear_sha) = make_tick_json(
+    "t-clear",
+    1_700_000_050L,
+    1_700_000_100L,
+    tree,
+    tc,
+    false,
+    [],
+  )
+  let cleared = eng
+    .process_tick_for_clearing_bytes(clear_raw, clear_sha, 1_700_000_010L)
+    .unwrap()
   assert_true(cleared.contains("F-GC"))
 
   // Q08-12 & Q08-13: Test 4 in-scope non-global HIGH finding holds affected non-repair cells,
@@ -551,9 +662,8 @@ test "Q08-14, Q08-15, Q08-16, Q08-19 clearing stops/holds on same tree and re-ar
     Ok(e) => e
     Err(e) => fail(e)
   }
-  eng.set_warden_live(true)
-  eng.set_arming_valid(true)
-  eng.set_host_stop(true)
+  arm_engine_verified(eng, "r-clear-0", tree, 1_700_000_000L)
+  eng.activate_host_stop()
   let glob_f : UnifiedWardenFinding = {
     finding_id: "F-GSTOP",
     check_id: "WD-COORD-002",
@@ -568,73 +678,76 @@ test "Q08-14, Q08-15, Q08-16, Q08-19 clearing stops/holds on same tree and re-ar
 
   // Negative controls (Q08-14, Q08-19):
   // 1. Stale tick (started before fix at 1_700_000_100L) does NOT clear
-  let body1 = "{\"tick\":\"stale\"}"
-  let stale_tick : TickReceipt = {
-    tick_id: "stale",
-    started_at_s: 1_700_000_090L,
-    finished_at_s: 1_700_000_150L,
-    tree_oid: tree,
-    toolchain_digest: tc,
-    raw_bytes: body1,
-    expected_sha256: q08_sha256_utf8_hex(body1),
-    host_stop_present: false,
-    findings: [],
-  }
+  let (stale_raw, stale_sha) = make_tick_json(
+    "stale",
+    1_700_000_090L,
+    1_700_000_150L,
+    tree,
+    tc,
+    false,
+    [],
+  )
   assert_eq(
-    eng.process_tick_for_clearing(stale_tick, 1_700_000_100L).unwrap().length(),
+    eng
+    .process_tick_for_clearing_bytes(stale_raw, stale_sha, 1_700_000_100L)
+    .unwrap()
+    .length(),
     0,
   )
   assert_true(eng.is_host_stop())
 
   // 2. Fresh tick still reporting the finding does NOT clear
-  let still_bad : TickReceipt = {
-    tick_id: "still-bad",
-    started_at_s: 1_700_000_110L,
-    finished_at_s: 1_700_000_150L,
-    tree_oid: tree,
-    toolchain_digest: tc,
-    raw_bytes: body1,
-    expected_sha256: q08_sha256_utf8_hex(body1),
-    host_stop_present: true,
-    findings: [glob_f],
-  }
+  let (still_bad_raw, still_bad_sha) = make_tick_json(
+    "still-bad",
+    1_700_000_110L,
+    1_700_000_150L,
+    tree,
+    tc,
+    true,
+    [glob_f],
+  )
   assert_eq(
-    eng.process_tick_for_clearing(still_bad, 1_700_000_100L).unwrap().length(),
+    eng
+    .process_tick_for_clearing_bytes(
+      still_bad_raw,
+      still_bad_sha,
+      1_700_000_100L,
+    )
+    .unwrap()
+    .length(),
     0,
   )
   assert_true(eng.is_host_stop())
 
-  // 3. Fresh tick with tampered bytes SHA-256 does NOT clear
-  let tampered : TickReceipt = {
-    ..stale_tick,
-    started_at_s: 1_700_000_110L,
-    expected_sha256: valid_sha("9"),
-  }
-  assert_eq(
-    eng.process_tick_for_clearing(tampered, 1_700_000_100L).unwrap().length(),
-    0,
+  // 3. Fresh tick with tampered bytes SHA-256 is REJECTED and does NOT clear
+  let (fresh_raw, fresh_sha) = make_tick_json(
+    "fresh",
+    1_700_000_120L,
+    1_700_000_180L,
+    tree,
+    tc,
+    false,
+    [],
   )
+  assert_true(
+    eng.process_tick_for_clearing_bytes(
+      fresh_raw,
+      valid_sha("9"),
+      1_700_000_100L,
+    )
+    is Err(_),
+  )
+  assert_true(eng.is_host_stop())
 
   // 4. Positive (Q08-14, Q08-15, Q08-19): fresh verified tick on SAME TREE clears both!
-  let fresh_body = "{\"tick\":\"fresh\",\"tree\":\"" + tree + "\"}"
-  let fresh_tick : TickReceipt = {
-    tick_id: "fresh",
-    started_at_s: 1_700_000_120L,
-    finished_at_s: 1_700_000_180L,
-    tree_oid: tree,
-    toolchain_digest: tc,
-    raw_bytes: fresh_body,
-    expected_sha256: q08_sha256_utf8_hex(fresh_body),
-    host_stop_present: false,
-    findings: [],
-  }
   // Q08-15 negative control: variant demanding a different tree stays blocked on same-tree clean tick
+  let parsed_fresh = parse_verified_tick_bytes(fresh_raw, fresh_sha).unwrap()
   let bad_new_tree_only_clear = fn(prior_tree : String, tick_tree : String) -> Bool {
     prior_tree != tick_tree
   }
-  assert_false(bad_new_tree_only_clear(tree, fresh_tick.tree_oid))
+  assert_false(bad_new_tree_only_clear(tree, parsed_fresh.tree_oid))
   let cleared = eng
-    .process_tick_for_clearing(fresh_tick, 1_700_000_100L)
+    .process_tick_for_clearing_bytes(fresh_raw, fresh_sha, 1_700_000_100L)
     .unwrap()
   assert_true(cleared.contains("HOST_STOP"))
   assert_true(cleared.contains("F-GSTOP"))
@@ -642,36 +755,19 @@ test "Q08-14, Q08-15, Q08-16, Q08-19 clearing stops/holds on same tree and re-ar
   assert_eq(eng.open_finding_ids().length(), 0)
 
   // Q08-16: Invalid arming clearing criteria
-  eng.set_arming_valid(false)
+  eng.invalidate_arming()
   assert_false(eng.is_arming_valid())
-  let t0_raw = "{\"run_id\":\"r1\",\"warden_id\":\"w1\",\"observed_at_s\":1700000190,\"tree\":\"" +
-    tree +
-    "\",\"gate_pass\":true,\"critical\":0,\"high\":0,\"dirty_count\":0}"
-  let good_t0 : Tick0Receipt = {
-    run_id: "r1",
-    warden_id: "w1",
-    observed_at_s: 1_700_000_190L,
-    tree_oid: tree,
-    raw_bytes: t0_raw,
-    recorded_sha256: q08_sha256_utf8_hex(t0_raw),
-    gate_pass: true,
-    critical_count: 0,
-    high_count: 0,
-    dirty_count: 0,
-  }
+  let (t0_raw, t0_sha) = make_flat_tick0_json("r1", "w1", 1_700_000_200L, tree)
   // Negative control 1: dead Warden cannot clear invalid arming
-  eng.set_warden_live(false)
-  assert_true(eng.rearm_with_tick0(good_t0) is Err(_))
+  eng.mark_warden_down()
+  assert_true(eng.rearm_with_tick0_bytes(t0_raw, t0_sha) is Err(_))
   assert_false(eng.is_arming_valid())
   // Negative control 2: live Warden + tampered Tick-0 Receipt rejected by native lint
-  eng.set_warden_live(true)
-  assert_true(
-    eng.rearm_with_tick0({ ..good_t0, recorded_sha256: valid_sha("0") })
-    is Err(_),
-  )
+  eng.record_warden_heartbeat()
+  assert_true(eng.rearm_with_tick0_bytes(t0_raw, valid_sha("0")) is Err(_))
   assert_false(eng.is_arming_valid())
-  // Positive: live Warden + native-lint-accepted Tick-0 Receipt on SAME TREE clears invalid arming
-  assert_true(eng.rearm_with_tick0(good_t0) is Ok(_))
+  // Positive: live fresh Warden + native-lint-accepted NEW Tick-0 Receipt on SAME TREE clears invalid arming
+  assert_true(eng.rearm_with_tick0_bytes(t0_raw, t0_sha) is Ok(_))
   assert_true(eng.is_arming_valid())
 }
 
@@ -715,8 +811,7 @@ test "Q08-20, Q08-21, Q08-22, Q08-23 Warden in_run_scope, unknown defaults in-sc
   assert_false(OutOfScope.effective_in_scope())
 
   let eng = CoordinatorEngine::new(reg, tree, tc, 1_700_000_000L).unwrap()
-  eng.set_warden_live(true)
-  eng.set_arming_valid(true)
+  arm_engine_verified(eng, "r-merge-1", tree, 1_700_000_000L)
   assert_true(
     eng.register_cell(make_cell("c-coord", Idle, Created, ["libs/coordinator"]))
     is Ok(_),
@@ -774,20 +869,21 @@ test "Q08-20, Q08-21, Q08-22, Q08-23 Warden in_run_scope, unknown defaults in-sc
   eng.add_finding(out_f2)
   assert_false(eng.evaluate_merge(["libs/third/bar.mbt"]).allowed)
   let _ = eng.advance_clock(1_700_000_200L)
-  let merge_fix_body = "{\"tick\":\"merge-fix\"}"
-  let merge_fix_tick : TickReceipt = {
-    tick_id: "merge-fix",
-    started_at_s: 1_700_000_100L,
-    finished_at_s: 1_700_000_150L,
-    tree_oid: tree,
-    toolchain_digest: tc,
-    raw_bytes: merge_fix_body,
-    expected_sha256: q08_sha256_utf8_hex(merge_fix_body),
-    host_stop_present: false,
-    findings: [out_f],
-  }
+  let (merge_fix_raw, merge_fix_sha) = make_tick_json(
+    "merge-fix",
+    1_700_000_100L,
+    1_700_000_150L,
+    tree,
+    tc,
+    false,
+    [out_f],
+  )
   let cleared_m = eng
-    .process_tick_for_clearing(merge_fix_tick, 1_700_000_050L)
+    .process_tick_for_clearing_bytes(
+      merge_fix_raw,
+      merge_fix_sha,
+      1_700_000_050L,
+    )
     .unwrap()
   assert_true(cleared_m.contains("F-OUT-2"))
   assert_true(eng.evaluate_merge(["libs/third/bar.mbt"]).allowed)
@@ -948,6 +1044,7 @@ test "Q08-24, Q08-25, Q08-26, Q08-27, Q08-28, Q08-29 native lint, authoritative 
     "@proofs.q08_effective_in_scope(a)\n" +
     "@proofs.q08_dispatch_decision(a, b, c, d, e, f, g)\n" +
     "@proofs.q08_can_clear_hold(a, b, c, d, e, f, g, h)\n" +
+    "@proofs.q08_warden_heartbeat_fresh(a, b)\n" +
     "@proofs.q08_can_clear_invalid_arming(a, b)\n" +
     "@proofs.q08_ruling_unexpired(a, b)\n" +
     "@proofs.q08_can_release_merge_hold(a, b, c, d, e)\n" +
@@ -970,4 +1067,242 @@ test "Q08-24, Q08-25, Q08-26, Q08-27, Q08-28, Q08-29 native lint, authoritative 
   )
   assert_eq(audit_findings.length(), 1)
   assert_eq(audit_findings[0].code, "WD-SF-008")
+}
+
+///|
+test "W1-10 verified byte-decoded clearing, contradictory payloads rejected, and heartbeat freshness enforced" {
+  let reg = CheckRegistry::with_default_coordinator_checks()
+  let tree = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let tc = valid_sha("a")
+  let eng = CoordinatorEngine::new(reg, tree, tc, 1_700_000_000L).unwrap()
+  assert_true(
+    eng.register_cell(make_cell("c-w10", Idle, Created, ["libs/a"])) is Ok(_),
+  )
+
+  // Starts unarmed: heartbeat alone NEVER arms without a verified Tick-0 receipt
+  eng.record_warden_heartbeat()
+  assert_false(eng.is_arming_valid())
+  let d_unarmed = eng.evaluate_dispatch("c-w10").unwrap()
+  assert_false(d_unarmed.allowed)
+  assert_eq(d_unarmed.deciding_test, 2)
+  assert_eq(d_unarmed.reason, DeniedInvalidArming)
+
+  // Genuine initial arming via byte-decoded verified Tick-0 receipt succeeds
+  let (t0_1_raw, t0_1_sha) = make_flat_tick0_json(
+    "r-w10-1",
+    "warden-0",
+    1_700_000_000L,
+    tree,
+  )
+  assert_true(eng.rearm_with_tick0_bytes(t0_1_raw, t0_1_sha) is Ok(_))
+  assert_true(eng.is_arming_valid())
+  assert_true(eng.evaluate_dispatch("c-w10").unwrap().allowed)
+
+  // Activate host STOP + open finding (one-way fail-closed transitions)
+  eng.activate_host_stop()
+  let open_f : UnifiedWardenFinding = {
+    finding_id: "F-W10-OPEN",
+    check_id: "WD-COORD-002",
+    severity: Critical,
+    scope_class: Run,
+    in_run_scope: InScope,
+    paths: [],
+    message: "still open in bytes",
+  }
+  eng.add_finding(open_f)
+  let _ = eng.advance_clock(1_700_000_120L)
+
+  // 1. Still-open finding in verified raw bytes refuses to clear F-W10-OPEN (and HOST_STOP)
+  let (still_open_raw, still_open_sha) = make_tick_json(
+    "t-still-open",
+    1_700_000_060L,
+    1_700_000_100L,
+    tree,
+    tc,
+    true,
+    [open_f],
+  )
+  let c1 = eng
+    .process_tick_for_clearing_bytes(
+      still_open_raw,
+      still_open_sha,
+      1_700_000_050L,
+    )
+    .unwrap()
+  assert_eq(c1.length(), 0)
+  assert_true(eng.is_host_stop())
+  assert_true(eng.open_finding_ids().contains("F-W10-OPEN"))
+
+  // 2. Contradictory raw bytes rejected:
+  // (a) gate_pass=true while open CRITICAL finding present
+  let bad_gate_raw = "{\"tick_id\":\"t-bad-gate\",\"started_at_s\":1700000060,\"finished_at_s\":1700000100,\"tree\":\"" +
+    tree +
+    "\",\"toolchain_digest\":\"" +
+    tc +
+    "\",\"host_stop_present\":false,\"gate_pass\":true,\"findings\":[" +
+    open_f.to_json() +
+    "]}"
+  assert_true(
+    eng.process_tick_for_clearing_bytes(
+      bad_gate_raw,
+      q08_sha256_utf8_hex(bad_gate_raw),
+      1_700_000_050L,
+    )
+    is Err(_),
+  )
+  // (b) gate_pass=false with empty findings & host_stop_present=false
+  let bad_false_gate_raw = "{\"tick_id\":\"t-bad-fg\",\"started_at_s\":1700000060,\"finished_at_s\":1700000100,\"tree\":\"" +
+    tree +
+    "\",\"toolchain_digest\":\"" +
+    tc +
+    "\",\"host_stop_present\":false,\"gate_pass\":false,\"findings\":[]}"
+  assert_true(
+    eng.process_tick_for_clearing_bytes(
+      bad_false_gate_raw,
+      q08_sha256_utf8_hex(bad_false_gate_raw),
+      1_700_000_050L,
+    )
+    is Err(_),
+  )
+  // (c) counts.critical=1 contradicting findings=[]
+  let bad_counts_raw = "{\"tick_id\":\"t-bad-cnt\",\"started_at_s\":1700000060,\"finished_at_s\":1700000100,\"tree\":\"" +
+    tree +
+    "\",\"toolchain_digest\":\"" +
+    tc +
+    "\",\"host_stop_present\":false,\"counts\":{\"critical\":1,\"high\":0},\"findings\":[]}"
+  assert_true(
+    eng.process_tick_for_clearing_bytes(
+      bad_counts_raw,
+      q08_sha256_utf8_hex(bad_counts_raw),
+      1_700_000_050L,
+    )
+    is Err(_),
+  )
+  // (d) conflicting host_stop_present=false vs host.stop_flag_present=true
+  let conflict_stop_raw = "{\"tick_id\":\"t-bad-hs\",\"started_at_s\":1700000060,\"finished_at_s\":1700000100,\"tree\":\"" +
+    tree +
+    "\",\"toolchain_digest\":\"" +
+    tc +
+    "\",\"host_stop_present\":false,\"host\":{\"stop_flag_present\":true},\"findings\":[]}"
+  assert_true(
+    eng.process_tick_for_clearing_bytes(
+      conflict_stop_raw,
+      q08_sha256_utf8_hex(conflict_stop_raw),
+      1_700_000_050L,
+    )
+    is Err(_),
+  )
+  // (e) wrong tree or wrong toolchain in raw bytes does NOT clear
+  let (wrong_tree_raw, wrong_tree_sha) = make_tick_json(
+    "t-wrong-tree",
+    1_700_000_060L,
+    1_700_000_100L,
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    tc,
+    false,
+    [],
+  )
+  assert_eq(
+    eng
+    .process_tick_for_clearing_bytes(
+      wrong_tree_raw,
+      wrong_tree_sha,
+      1_700_000_050L,
+    )
+    .unwrap()
+    .length(),
+    0,
+  )
+  let (wrong_tc_raw, wrong_tc_sha) = make_tick_json(
+    "t-wrong-tc",
+    1_700_000_060L,
+    1_700_000_100L,
+    tree,
+    valid_sha("b"),
+    false,
+    [],
+  )
+  assert_eq(
+    eng
+    .process_tick_for_clearing_bytes(
+      wrong_tc_raw,
+      wrong_tc_sha,
+      1_700_000_050L,
+    )
+    .unwrap()
+    .length(),
+    0,
+  )
+  assert_true(eng.is_host_stop())
+  assert_true(eng.open_finding_ids().contains("F-W10-OPEN"))
+
+  // 3. Genuine fresh verified clean tick clears host STOP and open finding on same tree
+  let (clean_raw, clean_sha) = make_tick_json(
+    "t-clean",
+    1_700_000_060L,
+    1_700_000_100L,
+    tree,
+    tc,
+    false,
+    [],
+  )
+  let cleared = eng
+    .process_tick_for_clearing_bytes(clean_raw, clean_sha, 1_700_000_050L)
+    .unwrap()
+  assert_true(cleared.contains("HOST_STOP"))
+  assert_true(cleared.contains("F-W10-OPEN"))
+  assert_false(eng.is_host_stop())
+  assert_eq(eng.open_finding_ids().length(), 0)
+
+  // 4. Expired Warden heartbeat (> 300s) invalidates is_arming_valid() and latches invalidation
+  let _ = eng.advance_clock(1_700_000_300L)
+  assert_true(eng.is_arming_valid()) // exact boundary 300s is still fresh
+  let _ = eng.advance_clock(1_700_000_301L)
+  assert_false(eng.is_arming_valid()) // 301s > 300s invalidates arming!
+  let d_expired = eng.evaluate_dispatch("c-w10").unwrap()
+  assert_false(d_expired.allowed)
+  assert_eq(d_expired.deciding_test, 2)
+  assert_eq(d_expired.reason, DeniedInvalidArming)
+
+  // 5. Recovery without a new Tick-0 refused:
+  // (a) Heartbeat alone after expiry does NOT restore arming!
+  eng.record_warden_heartbeat()
+  assert_false(eng.is_arming_valid())
+  // (b) Replaying old consumed Tick-0 #1 is refused!
+  assert_true(eng.rearm_with_tick0_bytes(t0_1_raw, t0_1_sha) is Err(_))
+  assert_false(eng.is_arming_valid())
+  // (c) Pre-invalidation Tick-0 (observed_at_s < 1_700_000_301L) is refused!
+  let (t0_old_raw, t0_old_sha) = make_flat_tick0_json(
+    "r-w10-old",
+    "warden-0",
+    1_700_000_300L,
+    tree,
+  )
+  assert_true(eng.rearm_with_tick0_bytes(t0_old_raw, t0_old_sha) is Err(_))
+  assert_false(eng.is_arming_valid())
+  // (d) New Tick-0 when Warden heartbeat is stale (> 300s) is refused!
+  let _ = eng.advance_clock(1_700_000_700L)
+  let (t0_stale_w_raw, t0_stale_w_sha) = make_flat_tick0_json(
+    "r-w10-stale-w",
+    "warden-0",
+    1_700_000_700L,
+    tree,
+  )
+  assert_true(
+    eng.rearm_with_tick0_bytes(t0_stale_w_raw, t0_stale_w_sha) is Err(_),
+  )
+  assert_false(eng.is_arming_valid())
+
+  // 6. Genuine fresh Warden heartbeat + new native-lint-accepted Tick-0 restores arming!
+  eng.record_warden_heartbeat()
+  assert_false(eng.is_arming_valid())
+  let (t0_new_raw, t0_new_sha) = make_flat_tick0_json(
+    "r-w10-new",
+    "warden-0",
+    1_700_000_700L,
+    tree,
+  )
+  assert_true(eng.rearm_with_tick0_bytes(t0_new_raw, t0_new_sha) is Ok(_))
+  assert_true(eng.is_arming_valid())
+  assert_true(eng.evaluate_dispatch("c-w10").unwrap().allowed)
 }

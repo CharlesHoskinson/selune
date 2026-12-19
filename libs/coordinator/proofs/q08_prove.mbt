@@ -289,6 +289,31 @@ pub fn q08_can_clear_hold(
 }
 
 ///|
+/// Q08-10 / Q08-16: Warden heartbeat freshness predicate (`<= 300s` and non-future).
+pub fn q08_warden_heartbeat_fresh(
+  last_heartbeat_s : Int64,
+  clock_now_s : Int64,
+) -> Bool where {
+  proof_require: last_heartbeat_s >= 0L && clock_now_s >= 0L,
+  proof_ensure: res => {
+    (if last_heartbeat_s > clock_now_s { !res } else { true }) &&
+    (if clock_now_s >= last_heartbeat_s &&
+      clock_now_s - last_heartbeat_s > 300L {
+      !res
+    } else {
+      true
+    }) &&
+    res ==
+    (
+      last_heartbeat_s <= clock_now_s &&
+      clock_now_s - last_heartbeat_s <= 300L
+    )
+  },
+} {
+  last_heartbeat_s <= clock_now_s && clock_now_s - last_heartbeat_s <= 300L
+}
+
+///|
 /// Q08-16: Invalid arming clearing criteria.
 /// Clears iff a new Tick-0 Receipt accepted by native lint exists AND Warden is live.
 pub fn q08_can_clear_invalid_arming(

@@ -17,9 +17,10 @@ pub(all) struct RulingReceipt {
 }
 
 ///|
-/// Verified Warden tick Receipt used to clear stops and holds (`Q08-14`, `Q08-15`, `Q08-19`).
+/// Verified Warden tick Receipt constructed exclusively by decoding SHA-256-checked
+/// raw JSON bytes via `parse_verified_tick_bytes` (`Q08-14`, `Q08-15`, `Q08-19`).
 #derive(Eq, Debug)
-pub(all) struct TickReceipt {
+pub struct TickReceipt {
   tick_id : String
   started_at_s : Int64
   finished_at_s : Int64
@@ -32,9 +33,10 @@ pub(all) struct TickReceipt {
 }
 
 ///|
-/// Tick-0 Warden arming Receipt verified by native lint (`Q08-10`, `Q08-16`, `Q08-24`).
+/// Tick-0 Warden arming Receipt constructed exclusively by decoding SHA-256-checked
+/// raw JSON bytes via `lint_tick0_receipt_json` (`Q08-10`, `Q08-16`, `Q08-24`).
 #derive(Eq, Debug)
-pub(all) struct Tick0Receipt {
+pub struct Tick0Receipt {
   run_id : String
   warden_id : String
   observed_at_s : Int64
@@ -88,16 +90,18 @@ pub struct CoordinatorEngine {
   registry : CheckRegistry
   tree_oid : String
   toolchain_digest : String
-  mut host_stop : Bool
-  mut host_stop_opened_at_s : Int64
-  mut arming_valid : Bool
-  mut warden_live : Bool
-  mut warden_last_heartbeat_s : Int64
+  priv mut host_stop : Bool
+  priv mut host_stop_opened_at_s : Int64
+  priv mut arming_valid : Bool
+  priv mut arming_invalidated_at_s : Int64
+  priv mut warden_live : Bool
+  priv mut warden_last_heartbeat_s : Int64
+  priv used_tick0_sha256s : Map[String, Bool]
   cells : Map[String, UnifiedCell]
-  open_findings : Array[UnifiedWardenFinding]
-  finding_opened_at_s : Map[String, Int64]
-  rulings : Array[RulingReceipt]
-  mut active_global_repair_cell : String?
+  priv open_findings : Array[UnifiedWardenFinding]
+  priv finding_opened_at_s : Map[String, Int64]
+  priv rulings : Array[RulingReceipt]
+  priv mut active_global_repair_cell : String?
 }
 
 ///|
@@ -124,8 +128,10 @@ pub fn CoordinatorEngine::new(
     host_stop: false,
     host_stop_opened_at_s: 0L,
     arming_valid: false,
+    arming_invalidated_at_s: 0L,
     warden_live: false,
-    warden_last_heartbeat_s: initial_clock_s,
+    warden_last_heartbeat_s: 0L,
+    used_tick0_sha256s: Map([]),
     cells: Map([]),
     open_findings: [],
     finding_opened_at_s: Map([]),
@@ -161,35 +167,55 @@ pub fn CoordinatorEngine::advance_clock(
 }
 
 ///|
-pub fn CoordinatorEngine::set_host_stop(
-  self : CoordinatorEngine,
-  active : Bool,
-) -> Unit {
-  self.host_stop = active
-  if active {
+/// Fail-closed one-way host STOP activation (`Q08-09`, `Q08-14`).
+/// Host STOP can ONLY be cleared via `process_tick_for_clearing_bytes` with a
+/// fresh verified tick.
+pub fn CoordinatorEngine::activate_host_stop(self : CoordinatorEngine) -> Unit {
+  if !self.host_stop {
     self.host_stop_opened_at_s = self.clock_s
   }
+  self.host_stop = true
 }
 
 ///|
-pub fn CoordinatorEngine::set_warden_live(
+/// Fail-closed one-way arming invalidation (`Q08-10`, `Q08-16`).
+/// Invalid arming can ONLY be cleared via `rearm_with_tick0_bytes` with a new
+/// native-lint-accepted Tick-0 Receipt and a live fresh Warden.
+pub fn CoordinatorEngine::invalidate_arming(self : CoordinatorEngine) -> Unit {
+  self.arming_valid = false
+  self.arming_invalidated_at_s = self.clock_s
+}
+
+///|
+/// Fail-closed one-way Warden down transition (`Q08-10`, `Q08-16`).
+/// Immediately marks Warden down and invalidates arming.
+pub fn CoordinatorEngine::mark_warden_down(self : CoordinatorEngine) -> Unit {
+  self.warden_live = false
+  self.arming_valid = false
+  self.arming_invalidated_at_s = self.clock_s
+}
+
+///|
+/// Records a live Warden heartbeat at the coordinator's clock (`Q08-10`, `Q08-16`).
+/// Never restores `arming_valid`; if Warden was previously down or its prior
+/// heartbeat had already expired (`> 300s`), arming stays latched invalid until
+/// a new Tick-0 Receipt is verified via `rearm_with_tick0_bytes`.
+pub fn CoordinatorEngine::record_warden_heartbeat(
   self : CoordinatorEngine,
-  live : Bool,
 ) -> Unit {
-  self.warden_live = live
-  if live {
-    self.warden_last_heartbeat_s = self.clock_s
-  } else {
+  let had_continuous_fresh_heartbeat = self.warden_live &&
+    self.warden_last_heartbeat_s >= 0L &&
+    self.clock_s >= 0L &&
+    @proofs.q08_warden_heartbeat_fresh(
+      self.warden_last_heartbeat_s,
+      self.clock_s,
+    )
+  if !had_continuous_fresh_heartbeat && self.arming_valid {
     self.arming_valid = false
+    self.arming_invalidated_at_s = self.clock_s
   }
-}
-
-///|
-pub fn CoordinatorEngine::set_arming_valid(
-  self : CoordinatorEngine,
-  valid : Bool,
-) -> Unit {
-  self.arming_valid = valid && self.warden_live
+  self.warden_live = true
+  self.warden_last_heartbeat_s = self.clock_s
 }
 
 ///|
@@ -198,8 +224,35 @@ pub fn CoordinatorEngine::is_host_stop(self : CoordinatorEngine) -> Bool {
 }
 
 ///|
+pub fn CoordinatorEngine::is_warden_live(self : CoordinatorEngine) -> Bool {
+  self.warden_live
+}
+
+///|
+pub fn CoordinatorEngine::warden_last_heartbeat_s(
+  self : CoordinatorEngine,
+) -> Int64 {
+  self.warden_last_heartbeat_s
+}
+
+///|
+/// True iff arming is valid, Warden is live, AND the Warden heartbeat is fresh
+/// (`now_s - warden_last_heartbeat_s <= 300L` and `<= now_s`, proved by
+/// `@proofs.q08_warden_heartbeat_fresh`). Latches invalidation on expiry so a
+/// subsequent heartbeat alone cannot re-arm without a new Tick-0 Receipt (`Q08-16`).
 pub fn CoordinatorEngine::is_arming_valid(self : CoordinatorEngine) -> Bool {
-  self.arming_valid && self.warden_live
+  let fresh = self.warden_live &&
+    self.warden_last_heartbeat_s >= 0L &&
+    self.clock_s >= 0L &&
+    @proofs.q08_warden_heartbeat_fresh(
+      self.warden_last_heartbeat_s,
+      self.clock_s,
+    )
+  if !fresh && self.arming_valid {
+    self.arming_valid = false
+    self.arming_invalidated_at_s = self.clock_s
+  }
+  self.arming_valid && fresh
 }
 
 ///|
@@ -562,22 +615,26 @@ pub fn CoordinatorEngine::dispatch_cell(
 }
 
 ///|
-/// Processes a verified Warden `TickReceipt` to clear host STOP and/or open
+/// Processes verified raw Warden tick JSON bytes to clear host STOP and/or open
 /// findings (`Q08-14`, `Q08-15`, `Q08-19`, `Q08-29`).
+/// Decodes ALL tick fields (timestamps, tree, toolchain, host_stop_present,
+/// findings) exclusively from SHA-256-verified `raw_tick_json`.
 /// Explicitly allows same-tree clearing (`tick.tree_oid == self.tree_oid`).
 /// Returns the list of cleared finding ids (and `"HOST_STOP"` if host STOP cleared).
-pub fn CoordinatorEngine::process_tick_for_clearing(
+pub fn CoordinatorEngine::process_tick_for_clearing_bytes(
   self : CoordinatorEngine,
-  tick : TickReceipt,
+  raw_tick_json : String,
+  expected_sha256 : String,
   fix_applied_at_s : Int64,
 ) -> Result[Array[String], String] {
-  if tick.started_at_s < 0L ||
-    tick.finished_at_s < 0L ||
-    fix_applied_at_s < 0L {
-    return Err("negative Int64 epoch timestamp in tick or fix_applied_at_s")
+  if fix_applied_at_s < 0L {
+    return Err("negative Int64 epoch timestamp in fix_applied_at_s")
   }
-  let bytes_ok = is_sha256(tick.expected_sha256) &&
-    q08_sha256_utf8_hex(tick.raw_bytes) == tick.expected_sha256
+  let tick = match parse_verified_tick_bytes(raw_tick_json, expected_sha256) {
+    Ok(t) => t
+    Err(e) => return Err("tick verification failed (Q08-14): " + e)
+  }
+  let bytes_ok = true
   let tree_ok = tick.tree_oid == self.tree_oid
   let tc_ok = tick.toolchain_digest == self.toolchain_digest
 
@@ -656,26 +713,66 @@ pub fn CoordinatorEngine::process_tick_for_clearing(
 }
 
 ///|
-/// Re-arms invalid arming using a new `Tick0Receipt` accepted by native lint
-/// together with a live Warden (`Q08-16`, `Q08-24`, `Q08-29`).
-/// Same git tree is permitted.
-pub fn CoordinatorEngine::rearm_with_tick0(
+/// Re-arms invalid arming using raw bytes of a NEW Tick-0 Receipt accepted by
+/// native lint together with a live Warden whose heartbeat is fresh (`<= 300s`)
+/// (`Q08-16`, `Q08-24`, `Q08-29`). Same git tree is permitted.
+pub fn CoordinatorEngine::rearm_with_tick0_bytes(
   self : CoordinatorEngine,
-  receipt : Tick0Receipt,
+  raw_receipt_json : String,
+  expected_receipt_sha256 : String,
 ) -> Result[Unit, String] {
-  let lint_findings = lint_tick0_receipt(receipt, self.tree_oid, self.clock_s)
-  let lint_ok = lint_findings.is_empty()
-  if !@proofs.q08_can_clear_invalid_arming(lint_ok, self.warden_live) {
-    if !self.warden_live {
-      return Err("cannot clear invalid arming (Q08-16): live Warden absent")
-    }
-    return Err(
-      "cannot clear invalid arming (Q08-16): Tick-0 Receipt rejected by native lint: " +
-      lint_findings[0].message,
+  let warden_live_and_fresh = self.warden_live &&
+    self.warden_last_heartbeat_s >= 0L &&
+    self.clock_s >= 0L &&
+    @proofs.q08_warden_heartbeat_fresh(
+      self.warden_last_heartbeat_s,
+      self.clock_s,
     )
+  let lint_res = lint_tick0_receipt_json(
+    raw_receipt_json,
+    expected_receipt_sha256,
+    self.tree_oid,
+    self.clock_s,
+  )
+  let (lint_ok, is_new_receipt, err_detail) = match lint_res {
+    Err(findings) => {
+      let msg = if findings.is_empty() {
+        "Tick-0 Receipt rejected by native lint"
+      } else {
+        findings[0].message
+      }
+      (false, false, msg)
+    }
+    Ok(receipt) =>
+      if self.used_tick0_sha256s.contains(receipt.recorded_sha256) {
+        (
+          true,
+          false,
+          "Tick-0 Receipt SHA-256 was already used; a new Tick-0 Receipt is required",
+        )
+      } else if receipt.observed_at_s < self.arming_invalidated_at_s {
+        (
+          true,
+          false,
+          "Tick-0 Receipt predates arming invalidation; a new Tick-0 Receipt is required",
+        )
+      } else {
+        (true, true, "")
+      }
+  }
+  if !@proofs.q08_can_clear_invalid_arming(
+    lint_ok && is_new_receipt,
+    warden_live_and_fresh,
+  ) {
+    if !warden_live_and_fresh {
+      return Err(
+        "cannot clear invalid arming (Q08-16): live Warden with fresh heartbeat (<= 300s) absent",
+      )
+    }
+    return Err("cannot clear invalid arming (Q08-16): " + err_detail)
   }
   self.arming_valid = true
-  self.warden_last_heartbeat_s = self.clock_s
+  self.used_tick0_sha256s[expected_receipt_sha256] = true
   Ok(())
 }
 

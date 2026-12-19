@@ -58,8 +58,6 @@ pub fn lint_json_time_fields_int64(String) -> Array[CoordFinding]
 
 pub fn lint_self_blocking_holds(Array[UnifiedCell], Array[UnifiedWardenFinding]) -> Array[CoordFinding]
 
-pub fn lint_tick0_receipt(Tick0Receipt, String, Int64) -> Array[CoordFinding]
-
 pub fn lint_tick0_receipt_json(String, String, String, Int64) -> Result[Tick0Receipt, Array[CoordFinding]]
 
 pub fn normalize_posix_path(String) -> Result[String, String]
@@ -73,6 +71,8 @@ pub fn parse_gameplan_json(String) -> Result[Gameplan, String]
 pub fn parse_i64_epoch_str(String) -> Result[Int64, String]
 
 pub fn parse_unified_cell_json(String) -> Result[UnifiedCell, String]
+
+pub fn parse_verified_tick_bytes(String, String) -> Result[TickReceipt, String]
 
 pub fn parse_warden_finding_json(String) -> Result[UnifiedWardenFinding, String]
 
@@ -223,18 +223,10 @@ pub struct CoordinatorEngine {
   registry : CheckRegistry
   tree_oid : String
   toolchain_digest : String
-  mut host_stop : Bool
-  mut host_stop_opened_at_s : Int64
-  mut arming_valid : Bool
-  mut warden_live : Bool
-  mut warden_last_heartbeat_s : Int64
   cells : Map[String, UnifiedCell]
-  open_findings : Array[UnifiedWardenFinding]
-  finding_opened_at_s : Map[String, Int64]
-  rulings : Array[RulingReceipt]
-  mut active_global_repair_cell : String?
   // private fields
 }
+pub fn CoordinatorEngine::activate_host_stop(Self) -> Unit
 pub fn CoordinatorEngine::add_finding(Self, UnifiedWardenFinding) -> Unit
 pub fn CoordinatorEngine::add_ruling(Self, RulingReceipt) -> Unit
 pub fn CoordinatorEngine::advance_clock(Self, Int64) -> Result[Int64, String]
@@ -244,18 +236,20 @@ pub fn CoordinatorEngine::dispatch_cell(Self, String, caller_hint_s? : Int64) ->
 pub fn CoordinatorEngine::evaluate_dispatch(Self, String, caller_hint_s? : Int64) -> Result[DispatchDecision, String]
 pub fn CoordinatorEngine::evaluate_merge(Self, Array[String], caller_hint_s? : Int64) -> MergeHoldDecision
 pub fn CoordinatorEngine::get_cell(Self, String) -> UnifiedCell?
+pub fn CoordinatorEngine::invalidate_arming(Self) -> Unit
 pub fn CoordinatorEngine::is_arming_valid(Self) -> Bool
 pub fn CoordinatorEngine::is_host_stop(Self) -> Bool
 pub fn CoordinatorEngine::is_ruling_unexpired(Self, RulingReceipt, caller_hint_s? : Int64) -> Bool
+pub fn CoordinatorEngine::is_warden_live(Self) -> Bool
+pub fn CoordinatorEngine::mark_warden_down(Self) -> Unit
 pub fn CoordinatorEngine::new(CheckRegistry, String, String, Int64) -> Result[Self, String]
 pub fn CoordinatorEngine::open_finding_ids(Self) -> Array[String]
-pub fn CoordinatorEngine::process_tick_for_clearing(Self, TickReceipt, Int64) -> Result[Array[String], String]
-pub fn CoordinatorEngine::rearm_with_tick0(Self, Tick0Receipt) -> Result[Unit, String]
+pub fn CoordinatorEngine::process_tick_for_clearing_bytes(Self, String, String, Int64) -> Result[Array[String], String]
+pub fn CoordinatorEngine::rearm_with_tick0_bytes(Self, String, String) -> Result[Unit, String]
+pub fn CoordinatorEngine::record_warden_heartbeat(Self) -> Unit
 pub fn CoordinatorEngine::register_cell(Self, UnifiedCell) -> Result[Unit, String]
-pub fn CoordinatorEngine::set_arming_valid(Self, Bool) -> Unit
-pub fn CoordinatorEngine::set_host_stop(Self, Bool) -> Unit
-pub fn CoordinatorEngine::set_warden_live(Self, Bool) -> Unit
 pub fn CoordinatorEngine::update_cell_runtime_state(Self, String, RuntimeCellState) -> Result[UnifiedCell, String]
+pub fn CoordinatorEngine::warden_last_heartbeat_s(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DispatchDecision {
@@ -427,7 +421,7 @@ pub fn TaskStatus::from_tag(String) -> Self?
 pub fn TaskStatus::to_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub(all) struct Tick0Receipt {
+pub struct Tick0Receipt {
   run_id : String
   warden_id : String
   observed_at_s : Int64
@@ -441,7 +435,7 @@ pub(all) struct Tick0Receipt {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct TickReceipt {
+pub struct TickReceipt {
   tick_id : String
   started_at_s : Int64
   finished_at_s : Int64

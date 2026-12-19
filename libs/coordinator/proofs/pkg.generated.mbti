@@ -34,6 +34,8 @@ pub fn q08_hold_repair_viable(Int32, Int32) -> Bool
 
 pub fn q08_ruling_unexpired(Int64, Int64) -> Bool
 
+pub fn q08_warden_heartbeat_fresh(Int64, Int64) -> Bool
+
 pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
 
 pub fn ram_budget_safe_equiv_direct(Int32, Int32, Int32) -> Bool
