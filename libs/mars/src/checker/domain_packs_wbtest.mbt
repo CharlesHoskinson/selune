@@ -567,7 +567,7 @@ test "Q06-01, Q06-02, Q06-06, Q10-07: core Selune libs/ Apache-2.0 placement and
       engine_name: "silverfire_cat",
       rel_dir: "libs/silverfire_cat",
       moon_mod_content: "name = \"hoskinson/silverfire_cat\"\nlicense = \"Apache-2.0\"\n",
-      moon_pkg_contents: ["import { \"hoskinson/agentic_protocol_vocab\" }\n"],
+      moon_pkg_contents: ["import { \"hoskinson/agentic_evidence\" }\n"],
       moon_work_content: "members = [\".\"]\n",
     },
     {
@@ -785,4 +785,131 @@ test "Q06-03, Q06-04, Q06-05, Q06-07: frozen build, exact consumer pins, staged 
   ])
   assert_false(dup_diff.ok)
   assert_false(dup_diff.all_identical)
+}
+
+///|
+test "W2-13c: exact 7-module core allowlist, transitive core & engine closures, consumer JSON parser, rel-dir resolver" {
+  // 1. Exact 7-module Silverfire core allowlist (NO hoskinson/agentic_protocol_vocab!)
+  let core_mods = default_silverfire_core_module_names()
+  assert_eq(core_mods.length(), 7)
+  assert_false(core_mods.contains("hoskinson/agentic_protocol_vocab"))
+  let apache_lic = "Apache License\nVersion 2.0, January 2004\n"
+  let core_imports_pv = audit_core_module_packaging({
+    rel_dir: "libs/mars",
+    moon_mod_content: "name = \"hoskinson/agentic_mars\"\nversion = \"1.1.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/agentic_protocol_vocab@0.3.0\" }\n",
+    moon_pkg_contents: [],
+    repo_license_text: apache_lic,
+  })
+  assert_false(core_imports_pv.ok)
+  assert_eq(
+    core_imports_pv.consumer_imports,
+    ["hoskinson/agentic_protocol_vocab"],
+  )
+
+  // 2. Transitive core dependency graph (Q06-02 + Q06-06): rejects crypto, cardano, domain pack, consumer
+  let clean_dep_graph : Map[String, Array[String]] = Map([
+    ("hoskinson/agentic_mars", ["hoskinson/agentic_evidence", "moonbitlang/x"]),
+    ("hoskinson/agentic_evidence", ["hoskinson/agentic_identity"]),
+    ("hoskinson/agentic_identity", ["moonbitlang/x"]),
+  ])
+  let core_trans_ok = audit_core_transitive_imports(
+    ["hoskinson/agentic_mars"],
+    clean_dep_graph,
+  )
+  assert_true(core_trans_ok.ok)
+  assert_eq(core_trans_ok.violations.length(), 0)
+
+  let leaky_core_graph : Map[String, Array[String]] = Map([
+    ("hoskinson/agentic_mars", ["hoskinson/agentic_evidence"]),
+    ("hoskinson/agentic_evidence", ["hoskinson/agentic_protocol_vocab"]),
+    ("hoskinson/agentic_protocol_vocab", ["hoskinson/agentic_crypto_types"]),
+  ])
+  let core_trans_bad = audit_core_transitive_imports(
+    ["hoskinson/agentic_mars"],
+    leaky_core_graph,
+  )
+  assert_false(core_trans_bad.ok)
+  assert_true(core_trans_bad.has_consumer)
+  assert_true(core_trans_bad.has_crypto)
+  assert_true(core_trans_bad.violations.length() >= 2)
+
+  // 3. Direct & transitive engine closure (Q10-07): rejects crypto, cardano, protocol_vocab
+  let eng_pv_direct = audit_core_engines_no_domain_imports([
+    {
+      engine_name: "silverfire_cat",
+      rel_dir: "libs/silverfire_cat",
+      moon_mod_content: "name = \"hoskinson/silverfire_cat\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/agentic_protocol_vocab@0.3.0\" }\n",
+      moon_pkg_contents: [],
+      moon_work_content: "members = [\".\", \"../protocol_vocab\"]\n",
+    },
+  ])
+  assert_false(eng_pv_direct.ok)
+  assert_true(eng_pv_direct.violations.length() >= 2)
+
+  let eng_clean_graph : Map[String, Array[String]] = Map([
+    ("hoskinson/silverfire_ct", ["hoskinson/agentic_evidence", "moonbitlang/x"]),
+    ("hoskinson/silverfire_cat", ["hoskinson/agentic_evidence"]),
+    ("hoskinson/silverfire_mt", ["hoskinson/agentic_evidence"]),
+    ("hoskinson/agentic_evidence", ["moonbitlang/x"]),
+  ])
+  let eng_trans_ok = audit_core_engines_transitive_deps(
+    [
+      "hoskinson/silverfire_ct", "hoskinson/silverfire_cat",
+      "hoskinson/silverfire_mt",
+    ],
+    eng_clean_graph,
+  )
+  assert_true(eng_trans_ok.ok)
+
+  let eng_leaky_graph : Map[String, Array[String]] = Map([
+    ("hoskinson/silverfire_ct", ["hoskinson/neutral_helper"]),
+    ("hoskinson/neutral_helper", ["hoskinson/agentic_crypto_core"]),
+    ("hoskinson/silverfire_mt", ["hoskinson/mt_helper"]),
+    ("hoskinson/mt_helper", ["hoskinson/selune_cardano_conway"]),
+    ("hoskinson/silverfire_cat", ["hoskinson/cat_helper"]),
+    ("hoskinson/cat_helper", ["hoskinson/agentic_protocol_vocab"]),
+  ])
+  let eng_trans_bad = audit_core_engines_transitive_deps(
+    [
+      "hoskinson/silverfire_ct", "hoskinson/silverfire_cat",
+      "hoskinson/silverfire_mt",
+    ],
+    eng_leaky_graph,
+  )
+  assert_false(eng_trans_bad.ok)
+  assert_eq(eng_trans_bad.violations.length(), 3)
+
+  // 4. Relative path normalization & canonical module pin digest & JSON manifest parsing (Q06-04)
+  assert_eq(
+    pkg_resolve_rel_dir("libs/mars", "../../vendor/moonbitlang_x"),
+    "vendor/moonbitlang_x",
+  )
+  assert_eq(
+    pkg_resolve_rel_dir("libs/silverfire_cat", "../protocol_vocab"),
+    "libs/protocol_vocab",
+  )
+  let d1 = compute_module_pin_digest([
+    ("moon.pkg", "aaaa"),
+    ("moon.mod", "bbbb"),
+  ])
+  let d2 = compute_module_pin_digest([
+    ("moon.mod", "bbbb"),
+    ("moon.pkg", "aaaa"),
+  ])
+  assert_eq(d1, d2)
+  assert_eq(d1.length(), 64)
+
+  let valid_json = "{\"consumer_name\":\"selune-cli\",\"pins\":[{\"module_path\":\"libs/mars\",\"module_name\":\"hoskinson/agentic_mars\",\"exact_version\":\"1.1.0\",\"digest_sha256\":\"" +
+    d1 +
+    "\"}]}"
+  match parse_consumer_pin_manifest_json(valid_json) {
+    Ok(m) => {
+      assert_eq(m.consumer_name, "selune-cli")
+      assert_eq(m.pins.length(), 1)
+      assert_eq(m.pins[0].exact_version, "1.1.0")
+    }
+    Err(e) => fail("expected valid consumer pin JSON: " + e)
+  }
+  assert_true(parse_consumer_pin_manifest_json("not-json") is Err(_))
+  assert_true(parse_consumer_pin_manifest_json("{\"consumer_name\":\"x\"}") is Err(_))
 }

@@ -3783,10 +3783,337 @@ fn find_mars_audit_lean_rec(
 }
 
 ///|
+fn collect_moon_pkg_files_in_module_rec(
+  dir : String,
+  is_root : Bool,
+  out : Array[String],
+  depth : Int,
+) -> Unit {
+  if depth > 6 {
+    return
+  }
+  if !is_root && (@fs.is_file(dir + "/moon.mod") catch { _ => false }) {
+    return
+  }
+  let entries = @fs.read_dir(dir) catch { _ => return }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
+      continue
+    }
+    let full = dir + "/" + name
+    if name == "moon.pkg" {
+      let content = @fs.read_file_to_string(full) catch { _ => "" }
+      if content != "" {
+        out.push(content)
+      }
+    } else if (@fs.is_dir(full) catch { _ => false }) {
+      collect_moon_pkg_files_in_module_rec(full, false, out, depth + 1)
+    }
+  }
+}
+
+///|
+fn collect_module_pin_files_rec(
+  base_dir : String,
+  rel_prefix : String,
+  out : Array[(String, String)],
+  depth : Int,
+) -> Unit {
+  if depth > 6 {
+    return
+  }
+  let cur_dir = if rel_prefix == "" {
+    base_dir
+  } else {
+    base_dir + "/" + rel_prefix
+  }
+  if rel_prefix != "" && (@fs.is_file(cur_dir + "/moon.mod") catch { _ => false }) {
+    return
+  }
+  let entries = @fs.read_dir(cur_dir) catch { _ => return }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
+      continue
+    }
+    let rel = if rel_prefix == "" { name } else { rel_prefix + "/" + name }
+    let full = base_dir + "/" + rel
+    if (@fs.is_dir(full) catch { _ => false }) {
+      collect_module_pin_files_rec(base_dir, rel, out, depth + 1)
+    } else if name == "moon.mod" ||
+      name == "moon.pkg" ||
+      name == "moon.work" ||
+      name.has_suffix(".mbt") ||
+      name.has_suffix(".mbti") ||
+      name.has_suffix(".mbtp") {
+      let (ok, sha) = hash_file_on_disk(full)
+      if ok {
+        out.push((rel, sha))
+      }
+    }
+  }
+}
+
+///|
+fn compute_dir_module_pin_digest(mod_dir : String) -> String {
+  let entries : Array[(String, String)] = []
+  collect_module_pin_files_rec(mod_dir, "", entries, 0)
+  @checker.compute_module_pin_digest(entries)
+}
+
+///|
+fn discover_libs_modules_rec(
+  repo_root : String,
+  rel_dir : String,
+  out : Array[(String, @checker.MoonModManifestSummary, Array[String], Array[String], Bool)],
+  depth : Int,
+) -> Unit {
+  if depth > 4 {
+    return
+  }
+  let abs_dir = repo_root + "/" + rel_dir
+  let entries = @fs.read_dir(abs_dir) catch { _ => return }
+  let mod_path = abs_dir + "/moon.mod"
+  if (@fs.is_file(mod_path) catch { _ => false }) {
+    let mod_txt = @fs.read_file_to_string(mod_path) catch { _ => "" }
+    let summary = @checker.parse_moon_mod_manifest(rel_dir, mod_txt)
+    let pkg_txts : Array[String] = []
+    collect_moon_pkg_files_in_module_rec(abs_dir, true, pkg_txts, 0)
+    let pkg_imports : Array[String] = []
+    for pt in pkg_txts {
+      for imp in @checker.parse_moon_pkg_imports(pt) {
+        if !pkg_imports.contains(imp) {
+          pkg_imports.push(imp)
+        }
+      }
+    }
+    let work_txt = @fs.read_file_to_string(abs_dir + "/moon.work") catch {
+      _ => ""
+    }
+    let work_members = @checker.parse_moon_work_members(work_txt)
+    let mut has_pack_json = false
+    for name in entries {
+      if name == "domain-pack.json" || name.has_suffix("-domain-pack.json") {
+        has_pack_json = true
+      }
+    }
+    out.push((rel_dir, summary, pkg_imports, work_members, has_pack_json))
+  }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
+      continue
+    }
+    let child_rel = rel_dir + "/" + name
+    let child_abs = repo_root + "/" + child_rel
+    if (@fs.is_dir(child_abs) catch { _ => false }) {
+      discover_libs_modules_rec(repo_root, child_rel, out, depth + 1)
+    }
+  }
+}
+
+///|
+fn build_libs_dep_graph_and_pins(
+  repo_root : String,
+) -> (
+  Map[String, Array[String]],
+  Map[String, @checker.ResolvedCoreModulePin],
+  Array[String],
+  Int,
+) {
+  let discovered : Array[
+    (String, @checker.MoonModManifestSummary, Array[String], Array[String], Bool),
+  ] = []
+  discover_libs_modules_rec(repo_root, "libs", discovered, 0)
+  let dir_to_mod : Map[String, String] = Map([])
+  let all_mod_names : Array[String] = []
+  let resolved_pins : Map[String, @checker.ResolvedCoreModulePin] = Map([])
+  let discovered_domain_packs : Array[String] = []
+  for item in discovered {
+    let (rel_dir, summary, _, _, has_pack_json) = item
+    if summary.name != "" {
+      dir_to_mod[rel_dir] = summary.name
+      if !all_mod_names.contains(summary.name) {
+        all_mod_names.push(summary.name)
+      }
+      if has_pack_json && !discovered_domain_packs.contains(summary.name) {
+        discovered_domain_packs.push(summary.name)
+      }
+    }
+    resolved_pins[rel_dir] = {
+      module_path: rel_dir,
+      module_name: summary.name,
+      actual_version: summary.version,
+      actual_digest_sha256: compute_dir_module_pin_digest(
+        repo_root + "/" + rel_dir,
+      ),
+    }
+  }
+  fn resolve_dep_name(raw : String) -> String {
+    if raw == "" {
+      return ""
+    }
+    if raw.has_prefix("moonbitlang/") {
+      return raw
+    }
+    for m in all_mod_names {
+      if raw == m || raw.has_prefix(m + "/") {
+        return m
+      }
+    }
+    raw
+  }
+  let dep_graph : Map[String, Array[String]] = Map([])
+  for item in discovered {
+    let (rel_dir, summary, pkg_imports, work_members, _) = item
+    let mod_key = if summary.name != "" { summary.name } else { rel_dir }
+    let edges : Array[String] = dep_graph.get(mod_key).unwrap_or([])
+    for imp in summary.imports {
+      let target = resolve_dep_name(imp)
+      if target != "" && target != mod_key && !edges.contains(target) {
+        edges.push(target)
+      }
+    }
+    for imp in pkg_imports {
+      let target = resolve_dep_name(imp)
+      if target != "" && target != mod_key && !edges.contains(target) {
+        edges.push(target)
+      }
+    }
+    for mem in work_members {
+      if mem == "" || mem == "." {
+        continue
+      }
+      let resolved_dir = @checker.pkg_resolve_rel_dir(rel_dir, mem)
+      let target = match dir_to_mod.get(resolved_dir) {
+        Some(m) => m
+        None => {
+          let ext_mod = repo_root + "/" + resolved_dir + "/moon.mod"
+          if (@fs.is_file(ext_mod) catch { _ => false }) {
+            let txt = @fs.read_file_to_string(ext_mod) catch { _ => "" }
+            let sum = @checker.parse_moon_mod_manifest(resolved_dir, txt)
+            if sum.name != "" { sum.name } else { resolved_dir }
+          } else {
+            resolved_dir
+          }
+        }
+      }
+      if target != "" && target != mod_key && !edges.contains(target) {
+        edges.push(target)
+      }
+    }
+    dep_graph[mod_key] = edges
+  }
+  (dep_graph, resolved_pins, discovered_domain_packs, discovered.length())
+}
+
+///|
+fn inspect_staged_cli_entry(
+  binary_name : String,
+  full_path : String,
+  expected_digests : Map[String, String],
+) -> @checker.StagedCliBinaryEntry {
+  let (link_rc, _, _) = run_capture(["test", "-L", full_path], ".", [])
+  let is_symlink = link_rc == 0
+  let symlink_target = if is_symlink {
+    let (rl_rc, rl_out, _) = run_capture(["readlink", full_path], ".", [])
+    let raw = if rl_rc == 0 {
+      trim_str(@utf8.decode_lossy(rl_out))
+    } else {
+      ""
+    }
+    if raw == "" { "<symlink>" } else { raw }
+  } else {
+    ""
+  }
+  let (ex_rc, _, _) = run_capture(["test", "-e", full_path], ".", [])
+  let exists = ex_rc == 0
+  let is_regular_file = !is_symlink &&
+    run_capture(["test", "-f", full_path], ".", []).0 == 0
+  let is_executable = !is_symlink &&
+    run_capture(["test", "-x", full_path], ".", []).0 == 0
+  let actual_sha256 = if exists && is_regular_file {
+    let (ok, sha) = hash_file_on_disk(full_path)
+    if ok { sha } else { "" }
+  } else {
+    ""
+  }
+  let expected_sha256 = match expected_digests.get(binary_name) {
+    Some(d) => d
+    None => actual_sha256
+  }
+  {
+    binary_name,
+    installed_path: full_path,
+    exists,
+    is_regular_file,
+    is_executable,
+    is_symlink,
+    symlink_target,
+    expected_sha256,
+    actual_sha256,
+  }
+}
+
+///|
+fn collect_staged_prefix_entries(
+  prefix_dir : String,
+  expected_digests : Map[String, String],
+) -> Array[@checker.StagedCliBinaryEntry] {
+  let out : Array[@checker.StagedCliBinaryEntry] = []
+  let entries = @fs.read_dir(prefix_dir) catch { _ => return out }
+  for name in entries {
+    if name == "." || name == ".." {
+      continue
+    }
+    let full = prefix_dir + "/" + name
+    let (link_rc, _, _) = run_capture(["test", "-L", full], ".", [])
+    if link_rc == 0 {
+      out.push(inspect_staged_cli_entry(name, full, expected_digests))
+    } else if (@fs.is_dir(full) catch { _ => false }) {
+      if name == "bin" {
+        let bin_entries = @fs.read_dir(full) catch { _ => [] }
+        for bname in bin_entries {
+          if bname == "." || bname == ".." {
+            continue
+          }
+          let bfull = full + "/" + bname
+          let (blink_rc, _, _) = run_capture(["test", "-L", bfull], ".", [])
+          if blink_rc == 0 || !(@fs.is_dir(bfull) catch { _ => false }) {
+            out.push(inspect_staged_cli_entry(bname, bfull, expected_digests))
+          }
+        }
+      }
+    } else {
+      out.push(inspect_staged_cli_entry(name, full, expected_digests))
+    }
+  }
+  out
+}
+
+///|
 fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
   let mut repo_root = "."
   let mut json_mode = false
   let mut check_engines = false
+  let mut verify_frozen_builds = false
+  let mut moon_override = ""
+  let consumer_manifests : Array[String] = []
+  let mut staged_prefix = ""
+  let staged_digests : Map[String, String] = Map([])
   let mut i = 2
   while i < args.length() {
     let a = args[i]
@@ -3796,6 +4123,37 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     } else if a == "--engines" {
       check_engines = true
       i = i + 1
+    } else if a == "--verify-frozen-builds" {
+      verify_frozen_builds = true
+      i = i + 1
+    } else if a == "--moon" && i + 1 < args.length() {
+      moon_override = args[i + 1]
+      i = i + 2
+    } else if a == "--consumer-manifest" && i + 1 < args.length() {
+      consumer_manifests.push(args[i + 1])
+      i = i + 2
+    } else if a == "--staged-prefix" && i + 1 < args.length() {
+      staged_prefix = args[i + 1]
+      i = i + 2
+    } else if a == "--staged-digest" && i + 1 < args.length() {
+      let spec = args[i + 1]
+      let mut eq_idx = -1
+      for k = 0; k < spec.length(); k = k + 1 {
+        if spec.code_unit_at(k).to_int() == 0x3D {
+          eq_idx = k
+          break
+        }
+      }
+      if eq_idx <= 0 || eq_idx + 1 >= spec.length() {
+        return (
+          2,
+          "error: --staged-digest expects <binary_name>=<64-hex>, got '" +
+          spec +
+          "'",
+        )
+      }
+      staged_digests[spec[0:eq_idx].to_owned()] = spec[eq_idx + 1:].to_owned()
+      i = i + 2
     } else if a == "--json" {
       json_mode = true
       i = i + 1
@@ -3816,9 +4174,16 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     _ => ""
   }
   let core_dirs = @checker.default_silverfire_core_dirs()
+  let core_allowlist = @checker.default_silverfire_core_module_names()
+  let (dep_graph, resolved_pins, discovered_domain_packs, scanned_mod_count) = build_libs_dep_graph_and_pins(
+    repo_root,
+  )
   let core_results : Array[@checker.CorePackageAuditResult] = []
+  let core_roots : Array[String] = []
   let all_errors : Array[String] = []
   let mut all_ok = true
+
+  // 1. Direct core libs/ placement + Apache-2.0 license + import hygiene (Q06-01, Q06-02, Q06-06)
   for rel_dir in core_dirs {
     let mod_dir = repo_root + "/" + rel_dir
     let mod_txt = @fs.read_file_to_string(mod_dir + "/moon.mod") catch {
@@ -3826,30 +4191,76 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     }
     let pkg_txts : Array[String] = []
     collect_moon_pkg_files_rec(mod_dir, pkg_txts, 0)
-    let r = @checker.audit_core_module_packaging({
-      rel_dir,
-      moon_mod_content: mod_txt,
-      moon_pkg_contents: pkg_txts,
-      repo_license_text: license_txt,
-    })
+    let r = @checker.audit_core_module_packaging(
+      {
+        rel_dir,
+        moon_mod_content: mod_txt,
+        moon_pkg_contents: pkg_txts,
+        repo_license_text: license_txt,
+      },
+      known_core=core_allowlist,
+      known_domain_packs=discovered_domain_packs,
+    )
     core_results.push(r)
+    if r.module_name != "" && !core_roots.contains(r.module_name) {
+      core_roots.push(r.module_name)
+    }
     if !r.ok {
       all_ok = false
       for e in r.errors {
-        all_errors.push(e)
+        if !all_errors.contains(e) {
+          all_errors.push(e)
+        }
       }
     }
   }
+
+  // 2. Transitive dependency graph traversal across all actual libs/ manifests (Q06-02, Q06-06)
+  let eff_core_roots = if core_roots.is_empty() {
+    core_allowlist
+  } else {
+    core_roots
+  }
+  let trans_pack_rep = @checker.audit_core_transitive_pack_independence(
+    eff_core_roots, dep_graph, discovered_domain_packs,
+  )
+  let trans_imp_rep = @checker.audit_core_transitive_imports(
+    eff_core_roots,
+    dep_graph,
+    known_core=core_allowlist,
+    known_domain_packs=discovered_domain_packs,
+  )
+  let transitive_core_ok = trans_pack_rep.ok && trans_imp_rep.ok
+  if !transitive_core_ok {
+    all_ok = false
+    for v in trans_pack_rep.violation_paths {
+      if !all_errors.contains(v) {
+        all_errors.push(v)
+      }
+    }
+    for v in trans_imp_rep.violations {
+      if !all_errors.contains(v) {
+        all_errors.push(v)
+      }
+    }
+  }
+
+  // 3. Single authoritative MarsAudit.lean repository check (Q06-07)
   let mars_audit_found : Array[(String, String)] = []
   find_mars_audit_lean_rec(repo_root, "", mars_audit_found, 0)
   let mars_audit_rep = @checker.audit_single_mars_audit_lean(mars_audit_found)
   if !mars_audit_rep.ok {
     all_ok = false
-    all_errors.push(mars_audit_rep.message)
+    if !all_errors.contains(mars_audit_rep.message) {
+      all_errors.push(mars_audit_rep.message)
+    }
   }
-  let engine_violations : Array[String] = []
+
+  // 4. Verification engines direct + transitive boundary check (--engines, Q10-07)
+  let mut engines_ok = true
   if check_engines {
     let eng_inputs : Array[@checker.CoreEngineManifestInput] = []
+    let eng_roots : Array[String] = []
     for ename in ["silverfire_ct", "silverfire_cat", "silverfire_mt"] {
       let rel = "libs/" + ename
       let ed = repo_root + "/" + rel
@@ -3857,6 +4268,8 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
       let work_txt = @fs.read_file_to_string(ed + "/moon.work") catch { _ => "" }
       let pkg_txts : Array[String] = []
       collect_moon_pkg_files_rec(ed, pkg_txts, 0)
+      let sum = @checker.parse_moon_mod_manifest(rel, mod_txt)
+      eng_roots.push(if sum.name != "" { sum.name } else { "hoskinson/" + ename })
       eng_inputs.push({
         engine_name: ename,
         rel_dir: rel,
@@ -3866,26 +4279,210 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
       })
     }
     let eng_rep = @checker.audit_core_engines_no_domain_imports(eng_inputs)
-    if !eng_rep.ok {
+    let eng_trans_rep = @checker.audit_core_engines_transitive_deps(
+      eng_roots, dep_graph,
+    )
+    if !eng_rep.ok || !eng_trans_rep.ok {
+      engines_ok = false
       all_ok = false
       for v in eng_rep.violations {
-        engine_violations.push(v)
-        all_errors.push(v)
+        if !all_errors.contains(v) {
+          all_errors.push(v)
+        }
+      }
+      for v in eng_trans_rep.violations {
+        if !all_errors.contains(v) {
+          all_errors.push(v)
+        }
       }
     }
   }
+
+  // 5. Real --frozen core module builds (--verify-frozen-builds, Q06-03)
+  let mut frozen_builds_checked = 0
+  let mut frozen_builds_ok = true
+  if verify_frozen_builds {
+    let moon_exe = if moon_override != "" {
+      moon_override
+    } else {
+      host_which("moon")
+    }
+    if moon_exe == "" {
+      frozen_builds_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-03: unable to locate moon executable for --verify-frozen-builds",
+      )
+    } else {
+      for rel_dir in core_dirs {
+        frozen_builds_checked = frozen_builds_checked + 1
+        let mod_dir = repo_root + "/" + rel_dir
+        let lock_before = t08_hash_lock_state(mod_dir)
+        let tmp_target = match host_mkdtemp("mars-pkg-frozen-") {
+          Some(d) => d
+          None => {
+            frozen_builds_ok = false
+            all_ok = false
+            all_errors.push(
+              "Q06-03: failed to create temp target directory for '" +
+              rel_dir +
+              "'",
+            )
+            continue
+          }
+        }
+        let argv = [
+          moon_exe, "build", "--frozen", "--deny-warn", "--target-dir",
+          tmp_target,
+        ]
+        let (rc, out_b, err_b) = run_capture(argv, mod_dir, [])
+        host_rm_rf(tmp_target)
+        let lock_after = t08_hash_lock_state(mod_dir)
+        let fetches = t08_observe_network_fetches(
+          @utf8.decode_lossy(out_b),
+          err_b,
+          lock_before,
+          lock_after,
+        )
+        let desc : @checker.FrozenCoreBuildDescriptor = {
+          module_dir: rel_dir,
+          command_argv: argv,
+          lock_sha256_before: lock_before,
+          lock_sha256_after: lock_after,
+          network_fetches: fetches,
+          exit_code: rc,
+        }
+        match @checker.validate_frozen_core_build_descriptor(desc) {
+          Ok(_) => ()
+          Err(msg) => {
+            frozen_builds_ok = false
+            all_ok = false
+            all_errors.push(msg + " [" + rel_dir + "]")
+          }
+        }
+      }
+    }
+  }
+
+  // 6. Real Selune consumer manifest exact version + digest pin check (--consumer-manifest, Q06-04)
+  let mut consumer_manifests_checked = 0
+  let mut consumer_manifests_ok = true
+  for mpath in consumer_manifests {
+    consumer_manifests_checked = consumer_manifests_checked + 1
+    let raw = @fs.read_file_to_string(mpath) catch {
+      _ => {
+        consumer_manifests_ok = false
+        all_ok = false
+        all_errors.push(
+          "Q06-04: cannot read consumer pin manifest '" + mpath + "'",
+        )
+        continue
+      }
+    }
+    match @checker.parse_consumer_pin_manifest_json(raw) {
+      Err(e) => {
+        consumer_manifests_ok = false
+        all_ok = false
+        all_errors.push(e)
+      }
+      Ok(manifest) =>
+        match @checker.validate_consumer_module_pins(manifest, resolved_pins) {
+          Ok(_) => ()
+          Err(e) => {
+            consumer_manifests_ok = false
+            all_ok = false
+            all_errors.push(e)
+          }
+        }
+    }
+  }
+
+  // 7. Real staged prefix CLI installation check (--staged-prefix, Q06-05)
+  let staged_prefix_checked = staged_prefix != ""
+  let mut staged_prefix_ok = true
+  if staged_prefix_checked {
+    let (pref_link_rc, _, _) = run_capture(["test", "-L", staged_prefix], ".", [])
+    let real_sp = host_realpath(staged_prefix)
+    if !(@fs.is_dir(staged_prefix) catch { _ => false }) {
+      staged_prefix_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-05: staged prefix directory '" +
+        staged_prefix +
+        "' does not exist",
+      )
+    } else if pref_link_rc == 0 {
+      staged_prefix_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-05: staged prefix '" +
+        staged_prefix +
+        "' is a symlink (resolved='" +
+        real_sp +
+        "'); staged regular directory required",
+      )
+    } else if real_sp.contains("/_build/") ||
+      real_sp.has_suffix("/_build") ||
+      real_sp.contains("/target/") ||
+      real_sp.has_suffix("/target") {
+      staged_prefix_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-05: staged prefix '" +
+        staged_prefix +
+        "' resolves into mutable build directory '" +
+        real_sp +
+        "'",
+      )
+    } else {
+      let entries = collect_staged_prefix_entries(staged_prefix, staged_digests)
+      let rec : @checker.StagedPrefixInstallRecord = {
+        prefix_dir: staged_prefix,
+        entries,
+      }
+      match @checker.validate_staged_prefix_install(rec) {
+        Ok(_) => ()
+        Err(e) => {
+          staged_prefix_ok = false
+          all_ok = false
+          all_errors.push(e)
+        }
+      }
+    }
+  }
+
   let out = if json_mode {
     let sb = StringBuilder()
     sb.write_string("{\"ok\":")
     sb.write_string(if all_ok { "true" } else { "false" })
     sb.write_string(",\"core_modules_checked\":")
     sb.write_string(core_results.length().to_string())
+    sb.write_string(",\"transitive_modules_scanned\":")
+    sb.write_string(scanned_mod_count.to_string())
+    sb.write_string(",\"transitive_core_ok\":")
+    sb.write_string(if transitive_core_ok { "true" } else { "false" })
     sb.write_string(",\"mars_audit_count\":")
     sb.write_string(mars_audit_rep.count.to_string())
     sb.write_string(",\"mars_audit_all_identical\":")
     sb.write_string(if mars_audit_rep.all_identical { "true" } else { "false" })
     sb.write_string(",\"mars_audit_paths\":")
     write_json_str_array(sb, mars_audit_rep.paths)
+    sb.write_string(",\"engines_checked\":")
+    sb.write_string(if check_engines { "true" } else { "false" })
+    sb.write_string(",\"engines_ok\":")
+    sb.write_string(if engines_ok { "true" } else { "false" })
+    sb.write_string(",\"frozen_builds_checked\":")
+    sb.write_string(frozen_builds_checked.to_string())
+    sb.write_string(",\"frozen_builds_ok\":")
+    sb.write_string(if frozen_builds_ok { "true" } else { "false" })
+    sb.write_string(",\"consumer_manifests_checked\":")
+    sb.write_string(consumer_manifests_checked.to_string())
+    sb.write_string(",\"consumer_manifests_ok\":")
+    sb.write_string(if consumer_manifests_ok { "true" } else { "false" })
+    sb.write_string(",\"staged_prefix_checked\":")
+    sb.write_string(if staged_prefix_checked { "true" } else { "false" })
+    sb.write_string(",\"staged_prefix_ok\":")
+    sb.write_string(if staged_prefix_ok { "true" } else { "false" })
     sb.write_string(",\"errors\":")
     write_json_str_array(sb, all_errors)
     sb.write_char('}')
@@ -3897,8 +4494,18 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
       all_ok.to_string() +
       " core_modules=" +
       core_results.length().to_string() +
+      " transitive_modules=" +
+      scanned_mod_count.to_string() +
       " mars_audit_count=" +
-      mars_audit_rep.count.to_string(),
+      mars_audit_rep.count.to_string() +
+      " engines_checked=" +
+      check_engines.to_string() +
+      " frozen_builds=" +
+      frozen_builds_checked.to_string() +
+      " consumer_manifests=" +
+      consumer_manifests_checked.to_string() +
+      " staged_prefix=" +
+      staged_prefix_checked.to_string(),
     )
     for e in all_errors {
       lines.push("  FAIL: " + e)
@@ -4442,7 +5049,7 @@ fn print_usage() -> Unit {
     "  mars1 validate-pack <pack.json> [--format json]",
   )
   println(
-    "  mars1 check-packaging [--repo <dir>] [--engines] [--format json]",
+    "  mars1 check-packaging [--repo <dir>] [--engines] [--verify-frozen-builds] [--moon <exe>] [--consumer-manifest <path>]... [--staged-prefix <dir>] [--staged-digest <name>=<64-hex>]... [--format json]",
   )
   println(
     "  mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]",
