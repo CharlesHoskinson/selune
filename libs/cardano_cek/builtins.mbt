@@ -783,6 +783,17 @@ fn unwrap_int(v : CekValue) -> BigInt raise EvalErr {
 }
 
 ///|
+/// An integer argument that upstream reads as a 64-bit `Int`. A value outside
+/// the Int64 range is an evaluation failure.
+fn unwrap_int64_arg(v : CekValue, name : String) -> BigInt raise EvalErr {
+  let n = unwrap_int(v)
+  if n < k_bi_i64_min || n > k_bi_i64_max {
+    eval_fail(name + ": integer argument is outside the 64-bit range")
+  }
+  n
+}
+
+///|
 fn unwrap_bytes(v : CekValue) -> Bytes raise EvalErr {
   match v {
     Con(ByteString(bs)) => bs
@@ -877,9 +888,47 @@ fn arg_bs_mem(v : CekValue) -> Int64 {
 }
 
 ///|
-fn arg_str_mem(v : CekValue) -> Int64 {
+/// Size of a string argument of `appendString`, `equalsString` and `encodeUtf8`.
+/// Variant C: the number of characters (upstream `ExMemoryUsage Text`).
+/// Variant G: the UTF-8 byte length divided by 4, rounded down (upstream
+/// `TextCostedByByteLength`).
+fn arg_str_mem(variant : BuiltinVariant, v : CekValue) -> Int64 {
   match v {
-    Con(String(s)) => string_ex_mem(s)
+    Con(String(s)) =>
+      match variant {
+        VariantC => string_char_count(s)
+        VariantG => string_ex_mem(s) / 4L
+      }
+    _ => 0L
+  }
+}
+
+///|
+fn arg_val_outer_size(v : CekValue) -> Int64 {
+  match v {
+    Con(Value(lv)) => lv.entries.length().to_int64()
+    _ => 0L
+  }
+}
+
+///|
+/// Upstream `ValueOuterDepth`: `floor(log2(outer size)) + 1`, and 1 for the
+/// empty value.
+fn arg_val_outer_depth(v : CekValue) -> Int64 {
+  match v {
+    Con(Value(lv)) => {
+      let outer = lv.entries.length()
+      if outer > 0 { (log2_floor_int(outer) + 1).to_int64() } else { 1L }
+    }
+    _ => 0L
+  }
+}
+
+///|
+fn arg_array_len(v : CekValue) -> Int64 {
+  match v {
+    ArrayVal(_, items) => items.length().to_int64()
+    Con(ProtoArray(_, items)) => items.length().to_int64()
     _ => 0L
   }
 }
@@ -950,6 +999,7 @@ fn arg_int_literal(v : CekValue) -> Int64 {
 ///|
 /// Extract `(s0, s1, s2)` ExMem cost inputs for a saturated builtin call.
 fn builtin_cost_sizes(
+  variant : BuiltinVariant,
   f : DefaultFunction,
   args : Array[CekValue],
 ) -> (Int64, Int64, Int64) {
@@ -990,8 +1040,9 @@ fn builtin_cost_sizes(
     | VerifyEcdsaSecp256k1Signature
     | VerifySchnorrSecp256k1Signature =>
       (arg_bs_mem(args[0]), arg_bs_mem(args[1]), arg_bs_mem(args[2]))
-    AppendString | EqualsString => (arg_str_mem(args[0]), arg_str_mem(args[1]), 0L)
-    EncodeUtf8 => (arg_str_mem(args[0]), 0L, 0L)
+    AppendString | EqualsString =>
+      (arg_str_mem(variant, args[0]), arg_str_mem(variant, args[1]), 0L)
+    EncodeUtf8 => (arg_str_mem(variant, args[0]), 0L, 0L)
     DecodeUtf8 => (arg_bs_mem(args[0]), 0L, 0L)
     InsertCoin => (arg_val_depth(args[3]), 0L, 0L)
     EqualsData => (arg_data_mem(args[0]), arg_data_mem(args[1]), 0L)
@@ -1012,6 +1063,10 @@ fn builtin_cost_sizes(
     ValueData => (arg_val_size(args[0]), 0L, 0L)
     UnValueData => (arg_data_nodes(args[0]), 0L, 0L)
     ScaleValue => (arg_int_mem(args[0]), arg_val_size(args[1]), 0L)
+    MultiIndexArray => (arg_array_len(args[0]), arg_list_len(args[1]), 0L)
+    Policies => (arg_val_outer_size(args[0]), 0L, 0L)
+    KeepPolicies | DropPolicies =>
+      (arg_list_len(args[0]), arg_val_outer_depth(args[1]), 0L)
     Bls12_381_G1_scalarMul => (arg_int_mem(args[0]), 18L, 0L)
     Bls12_381_G2_scalarMul => (arg_int_mem(args[0]), 36L, 0L)
     Bls12_381_G1_hashToGroup | Bls12_381_G2_hashToGroup =>
@@ -1021,6 +1076,14 @@ fn builtin_cost_sizes(
     _ => (0L, 0L, 0L)
   }
 }
+
+///|
+/// Upstream `maximumIndexCount` for `multiIndexArray`.
+let k_multi_index_max : Int = 1024
+
+///|
+/// Upstream `policyFilterMaxIds` for `keepPolicies` and `dropPolicies`.
+let k_policy_filter_max_ids : Int = 256
 
 ///|
 fn eval_bitwise_combine(
@@ -1624,7 +1687,7 @@ fn execute_builtin(
     }
     ShiftByteString => {
       let bs = unwrap_bytes(args[0])
-      let shift_bi = unwrap_int(args[1])
+      let shift_bi = unwrap_int64_arg(args[1], "shiftByteString")
       let n = bs.length()
       if n == 0 {
         return Con(Constant::ByteString(bs))
@@ -1675,7 +1738,7 @@ fn execute_builtin(
     }
     RotateByteString => {
       let bs = unwrap_bytes(args[0])
-      let shift_bi = unwrap_int(args[1])
+      let shift_bi = unwrap_int64_arg(args[1], "rotateByteString")
       let n = bs.length()
       if n == 0 {
         return Con(Constant::ByteString(bs))
@@ -1766,6 +1829,84 @@ fn execute_builtin(
         Err(e) => eval_fail(e)
         Ok(nv) => Con(Constant::Value(nv))
       }
+    MultiIndexArray => {
+      let (elem_t, items) = unwrap_array(args[0])
+      let (_, idx_list) = unwrap_list(args[1])
+      let len = @bigint.BigInt::from_int(items.length())
+      let out : Array[CekValue] = []
+      let mut rest = idx_list
+      let mut n = 0
+      while true {
+        match rest.head_tail() {
+          None => break
+          Some((h, t)) => {
+            if n >= k_multi_index_max {
+              logs.push("multiIndexArray: too many indices (maximum is 1024)")
+              eval_fail("multiIndexArray: too many indices")
+            }
+            let i = unwrap_int(h)
+            if i < k_bigint_zero || i >= len {
+              logs.push("multiIndexArray: array index out of bounds")
+              logs.push("Index: " + i.to_string())
+              eval_fail("multiIndexArray: array index out of bounds")
+            }
+            out.push(items[i.to_int()])
+            n = n + 1
+            rest = t
+          }
+        }
+      }
+      ListVal(elem_t, CekList::from_values(out))
+    }
+    Policies => {
+      let lv = unwrap_value(args[0])
+      ListVal(
+        PlutusType::ByteString,
+        CekList::from_constants(
+          lv.entries.map(fn(e) { Constant::ByteString(e.currency) }),
+        ),
+      )
+    }
+    AssetCount =>
+      Con(Constant::Integer(@bigint.BigInt::from_int(unwrap_value(args[0]).size)))
+    KeepPolicies | DropPolicies => {
+      let keep = f is KeepPolicies
+      let (_, id_list) = unwrap_list(args[0])
+      let lv = unwrap_value(args[1])
+      // Upstream counts every element, repeated and over-long ids included.
+      if id_list.length() > k_policy_filter_max_ids {
+        eval_fail(
+          f.name() + ": maximum number of policy ids (256) exceeded",
+        )
+      }
+      let ids : Array[Bytes] = []
+      let mut rest = id_list
+      while true {
+        match rest.head_tail() {
+          None => break
+          Some((h, t)) => {
+            ids.push(unwrap_bytes(h))
+            rest = t
+          }
+        }
+      }
+      let out : Array[LedgerCurrencyEntry] = []
+      let mut total = 0
+      for entry in lv.entries {
+        let mut listed = false
+        for id in ids {
+          if id == entry.currency {
+            listed = true
+            break
+          }
+        }
+        if listed == keep {
+          out.push(entry)
+          total = total + entry.tokens.length()
+        }
+      }
+      Con(Constant::Value({ entries: out, size: total }))
+    }
 
     // --- BLS12-381 (honestly marked unsupported until BLS12-381 curve engine exists) ---
     Bls12_381_G1_add

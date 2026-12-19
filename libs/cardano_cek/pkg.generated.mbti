@@ -59,6 +59,12 @@ pub fn sha3_256(Bytes) -> Bytes
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum BuiltinVariant {
+  VariantC
+  VariantG
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CborDecodeLimits {
   max_bytes : Int32
   max_nodes : Int32
@@ -136,10 +142,12 @@ pub(all) struct CostModel {
   machine : MachineCosts
   slippage : Int32
   builtin_cpu_overrides : Array[(String, Int64)]
+  builtin_variant : BuiltinVariant
 }
 pub fn CostModel::default() -> Self
 pub fn CostModel::for_version(PlutusVersion) -> Self
 pub fn CostModel::language_view_tag(Self) -> String
+pub fn CostModel::upstream_testing() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DefaultFunction {
@@ -244,6 +252,11 @@ pub(all) enum DefaultFunction {
   ValueData
   UnValueData
   ScaleValue
+  MultiIndexArray
+  Policies
+  AssetCount
+  KeepPolicies
+  DropPolicies
 }
 pub fn DefaultFunction::arity(Self) -> Int32
 pub fn DefaultFunction::force_count(Self) -> Int32
