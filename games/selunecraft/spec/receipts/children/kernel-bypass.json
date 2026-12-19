@@ -1,7 +1,7 @@
 {
   "schema": "selunecraft.kernel_bypass_replay.v2",
-  "timestampUtc": "2026-12-06T05:01:05.719Z",
-  "siteRoot": "/home/charl/code/selune/site",
+  "timestampUtc": "2026-12-19T03:40:34.193Z",
+  "siteRoot": "/home/charl/code/selune-sf-v1/site",
   "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
   "passed": true,
   "part1_adapter_replay": {
@@ -72,7 +72,7 @@
         "expectedAppBundleFetched": true,
         "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
         "fetchedModuleUrls": [
-          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+          "http://127.0.0.1:43523/play/selunecraft_app_mbt.mjs?v=d06f54aa"
         ],
         "matchedSymbols": [],
         "detail": "sfxReady=true, ostDeckPlaying=true, contextState=running"
@@ -84,7 +84,7 @@
         "expectedAppBundleFetched": true,
         "servedAppSha256": null,
         "fetchedModuleUrls": [
-          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+          "http://127.0.0.1:43523/play/selunecraft_app_mbt.mjs?v=d06f54aa"
         ],
         "matchedSymbols": [
           "mc_audio_reduce_event->_M0FP49hoskinson11selunecraft3src3web24mc__audio__reduce__event"
@@ -98,12 +98,12 @@
         "expectedAppBundleFetched": true,
         "servedAppSha256": null,
         "fetchedModuleUrls": [
-          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+          "http://127.0.0.1:43523/play/selunecraft_app_mbt.mjs?v=d06f54aa"
         ],
         "matchedSymbols": [
           "mc_audio_prompt_visible->_M0FP49hoskinson11selunecraft3src3web26mc__audio__prompt__visible"
         ],
-        "detail": "pvCalls=75, bannerHidden=true, ostRouteStatus=Retry"
+        "detail": "pvCalls=47, bannerHidden=true, ostRouteStatus=Retry"
       },
       {
         "name": "bypass_neg_3_nav_lock_policy",
@@ -112,7 +112,7 @@
         "expectedAppBundleFetched": true,
         "servedAppSha256": null,
         "fetchedModuleUrls": [
-          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+          "http://127.0.0.1:43523/play/selunecraft_app_mbt.mjs?v=d06f54aa"
         ],
         "matchedSymbols": [
           "mc_nav_lock_policy->_M0FP49hoskinson11selunecraft3src3web21mc__nav__lock__policy"
@@ -126,7 +126,7 @@
         "expectedAppBundleFetched": true,
         "servedAppSha256": null,
         "fetchedModuleUrls": [
-          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+          "http://127.0.0.1:43523/play/selunecraft_app_mbt.mjs?v=d06f54aa"
         ],
         "matchedSymbols": [
           "mc_audio_reduce_event->_M0FP49hoskinson11selunecraft3src3web24mc__audio__reduce__event",
@@ -141,7 +141,7 @@
         "expectedAppBundleFetched": true,
         "servedAppSha256": null,
         "fetchedModuleUrls": [
-          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+          "http://127.0.0.1:43523/play/selunecraft_app_mbt.mjs?v=d06f54aa"
         ],
         "matchedSymbols": [
           "mc_audio_ost_cmd->_M0FP49hoskinson11selunecraft3src3web19mc__audio__ost__cmd"
@@ -155,7 +155,7 @@
         "expectedAppBundleFetched": true,
         "servedAppSha256": null,
         "fetchedModuleUrls": [
-          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+          "http://127.0.0.1:43523/play/selunecraft_app_mbt.mjs?v=d06f54aa"
         ],
         "matchedSymbols": [
           "mc_cam_mouse_delta_epoch->_M0FP49hoskinson11selunecraft3src3web28mc__cam__mouse__delta__epoch"
@@ -185,12 +185,12 @@
       {
         "name": "sol_r1_04_cold_cache_shipped_js_real_clock_8ms_budget",
         "passed": true,
-        "detail": "s42@6->1.2=net:7.241ms/gross:6.474ms(253y,gc=0), s7070@6->1.2=net:6.380ms/gross:6.363ms(251y,gc=0), s171717@6->1.2=net:6.333ms/gross:6.319ms(251y,gc=0), s42@7.5->1.2=net:7.632ms/gross:7.620ms(256y,gc=0), s42@5.5sus=net:6.656ms/gross:6.668ms(1164y,gc=0), s42@5.75sus=net:7.196ms/gross:7.193ms(1563y,gc=0), s7070@6.0sus=net:7.138ms/gross:7.133ms(2071y,gc=0), s171717@6.5sus=net:7.221ms/gross:7.255ms(5336y,gc=0)"
+        "detail": "s42@6->1.2=net:7.467ms/gross:6.473ms(275y,gc=0), s7070@6->1.2=net:6.760ms/gross:6.732ms(269y,gc=0), s171717@6->1.2=net:6.333ms/gross:6.317ms(272y,gc=0), s42@7.5->1.2=net:7.634ms/gross:7.620ms(269y,gc=0), s42@5.5sus=net:6.610ms/gross:6.749ms(1236y,gc=0), s42@5.75sus=net:6.666ms/gross:6.751ms(1458y,gc=0), s7070@6.0sus=net:6.784ms/gross:6.990ms(1981y,gc=0), s171717@6.5sus=net:7.080ms/gross:7.071ms(5336y,gc=0)"
       },
       {
         "name": "sol_r7_02_shipped_js_mid_chunk_slice_prefix_edit_reload_integrity",
         "passed": true,
-        "detail": "rev1 hash=2897876744422372934 reloaded cleanly with (1,2,1)=1 after 590 yields (zero follow-up save)"
+        "detail": "rev1 hash=2897876744422372934 reloaded cleanly with (1,2,1)=1 after 591 yields (zero follow-up save)"
       }
     ]
   }

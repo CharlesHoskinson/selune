@@ -1,11 +1,11 @@
 {
   "schema": "selunecraft-fault-suite/1",
-  "timestamp": "2026-12-06T04:59:58.892Z",
+  "timestamp": "2026-12-19T03:38:55.551Z",
   "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
   "servedAppSha256Source": "browser_response",
-  "baseUrl": "http://127.0.0.1:45801",
-  "gameUrl": "http://127.0.0.1:45801/play/index.html",
-  "launcherUrl": "http://127.0.0.1:45801/selunecraft-launcher.html",
+  "baseUrl": "http://127.0.0.1:46639",
+  "gameUrl": "http://127.0.0.1:46639/play/index.html",
+  "launcherUrl": "http://127.0.0.1:46639/selunecraft-launcher.html",
   "headless": true,
   "deadlinesMs": {
     "LOCK_RESPONSE_MS": 1000,
@@ -20,7 +20,7 @@
     "chromiumBin": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
     "chromiumRealPath": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
     "chromiumSha256": "377a9fc07b495c3b8d0ab8ec1fdfd153641759f9756fea34d8dfce4de82f5025",
-    "chromiumPid": 1250878,
+    "chromiumPid": 1761528,
     "executingExePath": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
     "executingExeSha256": "377a9fc07b495c3b8d0ab8ec1fdfd153641759f9756fea34d8dfce4de82f5025",
     "browserVersion": {
@@ -31,7 +31,7 @@
       "jsVersion": "15.6.75"
     },
     "flags": [
-      "--user-data-dir=/home/charl/.cache/ai-scratch/tmp/w2_p2/sc-cdp-profile-fi40jl",
+      "--user-data-dir=/tmp/sc-cdp-profile-UwhNLA",
       "--remote-debugging-port=0",
       "--no-first-run",
       "--no-default-browser-check",
@@ -128,7 +128,7 @@
         "trusted_chromium_input"
       ],
       "status": "PASS",
-      "durationMs": 23430,
+      "durationMs": 39583,
       "checks": {
         "passed": true,
         "preABlocked": true,
@@ -203,15 +203,15 @@
         "trusted_chromium_input"
       ],
       "status": "PASS",
-      "durationMs": 12782,
+      "durationMs": 16695,
       "checks": {
         "manifestIntercepted": true,
         "activationExpired": true,
         "intentSurvived": true,
         "startedWithin3s": true,
-        "startElapsedMs": 86,
+        "startElapsedMs": 234,
         "statusDuringDelay": "Loading",
-        "statusAfterRelease": "Verified",
+        "statusAfterRelease": "Retry",
         "ostDesiredId": "ost_02_sunlit_moonmeadow"
       },
       "subcases": {
@@ -221,9 +221,9 @@
           "activationExpired": true,
           "intentSurvived": true,
           "startedWithin3s": true,
-          "startElapsedMs": 86,
+          "startElapsedMs": 234,
           "statusDuringDelay": "Loading",
-          "statusAfterRelease": "Verified",
+          "statusAfterRelease": "Retry",
           "ostDesiredId": "ost_02_sunlit_moonmeadow"
         }
       },
@@ -249,7 +249,7 @@
         "trusted_chromium_input"
       ],
       "status": "PASS",
-      "durationMs": 10461,
+      "durationMs": 16033,
       "checks": {
         "f3aPassed": true,
         "f3bPassed": true
@@ -259,7 +259,7 @@
           "passed": true,
           "f3aIntercepted": true,
           "retryExposedWithin12s": true,
-          "retryElapsedMs": 1026,
+          "retryElapsedMs": 1167,
           "lastStatusA": "Retry",
           "falselyVerifiedA": false
         },
@@ -282,11 +282,11 @@
         },
         {
           "kind": "http",
-          "text": "404 http://127.0.0.1:45801/play/audio/ost/manifest.json"
+          "text": "404 http://127.0.0.1:46639/play/audio/ost/manifest.json"
         },
         {
           "kind": "http",
-          "text": "404 http://127.0.0.1:45801/play/audio/ost/manifest.json"
+          "text": "404 http://127.0.0.1:46639/play/audio/ost/manifest.json"
         },
         {
           "kind": "console",
@@ -294,7 +294,7 @@
         },
         {
           "kind": "http",
-          "text": "404 http://127.0.0.1:45801/play/audio/ost/album.json"
+          "text": "404 http://127.0.0.1:46639/play/audio/ost/album.json"
         }
       ],
       "unexpectedErrors": {
@@ -318,7 +318,7 @@
         "reducer_injection"
       ],
       "status": "PASS",
-      "durationMs": 8299,
+      "durationMs": 12302,
       "checks": {
         "passed": true,
         "hookAvailable": true,
@@ -349,7 +349,7 @@
           "passed": true,
           "sfxReady": true,
           "ostDeckPlaying": true,
-          "eventsDelta": 3
+          "eventsDelta": 2
         }
       },
       "allowedErrors": [],
@@ -374,7 +374,7 @@
         "reducer_injection"
       ],
       "status": "PASS",
-      "durationMs": 12760,
+      "durationMs": 18851,
       "checks": {
         "f5aPassed": true,
         "f5bPassed": true
@@ -384,7 +384,7 @@
           "passed": true,
           "hookAvailable": true,
           "recoveredWithin5s": true,
-          "recoveryElapsedMs": 1706,
+          "recoveryElapsedMs": 1634,
           "zeroRoutedNodes": true,
           "zeroFullTrackDecodes": true,
           "fixtureResult": {
@@ -398,7 +398,7 @@
         "F5b_p0_transport_stall": {
           "passed": true,
           "injectedFailure": true,
-          "failedUrl": "http://127.0.0.1:45801/play/audio/ost/ost_02_sunlit_moonmeadow.mp3",
+          "failedUrl": "http://127.0.0.1:46639/play/audio/ost/ost_02_sunlit_moonmeadow.mp3",
           "p0CleanArchitecture": true,
           "p0TruthfulOrRecovered": true,
           "ostRouteStatus": "Verified",
@@ -436,7 +436,7 @@
         "reducer_injection"
       ],
       "status": "PASS",
-      "durationMs": 12799,
+      "durationMs": 15652,
       "checks": {
         "passed": true,
         "reqCountDuringDelay": 1,
@@ -529,7 +529,7 @@
         "trusted_chromium_input"
       ],
       "status": "PASS",
-      "durationMs": 19510,
+      "durationMs": 23536,
       "checks": {
         "rawLatched": true,
         "fallbackUsable": true,
@@ -550,11 +550,11 @@
         "F7b_standard_denial_and_timeout": {
           "passed": true,
           "fallbackUsable": true,
-          "yawDeltaRad": -1.4147
+          "yawDeltaRad": -1.248
         },
         "F7c_escape_cooldown_and_rate_cap": {
           "passed": true,
-          "escapeCooldownMs": 1046,
+          "escapeCooldownMs": 1038,
           "maxCallsIn2s": 2,
           "callsUnder10": true
         },
@@ -575,7 +575,7 @@
           "zombieDemoted": true,
           "noRecoveryMining": true,
           "recoveryLookWorks": true,
-          "recoveryLookDeltaRad": 1.2813,
+          "recoveryLookDeltaRad": 0.6992,
           "lockStateDuringZombie": "Suspect",
           "recoveryCount": 1
         },
@@ -608,7 +608,7 @@
         "trusted_chromium_input"
       ],
       "status": "PASS",
-      "durationMs": 24645,
+      "durationMs": 32320,
       "checks": {
         "f8a": true,
         "f8b": true,
@@ -641,8 +641,8 @@
           "validSavedAck": true,
           "reloadedWorld": {
             "ok": true,
-            "worldId": "w-42-1-b762947840x765810759",
-            "expectedWorldId": "w-42-1-b762947840x765810759",
+            "worldId": "w-42-1-b386704597x194201913",
+            "expectedWorldId": "w-42-1-b386704597x194201913",
             "saveRev": 1,
             "expectedSaveRev": 1,
             "voxelDeltaCount": 1,
@@ -663,8 +663,8 @@
             "saveRev": 1,
             "error": null
           },
-          "activeWorldId": "w-42-1-b762947840x765810759",
-          "idbSaveRev": 1,
+          "activeWorldId": "w-42-2-b386132788x890638912",
+          "idbSaveRev": 3,
           "idbVoxelEdits": 0,
           "idbWorldHash": "17823272070858958795"
         }
@@ -691,7 +691,7 @@
         "trusted_chromium_input"
       ],
       "status": "PASS",
-      "durationMs": 10192,
+      "durationMs": 13413,
       "checks": {
         "stallHintAppeared": true,
         "kbFallbackWorked": true,

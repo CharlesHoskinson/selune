@@ -4,11 +4,11 @@
   "manifest_sha256": "dd443f449a7d0cb485851ad80418cdfd22a1f3d1f9aa4aa2e85c7bac57ca8376",
   "models_aggregate_sha256": "c76bc4e9bb9eb273689bfab26ed79e657ced964ae2371c1cc01524e5c4b19fa2",
   "git": {
-    "head": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
-    "tree": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+    "head": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
+    "tree": "78cea807a77401c4af7df490837967d951b6bce6",
     "dirty": false
   },
-  "models_dir": "/home/charl/code/selune/site/play/assets/models",
+  "models_dir": "/home/charl/code/selune-sf-v1/site/play/assets/models",
   "manifest_schema": "selunecraft-v3-models-manifest/1",
   "expected_count": 59,
   "disk_glb_count": 59,

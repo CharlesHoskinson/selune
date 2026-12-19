@@ -5,10 +5,10 @@
   "frames": 600,
   "flavor": "both",
   "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
-  "startedAt": "2026-12-06T04:56:42.190Z",
-  "finishedAt": "2026-12-06T04:57:43.046Z",
-  "head_sha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
-  "tree_sha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+  "startedAt": "2026-12-19T03:33:55.414Z",
+  "finishedAt": "2026-12-19T03:35:45.893Z",
+  "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
+  "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
   "gitDirty": false,
   "strictClean": true,
   "gates": {
@@ -25,8 +25,8 @@
       "ok": true,
       "webV3ExternJsDecls": 0,
       "webV3InlineJsLines": 0,
-      "jenevelleExternJsDecls": 947,
-      "jenevelleInlineJsLines": 9213
+      "jenevelleExternJsDecls": 383,
+      "jenevelleInlineJsLines": 4944
     },
     "SWB3-005": {
       "ok": true,
@@ -98,8 +98,8 @@
   "details": {
     "provenance": {
       "ok": true,
-      "head_sha": "8204e0475e9f99cc4f9303b3a1cedebc27593786",
-      "tree_sha": "12cdb4a3227d84a95c5b971b555f86beb5161a5f",
+      "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
+      "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
       "gitDirty": false,
       "strictClean": true,
       "violations": []
@@ -270,9 +270,9 @@
         "hits": []
       },
       "jenevelle": {
-        "scannedFiles": 268,
-        "totalDecls": 947,
-        "totalInlineJsLines": 9213
+        "scannedFiles": 272,
+        "totalDecls": 383,
+        "totalInlineJsLines": 4944
       },
       "violations": []
     },
@@ -625,20 +625,20 @@
             "fetchedExpectedAppModule": true,
             "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
             "urls": [
-              "http://127.0.0.1:46065/selunecraft_app_mbt.mjs?v=d06f54aa",
-              "http://127.0.0.1:46065/selunecraft_worker_mbt.mjs?v=20261205v3"
+              "http://127.0.0.1:35065/selunecraft_app_mbt.mjs?v=d06f54aa",
+              "http://127.0.0.1:35065/selunecraft_worker_mbt.mjs?v=20261205v3"
             ]
           },
           "glbBootSettle": {
             "settled": true,
-            "elapsedMs": 47,
+            "elapsedMs": 103,
             "glbParsedCount": 59,
             "glbErrorCount": 0,
             "glbExpectedCount": 59
           },
           "streamSettle": {
             "settled": true,
-            "elapsedMs": 1060,
+            "elapsedMs": 2196,
             "stableFrames": 20,
             "loaded7x7": 49,
             "v3WorkerGenCompletions": 61,
@@ -691,7 +691,7 @@
               "v3Mode": true,
               "y": 24,
               "v3RenderThreadGenCalls": 0,
-              "packedSubchunkCount": 18,
+              "packedSubchunkCount": 20,
               "digest": "217e3a7c12961d17231abe2503d01a25ec596ef62a44aa17df10e678709808e2"
             }
           },
@@ -721,13 +721,13 @@
             "fetchedExpectedBridge": true,
             "fetchedExpectedWasm": true,
             "urls": [
-              "http://127.0.0.1:46065/selune_wasm_gc_bridge_v3.mjs?v=d06f54aa",
-              "http://127.0.0.1:46065/selunecraft_app_mbt.mjs?v=d06f54aa",
-              "http://127.0.0.1:46065/selunecraft_loader_v3.mjs?v=d06f54aa",
-              "http://127.0.0.1:46065/selunecraft_worker_mbt.mjs?v=20261205v3"
+              "http://127.0.0.1:35065/selune_wasm_gc_bridge_v3.mjs?v=d06f54aa",
+              "http://127.0.0.1:35065/selunecraft_app_mbt.mjs?v=d06f54aa",
+              "http://127.0.0.1:35065/selunecraft_loader_v3.mjs?v=d06f54aa",
+              "http://127.0.0.1:35065/selunecraft_worker_mbt.mjs?v=20261205v3"
             ],
             "wasmUrls": [
-              "http://127.0.0.1:46065/selunecraft_app_wasm_gc.wasm?v=d06f54aa"
+              "http://127.0.0.1:35065/selunecraft_app_wasm_gc.wasm?v=d06f54aa"
             ]
           },
           "honestScopeNote": "index_wasm_gc.html instantiates selunecraft_app_wasm_gc.wasm and executes the ABI v3 boot handshake and linear staging arena preview, then imports selunecraft_app_mbt.mjs for the interactive frame loop. 600-frame zero-alloc attestation belongs exclusively to the primary js profile (index.html).",
