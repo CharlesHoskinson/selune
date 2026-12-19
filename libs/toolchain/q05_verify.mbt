@@ -445,6 +445,187 @@ pub fn backend_invoke_verified_file(
 }
 
 ///|
+/// Q05-05 (W1-09 r3): Mandatory default active-architecture binary SHA-256
+/// verification backed by the proved `@proofs.q05_mandatory_exec_single_lock_gate`
+/// kernel. Rejects missing/invalid lock (`lock_opt = None`), non-reused lock
+/// (`single_lock_reused = false`), missing tool pin, `NEEDS-RUN`, unsupported
+/// architecture, missing binary, or hash mismatch with `ToolError` (`command = None`).
+pub fn backend_preexec_verify_mandatory_lock(
+  lock_opt : ResolvedLock?,
+  single_lock_reused : Bool,
+  arch : LockArch,
+  req : BackendExecRequest,
+  binary_bytes : Bytes?,
+  lock_error_detail? : String,
+) -> BackendPreExecResult {
+  match lock_opt {
+    None => {
+      let code = @proofs.q05_mandatory_exec_single_lock_gate(
+        false,
+        false,
+        arch.to_code(),
+        0,
+        binary_bytes is Some(_),
+        false,
+      )
+      let detail = match lock_error_detail {
+        Some(m) => "backend aborted: " + m
+        None => "backend aborted: missing or invalid toolchain lock"
+      }
+      {
+        tool: req.tool,
+        arch,
+        verdict: lock_verdict_from_code(code),
+        verified_sha256: None,
+        command: None,
+        executed: false,
+        detail,
+      }
+    }
+    Some(lock) => {
+      let actual_sha = match binary_bytes {
+        Some(b) => Some(sha256_bytes_hex(b))
+        None => None
+      }
+      match lock.find_tool(req.tool) {
+        None => {
+          let code = @proofs.q05_mandatory_exec_single_lock_gate(
+            true,
+            single_lock_reused,
+            arch.to_code(),
+            0,
+            binary_bytes is Some(_),
+            false,
+          )
+          {
+            tool: req.tool,
+            arch,
+            verdict: lock_verdict_from_code(code),
+            verified_sha256: None,
+            command: None,
+            executed: false,
+            detail: "backend aborted: required active-arch pin missing in resolved lock for tool '" +
+            req.tool +
+            "'",
+          }
+        }
+        Some(pin_entry) => {
+          let expected_opt = pin_entry.pins.pin_for_arch(arch)
+          let pin_state = classify_pin_digest(expected_opt)
+          let sha_matches = check_sha_matches(pin_state, actual_sha)
+          let code = @proofs.q05_mandatory_exec_single_lock_gate(
+            true,
+            single_lock_reused,
+            arch.to_code(),
+            pin_state.to_code(),
+            binary_bytes is Some(_),
+            sha_matches,
+          )
+          let verdict = lock_verdict_from_code(code)
+          if verdict == Passed {
+            let cmd : CommandSpec = {
+              program: req.binary_path,
+              args: req.args,
+              cwd: req.cwd,
+              env: req.env,
+            }
+            {
+              tool: req.tool,
+              arch,
+              verdict: Passed,
+              verified_sha256: actual_sha,
+              command: Some(cmd),
+              executed: false,
+              detail: "pre-exec binary sha256 verified via single resolved lock for " +
+              arch.canonical_name(),
+            }
+          } else {
+            let detail = if !single_lock_reused {
+              "backend aborted: execution must reuse the single resolved lock"
+            } else if arch.to_code() == 0 {
+              "backend aborted: unsupported architecture " +
+              arch.canonical_name()
+            } else if pin_state == Missing {
+              "backend aborted: missing binary sha256 pin for " +
+              req.tool +
+              " (" +
+              arch.canonical_name() +
+              ")"
+            } else if pin_state == NeedsRun {
+              "backend aborted: tool carries NEEDS-RUN pin for " +
+              req.tool +
+              " (" +
+              arch.canonical_name() +
+              ")"
+            } else if binary_bytes is None {
+              "backend aborted: binary missing or unreadable at " +
+              req.binary_path
+            } else {
+              "backend aborted: binary sha256 mismatch for " +
+              req.tool +
+              " (" +
+              arch.canonical_name() +
+              ")"
+            }
+            {
+              tool: req.tool,
+              arch,
+              verdict,
+              verified_sha256: None,
+              command: None,
+              executed: false,
+              detail,
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Q05-05 (W1-09 r3): Mandatory disk-backed verified execution enforcing single
+/// resolved lock reuse and active-architecture binary SHA-256 verification.
+/// Never invokes `runner` when lock resolution failed, tool pin is missing, or
+/// binary SHA-256 differs.
+pub fn backend_invoke_mandatory_lock_file(
+  lock_opt : ResolvedLock?,
+  single_lock_reused : Bool,
+  arch : LockArch,
+  req : BackendExecRequest,
+  runner : (CommandSpec) -> LockVerdict,
+  lock_error_detail? : String,
+) -> BackendPreExecResult {
+  let bytes_opt = match lock_opt {
+    Some(_) => read_bytes_fail_closed(req.binary_path)
+    None => None
+  }
+  let pre = backend_preexec_verify_mandatory_lock(
+    lock_opt,
+    single_lock_reused,
+    arch,
+    req,
+    bytes_opt,
+    lock_error_detail?,
+  )
+  match (pre.verdict, pre.command) {
+    (Passed, Some(cmd)) => {
+      let run_verdict = runner(cmd)
+      {
+        tool: pre.tool,
+        arch: pre.arch,
+        verdict: run_verdict,
+        verified_sha256: pre.verified_sha256,
+        command: Some(cmd),
+        executed: true,
+        detail: pre.detail,
+      }
+    }
+    _ => pre
+  }
+}
+
+///|
 fn array_contains_str(items : Array[String], target : String) -> Bool {
   for x in items {
     if x == target {

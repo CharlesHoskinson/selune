@@ -357,13 +357,18 @@ test "W1-09 CLI entry points: doctor, exec, install, check-install-plan, and mac
   )
   assert_eq(cont_ok_rc, 0)
 
-  // 5. Q14-30 CLI prove machine-int:
-  // (a) Valid derived prelude dir passes and exports exact dir.
-  let prove_ok = cli_prepare_prove_machine_int(
-    Some(lock_path),
+  // 5. Q14-30 CLI prove machine-int (single resolved lock reused through prelude & execution):
+  // (a) Valid derived prelude dir passes prelude verification on the resolved lock.
+  let resolved_for_prove = match resolve_cli_lock(Some(lock_path), tmp, [], None) {
+    Ok((r, _)) => r
+    Err(m) => {
+      host_rm_rf(tmp)
+      fail("expected lock to resolve: " + m)
+    }
+  }
+  let prove_ok = cli_prepare_prove_machine_int_with_lock(
+    resolved_for_prove,
     tmp,
-    [],
-    None,
     prelude_dir,
     None,
     None,
@@ -371,32 +376,449 @@ test "W1-09 CLI entry points: doctor, exec, install, check-install-plan, and mac
     None,
   )
   assert_true(prove_ok is Ok(_))
-  // (b) Differing prelude file vs exported dir rejected!
-  let prove_diff = cli_prepare_prove_machine_int(
+  // (b) Differing prelude file vs exported dir rejected BEFORE execution!
+  let (_, _, prove_diff_err) = cli_run_prove_verified(
     Some(lock_path),
     tmp,
     [],
     None,
-    prelude_dir,
+    None,
+    None,
+    true,
+    Some(prelude_dir),
     Some(other_prelude_file),
     None,
     true,
     None,
+    Some([("PATH", tmp)]),
+    true,
   )
-  assert_true(prove_diff is Err(_))
-  // (c) Missing prelude pin in lockfile rejected!
-  let prove_no_pin = cli_prepare_prove_machine_int(
+  assert_true(prove_diff_err is Some(_))
+  // (c) Missing prelude pin in lockfile rejected BEFORE execution!
+  let (_, _, prove_no_pin_err) = cli_run_prove_verified(
     Some(no_prelude_lock_path),
     tmp,
     [],
     None,
-    prelude_dir,
+    None,
+    None,
+    true,
+    Some(prelude_dir),
     None,
     None,
     true,
     None,
+    Some([("PATH", tmp)]),
+    true,
   )
-  assert_true(prove_no_pin is Err(_))
+  assert_true(prove_no_pin_err is Some(_))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "W1-09 r3: default invocation with NO moon pin in lock must fail closed and never execute PATH moon" {
+  if !host_is_native() {
+    return
+  }
+  let tmp = match host_mkdtemp("mbt-w1-09-r3-nopin-") {
+    Some(d) => d
+    None => fail("failed creating temp dir")
+  }
+  let fake_moon = path_join(tmp, "moon")
+  let marker = path_join(tmp, "no_pin_moon_ran.txt")
+  let script = "#!/bin/sh\necho RAN > \"" + marker + "\"\nexit 0\n"
+  @fs.write_string_to_file(fake_moon, script) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write fake_moon failed")
+    }
+  }
+  ignore(
+    host_run_cmd(
+      ["chmod", "+x", fake_moon],
+      tmp,
+      [],
+      false,
+      path_join(tmp, "c.out"),
+      path_join(tmp, "c.err"),
+    ),
+  )
+  // Valid lockfile with NO [moon] pin at all.
+  let lock_toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\n\n[z3]\nversion = \"5.5.0\"\nbinary_sha256_linux_x86_64 = \"22c543de90fc2b0b46f41677bd06e1c1404ea3ba844b3e8c3f4c18eecd5434c9\"\n"
+  @fs.write_string_to_file(path_join(tmp, "toolchain.lock"), lock_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write toolchain.lock failed")
+    }
+  }
+  let run = run_moon_captured(
+    ["check", "--output-json"],
+    tmp,
+    Some([("PATH", tmp), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+  )
+  let ran = @fs.path_exists(marker)
+  host_rm_rf(tmp)
+  assert_false(ran)
+  assert_eq(run.exit_code, 126)
+  assert_true(run.stderr.contains("tool-error"))
+}
+
+///|
+test "W1-09 r3: default invocation with invalid/malformed lock must fail closed and never execute PATH moon" {
+  if !host_is_native() {
+    return
+  }
+  let tmp = match host_mkdtemp("mbt-w1-09-r3-badlock-") {
+    Some(d) => d
+    None => fail("failed creating temp dir")
+  }
+  let fake_moon = path_join(tmp, "moon")
+  let marker = path_join(tmp, "bad_lock_moon_ran.txt")
+  let script = "#!/bin/sh\necho RAN > \"" + marker + "\"\nexit 0\n"
+  @fs.write_string_to_file(fake_moon, script) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write fake_moon failed")
+    }
+  }
+  ignore(
+    host_run_cmd(
+      ["chmod", "+x", fake_moon],
+      tmp,
+      [],
+      false,
+      path_join(tmp, "c.out"),
+      path_join(tmp, "c.err"),
+    ),
+  )
+  // Malformed TOML lockfile.
+  @fs.write_string_to_file(
+    path_join(tmp, "toolchain.lock"),
+    "[moonbit\nnot_a_valid_line_without_equals\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write malformed toolchain.lock failed")
+    }
+  }
+  let run = run_moon_captured(
+    ["check", "--output-json"],
+    tmp,
+    Some([("PATH", tmp), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+  )
+  let ran = @fs.path_exists(marker)
+  host_rm_rf(tmp)
+  assert_false(ran)
+  assert_eq(run.exit_code, 126)
+  assert_true(run.stderr.contains("tool-error"))
+}
+
+///|
+test "W1-09 r3: prove --machine-int reuses single lane-resolved lock for both prelude and moon binary verification" {
+  if !host_is_native() {
+    return
+  }
+  let tmp = match host_mkdtemp("mbt-w1-09-r3-lane-moon-") {
+    Some(d) => d
+    None => fail("failed creating temp dir")
+  }
+  let lane_moon = path_join(tmp, "moon")
+  let lane_marker = path_join(tmp, "lane_moon_ran.txt")
+  let lane_script = "#!/bin/sh\nprintf '%s' \"$MOON_PROVE_PRELUDE_OVERRIDE\" > \"" +
+    lane_marker +
+    "\"\nexit 0\n"
+  @fs.write_string_to_file(lane_moon, lane_script) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lane_moon failed")
+    }
+  }
+  ignore(
+    host_run_cmd(
+      ["chmod", "+x", lane_moon],
+      tmp,
+      [],
+      false,
+      path_join(tmp, "c.out"),
+      path_join(tmp, "c.err"),
+    ),
+  )
+  let lane_moon_bytes = @fs.read_file_to_bytes(lane_moon) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("read lane_moon failed")
+    }
+  }
+  let lane_moon_sha = sha256_bytes_hex(lane_moon_bytes)
+  let core_moon_sha = "1111111111111111111111111111111111111111111111111111111111111111"
+
+  let prelude_dir = path_join(tmp, "prelude_proof_machine_int")
+  ignore(host_mkdir_p(prelude_dir))
+  let prelude_bytes = b"(* w1-09 r3 lane-resolved prelude *)\n"
+  let prelude_sha = sha256_bytes_hex(prelude_bytes)
+  @fs.write_bytes_to_file(
+    path_join(prelude_dir, "moonbit_builtin_prelude.mlw"),
+    prelude_bytes,
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write prelude failed")
+    }
+  }
+
+  let lane_path = path_join(tmp, "proof.lock")
+  let lane_toml = "[lane]\nname = \"proof\"\nreferenced_tools = []\n\n[override.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
+    lane_moon_sha +
+    "\"\nbinary_sha256_linux_aarch64 = \"" +
+    lane_moon_sha +
+    "\"\n"
+  @fs.write_string_to_file(lane_path, lane_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lane_path failed")
+    }
+  }
+  let lane_sha = @tc.sha256_utf8_hex(lane_toml)
+
+  let lock_path = path_join(tmp, "toolchain.lock")
+  let core_toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    core_moon_sha +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+    core_moon_sha +
+    "\"\n\n[prelude]\nmachine_int_prelude_sha256 = \"" +
+    prelude_sha +
+    "\"\n\n[lane_bindings.proof]\npath = \"" +
+    lane_path +
+    "\"\nsha256 = \"" +
+    lane_sha +
+    "\"\n\n[scoped_override.proof.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
+    lane_moon_sha +
+    "\"\nbinary_sha256_linux_aarch64 = \"" +
+    lane_moon_sha +
+    "\"\nreason = \"proof lane moon pin override\"\n"
+  @fs.write_string_to_file(lock_path, core_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lock_path failed")
+    }
+  }
+
+  // 1. Single resolved lock for lane "proof" verifies BOTH prelude AND lane-overridden moon!
+  let (run, tc_dig_opt, prelude_err) = cli_run_prove_verified(
+    Some(lock_path),
+    tmp,
+    [lane_path],
+    Some("proof"),
+    None,
+    None,
+    true,
+    Some(prelude_dir),
+    None,
+    None,
+    true,
+    None,
+    Some([("PATH", tmp), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+  )
+  assert_true(prelude_err is None)
+  assert_true(tc_dig_opt is Some(_))
+  let ran_ok = @fs.path_exists(lane_marker)
+  let seen_override = @fs.read_file_to_string(lane_marker) catch { _ => "" }
+  assert_true(ran_ok)
+  assert_eq(run.exit_code, 0)
+  assert_eq(seen_override, prelude_dir)
+
+  // 2. Under lane "proof", a binary whose hash matches the CORE moon pin (NOT the
+  //    lane override!) MUST be rejected with tool-error and ZERO execution!
+  let core_dir = path_join(tmp, "core_bin")
+  ignore(host_mkdir_p(core_dir))
+  let core_moon = path_join(core_dir, "moon")
+  let core_marker = path_join(tmp, "core_moon_ran.txt")
+  let core_script = "#!/bin/sh\necho CORE_RAN > \"" + core_marker + "\"\nexit 0\n"
+  @fs.write_string_to_file(core_moon, core_script) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write core_moon failed")
+    }
+  }
+  ignore(
+    host_run_cmd(
+      ["chmod", "+x", core_moon],
+      tmp,
+      [],
+      false,
+      path_join(tmp, "c2.out"),
+      path_join(tmp, "c2.err"),
+    ),
+  )
+  let real_core_bytes = @fs.read_file_to_bytes(core_moon) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("read core_moon failed")
+    }
+  }
+  let real_core_sha = sha256_bytes_hex(real_core_bytes)
+  // Rewrite core lock so core moon pin = real_core_sha while lane override = lane_moon_sha.
+  let lock2_path = path_join(tmp, "toolchain_both.lock")
+  let core2_toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    real_core_sha +
+    "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+    real_core_sha +
+    "\"\n\n[prelude]\nmachine_int_prelude_sha256 = \"" +
+    prelude_sha +
+    "\"\n\n[lane_bindings.proof]\npath = \"" +
+    lane_path +
+    "\"\nsha256 = \"" +
+    lane_sha +
+    "\"\n\n[scoped_override.proof.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
+    lane_moon_sha +
+    "\"\nbinary_sha256_linux_aarch64 = \"" +
+    lane_moon_sha +
+    "\"\nreason = \"proof lane moon pin override\"\n"
+  @fs.write_string_to_file(lock2_path, core2_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write lock2_path failed")
+    }
+  }
+  let (core_rej, _, core_pre_err) = cli_run_prove_verified(
+    Some(lock2_path),
+    tmp,
+    [lane_path],
+    Some("proof"),
+    None,
+    None,
+    true,
+    Some(prelude_dir),
+    None,
+    None,
+    true,
+    None,
+    Some([("PATH", core_dir), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+  )
+  assert_true(core_pre_err is None)
+  assert_eq(core_rej.exit_code, 126)
+  assert_true(core_rej.stderr.contains("tool-error"))
+  assert_false(@fs.path_exists(core_marker))
+
+  // 3. Default `run_moon_captured_verified` with lane lock also enforces lane-specific moon pin!
+  let (chk_lane_ok, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    tmp,
+    Some([("PATH", tmp), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+    Some(lock2_path),
+    [lane_path],
+    Some("proof"),
+    None,
+    None,
+  )
+  assert_eq(chk_lane_ok.exit_code, 0)
+
+  let (chk_lane_rej, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    tmp,
+    Some([("PATH", core_dir), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+    Some(lock2_path),
+    [lane_path],
+    Some("proof"),
+    None,
+    None,
+  )
+  assert_eq(chk_lane_rej.exit_code, 126)
+  assert_true(chk_lane_rej.stderr.contains("tool-error"))
+  assert_false(@fs.path_exists(core_marker))
+
+  // 4. verify-m0 with missing moon pin / invalid lock fails closed with 0 snapshots!
+  let bad_m0_lock = path_join(tmp, "no_moon.lock")
+  @fs.write_string_to_file(
+    bad_m0_lock,
+    "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write bad_m0_lock failed")
+    }
+  }
+  let m0_rep = run_verify_m0(tmp, 1, Some(path_join(tmp, "m0s")), Some(bad_m0_lock))
+  assert_false(m0_rep.passed)
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "W1-09 r3: default invocation with NEEDS-RUN active-arch moon pin or missing lock never executes binary" {
+  if !host_is_native() {
+    return
+  }
+  let tmp = match host_mkdtemp("mbt-w1-09-r3-needsrun-") {
+    Some(d) => d
+    None => fail("failed creating temp dir")
+  }
+  let fake_moon = path_join(tmp, "moon")
+  let marker = path_join(tmp, "needsrun_moon_ran.txt")
+  let script = "#!/bin/sh\necho RAN > \"" + marker + "\"\nexit 0\n"
+  @fs.write_string_to_file(fake_moon, script) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write fake_moon failed")
+    }
+  }
+  ignore(
+    host_run_cmd(
+      ["chmod", "+x", fake_moon],
+      tmp,
+      [],
+      false,
+      path_join(tmp, "c.out"),
+      path_join(tmp, "c.err"),
+    ),
+  )
+  let lock_path = path_join(tmp, "needsrun.lock")
+  @fs.write_string_to_file(
+    lock_path,
+    "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon_binary_sha256_linux_x86_64 = \"NEEDS-RUN\"\nmoon_binary_sha256_linux_aarch64 = \"NEEDS-RUN\"\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write needsrun.lock failed")
+    }
+  }
+  let (nr_out, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    tmp,
+    Some([("PATH", tmp), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+    Some(lock_path),
+    [],
+    None,
+    None,
+    None,
+  )
+  assert_eq(nr_out.exit_code, 126)
+  assert_true(nr_out.stderr.contains("tool-error"))
+  assert_false(@fs.path_exists(marker))
+
+  // Nonexistent explicit lock path -> tool-error and 0 execution!
+  let (miss_out, _) = run_moon_captured_verified(
+    ["check", "--output-json"],
+    tmp,
+    Some([("PATH", tmp), ("LC_ALL", "C"), ("TZ", "UTC")]),
+    true,
+    Some(path_join(tmp, "does_not_exist.lock")),
+    [],
+    None,
+    None,
+    None,
+  )
+  assert_eq(miss_out.exit_code, 126)
+  assert_true(miss_out.stderr.contains("tool-error"))
+  assert_false(@fs.path_exists(marker))
 
   host_rm_rf(tmp)
 }

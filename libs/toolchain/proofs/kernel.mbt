@@ -489,6 +489,54 @@ pub fn q14_prelude_verified_dir_gate(
 }
 
 ///|
+/// Q05-05 (W1-09 r3): Mandatory default active-architecture binary verification
+/// gate with single resolved lock reuse.
+/// Returns `1` (`passed`, execution permitted) iff:
+/// - the core + lane lock resolved cleanly (`lock_resolved_ok == true`),
+/// - that single resolved lock is reused through execution (`single_lock_reused == true`),
+/// - the active architecture is supported (`1 = x86_64` or `2 = aarch64`),
+/// - the active-architecture tool pin is a concrete SHA-256 (`pin_state == 3`;
+///   never Missing = 0, NEEDS-RUN = 1, or InvalidFormat = 2),
+/// - the binary exists on disk (`binary_exists == true`), and
+/// - its live SHA-256 matches the resolved lock pin (`sha256_matches == true`).
+/// Otherwise returns `9` (`tool-error`) with ZERO silent fallthrough.
+pub fn q05_mandatory_exec_single_lock_gate(
+  lock_resolved_ok : Bool,
+  single_lock_reused : Bool,
+  arch_code : Int,
+  pin_state : Int,
+  binary_exists : Bool,
+  sha256_matches : Bool,
+) -> Int where {
+  proof_ensure: res => valid_lock_verdict_code(res) &&
+    (res == 1 || res == 9) &&
+    (lock_resolved_ok || res == 9) &&
+    (single_lock_reused || res == 9) &&
+    (valid_arch_code(arch_code) || res == 9) &&
+    (is_concrete_sha256_pin(pin_state) || res == 9) &&
+    (binary_exists || res == 9) &&
+    (sha256_matches || res == 9) &&
+    (is_passing_lock_verdict(res) ==
+    (lock_resolved_ok &&
+    single_lock_reused &&
+    valid_arch_code(arch_code) &&
+    is_concrete_sha256_pin(pin_state) &&
+    binary_exists &&
+    sha256_matches)),
+} {
+  if lock_resolved_ok &&
+    single_lock_reused &&
+    (arch_code == 1 || arch_code == 2) &&
+    pin_state == 3 &&
+    binary_exists &&
+    sha256_matches {
+    1
+  } else {
+    9
+  }
+}
+
+///|
 test "verified M0 transitivity and SARIF severity kernels match runtime behavior" {
   assert_true(m0_three_run_transitive(42, 42, 42))
   assert_true(m0_three_run_agree(7, 7, 7))

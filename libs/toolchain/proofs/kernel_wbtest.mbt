@@ -203,3 +203,24 @@ test "Q14-30 proved prelude directory-binding and verified-dir gate witnesses" {
   assert_eq(q14_prelude_verified_dir_gate(3, true, false, true), 2)
   assert_eq(q14_prelude_verified_dir_gate(3, true, true, false), 2)
 }
+
+///|
+test "Q05-05 (W1-09 r3) proved mandatory exec single-lock gate positive and drop witnesses" {
+  // Positive witnesses (x86_64 and aarch64)
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 3, true, true), 1)
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 2, 3, true, true), 1)
+  // Hypothesis-drop controls (every single missing premise returns 9 = tool-error):
+  // Lock resolution failed (missing / invalid / malformed lock)
+  assert_eq(q05_mandatory_exec_single_lock_gate(false, true, 1, 3, true, true), 9)
+  // Second lock resolution dropped lane lock (not reusing single resolved lock)
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, false, 1, 3, true, true), 9)
+  // Unsupported arch
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 0, 3, true, true), 9)
+  // Missing moon pin (0), NEEDS-RUN (1), malformed (2)
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 0, true, true), 9)
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 1, true, true), 9)
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 2, true, true), 9)
+  // Missing binary or mismatched sha256
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 3, false, true), 9)
+  assert_eq(q05_mandatory_exec_single_lock_gate(true, true, 1, 3, true, false), 9)
+}

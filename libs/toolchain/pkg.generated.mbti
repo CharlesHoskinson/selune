@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn backend_invoke_mandatory_lock_file(ResolvedLock?, Bool, LockArch, BackendExecRequest, (CommandSpec) -> LockVerdict, lock_error_detail? : String) -> BackendPreExecResult
+
 pub fn backend_invoke_verified(ResolvedLock, LockArch, BackendExecRequest, Bytes?, (CommandSpec) -> LockVerdict) -> BackendPreExecResult
 
 pub fn backend_invoke_verified_file(ResolvedLock, LockArch, BackendExecRequest, (CommandSpec) -> LockVerdict) -> BackendPreExecResult
@@ -13,6 +15,8 @@ pub fn backend_invoke_verified_file(ResolvedLock, LockArch, BackendExecRequest, 
 pub fn backend_preexec_verify_bytes(ResolvedLock, LockArch, BackendExecRequest, Bytes?, reported_version? : String) -> BackendPreExecResult
 
 pub fn backend_preexec_verify_file(ResolvedLock, LockArch, BackendExecRequest) -> BackendPreExecResult
+
+pub fn backend_preexec_verify_mandatory_lock(ResolvedLock?, Bool, LockArch, BackendExecRequest, Bytes?, lock_error_detail? : String) -> BackendPreExecResult
 
 pub fn canonical_toolchain_digest(String) -> String
 

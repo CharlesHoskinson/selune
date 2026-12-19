@@ -219,3 +219,135 @@ test "W1-09 runner: doctor, m0_check, tool exec, install, and machine-int prove 
   try @fs.remove_file(other_file) catch { _ => () }
   try @fs.remove_dir(prelude_dir) catch { _ => () }
 }
+
+///|
+test "W1-09 r3 runner: mandatory active-arch moon pin and single lane-resolved lock reuse" {
+  let core_moon_bytes = b"\x7fELF-runner-core-moon"
+  let lane_moon_bytes = b"\x7fELF-runner-lane-moon"
+  let core_moon_sha = @tc.sha256_bytes_hex(core_moon_bytes)
+  let lane_moon_sha = @tc.sha256_bytes_hex(lane_moon_bytes)
+  let prelude_bytes = b"(* runner r3 single-lock prelude *)\n"
+  let prelude_sha = @tc.sha256_bytes_hex(prelude_bytes)
+
+  let core_bin = "_w1_09_r3_runner_core_moon.bin"
+  let lane_bin = "_w1_09_r3_runner_lane_moon.bin"
+  let pdir = "_w1_09_r3_runner_pdir"
+  let pfile = pdir + "/moonbit_builtin_prelude.mlw"
+  try @fs.remove_file(core_bin) catch { _ => () }
+  try @fs.remove_file(lane_bin) catch { _ => () }
+  try @fs.remove_file(pfile) catch { _ => () }
+  try @fs.create_dir(pdir) catch { _ => () }
+  @fs.write_bytes_to_file(core_bin, core_moon_bytes)
+  @fs.write_bytes_to_file(lane_bin, lane_moon_bytes)
+  @fs.write_bytes_to_file(pfile, prelude_bytes)
+
+  let lane_toml = "[lane]\nname = \"proof\"\nreferenced_tools = []\n\n[override.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
+    lane_moon_sha +
+    "\"\n"
+  let lane_sha = @tc.sha256_utf8_hex(lane_toml)
+  let core_toml = "[moonbit]\narches = [\"linux-x86_64\", \"linux-aarch64\"]\nmoon = \"0.1.20261207\"\nmoon_binary_sha256_linux_x86_64 = \"" +
+    core_moon_sha +
+    "\"\n\n[prelude]\nmachine_int_prelude_sha256 = \"" +
+    prelude_sha +
+    "\"\n\n[lane_bindings.proof]\npath = \"lanes/proof.lock\"\nsha256 = \"" +
+    lane_sha +
+    "\"\n\n[scoped_override.proof.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
+    lane_moon_sha +
+    "\"\nreason = \"proof lane moon pin\"\n"
+
+  // 1. Invalid/malformed lock -> ToolError with 0 executions!
+  let mut runs = 0
+  let bad_lock_res = runner_resolve_and_m0_check(
+    "toolchain.lock",
+    "[moonbit\nbroken_toml\n",
+    [],
+    None,
+    @tc.LockArch::LinuxX86_64,
+    lane_bin,
+    ".",
+    fn(_) {
+      runs = runs + 1
+      @tc.LockVerdict::Passed
+    },
+  )
+  assert_eq(runs, 0)
+  assert_false(bad_lock_res.executed)
+  assert_eq(bad_lock_res.verdict, @tc.LockVerdict::ToolError)
+
+  // 2. Valid lock with NO moon pin -> ToolError with 0 executions!
+  let no_moon_res = runner_resolve_and_m0_check(
+    "toolchain.lock",
+    "[moonbit]\narches = [\"linux-x86_64\"]\n",
+    [],
+    None,
+    @tc.LockArch::LinuxX86_64,
+    lane_bin,
+    ".",
+    fn(_) {
+      runs = runs + 1
+      @tc.LockVerdict::Passed
+    },
+  )
+  assert_eq(runs, 0)
+  assert_false(no_moon_res.executed)
+  assert_eq(no_moon_res.verdict, @tc.LockVerdict::ToolError)
+
+  // 3. Single lane-resolved lock for prove --machine-int:
+  //    (a) Core binary rejected under lane "proof" (0 executions)!
+  let core_under_lane = runner_resolve_and_prove_machine_int(
+    "toolchain.lock",
+    core_toml,
+    [("lanes/proof.lock", lane_toml)],
+    Some("proof"),
+    @tc.LockArch::LinuxX86_64,
+    core_bin,
+    pdir,
+    fn(_) {
+      runs = runs + 1
+      @tc.LockVerdict::Proved
+    },
+  )
+  assert_eq(runs, 0)
+  match core_under_lane {
+    Ok(pre) => {
+      assert_false(pre.executed)
+      assert_eq(pre.verdict, @tc.LockVerdict::ToolError)
+    }
+    Err(_) => fail("expected binary ToolError for core_bin under proof lane")
+  }
+
+  //    (b) Lane-overridden moon binary accepted with exact derived prelude override!
+  let mut got_override = ""
+  let lane_ok = runner_resolve_and_prove_machine_int(
+    "toolchain.lock",
+    core_toml,
+    [("lanes/proof.lock", lane_toml)],
+    Some("proof"),
+    @tc.LockArch::LinuxX86_64,
+    lane_bin,
+    pdir,
+    fn(cmd) {
+      runs = runs + 1
+      for kv in cmd.env {
+        if kv.0 == "MOON_PROVE_PRELUDE_OVERRIDE" {
+          got_override = kv.1
+        }
+      }
+      @tc.LockVerdict::Proved
+    },
+  )
+  assert_eq(runs, 1)
+  assert_eq(got_override, pdir)
+  match lane_ok {
+    Ok(pre) => {
+      assert_true(pre.executed)
+      assert_eq(pre.verdict, @tc.LockVerdict::Proved)
+    }
+    Err(_) => fail("expected lane-resolved prove --machine-int to succeed")
+  }
+
+  try @fs.remove_file(core_bin) catch { _ => () }
+  try @fs.remove_file(lane_bin) catch { _ => () }
+  try @fs.remove_file(pfile) catch { _ => () }
+  try @fs.remove_dir(pdir) catch { _ => () }
+}

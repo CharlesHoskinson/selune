@@ -16,6 +16,10 @@ pub fn runner_m0_check(@agentic_toolchain.ResolvedLock, @agentic_toolchain.LockA
 
 pub fn runner_prove_machine_int(@agentic_toolchain.ResolvedLock, @agentic_toolchain.LockArch, String, String, (@agentic_toolchain.CommandSpec) -> @agentic_toolchain.LockVerdict, prelude_file_path? : String, cwd? : String, target_dir? : String, frozen? : Bool, why3_config? : String, path? : String) -> Result[@agentic_toolchain.BackendPreExecResult, @agentic_toolchain.PreludePinCheckResult]
 
+pub fn runner_resolve_and_m0_check(String, String, Array[(String, String)], String?, @agentic_toolchain.LockArch, String, String, (@agentic_toolchain.CommandSpec) -> @agentic_toolchain.LockVerdict, frozen? : Bool, deny_warn? : Bool) -> @agentic_toolchain.BackendPreExecResult
+
+pub fn runner_resolve_and_prove_machine_int(String, String, Array[(String, String)], String?, @agentic_toolchain.LockArch, String, String, (@agentic_toolchain.CommandSpec) -> @agentic_toolchain.LockVerdict, prelude_file_path? : String, cwd? : String, target_dir? : String, frozen? : Bool, why3_config? : String, path? : String) -> Result[@agentic_toolchain.BackendPreExecResult, @agentic_toolchain.PreludePinCheckResult]
+
 pub fn runner_verify_ci_install(@agentic_toolchain.ResolvedLock, @agentic_toolchain.LockArch, Array[@agentic_toolchain.InstallPlanStep]) -> @agentic_toolchain.InstallComplianceReport
 
 pub fn runner_verify_container_install(@agentic_toolchain.ResolvedLock, @agentic_toolchain.LockArch, Array[@agentic_toolchain.InstallPlanStep]) -> @agentic_toolchain.InstallComplianceReport

@@ -9,17 +9,17 @@ import {
 /// Standalone MoonBit 1.0 script mode (`.mbtx`) runner for deterministic
 /// lock-verified `moon check --output-json` via `toolchain-cli` (`Q05-05`).
 ///
-/// Always delegates execution through `toolchain-cli check --require-binary-pin`
-/// so the active-architecture `moon` binary SHA-256 is verified against the
-/// resolved lockfile BEFORE invoking `moon check`.
+/// Always delegates execution through `toolchain-cli check`, which resolves the
+/// core + optional lane lock ONCE and unconditionally requires a verified
+/// active-architecture `moon` binary SHA-256 pin before invoking `moon check`.
 ///
 /// Usage:
-///   moonx libs/toolchain/runner/m0_check.mbtx <target_dir> <lock_path> [moon_binary_path] [toolchain_cli_bin]
+///   moonx libs/toolchain/runner/m0_check.mbtx <target_dir> <lock_path> [moon_binary_path] [toolchain_cli_bin] [lane_lock_path] [target_lane]
 fn main {
   let args = @env.args()
   if args.length() < 3 {
-    println("tool-error: usage: m0_check.mbtx <target_dir> <lock_path> [moon_binary_path] [toolchain_cli_bin]")
-    abort("missing required lock_path for binary sha256 verification")
+    println("tool-error: usage: m0_check.mbtx <target_dir> <lock_path> [moon_binary_path] [toolchain_cli_bin] [lane_lock_path] [target_lane]")
+    abort("missing required lock_path for mandatory binary sha256 verification")
   }
   let target_dir = args[1]
   let lock_path = args[2]
@@ -39,7 +39,6 @@ fn main {
     "--lock",
     lock_path,
     "check",
-    "--require-binary-pin",
   ]
   match moon_bin_opt {
     Some(mb) => {
@@ -47,6 +46,14 @@ fn main {
       cli_args.push(mb)
     }
     None => ()
+  }
+  if args.length() > 5 && !args[5].is_empty() {
+    cli_args.push("--lane-lock")
+    cli_args.push(args[5])
+  }
+  if args.length() > 6 && !args[6].is_empty() {
+    cli_args.push("--lane")
+    cli_args.push(args[6])
   }
   let env_map = Map([("LC_ALL", "C"), ("TZ", "UTC"), ("NO_COLOR", "1")])
   let res = @process.run(
