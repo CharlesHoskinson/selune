@@ -57,16 +57,53 @@ fn q01_test_catalog() -> TrustCatalog {
 }
 
 ///|
+fn q01_test_read_store() -> ReadStore {
+  let rs = ReadStore::new()
+  ignore(
+    rs.store_utf8(
+      path="libs/evidence/q01_types.mbt",
+      "pub const SCHEMA_EVIDENCE_V2 = \"silverfire-evidence/2\"\n",
+    ),
+  )
+  ignore(
+    rs.store_utf8(
+      path="libs/evidence/q01_gate.mbt",
+      "pub struct GateVerifier {}\n",
+    ),
+  )
+  rs
+}
+
+///|
+fn q01_default_reads() -> Array[ReadEntry] {
+  q01_test_read_store().to_read_entries()
+}
+
+///|
+/// Recompute and substitute `receipt_sha256` on a mutated receipt JSON so schema/payload
+/// negative controls exercise a self-digest-consistent envelope.
+fn q01_rehash_receipt_json(mutated_json : String) -> String {
+  let (root, header) = match parse_structural_receipt_json(mutated_json) {
+    Ok(v) => v
+    Err(e) =>
+      abort("q01_rehash_receipt_json parse failed: " + @debug.to_string(e))
+  }
+  let body = canonicalize_receipt_body_from_root(root)
+  let new_sha = sha256_utf8_hex(body)
+  mutated_json.replace(
+    old="\"receipt_sha256\":" + json_string(header.claimed_receipt_sha256),
+    new="\"receipt_sha256\":" + json_string(new_sha),
+  )
+}
+
+///|
 fn q01_make_evidence_receipt(
   store : AttachmentStore,
   row? : String = "Q01-01",
   result? : EvidenceVerdict = Proved,
   level? : EvidenceLevel = L2,
   dirty_count? : Int = 0,
-  reads? : Array[ReadEntry] = [
-    { path: "libs/evidence/q01_types.mbt", sha256: q01_test_sha("1") },
-    { path: "libs/evidence/q01_gate.mbt", sha256: q01_test_sha("2") },
-  ],
+  reads? : Array[ReadEntry] = q01_default_reads(),
   per_goal_axioms? : Array[GoalAxioms] = [
     { goal: "Q01-01", axioms: ["propext", "Quot.sound"] },
   ],
@@ -236,18 +273,22 @@ test "Q01-03: ten core execution metadata fields validate and missing fields fai
   assert_eq(rec.checker_digest(), "sha256:" + q01_test_sha("d"))
   assert_eq(rec.toolchain_digest(), "tc:sha256:" + q01_test_sha("e"))
   assert_eq(rec.limits(), q01_test_limits())
-  // Negative control 1: missing toolchain_digest
+  // Negative control 1: missing toolchain_digest (rehashed so self-digest passes to schema check)
   let json = rec.to_canonical_json()
-  let no_tc = json.replace(
-    old=",\"toolchain_digest\":\"tc:sha256:" + q01_test_sha("e") + "\"",
-    new="",
+  let no_tc = q01_rehash_receipt_json(
+    json.replace(
+      old=",\"toolchain_digest\":\"tc:sha256:" + q01_test_sha("e") + "\"",
+      new="",
+    ),
   )
   assert_eq(
     parse_receipt_v2_json(no_tc),
     Err(MissingRequiredField("toolchain_digest")),
   )
-  // Negative control 2: missing dirty_count
-  let no_dirty = json.replace(old=",\"dirty_count\":0", new="")
+  // Negative control 2: missing dirty_count (rehashed so self-digest passes to schema check)
+  let no_dirty = q01_rehash_receipt_json(
+    json.replace(old=",\"dirty_count\":0", new=""),
+  )
   assert_eq(
     parse_receipt_v2_json(no_dirty),
     Err(MissingRequiredField("dirty_count")),
@@ -289,18 +330,25 @@ test "Q01-04: provenance and trust metadata validate and forbid allow_assumption
   assert_false(rec.to_canonical_json().contains("allow_assumptions"))
   // Negative control 1: omitting reads array rejected
   let json = rec.to_canonical_json()
-  let reads_seg = ",\"reads\":[{\"path\":\"libs/evidence/q01_gate.mbt\",\"sha256\":\"" +
-    q01_test_sha("2") +
-    "\"},{\"path\":\"libs/evidence/q01_types.mbt\",\"sha256\":\"" +
-    q01_test_sha("1") +
-    "\"}]"
-  let no_reads = json.replace(old=reads_seg, new="")
+  let def_reads = q01_default_reads()
+  let reads_seg = ",\"reads\":[{\"path\":" +
+    json_string(def_reads[0].path) +
+    ",\"sha256\":" +
+    json_string(def_reads[0].sha256) +
+    "},{\"path\":" +
+    json_string(def_reads[1].path) +
+    ",\"sha256\":" +
+    json_string(def_reads[1].sha256) +
+    "}]"
+  let no_reads = q01_rehash_receipt_json(json.replace(old=reads_seg, new=""))
   assert_true(no_reads != json)
   assert_eq(parse_receipt_v2_json(no_reads), Err(MissingRequiredField("reads")))
   // Negative control 2: legacy boolean allow_assumptions flag rejected
-  let with_allow_flag = json.replace(
-    old="\"backend\":",
-    new="\"allow_assumptions\":true,\"backend\":",
+  let with_allow_flag = q01_rehash_receipt_json(
+    json.replace(
+      old="\"backend\":",
+      new="\"allow_assumptions\":true,\"backend\":",
+    ),
   )
   assert_eq(
     parse_receipt_v2_json(with_allow_flag),
@@ -335,28 +383,34 @@ test "Q01-05: optional reference_subject and typed x-* extensions bind digest an
   // Canonical digest MUST reflect reference_subject and typed x-* extensions
   assert_true(plain.receipt_sha256() != equiv.receipt_sha256())
   // Negative control 1: untyped extension blob rejected
-  let bad_ext = plain
+  let bad_ext = q01_rehash_receipt_json(
+    plain
     .to_canonical_json()
     .replace(
       old="\"extensions\":{}",
       new="\"extensions\":{\"x-blob\":{\"raw\":123}}",
-    )
+    ),
+  )
   assert_true(parse_receipt_v2_json(bad_ext) is Err(UntypedExtensionSlot(..)))
   // Negative control 2: non-x- extension key rejected
-  let bad_key = plain
+  let bad_key = q01_rehash_receipt_json(
+    plain
     .to_canonical_json()
     .replace(
       old="\"extensions\":{}",
       new="\"extensions\":{\"custom\":{\"type\":\"string\",\"value\":\"v\"}}",
-    )
+    ),
+  )
   assert_true(parse_receipt_v2_json(bad_key) is Err(UntypedExtensionSlot(..)))
   // Negative control 3: malformed reference_subject rejected
-  let bad_ref = plain
+  let bad_ref = q01_rehash_receipt_json(
+    plain
     .to_canonical_json()
     .replace(
       old="\"result\":",
       new="\"reference_subject\":\"not-an-object\",\"result\":",
-    )
+    ),
+  )
   assert_true(
     parse_receipt_v2_json(bad_ref) is Err(MalformedReferenceSubject(_)),
   )
@@ -394,18 +448,24 @@ test "Q01-06: closed ReceiptKind enumeration accepts 3 kinds and rejects unliste
     issuers=reg,
     trust_catalog=q01_test_catalog(),
   )
+  let rs = q01_test_read_store()
+  let ev_raw = ev.to_canonical_bytes()
   let v_ev = match
     gate_verifier.ingest_receipt_bytes(
-      ev.to_canonical_bytes(),
+      ev_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort("ingest ev failed: " + @debug.to_string(e))
   }
+  let root_raw = run_open.to_canonical_bytes()
   let v_root = match
     gate_verifier.ingest_receipt_bytes(
-      run_open.to_canonical_bytes(),
+      root_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(root_raw),
     ) {
     Ok(v) => v
     Err(e) => abort("ingest root failed: " + @debug.to_string(e))
@@ -457,24 +517,35 @@ test "Q01-06: closed ReceiptKind enumeration accepts 3 kinds and rejects unliste
 /// Q01-07: Gate verifies issuer identity and role PRIOR to reading payload (`result`/`evidence_level`).
 test "Q01-07: Gate verifies issuer prior to reading payload and rejects forged or cross-role issuers" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let ev = q01_make_evidence_receipt(store)
   // Positive control: registered backend-lane issuer accepted
+  let ev_raw = ev.to_canonical_bytes()
   assert_true(
-    gate.ingest_receipt_bytes(ev.to_canonical_bytes(), attachment_store=store)
+    gate.ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
+    )
     is Ok(_),
   )
   // Negative control 1: forged issuer WITH invalid payload result word —
   // Gate MUST fail with UnauthorizedIssuer BEFORE reading `result`!
-  let forged_with_bad_payload = ev
+  let forged_with_bad_payload = @utf8.encode(
+    ev
     .to_canonical_json()
     .replace(old="\"id\":\"lane-engine-1\"", new="\"id\":\"forged-lane-999\"")
-    .replace(old="\"result\":\"proved\"", new="\"result\":\"BOGUS_UNREAD\"")
+    .replace(old="\"result\":\"proved\"", new="\"result\":\"BOGUS_UNREAD\""),
+  )
   match
     gate.ingest_receipt_bytes(
-      @utf8.encode(forged_with_bad_payload),
+      forged_with_bad_payload,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(forged_with_bad_payload),
+      read_store=Some(rs),
     ) {
     Err(
       UnauthorizedIssuer(
@@ -490,25 +561,33 @@ test "Q01-07: Gate verifies issuer prior to reading payload and rejects forged o
       )
   }
   // Negative control 2: backend-lane attempting to issue a `gate` receipt rejected
-  let lane_as_gate = ev
+  let lane_as_gate = @utf8.encode(
+    ev
     .to_canonical_json()
     .replace(old="\"kind\":\"evidence\"", new="\"kind\":\"gate\"")
-    .replace(old="\"result\":\"proved\"", new="\"result\":\"BOGUS_UNREAD\"")
+    .replace(old="\"result\":\"proved\"", new="\"result\":\"BOGUS_UNREAD\""),
+  )
   assert_true(
     gate.ingest_receipt_bytes(
-      @utf8.encode(lane_as_gate),
+      lane_as_gate,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(lane_as_gate),
+      read_store=Some(rs),
     )
     is Err(UnauthorizedIssuer(role="backend-lane", kind="gate", ..)),
   )
   // Negative control 3: backend-lane attempting to issue `run-open` rejected
-  let lane_as_root = ev
+  let lane_as_root = @utf8.encode(
+    ev
     .to_canonical_json()
-    .replace(old="\"kind\":\"evidence\"", new="\"kind\":\"run-open\"")
+    .replace(old="\"kind\":\"evidence\"", new="\"kind\":\"run-open\""),
+  )
   assert_true(
     gate.ingest_receipt_bytes(
-      @utf8.encode(lane_as_root),
+      lane_as_root,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(lane_as_root),
+      read_store=Some(rs),
     )
     is Err(UnauthorizedIssuer(role="backend-lane", kind="run-open", ..)),
   )
@@ -518,18 +597,19 @@ test "Q01-07: Gate verifies issuer prior to reading payload and rejects forged o
 /// Q01-08: Gate verifies envelope, self, attachment, and read digests prior to reading payload.
 test "Q01-08: Gate verifies envelope, self, read, and attachment digests before trusting payload" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let ev = q01_make_evidence_receipt(store)
   let raw = ev.to_canonical_bytes()
-  let raw_sha = fixed_bytes_to_hex(sha256_bytes(raw))
-  // Positive control: matching envelope sha256, self sha256, attachment sha256, and live reads
+  let raw_sha = sha256_bytes_hex(raw)
+  // Positive control: matching envelope sha256, self sha256, attachment sha256, and trusted read bytes
   assert_true(
     gate.ingest_receipt_bytes(
       raw,
       attachment_store=store,
-      expected_envelope_sha256=Some(raw_sha),
-      live_reads=Some(ev.reads()),
+      expected_envelope_sha256=raw_sha,
+      read_store=Some(rs),
     )
     is Ok(_),
   )
@@ -543,18 +623,24 @@ test "Q01-08: Gate verifies envelope, self, read, and attachment digests before 
     gate.ingest_receipt_bytes(
       tampered_raw,
       attachment_store=store,
-      expected_envelope_sha256=Some(raw_sha),
+      expected_envelope_sha256=raw_sha,
+      read_store=Some(rs),
     )
     is Err(EnvelopeDigestMismatch(..)),
   )
-  // Negative control 2: payload tampered with stale receipt_sha256 rejected
+  // Negative control 2: payload tampered with stale receipt_sha256 rejected BEFORE decoding result
   let flipped_verdict = @utf8.encode(
     ev
     .to_canonical_json()
     .replace(old="\"result\":\"proved\"", new="\"result\":\"passed\""),
   )
   assert_true(
-    gate.ingest_receipt_bytes(flipped_verdict, attachment_store=store)
+    gate.ingest_receipt_bytes(
+      flipped_verdict,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(flipped_verdict),
+      read_store=Some(rs),
+    )
     is Err(ReceiptSelfDigestMismatch(..)),
   )
   // Negative control 3: modified attachment rejected during Gate ingestion
@@ -566,18 +652,26 @@ test "Q01-08: Gate verifies envelope, self, read, and attachment digests before 
     )
   }
   assert_true(
-    gate.ingest_receipt_bytes(raw, attachment_store=bad_store)
+    gate.ingest_receipt_bytes(
+      raw,
+      attachment_store=bad_store,
+      expected_envelope_sha256=raw_sha,
+      read_store=Some(rs),
+    )
     is Err(AttachmentDigestMismatch(..)),
   )
-  // Negative control 4: live read digest mismatch rejected during Gate ingestion
+  // Negative control 4: tampered trusted read bytes rejected during Gate ingestion
+  let tampered_rs = q01_test_read_store()
+  tampered_rs.put_unverified_raw(
+    "libs/evidence/q01_types.mbt",
+    @utf8.encode("TAMPERED FILE BYTES\n"),
+  )
   assert_true(
     gate.ingest_receipt_bytes(
       raw,
       attachment_store=store,
-      live_reads=Some([
-        { path: "libs/evidence/q01_types.mbt", sha256: q01_test_sha("9") },
-        { path: "libs/evidence/q01_gate.mbt", sha256: q01_test_sha("2") },
-      ]),
+      expected_envelope_sha256=raw_sha,
+      read_store=Some(tampered_rs),
     )
     is Err(ReadDigestMismatch(path="libs/evidence/q01_types.mbt", ..)),
   )
@@ -587,11 +681,18 @@ test "Q01-08: Gate verifies envelope, self, read, and attachment digests before 
 /// Q01-09: Gate reads `result` and `evidence_level` solely from verified Receipt bytes.
 test "Q01-09: verified Receipt bytes are sole source of truth and unverified prose is rejected" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let ev = q01_make_evidence_receipt(store, result=Proved, level=L2)
+  let ev_raw = ev.to_canonical_bytes()
   let verified = match
-    gate.ingest_receipt_bytes(ev.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
+    ) {
     Ok(v) => v
     Err(e) => abort("ingest failed: " + @debug.to_string(e))
   }
@@ -620,6 +721,7 @@ test "Q01-09: verified Receipt bytes are sole source of truth and unverified pro
 /// Q01-10: Closed 10-word EvidenceVerdict set, non-passing inconclusive partition, NEEDS-RUN rejected.
 test "Q01-10: exact 10-word result set, inconclusive words never passing, NEEDS-RUN rejected" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let all = all_evidence_verdicts()
@@ -627,9 +729,12 @@ test "Q01-10: exact 10-word result set, inconclusive words never passing, NEEDS-
   // Every one of the 10 words is accepted in a Receipt envelope
   for v in all {
     let rec = q01_make_evidence_receipt(store, result=v)
+    let raw = rec.to_canonical_bytes()
     let ingested = gate.ingest_receipt_bytes(
-      rec.to_canonical_bytes(),
+      raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(raw),
+      read_store=Some(rs),
     )
     assert_true(ingested is Ok(_))
   }
@@ -650,15 +755,23 @@ test "Q01-10: exact 10-word result set, inconclusive words never passing, NEEDS-
   // Passed cannot upgrade to Proved
   assert_true(verify_verdict_no_upgrade(Passed, Proved) is Err(_))
   assert_eq(verify_verdict_no_upgrade(Proved, Proved), Ok(()))
-  // Negative controls: NEEDS-RUN, skipped, ok rejected by Gate
+  // Negative controls: NEEDS-RUN, skipped, ok rejected by Gate when digests/reads/attachments are valid
   let base_json = q01_make_evidence_receipt(store).to_canonical_json()
   for bad_word in ["NEEDS-RUN", "skipped", "ok", "PROVED", "tool_error"] {
-    let mutated = base_json.replace(
-      old="\"result\":\"proved\"",
-      new="\"result\":" + json_string(bad_word),
+    let mutated = q01_rehash_receipt_json(
+      base_json.replace(
+        old="\"result\":\"proved\"",
+        new="\"result\":" + json_string(bad_word),
+      ),
     )
+    let mutated_bytes = @utf8.encode(mutated)
     assert_eq(
-      gate.ingest_receipt_bytes(@utf8.encode(mutated), attachment_store=store),
+      gate.ingest_receipt_bytes(
+        mutated_bytes,
+        attachment_store=store,
+        expected_envelope_sha256=sha256_bytes_hex(mutated_bytes),
+        read_store=Some(rs),
+      ),
       Err(InvalidVerdictWord(bad_word)),
     )
   }
@@ -668,6 +781,7 @@ test "Q01-10: exact 10-word result set, inconclusive words never passing, NEEDS-
 /// Q01-11: TrustCatalog per-goal axiom and named assumption enforcement.
 test "Q01-11: TrustCatalog accepts cataloged axioms/assumptions and rejects undeclared ones" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   // Positive control: all axioms & named assumptions listed in TrustCatalog for Q01-11
@@ -679,10 +793,13 @@ test "Q01-11: TrustCatalog accepts cataloged axioms/assumptions and rejects unde
     ],
     named_assumptions=["A1-ECDLP", "A2-SHA256-CR"],
   )
+  let ok_raw = ok_rec.to_canonical_bytes()
   assert_true(
     gate.ingest_receipt_bytes(
-      ok_rec.to_canonical_bytes(),
+      ok_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ok_raw),
+      read_store=Some(rs),
     )
     is Ok(_),
   )
@@ -695,10 +812,13 @@ test "Q01-11: TrustCatalog accepts cataloged axioms/assumptions and rejects unde
     ],
     named_assumptions=["A1-ECDLP"],
   )
+  let bad_ax_raw = bad_ax.to_canonical_bytes()
   assert_eq(
     gate.ingest_receipt_bytes(
-      bad_ax.to_canonical_bytes(),
+      bad_ax_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(bad_ax_raw),
+      read_store=Some(rs),
     ),
     Err(UndeclaredAxiom(goal="Q01-11", axiom="Lean.ofReduceBool")),
   )
@@ -709,10 +829,13 @@ test "Q01-11: TrustCatalog accepts cataloged axioms/assumptions and rejects unde
     per_goal_axioms=[{ goal: "Q01-11", axioms: ["propext"] }],
     named_assumptions=["A99-UNLISTED"],
   )
+  let bad_assump_raw = bad_assump.to_canonical_bytes()
   assert_eq(
     gate.ingest_receipt_bytes(
-      bad_assump.to_canonical_bytes(),
+      bad_assump_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(bad_assump_raw),
+      read_store=Some(rs),
     ),
     Err(UndeclaredAssumption(goal="Q01-11", assumption="A99-UNLISTED")),
   )
@@ -723,10 +846,13 @@ test "Q01-11: TrustCatalog accepts cataloged axioms/assumptions and rejects unde
     per_goal_axioms=[{ goal: "Q99-99", axioms: ["propext"] }],
     named_assumptions=[],
   )
+  let unknown_goal_raw = unknown_goal.to_canonical_bytes()
   assert_eq(
     gate.ingest_receipt_bytes(
-      unknown_goal.to_canonical_bytes(),
+      unknown_goal_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(unknown_goal_raw),
+      read_store=Some(rs),
     ),
     Err(UndeclaredAxiom(goal="Q99-99", axiom="propext")),
   )
@@ -736,6 +862,7 @@ test "Q01-11: TrustCatalog accepts cataloged axioms/assumptions and rejects unde
 /// Q01-12: Stage Gate accepts coordinator `gate` receipt and rejects `evidence` / `run-open`.
 test "Q01-12: stage Gate accepts gate Receipt and rejects evidence Receipt presented as verdict" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let ev = q01_make_evidence_receipt(store)
@@ -757,13 +884,24 @@ test "Q01-12: stage Gate accepts gate Receipt and rejects evidence Receipt prese
     Ok(r) => r
     Err(e) => abort(@debug.to_string(e))
   }
+  let ev_raw = ev.to_canonical_bytes()
   let v_ev = match
-    gate.ingest_receipt_bytes(ev.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let root_raw = root.to_canonical_bytes()
   let v_root = match
-    gate.ingest_receipt_bytes(root.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      root_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(root_raw),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
@@ -804,10 +942,13 @@ test "Q01-12: stage Gate accepts gate Receipt and rejects evidence Receipt prese
     Ok(g) => g
     Err(e) => abort(@debug.to_string(e))
   }
+  let g_raw = g_rec.to_canonical_bytes()
   let v_gate = match
     gate.ingest_receipt_bytes(
-      g_rec.to_canonical_bytes(),
+      g_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(g_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
@@ -826,6 +967,7 @@ test "Q01-12: stage Gate accepts gate Receipt and rejects evidence Receipt prese
 /// Q01-13: Master coordinator requires matching ReplayVerifier replay before gate issuance.
 test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mismatches refused" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let ev1 = q01_make_evidence_receipt(store, row="Q01-01", result=Proved, level=L2)
@@ -855,18 +997,35 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
     Ok(r) => r
     Err(e) => abort(@debug.to_string(e))
   }
+  let ev1_raw = ev1.to_canonical_bytes()
   let v_ev1 = match
-    gate.ingest_receipt_bytes(ev1.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      ev1_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev1_raw),
+      read_store=Some(rs),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let ev2_raw = ev2.to_canonical_bytes()
   let v_ev2 = match
-    gate.ingest_receipt_bytes(ev2.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      ev2_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev2_raw),
+      read_store=Some(rs),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let root_raw = root.to_canonical_bytes()
   let v_root = match
-    gate.ingest_receipt_bytes(root.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      root_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(root_raw),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
@@ -1038,10 +1197,13 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
   )
   // Negative control 6: dirty tree evidence receipt refused for gate issuance
   let dirty_ev = q01_make_evidence_receipt(store, dirty_count=2)
+  let dirty_raw = dirty_ev.to_canonical_bytes()
   let v_dirty = match
     gate.ingest_receipt_bytes(
-      dirty_ev.to_canonical_bytes(),
+      dirty_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(dirty_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
@@ -1070,6 +1232,7 @@ test "Q01-13: coordinator ReplayVerifier match required for gate issuance and mi
 /// Q01-14: Single-parent gate receipt chain from sole parentless `run-open` root.
 test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent, evidence-parent, dangling, and cycles" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let ev = q01_make_evidence_receipt(store)
@@ -1091,13 +1254,24 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
     Ok(r) => r
     Err(e) => abort(@debug.to_string(e))
   }
+  let ev_raw = ev.to_canonical_bytes()
   let v_ev = match
-    gate.ingest_receipt_bytes(ev.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let root_raw = root.to_canonical_bytes()
   let v_root = match
-    gate.ingest_receipt_bytes(root.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      root_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(root_raw),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
@@ -1127,8 +1301,14 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
     Ok(g) => g
     Err(e) => abort(@debug.to_string(e))
   }
+  let g1_raw = g1.to_canonical_bytes()
   let v_g1 = match
-    gate.ingest_receipt_bytes(g1.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      g1_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(g1_raw),
+      read_store=Some(rs),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
@@ -1280,16 +1460,20 @@ test "Q01-14: single-parent gate chain validates and rejects 0-parent, 2-parent,
 /// Q01-15 & Q01-16: Cache invalidation on ANY changed read AND on incomplete/missing/unhashed read set.
 test "Q01-15 & Q01-16: cache invalidates on changed read, omitted required input, or empty read set" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
-  let reads : Array[ReadEntry] = [
-    { path: "libs/evidence/q01_types.mbt", sha256: q01_test_sha("1") },
-    { path: "libs/evidence/q01_gate.mbt", sha256: q01_test_sha("2") },
-  ]
+  let reads = rs.to_read_entries()
   let required = ["libs/evidence/q01_types.mbt", "libs/evidence/q01_gate.mbt"]
   let ev = q01_make_evidence_receipt(store, reads~)
+  let ev_raw = ev.to_canonical_bytes()
   let v_ev = match
-    gate.ingest_receipt_bytes(ev.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(ev_raw),
+      read_store=Some(rs),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
@@ -1303,7 +1487,7 @@ test "Q01-15 & Q01-16: cache invalidates on changed read, omitted required input
   )
   // Q01-15 Acceptance & Negative control: one file changes SHA-256 -> invalidated & evicted!
   let modified_reads : Array[ReadEntry] = [
-    { path: "libs/evidence/q01_types.mbt", sha256: q01_test_sha("1") },
+    { path: "libs/evidence/q01_types.mbt", sha256: reads[1].sha256 },
     { path: "libs/evidence/q01_gate.mbt", sha256: q01_test_sha("9") },
   ]
   assert_true(
@@ -1329,8 +1513,8 @@ test "Q01-15 & Q01-16: cache invalidates on changed read, omitted required input
     "libs/evidence/q01_types.mbt", "libs/evidence/q01_gate.mbt", "libs/evidence/proofs/kernel.mbt",
   ]
   let current_with_transitive : Array[ReadEntry] = [
-    { path: "libs/evidence/q01_types.mbt", sha256: q01_test_sha("1") },
-    { path: "libs/evidence/q01_gate.mbt", sha256: q01_test_sha("2") },
+    reads[0],
+    reads[1],
     { path: "libs/evidence/proofs/kernel.mbt", sha256: q01_test_sha("3") },
   ]
   assert_true(
@@ -1350,10 +1534,12 @@ test "Q01-15 & Q01-16: cache invalidates on changed read, omitted required input
   assert_eq(cache.size(), 0)
   // Q01-16 Negative control: cached receipt with empty read set for real inputs rejected!
   let empty_reads_ev = q01_make_evidence_receipt(store, reads=[])
+  let empty_raw = empty_reads_ev.to_canonical_bytes()
   let v_empty = match
     gate.ingest_receipt_bytes(
-      empty_reads_ev.to_canonical_bytes(),
+      empty_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(empty_raw),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
@@ -1370,10 +1556,13 @@ test "Q01-15 & Q01-16: cache invalidates on changed read, omitted required input
   assert_eq(cache.size(), 0)
   // Inconclusive verdict (timeout) cannot even be stored in cache
   let timeout_ev = q01_make_evidence_receipt(store, result=Timeout)
+  let to_raw = timeout_ev.to_canonical_bytes()
   let v_timeout = match
     gate.ingest_receipt_bytes(
-      timeout_ev.to_canonical_bytes(),
+      to_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(to_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
@@ -1388,7 +1577,7 @@ test "Q01-15 & Q01-16: cache invalidates on changed read, omitted required input
       ev,
       [
         { path: "libs/evidence/q01_types.mbt", sha256: "" },
-        { path: "libs/evidence/q01_gate.mbt", sha256: q01_test_sha("2") },
+        reads[0],
       ],
       required,
     )
@@ -1401,6 +1590,7 @@ test "Q01-15 & Q01-16: cache invalidates on changed read, omitted required input
 /// evidence, and requires replay log attachment to exist in AttachmentStore.
 test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing replay log refusal" {
   let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
   let reg = q01_test_registry()
   let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
   let root = match
@@ -1421,8 +1611,13 @@ test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing
     Ok(r) => r
     Err(e) => abort(@debug.to_string(e))
   }
+  let root_raw = root.to_canonical_bytes()
   let v_root = match
-    gate.ingest_receipt_bytes(root.to_canonical_bytes(), attachment_store=store) {
+    gate.ingest_receipt_bytes(
+      root_raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(root_raw),
+    ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
@@ -1450,34 +1645,46 @@ test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing
     result=Timeout,
     level=L2,
   )
+  let p2_raw = ev_proved_l2.to_canonical_bytes()
   let v_p2 = match
     gate.ingest_receipt_bytes(
-      ev_proved_l2.to_canonical_bytes(),
+      p2_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(p2_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let p1_raw = ev_passed_l1.to_canonical_bytes()
   let v_p1 = match
     gate.ingest_receipt_bytes(
-      ev_passed_l1.to_canonical_bytes(),
+      p1_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(p1_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let fail_raw = ev_failed.to_canonical_bytes()
   let v_fail = match
     gate.ingest_receipt_bytes(
-      ev_failed.to_canonical_bytes(),
+      fail_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(fail_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
   }
+  let to_raw = ev_timeout.to_canonical_bytes()
   let v_to = match
     gate.ingest_receipt_bytes(
-      ev_timeout.to_canonical_bytes(),
+      to_raw,
       attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(to_raw),
+      read_store=Some(rs),
     ) {
     Ok(v) => v
     Err(e) => abort(@debug.to_string(e))
@@ -1550,11 +1757,197 @@ test "Q01-08/Q01-10/Q01-13 hardening: multi-evidence gate no-upgrade and missing
   )
   // Gate ingestion against an empty attachment store (missing replay log) MUST fail
   let empty_store = AttachmentStore::new()
+  let combined_raw = combined_gate.to_canonical_bytes()
   assert_true(
     gate.ingest_receipt_bytes(
-      combined_gate.to_canonical_bytes(),
+      combined_raw,
       attachment_store=empty_store,
+      expected_envelope_sha256=sha256_bytes_hex(combined_raw),
+      read_store=Some(rs),
     )
     is Err(AttachmentMissing(_)),
+  )
+}
+
+///|
+/// W1-05 (a): Strict pre-payload verification ordering — outer digest, canonical self-digest,
+/// attachment bytes, and declared read bytes MUST ALL fail BEFORE decoding `result` or `evidence_level`.
+test "W1-05a: bad digests, missing attachments, and unavailable reads fail strictly before result decoding" {
+  let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
+  let reg = q01_test_registry()
+  let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
+  let ev = q01_make_evidence_receipt(store)
+  // Mutate result to an invalid word WITHOUT updating receipt_sha256
+  let tampered_json = ev
+    .to_canonical_json()
+    .replace(old="\"result\":\"proved\"", new="\"result\":\"BOGUS_UNREAD\"")
+    .replace(old="\"evidence_level\":\"L2\"", new="\"evidence_level\":\"L99\"")
+  let tampered_bytes = @utf8.encode(tampered_json)
+  let tampered_outer_sha = sha256_bytes_hex(tampered_bytes)
+  // 1. Bad outer envelope digest + invalid result -> EnvelopeDigestMismatch FIRST!
+  assert_true(
+    gate.ingest_receipt_bytes(
+      tampered_bytes,
+      attachment_store=store,
+      expected_envelope_sha256=q01_test_sha("0"),
+      read_store=Some(rs),
+    )
+    is Err(EnvelopeDigestMismatch(..)),
+  )
+  // 2. Empty/malformed outer envelope digest -> unconditional fail-closed EnvelopeDigestMismatch!
+  assert_true(
+    gate.ingest_receipt_bytes(
+      ev.to_canonical_bytes(),
+      attachment_store=store,
+      expected_envelope_sha256="",
+      read_store=Some(rs),
+    )
+    is Err(EnvelopeDigestMismatch(..)),
+  )
+  // 3. Matching outer digest + stale canonical self-digest + invalid result/level ->
+  //    ReceiptSelfDigestMismatch BEFORE result/level decoding (both Gate AND parse_receipt_v2_bytes)!
+  assert_true(
+    gate.ingest_receipt_bytes(
+      tampered_bytes,
+      attachment_store=store,
+      expected_envelope_sha256=tampered_outer_sha,
+      read_store=Some(rs),
+    )
+    is Err(ReceiptSelfDigestMismatch(..)),
+  )
+  assert_true(
+    parse_receipt_v2_bytes(tampered_bytes) is Err(ReceiptSelfDigestMismatch(..)),
+  )
+  // Now rehash so outer + canonical self-digest BOTH match, while result/level stay invalid!
+  let rehashed_bad_json = q01_rehash_receipt_json(tampered_json)
+  let rehashed_bad_bytes = @utf8.encode(rehashed_bad_json)
+  let rehashed_outer_sha = sha256_bytes_hex(rehashed_bad_bytes)
+  // 4. Valid digests + missing attachment bytes + invalid result -> AttachmentMissing BEFORE result decoding!
+  let empty_att = AttachmentStore::new()
+  assert_true(
+    gate.ingest_receipt_bytes(
+      rehashed_bad_bytes,
+      attachment_store=empty_att,
+      expected_envelope_sha256=rehashed_outer_sha,
+      read_store=Some(rs),
+    )
+    is Err(AttachmentMissing(_)),
+  )
+  // 5. Valid digests + tampered attachment bytes + invalid result -> AttachmentDigestMismatch BEFORE result decoding!
+  let bad_att = AttachmentStore::new()
+  for att in ev.attachments() {
+    bad_att.put_unverified_raw(
+      att.sha256,
+      @utf8.encode("Z".repeat(att.byte_length)),
+    )
+  }
+  assert_true(
+    gate.ingest_receipt_bytes(
+      rehashed_bad_bytes,
+      attachment_store=bad_att,
+      expected_envelope_sha256=rehashed_outer_sha,
+      read_store=Some(rs),
+    )
+    is Err(AttachmentDigestMismatch(..)),
+  )
+  // 6. Valid digests + valid attachments + unavailable read_store (None) + invalid result ->
+  //    ReadUnavailable BEFORE result decoding!
+  assert_true(
+    gate.ingest_receipt_bytes(
+      rehashed_bad_bytes,
+      attachment_store=store,
+      expected_envelope_sha256=rehashed_outer_sha,
+      read_store=None,
+    )
+    is Err(ReadUnavailable(_)),
+  )
+  // 7. Valid digests + valid attachments + partial read_store missing 1 declared read + invalid result ->
+  //    ReadUnavailable BEFORE result decoding!
+  let partial_rs = ReadStore::new()
+  ignore(
+    partial_rs.store_utf8(
+      path="libs/evidence/q01_gate.mbt",
+      "pub struct GateVerifier {}\n",
+    ),
+  )
+  assert_true(
+    gate.ingest_receipt_bytes(
+      rehashed_bad_bytes,
+      attachment_store=store,
+      expected_envelope_sha256=rehashed_outer_sha,
+      read_store=Some(partial_rs),
+    )
+    is Err(ReadUnavailable("libs/evidence/q01_types.mbt")),
+  )
+  // 8. Valid digests + valid attachments + tampered read bytes + invalid result ->
+  //    ReadDigestMismatch BEFORE result decoding!
+  let bad_rs = q01_test_read_store()
+  bad_rs.put_unverified_raw(
+    "libs/evidence/q01_types.mbt",
+    @utf8.encode("corrupted\n"),
+  )
+  assert_true(
+    gate.ingest_receipt_bytes(
+      rehashed_bad_bytes,
+      attachment_store=store,
+      expected_envelope_sha256=rehashed_outer_sha,
+      read_store=Some(bad_rs),
+    )
+    is Err(ReadDigestMismatch(path="libs/evidence/q01_types.mbt", ..)),
+  )
+  // 9. ONLY when issuer + outer digest + self-digest + attachments + reads ALL pass
+  //    does payload decoding run and reject invalid result word!
+  assert_eq(
+    gate.ingest_receipt_bytes(
+      rehashed_bad_bytes,
+      attachment_store=store,
+      expected_envelope_sha256=rehashed_outer_sha,
+      read_store=Some(rs),
+    ),
+    Err(InvalidVerdictWord("BOGUS_UNREAD")),
+  )
+}
+
+///|
+/// W1-05 (b): Receipt declaring reads MUST fail closed when read bytes are absent or missing.
+test "W1-05b: declared reads with unavailable or incomplete read_store fail closed" {
+  let store = AttachmentStore::new()
+  let rs = q01_test_read_store()
+  let reg = q01_test_registry()
+  let gate = GateVerifier::new(issuers=reg, trust_catalog=q01_test_catalog())
+  let ev = q01_make_evidence_receipt(store)
+  assert_true(ev.reads().length() > 0)
+  let raw = ev.to_canonical_bytes()
+  let raw_sha = sha256_bytes_hex(raw)
+  // Unavailable read_store=None MUST fail closed with ReadUnavailable
+  assert_true(
+    gate.ingest_receipt_bytes(
+      raw,
+      attachment_store=store,
+      expected_envelope_sha256=raw_sha,
+      read_store=None,
+    )
+    is Err(ReadUnavailable(_)),
+  )
+  // Empty ReadStore MUST fail closed with ReadUnavailable
+  assert_true(
+    gate.ingest_receipt_bytes(
+      raw,
+      attachment_store=store,
+      expected_envelope_sha256=raw_sha,
+      read_store=Some(ReadStore::new()),
+    )
+    is Err(ReadUnavailable(_)),
+  )
+  // Complete matching ReadStore succeeds
+  assert_true(
+    gate.ingest_receipt_bytes(
+      raw,
+      attachment_store=store,
+      expected_envelope_sha256=raw_sha,
+      read_store=Some(rs),
+    )
+    is Ok(_),
   )
 }

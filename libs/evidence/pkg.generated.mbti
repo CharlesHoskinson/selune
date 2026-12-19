@@ -88,6 +88,8 @@ pub fn read_verified_outcome(VerifiedReceipt) -> GateVerdictReadout
 
 pub fn sha256_bytes(Bytes) -> FixedArray[Byte]
 
+pub fn sha256_bytes_hex(Bytes) -> String
+
 pub fn sha256_utf8_hex(String) -> String
 
 pub fn sign_intoto_slsa(EvidenceRecord, Bytes, String, Array[String], builder_id? : String) -> DsseEnvelope
@@ -109,6 +111,8 @@ pub fn verify_gate_parent_graph(Array[(String, ReceiptKind, Array[String])]) -> 
 pub fn verify_intoto_slsa(DsseEnvelope, Bytes) -> Result[String, EvidenceError]
 
 pub fn verify_no_upgrade(EvidenceStatus, EvidenceStatus) -> Result[Unit, EvidenceError]
+
+pub fn verify_read_bytes(ReadEntry, Bytes) -> Result[Unit, ReceiptError]
 
 pub fn verify_subject_binding(EvidenceRecord, String, String) -> Result[Unit, EvidenceError]
 
@@ -314,7 +318,7 @@ pub(all) struct GateVerdictReadout {
 pub struct GateVerifier {
   // private fields
 }
-pub fn GateVerifier::ingest_receipt_bytes(Self, Bytes, attachment_store~ : AttachmentStore, expected_envelope_sha256? : String?, live_reads? : Array[ReadEntry]?) -> Result[VerifiedReceipt, ReceiptError]
+pub fn GateVerifier::ingest_receipt_bytes(Self, Bytes, attachment_store~ : AttachmentStore, expected_envelope_sha256~ : String, read_store? : ReadStore?) -> Result[VerifiedReceipt, ReceiptError]
 pub fn GateVerifier::new(issuers~ : IssuerRegistry, trust_catalog~ : TrustCatalog) -> Self
 pub fn GateVerifier::require_stage_gate_verdict(Self, VerifiedReceipt) -> Result[GateVerdictReadout, ReceiptError]
 
@@ -355,6 +359,17 @@ pub(all) struct ReadEntry {
   sha256 : String
 }
 
+pub struct ReadStore {
+  // private fields
+}
+pub fn ReadStore::get_raw(Self, String) -> Bytes?
+pub fn ReadStore::new() -> Self
+pub fn ReadStore::put_unverified_raw(Self, String, Bytes) -> Unit
+pub fn ReadStore::store_bytes(Self, path~ : String, Bytes) -> ReadEntry
+pub fn ReadStore::store_utf8(Self, path~ : String, String) -> ReadEntry
+pub fn ReadStore::to_read_entries(Self) -> Array[ReadEntry]
+pub fn ReadStore::verify_entry(Self, ReadEntry) -> Result[Bytes, ReceiptError]
+
 pub struct ReceiptCacheV2 {
   // private fields
 }
@@ -383,6 +398,7 @@ pub(all) enum ReceiptError {
   AttachmentMissing(String)
   AttachmentDigestMismatch(name~ : String, expected~ : String, actual~ : String)
   AttachmentLengthMismatch(name~ : String, expected~ : Int32, actual~ : Int32)
+  ReadUnavailable(String)
   ReadDigestMismatch(path~ : String, expected~ : String, actual~ : String)
   UnverifiedProseRejected(String)
   UndeclaredAxiom(goal~ : String, axiom~ : String)

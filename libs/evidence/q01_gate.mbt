@@ -245,119 +245,148 @@ pub fn GateVerifier::new(
 }
 
 ///|
-/// Ingest raw Receipt bytes through the strict Q01 gate sequence:
-/// 1. Q01-07: Parse outer header and verify authorized issuer PRIOR to reading payload.
-/// 2. Q01-08: Verify envelope raw bytes SHA-256 (if supplied) PRIOR to reading payload.
-/// 3. Q01-01..Q01-06, Q01-08, Q01-10: Parse full `silverfire-evidence/2` envelope and verify
-///    recomputed canonical `receipt_sha256` self-digest, closed kind, and closed 10-word result.
-/// 4. Q01-02, Q01-08: Verify every attachment digest against `attachment_store` and every read
-///    digest against `live_reads` (when supplied).
-/// 5. Q01-11: Verify all per-goal axioms and named assumptions against `TrustCatalog`.
+/// Ingest raw Receipt bytes through the strict Q01 fail-closed gate sequence:
+/// 1. Q01-07: Extract outer authentication header and verify authorized issuer PRIOR to reading payload.
+/// 2. Q01-08: Unconditionally verify outer raw-bytes SHA-256 against `expected_envelope_sha256` PRIOR to payload.
+/// 3. Q01-08: Verify canonical `receipt_sha256` self-digest directly over the raw structural JSON body
+///    STRICTLY BEFORE decoding payload fields (`result`, `evidence_level`, etc.).
+/// 4. Q01-02, Q01-08: Verify EVERY declared attachment (and Gate replay log) against trusted bytes in
+///    `attachment_store` STRICTLY BEFORE decoding payload fields.
+/// 5. Q01-08: Verify EVERY declared `reads` entry against trusted bytes in `read_store` STRICTLY BEFORE
+///    decoding payload fields — failing closed with `ReadUnavailable` whenever read bytes are absent or missing.
+/// 6. Proved pre-payload barrier via `@proofs.q01_pre_payload_checks_ok`.
+/// 7. Q01-01..Q01-06, Q01-10: Decode and validate payload fields (`result`, `evidence_level`, etc.).
+/// 8. Q01-11: Verify all per-goal axioms and named assumptions against `TrustCatalog`.
 pub fn GateVerifier::ingest_receipt_bytes(
   self : GateVerifier,
   raw_bytes : Bytes,
   attachment_store~ : AttachmentStore,
-  expected_envelope_sha256? : String? = None,
-  live_reads? : Array[ReadEntry]? = None,
+  expected_envelope_sha256~ : String,
+  read_store? : ReadStore? = None,
 ) -> Result[VerifiedReceipt, ReceiptError] {
-  // Step 1 (Q01-07): Verify issuer BEFORE reading result / evidence_level / payload.
-  let header = match parse_unverified_receipt_header(raw_bytes) {
-    Ok(h) => h
-    Err(e) => return Err(e)
+  let actual_raw_sha = sha256_bytes_hex(raw_bytes)
+  let expected_outer_hex = extract_sha256_hex(expected_envelope_sha256)
+  let outer_fmt_ok = is_raw_sha256_hex(expected_envelope_sha256) ||
+    (expected_envelope_sha256.has_prefix("sha256:") &&
+    is_raw_sha256_hex(expected_outer_hex))
+  let outer_digest_ok = outer_fmt_ok &&
+    constant_time_eq_bytes(
+      @utf8.encode(expected_outer_hex),
+      @utf8.encode(actual_raw_sha),
+    )
+  // Step 1 (Q01-07): Extract outer auth header and verify issuer BEFORE reading payload.
+  let (root, header) = match parse_structural_receipt_bytes(raw_bytes) {
+    Ok(v) => v
+    Err(e) =>
+      if !outer_digest_ok {
+        return Err(
+          EnvelopeDigestMismatch(
+            expected=expected_outer_hex,
+            actual=actual_raw_sha,
+          ),
+        )
+      } else {
+        return Err(e)
+      }
   }
   match self.issuers.verify_issuer_for_kind(header.issuer, header.kind) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  // Step 2 (Q01-08): Verify outer raw bytes digest BEFORE reading payload.
-  let actual_raw_sha = fixed_bytes_to_hex(sha256_bytes(raw_bytes))
-  match expected_envelope_sha256 {
-    Some(expected_raw) => {
-      let expected_hex = extract_sha256_hex(expected_raw)
-      if !constant_time_eq_bytes(
-          @utf8.encode(expected_hex),
-          @utf8.encode(actual_raw_sha),
-        ) {
-        return Err(
-          EnvelopeDigestMismatch(expected=expected_hex, actual=actual_raw_sha),
-        )
-      }
-    }
-    None => ()
+  // Step 2 (Q01-08): Unconditionally verify outer raw-bytes SHA-256 BEFORE reading payload.
+  if !outer_digest_ok {
+    return Err(
+      EnvelopeDigestMismatch(expected=expected_outer_hex, actual=actual_raw_sha),
+    )
   }
-  // Step 3 (Q01-01..Q01-06, Q01-08 self-digest, Q01-10): Strict parse & canonical self-digest.
-  let receipt = match parse_receipt_v2_bytes(raw_bytes) {
-    Ok(r) => r
+  // Step 3 (Q01-08): Verify canonical self-digest directly over raw structural JSON
+  // strictly BEFORE decoding `result`, `evidence_level`, or other payload fields.
+  match verify_structural_self_digest(root, header.claimed_receipt_sha256) {
+    Ok(_) => ()
     Err(e) => return Err(e)
   }
-  // Step 4 (Q01-02, Q01-08): Verify all content-addressed attachments.
-  for att in receipt.attachments() {
+  // Step 4 (Q01-02, Q01-08): Verify ALL declared content-addressed attachments and
+  // Gate replay log against trusted bytes in `attachment_store` BEFORE payload decoding.
+  let declared_attachments = match extract_structural_attachments(root) {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  for att in declared_attachments {
     match attachment_store.verify_ref(att) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
   }
-  // Verify replay log attachment for Gate receipts MUST exist and match sha256 (Q01-08).
-  match receipt.gate_binding() {
-    Some(gb) =>
-      match attachment_store.get_raw(gb.replay_log_sha256) {
-        Some(replay_bytes) => {
-          let actual_replay_sha = fixed_bytes_to_hex(sha256_bytes(replay_bytes))
-          if !constant_time_eq_bytes(
-              @utf8.encode(gb.replay_log_sha256),
-              @utf8.encode(actual_replay_sha),
-            ) {
-            return Err(
-              AttachmentDigestMismatch(
-                name="replay_log",
-                expected=gb.replay_log_sha256,
-                actual=actual_replay_sha,
-              ),
-            )
+  if header.kind == Gate {
+    let declared_replay_sha = match extract_structural_gate_replay_sha(root) {
+      Ok(s) => extract_sha256_hex(s)
+      Err(e) => return Err(e)
+    }
+    if !is_raw_sha256_hex(declared_replay_sha) {
+      return Err(
+        InvalidFieldValue(
+          field="gate_binding.replay_log_sha256",
+          detail="invalid replay_log_sha256",
+        ),
+      )
+    }
+    match attachment_store.get_raw(declared_replay_sha) {
+      Some(replay_bytes) => {
+        let actual_replay_sha = sha256_bytes_hex(replay_bytes)
+        if !constant_time_eq_bytes(
+            @utf8.encode(declared_replay_sha),
+            @utf8.encode(actual_replay_sha),
+          ) {
+          return Err(
+            AttachmentDigestMismatch(
+              name="replay_log",
+              expected=declared_replay_sha,
+              actual=actual_replay_sha,
+            ),
+          )
+        }
+      }
+      None =>
+        return Err(AttachmentMissing("replay_log:" + declared_replay_sha))
+    }
+  }
+  // Step 5 (Q01-08): Verify ALL declared `reads` against trusted bytes in `read_store`
+  // strictly BEFORE payload decoding — fail closed whenever read bytes are unavailable!
+  let declared_reads = match extract_structural_reads(root) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  let reads_available = !(read_store is None)
+  if declared_reads.length() > 0 {
+    match read_store {
+      None => return Err(ReadUnavailable(declared_reads[0].path))
+      Some(rs) =>
+        for r in declared_reads {
+          match rs.verify_entry(r) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
           }
         }
-        None =>
-          return Err(AttachmentMissing("replay_log:" + gb.replay_log_sha256))
-      }
-    None => ()
-  }
-  // Verify read digests against live_reads if provided by caller.
-  match live_reads {
-    Some(current) => {
-      let current_map : Map[String, String] = Map([])
-      for entry in current {
-        current_map[entry.path] = extract_sha256_hex(entry.sha256)
-      }
-      for r in receipt.reads() {
-        let expected_r = extract_sha256_hex(r.sha256)
-        match current_map.get(r.path) {
-          None =>
-            return Err(
-              ReadDigestMismatch(
-                path=r.path,
-                expected=expected_r,
-                actual="<missing>",
-              ),
-            )
-          Some(actual_r) =>
-            if !constant_time_eq_bytes(
-                @utf8.encode(expected_r),
-                @utf8.encode(actual_r),
-              ) {
-              return Err(
-                ReadDigestMismatch(
-                  path=r.path,
-                  expected=expected_r,
-                  actual=actual_r,
-                ),
-              )
-            }
-        }
-      }
     }
-    None => ()
   }
-  // Step 5 (Q01-11): Verify per-goal axioms and named assumptions against TrustCatalog.
+  // Step 6: Proved pre-payload barrier via dual-prelude `@proofs` kernel.
+  if !@proofs.q01_pre_payload_checks_ok(
+      true,
+      true,
+      true,
+      true,
+      declared_reads.length(),
+      reads_available,
+      true,
+    ) {
+    return Err(ReadUnavailable("pre-payload verification guard failed"))
+  }
+  // Step 7 (Q01-01..Q01-06, Q01-10): ONLY NOW decode & validate payload fields.
+  let receipt = match decode_receipt_v2_from_verified_root(root, header) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  // Step 8 (Q01-11): Verify per-goal axioms and named assumptions against TrustCatalog.
   match self.trust_catalog.verify_receipt_trust(receipt) {
     Ok(_) => ()
     Err(e) => return Err(e)

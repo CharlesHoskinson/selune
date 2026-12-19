@@ -37,6 +37,7 @@ pub(all) enum ReceiptError {
     actual~ : String
   )
   AttachmentLengthMismatch(name~ : String, expected~ : Int, actual~ : Int)
+  ReadUnavailable(String)
   ReadDigestMismatch(path~ : String, expected~ : String, actual~ : String)
   UnverifiedProseRejected(String)
   UndeclaredAxiom(goal~ : String, axiom~ : String)

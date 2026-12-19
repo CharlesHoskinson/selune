@@ -8,6 +8,8 @@ pub fn q01_gate_issuance_replay_ok(Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bo
 
 pub fn q01_issuer_authorized_for_kind(Int32, Int32, Bool) -> Bool
 
+pub fn q01_pre_payload_checks_ok(Bool, Bool, Bool, Bool, Int32, Bool, Bool) -> Bool
+
 pub fn q01_single_parent_link_valid(Int32, Int32, Int32, Bool, Bool) -> Bool
 
 pub fn q01_stage_gate_accepts_receipt(Int32, Int32, Bool, Bool, Bool) -> Bool

@@ -136,3 +136,34 @@ test "q01 kernel: replay issuance, single-parent chain, and cache invalidation" 
   assert_false(q01_cache_hit_allowed(0, 2, 2, true, false, true))
   assert_false(q01_cache_hit_allowed(5, 2, 2, true, true, true))
 }
+
+///|
+test "q01 kernel: pre-payload verification barrier fails closed on any missing check or unavailable reads" {
+  // Positive control with declared reads > 0: all checks and read bytes present
+  assert_true(q01_pre_payload_checks_ok(true, true, true, true, 2, true, true))
+  // Positive control with 0 declared reads (e.g. run-open): reads_available may be false
+  assert_true(q01_pre_payload_checks_ok(true, true, true, true, 0, false, false))
+  // Single-premise drops (negative controls)
+  assert_false(
+    q01_pre_payload_checks_ok(false, true, true, true, 2, true, true),
+  )
+  assert_false(
+    q01_pre_payload_checks_ok(true, false, true, true, 2, true, true),
+  )
+  assert_false(
+    q01_pre_payload_checks_ok(true, true, false, true, 2, true, true),
+  )
+  assert_false(
+    q01_pre_payload_checks_ok(true, true, true, false, 2, true, true),
+  )
+  // Fail-closed when reads are declared but unavailable or unverified
+  assert_false(
+    q01_pre_payload_checks_ok(true, true, true, true, 1, false, true),
+  )
+  assert_false(
+    q01_pre_payload_checks_ok(true, true, true, true, 1, true, false),
+  )
+  assert_false(
+    q01_pre_payload_checks_ok(true, true, true, true, -1, true, true),
+  )
+}

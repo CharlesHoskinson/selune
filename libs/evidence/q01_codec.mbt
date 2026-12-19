@@ -124,6 +124,132 @@ pub fn AttachmentStore::verify_ref(
 }
 
 ///|
+/// Compute lowercase 64-char SHA-256 hex digest of raw bytes.
+pub fn sha256_bytes_hex(data : Bytes) -> String {
+  fixed_bytes_to_hex(sha256_bytes(data))
+}
+
+///|
+/// Trusted byte store for verifying declared Receipt `reads` by computing SHA-256
+/// directly over stored bytes (Q01-04, Q01-08).
+pub struct ReadStore {
+  priv files : Map[String, Bytes]
+}
+
+///|
+pub fn ReadStore::new() -> ReadStore {
+  { files: Map([]) }
+}
+
+///|
+/// Store raw file bytes under `path` and return its content-addressed `ReadEntry`.
+pub fn ReadStore::store_bytes(
+  self : ReadStore,
+  path~ : String,
+  data : Bytes,
+) -> ReadEntry {
+  self.files[path] = data
+  { path, sha256: sha256_bytes_hex(data) }
+}
+
+///|
+/// Encode UTF-8 text and store under `path`, returning its `ReadEntry`.
+pub fn ReadStore::store_utf8(
+  self : ReadStore,
+  path~ : String,
+  text : String,
+) -> ReadEntry {
+  self.store_bytes(path~, @utf8.encode(text))
+}
+
+///|
+/// Look up raw bytes for `path` without verifying against a `ReadEntry`.
+pub fn ReadStore::get_raw(self : ReadStore, path : String) -> Bytes? {
+  self.files.get(path)
+}
+
+///|
+/// Overwrite raw bytes at `path` directly (for tamper / mutation negative controls;
+/// `verify_entry` detects any SHA-256 mismatch).
+pub fn ReadStore::put_unverified_raw(
+  self : ReadStore,
+  path : String,
+  data : Bytes,
+) -> Unit {
+  self.files[path] = data
+}
+
+///|
+/// Return canonically sorted `ReadEntry` snapshots hashed from stored bytes.
+pub fn ReadStore::to_read_entries(self : ReadStore) -> Array[ReadEntry] {
+  let out : Array[ReadEntry] = []
+  for path, data in self.files {
+    out.push({ path, sha256: sha256_bytes_hex(data) })
+  }
+  sort_reads_canonical(out)
+}
+
+///|
+/// Verify that supplied raw file bytes match a declared `ReadEntry` SHA-256 digest (Q01-08).
+pub fn verify_read_bytes(
+  entry : ReadEntry,
+  data : Bytes,
+) -> Result[Unit, ReceiptError] {
+  if entry.path.length() == 0 {
+    return Err(
+      InvalidFieldValue(field="reads.path", detail="read path must be non-empty"),
+    )
+  }
+  let expected_hex = extract_sha256_hex(entry.sha256)
+  let fmt_ok = is_raw_sha256_hex(entry.sha256) ||
+    (entry.sha256.has_prefix("sha256:") && is_raw_sha256_hex(expected_hex))
+  if !fmt_ok {
+    return Err(
+      InvalidFieldValue(
+        field="reads.sha256",
+        detail="invalid sha256 hex for read " + entry.path,
+      ),
+    )
+  }
+  let actual_hex = sha256_bytes_hex(data)
+  if !constant_time_eq_bytes(
+      @utf8.encode(expected_hex),
+      @utf8.encode(actual_hex),
+    ) {
+    return Err(
+      ReadDigestMismatch(
+        path=entry.path,
+        expected=expected_hex,
+        actual=actual_hex,
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Retrieve and cryptographically verify raw bytes for a declared `ReadEntry` (Q01-08).
+/// Fails closed with `ReadUnavailable` if the read path is missing from the store.
+pub fn ReadStore::verify_entry(
+  self : ReadStore,
+  entry : ReadEntry,
+) -> Result[Bytes, ReceiptError] {
+  if entry.path.length() == 0 {
+    return Err(
+      InvalidFieldValue(field="reads.path", detail="read path must be non-empty"),
+    )
+  }
+  let raw = match self.files.get(entry.path) {
+    Some(b) => b
+    None => return Err(ReadUnavailable(entry.path))
+  }
+  match verify_read_bytes(entry, raw) {
+    Ok(_) => Ok(raw)
+    Err(e) => Err(e)
+  }
+}
+
+///|
 fn sort_reads_canonical(reads : Array[ReadEntry]) -> Array[ReadEntry] {
   let out : Array[ReadEntry] = []
   for r in reads {
@@ -1218,25 +1344,89 @@ pub(all) struct UnverifiedReceiptHeader {
 }
 
 ///|
-/// Parse ONLY the outer authentication header (`schema`, `kind`, `issuer`, `receipt_sha256`)
-/// from raw receipt bytes without reading or trusting `result` or `evidence_level` (Q01-07).
-pub fn parse_unverified_receipt_header(
-  raw_bytes : Bytes,
+/// Serialize an arbitrary parsed JSON AST in canonical UTF-8 lexicographic key order
+/// without interpreting any domain payload fields (`result`, `evidence_level`, etc.).
+fn write_canonical_json_value(buf : StringBuilder, val : Json) -> Unit {
+  match val {
+    Null => buf.write_string("null")
+    True => buf.write_string("true")
+    False => buf.write_string("false")
+    String(s) => buf.write_string(json_string(s))
+    Number(d, repr~) =>
+      match repr {
+        Some(raw) => buf.write_string(raw)
+        None => buf.write_string(d.to_string())
+      }
+    Array(items) => {
+      buf.write_char('[')
+      for i = 0; i < items.length(); i = i + 1 {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        write_canonical_json_value(buf, items[i])
+      }
+      buf.write_char(']')
+    }
+    Object(m) => {
+      let keys : Array[String] = []
+      for k, _ in m {
+        keys.push(k)
+      }
+      let sorted_keys = sort_strings_lex(keys)
+      buf.write_char('{')
+      for i = 0; i < sorted_keys.length(); i = i + 1 {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        let k = sorted_keys[i]
+        buf.write_string(json_string(k))
+        buf.write_char(':')
+        match m.get(k) {
+          Some(v) => write_canonical_json_value(buf, v)
+          None => buf.write_string("null")
+        }
+      }
+      buf.write_char('}')
+    }
+  }
+}
+
+///|
+/// Produce canonical receipt body JSON directly from the raw parsed JSON object
+/// by omitting ONLY top-level `receipt_sha256` and sorting object keys in UTF-8
+/// byte order — zero interpretation of `result`, `evidence_level`, or other payload fields.
+fn canonicalize_receipt_body_from_root(root : Map[String, Json]) -> String {
+  let keys : Array[String] = []
+  for k, _ in root {
+    if k != "receipt_sha256" {
+      keys.push(k)
+    }
+  }
+  let sorted_keys = sort_strings_lex(keys)
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < sorted_keys.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let k = sorted_keys[i]
+    buf.write_string(json_string(k))
+    buf.write_char(':')
+    match root.get(k) {
+      Some(v) => write_canonical_json_value(buf, v)
+      None => buf.write_string("null")
+    }
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Extract ONLY the outer authentication header (`schema`, `kind`, `issuer`, `receipt_sha256`)
+/// from a parsed JSON root without touching payload fields (`result`, `evidence_level`, etc.).
+fn extract_structural_header_from_root(
+  root : Map[String, Json],
 ) -> Result[UnverifiedReceiptHeader, ReceiptError] {
-  let raw_str = @utf8.decode(raw_bytes) catch {
-    _ => return Err(InvalidJson("receipt bytes are not valid UTF-8"))
-  }
-  let parsed = @json.parse(
-    raw_str,
-    reject_duplicate_keys=true,
-    preserve_number_repr=true,
-  ) catch {
-    err => return Err(InvalidJson(err.to_string()))
-  }
-  let root = match parsed {
-    Object(m) => m
-    _ => return Err(InvalidJson("receipt root must be a JSON object"))
-  }
   let schema = match j_req_string(root, "schema") {
     Ok(s) => s
     Err(_) => return Err(InvalidReceiptSchema("<missing>"))
@@ -1264,10 +1454,12 @@ pub fn parse_unverified_receipt_header(
 }
 
 ///|
-/// Parse and strictly validate a `silverfire-evidence/2` Receipt from JSON text (Q01-01..Q01-10).
-pub fn parse_receipt_v2_json(raw : String) -> Result[ReceiptV2, ReceiptError] {
+/// Parse raw JSON text into `(root, UnverifiedReceiptHeader)` without interpreting payload fields.
+fn parse_structural_receipt_json(
+  raw_str : String,
+) -> Result[(Map[String, Json], UnverifiedReceiptHeader), ReceiptError] {
   let parsed = @json.parse(
-    raw,
+    raw_str,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
@@ -1277,28 +1469,169 @@ pub fn parse_receipt_v2_json(raw : String) -> Result[ReceiptV2, ReceiptError] {
     Object(m) => m
     _ => return Err(InvalidJson("receipt root must be a JSON object"))
   }
-  // Q01-01: enforce silverfire-evidence/2 schema
-  let schema = match j_req_string(root, "schema") {
-    Ok(s) => s
-    Err(_) => return Err(InvalidReceiptSchema("<missing>"))
+  let header = match extract_structural_header_from_root(root) {
+    Ok(h) => h
+    Err(e) => return Err(e)
   }
-  if schema != SCHEMA_EVIDENCE_V2 {
-    return Err(InvalidReceiptSchema(schema))
+  Ok((root, header))
+}
+
+///|
+/// Parse raw UTF-8 receipt bytes into `(root, UnverifiedReceiptHeader)` without
+/// interpreting payload fields (`result`, `evidence_level`, etc.).
+fn parse_structural_receipt_bytes(
+  raw_bytes : Bytes,
+) -> Result[(Map[String, Json], UnverifiedReceiptHeader), ReceiptError] {
+  let raw_str = @utf8.decode(raw_bytes) catch {
+    _ => return Err(InvalidJson("receipt bytes are not valid UTF-8"))
   }
+  parse_structural_receipt_json(raw_str)
+}
+
+///|
+/// Verify the canonical `receipt_sha256` self-digest directly over the raw structural
+/// JSON body strictly BEFORE decoding `result`, `evidence_level`, or any other payload field.
+fn verify_structural_self_digest(
+  root : Map[String, Json],
+  claimed_sha : String,
+) -> Result[String, ReceiptError] {
+  let body = canonicalize_receipt_body_from_root(root)
+  let recomputed = sha256_utf8_hex(body)
+  if !is_raw_sha256_hex(claimed_sha) ||
+    !constant_time_eq_bytes(
+      @utf8.encode(recomputed),
+      @utf8.encode(claimed_sha),
+    ) {
+    return Err(
+      ReceiptSelfDigestMismatch(expected=recomputed, actual=claimed_sha),
+    )
+  }
+  Ok(recomputed)
+}
+
+///|
+/// Extract ONLY declared `reads` entries structurally prior to payload decoding (Q01-08).
+fn extract_structural_reads(
+  root : Map[String, Json],
+) -> Result[Array[ReadEntry], ReceiptError] {
+  let reads : Array[ReadEntry] = []
+  match root.get("reads") {
+    None => return Err(MissingRequiredField("reads"))
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          Object(m) => {
+            let p = match j_req_string(m, "path") {
+              Ok(s) => s
+              Err(e) => return Err(e)
+            }
+            let h = match j_req_string(m, "sha256") {
+              Ok(s) => s
+              Err(e) => return Err(e)
+            }
+            reads.push({ path: p, sha256: h })
+          }
+          _ =>
+            return Err(
+              InvalidFieldValue(field="reads", detail="each read must be object"),
+            )
+        }
+      }
+    Some(_) =>
+      return Err(InvalidFieldValue(field="reads", detail="expected array"))
+  }
+  Ok(reads)
+}
+
+///|
+/// Extract ONLY declared `attachments` refs structurally prior to payload decoding (Q01-02, Q01-08).
+fn extract_structural_attachments(
+  root : Map[String, Json],
+) -> Result[Array[AttachmentRef], ReceiptError] {
+  let attachments : Array[AttachmentRef] = []
+  match root.get("attachments") {
+    None => return Err(MissingRequiredField("attachments"))
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          Object(m) => {
+            let name = match j_req_string(m, "name") {
+              Ok(s) => s
+              Err(e) => return Err(e)
+            }
+            let media_type = match j_req_string(m, "media_type") {
+              Ok(s) => s
+              Err(e) => return Err(e)
+            }
+            let sha256 = match j_req_string(m, "sha256") {
+              Ok(s) => s
+              Err(e) => return Err(e)
+            }
+            let byte_length = match j_req_int_val(m, "byte_length") {
+              Ok(n) => n
+              Err(e) => return Err(e)
+            }
+            attachments.push({ name, media_type, sha256, byte_length })
+          }
+          _ =>
+            return Err(
+              InvalidFieldValue(
+                field="attachments",
+                detail="each attachment must be object",
+              ),
+            )
+        }
+      }
+    Some(_) =>
+      return Err(
+        InvalidFieldValue(field="attachments", detail="expected array"),
+      )
+  }
+  Ok(attachments)
+}
+
+///|
+/// Extract ONLY `gate_binding.replay_log_sha256` structurally for `Gate` receipts
+/// prior to payload decoding (Q01-08).
+fn extract_structural_gate_replay_sha(
+  root : Map[String, Json],
+) -> Result[String, ReceiptError] {
+  match root.get("gate_binding") {
+    None | Some(Null) => Err(MissingRequiredField("gate_binding"))
+    Some(Object(m)) => j_req_string(m, "replay_log_sha256")
+    Some(_) =>
+      Err(InvalidFieldValue(field="gate_binding", detail="expected object"))
+  }
+}
+
+///|
+/// Parse ONLY the outer authentication header (`schema`, `kind`, `issuer`, `receipt_sha256`)
+/// from raw receipt bytes without reading or trusting `result` or `evidence_level` (Q01-07).
+pub fn parse_unverified_receipt_header(
+  raw_bytes : Bytes,
+) -> Result[UnverifiedReceiptHeader, ReceiptError] {
+  match parse_structural_receipt_bytes(raw_bytes) {
+    Ok((_, header)) => Ok(header)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Decode and strictly validate payload fields of a `silverfire-evidence/2` receipt
+/// AFTER structural header extraction and digest verification have already succeeded.
+fn decode_receipt_v2_from_verified_root(
+  root : Map[String, Json],
+  header : UnverifiedReceiptHeader,
+) -> Result[ReceiptV2, ReceiptError] {
+  let schema = header.schema
+  let kind = header.kind
+  let issuer = header.issuer
+  let claimed_sha = header.claimed_receipt_sha256
   // Q01-04 negative control: reject legacy boolean allow_assumptions flag unconditionally
   if root.contains("allow_assumptions") {
     return Err(ForbiddenAllowAssumptionsFlag)
   }
-  // Q01-06: closed 3-word kind
-  let kind_s = match j_req_string(root, "kind") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let kind = match ReceiptKind::parse(kind_s) {
-    Ok(k) => k
-    Err(e) => return Err(e)
-  }
-  // Q01-10: closed 10-word result
+  // Q01-10: closed 10-word result (decoded ONLY after digest checks!)
   let result_s = match j_req_string(root, "result") {
     Ok(s) => s
     Err(e) => return Err(e)
@@ -1362,76 +1695,15 @@ pub fn parse_receipt_v2_json(raw : String) -> Result[ReceiptV2, ReceiptError] {
     Err(e) => return Err(e)
   }
   let limits : ReceiptLimits = { timeout_s, memory_mb, cpu_cores }
-  let issuer = match parse_issuer_from_obj(root) {
-    Ok(i) => i
+  // Q01-04: reads array with sha256 (required)
+  let reads = match extract_structural_reads(root) {
+    Ok(r) => r
     Err(e) => return Err(e)
   }
-  // Q01-04: reads array with sha256 (required)
-  let reads : Array[ReadEntry] = []
-  match root.get("reads") {
-    None => return Err(MissingRequiredField("reads"))
-    Some(Array(items)) =>
-      for item in items {
-        match item {
-          Object(m) => {
-            let p = match j_req_string(m, "path") {
-              Ok(s) => s
-              Err(e) => return Err(e)
-            }
-            let h = match j_req_string(m, "sha256") {
-              Ok(s) => s
-              Err(e) => return Err(e)
-            }
-            reads.push({ path: p, sha256: h })
-          }
-          _ =>
-            return Err(
-              InvalidFieldValue(field="reads", detail="each read must be object"),
-            )
-        }
-      }
-    Some(_) =>
-      return Err(InvalidFieldValue(field="reads", detail="expected array"))
-  }
   // Q01-02: attachments
-  let attachments : Array[AttachmentRef] = []
-  match root.get("attachments") {
-    None => return Err(MissingRequiredField("attachments"))
-    Some(Array(items)) =>
-      for item in items {
-        match item {
-          Object(m) => {
-            let name = match j_req_string(m, "name") {
-              Ok(s) => s
-              Err(e) => return Err(e)
-            }
-            let media_type = match j_req_string(m, "media_type") {
-              Ok(s) => s
-              Err(e) => return Err(e)
-            }
-            let sha256 = match j_req_string(m, "sha256") {
-              Ok(s) => s
-              Err(e) => return Err(e)
-            }
-            let byte_length = match j_req_int_val(m, "byte_length") {
-              Ok(n) => n
-              Err(e) => return Err(e)
-            }
-            attachments.push({ name, media_type, sha256, byte_length })
-          }
-          _ =>
-            return Err(
-              InvalidFieldValue(
-                field="attachments",
-                detail="each attachment must be object",
-              ),
-            )
-        }
-      }
-    Some(_) =>
-      return Err(
-        InvalidFieldValue(field="attachments", detail="expected array"),
-      )
+  let attachments = match extract_structural_attachments(root) {
+    Ok(a) => a
+    Err(e) => return Err(e)
   }
   // Q01-04: per_goal_axioms
   let per_goal_axioms : Array[GoalAxioms] = []
@@ -1708,10 +1980,6 @@ pub fn parse_receipt_v2_json(raw : String) -> Result[ReceiptV2, ReceiptError] {
         InvalidFieldValue(field="run_open_binding", detail="expected object"),
       )
   }
-  let claimed_sha = match j_req_string(root, "receipt_sha256") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
   // Reject unknown/untyped top-level keys (including stray untyped x-* blobs outside extensions)
   for k, _ in root {
     let known = match k {
@@ -1846,6 +2114,22 @@ pub fn parse_receipt_v2_json(raw : String) -> Result[ReceiptV2, ReceiptError] {
     run_open_binding,
     receipt_sha256: claimed_sha,
   })
+}
+
+///|
+/// Parse and strictly validate a `silverfire-evidence/2` Receipt from JSON text (Q01-01..Q01-10).
+/// Verifies canonical `receipt_sha256` self-digest over the raw structural JSON body
+/// strictly BEFORE decoding payload fields (`result`, `evidence_level`, etc.).
+pub fn parse_receipt_v2_json(raw : String) -> Result[ReceiptV2, ReceiptError] {
+  let (root, header) = match parse_structural_receipt_json(raw) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match verify_structural_self_digest(root, header.claimed_receipt_sha256) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  decode_receipt_v2_from_verified_root(root, header)
 }
 
 ///|

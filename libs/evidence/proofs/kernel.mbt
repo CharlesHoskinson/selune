@@ -274,3 +274,43 @@ pub fn q01_cache_hit_allowed(
   all_reads_hashed &&
   all_reads_unchanged
 }
+
+///|
+/// Q01-02 / Q01-07 / Q01-08: Pre-payload gate verification barrier.
+/// Payload decoding (`result`, `evidence_level`) is permitted ONLY after
+/// issuer verification, outer raw-envelope SHA-256, canonical self-digest SHA-256,
+/// all declared attachments (and gate replay log), and all declared reads are
+/// verified against trusted bytes. When `declared_read_count > 0`, read data MUST
+/// be available (`reads_available == true`) and every read digest MUST verify
+/// (`reads_verified == true`) — fail-closed, never skipped.
+pub fn q01_pre_payload_checks_ok(
+  issuer_verified : Bool,
+  envelope_digest_verified : Bool,
+  self_digest_verified : Bool,
+  attachments_verified : Bool,
+  declared_read_count : Int,
+  reads_available : Bool,
+  reads_verified : Bool,
+) -> Bool where {
+  proof_ensure: res => (issuer_verified || !res) &&
+    (envelope_digest_verified || !res) &&
+    (self_digest_verified || !res) &&
+    (attachments_verified || !res) &&
+    (!(declared_read_count < 0) || !res) &&
+    (!(declared_read_count > 0 && !reads_available) || !res) &&
+    (!(declared_read_count > 0 && !reads_verified) || !res) &&
+    res ==
+    (issuer_verified &&
+    envelope_digest_verified &&
+    self_digest_verified &&
+    attachments_verified &&
+    declared_read_count >= 0 &&
+    (declared_read_count == 0 || (reads_available && reads_verified))),
+} {
+  issuer_verified &&
+  envelope_digest_verified &&
+  self_digest_verified &&
+  attachments_verified &&
+  declared_read_count >= 0 &&
+  (declared_read_count == 0 || (reads_available && reads_verified))
+}
