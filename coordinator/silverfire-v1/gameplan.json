@@ -1,0 +1,652 @@
+{
+  "schema": "selune-coordinator-gameplan/1",
+  "run_id": "sf-v1-SF-20",
+  "warden_armed_tick0": false,
+  "tick0_receipt_sha256": "",
+  "frozen_paths": [
+    "held_out_tests",
+    "toolchain.lock",
+    "openspec/changes/silverfire-v1-0-0",
+    "spec/minimum-requirement-set.txt"
+  ],
+  "last_heartbeat_s": 1797646872,
+  "coordinator_direct_edits": 0,
+  "installed_formal_tools": [
+    "moon-prove",
+    "quint",
+    "lean4",
+    "mars",
+    "drwatt",
+    "openspec",
+    "z3",
+    "cvc5",
+    "bitwuzla",
+    "cbmc"
+  ],
+  "host_budget": {
+    "free_ram_mb": 55575,
+    "per_cell_cap_mb": 8192,
+    "disk_avail_gb": 192,
+    "disk_stop_flag": false
+  },
+  "cells": [
+    {
+      "id": "coordinator",
+      "role": "coordinator",
+      "state": "active",
+      "write_paths": [
+        "coordinator/silverfire-v1"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1797646872,
+      "memory_cap_mb": 2048
+    },
+    {
+      "id": "warden",
+      "role": "warden",
+      "state": "active",
+      "write_paths": [],
+      "assigned_task": "",
+      "last_progress_s": 1797646872,
+      "memory_cap_mb": 2048
+    },
+    {
+      "id": "cell-engine",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/mars",
+        "libs/evidence",
+        "libs/protocol_vocab",
+        "libs/identity",
+        "libs/toolchain",
+        "libs/formal_bridge",
+        "libs/silverfire_ct",
+        "libs/silverfire_mt",
+        "libs/silverfire_mt_web",
+        "libs/crypto_jasmin",
+        "proofs/crypto",
+        "proofs/jasmin",
+        "examples"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1797646872,
+      "memory_cap_mb": 8192
+    },
+    {
+      "id": "cell-platform",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/coordinator",
+        "libs/cells",
+        "libs/warden",
+        "libs/validate",
+        "libs/cli",
+        "libs/runtime",
+        "libs/adapter",
+        "libs/policy",
+        "libs/queue",
+        "libs/cache",
+        "libs/sim",
+        "docs/silverfire-manual",
+        "docs/warden",
+        "docs/coordinator",
+        "docs/evidence",
+        "spec/SILVERFIRE.mars",
+        "spec/SELUNE.mars",
+        "requirements.json"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1797646872,
+      "memory_cap_mb": 8192
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T01-mars-l3-lattice-fix",
+      "title": "Fix L3 award bug at libs/mars/src/checker/lattice.mbt:237 with locking wbtest and Q02 closure/level lattice",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [],
+      "write_paths": [
+        "libs/mars"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "T02-evidence-receipt-core",
+      "title": "Implement silverfire-evidence/2 envelope, 10-word verdict set, issuer/replay checks, and cache invalidation",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [],
+      "write_paths": [
+        "libs/evidence",
+        "libs/protocol_vocab"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "T03-identity-sentence-layer",
+      "title": "Implement single MoonBit identity library, priority paragraph generation, 500-char cap, and validator digest pin",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [],
+      "write_paths": [
+        "libs/identity"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "drwatt",
+        "openspec",
+        "mars"
+      ]
+    },
+    {
+      "id": "T04-toolchain-lock-manager",
+      "title": "Implement core plus scoped lane locks, ToolchainDigest, binary sha256 verification, and prelude digest pin",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [],
+      "write_paths": [
+        "libs/toolchain"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "mars"
+      ]
+    },
+    {
+      "id": "T05-cells-scope-holds",
+      "title": "Implement unified Cell record, ordered dispatch tests 1-5, repair holds, same-tree clearing, and proved kernels",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [],
+      "write_paths": [
+        "libs/coordinator",
+        "libs/cells"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "quint",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "T06-auditor-backend-interface",
+      "title": "Implement uniform Backend plugin interface, core max-level clamping, prove-all, and unified Quint plugin",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [
+        "T01-mars-l3-lattice-fix",
+        "T02-evidence-receipt-core",
+        "T04-toolchain-lock-manager"
+      ],
+      "write_paths": [
+        "libs/formal_bridge",
+        "libs/mars"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "quint",
+        "z3",
+        "cvc5",
+        "bitwuzla",
+        "cbmc",
+        "mars"
+      ]
+    },
+    {
+      "id": "T07-domain-packs-and-core-pkg",
+      "title": "Implement silverfire-domain-pack/1, x-* grammar/pack registration, and core Selune Apache-2.0 decoupling",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [
+        "T01-mars-l3-lattice-fix",
+        "T06-auditor-backend-interface"
+      ],
+      "write_paths": [
+        "libs/mars",
+        "libs/silverfire_ct",
+        "libs/silverfire_mt"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "mars"
+      ]
+    },
+    {
+      "id": "T08-frozen-builds-and-containment",
+      "title": "Enforce --frozen builds (silverfire_mt, silverfire_mt_web), TrustCatalog digest import, per-case coverage, and Bool-lowering containment",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [
+        "T04-toolchain-lock-manager",
+        "T07-domain-packs-and-core-pkg"
+      ],
+      "write_paths": [
+        "libs/mars",
+        "libs/silverfire_mt",
+        "libs/silverfire_mt_web"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "mars"
+      ]
+    },
+    {
+      "id": "T09-warden-registry-and-spec-gate",
+      "title": "Implement unified Warden registry, generated catalogs, gate-cited WD-SF, DBOS ReplayVerifier, manual generator, and change-root ledger gate",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [
+        "T03-identity-sentence-layer",
+        "T05-cells-scope-holds",
+        "T07-domain-packs-and-core-pkg"
+      ],
+      "write_paths": [
+        "libs/warden",
+        "libs/validate",
+        "libs/cli",
+        "libs/runtime",
+        "libs/adapter",
+        "docs/silverfire-manual",
+        "docs/warden"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "drwatt",
+        "openspec",
+        "mars"
+      ]
+    },
+    {
+      "id": "T10-ffi-foreign-contract-discharge",
+      "title": "Implement FFIBoundary foreign contracts, same-tree EasyCrypt discharge check, and ABI/memory mismatch rejection",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [
+        "T01-mars-l3-lattice-fix",
+        "T06-auditor-backend-interface"
+      ],
+      "write_paths": [
+        "libs/crypto_jasmin",
+        "libs/mars"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "T11-contract-ir-and-adapters",
+      "title": "Implement language-neutral contract row IR, MoonBit and Jasmin LanguageAdapters, and caller digest binding",
+      "wave": 3,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T07-domain-packs-and-core-pkg",
+        "T10-ffi-foreign-contract-discharge"
+      ],
+      "write_paths": [
+        "libs/formal_bridge",
+        "libs/mars"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "T12-contract-model-and-linker",
+      "title": "Implement propositional witnesses, E4/E5 release path linker, planted-fault/forged CI suites, and append-only SoundnessRecord",
+      "wave": 3,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T11-contract-ir-and-adapters"
+      ],
+      "write_paths": [
+        "libs/mars",
+        "libs/evidence",
+        "libs/formal_bridge"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "lean4",
+        "z3",
+        "cvc5",
+        "mars"
+      ]
+    },
+    {
+      "id": "T13-pipeline-stages-controller",
+      "title": "Implement six-stage pipeline controller, 4a/4b split, ABBA benchmark selector, E2 3-candidate fault, and E3 fallback",
+      "wave": 3,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T05-cells-scope-holds",
+        "T09-warden-registry-and-spec-gate",
+        "T12-contract-model-and-linker"
+      ],
+      "write_paths": [
+        "libs/coordinator",
+        "libs/cli",
+        "libs/policy",
+        "libs/queue",
+        "libs/cache",
+        "libs/sim"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "quint",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "T14-v1-scope-freeze-and-noncrypto",
+      "title": "Implement immutable 121-ID freeze gate, core zero-crypto closure check, crypto pack 6-stage wireup, and non-crypto example stages 1-5 spec",
+      "wave": 4,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T08-frozen-builds-and-containment",
+        "T13-pipeline-stages-controller"
+      ],
+      "write_paths": [
+        "examples",
+        "libs/silverfire_mt",
+        "libs/mars"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "quint",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "T15-jasmin-rewrite-lane",
+      "title": "Implement Stage 5/6 x86-64 Jasmin rewrite gate (jasmin2ec L2, CT/safety/SLH/erasure/reproducibility/diff-test), AArch64 L1 cap, and non-crypto kernel harness",
+      "wave": 4,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T10-ffi-foreign-contract-discharge",
+        "T13-pipeline-stages-controller",
+        "T14-v1-scope-freeze-and-noncrypto"
+      ],
+      "write_paths": [
+        "libs/crypto_jasmin",
+        "proofs/jasmin"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "z3",
+        "cvc5",
+        "bitwuzla",
+        "cbmc",
+        "mars"
+      ]
+    },
+    {
+      "id": "T16-formal-qa-suite",
+      "title": "Run full formal-methods QA across all installed tools with positive controls, negative fault-injection controls, and cached-vs-fresh oracle",
+      "wave": 4,
+      "priority": "Q3",
+      "status": "queued",
+      "depends_on": [
+        "T12-contract-model-and-linker",
+        "T14-v1-scope-freeze-and-noncrypto",
+        "T15-jasmin-rewrite-lane"
+      ],
+      "write_paths": [
+        "proofs/crypto",
+        "libs/mars",
+        "libs/formal_bridge"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "quint",
+        "lean4",
+        "mars",
+        "drwatt",
+        "openspec",
+        "z3",
+        "cvc5",
+        "bitwuzla",
+        "cbmc"
+      ]
+    },
+    {
+      "id": "T17-integration-release-gate",
+      "title": "Single integration owner merges cell branches locally, refreshes shared manifests, and runs mars check --fresh, hygiene, and warden gate",
+      "wave": 4,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T09-warden-registry-and-spec-gate",
+        "T13-pipeline-stages-controller",
+        "T16-formal-qa-suite"
+      ],
+      "write_paths": [
+        "spec/SILVERFIRE.mars",
+        "spec/SELUNE.mars",
+        "requirements.json",
+        "docs/coordinator",
+        "docs/evidence"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "drwatt",
+        "openspec",
+        "mars"
+      ]
+    },
+    {
+      "id": "T-OWN-01-benchmark-hosts",
+      "title": "[blocked-owner] Owner selection of pinned benchmark hosts of record for Stages 4b and 6 (provisional tyr runs permitted)",
+      "wave": 4,
+      "priority": "Q4",
+      "status": "blocked",
+      "depends_on": [
+        "T13-pipeline-stages-controller"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": []
+    },
+    {
+      "id": "T-OWN-02-jasmin-recheck-compute",
+      "title": "[blocked-owner] Owner compute budget for re-checking 35 x86-64 EasyCrypt proofs on jasminc 2026.09.1 and non-crypto kernel Stages 5-6 (Q14-09)",
+      "wave": 4,
+      "priority": "Q4",
+      "status": "blocked",
+      "depends_on": [
+        "T15-jasmin-rewrite-lane"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": []
+    },
+    {
+      "id": "T-OWN-03-mooncakes-publish",
+      "title": "[blocked-owner] Owner decision on Mooncakes publication timing before or after MoonBit 1.0",
+      "wave": 4,
+      "priority": "Q4",
+      "status": "blocked",
+      "depends_on": [
+        "T17-integration-release-gate"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": []
+    },
+    {
+      "id": "T-OWN-04-rust-dw-fallback",
+      "title": "[blocked-owner] Conditional owner choice of validator fallback if Rust dw vetting fails (Q03-14 stays fail-closed)",
+      "wave": 4,
+      "priority": "Q4",
+      "status": "blocked",
+      "depends_on": [
+        "T03-identity-sentence-layer"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": []
+    },
+    {
+      "id": "T-OWN-05-r4-vet-hold",
+      "title": "[blocked-owner] Owner ruling to publish public-safe R4 vet receipt artifact or waive a14-hold evidence",
+      "wave": 4,
+      "priority": "Q4",
+      "status": "blocked",
+      "depends_on": [
+        "T04-toolchain-lock-manager"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": []
+    }
+  ]
+}
