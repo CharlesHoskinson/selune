@@ -331,6 +331,102 @@ test "W1-04 proof.json failure task_pretty ingestion maps split leaf timeout to 
   )
   assert_eq(v_other.live_status, "timeout")
   assert_eq(v_other.reason_code, "")
+
+  // W1-04 r3 shared-log test: shared process raw_log mentions BOTH `add_unbounded'vc.0.1` (with `in_bounds`)
+  // AND `other_fn'vc.0` (plain timeout). ONLY `add_unbounded` may get `machine-int-in-bounds`;
+  // `other_fn` MUST get `reason_code == ""` (both when queried alone with sym_opt="other_fn" AND in a joint multi-goal receipt)!
+  let shared_log =
+    #|task_pretty: goal add_unbounded'vc.0.1: in_bounds (x + 1) -> Timeout (5.00s)
+    #|goal other_fn'vc.0: nonlinear invariant -> Timeout (5.00s)
+    #|
+  let (out_other_shared, pol_other_shared) = w104_mk_live_out(
+    "other_fn",
+    "other_fn'vc.0",
+    @receipts.Timeout,
+    shared_log,
+    1,
+    failure_task_pretty_by_goal=fail_tasks,
+  )
+  let v_other_shared = convert_moon_prove_runner_outcome(
+    out_other_shared, pol_other_shared, "other_fn",
+  )
+  assert_eq(v_other_shared.live_status, "timeout")
+  assert_eq(v_other_shared.reason_code, "")
+
+  // Also verify a single multi-goal receipt containing BOTH goals + shared_log + fail_tasks:
+  let sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let joint_goals : Array[@receipts.GoalVerdictRecord] = [
+    {
+      symbol: "add_unbounded",
+      goal_id: "add_unbounded'vc.0.1",
+      source_span: "probe.mbt:1-4",
+      contract_digest: sha,
+      verdict: @receipts.Timeout,
+      assumptions: [],
+    },
+    {
+      symbol: "other_fn",
+      goal_id: "other_fn'vc.0",
+      source_span: "probe.mbt:6-10",
+      contract_digest: sha,
+      verdict: @receipts.Timeout,
+      assumptions: [],
+    },
+  ]
+  let joint_out : LiveProofReceiptOutput = {
+    ..out_other_shared,
+    receipt: {
+      ..out_other_shared.receipt,
+      summary: { valid: 0, failed: 2 },
+      goals: joint_goals,
+      parent_leaf_sets: @receipts.derive_parent_leaf_sets(joint_goals),
+    },
+    leaf_goal_count: 2,
+  }
+  let joint_pol : @receipts.ProofGatePolicy = {
+    ..pol_other_shared,
+    required_symbols: ["add_unbounded", "other_fn"],
+    expected_goal_ids: ["add_unbounded'vc.0.1", "other_fn'vc.0"],
+    expected_contract_digests: [
+      { symbol: "add_unbounded", contract_digest: sha },
+      { symbol: "other_fn", contract_digest: sha },
+    ],
+  }
+  let v_joint = convert_moon_prove_runner_outcome(joint_out, joint_pol, "")
+  assert_eq(v_joint.outcomes.length(), 2)
+  assert_eq(v_joint.outcomes[0].goal_id, "add_unbounded'vc.0.1")
+  assert_eq(v_joint.outcomes[0].verdict, @checker.Timeout)
+  assert_eq(v_joint.outcomes[0].reason_code, "machine-int-in-bounds")
+  assert_eq(v_joint.outcomes[1].goal_id, "other_fn'vc.0")
+  assert_eq(v_joint.outcomes[1].verdict, @checker.Timeout)
+  assert_eq(v_joint.outcomes[1].reason_code, "")
+
+  // Same joint check with empty failure_task_pretty_by_goal: goal-tied diagnostic line in shared_log
+  // attributes machine-int-in-bounds ONLY to `add_unbounded'vc.0.1` and NEVER to `other_fn'vc.0`!
+  let joint_log_only : LiveProofReceiptOutput = {
+    ..joint_out,
+    failure_task_pretty_by_goal: Map([]),
+  }
+  let v_joint_log = convert_moon_prove_runner_outcome(
+    joint_log_only, joint_pol, "",
+  )
+  assert_eq(v_joint_log.outcomes.length(), 2)
+  assert_eq(v_joint_log.outcomes[0].reason_code, "machine-int-in-bounds")
+  assert_eq(v_joint_log.outcomes[1].reason_code, "")
+
+  // Single-goal query when another goal wrote `in_bounds` to raw_log MUST NOT inherit it!
+  let (out_single_unrelated, pol_single_unrelated) = w104_mk_live_out(
+    "unrelated_single",
+    "unrelated_single'vc.0",
+    @receipts.Timeout,
+    "task_pretty: goal add_unbounded'vc.0.1: in_bounds (x + 1) -> Timeout (5.00s)\n",
+    1,
+  )
+  let v_single_unrelated = convert_moon_prove_runner_outcome(
+    out_single_unrelated, pol_single_unrelated, "unrelated_single",
+  )
+  assert_eq(v_single_unrelated.live_status, "timeout")
+  assert_eq(v_single_unrelated.reason_code, "")
 }
 
 ///|

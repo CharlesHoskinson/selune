@@ -6320,12 +6320,60 @@ fn mp_lookup_failure_task_pretty(
 }
 
 ///|
+fn mp_is_goal_id_char(code : Int) -> Bool {
+  (code >= 48 && code <= 57) || // 0-9
+  (code >= 65 && code <= 90) || // A-Z
+  (code >= 97 && code <= 122) || // a-z
+  code == 95 || // _
+  code == 39 || // '
+  code == 46 // .
+}
+
+///|
+fn mp_line_mentions_exact_goal_id(line : String, goal_id : String) -> Bool {
+  let glen = goal_id.length()
+  let llen = line.length()
+  if glen == 0 || glen > llen {
+    return false
+  }
+  let mut i = 0
+  while i + glen <= llen {
+    if line[i:i + glen].to_owned() == goal_id {
+      let left_ok = i == 0 || !mp_is_goal_id_char(line[i - 1].to_int())
+      let right_ok = i + glen == llen ||
+        !mp_is_goal_id_char(line[i + glen].to_int())
+      if left_ok && right_ok {
+        return true
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
+/// Extract a single diagnostic line from `raw_log` that is explicitly tied to
+/// `goal_id` AND names `in_bounds`. NEVER returns process-wide log text from
+/// other goals (`W1-04`, `Q02-56`).
+fn mp_extract_goal_tied_diag_line(raw_log : String, goal_id : String) -> String {
+  if raw_log.length() == 0 || goal_id.length() == 0 {
+    return ""
+  }
+  for line_v in raw_log.split("\n") {
+    let line = line_v.to_owned()
+    if line.contains("in_bounds") && mp_line_mentions_exact_goal_id(line, goal_id) {
+      return line
+    }
+  }
+  ""
+}
+
+///|
 fn mp_default_witness_replay(
   goal_id : String,
   symbol : String,
   raw_log : String,
   failure_task_pretty_by_goal : Map[String, String],
-  matching_goal_count : Int,
 ) -> MoonProveWitnessReplay {
   let json_tp = mp_lookup_failure_task_pretty(
     failure_task_pretty_by_goal, goal_id, symbol,
@@ -6334,13 +6382,8 @@ fn mp_default_witness_replay(
     json_tp
   } else if goal_id.contains("in_bounds") {
     goal_id
-  } else if raw_log.contains("in_bounds") &&
-    (matching_goal_count == 1 ||
-      raw_log.contains(goal_id) ||
-      (symbol != "" && raw_log.contains(symbol))) {
-    raw_log
   } else {
-    ""
+    mp_extract_goal_tied_diag_line(raw_log, goal_id)
   }
   {
     goal_id,
@@ -6357,15 +6400,14 @@ fn mp_find_witness_replay(
   symbol : String,
   raw_log : String,
   failure_task_pretty_by_goal : Map[String, String],
-  matching_goal_count : Int,
 ) -> MoonProveWitnessReplay {
   for r in replays {
-    if r.goal_id == goal_id || (r.goal_id == "" && matching_goal_count == 1) {
+    if r.goal_id == goal_id {
       return r
     }
   }
   mp_default_witness_replay(
-    goal_id, symbol, raw_log, failure_task_pretty_by_goal, matching_goal_count,
+    goal_id, symbol, raw_log, failure_task_pretty_by_goal,
   )
 }
 
@@ -6387,7 +6429,6 @@ fn convert_moon_prove_runner_outcome(
       matching_goals.push(g)
     }
   }
-  let match_cnt = matching_goals.length()
   let outcomes : Array[@checker.MoonProveGoalOutcome] = []
   let conformance_errs : Array[String] = []
   for g in matching_goals {
@@ -6397,7 +6438,6 @@ fn convert_moon_prove_runner_outcome(
       g.symbol,
       live_out.raw_log,
       live_out.failure_task_pretty_by_goal,
-      match_cnt,
     )
     let raw_outcome = @checker.classify_moon_prove_goal_output(
       g.goal_id,
