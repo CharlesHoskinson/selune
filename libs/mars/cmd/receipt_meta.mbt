@@ -493,6 +493,37 @@ fn rm_load_q02_receipt_from_disk(
 }
 
 ///|
+/// Independently resolve the live Git tree OID (`HEAD^{tree}`) from `dir`.
+/// NEVER reads tree OIDs from receipt JSON files. Fails closed if `dir` is not
+/// inside a Git repository with a valid committed `HEAD`.
+fn rm_resolve_git_tree_oid(dir : String) -> Result[String, String] {
+  let (rc, out_b, err_s) = run_capture(
+    ["git", "-C", dir, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"],
+    dir,
+    [],
+  )
+  if rc != 0 {
+    let detail = trim_str(err_s)
+    let suffix = if detail != "" { ": " + detail } else { "" }
+    return Err(
+      "cannot independently resolve live git HEAD^{tree} for '" +
+      dir +
+      "' (supply --tree <oid> explicitly when outside a git repository)" +
+      suffix,
+    )
+  }
+  let tree_oid = trim_str(bytes_to_string_lossy(out_b))
+  if tree_oid == "" {
+    return Err(
+      "git rev-parse --verify HEAD^{tree} returned empty tree OID for '" +
+      dir +
+      "'",
+    )
+  }
+  Ok(tree_oid)
+}
+
+///|
 /// Build `Array[@checker.Q02RowInput]` from a checked MARS document and verified
 /// on-disk backend receipts, then issue a persisted JSON consumer evidence
 /// receipt (`Q02-11`) via `@checker.issue_consumer_uses_any_receipt` and
@@ -607,6 +638,13 @@ fn write_consumer_evidence_receipt(
       "' has no declared proof backend (refusing to synthesize backend)",
     )
   }
+  if target_row.proof_target == "" {
+    return Err(
+      "consumer row '" +
+      row_id +
+      "' has no declared proof target (refusing unbound consumer receipt emission)",
+    )
+  }
 
   // Locate and decode the REAL consumer backend receipt from disk.
   let cons_rec_path = if base_receipt_path != "" {
@@ -637,27 +675,37 @@ fn write_consumer_evidence_receipt(
     Err(e) => return Err(e)
   }
 
-  let eff_tree = if tree_sha != "" { tree_sha } else { base_cons.tree_sha }
-  if eff_tree == "" {
-    return Err(
-      "consumer base receipt '" +
-      cons_rec_path +
-      "' is missing non-empty tree_sha (and --tree was not provided)",
-    )
-  }
-  let eff_src_dig = if source_digest != "" {
-    source_digest
+  // Independently resolve current repository tree OID: explicit --tree or live
+  // Git HEAD^{tree} from mars_file's directory. NEVER copy base_cons.tree_sha!
+  let supplied_tree = trim_str(tree_sha)
+  let eff_tree = if supplied_tree != "" {
+    supplied_tree
   } else {
-    base_cons.source_digest
-  }
-  if eff_src_dig == "" {
-    return Err(
-      "consumer base receipt '" +
-      cons_rec_path +
-      "' is missing non-empty source_digest (and --source-digest was not provided)",
-    )
+    match rm_resolve_git_tree_oid(root_dir) {
+      Ok(t) => t
+      Err(e) => return Err(e)
+    }
   }
 
+  // Independently resolve source digest inputs: live covered DrWatt/OpenSpec
+  // requirement digests from res.resolved_sources, explicit --source-digest,
+  // or independent on-disk SHA-256 of mars_file. NEVER copy receipt.source_digest!
+  let supplied_src_dig = trim_str(source_digest)
+  let (mars_hash_ok, mars_file_sha) = hash_file_on_disk(mars_file)
+  let live_source_digests : Map[String, String] = Map([])
+  for src in res.resolved_sources {
+    match src.digest {
+      Some(d) if d != "" => {
+        live_source_digests[src.module_prefix + "\u0000" + src.uid] = d
+        if src.module_prefix == "" {
+          live_source_digests[src.uid] = d
+        }
+      }
+      _ => ()
+    }
+  }
+
+  let matched_dep_keys : Map[String, Bool] = Map([])
   let q02_rows : Array[@checker.Q02RowInput] = []
   for r in res.rows {
     if r.kind != "requirement" && r.kind != "statement" {
@@ -697,27 +745,22 @@ fn write_consumer_evidence_receipt(
     }
 
     let mut rec_opt : @checker.Q02EvidenceReceipt? = None
-    let mut row_src_dig = eff_src_dig
+    let mut explicit_dep = false
     if r.id == row_id {
       rec_opt = Some(base_cons)
-      row_src_dig = eff_src_dig
     } else if has_proof {
       match dep_receipt_paths.get(r.id) {
-        Some(dp) =>
+        Some(dp) => {
+          matched_dep_keys[r.id] = true
+          explicit_dep = true
           match rm_load_q02_receipt_from_disk(dp) {
-            Ok(dep_rec) => {
-              rec_opt = Some(dep_rec)
-              row_src_dig = if source_digest != "" {
-                source_digest
-              } else {
-                dep_rec.source_digest
-              }
-            }
+            Ok(dep_rec) => rec_opt = Some(dep_rec)
             Err(e) =>
               return Err(
                 "invalid --dep-receipt for '" + r.id + "': " + e,
               )
           }
+        }
         None => {
           let row_own_path = match block_cons_receipt.get(r.id) {
             Some(p) => p
@@ -729,14 +772,7 @@ fn write_consumer_evidence_receipt(
           }
           if row_own_path != "" {
             match rm_load_q02_receipt_from_disk(row_own_path) {
-              Ok(dep_rec) => {
-                rec_opt = Some(dep_rec)
-                row_src_dig = if source_digest != "" {
-                  source_digest
-                } else {
-                  dep_rec.source_digest
-                }
-              }
+              Ok(dep_rec) => rec_opt = Some(dep_rec)
               Err(_) => ()
             }
           }
@@ -744,21 +780,13 @@ fn write_consumer_evidence_receipt(
             match backed_ev_receipts.get(r.id) {
               Some(cands) =>
                 for cand in cands {
-                  let backed_cnt = cand.0
                   let ep = cand.1
                   match rm_load_q02_receipt_from_disk(ep) {
                     Ok(dep_rec) =>
                       if dep_rec.backend == backend &&
-                        (
-                          dep_rec.consumer_row == r.id ||
-                          (backed_cnt == 1 && dep_rec.consumer_row == "")
-                        ) {
+                        dep_rec.consumer_row != "" &&
+                        dep_rec.consumer_row == r.id {
                         rec_opt = Some(dep_rec)
-                        row_src_dig = if source_digest != "" {
-                          source_digest
-                        } else {
-                          dep_rec.source_digest
-                        }
                         break
                       }
                     Err(_) => ()
@@ -771,8 +799,121 @@ fn write_consumer_evidence_receipt(
       }
     }
 
+    // Resolve this row's expected source digest independently (NEVER from any receipt).
+    let r_pref_clean = if r.prefix.has_suffix(".") {
+      r.prefix[0:r.prefix.length() - 1].to_owned()
+    } else {
+      r.prefix
+    }
+    let covered_digests : Array[String] = []
+    for cid in r.covers {
+      let dig_opt = match live_source_digests.get(r_pref_clean + "\u0000" + cid) {
+        Some(d) => Some(d)
+        None => live_source_digests.get(cid)
+      }
+      match dig_opt {
+        Some(d) =>
+          if !covered_digests.contains(d) {
+            covered_digests.push(d)
+          }
+        None => ()
+      }
+    }
+    let row_src_dig : String = if !covered_digests.is_empty() {
+      let live_dig = if covered_digests.length() == 1 {
+        covered_digests[0]
+      } else {
+        covered_digests.sort()
+        let joined = covered_digests.join("\n")
+        let raw = @utf8.encode("mars:multi-covers:v1\u0000" + joined)
+        "sha256-mars-covers-v1:" +
+        @crypto.bytes_to_hex_string(@crypto.sha256(raw))
+      }
+      if supplied_src_dig != "" &&
+        (r.id == row_id || rec_opt is Some(_)) &&
+        supplied_src_dig != live_dig {
+        return Err(
+          "row '" +
+          r.id +
+          "': supplied --source-digest '" +
+          supplied_src_dig +
+          "' disagrees with live covered source digest '" +
+          live_dig +
+          "'",
+        )
+      }
+      live_dig
+    } else if supplied_src_dig != "" {
+      supplied_src_dig
+    } else if mars_hash_ok && mars_file_sha != "" {
+      mars_file_sha
+    } else {
+      return Err(
+        "cannot independently resolve source digest for row '" +
+        r.id +
+        "': failed to hash '" +
+        mars_file +
+        "'",
+      )
+    }
+
+    // Explicitly verify every dependency receipt against row identity, declared
+    // proof target, and independent (eff_tree, row_src_dig) so no stale, unbound,
+    // mismatched, or cross-row-reused dependency receipt can slip through.
+    if r.id != row_id {
+      match rec_opt {
+        Some(dep_rec) => {
+          if dep_rec.consumer_row == "" {
+            return Err(
+              "dependency row '" +
+              r.id +
+              "' receipt is missing required non-empty consumer_row",
+            )
+          }
+          if dep_rec.consumer_row != r.id {
+            return Err(
+              "dependency row '" +
+              r.id +
+              "' receipt is bound to consumer_row '" +
+              dep_rec.consumer_row +
+              "'",
+            )
+          }
+          if r.proof_target == "" {
+            return Err(
+              "dependency row '" +
+              r.id +
+              "' has no declared proof target for its backing receipt",
+            )
+          }
+          if dep_rec.declaration_name == "" ||
+            dep_rec.declaration_name != r.proof_target {
+            return Err(
+              "dependency row '" +
+              r.id +
+              "' receipt declaration_name '" +
+              dep_rec.declaration_name +
+              "' does not match declared proof target '" +
+              r.proof_target +
+              "'",
+            )
+          }
+          if explicit_dep &&
+            !@checker.receipt_is_current(dep_rec, eff_tree, row_src_dig) {
+            return Err(
+              "dependency row '" +
+              r.id +
+              "' receipt is stale or mismatched against independent tree/source digest",
+            )
+          }
+        }
+        None => ()
+      }
+    }
+
     q02_rows.push({
       ..@checker.Q02RowInput::formal(r.id, scope_kind, backend),
+      declared_proof_target: r.proof_target,
       binding_direction: dir,
       written_status: r.status,
       assumption_authorized: r.status == "assumed",
@@ -790,6 +931,18 @@ fn write_consumer_evidence_receipt(
     })
   }
 
+  let mut unknown_dep_err = ""
+  dep_receipt_paths.each(fn(k, _) {
+    if !matched_dep_keys.contains(k) && unknown_dep_err == "" {
+      unknown_dep_err = "unknown or non-provable row '" +
+        k +
+        "' in --dep-receipt"
+    }
+  })
+  if unknown_dep_err != "" {
+    return Err(unknown_dep_err)
+  }
+
   let issued = match
     @checker.issue_consumer_uses_any_receipt(q02_rows, row_id, base_cons) {
     Ok(r) => r
@@ -798,7 +951,9 @@ fn write_consumer_evidence_receipt(
   let encoded = @checker.encode_q02_evidence_receipt_json(issued)
   match @checker.decode_q02_evidence_receipt_json(encoded) {
     Ok(decoded) =>
-      if decoded != issued || decoded.consumer_row != row_id {
+      if decoded != issued ||
+        decoded.consumer_row != row_id ||
+        decoded.declaration_name != target_row.proof_target {
         return Err("consumer receipt JSON round-trip integrity mismatch")
       }
     Err(e) => return Err("consumer receipt JSON round-trip failed: " + e)

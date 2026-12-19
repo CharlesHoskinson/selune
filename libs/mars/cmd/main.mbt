@@ -3365,10 +3365,16 @@ fn exec_emit_consumer_receipt(args : Array[String]) -> (Int, String) {
       output_path = args[i + 1]
       i = i + 2
     } else if a == "--tree" && i + 1 < args.length() {
-      tree_sha = args[i + 1]
+      tree_sha = trim_str(args[i + 1])
+      if tree_sha == "" {
+        return (2, "error: --tree requires a non-empty tree OID")
+      }
       i = i + 2
     } else if a == "--source-digest" && i + 1 < args.length() {
-      source_digest = args[i + 1]
+      source_digest = trim_str(args[i + 1])
+      if source_digest == "" {
+        return (2, "error: --source-digest requires a non-empty source digest")
+      }
       i = i + 2
     } else if a == "--base-receipt" && i + 1 < args.length() {
       base_receipt_path = args[i + 1]

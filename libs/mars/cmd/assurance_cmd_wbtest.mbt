@@ -329,7 +329,6 @@ test "B5 + C7 end-to-end CLI: mars1 check --fresh & status --fresh --json enforc
     host_rm_rf(scratch)
     fail("expected hash-only re-pin to fail with MARS-E052, got rc=" + repin_rc.to_string() + " out=" + repin_out)
   }
-
   host_rm_rf(scratch)
 }
 
@@ -523,6 +522,7 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer preserves verified b
       tree_live,
       src_dig_live,
     ),
+    consumer_row: "Alpha",
     declaration_name: "M.a",
     axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
   })
@@ -533,6 +533,7 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer preserves verified b
       tree_live,
       src_dig_live,
     ),
+    consumer_row: "Beta",
     declaration_name: "M.b",
     axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
   })
@@ -545,6 +546,7 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer preserves verified b
       tree_live,
       src_dig_live,
     ),
+    consumer_row: "Cons",
     declaration_name: "M.c",
     axioms_audit: Some(["propext", "Quot.sound"]),
   })
@@ -614,7 +616,7 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer preserves verified b
   //    backed ONLY by real verified backend receipts pinned on disk (zero --audited synthesis)!
   let (emit_rc, emit_out) = exec_mars_inproc([
     "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons", "--output",
-    rec_path, "--tree", tree_live, "--fresh",
+    rec_path, "--tree", tree_live, "--source-digest", src_dig_live, "--fresh",
   ])
   if emit_rc != 0 {
     host_rm_rf(scratch)
@@ -1087,17 +1089,30 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
   let src_fu = "2222222222222222222222222222222222222222222222222222222222222222"
   let p_dep_alpha = resolve_rel_path(scratch, "dep_alpha.json")
   let p_dep_beta = resolve_rel_path(scratch, "dep_beta.json")
-  let dep_ok_json = @checker.encode_q02_evidence_receipt_json({
+  let dep_alpha_json = @checker.encode_q02_evidence_receipt_json({
     ..@checker.Q02EvidenceReceipt::default(
       @checker.Lean,
       @checker.Proved,
       tree_fu,
       src_fu,
     ),
+    consumer_row: "Alpha",
+    declaration_name: "M.a",
     axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
   })
-  ignore(write_text_checked(p_dep_alpha, dep_ok_json + "\n"))
-  ignore(write_text_checked(p_dep_beta, dep_ok_json + "\n"))
+  let dep_beta_json = @checker.encode_q02_evidence_receipt_json({
+    ..@checker.Q02EvidenceReceipt::default(
+      @checker.Lean,
+      @checker.Proved,
+      tree_fu,
+      src_fu,
+    ),
+    consumer_row: "Beta",
+    declaration_name: "M.b",
+    axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+  })
+  ignore(write_text_checked(p_dep_alpha, dep_alpha_json + "\n"))
+  ignore(write_text_checked(p_dep_beta, dep_beta_json + "\n"))
 
   // 2a. Forbidden --audited synthesis attempt -> rejected!
   let (aud_rc, _aud_out) = exec_mars_inproc([
@@ -1134,14 +1149,16 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
   ignore(
     write_text_checked(
       p_cons_unaud,
-      @checker.encode_q02_evidence_receipt_json(
-        @checker.Q02EvidenceReceipt::default(
+      @checker.encode_q02_evidence_receipt_json({
+        ..@checker.Q02EvidenceReceipt::default(
           @checker.Lean,
           @checker.Proved,
           tree_fu,
           src_fu,
         ),
-      ) +
+        consumer_row: "Cons",
+        declaration_name: "M.c",
+      }) +
       "\n",
     ),
   )
@@ -1150,6 +1167,7 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
     "--base-receipt", p_cons_unaud,
     "--dep-receipt", "Alpha=" + p_dep_alpha,
     "--dep-receipt", "Beta=" + p_dep_beta,
+    "--tree", tree_fu, "--source-digest", src_fu,
     "--output", cons_out,
   ])
   if ua_rc == 0 || (@fs.is_file(cons_out) catch { _ => false }) {
@@ -1173,6 +1191,8 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
             tree_fu,
             src_fu,
           ),
+          consumer_row: "Cons",
+          declaration_name: "M.c",
           axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
         }) +
         "\n",
@@ -1183,6 +1203,7 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
       "--base-receipt", p_bad,
       "--dep-receipt", "Alpha=" + p_dep_alpha,
       "--dep-receipt", "Beta=" + p_dep_beta,
+      "--tree", tree_fu, "--source-digest", src_fu,
       "--output", cons_out,
     ])
     if bad_rc == 0 || (@fs.is_file(cons_out) catch { _ => false }) {
@@ -1195,7 +1216,40 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
     }
   }
 
-  // 2e. Positive --base-receipt + --dep-receipt emission succeeds and preserves exact real fields!
+  // 2e-neg. Mismatched declaration (`M.c_verified` for `proof lean \`M.c\``) -> MUST reject with NO output file!
+  let p_cons_wrong_decl = resolve_rel_path(scratch, "cons_wrong_decl_base.json")
+  let p_cons_wrong_out = resolve_rel_path(scratch, "cons_wrong_decl_out.json")
+  ignore(
+    write_text_checked(
+      p_cons_wrong_decl,
+      @checker.encode_q02_evidence_receipt_json({
+        ..@checker.Q02EvidenceReceipt::default(
+          @checker.Lean,
+          @checker.Proved,
+          tree_fu,
+          src_fu,
+        ),
+        consumer_row: "Cons",
+        declaration_name: "M.c_verified",
+        axioms_audit: Some(["propext"]),
+      }) +
+      "\n",
+    ),
+  )
+  let (wd_rc, _wd_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_cons_path, "--row", "Cons",
+    "--base-receipt", p_cons_wrong_decl,
+    "--dep-receipt", "Alpha=" + p_dep_alpha,
+    "--dep-receipt", "Beta=" + p_dep_beta,
+    "--tree", tree_fu, "--source-digest", src_fu,
+    "--output", p_cons_wrong_out,
+  ])
+  if wd_rc == 0 || (@fs.is_file(p_cons_wrong_out) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("mismatched declaration M.c_verified for M.c MUST be rejected with NO output file")
+  }
+
+  // 2e. Positive --base-receipt + --dep-receipt emission with matching row/declaration succeeds and preserves exact real fields!
   let p_cons_ok = resolve_rel_path(scratch, "cons_ok_base.json")
   ignore(
     write_text_checked(
@@ -1207,7 +1261,8 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
           tree_fu,
           src_fu,
         ),
-        declaration_name: "M.c_verified",
+        consumer_row: "Cons",
+        declaration_name: "M.c",
         axioms_audit: Some(["propext"]),
       }) +
       "\n",
@@ -1219,7 +1274,7 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
     "--base-receipt", p_cons_ok,
     "--dep-receipt", "Alpha=" + p_dep_alpha,
     "--dep-receipt", "Beta=" + p_dep_beta,
-    "--tree", tree_fu,
+    "--tree", tree_fu, "--source-digest", src_fu,
     "--output", p_cons_emitted,
   ])
   if ok_emit_rc != 0 {
@@ -1233,7 +1288,7 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
         dec.result_word != @checker.Proved ||
         dec.tree_sha != tree_fu ||
         dec.source_digest != src_fu ||
-        dec.declaration_name != "M.c_verified" ||
+        dec.declaration_name != "M.c" ||
         dec.axioms_audit != Some(["propext"]) ||
         dec.uses_any_bindings.length() != 1 ||
         dec.uses_any_bindings[0].selected_member != "Alpha" ||
@@ -1427,4 +1482,515 @@ test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emissio
       )
     }
   }
+}
+
+///|
+test "W1-03 fu2 CLI (Q02-11): reject mismatched declaration, empty consumer_row, reused unbound dep receipt, and stale tree/source with omitted flags" {
+  let scratch = match host_mkdtemp("mars-w103-fu2-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  let mars_path = resolve_rel_path(scratch, "cons_fu2.mars")
+  let mars_src =
+    #|mars 1.1
+    #|module W103Fu2Cli version 1.0.0
+    #|
+    #|trust T_P1:
+    #|  admits P1
+    #|end
+    #|
+    #|statement P1:
+    #|  status assumed
+    #|  lean `True`
+    #|end
+    #|
+    #|requirement Alpha:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `a` SHALL PROVE `a n = n`
+    #|  proof lean `M.a`
+    #|  witness `M.w_a`
+    #|end
+    #|
+    #|requirement Beta:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `b` SHALL PROVE `b n = n`
+    #|  proof lean `M.b`
+    #|  witness `M.w_b`
+    #|end
+    #|
+    #|requirement Cons:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  USES ANY Beta, Alpha
+    #|  subject n : `Nat`
+    #|  THE `c` SHALL PROVE `c n = n`
+    #|  proof lean `M.c`
+    #|  witness `M.w_c`
+    #|end
+    #|
+  ignore(write_text_checked(mars_path, mars_src))
+  let (mars_hash_ok, mars_sha) = hash_file_on_disk(mars_path)
+  if !mars_hash_ok || mars_sha == "" {
+    host_rm_rf(scratch)
+    fail("failed to hash cons_fu2.mars")
+  }
+  let tree_exp = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+  let mk_rec = fn(
+    row : String,
+    decl : String,
+    tree_v : String,
+    src_v : String,
+  ) -> String {
+    @checker.encode_q02_evidence_receipt_json({
+      ..@checker.Q02EvidenceReceipt::default(
+        @checker.Lean,
+        @checker.Proved,
+        tree_v,
+        src_v,
+      ),
+      consumer_row: row,
+      declaration_name: decl,
+      axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+    }) +
+    "\n"
+  }
+
+  let p_alpha_ok = resolve_rel_path(scratch, "alpha_ok.json")
+  let p_beta_ok = resolve_rel_path(scratch, "beta_ok.json")
+  let p_cons_ok = resolve_rel_path(scratch, "cons_ok.json")
+  ignore(write_text_checked(p_alpha_ok, mk_rec("Alpha", "M.a", tree_exp, mars_sha)))
+  ignore(write_text_checked(p_beta_ok, mk_rec("Beta", "M.b", tree_exp, mars_sha)))
+  ignore(write_text_checked(p_cons_ok, mk_rec("Cons", "M.c", tree_exp, mars_sha)))
+
+  // Case 1: Mismatched declaration (`M.c_verified` and `M.Cons` for `proof lean \`M.c\``) -> MUST fail with NO output file!
+  for bad_decl in ["M.c_verified", "M.Cons", ""] {
+    let p_bad_decl = resolve_rel_path(scratch, "cons_bad_decl.json")
+    let p_out = resolve_rel_path(scratch, "out_bad_decl.json")
+    ignore(write_text_checked(p_bad_decl, mk_rec("Cons", bad_decl, tree_exp, mars_sha)))
+    let (rc, out) = exec_mars_inproc([
+      "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons",
+      "--base-receipt", p_bad_decl,
+      "--dep-receipt", "Alpha=" + p_alpha_ok,
+      "--dep-receipt", "Beta=" + p_beta_ok,
+      "--tree", tree_exp, "--source-digest", mars_sha,
+      "--output", p_out,
+    ])
+    let exists = @fs.is_file(p_out) catch { _ => false }
+    if rc == 0 || exists {
+      host_rm_rf(scratch)
+      fail(
+        "expected mismatched declaration '" +
+        bad_decl +
+        "' for M.c to be rejected with no output file (rc=" +
+        rc.to_string() +
+        " exists=" +
+        exists.to_string() +
+        " out=" +
+        out +
+        ")",
+      )
+    }
+  }
+
+  // Case 2: Empty consumer_row ("") on base receipt -> MUST fail with NO output file!
+  let p_cons_empty_row = resolve_rel_path(scratch, "cons_empty_row.json")
+  let p_out_empty = resolve_rel_path(scratch, "out_empty_row.json")
+  ignore(write_text_checked(p_cons_empty_row, mk_rec("", "M.c", tree_exp, mars_sha)))
+  let (rc_er, out_er) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons",
+    "--base-receipt", p_cons_empty_row,
+    "--dep-receipt", "Alpha=" + p_alpha_ok,
+    "--dep-receipt", "Beta=" + p_beta_ok,
+    "--tree", tree_exp, "--source-digest", mars_sha,
+    "--output", p_out_empty,
+  ])
+  if rc_er == 0 || (@fs.is_file(p_out_empty) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected empty consumer_row on base receipt to fail with no output (out=" + out_er + ")")
+  }
+
+  // Case 3a: Reusing ONE unbound receipt (empty consumer_row) for Alpha and Beta -> MUST fail with NO output file!
+  let p_unbound_dep = resolve_rel_path(scratch, "dep_unbound.json")
+  let p_out_reuse1 = resolve_rel_path(scratch, "out_reuse_unbound.json")
+  ignore(write_text_checked(p_unbound_dep, mk_rec("", "M.a", tree_exp, mars_sha)))
+  let (rc_ru1, out_ru1) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons",
+    "--base-receipt", p_cons_ok,
+    "--dep-receipt", "Alpha=" + p_unbound_dep,
+    "--dep-receipt", "Beta=" + p_unbound_dep,
+    "--tree", tree_exp, "--source-digest", mars_sha,
+    "--output", p_out_reuse1,
+  ])
+  if rc_ru1 == 0 || (@fs.is_file(p_out_reuse1) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected reused unbound dep receipt for Alpha/Beta to fail with no output (out=" + out_ru1 + ")")
+  }
+
+  // Case 3b: Reusing Alpha's bound receipt for Beta -> MUST fail with NO output file!
+  let p_out_reuse2 = resolve_rel_path(scratch, "out_reuse_alpha.json")
+  let (rc_ru2, out_ru2) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons",
+    "--base-receipt", p_cons_ok,
+    "--dep-receipt", "Alpha=" + p_alpha_ok,
+    "--dep-receipt", "Beta=" + p_alpha_ok,
+    "--tree", tree_exp, "--source-digest", mars_sha,
+    "--output", p_out_reuse2,
+  ])
+  if rc_ru2 == 0 || (@fs.is_file(p_out_reuse2) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected Alpha's receipt reused on Beta to fail with no output (out=" + out_ru2 + ")")
+  }
+
+  // Case 4a: Outside a git repo with --tree omitted -> MUST fail closed (NEVER copy receipt.tree_sha)!
+  let p_out_notree = resolve_rel_path(scratch, "out_notree.json")
+  let (rc_nt, out_nt) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons",
+    "--base-receipt", p_cons_ok,
+    "--dep-receipt", "Alpha=" + p_alpha_ok,
+    "--dep-receipt", "Beta=" + p_beta_ok,
+    "--output", p_out_notree,
+  ])
+  if rc_nt == 0 || (@fs.is_file(p_out_notree) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected omitted --tree outside git repo to fail closed (out=" + out_nt + ")")
+  }
+
+  // Case 4b: Inside a real git repo with BOTH --tree and --source-digest omitted:
+  //   - bogus/stale tree_sha -> MUST fail with NO output file!
+  //   - bogus/stale source_digest -> MUST fail with NO output file!
+  //   - exact live git HEAD^{tree} + exact hash_file_on_disk(mars_path) -> SUCCEEDS!
+  let git_dir = resolve_rel_path(scratch, "git_repo")
+  ignore(host_mkdir_p(git_dir))
+  let git_mars = resolve_rel_path(git_dir, "cons_git.mars")
+  ignore(write_text_checked(git_mars, mars_src))
+  let (gi_rc, _, _) = run_capture(["git", "-C", git_dir, "init", "-q"], git_dir, [])
+  let (ga_rc, _, _) = run_capture(["git", "-C", git_dir, "add", "cons_git.mars"], git_dir, [])
+  let (gc_rc, _, _) = run_capture(
+    [
+      "git", "-C", git_dir, "-c", "user.name=Charles Hoskinson", "-c",
+      "user.email=charles.hoskinson@gmail.com", "-c", "commit.gpgsign=false",
+      "commit", "-q", "-m", "init",
+    ],
+    git_dir,
+    [],
+  )
+  let (gt_rc, gt_out, _) = run_capture(
+    ["git", "-C", git_dir, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"],
+    git_dir,
+    [],
+  )
+  let live_git_tree = trim_str(bytes_to_string_lossy(gt_out))
+  if gi_rc != 0 || ga_rc != 0 || gc_rc != 0 || gt_rc != 0 || live_git_tree == "" {
+    host_rm_rf(scratch)
+    fail("failed to set up local git test repo for independent tree verification")
+  }
+  let (_, git_mars_sha) = hash_file_on_disk(git_mars)
+
+  // Stale/bogus tree_sha with --tree and --source-digest omitted -> MUST fail!
+  let p_stale_tree_a = resolve_rel_path(scratch, "st_tree_a.json")
+  let p_stale_tree_c = resolve_rel_path(scratch, "st_tree_c.json")
+  let p_out_st_tree = resolve_rel_path(scratch, "out_stale_tree.json")
+  ignore(write_text_checked(p_stale_tree_a, mk_rec("Alpha", "M.a", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", git_mars_sha)))
+  ignore(write_text_checked(p_stale_tree_c, mk_rec("Cons", "M.c", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", git_mars_sha)))
+  let (rc_stt, out_stt) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", git_mars, "--row", "Cons",
+    "--base-receipt", p_stale_tree_c,
+    "--dep-receipt", "Alpha=" + p_stale_tree_a,
+    "--output", p_out_st_tree,
+  ])
+  if rc_stt == 0 || (@fs.is_file(p_out_st_tree) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected bogus tree_sha with omitted --tree to fail closed against live git tree (out=" + out_stt + ")")
+  }
+
+  // Stale/bogus source_digest with --tree and --source-digest omitted -> MUST fail!
+  let p_stale_src_a = resolve_rel_path(scratch, "st_src_a.json")
+  let p_stale_src_c = resolve_rel_path(scratch, "st_src_c.json")
+  let p_out_st_src = resolve_rel_path(scratch, "out_stale_src.json")
+  ignore(write_text_checked(p_stale_src_a, mk_rec("Alpha", "M.a", live_git_tree, "9999999999999999999999999999999999999999999999999999999999999999")))
+  ignore(write_text_checked(p_stale_src_c, mk_rec("Cons", "M.c", live_git_tree, "9999999999999999999999999999999999999999999999999999999999999999")))
+  let (rc_sts, out_sts) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", git_mars, "--row", "Cons",
+    "--base-receipt", p_stale_src_c,
+    "--dep-receipt", "Alpha=" + p_stale_src_a,
+    "--output", p_out_st_src,
+  ])
+  if rc_sts == 0 || (@fs.is_file(p_out_st_src) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected bogus source_digest with omitted --source-digest to fail closed against disk SHA-256 (out=" + out_sts + ")")
+  }
+
+  // Matching live git tree + live mars file SHA-256 with BOTH --tree and --source-digest omitted -> SUCCEEDS!
+  let p_live_a = resolve_rel_path(scratch, "live_a.json")
+  let p_live_b = resolve_rel_path(scratch, "live_b.json")
+  let p_live_c = resolve_rel_path(scratch, "live_c.json")
+  let p_out_live = resolve_rel_path(scratch, "out_live_ok.json")
+  ignore(write_text_checked(p_live_a, mk_rec("Alpha", "M.a", live_git_tree, git_mars_sha)))
+  ignore(write_text_checked(p_live_b, mk_rec("Beta", "M.b", live_git_tree, git_mars_sha)))
+  ignore(write_text_checked(p_live_c, mk_rec("Cons", "M.c", live_git_tree, git_mars_sha)))
+  let (rc_live, out_live) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", git_mars, "--row", "Cons",
+    "--base-receipt", p_live_c,
+    "--dep-receipt", "Alpha=" + p_live_a,
+    "--dep-receipt", "Beta=" + p_live_b,
+    "--output", p_out_live,
+  ])
+  if rc_live != 0 || !(@fs.is_file(p_out_live) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected live independent git tree + disk sha256 emission to succeed (rc=" + rc_live.to_string() + " out=" + out_live + ")")
+  }
+  let live_raw = @fs.read_file_to_string(p_out_live) catch { _ => "" }
+  match @checker.decode_q02_evidence_receipt_json(live_raw) {
+    Ok(dec) =>
+      if dec.consumer_row != "Cons" ||
+        dec.declaration_name != "M.c" ||
+        dec.tree_sha != live_git_tree ||
+        dec.source_digest != git_mars_sha ||
+        dec.uses_any_bindings.length() != 1 ||
+        dec.uses_any_bindings[0].selected_member != "Alpha" ||
+        dec.uses_any_bindings[0].selected_premises != ["P1"] {
+        host_rm_rf(scratch)
+        fail("live independent emitted receipt mismatch: " + live_raw)
+      }
+    Err(e) => {
+      host_rm_rf(scratch)
+      fail("live emitted receipt decode failed: " + e)
+    }
+  }
+  // Case 5: Single-row `evidence` block with empty consumer_row MUST NOT back Alpha (removed backed_cnt==1 fallback)!
+  let p_ev_unbound = resolve_rel_path(scratch, "ev_unbound_alpha.json")
+  ignore(write_text_checked(p_ev_unbound, mk_rec("", "M.a", tree_exp, mars_sha)))
+  let (_, sha_ev_unb) = hash_file_on_disk(p_ev_unbound)
+  let mars_ev_src = mars_src +
+    "\nevidence EvAlphaUnbound:\n" +
+    "  kind conformance\n" +
+    "  label derived\n" +
+    "  file \"ev_unbound_alpha.json\" sha256 \"" +
+    sha_ev_unb +
+    "\"\n" +
+    "  backs Alpha\n" +
+    "end\n"
+  let p_mars_ev = resolve_rel_path(scratch, "cons_ev_unbound.mars")
+  let p_out_ev = resolve_rel_path(scratch, "out_ev_unbound.json")
+  ignore(write_text_checked(p_mars_ev, mars_ev_src))
+  let (rc_ev, out_ev) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", p_mars_ev, "--row", "Cons",
+    "--base-receipt", p_cons_ok,
+    "--tree", tree_exp, "--source-digest", mars_sha,
+    "--output", p_out_ev,
+  ])
+  if rc_ev == 0 || (@fs.is_file(p_out_ev) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected single-row evidence block with empty consumer_row to be rejected (out=" + out_ev + ")")
+  }
+
+  // Case 6: Dependency declaration mismatch (Alpha receipt has consumer_row="Alpha" but declaration_name="M.a_wrong") -> MUST fail!
+  let p_alpha_wrong_decl = resolve_rel_path(scratch, "alpha_wrong_decl.json")
+  let p_out_dep_decl = resolve_rel_path(scratch, "out_dep_decl.json")
+  ignore(write_text_checked(p_alpha_wrong_decl, mk_rec("Alpha", "M.a_wrong", tree_exp, mars_sha)))
+  let (rc_dd, out_dd) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons",
+    "--base-receipt", p_cons_ok,
+    "--dep-receipt", "Alpha=" + p_alpha_wrong_decl,
+    "--dep-receipt", "Beta=" + p_beta_ok,
+    "--tree", tree_exp, "--source-digest", mars_sha,
+    "--output", p_out_dep_decl,
+  ])
+  if rc_dd == 0 || (@fs.is_file(p_out_dep_decl) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected dependency declaration mismatch to fail with no output (out=" + out_dd + ")")
+  }
+
+  // Case 7: DrWatt covered requirements resolve independent live statement digest (omitted --source-digest)!
+  let dw_dir = resolve_rel_path(scratch, "drwatt_case")
+  ignore(host_mkdir_p(dw_dir))
+  let uid_a = "10000000-0000-4000-a000-000000000011"
+  let uid_b = "10000000-0000-4000-a000-000000000012"
+  let uid_c = "10000000-0000-4000-a000-000000000013"
+  let stmt_a = "The prover shall verify property A."
+  let stmt_b = "The prover shall verify property B."
+  let stmt_c = "The consumer shall verify property C."
+  let dig_a = compute_drwatt_statement_digest(stmt_a)
+  let dig_b = compute_drwatt_statement_digest(stmt_b)
+  let dig_c = compute_drwatt_statement_digest(stmt_c)
+  let req_json = "{\"version\":1,\"requirements\":[" +
+    "{\"id\":\"REQ-A\",\"uid\":\"" + uid_a + "\",\"statement\":\"" + stmt_a + "\",\"statement_digest\":\"" + dig_a + "\"}," +
+    "{\"id\":\"REQ-B\",\"uid\":\"" + uid_b + "\",\"statement\":\"" + stmt_b + "\",\"statement_digest\":\"" + dig_b + "\"}," +
+    "{\"id\":\"REQ-C\",\"uid\":\"" + uid_c + "\",\"statement\":\"" + stmt_c + "\",\"statement_digest\":\"" + dig_c + "\"}" +
+    "]}\n"
+  ignore(write_text_checked(resolve_rel_path(dw_dir, "requirements.json"), req_json))
+  let dw_mars = resolve_rel_path(dw_dir, "dw_cons.mars")
+  let dw_src =
+    $|mars 1.1
+    $|module W103Fu2DrWatt version 1.0.0
+    $|source drwatt "requirements.json"
+    $|
+    $|trust T_P1:
+    $|  admits P1
+    $|end
+    $|
+    $|statement P1:
+    $|  status assumed
+    $|  lean `True`
+    $|end
+    $|
+    $|requirement Alpha:
+    $|  trust T_P1
+    $|  GIVEN P1
+    $|  status stubbed
+    $|  scope model
+    $|  subject n : `Nat`
+    $|  THE `a` SHALL PROVE `a n = n`
+    $|  proof lean `M.a`
+    $|  witness `M.w_a`
+    $|  covers "\{uid_a}" digest "\{dig_a}"
+    $|end
+    $|
+    $|requirement Beta:
+    $|  trust T_P1
+    $|  GIVEN P1
+    $|  status stubbed
+    $|  scope model
+    $|  subject n : `Nat`
+    $|  THE `b` SHALL PROVE `b n = n`
+    $|  proof lean `M.b`
+    $|  witness `M.w_b`
+    $|  covers "\{uid_b}" digest "\{dig_b}"
+    $|end
+    $|
+    $|requirement Cons:
+    $|  trust T_P1
+    $|  GIVEN P1
+    $|  status stubbed
+    $|  scope model
+    $|  USES ANY Beta, Alpha
+    $|  subject n : `Nat`
+    $|  THE `c` SHALL PROVE `c n = n`
+    $|  proof lean `M.c`
+    $|  witness `M.w_c`
+    $|  covers "\{uid_c}" digest "\{dig_c}"
+    $|end
+    $|
+  ignore(write_text_checked(dw_mars, dw_src))
+  let p_dw_a_ok = resolve_rel_path(dw_dir, "dw_a_ok.json")
+  let p_dw_b_ok = resolve_rel_path(dw_dir, "dw_b_ok.json")
+  let p_dw_c_ok = resolve_rel_path(dw_dir, "dw_c_ok.json")
+  let p_dw_c_stale = resolve_rel_path(dw_dir, "dw_c_stale.json")
+  let p_dw_out_stale = resolve_rel_path(dw_dir, "dw_out_stale.json")
+  let p_dw_out_conflict = resolve_rel_path(dw_dir, "dw_out_conflict.json")
+  let p_dw_out_ok = resolve_rel_path(dw_dir, "dw_out_ok.json")
+  ignore(write_text_checked(p_dw_a_ok, mk_rec("Alpha", "M.a", tree_exp, dig_a)))
+  ignore(write_text_checked(p_dw_b_ok, mk_rec("Beta", "M.b", tree_exp, dig_b)))
+  ignore(write_text_checked(p_dw_c_ok, mk_rec("Cons", "M.c", tree_exp, dig_c)))
+  ignore(write_text_checked(p_dw_c_stale, mk_rec("Cons", "M.c", tree_exp, "sha256-ears-utf8-v1:0000000000000000000000000000000000000000000000000000000000000000")))
+
+  // 7a. Stale receipt source_digest against live DrWatt digest with --source-digest omitted -> MUST fail!
+  let (rc_dws, out_dws) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", dw_mars, "--row", "Cons",
+    "--base-receipt", p_dw_c_stale,
+    "--dep-receipt", "Alpha=" + p_dw_a_ok,
+    "--dep-receipt", "Beta=" + p_dw_b_ok,
+    "--tree", tree_exp,
+    "--output", p_dw_out_stale,
+  ])
+  if rc_dws == 0 ||
+    (@fs.is_file(p_dw_out_stale) catch { _ => false }) ||
+    !out_dws.contains("not current for tree/source digest") {
+    host_rm_rf(scratch)
+    fail("expected stale receipt against live DrWatt digest to fail (out=" + out_dws + ")")
+  }
+
+  // 7b. Explicit --source-digest conflicting with live DrWatt digest -> MUST fail!
+  let (rc_dwc, out_dwc) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", dw_mars, "--row", "Cons",
+    "--base-receipt", p_dw_c_ok,
+    "--dep-receipt", "Alpha=" + p_dw_a_ok,
+    "--dep-receipt", "Beta=" + p_dw_b_ok,
+    "--tree", tree_exp,
+    "--source-digest", "sha256-ears-utf8-v1:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "--output", p_dw_out_conflict,
+  ])
+  if rc_dwc == 0 ||
+    (@fs.is_file(p_dw_out_conflict) catch { _ => false }) ||
+    !out_dwc.contains("disagrees with live covered source digest") {
+    host_rm_rf(scratch)
+    fail("expected conflicting --source-digest against live DrWatt digest to fail (out=" + out_dwc + ")")
+  }
+
+  // 7c. Matching live DrWatt digests for Alpha (dig_a), Beta (dig_b), and Cons (dig_c) with --source-digest omitted -> SUCCEEDS!
+  let (rc_dwo, out_dwo) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", dw_mars, "--row", "Cons",
+    "--base-receipt", p_dw_c_ok,
+    "--dep-receipt", "Alpha=" + p_dw_a_ok,
+    "--dep-receipt", "Beta=" + p_dw_b_ok,
+    "--tree", tree_exp,
+    "--output", p_dw_out_ok,
+  ])
+  if rc_dwo != 0 || !(@fs.is_file(p_dw_out_ok) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("expected matching live DrWatt digest emission to succeed (rc=" + rc_dwo.to_string() + " out=" + out_dwo + ")")
+  }
+
+  // Case 8: `mars1 check --fresh` (even WITHOUT audited_rows) rejects a pinned x-consumer.receipt carrying mismatched declaration `M.c_verified`!
+  let p_bad_pinned = resolve_rel_path(scratch, "cons_bad_decl_pinned.json")
+  ignore(
+    write_text_checked(
+      p_bad_pinned,
+      @checker.encode_q02_evidence_receipt_json({
+        ..@checker.Q02EvidenceReceipt::default(
+          @checker.Lean,
+          @checker.Proved,
+          tree_exp,
+          mars_sha,
+        ),
+        consumer_row: "Cons",
+        declaration_name: "M.c_verified",
+        axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+        uses_any_bindings: [
+          {
+            group_index: 0,
+            group_members: ["Beta", "Alpha"],
+            selected_member: "Alpha",
+            selected_level: @checker.L3,
+            selected_premises: ["P1"],
+          },
+        ],
+      }) +
+      "\n",
+    ),
+  )
+  let (_, sha_bad_pinned) = hash_file_on_disk(p_bad_pinned)
+  let mars_bad_decl_check = mars_src.replace(
+    old="  witness `M.w_c`\nend",
+    new="  witness `M.w_c`\n  x-consumer.receipt \"cons_bad_decl_pinned.json\"\n  x-consumer.receipt-sha256 \"" +
+      sha_bad_pinned +
+      "\"\nend",
+  )
+  let p_mars_bad_decl = resolve_rel_path(scratch, "cons_bad_decl_check.mars")
+  ignore(write_text_checked(p_mars_bad_decl, mars_bad_decl_check))
+  let (chk_bad_rc, chk_bad_out) = exec_mars_inproc([
+    "mars1", "check", p_mars_bad_decl, "--fresh",
+  ])
+  if chk_bad_rc == 0 || !chk_bad_out.contains("MARS-E087") {
+    host_rm_rf(scratch)
+    fail(
+      "expected `mars1 check --fresh` to reject mismatched declaration M.c_verified with MARS-E087 (rc=" +
+      chk_bad_rc.to_string() +
+      " out=" +
+      chk_bad_out +
+      ")",
+    )
+  }
+  host_rm_rf(scratch)
 }

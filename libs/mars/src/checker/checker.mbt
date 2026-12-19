@@ -4406,6 +4406,76 @@ pub fn check_document(
             }
         }
       }
+      if pin_err_msg == "" {
+        match lookup_receipt_info(ctx, pref, x_consumer_receipt_path) {
+          Some(ri) if ri.exists =>
+            if !ri.uses_any_bindings_errors.is_empty() {
+              pin_err_msg = "malformed uses_any_bindings in x-consumer.receipt '" +
+                x_consumer_receipt_path +
+                "': " +
+                ri.uses_any_bindings_errors[0]
+            } else if ri.consumer_row == "" {
+              pin_err_msg = "x-consumer.receipt '" +
+                x_consumer_receipt_path +
+                "' is missing required non-empty consumer_row binding for '" +
+                qid +
+                "'"
+            } else if ri.consumer_row != qid {
+              pin_err_msg = "x-consumer.receipt '" +
+                x_consumer_receipt_path +
+                "' is bound to consumer_row '" +
+                ri.consumer_row +
+                "', not '" +
+                qid +
+                "'"
+            } else {
+              match ri.q02_receipt {
+                Some(qrec) =>
+                  if proof_kind == "" {
+                    pin_err_msg = "consumer row '" +
+                      qid +
+                      "' has no declared proof backend for x-consumer.receipt '" +
+                      x_consumer_receipt_path +
+                      "'"
+                  } else if proof_target == "" {
+                    pin_err_msg = "consumer row '" +
+                      qid +
+                      "' has no declared proof target for x-consumer.receipt '" +
+                      x_consumer_receipt_path +
+                      "'"
+                  } else if qrec.read_changed {
+                    pin_err_msg = "x-consumer.receipt '" +
+                      x_consumer_receipt_path +
+                      "' is marked read_changed/stale"
+                  } else {
+                    let decl_backend = parse_backend_kind(proof_kind)
+                    let dir : ProofPolarity = if blk.kind == "statement" &&
+                      proof_direction == "REFUTE" {
+                      Refute
+                    } else {
+                      Prove
+                    }
+                    let (acc_ok, acc_msg) = check_backend_accepts_receipt(
+                      decl_backend,
+                      dir,
+                      qrec,
+                      declared_proof_target=proof_target,
+                    )
+                    if !acc_ok {
+                      pin_err_msg = "x-consumer.receipt '" +
+                        x_consumer_receipt_path +
+                        "' rejected by backend '" +
+                        decl_backend.canonical_name() +
+                        "': " +
+                        acc_msg
+                    }
+                  }
+                None => ()
+              }
+            }
+          _ => ()
+        }
+      }
       if pin_err_msg != "" {
         row_consumer_receipt_pin_err[qid] = pin_err_msg
         diags.push(
@@ -4470,6 +4540,71 @@ pub fn check_document(
                 fd.actual_sha256
               bpin_span = x_consumer_base_receipt_sha_span
             }
+        }
+      }
+      if bpin_err == "" {
+        match lookup_receipt_info(ctx, pref, x_consumer_base_receipt_path) {
+          Some(ri) if ri.exists =>
+            if ri.consumer_row == "" {
+              bpin_err = "x-consumer.base-receipt '" +
+                x_consumer_base_receipt_path +
+                "' is missing required non-empty consumer_row binding for '" +
+                qid +
+                "'"
+            } else if ri.consumer_row != qid {
+              bpin_err = "x-consumer.base-receipt '" +
+                x_consumer_base_receipt_path +
+                "' is bound to consumer_row '" +
+                ri.consumer_row +
+                "', not '" +
+                qid +
+                "'"
+            } else {
+              match ri.q02_receipt {
+                Some(qrec) =>
+                  if proof_kind == "" {
+                    bpin_err = "row '" +
+                      qid +
+                      "' has no declared proof backend for x-consumer.base-receipt '" +
+                      x_consumer_base_receipt_path +
+                      "'"
+                  } else if proof_target == "" {
+                    bpin_err = "row '" +
+                      qid +
+                      "' has no declared proof target for x-consumer.base-receipt '" +
+                      x_consumer_base_receipt_path +
+                      "'"
+                  } else if qrec.read_changed {
+                    bpin_err = "x-consumer.base-receipt '" +
+                      x_consumer_base_receipt_path +
+                      "' is marked read_changed/stale"
+                  } else {
+                    let decl_backend = parse_backend_kind(proof_kind)
+                    let dir : ProofPolarity = if blk.kind == "statement" &&
+                      proof_direction == "REFUTE" {
+                      Refute
+                    } else {
+                      Prove
+                    }
+                    let (acc_ok, acc_msg) = check_backend_accepts_receipt(
+                      decl_backend,
+                      dir,
+                      qrec,
+                      declared_proof_target=proof_target,
+                    )
+                    if !acc_ok {
+                      bpin_err = "x-consumer.base-receipt '" +
+                        x_consumer_base_receipt_path +
+                        "' rejected by backend '" +
+                        decl_backend.canonical_name() +
+                        "': " +
+                        acc_msg
+                    }
+                  }
+                None => ()
+              }
+            }
+          _ => ()
         }
       }
       if bpin_err != "" {
@@ -5195,6 +5330,15 @@ pub fn check_document(
                             "'",
                           )
                           []
+                        } else if r.proof_target == "" {
+                          receipt_err = Some(
+                            "consumer row '" +
+                            r.id +
+                            "' has no declared proof target for consumer receipt '" +
+                            rpath +
+                            "'",
+                          )
+                          []
                         } else if qrec.read_changed {
                           receipt_err = Some(
                             "consumer receipt '" +
@@ -5212,7 +5356,10 @@ pub fn check_document(
                             Prove
                           }
                           let (acc_ok, acc_msg) = check_backend_accepts_receipt(
-                            decl_backend, dir, qrec,
+                            decl_backend,
+                            dir,
+                            qrec,
+                            declared_proof_target=r.proof_target,
                           )
                           if !acc_ok {
                             receipt_err = Some(

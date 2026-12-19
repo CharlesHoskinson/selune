@@ -306,39 +306,64 @@ test "Q02-06..Q02-11: min formula, impl L3, USES floor, neutral L3, USES ANY sel
   // Plain USES at L2 + USES ANY group with refuted L3, proved L2 ("pkg.beta", "pkg.alpha"), proved L1, owed L0
   let dep_l2 : Q02RowInput = {
     ..Q02RowInput::formal("dep.l2", ImplementationScope, EasyCrypt),
+    declared_proof_target: "EC.dep_l2",
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(Q02EvidenceReceipt::default(EasyCrypt, Proved, tree, dig)),
+    receipt: Some({
+      ..Q02EvidenceReceipt::default(EasyCrypt, Proved, tree, dig),
+      consumer_row: "dep.l2",
+      declaration_name: "EC.dep_l2",
+    }),
   }
   let m_refuted_l3 : Q02RowInput = {
     ..Q02RowInput::formal("pkg.00_refuted", StatementScope, Lean),
+    declared_proof_target: "M.ref00",
     binding_direction: Refute,
     required_polarity: Refute,
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(q02_strict_lean_receipt(tree, dig, Disproved)),
+    receipt: Some({
+      ..q02_strict_lean_receipt(tree, dig, Disproved),
+      consumer_row: "pkg.00_refuted",
+      declaration_name: "M.ref00",
+    }),
   }
   // Note: declare pkg.beta BEFORE pkg.alpha AND pkg.b (shorter!) to prove UTF-8 byte order beats both declaration order and shortlex!
   let m_beta : Q02RowInput = {
     ..Q02RowInput::formal("pkg.beta", ImplementationScope, MoonProve),
+    declared_proof_target: "MP.beta",
     external_premises: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig)),
+    receipt: Some({
+      ..Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig),
+      consumer_row: "pkg.beta",
+      declaration_name: "MP.beta",
+    }),
   }
   let m_short_b : Q02RowInput = {
     ..Q02RowInput::formal("pkg.b", ImplementationScope, MoonProve),
+    declared_proof_target: "MP.b",
     external_premises: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig)),
+    receipt: Some({
+      ..Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig),
+      consumer_row: "pkg.b",
+      declaration_name: "MP.b",
+    }),
   }
   let m_alpha : Q02RowInput = {
     ..Q02RowInput::formal("pkg.alpha", ImplementationScope, MoonProve),
+    declared_proof_target: "MP.alpha",
     external_premises: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig)),
+    receipt: Some({
+      ..Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig),
+      consumer_row: "pkg.alpha",
+      declaration_name: "MP.alpha",
+    }),
   }
   let m_unselected_l0 : Q02RowInput = {
     ..Q02RowInput::formal("pkg.open_l0", ModelScope, Lean),
@@ -348,15 +373,24 @@ test "Q02-06..Q02-11: min formula, impl L3, USES floor, neutral L3, USES ANY sel
   }
   let m_l1 : Q02RowInput = {
     ..Q02RowInput::formal("pkg.q_l1", ModelScope, Quint),
+    declared_proof_target: "Q.inv_l1",
     current_tree_sha: tree,
     current_source_digest: dig,
     receipt: Some({
       ..Q02EvidenceReceipt::default(Quint, Passed, tree, dig),
+      consumer_row: "pkg.q_l1",
+      declaration_name: "Q.inv_l1",
       quint_mutants_killed: true,
     }),
   }
+  let consumer_base_rec : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Proved),
+    consumer_row: "R_Consumer",
+    declaration_name: "M.r_consumer",
+  }
   let consumer_base : Q02RowInput = {
     ..Q02RowInput::formal("R_Consumer", ImplementationScope, Lean),
+    declared_proof_target: "M.r_consumer",
     plain_uses: ["dep.l2"],
     uses_any: [
       ["pkg.00_refuted", "pkg.beta", "pkg.b", "pkg.alpha", "pkg.open_l0"],
@@ -365,7 +399,7 @@ test "Q02-06..Q02-11: min formula, impl L3, USES floor, neutral L3, USES ANY sel
     given: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(q02_strict_lean_receipt(tree, dig, Proved)),
+    receipt: Some(consumer_base_rec),
     target_level: L1,
     pack_floor: L1,
   }
@@ -396,7 +430,7 @@ test "Q02-06..Q02-11: min formula, impl L3, USES floor, neutral L3, USES ANY sel
         consumer_base,
       ],
       "R_Consumer",
-      q02_strict_lean_receipt(tree, dig, Proved),
+      consumer_base_rec,
     ) {
     Ok(r) => r
     Err(e) => fail("issue_consumer_uses_any_receipt failed: " + e)
@@ -1319,24 +1353,36 @@ test "Q02-44..Q02-54: named regression fixtures 1 through 11" {
   // Q02-51: Discharged USES ANY group with unselected owed member -> release_known stays true
   let m51_good : Q02RowInput = {
     ..Q02RowInput::formal("F51_Good", ImplementationScope, MoonProve),
+    declared_proof_target: "MP.f51_good",
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig)),
+    receipt: Some({
+      ..Q02EvidenceReceipt::default(MoonProve, Proved, tree, dig),
+      consumer_row: "F51_Good",
+      declaration_name: "MP.f51_good",
+    }),
     target_level: L2,
     pack_floor: L2,
   }
   let m51_owed : Q02RowInput = {
     ..Q02RowInput::formal("F51_UnselectedOwed", ImplementationScope, Lean),
+    declared_proof_target: "M.f51_owed",
     missing_required_binding: true,
     current_tree_sha: tree,
     current_source_digest: dig,
   }
+  let c51_base_rec : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Proved),
+    consumer_row: "F51_Consumer",
+    declaration_name: "M.f51_consumer",
+  }
   let c51_base : Q02RowInput = {
     ..Q02RowInput::formal("F51_Consumer", ImplementationScope, Lean),
+    declared_proof_target: "M.f51_consumer",
     uses_any: [["F51_Good", "F51_UnselectedOwed"]],
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(q02_strict_lean_receipt(tree, dig, Proved)),
+    receipt: Some(c51_base_rec),
     target_level: L2,
     pack_floor: L2,
   }
@@ -1344,7 +1390,7 @@ test "Q02-44..Q02-54: named regression fixtures 1 through 11" {
     issue_consumer_uses_any_receipt(
       [m51_good, m51_owed, c51_base],
       "F51_Consumer",
-      q02_strict_lean_receipt(tree, dig, Proved),
+      c51_base_rec,
     ) {
     Ok(r) =>
       match decode_q02_evidence_receipt_json(encode_q02_evidence_receipt_json(r)) {
@@ -2080,32 +2126,51 @@ test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-p
   let dig = "dig-w103-fu"
   let m_alpha : Q02RowInput = {
     ..Q02RowInput::formal("Alpha", ModelScope, Lean),
+    declared_proof_target: "M.a",
     external_premises: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(q02_strict_lean_receipt(tree, dig, Proved)),
+    receipt: Some({
+      ..q02_strict_lean_receipt(tree, dig, Proved),
+      consumer_row: "Alpha",
+      declaration_name: "M.a",
+    }),
   }
   let m_beta : Q02RowInput = {
     ..Q02RowInput::formal("Beta", ModelScope, Lean),
+    declared_proof_target: "M.b",
     external_premises: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
-    receipt: Some(q02_strict_lean_receipt(tree, dig, Proved)),
+    receipt: Some({
+      ..q02_strict_lean_receipt(tree, dig, Proved),
+      consumer_row: "Beta",
+      declaration_name: "M.b",
+    }),
   }
 
   // 1. Formal row with NO USES ANY groups and an unaudited / failed / timeout base receipt -> MUST refuse!
   let plain_formal : Q02RowInput = {
     ..Q02RowInput::formal("PlainFormal", ModelScope, Lean),
+    declared_proof_target: "M.plain",
     current_tree_sha: tree,
     current_source_digest: dig,
     receipt: None,
   }
-  let unaudited_lean = Q02EvidenceReceipt::default(Lean, Proved, tree, dig)
+  let unaudited_lean : Q02EvidenceReceipt = {
+    ..Q02EvidenceReceipt::default(Lean, Proved, tree, dig),
+    consumer_row: "PlainFormal",
+    declaration_name: "M.plain",
+  }
   let failed_lean : Q02EvidenceReceipt = {
     ..q02_strict_lean_receipt(tree, dig, Failed),
+    consumer_row: "PlainFormal",
+    declaration_name: "M.plain",
   }
   let timeout_lean : Q02EvidenceReceipt = {
     ..q02_strict_lean_receipt(tree, dig, Timeout),
+    consumer_row: "PlainFormal",
+    declaration_name: "M.plain",
   }
   assert_true(
     issue_consumer_uses_any_receipt([plain_formal], "PlainFormal", unaudited_lean)
@@ -2123,17 +2188,33 @@ test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-p
   // 2. Unaudited / failed / timeout consumer row EVEN WITH valid USES ANY members -> MUST refuse!
   let cons_a_base : Q02RowInput = {
     ..Q02RowInput::formal("ConsA", ModelScope, Lean),
+    declared_proof_target: "M.cons_a",
     uses_any: [["Beta", "Alpha"]],
     given: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
     receipt: None,
   }
+  let unaudited_cons_a : Q02EvidenceReceipt = {
+    ..Q02EvidenceReceipt::default(Lean, Proved, tree, dig),
+    consumer_row: "ConsA",
+    declaration_name: "M.cons_a",
+  }
+  let failed_cons_a : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Failed),
+    consumer_row: "ConsA",
+    declaration_name: "M.cons_a",
+  }
+  let timeout_cons_a : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Timeout),
+    consumer_row: "ConsA",
+    declaration_name: "M.cons_a",
+  }
   assert_true(
     issue_consumer_uses_any_receipt(
       [m_alpha, m_beta, cons_a_base],
       "ConsA",
-      unaudited_lean,
+      unaudited_cons_a,
     )
     is Err(_),
   )
@@ -2141,7 +2222,7 @@ test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-p
     issue_consumer_uses_any_receipt(
       [m_alpha, m_beta, cons_a_base],
       "ConsA",
-      failed_lean,
+      failed_cons_a,
     )
     is Err(_),
   )
@@ -2149,19 +2230,24 @@ test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-p
     issue_consumer_uses_any_receipt(
       [m_alpha, m_beta, cons_a_base],
       "ConsA",
-      timeout_lean,
+      timeout_cons_a,
     )
     is Err(_),
   )
   let quint_cons : Q02RowInput = {
     ..Q02RowInput::formal("ConsQuint", ModelScope, Quint),
+    declared_proof_target: "Q.cons_quint",
     uses_any: [["Beta", "Alpha"]],
     given: ["P1"],
     current_tree_sha: tree,
     current_source_digest: dig,
     receipt: None,
   }
-  let quint_unkilled = Q02EvidenceReceipt::default(Quint, Passed, tree, dig)
+  let quint_unkilled : Q02EvidenceReceipt = {
+    ..Q02EvidenceReceipt::default(Quint, Passed, tree, dig),
+    consumer_row: "ConsQuint",
+    declaration_name: "Q.cons_quint",
+  }
   assert_true(
     issue_consumer_uses_any_receipt(
       [m_alpha, m_beta, quint_cons],
@@ -2171,9 +2257,10 @@ test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-p
     is Err(_),
   )
 
-  // 3. Valid verified passing consumer base receipt succeeds and preserves exact axioms/tree/source/declaration!
+  // 3. Valid verified passing consumer base receipt bound to ConsA + M.cons_a succeeds and preserves exact fields!
   let real_base : Q02EvidenceReceipt = {
     ..Q02EvidenceReceipt::default(Lean, Proved, tree, dig),
+    consumer_row: "ConsA",
     declaration_name: "M.cons_a",
     axioms_audit: Some(["propext", "Quot.sound"]),
   }
@@ -2197,6 +2284,7 @@ test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-p
   // 4. Another consumer (`ConsB`) with identical USES ANY + GIVEN using ConsA's receipt -> REJECTED on evaluate_q02_graph!
   let cons_b_stolen : Q02RowInput = {
     ..Q02RowInput::formal("ConsB", ModelScope, Lean),
+    declared_proof_target: "M.cons_b",
     uses_any: [["Beta", "Alpha"]],
     given: ["P1"],
     current_tree_sha: tree,
@@ -2222,4 +2310,321 @@ test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-p
   assert_eq(ra_empty.evidence_level, L0)
   assert_false(ra_empty.satisfied)
   assert_true(g_empty.release_blocked)
+}
+
+///|
+test "W1-03 fu2 (Q02-11): reject empty consumer_row on base/dep, reused dep receipts, and mismatched declaration across engine and check_document" {
+  let tree = "tree-w103-fu2"
+  let dig = "dig-w103-fu2"
+  let bound_alpha_rec : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Proved),
+    consumer_row: "Alpha",
+    declaration_name: "M.a",
+  }
+  let bound_beta_rec : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Proved),
+    consumer_row: "Beta",
+    declaration_name: "M.b",
+  }
+  let unbound_dep_rec : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Proved),
+    consumer_row: "",
+    declaration_name: "M.a",
+  }
+  let m_alpha_ok : Q02RowInput = {
+    ..Q02RowInput::formal("Alpha", ModelScope, Lean),
+    declared_proof_target: "M.a",
+    external_premises: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(bound_alpha_rec),
+  }
+  let m_beta_ok : Q02RowInput = {
+    ..Q02RowInput::formal("Beta", ModelScope, Lean),
+    declared_proof_target: "M.b",
+    external_premises: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(bound_beta_rec),
+  }
+  let cons_base : Q02RowInput = {
+    ..Q02RowInput::formal("Cons", ModelScope, Lean),
+    declared_proof_target: "M.c",
+    uses_any: [["Beta", "Alpha"]],
+    given: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: None,
+  }
+  let base_bound_ok : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Proved),
+    consumer_row: "Cons",
+    declaration_name: "M.c",
+  }
+
+  // 1. Empty consumer_row ("") on base_receipt -> MUST be rejected (NEVER relabeled to "Cons")!
+  let base_empty_row : Q02EvidenceReceipt = {
+    ..base_bound_ok,
+    consumer_row: "",
+  }
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha_ok, m_beta_ok, cons_base],
+      "Cons",
+      base_empty_row,
+    )
+    is Err(_),
+  )
+
+  // 2. Reusing ONE unbound receipt (empty consumer_row) for Alpha and Beta -> MUST be rejected!
+  let m_alpha_unbound : Q02RowInput = {
+    ..m_alpha_ok,
+    receipt: Some(unbound_dep_rec),
+  }
+  let m_beta_unbound : Q02RowInput = {
+    ..m_beta_ok,
+    receipt: Some(unbound_dep_rec),
+  }
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha_unbound, m_beta_unbound, cons_base],
+      "Cons",
+      base_bound_ok,
+    )
+    is Err(_),
+  )
+
+  // 3. Reusing Alpha's bound receipt on Beta -> MUST be rejected!
+  let m_beta_reused_alpha : Q02RowInput = {
+    ..m_beta_ok,
+    receipt: Some(bound_alpha_rec),
+  }
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha_ok, m_beta_reused_alpha, cons_base],
+      "Cons",
+      base_bound_ok,
+    )
+    is Err(_),
+  )
+
+  // 3b. Missing declared_proof_target on formal consumer -> MUST be rejected!
+  let cons_no_target : Q02RowInput = {
+    ..cons_base,
+    declared_proof_target: "",
+  }
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha_ok, m_beta_ok, cons_no_target],
+      "Cons",
+      base_bound_ok,
+    )
+    is Err(_),
+  )
+
+  // 3c. Mismatched declaration_name (M.c_verified, M.Cons, "") on base receipt -> MUST be rejected
+  //     by check_backend_accepts_receipt, compute_closure, issue_consumer_uses_any_receipt, and evaluate_q02_graph!
+  for bad_decl in ["M.c_verified", "M.Cons", ""] {
+    let base_bad_decl : Q02EvidenceReceipt = {
+      ..base_bound_ok,
+      declaration_name: bad_decl,
+    }
+    assert_false(
+      check_backend_accepts_receipt(
+        Lean,
+        Prove,
+        base_bad_decl,
+        declared_proof_target="M.c",
+      ).0,
+    )
+    let (cl_bad, acc_bad, _) = compute_closure(
+      { ..cons_base, receipt: Some(base_bad_decl) },
+      false,
+    )
+    assert_eq(cl_bad, Failed)
+    assert_false(acc_bad)
+    assert_true(
+      issue_consumer_uses_any_receipt(
+        [m_alpha_ok, m_beta_ok, cons_base],
+        "Cons",
+        base_bad_decl,
+      )
+      is Err(_),
+    )
+    let g_bad = evaluate_q02_graph(
+      [
+        m_alpha_ok,
+        m_beta_ok,
+        {
+          ..cons_base,
+          receipt: Some({
+            ..base_bad_decl,
+            uses_any_bindings: [
+              {
+                group_index: 0,
+                group_members: ["Beta", "Alpha"],
+                selected_member: "Alpha",
+                selected_level: L3,
+                selected_premises: ["P1"],
+              },
+            ],
+          }),
+        },
+      ],
+      ["Cons"],
+    )
+    let r_bad = q02_find_row(g_bad, "Cons")
+    assert_eq(r_bad.closure, Failed)
+    assert_eq(r_bad.evidence_level, L0)
+    assert_false(r_bad.satisfied)
+    assert_true(g_bad.release_blocked)
+  }
+
+  // 3d. Mismatched declaration_name on a dependency row (Alpha declaring M.a given M.wrong) -> MUST be rejected!
+  let m_alpha_bad_decl : Q02RowInput = {
+    ..m_alpha_ok,
+    receipt: Some({ ..bound_alpha_rec, declaration_name: "M.a_wrong" }),
+  }
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha_bad_decl, m_beta_ok, cons_base],
+      "Cons",
+      base_bound_ok,
+    )
+    is Err(_),
+  )
+
+  // 3e. Positive matching case: Alpha(M.a), Beta(M.b), Cons(M.c) -> succeeds, persists P1 + Alpha, and passes evaluate_q02_graph!
+  let issued_ok = match
+    issue_consumer_uses_any_receipt(
+      [m_alpha_ok, m_beta_ok, cons_base],
+      "Cons",
+      base_bound_ok,
+    ) {
+    Ok(r) => r
+    Err(e) => fail("expected matching Cons(M.c) issuance to succeed: " + e)
+  }
+  assert_eq(issued_ok.consumer_row, "Cons")
+  assert_eq(issued_ok.declaration_name, "M.c")
+  assert_eq(issued_ok.uses_any_bindings.length(), 1)
+  assert_eq(issued_ok.uses_any_bindings[0].selected_member, "Alpha")
+  assert_eq(issued_ok.uses_any_bindings[0].selected_premises, ["P1"])
+  let g_ok = evaluate_q02_graph(
+    [m_alpha_ok, m_beta_ok, { ..cons_base, receipt: Some(issued_ok) }],
+    ["Cons"],
+  )
+  assert_true(g_ok.ok)
+  assert_false(g_ok.release_blocked)
+  let r_ok = q02_find_row(g_ok, "Cons")
+  assert_eq(r_ok.closure, ModelProved)
+  assert_eq(r_ok.evidence_level, L3)
+  assert_true(r_ok.satisfied)
+
+  // 4. check_document intake: consumer receipt declaring M.c_verified (or M.Cons) for proof lean `M.c` -> MARS-E087, failed, L0!
+  let doc_src =
+    #|mars 1.1
+    #|module W103Fu2Intake version 1.0.0
+    #|
+    #|trust T_P1:
+    #|  admits P1
+    #|end
+    #|
+    #|statement P1:
+    #|  status assumed
+    #|  lean `True`
+    #|end
+    #|
+    #|requirement Alpha:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `a` SHALL PROVE `a n = n`
+    #|  proof lean `M.a`
+    #|  witness `M.w_a`
+    #|end
+    #|
+    #|requirement Beta:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `b` SHALL PROVE `b n = n`
+    #|  proof lean `M.b`
+    #|  witness `M.w_b`
+    #|end
+    #|
+    #|requirement Cons:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  USES ANY Beta, Alpha
+    #|  subject n : `Nat`
+    #|  THE `c` SHALL PROVE `c n = n`
+    #|  proof lean `M.c`
+    #|  witness `M.w_c`
+    #|  x-consumer.receipt "cons_wrong_decl.json"
+    #|  x-consumer.receipt-sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    #|end
+    #|
+  let doc = @syntax.parse_mars("fu2_intake.mars", doc_src)
+  let valid_binding : UsesAnySelection = {
+    group_index: 0,
+    group_members: ["Beta", "Alpha"],
+    selected_member: "Alpha",
+    selected_level: L3,
+    selected_premises: ["P1"],
+  }
+  for bad_decl in ["M.c_verified", "M.Cons", ""] {
+    let bad_qrec : Q02EvidenceReceipt = {
+      ..q02_strict_lean_receipt(tree, dig, Proved),
+      consumer_row: "Cons",
+      declaration_name: bad_decl,
+      uses_any_bindings: [valid_binding],
+    }
+    let bad_ri : ReceiptEvidenceInfo = {
+      path: "cons_wrong_decl.json",
+      exists: true,
+      source_digest: dig,
+      computed_source_digest: dig,
+      canonical_source_files: [],
+      candidate_digest: "",
+      computed_candidate_digest: "",
+      candidate_files: [],
+      production_sources: [],
+      positive_ids: [],
+      negative_ids: [],
+      consumer_row: "Cons",
+      uses_any_bindings: [valid_binding],
+      uses_any_bindings_errors: [],
+      q02_receipt: Some(bad_qrec),
+    }
+    let res_bad = check_document(doc, {
+      ..CheckContext::empty(),
+      file_digests: [
+        {
+          path: "cons_wrong_decl.json",
+          exists: true,
+          actual_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        },
+      ],
+      receipt_infos: [bad_ri],
+      audited_rows: ["Alpha", "Beta", "Cons"],
+    })
+    assert_false(res_bad.ok)
+    assert_true(has_code(res_bad.diagnostics, "MARS-E087"))
+    let mut got_cl = ""
+    let mut got_lvl = ""
+    for r in res_bad.rows {
+      if r.id == "Cons" {
+        got_cl = r.closure
+        got_lvl = r.evidence_level
+      }
+    }
+    assert_eq(got_cl, "failed")
+    assert_eq(got_lvl, "L0")
+  }
 }

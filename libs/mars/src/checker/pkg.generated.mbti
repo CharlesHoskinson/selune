@@ -34,7 +34,7 @@ pub fn audit_single_mars_audit_lean(Array[(String, String)]) -> SingleMarsAuditR
 
 pub fn audit_strict_lean_axioms(Array[String]?) -> AxiomAuditResult
 
-pub fn check_backend_accepts_receipt(BackendKind, ProofPolarity, Q02EvidenceReceipt) -> (Bool, String)
+pub fn check_backend_accepts_receipt(BackendKind, ProofPolarity, Q02EvidenceReceipt, declared_proof_target? : String) -> (Bool, String)
 
 pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
@@ -638,6 +638,7 @@ pub(all) struct Q02RowInput {
   missing_required_binding : Bool
   source_stale : Bool
   declared_backend : BackendKind
+  declared_proof_target : String
   plan_mode : SmtMode
   receipt : Q02EvidenceReceipt?
   current_tree_sha : String

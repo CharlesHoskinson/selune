@@ -462,6 +462,7 @@ pub(all) struct Q02RowInput {
   missing_required_binding : Bool
   source_stale : Bool
   declared_backend : BackendKind
+  declared_proof_target : String
   plan_mode : SmtMode
   receipt : Q02EvidenceReceipt?
   current_tree_sha : String
@@ -493,6 +494,7 @@ pub fn Q02RowInput::formal(
     missing_required_binding: false,
     source_stale: false,
     declared_backend,
+    declared_proof_target: "",
     plan_mode: Unspecified,
     receipt: None,
     current_tree_sha: "",
@@ -931,6 +933,7 @@ pub fn check_backend_accepts_receipt(
   declared : BackendKind,
   direction : ProofPolarity,
   rec : Q02EvidenceReceipt,
+  declared_proof_target? : String = "",
 ) -> (Bool, String) {
   if rec.backend != declared {
     return (
@@ -941,6 +944,26 @@ pub fn check_backend_accepts_receipt(
       declared.canonical_name() +
       "'",
     )
+  }
+  if declared_proof_target != "" {
+    if rec.declaration_name == "" {
+      return (
+        false,
+        "receipt is missing required declaration_name for declared proof target '" +
+        declared_proof_target +
+        "'",
+      )
+    }
+    if rec.declaration_name != declared_proof_target {
+      return (
+        false,
+        "receipt declaration_name '" +
+        rec.declaration_name +
+        "' does not match declared proof target '" +
+        declared_proof_target +
+        "'",
+      )
+    }
   }
   match declared {
     Lean | Veil => {
@@ -1150,6 +1173,7 @@ pub fn compute_closure(
           row.declared_backend,
           row.binding_direction,
           r,
+          declared_proof_target=row.declared_proof_target,
         )
         (true, ok, msg)
       } else {
@@ -1814,7 +1838,14 @@ pub fn issue_consumer_uses_any_receipt(
       "'",
     )
   }
-  if base_receipt.consumer_row != "" && base_receipt.consumer_row != consumer_id {
+  if base_receipt.consumer_row == "" {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': base receipt is missing required non-empty consumer_row",
+    )
+  }
+  if base_receipt.consumer_row != consumer_id {
     return Err(
       "cannot issue consumer Receipt for '" +
       consumer_id +
@@ -1839,6 +1870,13 @@ pub fn issue_consumer_uses_any_receipt(
       "cannot issue consumer Receipt for '" +
       consumer_id +
       "': formal row has no complete proof binding",
+    )
+  }
+  if consumer.declared_proof_target == "" {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': formal consumer row is missing required declared_proof_target",
     )
   }
   if consumer.source_stale || base_receipt.read_changed {
@@ -1874,6 +1912,7 @@ pub fn issue_consumer_uses_any_receipt(
     consumer.declared_backend,
     consumer.binding_direction,
     base_receipt,
+    declared_proof_target=consumer.declared_proof_target,
   )
   if !backend_ok {
     return Err(
@@ -1883,6 +1922,74 @@ pub fn issue_consumer_uses_any_receipt(
       backend_msg +
       ")",
     )
+  }
+
+  // W1-03 fu2 (Q02-11): Every backing dependency receipt in `rows` MUST be bound
+  // to its own non-empty `consumer_row == r.id` and its own non-empty
+  // `declaration_name == r.declared_proof_target`, preventing unbound or cross-row
+  // receipt reuse across dependency rows (e.g. Alpha / Beta).
+  for r in rows {
+    if r.id == consumer_id {
+      continue
+    }
+    match r.receipt {
+      Some(dep_rec) => {
+        if dep_rec.consumer_row == "" {
+          return Err(
+            "cannot issue consumer Receipt for '" +
+            consumer_id +
+            "': dependency row '" +
+            r.id +
+            "' receipt is missing required non-empty consumer_row",
+          )
+        }
+        if dep_rec.consumer_row != r.id {
+          return Err(
+            "cannot issue consumer Receipt for '" +
+            consumer_id +
+            "': dependency row '" +
+            r.id +
+            "' receipt is bound to consumer_row '" +
+            dep_rec.consumer_row +
+            "'",
+          )
+        }
+        if r.declared_proof_target == "" {
+          return Err(
+            "cannot issue consumer Receipt for '" +
+            consumer_id +
+            "': dependency row '" +
+            r.id +
+            "' is missing required declared_proof_target",
+          )
+        }
+        if dep_rec.declaration_name == "" {
+          return Err(
+            "cannot issue consumer Receipt for '" +
+            consumer_id +
+            "': dependency row '" +
+            r.id +
+            "' receipt is missing required declaration_name for declared proof target '" +
+            r.declared_proof_target +
+            "'",
+          )
+        }
+        if dep_rec.declaration_name != r.declared_proof_target {
+          return Err(
+            "cannot issue consumer Receipt for '" +
+            consumer_id +
+            "': dependency row '" +
+            r.id +
+            "' receipt declaration_name '" +
+            dep_rec.declaration_name +
+            "' does not match declared proof target '" +
+            r.declared_proof_target +
+            "'",
+          )
+        }
+      }
+      None => ()
+    }
   }
 
   let g = evaluate_q02_graph(rows, [])
@@ -1964,12 +2071,9 @@ pub fn issue_consumer_uses_any_receipt(
     )
   }
   if selected.is_empty() {
-    Ok({ ..base_receipt, consumer_row: consumer_id })
+    Ok(base_receipt)
   } else {
-    Ok({
-      ..attach_uses_any_selections_to_receipt(base_receipt, selected),
-      consumer_row: consumer_id,
-    })
+    Ok(attach_uses_any_selections_to_receipt(base_receipt, selected))
   }
 }
 
