@@ -192,15 +192,160 @@ pub fn cmd_cli_spec_gate(repo : String) -> Result[Json, String] {
 }
 
 ///|
-/// Q14-17 & Q14-18 CLI handler (`agentic manual-verify --repo DIR --file MANUAL.md --revision TREE [--receipt R.json]`):
-/// verifies every manual source anchor and Receipt-backed metric directly through
-/// proved kernels `@cproofs.q14_manual_anchor_admissible` and `@cproofs.q14_manual_metric_admissible`.
+fn cli_q14_extract_prose_values(line : String, key : String) -> Array[String] {
+  let out : Array[String] = []
+  let needle = key + "="
+  let b = @utf8.encode(line)
+  let nb = @utf8.encode(needle)
+  if nb.length() == 0 || b.length() < nb.length() {
+    return out
+  }
+  let mut i = 0
+  while i <= b.length() - nb.length() {
+    let mut ok = true
+    for j = 0; j < nb.length(); j = j + 1 {
+      if b[i + j] != nb[j] {
+        ok = false
+        break
+      }
+    }
+    let boundary_ok = if i == 0 {
+      true
+    } else {
+      let prev = b[i - 1]
+      !(
+        (prev >= b'a' && prev <= b'z') ||
+        (prev >= b'A' && prev <= b'Z') ||
+        (prev >= b'0' && prev <= b'9') ||
+        prev == b'_' ||
+        prev == b'-'
+      )
+    }
+    if ok && boundary_ok {
+      let mut k = i + nb.length()
+      if k < b.length() && b[k] == b'`' {
+        k = k + 1
+        let sb = StringBuilder()
+        while k < b.length() && b[k] != b'`' {
+          sb.write_char(b[k].to_int().unsafe_to_char())
+          k = k + 1
+        }
+        if k < b.length() && b[k] == b'`' {
+          out.push(sb.to_string())
+          i = k + 1
+          continue
+        }
+      } else {
+        let sb = StringBuilder()
+        while k < b.length() &&
+              b[k] != b' ' &&
+              b[k] != b'\t' &&
+              b[k] != b',' &&
+              b[k] != b')' &&
+              b[k] != b';' &&
+              b[k] != b'|' {
+          sb.write_char(b[k].to_int().unsafe_to_char())
+          k = k + 1
+        }
+        let v = sb.to_string()
+        if v != "" {
+          out.push(v)
+        }
+        i = k
+        continue
+      }
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
+fn cli_q14_git_check_tree_oid(
+  repo : String,
+  expected_tree : String,
+) -> Result[String, String] {
+  let git_dir = if repo.has_suffix("/") { repo + ".git" } else { repo + "/.git" }
+  let is_git = (@fs.is_dir(git_dir) catch { _ => false }) ||
+    (@fs.is_file(git_dir) catch { _ => false })
+  if !is_git {
+    return Ok(expected_tree)
+  }
+  let head_tree_out = @hp.exec_sync({
+    program: "git",
+    args: ["-C", repo, "rev-parse", "HEAD^{tree}"],
+    cwd: None,
+    env: Map([]),
+    timeout_ms: 10000L,
+  })
+  let head_tree = match head_tree_out {
+    @rt.Outcome::Success(o) if o.exit_code == 0 => cli_q14_trim(o.stdout)
+    _ => return Err("manual-verify failed: cannot resolve git HEAD^{tree}")
+  }
+  if expected_tree == "" {
+    return Ok(head_tree)
+  }
+  let cat_out = @hp.exec_sync({
+    program: "git",
+    args: ["-C", repo, "cat-file", "-t", expected_tree],
+    cwd: None,
+    env: Map([]),
+    timeout_ms: 10000L,
+  })
+  match cat_out {
+    @rt.Outcome::Success(o) if o.exit_code == 0 => {
+      let t = cli_q14_trim(o.stdout)
+      if t == "commit" {
+        return Err(
+          "Q14-18 violation: revision '" +
+          expected_tree +
+          "' is a git commit OID, NOT a git tree OID (use git rev-parse HEAD^{tree})",
+        )
+      }
+      if t != "tree" {
+        return Err(
+          "Q14-18 violation: revision '" +
+          expected_tree +
+          "' has git type '" +
+          t +
+          "' (expected 'tree')",
+        )
+      }
+    }
+    _ =>
+      return Err(
+        "Q14-18 violation: revision '" +
+        expected_tree +
+        "' is not a valid git tree OID",
+      )
+  }
+  if expected_tree != head_tree {
+    return Err(
+      "Q14-18 violation: revision '" +
+      expected_tree +
+      "' does not match HEAD^{tree} '" +
+      head_tree +
+      "'",
+    )
+  }
+  Ok(head_tree)
+}
+
+///|
+/// Q14-17, Q14-18 & W2-09 CLI handler (`agentic manual-verify --repo DIR --file MANUAL.md --revision TREE [--receipt R.json]`):
+/// verifies git tree OID (rejecting commit OIDs), concrete non-empty receipt `reads`
+/// on the repo tree, every source anchor, and EVERY rendered visible prose claim
+/// directly against verified ReceiptV2 data.
 pub fn cmd_cli_manual_verify(
   repo : String,
   manual_file : String,
   expected_tree : String,
   receipt_paths : Array[String],
 ) -> Result[Json, String] {
+  let resolved_tree = match cli_q14_git_check_tree_oid(repo, expected_tree) {
+    Ok(t) => t
+    Err(e) => return Err("manual-verify failed: " + e)
+  }
   let full_manual = if manual_file.has_prefix("/") {
     manual_file
   } else if repo.has_suffix("/") {
@@ -241,13 +386,61 @@ pub fn cmd_cli_manual_verify(
   let lines = cli_q14_split_lines(manual_md)
   let mut anchors_ok = 0
   let mut metrics_ok = 0
-  let mut prev_metric_ok = false
+  // (id, value, verdict, level, receipt_sha256)
+  let mut pending_metric : (String, String, String, String, String)? = None
   let violations : Array[String] = []
 
   for idx = 0; idx < lines.length(); idx = idx + 1 {
     let trimmed = cli_q14_trim(lines[idx])
+
+    match pending_metric {
+      Some((mid, exp_val, exp_verdict, exp_level, exp_rcpt)) => {
+        pending_metric = None
+        let counts = cli_q14_extract_prose_values(trimmed, "count")
+        let verdicts = cli_q14_extract_prose_values(trimmed, "verdict")
+        let levels = cli_q14_extract_prose_values(trimmed, "level")
+        let receipts = cli_q14_extract_prose_values(trimmed, "receipt")
+        let mut c_ok = counts.length() >= 1 && trimmed.contains(mid)
+        for c in counts {
+          if c != exp_val {
+            c_ok = false
+          }
+        }
+        let mut v_ok = verdicts.length() >= 1
+        for v in verdicts {
+          if v != exp_verdict {
+            v_ok = false
+          }
+        }
+        let mut l_ok = levels.length() >= 1
+        for l in levels {
+          if l != exp_level {
+            l_ok = false
+          }
+        }
+        let mut r_ok = receipts.length() >= 1
+        for r in receipts {
+          if r != exp_rcpt {
+            r_ok = false
+          }
+        }
+        if !(c_ok && v_ok && l_ok && r_ok) {
+          violations.push(
+            "Q14-18 rendered prose claim at line " +
+            (idx + 1).to_string() +
+            " disagrees with verified receipt for '" +
+            mid +
+            "'",
+          )
+        } else {
+          metrics_ok = metrics_ok + 1
+        }
+        continue
+      }
+      None => ()
+    }
+
     if trimmed.has_prefix("<!-- sf-anchor ") {
-      prev_metric_ok = false
       let rel = match cli_q14_extract_attr(trimmed, "path") {
         Some(v) => v
         None => ""
@@ -288,7 +481,8 @@ pub fn cmd_cli_manual_verify(
         false
       }
       let dig_ok = path_exists &&
-        (expected_sha == "" || actual_sha == expected_sha)
+        expected_sha != "" &&
+        actual_sha == expected_sha
       if !@cproofs.q14_manual_anchor_admissible(
           path_exists, line_no, flen, sym_ok, dig_ok,
         ) {
@@ -307,6 +501,10 @@ pub fn cmd_cli_manual_verify(
     }
 
     if trimmed.has_prefix("<!-- sf-metric ") {
+      let mid = match cli_q14_extract_attr(trimmed, "id") {
+        Some(v) => v
+        None => "line:" + (idx + 1).to_string()
+      }
       let key = match cli_q14_extract_attr(trimmed, "key") {
         Some(v) => v
         None => ""
@@ -341,12 +539,13 @@ pub fn cmd_cli_manual_verify(
       let mut verdict_ok = false
       let mut level_ok = false
       let mut val_ok = false
+      let mut reads_ok = false
       match rec_opt {
         None => ()
         Some(m) => {
           bytes_verified = true
           tree_ok = match m.get("tree") {
-            Some(String(t)) => t == expected_tree
+            Some(String(t)) => t == resolved_tree
             _ => false
           }
           verdict_ok = match m.get("result") {
@@ -376,18 +575,68 @@ pub fn cmd_cli_manual_verify(
               }
             _ => false
           }
+          // Require non-empty `reads` bound to files present with matching SHA-256 on `repo`
+          reads_ok = match m.get("reads") {
+            Some(Array(arr)) if arr.length() > 0 => {
+              let mut all_ok = true
+              for item in arr {
+                match item {
+                  Object(rm) => {
+                    let rpath = match rm.get("path") {
+                      Some(String(s)) => s
+                      _ => ""
+                    }
+                    let rsha = match rm.get("sha256") {
+                      Some(String(s)) => s
+                      _ => ""
+                    }
+                    if rpath == "" || rpath.contains("..") || rsha == "" {
+                      all_ok = false
+                    } else {
+                      let fp = if repo.has_suffix("/") {
+                        repo + rpath
+                      } else {
+                        repo + "/" + rpath
+                      }
+                      let b = @fs.read_file_to_bytes(fp) catch {
+                        _ => {
+                          all_ok = false
+                          Bytes::make(0, b'\x00')
+                        }
+                      }
+                      if all_ok {
+                        let actual = @crypto.bytes_to_hex_string(@crypto.sha256(b))
+                        if actual != rsha {
+                          all_ok = false
+                        }
+                      }
+                    }
+                  }
+                  _ => all_ok = false
+                }
+              }
+              all_ok
+            }
+            _ => false
+          }
         }
       }
       if !@cproofs.q14_manual_metric_admissible(
-          has_receipt, bytes_verified, tree_ok, verdict_ok, level_ok, val_ok,
+          has_receipt,
+          bytes_verified && reads_ok,
+          tree_ok,
+          verdict_ok,
+          level_ok,
+          val_ok,
         ) {
-        prev_metric_ok = false
+        pending_metric = None
         violations.push(
           "Q14-18 unverified manual metric at line " + (idx + 1).to_string(),
         )
       } else {
-        metrics_ok = metrics_ok + 1
-        prev_metric_ok = true
+        pending_metric = Some(
+          (mid, stated_val, stated_verdict, stated_level, rcpt_sha),
+        )
       }
       continue
     }
@@ -398,20 +647,26 @@ pub fn cmd_cli_manual_verify(
       (
         trimmed.contains("count=") ||
         trimmed.contains("verdict=") ||
-        trimmed.contains("level=L")
+        trimmed.contains("level=L") ||
+        trimmed.contains("level=`L")
       ) {
-      if !prev_metric_ok {
-        let ok = @cproofs.q14_manual_metric_admissible(
-          false, false, false, false, false, false,
+      let ok = @cproofs.q14_manual_metric_admissible(
+        false, false, false, false, false, false,
+      )
+      if !ok {
+        violations.push(
+          "Q14-18 unverified prose metric at line " + (idx + 1).to_string(),
         )
-        if !ok {
-          violations.push(
-            "Q14-18 unverified prose metric at line " + (idx + 1).to_string(),
-          )
-        }
       }
     }
-    prev_metric_ok = false
+  }
+
+  match pending_metric {
+    Some((mid, _, _, _, _)) =>
+      violations.push(
+        "Q14-18 trailing sf-metric '" + mid + "' has no rendered visible line",
+      )
+    None => ()
   }
 
   if violations.length() > 0 {

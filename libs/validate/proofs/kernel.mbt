@@ -82,6 +82,67 @@ pub fn q14_manual_metric_admissible(
 }
 
 ///|
+/// Q14-18 / W2-09: Rendered visible prose/table metric admissibility kernel.
+/// Requires verified marker binding, non-empty receipt `reads`, every `read`
+/// present and SHA-256 matched on the measured tree, AND exact equality of
+/// rendered visible count, verdict, level, and receipt digest (rejecting any
+/// hand-edited prose count like `19` -> `20` even with intact markers).
+pub fn q14_manual_rendered_metric_admissible(
+  marker_admissible : Bool,
+  reads_nonempty : Bool,
+  all_reads_match_tree : Bool,
+  rendered_count_matches : Bool,
+  rendered_verdict_matches : Bool,
+  rendered_level_matches : Bool,
+  rendered_receipt_matches : Bool,
+) -> Bool where {
+  proof_ensure: res =>
+    res ==
+    (
+      marker_admissible &&
+      reads_nonempty &&
+      all_reads_match_tree &&
+      rendered_count_matches &&
+      rendered_verdict_matches &&
+      rendered_level_matches &&
+      rendered_receipt_matches
+    ) &&
+    !(!marker_admissible && res) &&
+    !(!reads_nonempty && res) &&
+    !(!all_reads_match_tree && res) &&
+    !(!rendered_count_matches && res) &&
+    !(!rendered_verdict_matches && res) &&
+    !(!rendered_level_matches && res) &&
+    !(!rendered_receipt_matches && res),
+} {
+  marker_admissible &&
+  reads_nonempty &&
+  all_reads_match_tree &&
+  rendered_count_matches &&
+  rendered_verdict_matches &&
+  rendered_level_matches &&
+  rendered_receipt_matches
+}
+
+///|
+/// Q14-16 / W2-09: Git tree OID and external artifact placement admissibility kernel.
+/// Rejects commit OIDs supplied as tree (`!is_tree_object`), stale/mismatched
+/// tree OIDs (`!matches_head_tree`), and in-tree output paths (`!out_outside_repo`).
+pub fn q14_manual_tree_oid_admissible(
+  is_tree_object : Bool,
+  matches_head_tree : Bool,
+  out_outside_repo : Bool,
+) -> Bool where {
+  proof_ensure: res =>
+    res == (is_tree_object && matches_head_tree && out_outside_repo) &&
+    !(!is_tree_object && res) &&
+    !(!matches_head_tree && res) &&
+    !(!out_outside_repo && res),
+} {
+  is_tree_object && matches_head_tree && out_outside_repo
+}
+
+///|
 /// Q14-23 & Q14-24: Change-root ledger layout kernel.
 /// Strictly rejects any path under `openspec/specs`, any `obligations.delta.mars`
 /// file, any path traversal, and any non-canonical OpenSpec ledger path.
@@ -162,6 +223,33 @@ test "q14 proved kernels witness and negative controls" {
   assert_false(q14_ledger_layout_admissible(false, true, false, false))
   assert_false(q14_ledger_layout_admissible(false, false, true, true))
   assert_false(q14_ledger_layout_admissible(false, false, false, false))
+
+  // Q14-18 rendered metric + tree OID
+  assert_true(
+    q14_manual_rendered_metric_admissible(true, true, true, true, true, true, true),
+  )
+  assert_false(
+    q14_manual_rendered_metric_admissible(true, false, true, true, true, true, true),
+  )
+  assert_false(
+    q14_manual_rendered_metric_admissible(true, true, false, true, true, true, true),
+  )
+  assert_false(
+    q14_manual_rendered_metric_admissible(true, true, true, false, true, true, true),
+  )
+  assert_false(
+    q14_manual_rendered_metric_admissible(true, true, true, true, false, true, true),
+  )
+  assert_false(
+    q14_manual_rendered_metric_admissible(true, true, true, true, true, false, true),
+  )
+  assert_false(
+    q14_manual_rendered_metric_admissible(true, true, true, true, true, true, false),
+  )
+  assert_true(q14_manual_tree_oid_admissible(true, true, true))
+  assert_false(q14_manual_tree_oid_admissible(false, true, true))
+  assert_false(q14_manual_tree_oid_admissible(true, false, true))
+  assert_false(q14_manual_tree_oid_admissible(true, true, false))
 
   // Q14-27
   assert_true(q14_interop_doc_conforms(true, false, false))

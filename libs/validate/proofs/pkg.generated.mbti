@@ -10,6 +10,10 @@ pub fn q14_manual_anchor_admissible(Bool, Int32, Int32, Bool, Bool) -> Bool
 
 pub fn q14_manual_metric_admissible(Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
+pub fn q14_manual_rendered_metric_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q14_manual_tree_oid_admissible(Bool, Bool, Bool) -> Bool
+
 // Errors
 
 // Types and methods
