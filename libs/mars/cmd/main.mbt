@@ -3233,9 +3233,78 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "status" => exec_status(args)
     "emit-graph" => exec_emit_graph(args)
     "emit-lean" => exec_emit_lean(args)
+    "emit-lattice-tables" => exec_emit_lattice_tables(args)
+    "check-lattice-drift" => exec_check_lattice_drift(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
+  }
+}
+
+///|
+fn exec_emit_lattice_tables(args : Array[String]) -> (Int, String) {
+  let mut kind = "json"
+  let mut i = 2
+  while i < args.length() {
+    if args[i] == "--kind" && i + 1 < args.length() {
+      kind = args[i + 1]
+      i = i + 2
+    } else {
+      return (2, "error: unknown flag '" + args[i] + "' for emit-lattice-tables")
+    }
+  }
+  match kind {
+    "skill" => (0, @checker.generate_skill_lattice_table_markdown())
+    "cag" => (0, @checker.generate_cag_rank_table_markdown())
+    "json" => (0, @checker.generate_lattice_tables_json())
+    other =>
+      (
+        2,
+        "error: unsupported --kind '" +
+        other +
+        "' (expected skill, cag, or json)",
+      )
+  }
+}
+
+///|
+fn exec_check_lattice_drift(args : Array[String]) -> (Int, String) {
+  let mut skill_path = ""
+  let mut cag_path = ""
+  let mut i = 2
+  while i < args.length() {
+    if args[i] == "--skill" && i + 1 < args.length() {
+      skill_path = args[i + 1]
+      i = i + 2
+    } else if args[i] == "--cag" && i + 1 < args.length() {
+      cag_path = args[i + 1]
+      i = i + 2
+    } else {
+      return (2, "error: unknown flag '" + args[i] + "' for check-lattice-drift")
+    }
+  }
+  if skill_path == "" || cag_path == "" {
+    return (
+      2,
+      "usage: mars1 check-lattice-drift --skill <skill_table.md> --cag <cag_rank.md>",
+    )
+  }
+  let skill_txt = @fs.read_file_to_string(skill_path) catch {
+    _ => return (1, "error: cannot read skill lattice table: " + skill_path)
+  }
+  let cag_txt = @fs.read_file_to_string(cag_path) catch {
+    _ => return (1, "error: cannot read CAG rank table: " + cag_path)
+  }
+  let report = @checker.check_lattice_table_drift(skill_txt, cag_txt)
+  if report.ok {
+    (0, "ok: skill lattice table and CAG rank table match core_lattice_table()")
+  } else {
+    let sb = StringBuilder()
+    for m in report.messages {
+      sb.write_string(m)
+      sb.write_char('\n')
+    }
+    (1, sb.to_string())
   }
 }
 
@@ -3267,6 +3336,12 @@ fn print_usage() -> Unit {
     "  mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]",
   )
   println("  mars1 emit-lean <file> [--fresh] [-o <out>]")
+  println(
+    "  mars1 emit-lattice-tables [--kind skill|cag|json]",
+  )
+  println(
+    "  mars1 check-lattice-drift --skill <skill.md> --cag <cag.md>",
+  )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println(
@@ -3309,6 +3384,8 @@ fn main {
     | "status"
     | "emit-graph"
     | "emit-lean"
+    | "emit-lattice-tables"
+    | "check-lattice-drift"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

@@ -907,5 +907,8 @@ test "C7: emit_lean never emits REJECTED-STUB and emit_status_json exposes L0-L3
   }
   let st_json = emit_status_json(res)
   assert_true(st_json.contains("\"evidence_lattice\""))
-  assert_true(st_json.contains("\"L1\":[\"RowCt\"]"))
+  // Under Q02-17 / Q02-26 / Q02-41, open empirical `RowCt` stays in L0 (never upgraded to L1)
+  assert_true(st_json.contains("\"RowCt\""))
+  assert_false(st_json.contains("\"L1\":[\"RowCt\"]"))
+  assert_true(st_json.contains("\"L1\":[]"))
 }

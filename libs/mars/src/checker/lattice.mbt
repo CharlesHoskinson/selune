@@ -183,48 +183,84 @@ pub fn extract_evidence_receipt_paths(blk : @syntax.Block) -> Array[String] {
 }
 
 ///|
-fn is_l2_evidence_kind(ev_kind : String) -> Bool {
-  is_impl_proof_lane(ev_kind) ||
-  ev_kind == "moon-prove" ||
-  ev_kind == "lean4" ||
-  ev_kind == "lean" ||
-  ev_kind == "x-lean.audit" ||
-  ev_kind.has_suffix(".moon-prove") ||
-  ev_kind.has_suffix(".proof-receipt") ||
-  ev_kind.has_suffix(".lean4") ||
-  ev_kind.has_suffix(".lean")
+/// Compute the declared Backend cap for a parsed MARS row's `proof_kind` using
+/// the dual-prelude proved kernel (`@proofs.backend_cap_rank`).
+/// Fail-closed: SMT/BMC lanes without explicit exhaustive affirmation cap at `L1`;
+/// `lean_bv_decide` caps at `L2`; strict `lean`/`veil` cap at `L3`; Quint/Jasmin
+/// cap at `L1`; empirical/unknown lanes cap at `L0`.
+fn row_proof_backend_cap(
+  proof_kind : String,
+  quint_modeled : Bool,
+) -> EvidenceLevel {
+  if proof_kind == "lean" || proof_kind == "veil" {
+    EvidenceLevel::from_rank(
+      @proofs.backend_cap_rank(5, false, false, false, true, false),
+    )
+  } else if proof_kind == "lean_bv_decide" {
+    EvidenceLevel::from_rank(
+      @proofs.backend_cap_rank(4, false, false, false, false, true),
+    )
+  } else if proof_kind == "moon_prove" ||
+    proof_kind == "moon-prove" ||
+    proof_kind == "easycrypt" {
+    EvidenceLevel::from_rank(
+      @proofs.backend_cap_rank(3, false, false, false, false, false),
+    )
+  } else if is_smt_capped_impl_lane(proof_kind) {
+    // Q02-38 / Q02-39: without plan+recorded+predicate exhaustive affirmation, fail closed to L1.
+    EvidenceLevel::from_rank(
+      @proofs.backend_cap_rank(2, false, false, false, false, false),
+    )
+  } else if proof_kind == "quint" ||
+    proof_kind == "jasmin-ct" ||
+    proof_kind == "jasmin-checksafety" ||
+    (proof_kind == "" && quint_modeled) {
+    EvidenceLevel::from_rank(
+      @proofs.backend_cap_rank(1, false, false, false, false, false),
+    )
+  } else {
+    EvidenceLevel::from_rank(
+      @proofs.backend_cap_rank(0, false, false, false, false, false),
+    )
+  }
 }
 
 ///|
-fn is_l1_evidence_kind(ev_kind : String) -> Bool {
-  ev_kind == "conformance" ||
-  ev_kind == "test" ||
-  ev_kind == "model-check" ||
-  ev_kind == "counterexample" ||
-  ev_kind == "simulation" ||
-  ev_kind == "differential" ||
-  ev_kind == "benchmark" ||
-  ev_kind == "measurement" ||
-  ev_kind == "ct-receipt" ||
-  ev_kind == "dudect" ||
-  ev_kind == "c-asan" ||
-  ev_kind == "c11-asan-canary" ||
-  ev_kind == "adt-compile-fail" ||
-  ev_kind == "architecture-diagram" ||
-  ev_kind == "runtime-gate" ||
-  ev_kind == "dual-host-scaling" ||
-  ev_kind.has_suffix(".ct-receipt") ||
-  ev_kind.has_suffix(".c11-asan-canary") ||
-  ev_kind.has_suffix(".c-asan") ||
-  ev_kind.has_suffix(".dudect")
+/// Compute the non-upgradable evidence lattice level (`L0`, `L1`, `L2`, `L3`) for a row
+/// with an explicit `uses_floor`, delegating directly to the dual-prelude proved kernel
+/// (`@proofs.compute_evidence_level_rank`, `Q02-01`, `Q02-06`, `Q02-17`, `Q02-18`,
+/// `Q02-26`, `Q02-28`..`Q02-41`).
+fn compute_row_evidence_level_with_floor(
+  blk_kind : String,
+  decl_status : String,
+  closure : String,
+  proof_kind : String,
+  non_upgradable : Bool,
+  backed_ev_kinds : Array[String],
+  quint_modeled : Bool,
+  uses_floor : EvidenceLevel,
+) -> String {
+  // Q02-26 / Q02-41: Backing evidence NEVER upgrades an unclosed row above L0.
+  let _ = backed_ev_kinds
+  // Q02-28: Written status assumed / blocked / assumption block / non-upgradable fire FIRST.
+  let eff_written = if blk_kind == "assumption" {
+    "assumed"
+  } else {
+    decl_status
+  }
+  let closure_st = match parse_closure_status(closure) {
+    Some(c) => c
+    None => Open
+  }
+  let bcap = row_proof_backend_cap(proof_kind, quint_modeled)
+  compute_evidence_level(
+    eff_written, non_upgradable, closure_st, bcap, uses_floor,
+  ).to_wire_string()
 }
 
 ///|
-/// Compute the non-upgradable evidence lattice level (`L0`, `L1`, `L2`, `L3`) for a row:
-/// - `L3`: ONLY kernel-audited `model-proved` / `implementation-proved` rows.
-/// - `L2`: SMT / `moon prove` / solver-checked / unaudited formal-proof rows.
-/// - `L1`: Empirical test, oracle replay, Quint simulation/model-check, CT/ASan measurement.
-/// - `L0`: Unbacked, open, blocked, gap, or `NonUpgradableEvidence` assumptions.
+/// Compute the non-upgradable evidence lattice level (`L0`, `L1`, `L2`, `L3`) for a single row
+/// with neutral `USES` floor `L3` (`Q02-08`), delegating to the proved kernel.
 fn compute_row_evidence_level(
   blk_kind : String,
   decl_status : String,
@@ -234,33 +270,16 @@ fn compute_row_evidence_level(
   backed_ev_kinds : Array[String],
   quint_modeled : Bool,
 ) -> String {
-  if closure == "model-proved" || closure == "implementation-proved" {
-    return "L3"
-  }
-  if blk_kind == "assumption" || non_upgradable || decl_status == "blocked" {
-    return "L0"
-  }
-  if is_impl_proof_lane(proof_kind) ||
-    proof_kind == "lean" ||
-    proof_kind == "veil" {
-    return "L2"
-  }
-  let mut has_l2 = false
-  let mut has_l1 = quint_modeled
-  for ek in backed_ev_kinds {
-    if is_l2_evidence_kind(ek) {
-      has_l2 = true
-    } else if is_l1_evidence_kind(ek) {
-      has_l1 = true
-    }
-  }
-  if has_l2 {
-    "L2"
-  } else if has_l1 {
-    "L1"
-  } else {
-    "L0"
-  }
+  compute_row_evidence_level_with_floor(
+    blk_kind,
+    decl_status,
+    closure,
+    proof_kind,
+    non_upgradable,
+    backed_ev_kinds,
+    quint_modeled,
+    EvidenceLevel::from_rank(@proofs.neutral_uses_floor_rank()),
+  )
 }
 
 ///|

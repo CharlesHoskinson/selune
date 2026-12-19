@@ -11,13 +11,53 @@ pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsD
 
 pub fn apply_delta_with_context(@syntax.MarsDocument, @syntax.MarsDocument, CheckContext) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
 
+pub fn attach_uses_any_selections_to_receipt(Q02EvidenceReceipt, Array[UsesAnySelection]) -> Q02EvidenceReceipt
+
+pub fn audit_lean_bv_decide_axioms(Array[String]?, String?, String) -> AxiomAuditResult
+
+pub fn audit_lean_bv_decide_axioms_str(String, String) -> AxiomAuditResult
+
+pub fn audit_strict_lean_axioms(Array[String]?) -> AxiomAuditResult
+
+pub fn check_backend_accepts_receipt(BackendKind, ProofPolarity, Q02EvidenceReceipt) -> (Bool, String)
+
 pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
+pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
+
+pub fn classify_moon_prove_goal_output(String, String, String, String?, Bool) -> MoonProveGoalOutcome
+
+pub fn compare_utf8_bytes(String, String) -> Int32
+
+pub fn compute_backend_cap(BackendKind, SmtMode, Q02EvidenceReceipt?) -> EvidenceLevel
+
+pub fn compute_closure(Q02RowInput, Bool) -> (ClosureStatus, Bool, String)
+
+pub fn compute_evidence_level(String, Bool, ClosureStatus, EvidenceLevel, EvidenceLevel) -> EvidenceLevel
+
+pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
+
+pub fn core_lattice_table() -> Array[LatticeTableEntry]
+
+pub fn detect_q02_dependency_cycle(Array[Q02RowInput]) -> String?
+
 pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[String]
+
+pub fn eval_smt_exhaustive_predicate(BackendKind, SmtExhaustiveFields) -> Bool
+
+pub fn eval_smt_exhaustive_predicate_map(BackendKind, Map[String, String]) -> Bool
+
+pub fn evaluate_q02_graph(Array[Q02RowInput], Array[String]) -> Q02GraphResult
 
 pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
 pub fn extract_x_sha256_pairs(@syntax.Block) -> Array[(String, String, String, @syntax.Span)]
+
+pub fn generate_cag_rank_table_markdown() -> String
+
+pub fn generate_lattice_tables_json() -> String
+
+pub fn generate_skill_lattice_table_markdown() -> String
 
 pub fn is_closed_proposition(String, Array[String], Bool) -> String?
 
@@ -33,7 +73,17 @@ pub fn is_smt_capped_impl_lane(String) -> Bool
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
 
+pub fn min_evidence_level(EvidenceLevel, EvidenceLevel) -> EvidenceLevel
+
 pub fn normalize_rel_for_match(String) -> String
+
+pub fn parse_backend_kind(String) -> BackendKind
+
+pub fn parse_closure_status(String) -> ClosureStatus?
+
+pub fn parse_evidence_level(String) -> EvidenceLevel?
+
+pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
 pub fn paths_refer_to_same_file(String, String) -> Bool
 
@@ -41,9 +91,17 @@ pub fn production_binding(@syntax.MarsDocument, @syntax.Block) -> (String, Strin
 
 pub fn proof_lane_tier(String) -> String
 
+pub fn receipt_is_current(Q02EvidenceReceipt, String, String) -> Bool
+
 pub fn release_blocker_count(CheckResult) -> Int32
 
+pub fn select_uses_any_member(Int32, Array[String], Array[String], Map[String, ClosureStatus], Map[String, EvidenceLevel], Map[String, Array[String]]) -> UsesAnySelection?
+
 pub fn source_contains_symbol(String, String) -> Bool
+
+pub fn validate_consumer_uses_any_receipt(Array[UsesAnySelection], Array[UsesAnySelection], Map[String, ClosureStatus]) -> Result[Unit, String]
+
+pub fn validate_moon_prove_runner_outcome(MoonProveGoalOutcome, String) -> Result[Unit, String]
 
 pub fn verify_source_symbol(String, String) -> SymbolMatchResult
 
@@ -52,6 +110,40 @@ pub fn verify_source_symbol_in_file(String, String, String) -> SymbolMatchResult
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AxiomAuditResult {
+  AxiomAuditPassed
+  AxiomAuditFailed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendKind {
+  Lean
+  Veil
+  LeanBvDecide
+  MoonProve
+  EasyCrypt
+  LlvmCtSmt
+  Cbmc
+  BinsecRel
+  Cryptoline
+  Saw
+  Quint
+  JasminCt
+  JasminChecksafety
+  UnitTest
+  DifferentialTest
+  Fuzz
+  Dudect
+  Asan
+  Benchmark
+  EmpiricalOther(String)
+}
+pub fn BackendKind::canonical_name(Self) -> String
+pub fn BackendKind::family_code(Self) -> Int32
+pub fn BackendKind::is_empirical(Self) -> Bool
+pub fn BackendKind::is_smt_bmc(Self) -> Bool
+
 #derive(Eq, @debug.Debug)
 pub(all) struct CheckContext {
   file_digests : Array[ExternalFileDigest]
@@ -88,6 +180,25 @@ pub(all) struct CheckResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ClosureStatus {
+  Blocked
+  Assumed
+  Open
+  Owed
+  StaleSource
+  NotAudited
+  Failed
+  Proved
+  Refuted
+  ModelProved
+  ImplementationProved
+}
+pub fn ClosureStatus::eligibility(Self) -> EvidenceLevel
+pub fn ClosureStatus::from_code(Int32) -> Self
+pub fn ClosureStatus::to_code(Self) -> Int32
+pub fn ClosureStatus::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CodePinFile {
   path : String
   exists : Bool
@@ -103,6 +214,32 @@ pub(all) struct DrWattEntry {
   source_path : String
   module_prefix : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceLevel {
+  L0
+  L1
+  L2
+  L3
+}
+pub fn EvidenceLevel::from_rank(Int32) -> Self
+pub fn EvidenceLevel::to_rank(Self) -> Int32
+pub fn EvidenceLevel::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceVerdict::to_wire_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ExternalFileDigest {
@@ -135,10 +272,118 @@ pub(all) struct ImportedModule {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LatticeDriftReport {
+  ok : Bool
+  skill_table_drifted : Bool
+  cag_table_drifted : Bool
+  messages : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LatticeTableEntry {
+  backend_id : String
+  display_name : String
+  accept_words : String
+  audit_condition : String
+  level_cap : String
+  cag_rank : Int32
+  notes : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MarkdownSourceFile {
   path : String
   exists : Bool
   content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MoonProveGoalOutcome {
+  goal_id : String
+  verdict : EvidenceVerdict
+  reason_code : String
+  witness_input : String?
+  witness_replay_confirmed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProofPolarity {
+  Prove
+  Refute
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q02EvidenceReceipt {
+  backend : BackendKind
+  result_word : EvidenceVerdict
+  claimed_level : EvidenceLevel?
+  tree_sha : String
+  source_digest : String
+  read_changed : Bool
+  declaration_name : String
+  axioms_audit : Array[String]?
+  axioms_audit_raw : String?
+  recorded_mode : SmtMode
+  smt_fields : SmtExhaustiveFields
+  quint_mutants_killed : Bool
+  witness_input : String?
+  witness_replay_confirmed : Bool
+  reason_code : String
+  uses_any_bindings : Array[UsesAnySelection]
+}
+pub fn Q02EvidenceReceipt::default(BackendKind, EvidenceVerdict, String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q02GraphResult {
+  ok : Bool
+  cycle_error : String
+  rows : Array[Q02RowResult]
+  release_known : Bool
+  release_blocked : Bool
+  release_block_reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q02RowInput {
+  id : String
+  is_l0_required_observation : Bool
+  scope_kind : RowScopeKind
+  binding_direction : ProofPolarity
+  written_status : String
+  assumption_authorized : Bool
+  non_upgradable : Bool
+  has_any_binding : Bool
+  missing_required_binding : Bool
+  source_stale : Bool
+  declared_backend : BackendKind
+  plan_mode : SmtMode
+  receipt : Q02EvidenceReceipt?
+  current_tree_sha : String
+  current_source_digest : String
+  plain_uses : Array[String]
+  uses_any : Array[Array[String]]
+  given : Array[String]
+  external_premises : Array[String]
+  target_level : EvidenceLevel
+  pack_floor : EvidenceLevel
+  required_polarity : ProofPolarity
+}
+pub fn Q02RowInput::formal(String, RowScopeKind, BackendKind) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q02RowResult {
+  id : String
+  is_l0_required_observation : Bool
+  observation_passed : Bool
+  closure : ClosureStatus
+  closure_eligibility : EvidenceLevel
+  backend_cap : EvidenceLevel
+  uses_floor : EvidenceLevel
+  evidence_level : EvidenceLevel
+  selected_uses_any : Array[UsesAnySelection]
+  has_current_accepted_receipt : Bool
+  satisfied : Bool
+  audit_error : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -185,6 +430,13 @@ pub(all) struct ResolvedSource {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RowScopeKind {
+  ModelScope
+  ImplementationScope
+  StatementScope
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RowStatus {
   id : String
   local_id : String
@@ -209,10 +461,42 @@ pub(all) struct RowStatus {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SmtExhaustiveFields {
+  cbmc_unwinding_assertions_enabled : Bool?
+  cbmc_unwinding_assertions_passed : Bool?
+  binsec_depth_cut_paths : Int32?
+  binsec_time_cut_paths : Int32?
+  binsec_path_budget_cut_paths : Int32?
+  llvm_all_queries_unsat : Bool?
+  llvm_loop_bound_used : Bool?
+  cryptoline_algebraic_goals_proved : Bool?
+  cryptoline_range_goals_proved : Bool?
+  cryptoline_bounded_option_used : Bool?
+  saw_all_goals_proved : Bool?
+  saw_bounded_unrolling_used : Bool?
+}
+pub fn SmtExhaustiveFields::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SmtMode {
+  Bounded
+  Exhaustive
+  Unspecified
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SymbolMatchResult {
   Matched(String)
   NotFound
   Ambiguous(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UsesAnySelection {
+  group_index : Int32
+  selected_member : String
+  selected_level : EvidenceLevel
+  selected_premises : Array[String]
 }
 
 // Type aliases

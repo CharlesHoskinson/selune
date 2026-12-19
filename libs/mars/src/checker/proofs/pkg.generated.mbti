@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mars/src/checker/proofs"
+
+// Values
+pub fn backend_cap_rank(Int32, Bool, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn classify_formal_closure_code(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Int32
+
+pub fn closure_eligibility_rank(Int32) -> Int32
+
+pub fn combine_uses_floor_rank(Int32, Int32) -> Int32
+
+pub fn compute_evidence_level_rank(Bool, Bool, Bool, Int32, Int32, Int32) -> Int32
+
+pub fn evidence_level_monotonic(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn min_level_rank(Int32, Int32) -> Int32
+
+pub fn neutral_uses_floor_rank() -> Int32
+
+pub fn obligation_is_satisfied_kernel(Int32, Bool, Bool, Int32, Int32, Int32) -> Bool
+
+pub fn plain_uses_edge_closed_kernel(Int32) -> Bool
+
+pub fn required_observation_passes_kernel(Bool, Bool) -> Bool
+
+pub fn uses_any_member_qualifies_kernel(Int32, Bool) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

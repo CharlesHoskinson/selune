@@ -289,11 +289,13 @@ test "B5 + C7 end-to-end CLI: mars1 check --fresh & status --fresh --json enforc
     fail("expected clean e2e ledger to pass, got rc=" + ok_rc.to_string() + " out=" + ok_out)
   }
 
-  // 2. `mars1 status --fresh --json` includes L1 and L2 closure tags
+  // 2. `mars1 status --fresh --json` enforces Q02 non-upgradable lattice (unclosed RReplay & RBv stay L0)
   let (_, st_out) = exec_status(["mars1", "status", mars_path, "--fresh", "--json"])
-  if !st_out.contains("\"L1\":[\"RReplay\"]") || !st_out.contains("\"L2\":[\"RBv\"]") {
+  if !st_out.contains("\"L0\":[\"RReplay\",\"RBv\"]") ||
+    st_out.contains("\"L1\":[\"RReplay\"]") ||
+    st_out.contains("\"L2\":[\"RBv\"]") {
     host_rm_rf(scratch)
-    fail("expected L1/L2 lattice tags in status JSON, got: " + st_out)
+    fail("expected Q02 L0 lattice tags for unclosed rows in status JSON, got: " + st_out)
   }
 
   // 3. Bogus drop `SF-BV-NO-SUCH-CONTROL` fails `mars1 check --fresh` with MARS-E064
@@ -327,5 +329,47 @@ test "B5 + C7 end-to-end CLI: mars1 check --fresh & status --fresh --json enforc
     fail("expected hash-only re-pin to fail with MARS-E052, got rc=" + repin_rc.to_string() + " out=" + repin_out)
   }
 
+  host_rm_rf(scratch)
+}
+
+///|
+test "Q02-42 & Q02-43 CLI: emit-lattice-tables and check-lattice-drift pass on matching tables and fail on drift" {
+  let scratch = match host_mkdtemp("mars-q02-drift-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  let (s_rc, skill_md) = exec_mars_inproc([
+    "mars1", "emit-lattice-tables", "--kind", "skill",
+  ])
+  let (c_rc, cag_md) = exec_mars_inproc([
+    "mars1", "emit-lattice-tables", "--kind", "cag",
+  ])
+  let (j_rc, json_out) = exec_mars_inproc([
+    "mars1", "emit-lattice-tables", "--kind", "json",
+  ])
+  if s_rc != 0 || c_rc != 0 || j_rc != 0 || !json_out.contains("silverfire-lattice-table/1") {
+    host_rm_rf(scratch)
+    fail("emit-lattice-tables failed")
+  }
+  let skill_path = resolve_rel_path(scratch, "skill.md")
+  let cag_path = resolve_rel_path(scratch, "cag.md")
+  ignore(write_text_checked(skill_path, skill_md))
+  ignore(write_text_checked(cag_path, cag_md))
+  let (ok_rc, ok_out) = exec_mars_inproc([
+    "mars1", "check-lattice-drift", "--skill", skill_path, "--cag", cag_path,
+  ])
+  if ok_rc != 0 || !ok_out.contains("ok:") {
+    host_rm_rf(scratch)
+    fail("expected check-lattice-drift to pass, got rc=" + ok_rc.to_string() + " out=" + ok_out)
+  }
+  // Mutate committed skill table -> MUST fail closed (exit 1)
+  ignore(write_text_checked(skill_path, skill_md.replace(old="`L2`", new="`L3`")))
+  let (bad_rc, bad_out) = exec_mars_inproc([
+    "mars1", "check-lattice-drift", "--skill", skill_path, "--cag", cag_path,
+  ])
+  if bad_rc == 0 || !bad_out.contains("lattice drift detected") {
+    host_rm_rf(scratch)
+    fail("expected check-lattice-drift to fail on drift, got rc=" + bad_rc.to_string() + " out=" + bad_out)
+  }
   host_rm_rf(scratch)
 }

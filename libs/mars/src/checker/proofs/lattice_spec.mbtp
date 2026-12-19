@@ -1,0 +1,61 @@
+///|
+/// Formally verified specification predicates for the Silverfire Q02
+/// non-upgradable evidence lattice (`L0`..`L3`) and 9-test closure engine.
+
+///|
+predicate valid_level(lvl : Int) {
+  0 <= lvl && lvl <= 3
+}
+
+///|
+/// Closure codes:
+/// 0 = blocked, 1 = assumed, 2 = open, 3 = owed, 4 = stale-source,
+/// 5 = not-audited, 6 = failed,
+/// 7 = proved, 8 = refuted, 9 = model-proved, 10 = implementation-proved
+predicate valid_closure_code(c : Int) {
+  0 <= c && c <= 10
+}
+
+///|
+predicate is_closed_code(c : Int) {
+  7 <= c && c <= 10
+}
+
+///|
+/// Closed non-refuted codes accepted on plain USES edges and USES ANY selection:
+/// 7 = proved, 9 = model-proved, 10 = implementation-proved (excludes 8 = refuted)
+predicate is_positive_closed_code(c : Int) {
+  c == 7 || c == 9 || c == 10
+}
+
+///|
+/// Backend family codes:
+/// 0 = empirical (cap L0, empty formal accept set)
+/// 1 = quint / jasmin-ct / jasmin-checksafety (cap L1)
+/// 2 = smt / bmc (cap L2 iff all 3 exhaustive signals affirm, else L1)
+/// 3 = moon_prove / easycrypt (cap L2)
+/// 4 = lean_bv_decide (cap L2 iff bv lane audit passes, else L0)
+/// 5 = strict lean / veil-through-lean (cap L3 iff strict axiom audit passes, else L0)
+predicate valid_backend_code(b : Int) {
+  0 <= b && b <= 5
+}
+
+///|
+/// Test-9 closed target codes:
+/// 0 = statement PROVE -> proved (7)
+/// 1 = statement REFUTE -> refuted (8)
+/// 2 = requirement model -> model-proved (9)
+/// 3 = requirement implementation -> implementation-proved (10)
+predicate valid_closed_target_code(t : Int) {
+  0 <= t && t <= 3
+}
+
+///|
+predicate is_min2(res : Int, a : Int, b : Int) {
+  res <= a && res <= b && (res == a || res == b)
+}
+
+///|
+predicate is_min3(res : Int, a : Int, b : Int, c : Int) {
+  res <= a && res <= b && res <= c && (res == a || res == b || res == c)
+}

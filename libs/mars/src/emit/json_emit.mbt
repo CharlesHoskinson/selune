@@ -1364,19 +1364,10 @@ pub fn emit_status_json(
         Some(r) =>
           if r.evidence_level != "" {
             r.evidence_level
-          } else if status_str == "model-proved" ||
-            status_str == "implementation-proved" {
-            "L3"
           } else {
             "L0"
           }
-        None =>
-          if status_str == "model-proved" ||
-            status_str == "implementation-proved" {
-            "L3"
-          } else {
-            "L0"
-          }
+        None => "L0"
       }
       match ev_lvl {
         "L3" => l3_rows.push(qid)

@@ -1,0 +1,358 @@
+///|
+/// Pure `moon prove`-verified Q02 Evidence Levels & Closure kernel
+/// (`hoskinson/agentic_mars/src/checker/proofs`).
+///
+/// Imported and called directly by production `libs/mars/src/checker/lattice.mbt`
+/// (zero-drift kernel architecture, WD-SF-007 / WD-SF-008 / WD-SF-009).
+/// Zero external imports, zero `proof_axiomatized` assumptions.
+
+///|
+/// Strict 9-test ordered closure classifier for formal obligation rows (Q02-02..Q02-05,
+/// Q02-12, Q02-14, Q02-23, Erratum E1):
+/// 1. written `blocked` -> 0 (`blocked`)
+/// 2. written `assumed` -> 1 (`assumed`)
+/// 3. no binding in any role -> 2 (`open`)
+/// 4. at least one binding, missing required binding role -> 3 (`owed`)
+/// 5. all required bindings present, read/source stale -> 4 (`stale-source`)
+/// 6. after 1-5 fall through, lacks current-tree receipt -> 5 (`not-audited`)
+/// 7. after 1-5 fall through, receipt outside Backend accept set -> 6 (`failed`)
+/// 8. unclosed plain USES or undischarged USES ANY -> 3 (`owed`)
+/// 9. closed (`7=proved`, `8=refuted`, `9=model-proved`, `10=implementation-proved`)
+pub fn classify_formal_closure_code(
+  is_written_blocked : Bool,
+  is_written_assumed : Bool,
+  has_any_binding : Bool,
+  missing_required_binding : Bool,
+  source_or_read_stale : Bool,
+  has_current_receipt : Bool,
+  receipt_in_accept_set : Bool,
+  dep_unclosed_or_undischarged : Bool,
+  closed_target_code : Int,
+) -> Int where {
+  proof_require: valid_closed_target_code(closed_target_code),
+  proof_ensure: res => valid_closure_code(res) &&
+    (!is_written_blocked || res == 0) &&
+    (!(!is_written_blocked && is_written_assumed) || res == 1) &&
+    (!(!is_written_blocked && !is_written_assumed && !has_any_binding) ||
+      res == 2) &&
+    (!(!is_written_blocked &&
+      !is_written_assumed &&
+      has_any_binding &&
+      missing_required_binding) ||
+      res == 3) &&
+    (!(!is_written_blocked &&
+      !is_written_assumed &&
+      has_any_binding &&
+      !missing_required_binding &&
+      source_or_read_stale) ||
+      res == 4) &&
+    (!(!is_written_blocked &&
+      !is_written_assumed &&
+      has_any_binding &&
+      !missing_required_binding &&
+      !source_or_read_stale &&
+      !has_current_receipt) ||
+      res == 5) &&
+    (!(!is_written_blocked &&
+      !is_written_assumed &&
+      has_any_binding &&
+      !missing_required_binding &&
+      !source_or_read_stale &&
+      has_current_receipt &&
+      !receipt_in_accept_set) ||
+      res == 6) &&
+    (!(!is_written_blocked &&
+      !is_written_assumed &&
+      has_any_binding &&
+      !missing_required_binding &&
+      !source_or_read_stale &&
+      has_current_receipt &&
+      receipt_in_accept_set &&
+      dep_unclosed_or_undischarged) ||
+      res == 3) &&
+    (!(!is_written_blocked &&
+      !is_written_assumed &&
+      has_any_binding &&
+      !missing_required_binding &&
+      !source_or_read_stale &&
+      has_current_receipt &&
+      receipt_in_accept_set &&
+      !dep_unclosed_or_undischarged) ||
+      (is_closed_code(res) && res == 7 + closed_target_code)),
+} {
+  if is_written_blocked {
+    0
+  } else if is_written_assumed {
+    1
+  } else if !has_any_binding {
+    2
+  } else if missing_required_binding {
+    3
+  } else if source_or_read_stale {
+    4
+  } else if !has_current_receipt {
+    5
+  } else if !receipt_in_accept_set {
+    6
+  } else if dep_unclosed_or_undischarged {
+    3
+  } else if closed_target_code == 0 {
+    7
+  } else if closed_target_code == 1 {
+    8
+  } else if closed_target_code == 2 {
+    9
+  } else {
+    10
+  }
+}
+
+///|
+/// Closure eligibility rank (Q02-17, Q02-18):
+/// - Unclosed statuses (`0..6`) => `0` (`L0`)
+/// - Closed statuses (`7..10`) => `3` (`L3`)
+pub fn closure_eligibility_rank(closure_code : Int) -> Int where {
+  proof_require: valid_closure_code(closure_code),
+  proof_ensure: res => valid_level(res) &&
+    ((is_closed_code(closure_code) && res == 3) ||
+      (!is_closed_code(closure_code) && res == 0)),
+} {
+  if closure_code >= 7 {
+    3
+  } else {
+    0
+  }
+}
+
+///|
+/// Declared Backend cap rank (Q02-29..Q02-41):
+/// - Empirical (0) => `0` (`L0`)
+/// - Quint / jasmin-ct / jasmin-checksafety (1) => `1` (`L1`)
+/// - SMT/BMC (2) => `2` iff plan, recorded, and total backend predicate all affirm exhaustive, else `1`
+/// - moon_prove / EasyCrypt (3) => `2` (`L2`)
+/// - lean_bv_decide (4) => `2` iff lane audit passes, else `0` (NEVER `3`)
+/// - Strict Lean / Veil-through-Lean (5) => `3` iff strict axiom audit passes, else `0`
+pub fn backend_cap_rank(
+  backend_code : Int,
+  plan_exhaustive : Bool,
+  recorded_exhaustive : Bool,
+  predicate_exhaustive : Bool,
+  strict_audit_ok : Bool,
+  bv_audit_ok : Bool,
+) -> Int where {
+  proof_require: valid_backend_code(backend_code),
+  proof_ensure: res => valid_level(res) &&
+    (!(res == 3) || (backend_code == 5 && strict_audit_ok)) &&
+    (!(backend_code == 5) ||
+      ((strict_audit_ok && res == 3) || (!strict_audit_ok && res == 0))) &&
+    (!(backend_code == 4) ||
+      (res <= 2 && ((bv_audit_ok && res == 2) || (!bv_audit_ok && res == 0)))) &&
+    (!(backend_code == 3) || res == 2) &&
+    (!(backend_code == 2) ||
+      (((plan_exhaustive && recorded_exhaustive && predicate_exhaustive) &&
+        res == 2) ||
+        (!(plan_exhaustive && recorded_exhaustive && predicate_exhaustive) &&
+        res == 1))) &&
+    (!(backend_code == 1) || res == 1) &&
+    (!(backend_code == 0) || res == 0),
+} {
+  if backend_code == 5 {
+    if strict_audit_ok {
+      3
+    } else {
+      0
+    }
+  } else if backend_code == 4 {
+    if bv_audit_ok {
+      2
+    } else {
+      0
+    }
+  } else if backend_code == 3 {
+    2
+  } else if backend_code == 2 {
+    if plan_exhaustive && recorded_exhaustive && predicate_exhaustive {
+      2
+    } else {
+      1
+    }
+  } else if backend_code == 1 {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Pure minimum of two valid lattice ranks.
+pub fn min_level_rank(a : Int, b : Int) -> Int where {
+  proof_require: valid_level(a) && valid_level(b),
+  proof_ensure: res => valid_level(res) && is_min2(res, a, b),
+} {
+  if a <= b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+/// Neutral USES floor when a row declares zero plain USES and zero USES ANY groups (Q02-08).
+pub fn neutral_uses_floor_rank() -> Int where {
+  proof_ensure: res => valid_level(res) && res == 3,
+} {
+  3
+}
+
+///|
+/// Fold one plain USES or selected USES ANY dependency level into the USES floor (Q02-07).
+pub fn combine_uses_floor_rank(acc_floor : Int, dep_level : Int) -> Int where {
+  proof_require: valid_level(acc_floor) && valid_level(dep_level),
+  proof_ensure: res => valid_level(res) && is_min2(res, acc_floor, dep_level),
+} {
+  min_level_rank(acc_floor, dep_level)
+}
+
+///|
+/// Core Q02 EvidenceLevel function (Q02-01, Q02-06, Q02-17, Q02-18, Q02-26, Q02-28):
+/// 1. Exclusions (`is_written_assumed || is_written_blocked || non_upgradable`) fire FIRST -> `0` (`L0`).
+/// 2. Otherwise `min(closure_eligibility(closure_code), backend_cap, uses_floor)`.
+/// Proves:
+/// - Exclusions precede any positive level (`L0` guaranteed).
+/// - Zero closure eligibility (`closure_code < 7`) cannot be upgraded by any Backend cap or USES floor.
+/// - Non-upgradability: result never exceeds `backend_cap` or `uses_floor`.
+pub fn compute_evidence_level_rank(
+  is_written_assumed : Bool,
+  is_written_blocked : Bool,
+  non_upgradable : Bool,
+  closure_code : Int,
+  backend_cap : Int,
+  uses_floor : Int,
+) -> Int where {
+  proof_require: valid_closure_code(closure_code) &&
+    valid_level(backend_cap) &&
+    valid_level(uses_floor),
+  proof_ensure: res => valid_level(res) &&
+    (!(is_written_assumed || is_written_blocked || non_upgradable) || res == 0) &&
+    (is_closed_code(closure_code) || res == 0) &&
+    res <= backend_cap &&
+    res <= uses_floor &&
+    ((is_written_assumed || is_written_blocked || non_upgradable) ||
+      (!is_closed_code(closure_code) && res == 0) ||
+      (is_closed_code(closure_code) && is_min3(res, 3, backend_cap, uses_floor))),
+} {
+  if is_written_assumed || is_written_blocked || non_upgradable {
+    0
+  } else {
+    let elig = closure_eligibility_rank(closure_code)
+    let ab = min_level_rank(elig, backend_cap)
+    min_level_rank(ab, uses_floor)
+  }
+}
+
+///|
+/// Monotonicity theorem for the Q02 EvidenceLevel lattice (non-upgradability):
+/// lowering any component (`closure_eligibility`, `backend_cap`, `uses_floor`)
+/// never increases the computed EvidenceLevel.
+pub fn evidence_level_monotonic(
+  elig1 : Int,
+  cap1 : Int,
+  floor1 : Int,
+  elig2 : Int,
+  cap2 : Int,
+  floor2 : Int,
+) -> Bool where {
+  proof_require: valid_level(elig1) &&
+    valid_level(cap1) &&
+    valid_level(floor1) &&
+    valid_level(elig2) &&
+    valid_level(cap2) &&
+    valid_level(floor2) &&
+    elig1 <= elig2 &&
+    cap1 <= cap2 &&
+    floor1 <= floor2,
+  proof_ensure: res => res == true,
+} {
+  let l1 = min_level_rank(min_level_rank(elig1, cap1), floor1)
+  let l2 = min_level_rank(min_level_rank(elig2, cap2), floor2)
+  l1 <= l2
+}
+
+///|
+/// Plain USES edge closure predicate (Q02-13):
+/// accepts `proved` (7), `model-proved` (9), `implementation-proved` (10);
+/// rejects `refuted` (8) and all unclosed codes (`0..6`).
+pub fn plain_uses_edge_closed_kernel(dep_closure_code : Int) -> Bool where {
+  proof_require: valid_closure_code(dep_closure_code),
+  proof_ensure: res => res == is_positive_closed_code(dep_closure_code) &&
+    (!(dep_closure_code == 8) || !res),
+} {
+  dep_closure_code == 7 || dep_closure_code == 9 || dep_closure_code == 10
+}
+
+///|
+/// USES ANY member qualification predicate (Q02-09, Q02-52):
+/// requires non-refuted closed status AND every external premise in consumer GIVEN.
+pub fn uses_any_member_qualifies_kernel(
+  member_closure_code : Int,
+  all_ext_premises_in_given : Bool,
+) -> Bool where {
+  proof_require: valid_closure_code(member_closure_code),
+  proof_ensure: res => res ==
+    (is_positive_closed_code(member_closure_code) && all_ext_premises_in_given) &&
+    (!(member_closure_code == 8) || !res) &&
+    (all_ext_premises_in_given || !res),
+} {
+  plain_uses_edge_closed_kernel(member_closure_code) &&
+  all_ext_premises_in_given
+}
+
+///|
+/// Formal release obligation satisfaction predicate (Q02-19..Q02-22, Q02-45..Q02-47):
+/// requires closed eligibility (`L3`), matching polarity, current accepted Receipt,
+/// and `level_rank >= target_rank` and `level_rank >= pack_floor_rank`.
+pub fn obligation_is_satisfied_kernel(
+  closure_code : Int,
+  require_refute : Bool,
+  has_current_accepted_receipt : Bool,
+  level_rank : Int,
+  target_rank : Int,
+  pack_floor_rank : Int,
+) -> Bool where {
+  proof_require: valid_closure_code(closure_code) &&
+    valid_level(level_rank) &&
+    valid_level(target_rank) &&
+    valid_level(pack_floor_rank),
+  proof_ensure: res => (is_closed_code(closure_code) || !res) &&
+    (!(!require_refute && closure_code == 8) || !res) &&
+    (!(require_refute && closure_code != 8) || !res) &&
+    (has_current_accepted_receipt || !res) &&
+    (!(level_rank < target_rank || level_rank < pack_floor_rank) || !res),
+} {
+  let elig = closure_eligibility_rank(closure_code)
+  if elig == 0 {
+    false
+  } else {
+    let polarity_ok = if require_refute {
+      closure_code == 8
+    } else {
+      closure_code == 7 || closure_code == 9 || closure_code == 10
+    }
+    polarity_ok &&
+    has_current_accepted_receipt &&
+    level_rank >= target_rank &&
+    level_rank >= pack_floor_rank
+  }
+}
+
+///|
+/// L0 required observation pass predicate (Q02-24, Q02-25):
+/// evaluated outside formal Tests 1-9; passes iff current evidence Receipt carries `passed`.
+pub fn required_observation_passes_kernel(
+  has_current_receipt : Bool,
+  is_passed_word : Bool,
+) -> Bool where {
+  proof_ensure: res => res == (has_current_receipt && is_passed_word),
+} {
+  has_current_receipt && is_passed_word
+}

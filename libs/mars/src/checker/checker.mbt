@@ -4448,7 +4448,11 @@ pub fn check_document(
       !row_had_errors &&
       !row_stale_source &&
       decl_fidelity != "weakened"
-    let closure = if row_stale_source {
+    let closure = if decl_status == "blocked" {
+      "blocked"
+    } else if blk.kind == "assumption" || decl_status == "assumed" {
+      "assumed"
+    } else if row_stale_source {
       "stale-source"
     } else if failed_set.contains(qid) {
       "failed"
@@ -4587,8 +4591,10 @@ pub fn check_document(
     })
   }
 
-  // Bottom-up dependency closure propagation: an audited row that USES or GIVEN
-  // an unclosed, assumed, or stale dependency cannot report unconditionally proved.
+  // Bottom-up dependency closure propagation (Q02-01, Q02-12, Q02-13, Q02-14):
+  // Demote closure to `owed` ONLY for an unclosed plain `USES` dependency or an
+  // undischarged `USES ANY` group (NEVER for `GIVEN` premises, named assumptions,
+  // or foreign contracts). Recompute `evidence_level` via the separate level function.
   let closure_map : Map[String, String] = Map([])
   let row_by_id : Map[String, RowStatus] = Map([])
   for r in rows {
@@ -4602,10 +4608,18 @@ pub fn check_document(
     iter_guard = iter_guard + 1
     for i = 0; i < rows.length(); i = i + 1 {
       let r = rows[i]
+      let r_code = match parse_closure_status(r.closure) {
+        Some(c) => c.to_code()
+        None => 2
+      }
       if (r.kind == "requirement" || r.kind == "statement") &&
-        (r.closure == "model-proved" || r.closure == "implementation-proved") {
+        @proofs.closure_eligibility_rank(r_code) == 3 {
         let mut dep_unclosed = false
         let any_members : Map[String, Bool] = Map([])
+        let consumer_given_set : Map[String, Bool] = Map([])
+        for cg in r.given {
+          consumer_given_set[cg] = true
+        }
         for grp in r.uses_any {
           for m in grp {
             any_members[m] = true
@@ -4613,12 +4627,28 @@ pub fn check_document(
           let mut grp_closed = false
           for m in grp {
             match closure_map.get(m) {
-              Some(dc) =>
-                if dc == "model-proved" ||
-                  dc == "implementation-proved" ||
-                  dc == "proved" {
+              Some(dc) => {
+                let mcode = match parse_closure_status(dc) {
+                  Some(c) => c.to_code()
+                  None => 2
+                }
+                let mut all_ext_in_given = true
+                match row_by_id.get(m) {
+                  Some(mr) =>
+                    for mg in mr.given {
+                      if !consumer_given_set.contains(mg) {
+                        all_ext_in_given = false
+                        break
+                      }
+                    }
+                  None => ()
+                }
+                if @proofs.uses_any_member_qualifies_kernel(
+                    mcode, all_ext_in_given,
+                  ) {
                   grp_closed = true
                 }
+              }
               None => ()
             }
           }
@@ -4631,28 +4661,103 @@ pub fn check_document(
             continue
           }
           match closure_map.get(u) {
-            Some(dc) =>
-              if dc != "model-proved" && dc != "implementation-proved" {
+            Some(dc) => {
+              let dcode = match parse_closure_status(dc) {
+                Some(c) => c.to_code()
+                None => 2
+              }
+              if !@proofs.plain_uses_edge_closed_kernel(dcode) {
                 dep_unclosed = true
               }
-            None => ()
-          }
-        }
-        for g in r.given {
-          match closure_map.get(g) {
-            Some(dc) =>
-              if dc != "model-proved" && dc != "implementation-proved" {
-                dep_unclosed = true
-              }
+            }
             None => ()
           }
         }
         if dep_unclosed {
-          rows[i] = { ..r, closure: "owed", evidence_level: "L2", }
-          closure_map[r.id] = "owed"
+          let new_closure = "owed"
+          let new_level = compute_row_evidence_level(
+            r.kind,
+            r.status,
+            new_closure,
+            r.proof_kind,
+            non_upgradable_ids.contains(r.id),
+            [],
+            quint_modeled_rows.contains(r.id),
+          )
+          rows[i] = { ..r, closure: new_closure, evidence_level: new_level }
+          closure_map[r.id] = new_closure
           row_by_id[r.id] = rows[i]
           changed = true
         }
+      }
+    }
+  }
+
+  // Separate EvidenceLevel USES / USES ANY floor propagation (Q02-06..Q02-10, Q02-15):
+  // `EvidenceLevel = min(closure_eligibility, backend_cap, uses_floor)` where
+  // `GIVEN` premises, named assumptions, and foreign contracts NEVER lower the level.
+  let level_map : Map[String, EvidenceLevel] = Map([])
+  let closure_enum_map : Map[String, ClosureStatus] = Map([])
+  let ext_prem_map : Map[String, Array[String]] = Map([])
+  for r in rows {
+    level_map[r.id] = parse_evidence_level(r.evidence_level).unwrap_or(L0)
+    closure_enum_map[r.id] = parse_closure_status(r.closure).unwrap_or(Open)
+    ext_prem_map[r.id] = r.given
+  }
+  let mut lvl_changed = true
+  let mut lvl_guard = 0
+  while lvl_changed && lvl_guard < rows.length() + 2 {
+    lvl_changed = false
+    lvl_guard = lvl_guard + 1
+    for i = 0; i < rows.length(); i = i + 1 {
+      let r = rows[i]
+      if r.kind != "requirement" && r.kind != "statement" {
+        continue
+      }
+      let any_members : Map[String, Bool] = Map([])
+      let selected_groups : Array[UsesAnySelection] = []
+      for gi = 0; gi < r.uses_any.length(); gi = gi + 1 {
+        let grp = r.uses_any[gi]
+        for m in grp {
+          any_members[m] = true
+        }
+        match
+          select_uses_any_member(
+            gi,
+            grp,
+            r.given,
+            closure_enum_map,
+            level_map,
+            ext_prem_map,
+          ) {
+          Some(sel) => selected_groups.push(sel)
+          None => ()
+        }
+      }
+      let plain_uses_ids : Array[String] = []
+      for u in r.uses {
+        if !any_members.contains(u) && level_map.contains(u) {
+          plain_uses_ids.push(u)
+        }
+      }
+      let uses_floor = compute_uses_floor(
+        plain_uses_ids, selected_groups, level_map,
+      )
+      let new_lvl_str = compute_row_evidence_level_with_floor(
+        r.kind,
+        r.status,
+        r.closure,
+        r.proof_kind,
+        non_upgradable_ids.contains(r.id),
+        [],
+        quint_modeled_rows.contains(r.id),
+        uses_floor,
+      )
+      if new_lvl_str != r.evidence_level {
+        rows[i] = { ..r, evidence_level: new_lvl_str }
+        level_map[r.id] = parse_evidence_level(new_lvl_str).unwrap_or(L0)
+        row_by_id[r.id] = rows[i]
+        lvl_changed = true
       }
     }
   }
@@ -4726,6 +4831,20 @@ pub fn check_document(
                   ),
                 )
               }
+            Some("refuted") =>
+              diags.push(
+                err_diag(
+                  "MARS-E023",
+                  "computed refuted statement '" +
+                  g +
+                  "' cannot serve as a GIVEN premise of '" +
+                  qid +
+                  "'",
+                  rb.block.span,
+                  qid,
+                  "remove refuted statement '" + g + "' from GIVEN",
+                ),
+              )
             _ => ()
           }
         }

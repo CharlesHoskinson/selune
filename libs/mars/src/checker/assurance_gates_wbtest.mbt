@@ -358,7 +358,7 @@ test "C7: all 6 ledger mutations and bogus witness/drop IDs fail closed; clean l
     ],
   }
 
-  // Clean ledger MUST pass and compute L0, L1, L2 accurately (L3 only when audited)
+  // Clean ledger MUST pass and enforce Q02 non-upgradable lattice (all unclosed rows stay L0)
   let clean_res = check_document(@syntax.parse_mars("clean.mars", clean_src), base_ctx)
   if !clean_res.ok {
     fail("clean_res failed: " + @debug.to_string(clean_res.diagnostics))
@@ -368,12 +368,12 @@ test "C7: all 6 ledger mutations and bogus witness/drop IDs fail closed; clean l
     lvl_by_id[r.id] = r.evidence_level
   }
   assert_eq(lvl_by_id.get("InstA4"), Some("L0"))
-  assert_eq(lvl_by_id.get("RowOracle"), Some("L1"))
-  assert_eq(lvl_by_id.get("RowCt"), Some("L1"))
-  assert_eq(lvl_by_id.get("RowLean"), Some("L2"))
-  assert_eq(lvl_by_id.get("RowBv"), Some("L2"))
+  assert_eq(lvl_by_id.get("RowOracle"), Some("L0"))
+  assert_eq(lvl_by_id.get("RowCt"), Some("L0"))
+  assert_eq(lvl_by_id.get("RowLean"), Some("L0"))
+  assert_eq(lvl_by_id.get("RowBv"), Some("L0"))
 
-  // Audited RowBv promotes to L3
+  // Audited RowBv (`lean_bv_decide`) caps at L2 under Q02-31/Q02-53 (NEVER L3!)
   let aud_res = check_document(
     @syntax.parse_mars("clean.mars", clean_src),
     { ..base_ctx, audited_rows: ["RowBv"] },
@@ -385,7 +385,7 @@ test "C7: all 6 ledger mutations and bogus witness/drop IDs fail closed; clean l
       bv_lvl = r.evidence_level
     }
   }
-  assert_eq(bv_lvl, "L3")
+  assert_eq(bv_lvl, "L2")
 
   // Mutation 1: Delete EvOracle -> RowOracle & RowSelfVerify have no backing evidence (MARS-E063)
   let mut1_src = clean_src.replace(
