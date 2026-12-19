@@ -87,7 +87,7 @@ pub fn check_contract_digest_gate(Array[ReleaseLinkRow], Array[ExpectedContractD
 
 pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
-pub fn check_item_witness(WitnessItemSpec, expected_tree~ : String) -> WitnessItemCheckResult
+pub fn check_item_witness(WitnessItemSpec, expected_tree~ : String, verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> WitnessItemCheckResult
 
 pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
 
@@ -97,7 +97,7 @@ pub fn check_module_import_isolation(Array[ModuleImportSpec]) -> ModuleIsolation
 
 pub fn check_moonbit_ffi_source(String, String, FFIBoundaryManifest) -> FFISourceCheckReport
 
-pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[String], joint_witness_receipt_json~ : String?, expected_tree~ : String) -> JointGivenWitnessResult
+pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[String], joint_witness_receipt_json~ : String?, expected_tree~ : String, premise_propositions? : Array[(String, String)], verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> JointGivenWitnessResult
 
 pub fn checker_handled_core_ext_fields() -> Array[String]
 
@@ -137,7 +137,7 @@ pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
 
-pub fn create_q11_witness_receipt_v2(row_id~ : String, witness_kind~ : String, provenance~ : WitnessProvenance, concrete_value~ : String, covered_premises? : Array[String], tree_oid~ : String, dirty_count? : Int32, backend? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
+pub fn create_q11_witness_receipt_v2(row_id~ : String, witness_kind~ : String, provenance~ : WitnessProvenance, concrete_value~ : String, covered_premises? : Array[String], item_kind? : WitnessItemKind?, proposition? : String, premise_propositions? : Array[(String, String)], tree_oid~ : String, dirty_count? : Int32, backend? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn decode_easycrypt_discharge_receipt_json(String) -> Result[EasyCryptDischargeReceipt, String]
 
@@ -191,6 +191,8 @@ pub fn encode_uses_any_selection_json(UsesAnySelection) -> @json.Json
 
 pub fn encode_verified_case_evidence_json(VerifiedCaseProofEvidence) -> String
 
+pub fn eval_q11_witness_proposition(String, String) -> Result[Bool, String]
+
 pub fn eval_smt_exhaustive_predicate(BackendKind, SmtExhaustiveFields) -> Bool
 
 pub fn eval_smt_exhaustive_predicate_map(BackendKind, Map[String, String]) -> Bool
@@ -227,7 +229,7 @@ pub fn generate_lattice_tables_json() -> String
 
 pub fn generate_skill_lattice_table_markdown() -> String
 
-pub fn inspect_q11_witness_receipt_json(String, expected_row~ : String, expected_tree~ : String) -> WitnessReceiptCheck
+pub fn inspect_q11_witness_receipt_json(String, expected_row~ : String, expected_tree~ : String, verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> WitnessReceiptCheck
 
 pub fn is_closed_proposition(String, Array[String], Bool) -> String?
 
@@ -2025,6 +2027,7 @@ pub(all) struct WitnessItemSpec {
   row_id : String
   item_kind : WitnessItemKind
   states_program_value_prop : Bool
+  proposition : String
   witness_receipt_json : String?
 }
 
@@ -2047,6 +2050,10 @@ pub(all) struct WitnessReceiptCheck {
   subject_matches : Bool
   has_concrete_value : Bool
   witness_kind : String
+  witness_item_kind : String
+  proposition : String
+  premise_propositions : Array[String]
+  concrete_value : String
   covered_premises : Array[String]
   receipt_sha256 : String
   error_reason : String

@@ -66,6 +66,8 @@ pub fn q11_witness_item_admissible(
   tree_valid : Bool,
   subject_matches : Bool,
   has_concrete_value : Bool,
+  witness_kind_matches : Bool,
+  proposition_satisfied : Bool,
 ) -> Bool where {
   proof_ensure: res => (q11_valid_witness_item_kind(item_kind_code) || !res) &&
     (!((item_kind_code == 0 ||
@@ -80,7 +82,9 @@ pub fn q11_witness_item_admissible(
       !verdict_passing ||
       !tree_valid ||
       !subject_matches ||
-      !has_concrete_value)) ||
+      !has_concrete_value ||
+      !witness_kind_matches ||
+      !proposition_satisfied)) ||
       !res) &&
     (!(q11_item_kind_exempt_from_witness(item_kind_code) &&
       !states_program_value_prop &&
@@ -101,7 +105,9 @@ pub fn q11_witness_item_admissible(
       q11_witness_provenance_valid(provenance_code) &&
       tree_valid &&
       subject_matches &&
-      has_concrete_value
+      has_concrete_value &&
+      witness_kind_matches &&
+      proposition_satisfied
     }
   }
 }
@@ -132,11 +138,13 @@ pub fn q11_joint_given_witness_admissible(
   provenance_code : Int,
   tree_valid : Bool,
   subject_matches : Bool,
+  joint_assignment_consistent : Bool,
 ) -> Bool where {
   proof_require: nonneg_count(given_count),
   proof_ensure: res => (!(given_count == 0) || res) &&
     (!(given_count > 0 && !has_joint_witness) || !res) &&
     (!(given_count > 0 && !joint_covers_all_given) || !res) &&
+    (!(given_count > 0 && !joint_assignment_consistent) || !res) &&
     (!(given_count > 0 && !q11_valid_witness_provenance(provenance_code)) ||
       !res) &&
     res ==
@@ -147,7 +155,8 @@ pub fn q11_joint_given_witness_admissible(
     verdict_passing &&
     (provenance_code == 0 || provenance_code == 1) &&
     tree_valid &&
-    subject_matches)),
+    subject_matches &&
+    joint_assignment_consistent)),
 } {
   if given_count == 0 {
     true
@@ -158,7 +167,8 @@ pub fn q11_joint_given_witness_admissible(
     verdict_passing &&
     q11_witness_provenance_valid(provenance_code) &&
     tree_valid &&
-    subject_matches
+    subject_matches &&
+    joint_assignment_consistent
   }
 }
 

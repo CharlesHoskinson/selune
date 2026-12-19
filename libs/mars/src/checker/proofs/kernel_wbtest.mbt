@@ -560,21 +560,33 @@ test "q11 kernel: propositional witnesses, E4/E5 release linker, digest gate, mo
   assert_false(q11_witness_provenance_valid(2))
   // Q11-01..05 item admission
   assert_true(
-    q11_witness_item_admissible(0, false, true, true, true, 0, true, true, true),
+    q11_witness_item_admissible(
+      0, false, true, true, true, 0, true, true, true, true, true,
+    ),
   )
   assert_false(
     q11_witness_item_admissible(
-      0, false, false, false, false, -1, false, false, false,
+      0, false, true, true, true, 0, true, true, true, false, true,
+    ),
+  )
+  assert_false(
+    q11_witness_item_admissible(
+      0, false, true, true, true, 0, true, true, true, true, false,
+    ),
+  )
+  assert_false(
+    q11_witness_item_admissible(
+      0, false, false, false, false, -1, false, false, false, false, false,
     ),
   )
   assert_true(
     q11_witness_item_admissible(
-      3, false, false, false, false, -1, false, false, false,
+      3, false, false, false, false, -1, false, false, false, false, false,
     ),
   )
   assert_false(
     q11_witness_item_admissible(
-      3, true, false, false, false, -1, false, false, false,
+      3, true, false, false, false, -1, false, false, false, false, false,
     ),
   )
   // Q11-01: witness never raises assumption above L0
@@ -583,17 +595,22 @@ test "q11 kernel: propositional witnesses, E4/E5 release linker, digest gate, mo
   // Q11-06: joint GIVEN witness
   assert_true(
     q11_joint_given_witness_admissible(
-      0, false, false, false, false, -1, false, false,
+      0, false, false, false, false, -1, false, false, false,
     ),
   )
   assert_true(
     q11_joint_given_witness_admissible(
-      2, true, true, true, true, 1, true, true,
+      2, true, true, true, true, 1, true, true, true,
     ),
   )
   assert_false(
     q11_joint_given_witness_admissible(
-      2, true, false, true, true, 1, true, true,
+      2, true, false, true, true, 1, true, true, true,
+    ),
+  )
+  assert_false(
+    q11_joint_given_witness_admissible(
+      2, true, true, true, true, 1, true, true, false,
     ),
   )
   // Q11-09..12 E4/E5 release verdict precedence

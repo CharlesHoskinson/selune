@@ -24,6 +24,9 @@ fn q11_mk_witness_json(
   prov : WitnessProvenance,
   concrete : String,
   premises : Array[String],
+  item_kind? : WitnessItemKind? = None,
+  proposition? : String = "",
+  premise_propositions? : Array[(String, String)] = [],
 ) -> String {
   match
     create_q11_witness_receipt_v2(
@@ -32,6 +35,9 @@ fn q11_mk_witness_json(
       provenance=prov,
       concrete_value=concrete,
       covered_premises=premises,
+      item_kind~,
+      proposition~,
+      premise_propositions~,
       tree_oid=q11_t_tree,
       checker_digest=q11_t_chk,
       toolchain_digest=q11_t_tc,
@@ -59,12 +65,15 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
     PrototypeRuntime,
     "amount = 100",
     [],
+    item_kind=Some(AssumedProgramValueProp),
+    proposition="amount > 0 && amount <= 1000",
   )
   let r01_pos = check_item_witness(
     {
       row_id: "A_val_bounds",
       item_kind: AssumedProgramValueProp,
       states_program_value_prop: true,
+      proposition: "amount > 0 && amount <= 1000",
       witness_receipt_json: Some(w_prop),
     },
     expected_tree=q11_t_tree,
@@ -79,6 +88,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "A_val_bounds",
       item_kind: AssumedProgramValueProp,
       states_program_value_prop: true,
+      proposition: "amount > 0 && amount <= 1000",
       witness_receipt_json: None,
     },
     expected_tree=q11_t_tree,
@@ -92,14 +102,17 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
     "FC_secp256k1_mul",
     Q11_WITNESS_KIND_ITEM,
     FormalInhabitation,
-    "ptr_valid && limbs < 2^29",
+    "ptr_valid = true, limbs = 100",
     [],
+    item_kind=Some(ForeignContractItem),
+    proposition="ptr_valid && limbs < 2^29",
   )
   let r02_pos = check_item_witness(
     {
       row_id: "FC_secp256k1_mul",
       item_kind: ForeignContractItem,
       states_program_value_prop: false,
+      proposition: "ptr_valid && limbs < 2^29",
       witness_receipt_json: Some(w_fc),
     },
     expected_tree=q11_t_tree,
@@ -111,6 +124,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "FC_secp256k1_mul",
       item_kind: ForeignContractItem,
       states_program_value_prop: false,
+      proposition: "ptr_valid && limbs < 2^29",
       witness_receipt_json: None,
     },
     expected_tree=q11_t_tree,
@@ -125,12 +139,15 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
     FormalInhabitation,
     "limbs = [1,0,0,0,0]",
     [],
+    item_kind=Some(ProofAxiomatizedItem),
+    proposition="len(limbs) == 5 && limbs == [1,0,0,0,0]",
   )
   let r03_pos = check_item_witness(
     {
       row_id: "AX_limb_lemma",
       item_kind: ProofAxiomatizedItem,
       states_program_value_prop: false,
+      proposition: "len(limbs) == 5 && limbs == [1,0,0,0,0]",
       witness_receipt_json: Some(w_ax),
     },
     expected_tree=q11_t_tree,
@@ -141,6 +158,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "AX_limb_lemma",
       item_kind: ProofAxiomatizedItem,
       states_program_value_prop: false,
+      proposition: "len(limbs) == 5 && limbs == [1,0,0,0,0]",
       witness_receipt_json: None,
     },
     expected_tree=q11_t_tree,
@@ -154,6 +172,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "LeanRuntime.ctorIdx",
       item_kind: TrustCatalogFlagRow,
       states_program_value_prop: false,
+      proposition: "",
       witness_receipt_json: None,
     },
     expected_tree=q11_t_tree,
@@ -166,6 +185,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "Assump_ECDLP_Hardness",
       item_kind: HardnessOrHardwareAssumption,
       states_program_value_prop: false,
+      proposition: "",
       witness_receipt_json: None,
     },
     expected_tree=q11_t_tree,
@@ -179,6 +199,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "Sneaky_Program_Prop",
       item_kind: TrustCatalogFlagRow,
       states_program_value_prop: true,
+      proposition: "x > 0",
       witness_receipt_json: None,
     },
     expected_tree=q11_t_tree,
@@ -226,6 +247,11 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       },
       extensions=[
         { key: "x-witness.kind", value: @ev.ExtString(Q11_WITNESS_KIND_ITEM) },
+        {
+          key: "x-witness.item-kind",
+          value: @ev.ExtString(AssumedProgramValueProp.as_str()),
+        },
+        { key: "x-witness.proposition", value: @ev.ExtString("x == 0") },
         { key: "x-witness.provenance", value: @ev.ExtString("oracle-guess") },
         { key: "x-witness.target-row", value: @ev.ExtString("A_bad_prov") },
         { key: "x-witness.concrete-value", value: @ev.ExtString("x=0") },
@@ -239,6 +265,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "A_bad_prov",
       item_kind: AssumedProgramValueProp,
       states_program_value_prop: true,
+      proposition: "x == 0",
       witness_receipt_json: Some(bad_prov_rec),
     },
     expected_tree=q11_t_tree,
@@ -251,6 +278,7 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
       row_id: "Other_Row",
       item_kind: AssumedProgramValueProp,
       states_program_value_prop: true,
+      proposition: "amount > 0 && amount <= 1000",
       witness_receipt_json: Some(w_prop),
     },
     expected_tree=q11_t_tree,
@@ -261,16 +289,22 @@ test "Q11-01..Q11-05: propositional witness requirements, exemptions, provenance
 
 ///|
 test "Q11-06: require one joint witness for GIVEN premises (reject contradictory separate per-premise witnesses)" {
+  let props : Array[(String, String)] = [
+    ("P_pos", "x > 0"),
+    ("P_lt10", "x < 10"),
+  ]
   let joint_ok = q11_mk_witness_json(
     "R_joint_row",
     Q11_WITNESS_KIND_JOINT_GIVEN,
     FormalInhabitation,
-    "x = 5 satisfies both x > 0 and x < 10",
+    "x = 5",
     ["P_pos", "P_lt10"],
+    premise_propositions=props,
   )
   let pos = check_row_joint_given_witness(
     row_id="R_joint_row",
     given_premises=["P_pos", "P_lt10"],
+    premise_propositions=props,
     joint_witness_receipt_json=Some(joint_ok),
     expected_tree=q11_t_tree,
   )
@@ -282,6 +316,7 @@ test "Q11-06: require one joint witness for GIVEN premises (reject contradictory
   let neg_none = check_row_joint_given_witness(
     row_id="R_joint_row",
     given_premises=["P_pos", "P_lt10"],
+    premise_propositions=props,
     joint_witness_receipt_json=None,
     expected_tree=q11_t_tree,
   )
@@ -293,12 +328,14 @@ test "Q11-06: require one joint witness for GIVEN premises (reject contradictory
     "R_joint_row",
     Q11_WITNESS_KIND_JOINT_GIVEN,
     PrototypeRuntime,
-    "x = 50 satisfies only x > 0",
+    "x = 50",
     ["P_pos"],
+    premise_propositions=[("P_pos", "x > 0")],
   )
   let neg_partial = check_row_joint_given_witness(
     row_id="R_joint_row",
     given_premises=["P_pos", "P_lt10"],
+    premise_propositions=props,
     joint_witness_receipt_json=Some(partial_w),
     expected_tree=q11_t_tree,
   )
@@ -796,4 +833,141 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
   assert_true(
     res28_unlisted.leftover_premises.contains("A_discrete_log_hardness"),
   )
+}
+
+///|
+test "W3-02: reissued wrong-kind, false-value, and inconsistent-joint witnesses fail specifically on semantic validation" {
+  // 1a. Reissued valid-digest joint-given-witness presented to item path -> witness-kind-mismatch
+  let wrong_kind_1 = q11_mk_witness_json(
+    "A_pos",
+    Q11_WITNESS_KIND_JOINT_GIVEN,
+    FormalInhabitation,
+    "x = 1",
+    [],
+    item_kind=Some(AssumedProgramValueProp),
+    proposition="x > 0",
+  )
+  assert_true(@ev.parse_receipt_v2_json(wrong_kind_1) is Ok(_))
+  let r_wk1 = check_item_witness(
+    {
+      row_id: "A_pos",
+      item_kind: AssumedProgramValueProp,
+      states_program_value_prop: true,
+      proposition: "x > 0",
+      witness_receipt_json: Some(wrong_kind_1),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r_wk1.ok)
+  assert_eq(r_wk1.rejection_code, "witness-kind-mismatch")
+
+  // 1b. Reissued valid-digest ForeignContractItem witness presented to AssumedProgramValueProp -> witness-kind-mismatch
+  let wrong_kind_2 = q11_mk_witness_json(
+    "A_pos",
+    Q11_WITNESS_KIND_ITEM,
+    FormalInhabitation,
+    "x = 1",
+    [],
+    item_kind=Some(ForeignContractItem),
+    proposition="x > 0",
+  )
+  assert_true(@ev.parse_receipt_v2_json(wrong_kind_2) is Ok(_))
+  let r_wk2 = check_item_witness(
+    {
+      row_id: "A_pos",
+      item_kind: AssumedProgramValueProp,
+      states_program_value_prop: true,
+      proposition: "x > 0",
+      witness_receipt_json: Some(wrong_kind_2),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r_wk2.ok)
+  assert_eq(r_wk2.rejection_code, "witness-kind-mismatch")
+
+  // 2. Reissued valid-digest false-value witness (x = -1 for x > 0) -> witness-proposition-unsatisfied
+  let false_val = q11_mk_witness_json(
+    "A_pos",
+    Q11_WITNESS_KIND_ITEM,
+    PrototypeRuntime,
+    "x = -1",
+    [],
+    item_kind=Some(AssumedProgramValueProp),
+    proposition="x > 0",
+  )
+  assert_true(@ev.parse_receipt_v2_json(false_val) is Ok(_))
+  let r_fv = check_item_witness(
+    {
+      row_id: "A_pos",
+      item_kind: AssumedProgramValueProp,
+      states_program_value_prop: true,
+      proposition: "x > 0",
+      witness_receipt_json: Some(false_val),
+    },
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r_fv.ok)
+  assert_eq(r_fv.rejection_code, "witness-proposition-unsatisfied")
+
+  // 3. Reissued valid-digest inconsistent joint GIVEN witness (x = 1 violates x > 5) -> joint-witness-inconsistent
+  let joint_props : Array[(String, String)] = [
+    ("G1", "x > 0"),
+    ("G2", "x > 5"),
+  ]
+  let inc_joint = q11_mk_witness_json(
+    "R_j",
+    Q11_WITNESS_KIND_JOINT_GIVEN,
+    PrototypeRuntime,
+    "x = 1",
+    ["G1", "G2"],
+    premise_propositions=joint_props,
+  )
+  assert_true(@ev.parse_receipt_v2_json(inc_joint) is Ok(_))
+  let r_ij = check_row_joint_given_witness(
+    row_id="R_j",
+    given_premises=["G1", "G2"],
+    premise_propositions=joint_props,
+    joint_witness_receipt_json=Some(inc_joint),
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r_ij.ok)
+  assert_eq(r_ij.rejection_code, "joint-witness-inconsistent")
+
+  // 4. Conflicting variable bindings inside the same concrete value (x = 1, x = 6) -> joint-witness-inconsistent
+  let conflict_joint = q11_mk_witness_json(
+    "R_j",
+    Q11_WITNESS_KIND_JOINT_GIVEN,
+    PrototypeRuntime,
+    "x = 1, x = 6",
+    ["G1", "G2"],
+    premise_propositions=[("G1", "x < 3"), ("G2", "x > 5")],
+  )
+  let r_cj = check_row_joint_given_witness(
+    row_id="R_j",
+    given_premises=["G1", "G2"],
+    premise_propositions=[("G1", "x < 3"), ("G2", "x > 5")],
+    joint_witness_receipt_json=Some(conflict_joint),
+    expected_tree=q11_t_tree,
+  )
+  assert_false(r_cj.ok)
+  assert_eq(r_cj.rejection_code, "joint-witness-inconsistent")
+
+  // 5. Valid consistent joint witness (x = 7 satisfies x > 0 and x > 5) -> accepted
+  let ok_joint = q11_mk_witness_json(
+    "R_j",
+    Q11_WITNESS_KIND_JOINT_GIVEN,
+    FormalInhabitation,
+    "x = 7",
+    ["G1", "G2"],
+    premise_propositions=joint_props,
+  )
+  let r_ok = check_row_joint_given_witness(
+    row_id="R_j",
+    given_premises=["G1", "G2"],
+    premise_propositions=joint_props,
+    joint_witness_receipt_json=Some(ok_joint),
+    expected_tree=q11_t_tree,
+  )
+  assert_true(r_ok.ok)
+  assert_eq(r_ok.verdict, Passed)
 }

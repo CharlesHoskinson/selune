@@ -221,6 +221,998 @@ pub fn WitnessItemKind::parse(raw : String) -> WitnessItemKind? {
 }
 
 ///|
+/// Structured concrete value domain for deterministic propositional witness
+/// evaluation (`W3-02`, `Q11-01`..`Q11-06`).
+#derive(Eq)
+priv enum Q11WitnessVal {
+  WInt(Int64)
+  WBool(Bool)
+  WStr(String)
+  WIntArray(Array[Int64])
+}
+
+///|
+#derive(Eq)
+priv enum Q11ExprTok {
+  TIdent(String)
+  TInt(Int64)
+  TStr(String)
+  TBool(Bool)
+  TAnd
+  TOr
+  TNot
+  TImplies
+  TEq
+  TNeq
+  TLt
+  TLe
+  TGt
+  TGe
+  TPlus
+  TMinus
+  TStar
+  TSlash
+  TPercent
+  TCaret
+  TLParen
+  TRParen
+  TLBracket
+  TRBracket
+  TComma
+  TEof
+}
+
+///|
+fn q11_is_ws_cu(cu : Int) -> Bool {
+  cu == 0x20 || cu == 0x09 || cu == 0x0A || cu == 0x0D
+}
+
+///|
+fn q11_is_digit_cu(cu : Int) -> Bool {
+  cu >= 0x30 && cu <= 0x39
+}
+
+///|
+fn q11_is_ident_start_cu(cu : Int) -> Bool {
+  (cu >= 0x41 && cu <= 0x5A) ||
+  (cu >= 0x61 && cu <= 0x7A) ||
+  cu == 0x5F
+}
+
+///|
+fn q11_is_ident_cont_cu(cu : Int) -> Bool {
+  q11_is_ident_start_cu(cu) || q11_is_digit_cu(cu) || cu == 0x2E
+}
+
+///|
+fn q11_parse_int64_str(raw : String) -> Result[Int64, String] {
+  let s = q11_trim(raw)
+  if s == "" {
+    return Err("empty-integer")
+  }
+  let mut idx = 0
+  let mut neg = false
+  if s.code_unit_at(0).to_int() == 0x2D {
+    neg = true
+    idx = 1
+  } else if s.code_unit_at(0).to_int() == 0x2B {
+    idx = 1
+  }
+  if idx >= s.length() {
+    return Err("invalid-integer:" + raw)
+  }
+  let mut acc : Int64 = 0
+  while idx < s.length() {
+    let cu = s.code_unit_at(idx).to_int()
+    if !q11_is_digit_cu(cu) {
+      return Err("invalid-integer:" + raw)
+    }
+    let d = (cu - 0x30).to_int64()
+    if acc > 922337203685477580L {
+      return Err("integer-overflow:" + raw)
+    }
+    acc = acc * 10L + d
+    idx = idx + 1
+  }
+  Ok(if neg { -acc } else { acc })
+}
+
+///|
+fn q11_pow_int64(base : Int64, exp : Int64) -> Result[Int64, String] {
+  if exp < 0L || exp > 62L {
+    return Err("exponent-out-of-range")
+  }
+  let mut res : Int64 = 1L
+  let mut b = base
+  let mut e = exp
+  while e > 0L {
+    if e % 2L == 1L {
+      res = res * b
+    }
+    e = e / 2L
+    if e > 0L {
+      b = b * b
+    }
+  }
+  Ok(res)
+}
+
+///|
+fn q11_parse_val_literal(raw : String) -> Result[Q11WitnessVal, String] {
+  let s = q11_trim(raw)
+  if s == "" {
+    return Err("empty-value")
+  }
+  if s == "true" {
+    return Ok(WBool(true))
+  }
+  if s == "false" {
+    return Ok(WBool(false))
+  }
+  if s.has_prefix("\"") && s.has_suffix("\"") && s.length() >= 2 {
+    return Ok(WStr(s[1:s.length() - 1].to_owned()))
+  }
+  if s.has_prefix("[") && s.has_suffix("]") {
+    let inner = q11_trim(s[1:s.length() - 1].to_owned())
+    let arr : Array[Int64] = []
+    if inner != "" {
+      for part in inner.split(",") {
+        match q11_parse_int64_str(part.to_owned()) {
+          Ok(v) => arr.push(v)
+          Err(e) => return Err(e)
+        }
+      }
+    }
+    return Ok(WIntArray(arr))
+  }
+  match s.split_once("^") {
+    Some((lhs, rhs)) =>
+      match
+        (q11_parse_int64_str(lhs.to_owned()), q11_parse_int64_str(rhs.to_owned())) {
+        (Ok(b), Ok(e)) =>
+          match q11_pow_int64(b, e) {
+            Ok(v) => return Ok(WInt(v))
+            Err(err) => return Err(err)
+          }
+        _ => ()
+      }
+    None => ()
+  }
+  match q11_parse_int64_str(s) {
+    Ok(v) => Ok(WInt(v))
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn q11_insert_binding(
+  env : Map[String, Q11WitnessVal],
+  name : String,
+  val : Q11WitnessVal,
+) -> Result[Unit, String] {
+  let k = q11_trim(name)
+  if k == "" || !q11_is_ident_start_cu(k.code_unit_at(0).to_int()) {
+    return Err("invalid-var-name:" + name)
+  }
+  for i = 1; i < k.length(); i = i + 1 {
+    if !q11_is_ident_cont_cu(k.code_unit_at(i).to_int()) {
+      return Err("invalid-var-name:" + name)
+    }
+  }
+  match env.get(k) {
+    Some(prev) =>
+      if prev != val {
+        return Err("conflicting-assignment:" + k)
+      }
+    None => env[k] = val
+  }
+  Ok(())
+}
+
+///|
+fn q11_split_top_level_assignments(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let sb = StringBuilder()
+  let mut bracket_depth = 0
+  let mut brace_depth = 0
+  let mut in_str = false
+  let n = raw.length()
+  let mut i = 0
+  while i < n {
+    let cu = raw.code_unit_at(i).to_int()
+    if in_str {
+      sb.write_char(Int::unsafe_to_char(cu))
+      if cu == 0x5C && i + 1 < n {
+        i = i + 1
+        sb.write_char(Int::unsafe_to_char(raw.code_unit_at(i).to_int()))
+      } else if cu == 0x22 {
+        in_str = false
+      }
+      i = i + 1
+      continue
+    }
+    if cu == 0x22 {
+      in_str = true
+      sb.write_char('"')
+      i = i + 1
+      continue
+    }
+    if cu == 0x5B {
+      bracket_depth = bracket_depth + 1
+      sb.write_char('[')
+      i = i + 1
+      continue
+    }
+    if cu == 0x5D {
+      if bracket_depth > 0 {
+        bracket_depth = bracket_depth - 1
+      }
+      sb.write_char(']')
+      i = i + 1
+      continue
+    }
+    if cu == 0x7B {
+      brace_depth = brace_depth + 1
+      sb.write_char('{')
+      i = i + 1
+      continue
+    }
+    if cu == 0x7D {
+      if brace_depth > 0 {
+        brace_depth = brace_depth - 1
+      }
+      sb.write_char('}')
+      i = i + 1
+      continue
+    }
+    if bracket_depth == 0 && brace_depth == 0 {
+      if cu == 0x2C || cu == 0x3B {
+        let seg = q11_trim(sb.to_string())
+        if seg != "" {
+          out.push(seg)
+        }
+        sb.reset()
+        i = i + 1
+        continue
+      }
+      if cu == 0x26 && i + 1 < n && raw.code_unit_at(i + 1).to_int() == 0x26 {
+        let seg = q11_trim(sb.to_string())
+        if seg != "" {
+          out.push(seg)
+        }
+        sb.reset()
+        i = i + 2
+        continue
+      }
+    }
+    sb.write_char(Int::unsafe_to_char(cu))
+    i = i + 1
+  }
+  let tail = q11_trim(sb.to_string())
+  if tail != "" {
+    out.push(tail)
+  }
+  out
+}
+
+///|
+fn q11_parse_witness_assignment(
+  raw : String,
+) -> Result[Map[String, Q11WitnessVal], String] {
+  let s = q11_trim(raw)
+  if s == "" {
+    return Err("empty-witness-assignment")
+  }
+  let env : Map[String, Q11WitnessVal] = Map([])
+  // Case 1: JSON object {"x": 42, "ok": true, "limbs": [1,0,0]}
+  if s.has_prefix("{") && s.has_suffix("}") {
+    let parsed_json : Json? = try
+      Some(@json.parse(s, reject_duplicate_keys=true))
+    catch {
+      _ => None
+    }
+    match parsed_json {
+      Some(Object(m)) => {
+        for k, v in m {
+          let wv = match v {
+            Number(n, ..) => {
+              let i64 = n.to_int64()
+              if i64.to_double() != n {
+                return Err("non-integer-number:" + k)
+              }
+              WInt(i64)
+            }
+            True => WBool(true)
+            False => WBool(false)
+            String(sv) => WStr(sv)
+            Array(xs) => {
+              let arr : Array[Int64] = []
+              for x in xs {
+                match x {
+                  Number(n, ..) => {
+                    let i64 = n.to_int64()
+                    if i64.to_double() != n {
+                      return Err("non-integer-array-item:" + k)
+                    }
+                    arr.push(i64)
+                  }
+                  _ => return Err("unsupported-array-item:" + k)
+                }
+              }
+              WIntArray(arr)
+            }
+            _ => return Err("unsupported-json-value:" + k)
+          }
+          match q11_insert_binding(env, k, wv) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        }
+        if env.is_empty() {
+          return Err("empty-witness-assignment")
+        }
+        return Ok(env)
+      }
+      _ => ()
+    }
+  }
+  // Case 2: Record wrapper `state={a:1,b:2}` or `{a:1,b:2}`
+  let body = if s.has_prefix("{") && s.has_suffix("}") {
+    q11_trim(s[1:s.length() - 1].to_owned())
+  } else {
+    match s.split_once("={") {
+      Some((_, rhs)) =>
+        if rhs.has_suffix("}") {
+          q11_trim(rhs[0:rhs.length() - 1].to_owned())
+        } else {
+          s
+        }
+      None => s
+    }
+  }
+  let parts = q11_split_top_level_assignments(body)
+  if parts.is_empty() {
+    return Err("empty-witness-assignment")
+  }
+  for part in parts {
+    let pair = match part.split_once("=") {
+      Some((k, v)) => Some((k.to_owned(), v.to_owned()))
+      None =>
+        match part.split_once(":") {
+          Some((k, v)) => Some((k.to_owned(), v.to_owned()))
+          None => None
+        }
+    }
+    match pair {
+      Some((k, v)) => {
+        let wv = match q11_parse_val_literal(v) {
+          Ok(val) => val
+          Err(e) => return Err(e)
+        }
+        match q11_insert_binding(env, k, wv) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+      }
+      None =>
+        // Allow bare boolean identifier (e.g. `ptr_valid`) as `ptr_valid = true`,
+        // or `!ptr_valid` as `ptr_valid = false`, rejecting arbitrary multi-word prose!
+        if part.has_prefix("!") {
+          let name = q11_trim(part[1:part.length()].to_owned())
+          match q11_insert_binding(env, name, WBool(false)) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        } else {
+          match q11_insert_binding(env, part, WBool(true)) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        }
+    }
+  }
+  if env.is_empty() {
+    return Err("empty-witness-assignment")
+  }
+  Ok(env)
+}
+
+///|
+fn q11_tokenize_prop(raw : String) -> Result[Array[Q11ExprTok], String] {
+  let toks : Array[Q11ExprTok] = []
+  let n = raw.length()
+  let mut i = 0
+  while i < n {
+    let cu = raw.code_unit_at(i).to_int()
+    if q11_is_ws_cu(cu) {
+      i = i + 1
+      continue
+    }
+    let next_cu = if i + 1 < n { raw.code_unit_at(i + 1).to_int() } else { -1 }
+    if cu == 0x26 && next_cu == 0x26 {
+      toks.push(TAnd)
+      i = i + 2
+    } else if cu == 0x2F && next_cu == 0x5C {
+      toks.push(TAnd)
+      i = i + 2
+    } else if cu == 0x7C && next_cu == 0x7C {
+      toks.push(TOr)
+      i = i + 2
+    } else if cu == 0x5C && next_cu == 0x2F {
+      toks.push(TOr)
+      i = i + 2
+    } else if cu == 0x3D && next_cu == 0x3E {
+      toks.push(TImplies)
+      i = i + 2
+    } else if cu == 0x3D && next_cu == 0x3D {
+      toks.push(TEq)
+      i = i + 2
+    } else if cu == 0x21 && next_cu == 0x3D {
+      toks.push(TNeq)
+      i = i + 2
+    } else if cu == 0x3C && next_cu == 0x3E {
+      toks.push(TNeq)
+      i = i + 2
+    } else if cu == 0x3C && next_cu == 0x3D {
+      toks.push(TLe)
+      i = i + 2
+    } else if cu == 0x3E && next_cu == 0x3D {
+      toks.push(TGe)
+      i = i + 2
+    } else if cu == 0x3D {
+      toks.push(TEq)
+      i = i + 1
+    } else if cu == 0x3C {
+      toks.push(TLt)
+      i = i + 1
+    } else if cu == 0x3E {
+      toks.push(TGt)
+      i = i + 1
+    } else if cu == 0x21 {
+      toks.push(TNot)
+      i = i + 1
+    } else if cu == 0x2B {
+      toks.push(TPlus)
+      i = i + 1
+    } else if cu == 0x2D {
+      toks.push(TMinus)
+      i = i + 1
+    } else if cu == 0x2A {
+      toks.push(TStar)
+      i = i + 1
+    } else if cu == 0x2F {
+      toks.push(TSlash)
+      i = i + 1
+    } else if cu == 0x25 {
+      toks.push(TPercent)
+      i = i + 1
+    } else if cu == 0x5E {
+      toks.push(TCaret)
+      i = i + 1
+    } else if cu == 0x28 {
+      toks.push(TLParen)
+      i = i + 1
+    } else if cu == 0x29 {
+      toks.push(TRParen)
+      i = i + 1
+    } else if cu == 0x5B {
+      toks.push(TLBracket)
+      i = i + 1
+    } else if cu == 0x5D {
+      toks.push(TRBracket)
+      i = i + 1
+    } else if cu == 0x2C {
+      toks.push(TComma)
+      i = i + 1
+    } else if cu == 0x22 {
+      i = i + 1
+      let sb = StringBuilder()
+      let mut closed = false
+      while i < n {
+        let sc = raw.code_unit_at(i).to_int()
+        if sc == 0x22 {
+          closed = true
+          i = i + 1
+          break
+        }
+        sb.write_char(Int::unsafe_to_char(sc))
+        i = i + 1
+      }
+      if !closed {
+        return Err("unterminated-string")
+      }
+      toks.push(TStr(sb.to_string()))
+    } else if q11_is_digit_cu(cu) {
+      let start = i
+      while i < n && q11_is_digit_cu(raw.code_unit_at(i).to_int()) {
+        i = i + 1
+      }
+      match q11_parse_int64_str(raw[start:i].to_owned()) {
+        Ok(v) => toks.push(TInt(v))
+        Err(e) => return Err(e)
+      }
+    } else if q11_is_ident_start_cu(cu) {
+      let start = i
+      while i < n && q11_is_ident_cont_cu(raw.code_unit_at(i).to_int()) {
+        i = i + 1
+      }
+      let word = raw[start:i].to_owned()
+      match word {
+        "true" => toks.push(TBool(true))
+        "false" => toks.push(TBool(false))
+        "and" => toks.push(TAnd)
+        "or" => toks.push(TOr)
+        "not" => toks.push(TNot)
+        "implies" => toks.push(TImplies)
+        _ => toks.push(TIdent(word))
+      }
+    } else {
+      return Err("unexpected-char-in-proposition")
+    }
+  }
+  toks.push(TEof)
+  Ok(toks)
+}
+
+///|
+priv struct Q11PropParser {
+  toks : Array[Q11ExprTok]
+  mut pos : Int
+  env : Map[String, Q11WitnessVal]
+}
+
+///|
+fn Q11PropParser::peek(self : Q11PropParser) -> Q11ExprTok {
+  if self.pos < self.toks.length() {
+    self.toks[self.pos]
+  } else {
+    TEof
+  }
+}
+
+///|
+fn Q11PropParser::bump(self : Q11PropParser) -> Q11ExprTok {
+  let t = self.peek()
+  if self.pos < self.toks.length() {
+    self.pos = self.pos + 1
+  }
+  t
+}
+
+///|
+fn q11_expect_bool(v : Q11WitnessVal) -> Result[Bool, String] {
+  match v {
+    WBool(b) => Ok(b)
+    _ => Err("expected-bool")
+  }
+}
+
+///|
+fn q11_expect_int(v : Q11WitnessVal) -> Result[Int64, String] {
+  match v {
+    WInt(n) => Ok(n)
+    _ => Err("expected-int")
+  }
+}
+
+///|
+fn q11_eval_cmp_op(
+  op : Q11ExprTok,
+  lhs : Q11WitnessVal,
+  rhs : Q11WitnessVal,
+) -> Result[Bool, String] {
+  match op {
+    TEq => Ok(lhs == rhs)
+    TNeq => Ok(lhs != rhs)
+    TLt =>
+      match (lhs, rhs) {
+        (WInt(a), WInt(b)) => Ok(a < b)
+        _ => Err("type-mismatch-lt")
+      }
+    TLe =>
+      match (lhs, rhs) {
+        (WInt(a), WInt(b)) => Ok(a <= b)
+        _ => Err("type-mismatch-le")
+      }
+    TGt =>
+      match (lhs, rhs) {
+        (WInt(a), WInt(b)) => Ok(a > b)
+        _ => Err("type-mismatch-gt")
+      }
+    TGe =>
+      match (lhs, rhs) {
+        (WInt(a), WInt(b)) => Ok(a >= b)
+        _ => Err("type-mismatch-ge")
+      }
+    _ => Err("invalid-cmp-op")
+  }
+}
+
+///|
+fn Q11PropParser::parse_atom(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  match self.peek() {
+    TBool(b) => {
+      ignore(self.bump())
+      Ok(WBool(b))
+    }
+    TInt(n) => {
+      ignore(self.bump())
+      Ok(WInt(n))
+    }
+    TStr(s) => {
+      ignore(self.bump())
+      Ok(WStr(s))
+    }
+    TLParen => {
+      ignore(self.bump())
+      let v = match self.parse_implies() {
+        Ok(x) => x
+        Err(e) => return Err(e)
+      }
+      if self.peek() != TRParen {
+        return Err("missing-rparen")
+      }
+      ignore(self.bump())
+      Ok(v)
+    }
+    TLBracket => {
+      ignore(self.bump())
+      let arr : Array[Int64] = []
+      if self.peek() != TRBracket {
+        while true {
+          let elem = match self.parse_add() {
+            Ok(x) =>
+              match q11_expect_int(x) {
+                Ok(n) => n
+                Err(e) => return Err(e)
+              }
+            Err(e) => return Err(e)
+          }
+          arr.push(elem)
+          if self.peek() == TComma {
+            ignore(self.bump())
+          } else {
+            break
+          }
+        }
+      }
+      if self.peek() != TRBracket {
+        return Err("missing-rbracket")
+      }
+      ignore(self.bump())
+      Ok(WIntArray(arr))
+    }
+    TIdent(name) => {
+      ignore(self.bump())
+      if name == "len" && self.peek() == TLParen {
+        ignore(self.bump())
+        let inner = match self.parse_atom() {
+          Ok(x) => x
+          Err(e) => return Err(e)
+        }
+        if self.peek() != TRParen {
+          return Err("missing-rparen-len")
+        }
+        ignore(self.bump())
+        match inner {
+          WIntArray(xs) => Ok(WInt(xs.length().to_int64()))
+          WStr(s) => Ok(WInt(s.length().to_int64()))
+          _ => Err("len-unsupported-type")
+        }
+      } else {
+        match self.env.get(name) {
+          Some(v) => Ok(v)
+          None => Err("unbound-variable:" + name)
+        }
+      }
+    }
+    _ => Err("unexpected-token-in-atom")
+  }
+}
+
+///|
+fn Q11PropParser::parse_neg(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  if self.peek() == TMinus {
+    ignore(self.bump())
+    let v = match self.parse_neg() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match q11_expect_int(v) {
+      Ok(n) => Ok(WInt(-n))
+      Err(e) => Err(e)
+    }
+  } else {
+    self.parse_atom()
+  }
+}
+
+///|
+fn Q11PropParser::parse_pow(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  let base = match self.parse_neg() {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if self.peek() == TCaret {
+    ignore(self.bump())
+    let exp = match self.parse_neg() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match (q11_expect_int(base), q11_expect_int(exp)) {
+      (Ok(b), Ok(e)) =>
+        match q11_pow_int64(b, e) {
+          Ok(r) => Ok(WInt(r))
+          Err(err) => Err(err)
+        }
+      _ => Err("type-mismatch-pow")
+    }
+  } else {
+    Ok(base)
+  }
+}
+
+///|
+fn Q11PropParser::parse_mul(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  let mut acc = match self.parse_pow() {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  while self.peek() == TStar ||
+        self.peek() == TSlash ||
+        self.peek() == TPercent {
+    let op = self.bump()
+    let rhs = match self.parse_pow() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match (q11_expect_int(acc), q11_expect_int(rhs)) {
+      (Ok(a), Ok(b)) =>
+        match op {
+          TStar => acc = WInt(a * b)
+          TSlash =>
+            if b == 0L {
+              return Err("div-by-zero")
+            } else {
+              acc = WInt(a / b)
+            }
+          TPercent =>
+            if b == 0L {
+              return Err("mod-by-zero")
+            } else {
+              acc = WInt(a % b)
+            }
+          _ => ()
+        }
+      _ => return Err("type-mismatch-mul")
+    }
+  }
+  Ok(acc)
+}
+
+///|
+fn Q11PropParser::parse_add(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  let mut acc = match self.parse_mul() {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  while self.peek() == TPlus || self.peek() == TMinus {
+    let op = self.bump()
+    let rhs = match self.parse_mul() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match (q11_expect_int(acc), q11_expect_int(rhs)) {
+      (Ok(a), Ok(b)) =>
+        acc = match op {
+          TPlus => WInt(a + b)
+          _ => WInt(a - b)
+        }
+      _ => return Err("type-mismatch-add")
+    }
+  }
+  Ok(acc)
+}
+
+///|
+fn q11_is_cmp_tok(t : Q11ExprTok) -> Bool {
+  t == TEq || t == TNeq || t == TLt || t == TLe || t == TGt || t == TGe
+}
+
+///|
+fn Q11PropParser::parse_cmp(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  let mut prev = match self.parse_add() {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if !q11_is_cmp_tok(self.peek()) {
+    return Ok(prev)
+  }
+  let mut all_ok = true
+  while q11_is_cmp_tok(self.peek()) {
+    let op = self.bump()
+    let rhs = match self.parse_add() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match q11_eval_cmp_op(op, prev, rhs) {
+      Ok(b) => if !b { all_ok = false }
+      Err(e) => return Err(e)
+    }
+    prev = rhs
+  }
+  Ok(WBool(all_ok))
+}
+
+///|
+fn Q11PropParser::parse_not(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  if self.peek() == TNot {
+    ignore(self.bump())
+    let v = match self.parse_not() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match q11_expect_bool(v) {
+      Ok(b) => Ok(WBool(!b))
+      Err(e) => Err(e)
+    }
+  } else {
+    self.parse_cmp()
+  }
+}
+
+///|
+fn Q11PropParser::parse_and(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  let mut acc = match self.parse_not() {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  while self.peek() == TAnd {
+    ignore(self.bump())
+    let rhs = match self.parse_not() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match (q11_expect_bool(acc), q11_expect_bool(rhs)) {
+      (Ok(a), Ok(b)) => acc = WBool(a && b)
+      _ => return Err("type-mismatch-and")
+    }
+  }
+  Ok(acc)
+}
+
+///|
+fn Q11PropParser::parse_or(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  let mut acc = match self.parse_and() {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  while self.peek() == TOr {
+    ignore(self.bump())
+    let rhs = match self.parse_and() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match (q11_expect_bool(acc), q11_expect_bool(rhs)) {
+      (Ok(a), Ok(b)) => acc = WBool(a || b)
+      _ => return Err("type-mismatch-or")
+    }
+  }
+  Ok(acc)
+}
+
+///|
+fn Q11PropParser::parse_implies(
+  self : Q11PropParser,
+) -> Result[Q11WitnessVal, String] {
+  let lhs = match self.parse_or() {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  if self.peek() == TImplies {
+    ignore(self.bump())
+    let rhs = match self.parse_implies() {
+      Ok(x) => x
+      Err(e) => return Err(e)
+    }
+    match (q11_expect_bool(lhs), q11_expect_bool(rhs)) {
+      (Ok(a), Ok(b)) => Ok(WBool(!a || b))
+      _ => Err("type-mismatch-implies")
+    }
+  } else {
+    Ok(lhs)
+  }
+}
+
+///|
+/// Deterministically evaluate a structured proposition expression under a parsed
+/// concrete witness assignment (`W3-02`, `Q11-01`..`Q11-06`). Fail-closed on
+/// empty/malformed syntax, unbound variables, conflicting assignments, or false
+/// evaluation.
+pub fn eval_q11_witness_proposition(
+  proposition : String,
+  concrete_value : String,
+) -> Result[Bool, String] {
+  let env = match q11_parse_witness_assignment(concrete_value) {
+    Ok(e) => e
+    Err(err) => return Err(err)
+  }
+  q11_eval_proposition_with_env(proposition, env)
+}
+
+///|
+fn q11_eval_proposition_with_env(
+  proposition : String,
+  env : Map[String, Q11WitnessVal],
+) -> Result[Bool, String] {
+  let p = q11_trim(proposition)
+  if p == "" {
+    return Err("empty-proposition")
+  }
+  let toks = match q11_tokenize_prop(p) {
+    Ok(ts) => ts
+    Err(e) => return Err(e)
+  }
+  let parser : Q11PropParser = { toks, pos: 0, env }
+  let val = match parser.parse_implies() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if parser.peek() != TEof {
+    return Err("trailing-tokens-in-proposition")
+  }
+  q11_expect_bool(val)
+}
+
+///|
+fn q11_encode_premise_props(
+  pairs : Array[(String, String)],
+) -> Array[String] {
+  let raw : Array[String] = []
+  for pair in pairs {
+    let (k, v) = pair
+    let kt = q11_trim(k)
+    let vt = q11_trim(v)
+    if kt != "" {
+      raw.push(kt + "=" + vt)
+    }
+  }
+  @ev.sort_strings_lex(raw, dedup=true)
+}
+
+///|
+fn q11_decode_premise_props(
+  entries : Array[String],
+) -> Map[String, String] {
+  let m : Map[String, String] = Map([])
+  for entry in entries {
+    match entry.split_once("=") {
+      Some((k, v)) => m[q11_trim(k.to_owned())] = q11_trim(v.to_owned())
+      None => ()
+    }
+  }
+  m
+}
+
+///|
 /// Create a real canonical `silverfire-evidence/2` witness `ReceiptV2` using
 /// strictly typed `x-*` Q01-05 extension slots (`Q11-01`..`Q11-06`).
 pub fn create_q11_witness_receipt_v2(
@@ -229,6 +1221,9 @@ pub fn create_q11_witness_receipt_v2(
   provenance~ : WitnessProvenance,
   concrete_value~ : String,
   covered_premises? : Array[String] = [],
+  item_kind? : WitnessItemKind? = None,
+  proposition? : String = "",
+  premise_propositions? : Array[(String, String)] = [],
   tree_oid~ : String,
   dirty_count? : Int = 0,
   backend? : String = "mars-witness-backend",
@@ -274,6 +1269,25 @@ pub fn create_q11_witness_receipt_v2(
       value: @ev.ExtStringArray(sorted_premises),
     },
   ]
+  match item_kind {
+    Some(ik) =>
+      exts.push({ key: "x-witness.item-kind", value: @ev.ExtString(ik.as_str()) })
+    None => ()
+  }
+  let prop_trimmed = q11_trim(proposition)
+  if prop_trimmed != "" {
+    exts.push({
+      key: "x-witness.proposition",
+      value: @ev.ExtString(prop_trimmed),
+    })
+  }
+  let encoded_pprops = q11_encode_premise_props(premise_propositions)
+  if !encoded_pprops.is_empty() {
+    exts.push({
+      key: "x-witness.premise-propositions",
+      value: @ev.ExtStringArray(encoded_pprops),
+    })
+  }
   match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
@@ -312,6 +1326,10 @@ pub(all) struct WitnessReceiptCheck {
   subject_matches : Bool
   has_concrete_value : Bool
   witness_kind : String
+  witness_item_kind : String
+  proposition : String
+  premise_propositions : Array[String]
+  concrete_value : String
   covered_premises : Array[String]
   receipt_sha256 : String
   error_reason : String
@@ -319,28 +1337,73 @@ pub(all) struct WitnessReceiptCheck {
 
 ///|
 /// Decode real `silverfire-evidence/2` witness Receipt JSON bytes via shared
-/// `@ev.parse_receipt_v2_json` and verify schema, self-digest, non-zero tree OID,
-/// `x-witness.provenance`, target binding, and concrete witness value.
+/// `@ev.parse_receipt_v2_json` (and optional `GateVerifier` trust check) and
+/// verify schema, self-digest, non-zero tree OID, `x-witness.provenance`,
+/// target binding, kind, proposition metadata, and concrete witness value.
 pub fn inspect_q11_witness_receipt_json(
   raw_json : String,
   expected_row~ : String,
   expected_tree~ : String,
+  verifier? : @ev.GateVerifier? = None,
+  expected_envelope_sha256? : String = "",
 ) -> WitnessReceiptCheck {
-  let rec = match @ev.parse_receipt_v2_json(raw_json) {
-    Ok(r) => r
-    Err(e) =>
-      return {
-        decoded_ok: false,
-        verdict_passing: false,
-        provenance: None,
-        provenance_code: -1,
-        tree_valid: false,
-        subject_matches: false,
-        has_concrete_value: false,
-        witness_kind: "",
-        covered_premises: [],
-        receipt_sha256: "",
-        error_reason: "witness-receipt-decode-failed: " + @debug.to_string(e),
+  let rec = match verifier {
+    Some(gv) => {
+      let raw_bytes = @utf8.encode(raw_json)
+      let exp_env = if q11_trim(expected_envelope_sha256) != "" {
+        q11_trim(expected_envelope_sha256)
+      } else {
+        @ev.sha256_bytes_hex(raw_bytes)
+      }
+      match
+        gv.ingest_receipt_bytes(
+          raw_bytes,
+          attachment_store=@ev.AttachmentStore::new(),
+          expected_envelope_sha256=exp_env,
+        ) {
+        Ok(vr) => vr.receipt()
+        Err(e) =>
+          return {
+            decoded_ok: false,
+            verdict_passing: false,
+            provenance: None,
+            provenance_code: -1,
+            tree_valid: false,
+            subject_matches: false,
+            has_concrete_value: false,
+            witness_kind: "",
+            witness_item_kind: "",
+            proposition: "",
+            premise_propositions: [],
+            concrete_value: "",
+            covered_premises: [],
+            receipt_sha256: "",
+            error_reason: "witness-receipt-unverified: " + @debug.to_string(e),
+          }
+      }
+    }
+    None =>
+      match @ev.parse_receipt_v2_json(raw_json) {
+        Ok(r) => r
+        Err(e) =>
+          return {
+            decoded_ok: false,
+            verdict_passing: false,
+            provenance: None,
+            provenance_code: -1,
+            tree_valid: false,
+            subject_matches: false,
+            has_concrete_value: false,
+            witness_kind: "",
+            witness_item_kind: "",
+            proposition: "",
+            premise_propositions: [],
+            concrete_value: "",
+            covered_premises: [],
+            receipt_sha256: "",
+            error_reason: "witness-receipt-decode-failed: " +
+            @debug.to_string(e),
+          }
       }
   }
   let exts = rec.extensions()
@@ -358,6 +1421,11 @@ pub fn inspect_q11_witness_receipt_json(
     "",
   )
   let wkind = q11_ext_string(exts, "x-witness.kind").unwrap_or("")
+  let witem_kind = q11_ext_string(exts, "x-witness.item-kind").unwrap_or("")
+  let prop_text = q11_ext_string(exts, "x-witness.proposition").unwrap_or("")
+  let pprops = q11_ext_string_array(exts, "x-witness.premise-propositions").unwrap_or(
+    [],
+  )
   let covered = q11_ext_string_array(exts, "x-witness.covered-premises").unwrap_or(
     [],
   )
@@ -390,6 +1458,10 @@ pub fn inspect_q11_witness_receipt_json(
     subject_matches: subj_ok,
     has_concrete_value: has_val,
     witness_kind: wkind,
+    witness_item_kind: witem_kind,
+    proposition: prop_text,
+    premise_propositions: q11_copy_strings(pprops),
+    concrete_value: concrete_val,
     covered_premises: q11_copy_strings(covered),
     receipt_sha256: rec.receipt_sha256(),
     error_reason: reason,
@@ -403,6 +1475,7 @@ pub(all) struct WitnessItemSpec {
   row_id : String
   item_kind : WitnessItemKind
   states_program_value_prop : Bool
+  proposition : String
   witness_receipt_json : String?
 }
 
@@ -423,12 +1496,15 @@ pub(all) struct WitnessItemCheckResult {
 }
 
 ///|
-/// Check witness Receipt presence, schema, provenance, and exemptions for a row
-/// (`Q11-01`..`Q11-05`). Directly governed by `@proofs.q11_witness_required_for_item`,
+/// Check witness Receipt presence, schema, provenance, exact item kind, and
+/// deterministic proposition semantics for a row (`Q11-01`..`Q11-05`, `W3-02`).
+/// Directly governed by `@proofs.q11_witness_required_for_item`,
 /// `@proofs.q11_witness_item_admissible`, and `@proofs.q11_assumed_prop_effective_level_rank`.
 pub fn check_item_witness(
   item : WitnessItemSpec,
   expected_tree~ : String,
+  verifier? : @ev.GateVerifier? = None,
+  expected_envelope_sha256? : String = "",
 ) -> WitnessItemCheckResult {
   let effective_states_prop = item.states_program_value_prop ||
     item.item_kind == AssumedProgramValueProp
@@ -436,6 +1512,7 @@ pub fn check_item_witness(
     item.item_kind.code(),
     effective_states_prop,
   )
+  let expected_prop = q11_trim(item.proposition)
   let (
     has_witness,
     decoded_ok,
@@ -445,15 +1522,47 @@ pub fn check_item_witness(
     tree_valid,
     subject_matches,
     has_concrete,
+    witness_kind_matches,
+    proposition_satisfied,
     inspect_err,
   ) = match item.witness_receipt_json {
-    None => (false, false, false, None, -1, false, false, false, "")
+    None =>
+      (
+        false, false, false, None, -1, false, false, false, false, false, "",
+      )
     Some(raw) => {
       let chk = inspect_q11_witness_receipt_json(
         raw,
         expected_row=item.row_id,
         expected_tree~,
+        verifier~,
+        expected_envelope_sha256~,
       )
+      let kind_ok = chk.witness_kind == Q11_WITNESS_KIND_ITEM &&
+        chk.witness_item_kind == item.item_kind.as_str()
+      let prop_present = expected_prop != ""
+      let prop_bound = prop_present &&
+        q11_trim(chk.proposition) == expected_prop
+      let (prop_sat, prop_eval_err) = if !prop_present {
+        (false, "witness-missing-proposition")
+      } else if !prop_bound {
+        (false, "witness-proposition-mismatch")
+      } else {
+        match eval_q11_witness_proposition(expected_prop, chk.concrete_value) {
+          Ok(true) => (true, "")
+          Ok(false) => (false, "witness-proposition-unsatisfied")
+          Err(_) => (false, "witness-proposition-unsatisfied")
+        }
+      }
+      let err = if chk.error_reason != "" {
+        chk.error_reason
+      } else if !kind_ok {
+        "witness-kind-mismatch"
+      } else if !prop_sat {
+        prop_eval_err
+      } else {
+        ""
+      }
       (
         true,
         chk.decoded_ok,
@@ -463,7 +1572,9 @@ pub fn check_item_witness(
         chk.tree_valid,
         chk.subject_matches,
         chk.has_concrete_value,
-        chk.error_reason,
+        kind_ok,
+        prop_sat,
+        err,
       )
     }
   }
@@ -477,6 +1588,8 @@ pub fn check_item_witness(
     tree_valid,
     subject_matches,
     has_concrete,
+    witness_kind_matches,
+    proposition_satisfied,
   )
   let eff_level = match item.item_kind {
     AssumedProgramValueProp =>
@@ -554,16 +1667,30 @@ pub(all) struct JointGivenWitnessResult {
 
 ///|
 /// Require ONE joint witness Receipt covering every declared `GIVEN` premise of
-/// `row_id` simultaneously (`Q11-06`). Separate per-premise witnesses never satisfy
-/// the joint witness rule. Governed directly by `@proofs.q11_joint_given_witness_admissible`.
+/// `row_id` simultaneously AND validating one common assignment against every
+/// GIVEN premise proposition (`Q11-06`, `W3-02`). Separate per-premise witnesses
+/// never satisfy the joint witness rule. Governed directly by
+/// `@proofs.q11_joint_given_witness_admissible`.
 pub fn check_row_joint_given_witness(
   row_id~ : String,
   given_premises~ : Array[String],
   joint_witness_receipt_json~ : String?,
   expected_tree~ : String,
+  premise_propositions? : Array[(String, String)] = [],
+  verifier? : @ev.GateVerifier? = None,
+  expected_envelope_sha256? : String = "",
 ) -> JointGivenWitnessResult {
   let req_premises = @ev.sort_strings_lex(given_premises, dedup=true)
   let given_count = req_premises.length()
+  let expected_prop_map : Map[String, String] = Map([])
+  for pair in premise_propositions {
+    let (pid, prop) = pair
+    let pt = q11_trim(pid)
+    let pr = q11_trim(prop)
+    if pt != "" && pr != "" {
+      expected_prop_map[pt] = pr
+    }
+  }
   let (
     has_joint,
     covers_all,
@@ -573,6 +1700,7 @@ pub fn check_row_joint_given_witness(
     prov_code,
     tree_valid,
     subject_matches,
+    joint_consistent,
     missing_premises,
     inspect_err,
   ) = match joint_witness_receipt_json {
@@ -586,6 +1714,7 @@ pub fn check_row_joint_given_witness(
         -1,
         false,
         false,
+        false,
         q11_copy_strings(req_premises),
         "missing-joint-given-witness",
       )
@@ -594,6 +1723,8 @@ pub fn check_row_joint_given_witness(
         raw,
         expected_row=row_id,
         expected_tree~,
+        verifier~,
+        expected_envelope_sha256~,
       )
       let kind_is_joint = chk.witness_kind == Q11_WITNESS_KIND_JOINT_GIVEN
       let cov_set : Map[String, Bool] = Map([])
@@ -606,12 +1737,61 @@ pub fn check_row_joint_given_witness(
           missing.push(rp)
         }
       }
-      let err = if !kind_is_joint {
-        "witness-not-joint-given-kind"
+      let rec_prop_map = q11_decode_premise_props(chk.premise_propositions)
+      let mut all_props_present = true
+      let mut all_props_match_receipt = true
+      for rp in req_premises {
+        match expected_prop_map.get(rp) {
+          None => all_props_present = false
+          Some(exp_p) =>
+            match rec_prop_map.get(rp) {
+              Some(rec_p) =>
+                if rec_p != exp_p {
+                  all_props_match_receipt = false
+                }
+              None => all_props_match_receipt = false
+            }
+        }
+      }
+      let (consistent, sem_err) = if given_count == 0 {
+        (true, "")
+      } else if !all_props_present {
+        (false, "joint-witness-missing-proposition")
+      } else if !all_props_match_receipt {
+        (false, "joint-witness-proposition-mismatch")
+      } else {
+        match q11_parse_witness_assignment(chk.concrete_value) {
+          Err(_) => (false, "joint-witness-inconsistent")
+          Ok(env) => {
+            let mut all_sat = true
+            for rp in req_premises {
+              let prop = expected_prop_map.get(rp).unwrap_or("")
+              match q11_eval_proposition_with_env(prop, env) {
+                Ok(true) => ()
+                _ => {
+                  all_sat = false
+                  break
+                }
+              }
+            }
+            if all_sat {
+              (true, "")
+            } else {
+              (false, "joint-witness-inconsistent")
+            }
+          }
+        }
+      }
+      let err = if chk.error_reason != "" {
+        chk.error_reason
+      } else if !kind_is_joint {
+        "witness-kind-mismatch"
       } else if !missing.is_empty() {
         "joint-witness-incomplete-given-coverage"
+      } else if !consistent {
+        sem_err
       } else {
-        chk.error_reason
+        ""
       }
       (
         kind_is_joint,
@@ -622,6 +1802,7 @@ pub fn check_row_joint_given_witness(
         chk.provenance_code,
         chk.tree_valid,
         chk.subject_matches,
+        consistent,
         missing,
         err,
       )
@@ -629,7 +1810,7 @@ pub fn check_row_joint_given_witness(
   }
   let ok = @proofs.q11_joint_given_witness_admissible(
     given_count, has_joint, covers_all, decoded_ok, verdict_passing, prov_code,
-    tree_valid, subject_matches,
+    tree_valid, subject_matches, joint_consistent,
   )
   let (rej_code, detail) = if ok {
     ("", "")

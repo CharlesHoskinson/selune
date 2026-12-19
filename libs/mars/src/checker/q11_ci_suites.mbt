@@ -381,6 +381,7 @@ fn q11_execute_single_planted_fault(
           row_id: "A_prop_1",
           item_kind: AssumedProgramValueProp,
           states_program_value_prop: true,
+          proposition: "x > 0",
           witness_receipt_json: None,
         },
         expected_tree=tree_oid,
@@ -393,6 +394,7 @@ fn q11_execute_single_planted_fault(
           row_id: "FC_1",
           item_kind: ForeignContractItem,
           states_program_value_prop: false,
+          proposition: "ptr_valid && limbs < 2^29",
           witness_receipt_json: None,
         },
         expected_tree=tree_oid,
@@ -405,6 +407,7 @@ fn q11_execute_single_planted_fault(
           row_id: "AX_1",
           item_kind: ProofAxiomatizedItem,
           states_program_value_prop: false,
+          proposition: "len(limbs) == 5",
           witness_receipt_json: None,
         },
         expected_tree=tree_oid,
@@ -434,6 +437,11 @@ fn q11_execute_single_planted_fault(
           extensions=[
             { key: "x-witness.kind", value: @ev.ExtString(Q11_WITNESS_KIND_ITEM) },
             {
+              key: "x-witness.item-kind",
+              value: @ev.ExtString(AssumedProgramValueProp.as_str()),
+            },
+            { key: "x-witness.proposition", value: @ev.ExtString("x > 0") },
+            {
               key: "x-witness.provenance",
               value: @ev.ExtString("untrusted-guess"),
             },
@@ -449,6 +457,7 @@ fn q11_execute_single_planted_fault(
           row_id: "A_prov_bad",
           item_kind: AssumedProgramValueProp,
           states_program_value_prop: true,
+          proposition: "x > 0",
           witness_receipt_json: Some(bad_rec),
         },
         expected_tree=tree_oid,
@@ -794,13 +803,16 @@ pub fn run_forged_and_honest_verifier_suite(
   let mut honest_rejected = 0
   let mut forged_accepted = 0
 
-  // Boundary 1: Propositional witness ReceiptV2 (honest formal-inhabitation vs forged self-digest)
+  // Boundary 1: Propositional witness ReceiptV2 (honest formal-inhabitation vs
+  // validly reissued wrong-kind AND false-value semantic controls, W3-02)
   let honest_wit_json = match
     create_q11_witness_receipt_v2(
       row_id="A_prop",
       witness_kind=Q11_WITNESS_KIND_ITEM,
       provenance=FormalInhabitation,
       concrete_value="x = 42",
+      item_kind=Some(AssumedProgramValueProp),
+      proposition="x > 0",
       tree_oid~,
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
@@ -815,32 +827,85 @@ pub fn run_forged_and_honest_verifier_suite(
       row_id: "A_prop",
       item_kind: AssumedProgramValueProp,
       states_program_value_prop: true,
+      proposition: "x > 0",
       witness_receipt_json: Some(honest_wit_json),
     },
     expected_tree=tree_oid,
   ).ok
-  let forged_wit_json = honest_wit_json.replace(old="x = 42", new="x = 99")
+  // Reissued valid-digest wrong-kind control -> MUST fail specifically with witness-kind-mismatch
+  let reissued_wrong_kind_json = match
+    create_q11_witness_receipt_v2(
+      row_id="A_prop",
+      witness_kind=Q11_WITNESS_KIND_ITEM,
+      provenance=FormalInhabitation,
+      concrete_value="x = 42",
+      item_kind=Some(ForeignContractItem),
+      proposition="x > 0",
+      tree_oid~,
+      checker_digest=q11_ci_digest_checker,
+      toolchain_digest=q11_ci_toolchain,
+      issuer=q11_ci_default_issuer(),
+      receipt_provenance=q11_ci_default_prov("witness"),
+    ) {
+    Ok(r) => r.to_canonical_json()
+    Err(_) => ""
+  }
+  // Reissued valid-digest false-value control -> MUST fail specifically with witness-proposition-unsatisfied
+  let reissued_false_val_json = match
+    create_q11_witness_receipt_v2(
+      row_id="A_prop",
+      witness_kind=Q11_WITNESS_KIND_ITEM,
+      provenance=FormalInhabitation,
+      concrete_value="x = -1",
+      item_kind=Some(AssumedProgramValueProp),
+      proposition="x > 0",
+      tree_oid~,
+      checker_digest=q11_ci_digest_checker,
+      toolchain_digest=q11_ci_toolchain,
+      issuer=q11_ci_default_issuer(),
+      receipt_provenance=q11_ci_default_prov("witness"),
+    ) {
+    Ok(r) => r.to_canonical_json()
+    Err(_) => ""
+  }
   let b1_forged_rej = if simulate_forged_pass_boundary == Some("witness") {
     false
   } else {
-    !check_item_witness(
+    let r_wk = check_item_witness(
       {
         row_id: "A_prop",
         item_kind: AssumedProgramValueProp,
         states_program_value_prop: true,
-        witness_receipt_json: Some(forged_wit_json),
+        proposition: "x > 0",
+        witness_receipt_json: Some(reissued_wrong_kind_json),
       },
       expected_tree=tree_oid,
-    ).ok
+    )
+    let r_fv = check_item_witness(
+      {
+        row_id: "A_prop",
+        item_kind: AssumedProgramValueProp,
+        states_program_value_prop: true,
+        proposition: "x > 0",
+        witness_receipt_json: Some(reissued_false_val_json),
+      },
+      expected_tree=tree_oid,
+    )
+    !r_wk.ok &&
+    r_wk.rejection_code == "witness-kind-mismatch" &&
+    !r_fv.ok &&
+    r_fv.rejection_code == "witness-proposition-unsatisfied"
   }
   cases.push({
     boundary: "witness",
     honest_accepted: b1_honest,
     forged_rejected: b1_forged_rej,
-    detail: "propositional witness ReceiptV2",
+    detail: "propositional witness ReceiptV2 (reissued wrong-kind + false-value semantic controls)",
   })
 
-  // Boundary 2: Joint GIVEN witness (honest joint vs partial single-premise witness)
+  // Boundary 2: Joint GIVEN witness (honest common model vs reissued partial &
+  // reissued inconsistent-joint semantic controls, W3-02)
+  let joint_props : Array[(String, String)] = [("G1", "a > 0"), ("G2", "b > a")]
   let honest_joint_json = match
     create_q11_witness_receipt_v2(
       row_id="R_joint",
@@ -848,6 +913,7 @@ pub fn run_forged_and_honest_verifier_suite(
       provenance=PrototypeRuntime,
       concrete_value="state={a:1,b:2}",
       covered_premises=["G1", "G2"],
+      premise_propositions=joint_props,
       tree_oid~,
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
@@ -864,6 +930,28 @@ pub fn run_forged_and_honest_verifier_suite(
       provenance=PrototypeRuntime,
       concrete_value="state={a:1}",
       covered_premises=["G1"],
+      premise_propositions=[("G1", "a > 0")],
+      tree_oid~,
+      checker_digest=q11_ci_digest_checker,
+      toolchain_digest=q11_ci_toolchain,
+      issuer=q11_ci_default_issuer(),
+      receipt_provenance=q11_ci_default_prov("joint-witness"),
+    ) {
+    Ok(r) => r.to_canonical_json()
+    Err(_) => ""
+  }
+  let inconsistent_props : Array[(String, String)] = [
+    ("G1", "x > 0"),
+    ("G2", "x > 5"),
+  ]
+  let reissued_inconsistent_joint_json = match
+    create_q11_witness_receipt_v2(
+      row_id="R_joint",
+      witness_kind=Q11_WITNESS_KIND_JOINT_GIVEN,
+      provenance=PrototypeRuntime,
+      concrete_value="x = 1",
+      covered_premises=["G1", "G2"],
+      premise_propositions=inconsistent_props,
       tree_oid~,
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
@@ -876,24 +964,37 @@ pub fn run_forged_and_honest_verifier_suite(
   let b2_honest = check_row_joint_given_witness(
     row_id="R_joint",
     given_premises=["G1", "G2"],
+    premise_propositions=joint_props,
     joint_witness_receipt_json=Some(honest_joint_json),
     expected_tree=tree_oid,
   ).ok
   let b2_forged_rej = if simulate_forged_pass_boundary == Some("joint-given") {
     false
   } else {
-    !check_row_joint_given_witness(
+    let r_part = check_row_joint_given_witness(
       row_id="R_joint",
       given_premises=["G1", "G2"],
+      premise_propositions=joint_props,
       joint_witness_receipt_json=Some(forged_partial_json),
       expected_tree=tree_oid,
-    ).ok
+    )
+    let r_inc = check_row_joint_given_witness(
+      row_id="R_joint",
+      given_premises=["G1", "G2"],
+      premise_propositions=inconsistent_props,
+      joint_witness_receipt_json=Some(reissued_inconsistent_joint_json),
+      expected_tree=tree_oid,
+    )
+    !r_part.ok &&
+    r_part.rejection_code == "joint-witness-incomplete-given-coverage" &&
+    !r_inc.ok &&
+    r_inc.rejection_code == "joint-witness-inconsistent"
   }
   cases.push({
     boundary: "joint-given",
     honest_accepted: b2_honest,
     forged_rejected: b2_forged_rej,
-    detail: "joint GIVEN witness ReceiptV2",
+    detail: "joint GIVEN witness ReceiptV2 (reissued partial + inconsistent-joint semantic controls)",
   })
 
   // Boundary 3: Link ReceiptV2 (honest complete link receipt vs forged level-inflated receipt)
@@ -995,6 +1096,8 @@ pub fn run_forged_and_honest_verifier_suite(
       witness_kind=Q11_WITNESS_KIND_ITEM,
       provenance=FormalInhabitation,
       concrete_value="x = 42",
+      item_kind=Some(AssumedProgramValueProp),
+      proposition="x > 0",
       tree_oid~,
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
