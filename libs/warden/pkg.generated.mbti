@@ -23,6 +23,8 @@ pub const EXPECTED_SF_ABI_VERSION : UInt32 = 0x00010000
 
 pub const MAX_TRACKED_GRAPHIFY_BYTES : Int64 = 15728640
 
+pub const NO_APPLICABLE_INPUTS_REASON : String = "no-applicable-inputs"
+
 pub const SCQA_APP_BUNDLE_PATH : String = "site/play/selunecraft_app_mbt.mjs"
 
 pub const SCQA_CHILDREN_DIR_PREFIX : String = "games/selunecraft/spec/receipts/children/"
@@ -593,6 +595,7 @@ pub struct TickExecutionRecorder {
 pub fn TickExecutionRecorder::finalize(Self) -> Result[TickCheckInventory, String]
 pub fn TickExecutionRecorder::is_active(Self, String) -> Bool
 pub fn TickExecutionRecorder::new(WardenCheckRegistry, ResolvedCheckPlan) -> Self
+pub fn TickExecutionRecorder::record_conditional(Self, String, Int32) -> Unit
 pub fn TickExecutionRecorder::record_executed(Self, String) -> Unit
 pub fn TickExecutionRecorder::record_overlay_skipped(Self, OverlayTickRecord, String) -> Unit
 pub fn TickExecutionRecorder::record_skipped(Self, String, String) -> Unit

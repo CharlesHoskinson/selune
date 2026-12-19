@@ -2500,6 +2500,11 @@ pub fn TickExecutionRecorder::record_executed(
 }
 
 ///|
+/// Canonical skip reason emitted when an active conditional check inspected zero
+/// applicable target files/inputs (`W2-08`).
+pub const NO_APPLICABLE_INPUTS_REASON : String = "no-applicable-inputs"
+
+///|
 /// Record that active check `check_id` was explicitly skipped with a concrete non-empty reason.
 pub fn TickExecutionRecorder::record_skipped(
   self : TickExecutionRecorder,
@@ -2516,6 +2521,26 @@ pub fn TickExecutionRecorder::record_skipped(
           reason: trim_q09(reason),
         }
       }
+  }
+}
+
+///|
+/// Record a conditional check as executed ONLY when it actually inspected
+/// `inspected_count >= 1` applicable targets; otherwise record it in
+/// `skipped_checks` with explicit reason `"no-applicable-inputs"` (`W2-08`),
+/// preserving the complete disjoint partition invariant.
+pub fn TickExecutionRecorder::record_conditional(
+  self : TickExecutionRecorder,
+  check_id : String,
+  inspected_count : Int,
+) -> Unit {
+  if !self.is_active(check_id) {
+    return
+  }
+  if inspected_count > 0 {
+    self.record_executed(check_id)
+  } else {
+    self.record_skipped(check_id, NO_APPLICABLE_INPUTS_REASON)
   }
 }
 

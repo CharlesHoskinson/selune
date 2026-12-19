@@ -1009,6 +1009,11 @@ fn run_live_tick(
   let attr_high_evidences : Array[String] = []
   let mut mars_pins_total = 0
   let mut mars_pins_verified = 0
+  let mut cag004_inspected = 0
+  let mut api001_inspected = 0
+  let mut err001_inspected = 0
+  let mut mars_inspected = 0
+  let mut attr_inspected = 0
 
   for rel in files {
     if rel.has_prefix("libs/") &&
@@ -1037,12 +1042,15 @@ fn run_live_tick(
           ) {
           None => ()
           Some(src) => {
+            cag004_inspected = cag004_inspected + 1
             for f in @warden.check_crypto_unsafe_api(rel, src) {
               findings.push(f)
             }
+            api001_inspected = api001_inspected + 1
             for f in @warden.check_negative_crypto_api(rel, src) {
               findings.push(f)
             }
+            err001_inspected = err001_inspected + 1
             for f in @warden.check_error_discard_and_shell_loops(rel, src) {
               findings.push(f)
             }
@@ -1134,6 +1142,7 @@ fn run_live_tick(
           }
           mars_pins_verified = mars_pins_verified +
             @warden.count_verified_mars_pins(sum, actual)
+          mars_inspected = mars_inspected + 1
           for f in @warden.evaluate_mars_checks(sum, actual) {
             findings.push(f)
           }
@@ -1153,6 +1162,7 @@ fn run_live_tick(
         ) {
         None => ()
         Some(txt) => {
+          attr_inspected = attr_inspected + 1
           let af = @warden.check_ai_attribution_lines(rel, txt, cfg)
           for f in af {
             if f.severity == @warden.Severity::Critical {
@@ -1166,25 +1176,14 @@ fn run_live_tick(
     }
   }
 
-  // Record MARS and core attribution scan handlers after actual scan pass completed.
-  if recorder.is_active("WD-MARS-001") {
-    recorder.record_executed("WD-MARS-001")
-  }
-  if recorder.is_active("WD-MARS-002") {
-    recorder.record_executed("WD-MARS-002")
-  }
-  if recorder.is_active("WD-MARS-003") {
-    recorder.record_executed("WD-MARS-003")
-  }
-  if recorder.is_active("WD-CAG-004") {
-    recorder.record_executed("WD-CAG-004")
-  }
-  if recorder.is_active("WD-ATTR-001") {
-    recorder.record_executed("WD-ATTR-001")
-  }
-  if recorder.is_active("WD-ATTR-002") {
-    recorder.record_executed("WD-ATTR-002")
-  }
+  // Record MARS, crypto-API, and core attribution scan handlers strictly from actual
+  // inspected target counts (zero targets -> skipped with "no-applicable-inputs", W2-08).
+  recorder.record_conditional("WD-MARS-001", mars_inspected)
+  recorder.record_conditional("WD-MARS-002", mars_inspected)
+  recorder.record_conditional("WD-MARS-003", mars_inspected)
+  recorder.record_conditional("WD-CAG-004", cag004_inspected)
+  recorder.record_conditional("WD-ATTR-001", attr_inspected)
+  recorder.record_conditional("WD-ATTR-002", attr_inspected)
 
   if attr_high_evidences.length() > 0 {
     // Sort deterministically so evidence listing is order-independent
@@ -1227,13 +1226,15 @@ fn run_live_tick(
   }
 
   // 4a. .mbti staleness (skipped in --scope crypto)
+  let mut mbti_inspected = 0
   if !crypto_only {
     let pairs : Array[@warden.MtimePair] = []
     pkg_mbti_mtime.each(fn(dir, mbti_pair) {
       let (mbti_rel, mbti_mt) = mbti_pair
       match pkg_latest_mbt.get(dir) {
         None => ()
-        Some((src_rel, src_mt)) =>
+        Some((src_rel, src_mt)) => {
+          mbti_inspected = mbti_inspected + 1
           if src_mt > mbti_mt + 2L {
             pairs.push({
               source_path: src_rel,
@@ -1243,12 +1244,13 @@ fn run_live_tick(
               label: "mbti",
             })
           }
+        }
       }
     })
     for f in @warden.check_mtime_staleness(pairs) {
       findings.push(f)
     }
-    recorder.record_executed("WD-MBTI-001")
+    recorder.record_conditional("WD-MBTI-001", mbti_inspected)
   } else {
     recorder.record_skipped(
       "WD-MBTI-001",
@@ -1409,8 +1411,8 @@ fn run_live_tick(
   for f in @warden.check_mirror_digest_parity(mirror_pairs) {
     findings.push(f)
   }
-  recorder.record_executed("WD-DRIFT-001")
-  recorder.record_executed("WD-STALE-001")
+  // WD-DRIFT-001 and WD-STALE-001 are recorded after step 8a proof-scope scan completes
+  // so both mirror_pairs and proof_scope_files are reflected accurately (W2-08).
 
   // 5. Permanent 36-gate cryptographic hard-gate checklist presence & completeness (CAG-01..CAG-36)
   //    + WD-CAG-005 receipt-presence gate (silverfire_evidence_paths JSON & receipt_paths)
@@ -1455,9 +1457,10 @@ fn run_live_tick(
   if recorder.is_active("WD-CAG-002") {
     recorder.record_executed("WD-CAG-002")
   }
-  if recorder.is_active("WD-CAG-003") {
-    recorder.record_executed("WD-CAG-003")
-  }
+  recorder.record_conditional(
+    "WD-CAG-003",
+    if cag_json_exists { 1 } else { 0 },
+  )
   let cag_receipt_refs = if cag_json_exists {
     @warden.extract_checklist_receipt_refs(cag_json_content)
   } else {
@@ -1503,11 +1506,11 @@ fn run_live_tick(
   ) {
     findings.push(f)
   }
-  if recorder.is_active("WD-CAG-005") {
-    recorder.record_executed("WD-CAG-005")
-  }
+  recorder.record_conditional("WD-CAG-005", cag_receipt_refs.length())
 
   // 5b. SF-01 (`WD-CAG-006`) + `WD-ARENA-001` on RFC 6979 CT & guarded workspace sources
+  let mut cag006_inspected = 0
+  let mut arena001_inspected = 0
   let rfc6979_ct_targets : Array[String] = [
     "libs/crypto_ffi/csrc/mbcrypto.c",
     "libs/crypto_field/secret_rfc6979.mbt",
@@ -1526,10 +1529,12 @@ fn run_live_tick(
         ) {
         None => ()
         Some(ct_src) => {
+          cag006_inspected = cag006_inspected + 1
           for f in @warden.check_rfc6979_ct_hygiene(ct_rel, ct_src) {
             findings.push(f)
           }
           if ct_rel == "libs/crypto_ffi/csrc/mbcrypto.c" {
+            arena001_inspected = arena001_inspected + 1
             for f in @warden.check_secret_workspace_stack_escape(ct_rel, ct_src) {
               findings.push(f)
             }
@@ -1553,10 +1558,12 @@ fn run_live_tick(
         failed_reads,
       ) {
       None => ()
-      Some(mbti_src) =>
+      Some(mbti_src) => {
+        api001_inspected = api001_inspected + 1
         for f in @warden.check_negative_crypto_api(neg_mbti_rel, mbti_src) {
           findings.push(f)
         }
+      }
     }
   }
 
@@ -1576,10 +1583,12 @@ fn run_live_tick(
           failed_reads,
         ) {
         None => ()
-        Some(err_src) =>
+        Some(err_src) => {
+          err001_inspected = err001_inspected + 1
           for f in @warden.check_error_discard_and_shell_loops(err_rel, err_src) {
             findings.push(f)
           }
+        }
       }
     }
   }
@@ -1596,27 +1605,21 @@ fn run_live_tick(
         failed_reads,
       ) {
       None => ()
-      Some(hdr_src) =>
+      Some(hdr_src) => {
+        arena001_inspected = arena001_inspected + 1
         for f in @warden.check_secret_workspace_stack_escape(
           mbcrypto_h_rel,
           hdr_src,
         ) {
           findings.push(f)
         }
+      }
     }
   }
-  if recorder.is_active("WD-CAG-006") {
-    recorder.record_executed("WD-CAG-006")
-  }
-  if recorder.is_active("WD-API-001") {
-    recorder.record_executed("WD-API-001")
-  }
-  if recorder.is_active("WD-ERR-001") {
-    recorder.record_executed("WD-ERR-001")
-  }
-  if recorder.is_active("WD-ARENA-001") {
-    recorder.record_executed("WD-ARENA-001")
-  }
+  recorder.record_conditional("WD-CAG-006", cag006_inspected)
+  recorder.record_conditional("WD-API-001", api001_inspected)
+  recorder.record_conditional("WD-ERR-001", err001_inspected)
+  recorder.record_conditional("WD-ARENA-001", arena001_inspected)
 
   // 6. SIM-6 (`WD-RCPT-001`): OpenSpec JSON receipt integrity check. A root
   //    with no openspec/changes/ (or, under --scope project, no change folder
@@ -1629,12 +1632,18 @@ fn run_live_tick(
       rcpt_dir_count = rcpt_dir_count + 1
     }
   }
+  let rcpt_has_subject = receipt_entries.length() > 0 ||
+    rcpt_selune_tree ||
+    (rcpt_changes_dir && !(scope == "project" && rcpt_dir_count == 0))
   for f in @warden.check_receipt_integrity_scoped(
     receipt_entries, scope, rcpt_selune_tree, rcpt_changes_dir, rcpt_dir_count,
   ) {
     findings.push(f)
   }
-  recorder.record_executed("WD-RCPT-001")
+  recorder.record_conditional(
+    "WD-RCPT-001",
+    if rcpt_has_subject { 1 } else { 0 },
+  )
 
   // 7. SIM-4 (`WD-ABI-001`): Silverfire SF_ABI_VERSION & SFMT_MAGIC cross-surface parity
   let abi_specs : Array[(String, String)] = [
@@ -1887,6 +1896,14 @@ fn run_live_tick(
   ) {
     findings.push(f)
   }
+  recorder.record_conditional(
+    "WD-DRIFT-001",
+    mirror_pairs.length() + proof_scope_files.length(),
+  )
+  recorder.record_conditional(
+    "WD-STALE-001",
+    mirror_pairs.length() + mbti_inspected,
+  )
 
   // 8b. V032-H-040: Versioned primitive manifests & manifest-driven invariants
   let schema_rel = "docs/crypto-assurance/primitive-manifests/schema.json"

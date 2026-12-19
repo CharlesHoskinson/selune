@@ -991,4 +991,43 @@ test "w2_08_negative_controls_crypto_attr_and_complete_disjoint_tick_partition" 
     }
     Err(msg) => abort("expected complete TickExecutionRecorder to succeed: " + msg)
   }
+
+  // (f) W2-08 r3: TickExecutionRecorder::record_conditional records checks with 0 applicable
+  // inputs in skipped_checks with reason "no-applicable-inputs" (NOT executed_checks), and
+  // records checks with >= 1 applicable inputs in executed_checks, preserving complete disjoint partition!
+  let cond_rec = TickExecutionRecorder::new(reg, plan)
+  for def in plan.active_checks {
+    if def.id.has_prefix("WD-HOST-") || def.id == "WD-GIT-001" {
+      cond_rec.record_skipped(def.id, "scope=crypto skips host/git checks")
+    } else if def.id == "WD-API-001" ||
+      def.id == "WD-CAG-004" ||
+      def.id == "WD-ERR-001" ||
+      def.id == "WD-CAG-006" ||
+      def.id == "WD-ARENA-001" {
+      cond_rec.record_conditional(def.id, 0)
+    } else {
+      cond_rec.record_conditional(def.id, 1)
+    }
+  }
+  match cond_rec.finalize() {
+    Ok(inv) => {
+      assert_true(validate_tick_inventory_partition(reg, inv) is Ok(_))
+      assert_false(inv.executed_checks.contains("WD-API-001"))
+      assert_false(inv.executed_checks.contains("WD-CAG-004"))
+      assert_false(inv.executed_checks.contains("WD-ERR-001"))
+      assert_false(inv.executed_checks.contains("WD-CAG-006"))
+      assert_false(inv.executed_checks.contains("WD-ARENA-001"))
+      assert_true(inv.executed_checks.contains("WD-ATTR-001"))
+      let mut found_api_skip = false
+      for sk in inv.skipped_checks {
+        if sk.id == "WD-API-001" {
+          assert_eq(sk.reason, NO_APPLICABLE_INPUTS_REASON)
+          found_api_skip = true
+        }
+      }
+      assert_true(found_api_skip)
+    }
+    Err(msg) =>
+      abort("expected conditional TickExecutionRecorder to succeed: " + msg)
+  }
 }
