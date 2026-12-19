@@ -939,6 +939,20 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     rows: rows_with_audit,
   }
   let tree = t08_wb_tree40("a")
+  let tc_dig = "tc:sha256:" + t08_sha256_utf8_hex("real-toolchain-lock-bytes-wb-v1")
+  let proof_src = "theorem proofA : 1 + 1 = 2 := rfl\ntheorem proofB : 2 + 2 = 4 := rfl\n"
+  let proof_dig = t08_sha256_utf8_hex(proof_src)
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_backend_lane("selune-lean4-prover")
+  let trust_cat = @ev.TrustCatalog::new(
+    catalog_name="wb-strict-zero-axiom",
+    catalog_sha256=t08_sha256_utf8_hex("wb-strict-zero-axiom"),
+  )
+  let gv = @ev.GateVerifier::new(issuers~, trust_catalog=trust_cat)
+  let rs = @ev.ReadStore::new()
+  ignore(rs.store_utf8(path="borrow.mars", src))
+  ignore(rs.store_utf8(path="BorrowProofs.lean", proof_src))
+  let att = @ev.AttachmentStore::new()
   let mk_ev = fn(
     row : String,
     target : String,
@@ -946,21 +960,19 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     tr : String,
     sdig : String,
   ) {
-    let run_json = match
-      make_verified_case_proof_run_receipt_v2(
-        row, target, cases, Proved, tr, "borrow.mars", sdig,
-      ) {
-      Ok(j) => j
-      Err(e) => abort(e)
-    }
-    make_verified_case_evidence(
+    wb_t08_make_gate_evidence(
       row,
       target,
       cases,
-      Proved,
       tr,
-      source_digest=sdig,
-      proof_run_receipt_json=run_json,
+      "borrow.mars",
+      sdig,
+      "BorrowProofs.lean",
+      proof_dig,
+      tc_dig,
+      "selune-lean4-prover",
+      "2026-12-19T19:00:00Z",
+      "2026-12-19T19:00:01Z",
     )
   }
   let ev_a = mk_ev("Row1", "Mod.proofA", ["case_a"], tree, src_digest)
@@ -969,6 +981,10 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     audited_res,
     expected_tree_sha=tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep_audit_only.ok)
   assert_eq(rep_audit_only.covered_cases, 0)
@@ -980,6 +996,10 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     verified_evidence=[ev_a],
     expected_tree_sha=tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep.ok)
   assert_eq(rep.covered_cases, 1)
@@ -998,6 +1018,10 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     verified_evidence=[ev_a],
     expected_tree_sha=tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep_ev_only_a.ok)
   assert_eq(rep_ev_only_a.covered_cases, 1)
@@ -1005,7 +1029,8 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
   assert_true(rep_ev_only_a.uncovered_cases.contains(("Row2", "case_x")))
 
   // Positive control: sealed verified evidence explicitly bound to EVERY (row_id, proof_target, cases),
-  // current tree, current source digest, and verified ReceiptV2 proof run covers cleanly!
+  // current tree, current source digest, real toolchain.lock digest, proof source ReadStore, and
+  // independent GateVerifier covers cleanly!
   let ev_b = mk_ev("Row1", "Mod.proofB", ["case_b"], tree, src_digest)
   let ev_r2 = mk_ev("Row2", "Mod.proofA", ["case_x"], tree, src_digest)
   let rep_full = extract_document_case_coverage(
@@ -1013,11 +1038,114 @@ test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proo
     verified_evidence=[ev_a, ev_b, ev_r2],
     expected_tree_sha=tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_true(rep_full.ok)
   assert_eq(rep_full.covered_cases, 3)
   assert_eq(rep_full.complete_rows, 2)
   assert_true(rep_full.uncovered_cases.is_empty())
+}
+
+///|
+fn wb_t08_seal_case_evidence(
+  row_id : String,
+  proof_target : String,
+  named_cases : Array[String],
+  verdict : EvidenceVerdict,
+  tree_sha : String,
+  source_digest : String,
+  proof_run_receipt_json : String,
+) -> VerifiedCaseProofEvidence {
+  let run_sha = match @ev.parse_receipt_v2_json(proof_run_receipt_json) {
+    Ok(r) => r.receipt_sha256()
+    Err(_) => ""
+  }
+  let env_sha = t08_sha256_utf8_hex(proof_run_receipt_json)
+  let base : VerifiedCaseProofEvidence = {
+    schema: Q04_EVIDENCE_SCHEMA_V2,
+    row_id,
+    proof_target,
+    named_cases,
+    verdict,
+    tree_sha,
+    source_digest,
+    proof_run_receipt_sha256: run_sha,
+    proof_run_envelope_sha256: env_sha,
+    proof_run_receipt_json,
+    evidence_sha256: "",
+  }
+  { ..base, evidence_sha256: compute_verified_case_evidence_sha256(base) }
+}
+
+///|
+fn wb_t08_make_gate_evidence(
+  row_id : String,
+  proof_target : String,
+  named_cases : Array[String],
+  tree_sha : String,
+  ledger_path : String,
+  ledger_digest : String,
+  proof_src_path : String,
+  proof_src_digest : String,
+  toolchain_digest : String,
+  issuer_id : String,
+  started_at : String,
+  finished_at : String,
+  per_goal_axioms? : Array[@ev.GoalAxioms] = [],
+) -> VerifiedCaseProofEvidence {
+  let reads : Array[@ev.ReadEntry] = [{ path: ledger_path, sha256: ledger_digest }]
+  if proof_src_path != "" {
+    reads.push({ path: proof_src_path, sha256: proof_src_digest })
+  }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-case-proof-target", value: @ev.ExtString(proof_target) },
+    { key: "x-case-source-digest", value: @ev.ExtString(ledger_digest) },
+    { key: "x-case-verified-cases", value: @ev.ExtStringArray(named_cases) },
+  ]
+  if proof_src_path != "" {
+    exts.push({ key: "x-case-proof-source", value: @ev.ExtString(proof_src_path) })
+    exts.push({
+      key: "x-case-proof-source-digest",
+      value: @ev.ExtString(proof_src_digest),
+    })
+  }
+  let rec_json = match
+    @ev.ReceiptV2::create(
+      kind=@ev.ReceiptKind::Evidence,
+      result=@ev.EvidenceStatus::Proved,
+      evidence_level=@ev.EvidenceLevel::L3,
+      tree=tree_sha,
+      dirty_count=0,
+      row=row_id,
+      method_name="lean4-case-proof-audit",
+      backend="lean4",
+      checker_digest=t08_sha256_utf8_hex("silverfire-mars-case-coverage-v2"),
+      toolchain_digest~,
+      limits={ timeout_s: 300, memory_mb: None, cpu_cores: None },
+      reads~,
+      attachments=[],
+      per_goal_axioms~,
+      named_assumptions=[],
+      issuer={ id: issuer_id, role: @ev.IssuerRole::BackendLane },
+      provenance={
+        started_at,
+        finished_at,
+        exit_code: 0,
+        tool: "lean",
+        command: ["elan", "run", "leanprover/lean4:v4.36.0", "lean", proof_src_path],
+        host: "tyr",
+      },
+      extensions=exts,
+    ) {
+    Ok(r) => r.to_canonical_json()
+    Err(_) => abort("wb ReceiptV2::create failed")
+  }
+  wb_t08_seal_case_evidence(
+    row_id, proof_target, named_cases, Proved, tree_sha, ledger_digest, rec_json,
+  )
 }
 
 ///|
@@ -1146,11 +1274,32 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     audited_rows: ["Row1"],
     rows: rows_with_audit,
   }
+  let tc_dig = "tc:sha256:" + t08_sha256_utf8_hex("real-toolchain-lock-bytes-wb-v2")
+  let synthetic_tc = "tc:sha256:" +
+    t08_sha256_utf8_hex("silverfire-mars-case-audit-toolchain-v1")
+  let proof_src = "theorem proofA : 1 + 1 = 2 := rfl\n"
+  let proof_dig = t08_sha256_utf8_hex(proof_src)
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_backend_lane("selune-lean4-prover")
+  let trust_cat = @ev.TrustCatalog::new(
+    catalog_name="wb-strict-zero-axiom",
+    catalog_sha256=t08_sha256_utf8_hex("wb-strict-zero-axiom"),
+  )
+  let gv = @ev.GateVerifier::new(issuers~, trust_catalog=trust_cat)
+  let rs = @ev.ReadStore::new()
+  ignore(rs.store_utf8(path="audit_fallback.mars", src))
+  ignore(rs.store_utf8(path="AuditProofs.lean", proof_src))
+  let att = @ev.AttachmentStore::new()
+
   // 1. Audit-only fallback deleted: ZERO evidence -> covers 0!
   let rep_no_ev = extract_document_case_coverage(
     audited_res,
     expected_tree_sha=cur_tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep_no_ev.ok)
   assert_eq(rep_no_ev.covered_cases, 0)
@@ -1158,84 +1307,87 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
   assert_true(rep_no_ev.uncovered_cases.contains(("Row1", "C2")))
 
   // 2. Adding second case C2 to already-audited proof covering ONLY [C1] -> C2 MUST fail!
-  let run_c1 = match
-    make_verified_case_proof_run_receipt_v2(
-      "Row1", "Mod.proofA", ["C1"], Proved, cur_tree, "audit_fallback.mars",
-      src_digest,
-    ) {
-    Ok(j) => j
-    Err(e) => fail(e)
-  }
-  let ev_c1_only = make_verified_case_evidence(
+  let ev_c1_only = wb_t08_make_gate_evidence(
     "Row1",
     "Mod.proofA",
     ["C1"],
-    Proved,
     cur_tree,
-    source_digest=src_digest,
-    proof_run_receipt_json=run_c1,
+    "audit_fallback.mars",
+    src_digest,
+    "AuditProofs.lean",
+    proof_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
   )
   let rep_c1_only = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_c1_only],
     expected_tree_sha=cur_tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep_c1_only.ok)
   assert_eq(rep_c1_only.covered_cases, 1)
   assert_true(rep_c1_only.uncovered_cases.contains(("Row1", "C2")))
 
   // 3. Reusing old tree's verified record against new current tree -> REJECTED!
-  let run_old_tree = match
-    make_verified_case_proof_run_receipt_v2(
-      "Row1", "Mod.proofA", ["C1", "C2"], Proved, old_tree, "audit_fallback.mars",
-      src_digest,
-    ) {
-    Ok(j) => j
-    Err(e) => fail(e)
-  }
-  let ev_old_tree = make_verified_case_evidence(
+  let ev_old_tree = wb_t08_make_gate_evidence(
     "Row1",
     "Mod.proofA",
     ["C1", "C2"],
-    Proved,
     old_tree,
-    source_digest=src_digest,
-    proof_run_receipt_json=run_old_tree,
+    "audit_fallback.mars",
+    src_digest,
+    "AuditProofs.lean",
+    proof_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
   )
   let rep_old_tree = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_old_tree],
     expected_tree_sha=cur_tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep_old_tree.ok)
   assert_eq(rep_old_tree.covered_cases, 0)
   assert_true(rep_old_tree.rejected_claims.join(" ").contains("tree-oid-mismatch"))
 
   // 4. Source-digest mismatch -> REJECTED!
-  let run_stale_src = match
-    make_verified_case_proof_run_receipt_v2(
-      "Row1", "Mod.proofA", ["C1", "C2"], Proved, cur_tree, "audit_fallback.mars",
-      other_src_digest,
-    ) {
-    Ok(j) => j
-    Err(e) => fail(e)
-  }
-  let ev_stale_src = make_verified_case_evidence(
+  let ev_stale_src = wb_t08_make_gate_evidence(
     "Row1",
     "Mod.proofA",
     ["C1", "C2"],
-    Proved,
     cur_tree,
-    source_digest=other_src_digest,
-    proof_run_receipt_json=run_stale_src,
+    "audit_fallback.mars",
+    other_src_digest,
+    "AuditProofs.lean",
+    proof_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
   )
   let rep_stale_src = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_stale_src],
     expected_tree_sha=cur_tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep_stale_src.ok)
   assert_eq(rep_stale_src.covered_cases, 0)
@@ -1244,14 +1396,14 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
   )
 
   // 5. Raw self-attested record lacking verified ReceiptV2 proof run -> REJECTED!
-  let ev_unverified = make_verified_case_evidence(
+  let ev_unverified = wb_t08_seal_case_evidence(
     "Row1",
     "Mod.proofA",
     ["C1", "C2"],
     Proved,
     cur_tree,
-    source_digest=src_digest,
-    proof_run_receipt_json="{}",
+    src_digest,
+    "{}",
   )
   assert_true(
     decode_verified_case_evidence_json(
@@ -1264,6 +1416,10 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     verified_evidence=[ev_unverified],
     expected_tree_sha=cur_tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_false(rep_unver.ok)
   assert_eq(rep_unver.covered_cases, 0)
@@ -1271,29 +1427,195 @@ test "W2-11 r3: reject audit-only fallback for added case C2, old tree reuse, so
     rep_unver.rejected_claims.join(" ").contains("unverified-proof-run"),
   )
 
-  // 6. Positive control: exact matching current tree + real source digest + verified ReceiptV2 proof run + [C1, C2] -> PASSES!
-  let run_full = match
-    make_verified_case_proof_run_receipt_v2(
-      "Row1", "Mod.proofA", ["C1", "C2"], Proved, cur_tree, "audit_fallback.mars",
-      src_digest,
-    ) {
-    Ok(j) => j
-    Err(e) => fail(e)
-  }
-  let ev_full = make_verified_case_evidence(
+  // 6. W2-11 fu negative controls: old constructed self-sealed positive (even when ALL seals agree!),
+  //    unregistered issuer, synthetic literal toolchain, epoch 1970 timestamp, undeclared sorryAx,
+  //    and missing proof-source ReadStore entry -> ALL REJECTED FAIL-CLOSED!
+  let ev_legacy_constructed = wb_t08_make_gate_evidence(
     "Row1",
     "Mod.proofA",
     ["C1", "C2"],
-    Proved,
     cur_tree,
-    source_digest=src_digest,
-    proof_run_receipt_json=run_full,
+    "audit_fallback.mars",
+    src_digest,
+    "",
+    "",
+    synthetic_tc,
+    "backend-lane:lean4",
+    "1970-01-01T00:00:00Z",
+    "1970-01-01T00:00:00Z",
   )
+  let rep_legacy_unreg = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_legacy_constructed],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+  )
+  assert_false(rep_legacy_unreg.ok)
+  assert_eq(rep_legacy_unreg.covered_cases, 0)
+  assert_true(
+    rep_legacy_unreg.rejected_claims.join(" ").contains("unauthorized-issuer"),
+  )
+
+  // Even if someone registers "backend-lane:lean4", synthetic toolchain / epoch / missing proof-source STILL rejected!
+  let issuers_legacy = @ev.IssuerRegistry::new()
+  issuers_legacy.register_backend_lane("backend-lane:lean4")
+  let gv_legacy = @ev.GateVerifier::new(
+    issuers=issuers_legacy,
+    trust_catalog=trust_cat,
+  )
+  let rep_legacy_tc = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_legacy_constructed],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv_legacy),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+  )
+  assert_false(rep_legacy_tc.ok)
+  assert_eq(rep_legacy_tc.covered_cases, 0)
+  assert_true(
+    rep_legacy_tc.rejected_claims.join(" ").contains("toolchain-digest-mismatch"),
+  )
+
+  // Synthetic epoch 1970 timestamp rejected even with valid issuer & toolchain
+  let ev_epoch = wb_t08_make_gate_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    cur_tree,
+    "audit_fallback.mars",
+    src_digest,
+    "AuditProofs.lean",
+    proof_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "1970-01-01T00:00:00Z",
+    "1970-01-01T00:00:00Z",
+  )
+  let rep_epoch = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_epoch],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+  )
+  assert_false(rep_epoch.ok)
+  assert_eq(rep_epoch.covered_cases, 0)
+  assert_true(
+    rep_epoch.rejected_claims.join(" ").contains("synthetic-provenance"),
+  )
+
+  // Undeclared sorryAx rejected by libs/evidence TrustCatalog inside GateVerifier!
+  let ev_sorry = wb_t08_make_gate_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    cur_tree,
+    "audit_fallback.mars",
+    src_digest,
+    "AuditProofs.lean",
+    proof_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
+    per_goal_axioms=[{ goal: "Mod.proofA", axioms: ["sorryAx"] }],
+  )
+  let rep_sorry = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_sorry],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+  )
+  assert_false(rep_sorry.ok)
+  assert_eq(rep_sorry.covered_cases, 0)
+  assert_true(
+    rep_sorry.rejected_claims.join(" ").contains("trust-catalog-rejected"),
+  )
+
+  // Missing proof-source read rejected fail-closed!
+  let ev_no_proof_src = wb_t08_make_gate_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    cur_tree,
+    "audit_fallback.mars",
+    src_digest,
+    "",
+    "",
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
+  )
+  let rep_no_ps = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_no_proof_src],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
+  )
+  assert_false(rep_no_ps.ok)
+  assert_eq(rep_no_ps.covered_cases, 0)
+  assert_true(
+    rep_no_ps.rejected_claims.join(" ").contains("missing-proof-source-read"),
+  )
+
+  // Missing GateVerifier rejected fail-closed!
+  let ev_full = wb_t08_make_gate_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["C1", "C2"],
+    cur_tree,
+    "audit_fallback.mars",
+    src_digest,
+    "AuditProofs.lean",
+    proof_dig,
+    tc_dig,
+    "selune-lean4-prover",
+    "2026-12-19T19:00:00Z",
+    "2026-12-19T19:00:01Z",
+  )
+  let rep_no_gv = extract_document_case_coverage(
+    audited_res,
+    verified_evidence=[ev_full],
+    expected_tree_sha=cur_tree,
+    expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+  )
+  assert_false(rep_no_gv.ok)
+  assert_eq(rep_no_gv.covered_cases, 0)
+  assert_true(
+    rep_no_gv.rejected_claims.join(" ").contains("missing-gate-verifier"),
+  )
+
+  // 7. Positive control: exact matching current tree + real source & proof-source ReadStore
+  //    + real toolchain.lock digest + independent GateVerifier + [C1, C2] -> PASSES!
   let rep_ok = extract_document_case_coverage(
     audited_res,
     verified_evidence=[ev_full],
     expected_tree_sha=cur_tree,
     expected_source_digest=src_digest,
+    expected_toolchain_digest=tc_dig,
+    gate_verifier=Some(gv),
+    read_store=Some(rs),
+    attachment_store=Some(att),
   )
   assert_true(rep_ok.ok)
   assert_eq(rep_ok.covered_cases, 2)

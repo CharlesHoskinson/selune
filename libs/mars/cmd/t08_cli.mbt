@@ -655,15 +655,136 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
 }
 
 ///|
+fn t08_store_disk_file_in_read_store(
+  rs : @ev.ReadStore,
+  raw_arg : String,
+  abs_path : String,
+  mars_dir : String,
+  repo_root : String,
+) -> Result[Unit, String] {
+  let bytes = @fs.read_file_to_bytes(abs_path) catch {
+    _ => return Err("W2-11: cannot read trusted input file '" + raw_arg + "'")
+  }
+  ignore(rs.store_bytes(path=abs_path, bytes))
+  if raw_arg != "" && raw_arg != abs_path {
+    ignore(rs.store_bytes(path=raw_arg, bytes))
+  }
+  let dir_pref = if mars_dir.has_suffix("/") { mars_dir } else { mars_dir + "/" }
+  if abs_path.has_prefix(dir_pref) {
+    let rel_dir = abs_path[dir_pref.length():].to_owned()
+    if rel_dir != "" {
+      ignore(rs.store_bytes(path=rel_dir, bytes))
+    }
+  }
+  if repo_root != "" {
+    let repo_pref = if repo_root.has_suffix("/") {
+      repo_root
+    } else {
+      repo_root + "/"
+    }
+    if abs_path.has_prefix(repo_pref) {
+      let rel_repo = abs_path[repo_pref.length():].to_owned()
+      if rel_repo != "" {
+        ignore(rs.store_bytes(path=rel_repo, bytes))
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+fn t08_load_ev_trust_catalog_json(
+  path : String,
+) -> Result[@ev.TrustCatalog, String] {
+  let raw = @fs.read_file_to_string(path) catch {
+    _ => return Err("W2-11: cannot read --trust-catalog '" + path + "'")
+  }
+  let file_sha = match sha256_file_hex(path) {
+    Ok(h) => h
+    Err(e) => return Err("W2-11: cannot hash --trust-catalog '" + path + "': " + e)
+  }
+  let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
+    _ => return Err("W2-11: invalid JSON in --trust-catalog '" + path + "'")
+  }
+  guard parsed is Object(m) else {
+    return Err("W2-11: --trust-catalog root must be a JSON object")
+  }
+  let catalog_name = match m.get("catalog_name") {
+    Some(String(s)) if trim_str(s) != "" => trim_str(s)
+    _ => return Err("W2-11: --trust-catalog missing non-empty 'catalog_name'")
+  }
+  let catalog_sha256 = match m.get("catalog_sha256") {
+    Some(String(s)) if trim_str(s).length() == 64 => trim_str(s)
+    None => file_sha
+    _ => return Err("W2-11: --trust-catalog invalid 'catalog_sha256'")
+  }
+  let tc = @ev.TrustCatalog::new(catalog_name~, catalog_sha256~)
+  match m.get("entries") {
+    Some(Array(arr)) =>
+      for item in arr {
+        guard item is Object(em) else {
+          return Err("W2-11: --trust-catalog entry must be an object")
+        }
+        let goal = match em.get("goal") {
+          Some(String(s)) if trim_str(s) != "" => trim_str(s)
+          _ => return Err("W2-11: --trust-catalog entry missing 'goal'")
+        }
+        let allowed_axioms : Array[String] = []
+        match em.get("allowed_axioms") {
+          Some(Array(ax_arr)) =>
+            for ax in ax_arr {
+              match ax {
+                String(s) => allowed_axioms.push(s)
+                _ =>
+                  return Err("W2-11: --trust-catalog allowed_axioms must be strings")
+              }
+            }
+          None => ()
+          _ => return Err("W2-11: --trust-catalog allowed_axioms must be an array")
+        }
+        let allowed_assumptions : Array[String] = []
+        match em.get("allowed_assumptions") {
+          Some(Array(as_arr)) =>
+            for a in as_arr {
+              match a {
+                String(s) => allowed_assumptions.push(s)
+                _ =>
+                  return Err(
+                    "W2-11: --trust-catalog allowed_assumptions must be strings",
+                  )
+              }
+            }
+          None => ()
+          _ =>
+            return Err(
+              "W2-11: --trust-catalog allowed_assumptions must be an array",
+            )
+        }
+        tc.add_entry(goal~, allowed_axioms~, allowed_assumptions~)
+      }
+    None => ()
+    _ => return Err("W2-11: --trust-catalog 'entries' must be an array")
+  }
+  Ok(tc)
+}
+
+///|
 /// Per-row-case discharge coverage CLI command (`Q14-21`, `Q14-22`, `W2-11`).
 /// Strictly rejects plain-text `--verified-proof` name assertions on the
-/// production coverage gate; requires sealed `--evidence <file.json>` bound to
-/// exact `(row_id, proof_target, named_cases)`, live current git `HEAD^{tree}`,
-/// exact ledger source SHA-256, and a verified embedded `ReceiptV2` proof run.
+/// production coverage gate; requires sealed `--evidence <file.json>` verified
+/// directly through independent `libs/evidence` `GateVerifier::ingest_receipt_bytes`
+/// (`IssuerRegistry`, `TrustCatalog`, outer envelope SHA-256, `ReadStore`,
+/// `AttachmentStore`), bound to real `toolchain.lock` SHA-256, live git
+/// `HEAD^{tree}`, exact ledger & proof-source bytes on disk, and non-epoch prover provenance.
 fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 check-case-coverage <file.mars> [--tree <git-tree-oid>] [--evidence <verified_case_evidence.json>]... [--format json|text]"
+  let usage = "Usage: mars1 check-case-coverage <file.mars> [--tree <git-tree-oid>] [--toolchain-lock <toolchain.lock>] [--issuer <backend-lane-id>]... [--trust-catalog <catalog.json>] [--proof-source <path>]... [--attachment <path>]... [--evidence <verified_case_evidence.json>]... [--format json|text]"
   let mut mars_file = ""
   let mut tree_override = ""
+  let mut toolchain_lock_path = ""
+  let mut trust_catalog_path = ""
+  let trusted_issuers : Array[String] = []
+  let proof_sources : Array[String] = []
+  let attachment_paths : Array[String] = []
   let evidence_paths : Array[String] = []
   let mut json_mode = false
   let mut i = 2
@@ -672,10 +793,29 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     if a == "--verified-proof" {
       return (
         2,
-        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> bound to exact (row_id, proof_target, named_cases), current tree, source digest, and verified ReceiptV2 proof run",
+        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> verified by independent libs/evidence GateVerifier (IssuerRegistry, TrustCatalog, toolchain.lock, ReadStore, and live prover provenance)",
       )
     } else if a == "--tree" && i + 1 < args.length() {
       tree_override = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--toolchain-lock" && i + 1 < args.length() {
+      toolchain_lock_path = args[i + 1]
+      i = i + 2
+    } else if a == "--issuer" && i + 1 < args.length() {
+      let id = trim_str(args[i + 1])
+      if id == "" {
+        return (2, "W2-11: --issuer must be non-empty")
+      }
+      trusted_issuers.push(id)
+      i = i + 2
+    } else if a == "--trust-catalog" && i + 1 < args.length() {
+      trust_catalog_path = args[i + 1]
+      i = i + 2
+    } else if a == "--proof-source" && i + 1 < args.length() {
+      proof_sources.push(args[i + 1])
+      i = i + 2
+    } else if a == "--attachment" && i + 1 < args.length() {
+      attachment_paths.push(args[i + 1])
       i = i + 2
     } else if a == "--evidence" && i + 1 < args.length() {
       evidence_paths.push(args[i + 1])
@@ -706,9 +846,20 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   if mars_file == "" {
     return (2, usage)
   }
-  // W2-11: Resolve actual current git tree OID and actual ledger source bytes SHA-256!
+  // W2-11: Resolve actual current git tree OID, git repo root, real toolchain.lock digest,
+  // and actual on-disk ledger + proof source bytes!
   let abs_mars = host_realpath(mars_file)
   let mars_dir = path_dirname(abs_mars)
+  let (git_root_rc, git_root_out, _) = run_capture(
+    ["git", "-C", mars_dir, "rev-parse", "--show-toplevel"],
+    "",
+    [],
+  )
+  let git_repo_root = if git_root_rc == 0 {
+    host_realpath(trim_str(@utf8.decode_lossy(git_root_out)))
+  } else {
+    ""
+  }
   let resolved_tree = match rm_resolve_git_tree_oid(mars_dir) {
     Ok(live_tree) => {
       if tree_override != "" && tree_override != live_tree {
@@ -732,6 +883,25 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
         e,
       )
   }
+  let resolved_lock_path = if toolchain_lock_path != "" {
+    host_realpath(toolchain_lock_path)
+  } else {
+    match t08_find_toolchain_lock(mars_dir) {
+      Some(p) => p
+      None =>
+        return (
+          2,
+          "W2-11[toolchain-digest-mismatch]: cannot locate toolchain.lock from '" +
+          mars_file +
+          "'; pass --toolchain-lock <path>",
+        )
+    }
+  }
+  let expected_toolchain_digest = match
+    t08_compute_toolchain_digest(resolved_lock_path) {
+    Ok(tc) => tc
+    Err(e) => return (2, "W2-11[toolchain-digest-mismatch]: " + e)
+  }
   let actual_source_digest = match sha256_file_hex(abs_mars) {
     Ok(h) => h
     Err(e) =>
@@ -739,6 +909,62 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
         2,
         "W2-11: cannot hash ledger source file '" + mars_file + "': " + e,
       )
+  }
+  let issuers = @ev.IssuerRegistry::new()
+  for id in trusted_issuers {
+    issuers.register_backend_lane(id)
+  }
+  let trust_catalog = if trust_catalog_path != "" {
+    match t08_load_ev_trust_catalog_json(trust_catalog_path) {
+      Ok(tc) => tc
+      Err(e) => return (2, e)
+    }
+  } else {
+    @ev.TrustCatalog::new(
+      catalog_name="silverfire-strict-zero-axiom",
+      catalog_sha256=pr_sha256_utf8_hex("silverfire-strict-zero-axiom"),
+    )
+  }
+  let gate_verifier = @ev.GateVerifier::new(issuers~, trust_catalog~)
+  let read_store = @ev.ReadStore::new()
+  match
+    t08_store_disk_file_in_read_store(
+      read_store, mars_file, abs_mars, mars_dir, git_repo_root,
+    ) {
+    Ok(_) => ()
+    Err(e) => return (2, e)
+  }
+  for ps in proof_sources {
+    let abs_ps = host_realpath(ps)
+    if !(@fs.is_file(abs_ps) catch { _ => false }) {
+      return (
+        2,
+        "W2-11[read-store-mismatch]: --proof-source '" +
+        ps +
+        "' does not exist on disk",
+      )
+    }
+    match
+      t08_store_disk_file_in_read_store(
+        read_store, ps, abs_ps, mars_dir, git_repo_root,
+      ) {
+      Ok(_) => ()
+      Err(e) => return (2, e)
+    }
+  }
+  let attachment_store = @ev.AttachmentStore::new()
+  for ap in attachment_paths {
+    let abs_ap = host_realpath(ap)
+    let raw_att = @fs.read_file_to_bytes(abs_ap) catch {
+      _ => return (2, "W2-11: cannot read --attachment '" + ap + "'")
+    }
+    ignore(
+      attachment_store.store_bytes(
+        name=ap,
+        media_type="application/octet-stream",
+        raw_att,
+      ),
+    )
   }
   let verified_evidence : Array[@checker.VerifiedCaseProofEvidence] = []
   for ep in evidence_paths {
@@ -757,6 +983,20 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
+  // Load any declared `lean-import` files from the MARS document into ReadStore from disk.
+  for d in doc.directives {
+    if d.kind == "lean-import" && d.target_path != "" {
+      let p = resolve_rel_path(mars_dir, d.target_path)
+      let abs_p = host_realpath(p)
+      if (@fs.is_file(abs_p) catch { _ => false }) {
+        ignore(
+          t08_store_disk_file_in_read_store(
+            read_store, d.target_path, abs_p, mars_dir, git_repo_root,
+          ),
+        )
+      }
+    }
+  }
   let (ctx, _) = build_check_context_full(mars_file, doc, false, None)
   let res = @checker.check_document(doc, ctx)
   let rep = @checker.extract_document_case_coverage(
@@ -764,6 +1004,10 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     verified_evidence~,
     expected_tree_sha=resolved_tree,
     expected_source_digest=actual_source_digest,
+    expected_toolchain_digest~,
+    gate_verifier=Some(gate_verifier),
+    read_store=Some(read_store),
+    attachment_store=Some(attachment_store),
   )
   let out = if json_mode {
     @checker.encode_case_coverage_report_json(rep)

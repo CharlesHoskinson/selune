@@ -2128,92 +2128,161 @@ pub(all) struct VerifiedCaseProofEvidence {
   tree_sha : String
   source_digest : String
   proof_run_receipt_sha256 : String
+  proof_run_envelope_sha256 : String
   proof_run_receipt_json : String
   evidence_sha256 : String
 }
 
 ///|
-fn t08_verdict_to_ev_status(v : EvidenceVerdict) -> @ev.EvidenceStatus {
-  match v {
-    Proved => @ev.EvidenceStatus::Proved
-    Passed => @ev.EvidenceStatus::Passed
-    Failed => @ev.EvidenceStatus::Failed
-    Disproved => @ev.EvidenceStatus::Disproved
-    Counterexample => @ev.EvidenceStatus::Counterexample
-    Timeout => @ev.EvidenceStatus::Timeout
-    Unknown => @ev.EvidenceStatus::Unknown
-    Unsupported => @ev.EvidenceStatus::Unsupported
-    Cancelled => @ev.EvidenceStatus::Cancelled
-    ToolError => @ev.EvidenceStatus::ToolError
-  }
+fn t08_is_synthetic_case_toolchain_digest(tc : String) -> Bool {
+  let trimmed = tc.trim().to_owned()
+  let legacy_hex = t08_sha256_utf8_hex("silverfire-mars-case-audit-toolchain-v1")
+  trimmed == legacy_hex || trimmed == "tc:sha256:" + legacy_hex
 }
 
 ///|
-fn t08_level_to_ev_level(l : EvidenceLevel) -> @ev.EvidenceLevel {
-  match l {
-    L0 => @ev.EvidenceLevel::L0
-    L1 => @ev.EvidenceLevel::L1
-    L2 => @ev.EvidenceLevel::L2
-    L3 => @ev.EvidenceLevel::L3
+fn t08_parse_ascii_uint(s : String, start : Int, len : Int) -> Int? {
+  if start < 0 || len <= 0 || start + len > s.length() {
+    return None
   }
+  let mut acc = 0
+  for i = 0; i < len; i = i + 1 {
+    let cu = s.code_unit_at(start + i).to_int()
+    if cu < 0x30 || cu > 0x39 {
+      return None
+    }
+    acc = acc * 10 + (cu - 0x30)
+  }
+  Some(acc)
 }
 
 ///|
-/// Construct a canonical sealed `libs/evidence` `ReceiptV2` JSON document for a
-/// verified per-case proof run (`W2-11`) using typed Q01-05 `x-case-*` extension slots.
-pub fn make_verified_case_proof_run_receipt_v2(
-  row_id : String,
+/// Require a valid non-epoch ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SS[.fff]Z`,
+/// year in `[2024, 2100]`), rejecting synthetic `1970-01-01T00:00:00Z` fixtures (`W2-11`).
+fn t08_is_valid_non_epoch_utc_timestamp(raw : String) -> Bool {
+  let ts = raw.trim().to_owned()
+  let n = ts.length()
+  if n < 20 || ts.code_unit_at(n - 1).to_int() != 0x5A {
+    return false
+  }
+  if ts.code_unit_at(4).to_int() != 0x2D ||
+    ts.code_unit_at(7).to_int() != 0x2D ||
+    ts.code_unit_at(10).to_int() != 0x54 ||
+    ts.code_unit_at(13).to_int() != 0x3A ||
+    ts.code_unit_at(16).to_int() != 0x3A {
+    return false
+  }
+  if n > 20 {
+    if ts.code_unit_at(19).to_int() != 0x2E || n == 21 {
+      return false
+    }
+    for i = 20; i < n - 1; i = i + 1 {
+      let cu = ts.code_unit_at(i).to_int()
+      if cu < 0x30 || cu > 0x39 {
+        return false
+      }
+    }
+  }
+  let year = match t08_parse_ascii_uint(ts, 0, 4) {
+    Some(v) => v
+    None => return false
+  }
+  let month = match t08_parse_ascii_uint(ts, 5, 2) {
+    Some(v) => v
+    None => return false
+  }
+  let day = match t08_parse_ascii_uint(ts, 8, 2) {
+    Some(v) => v
+    None => return false
+  }
+  let hour = match t08_parse_ascii_uint(ts, 11, 2) {
+    Some(v) => v
+    None => return false
+  }
+  let minute = match t08_parse_ascii_uint(ts, 14, 2) {
+    Some(v) => v
+    None => return false
+  }
+  let second = match t08_parse_ascii_uint(ts, 17, 2) {
+    Some(v) => v
+    None => return false
+  }
+  year >= 2024 &&
+  year <= 2100 &&
+  month >= 1 &&
+  month <= 12 &&
+  day >= 1 &&
+  day <= 31 &&
+  hour >= 0 &&
+  hour <= 23 &&
+  minute >= 0 &&
+  minute <= 59 &&
+  second >= 0 &&
+  second <= 59
+}
+
+///|
+fn t08_utc_prefix_leq(a : String, b : String) -> Bool {
+  let pa = a.trim().to_owned()
+  let pb = b.trim().to_owned()
+  if pa.length() < 19 || pb.length() < 19 {
+    return false
+  }
+  for i = 0; i < 19; i = i + 1 {
+    let ca = pa.code_unit_at(i).to_int()
+    let cb = pb.code_unit_at(i).to_int()
+    if ca < cb {
+      return true
+    }
+    if ca > cb {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn t08_is_proof_source_path(path : String) -> Bool {
+  let p = path.trim().to_owned().to_lower()
+  if p == "" || p.has_suffix(".mars") {
+    return false
+  }
+  p.has_suffix(".lean") ||
+  p.has_suffix(".mbt") ||
+  p.has_suffix(".mbtp") ||
+  p.has_suffix(".qnt") ||
+  p.has_suffix(".ec") ||
+  p.has_suffix(".jazz") ||
+  p.has_suffix(".why") ||
+  p.has_suffix(".mlw")
+}
+
+///|
+fn t08_proof_source_mentions_target(
+  src_bytes : Bytes,
   proof_target : String,
-  named_cases : Array[String],
-  verdict : EvidenceVerdict,
-  tree_sha : String,
-  source_path : String,
-  source_digest : String,
-  toolchain_digest? : String = "",
-  backend? : String = "lean4",
-  evidence_level? : EvidenceLevel = L3,
-) -> Result[String, String] {
-  let tc = if dp_is_blank(toolchain_digest) {
-    "tc:sha256:" + t08_sha256_utf8_hex("silverfire-mars-case-audit-toolchain-v1")
-  } else {
-    toolchain_digest
+) -> Bool {
+  let target = proof_target.trim().to_owned()
+  if target == "" {
+    return false
   }
-  let checker_digest = t08_sha256_utf8_hex("silverfire-mars-case-coverage-v2")
-  match
-    @ev.ReceiptV2::create(
-      kind=@ev.ReceiptKind::Evidence,
-      result=t08_verdict_to_ev_status(verdict),
-      evidence_level=t08_level_to_ev_level(evidence_level),
-      tree=tree_sha,
-      dirty_count=0,
-      row=row_id,
-      method_name="mars-case-proof-audit",
-      backend~,
-      checker_digest~,
-      toolchain_digest=tc,
-      limits={ timeout_s: 300, memory_mb: None, cpu_cores: None },
-      reads=[{ path: source_path, sha256: source_digest }],
-      attachments=[],
-      per_goal_axioms=[],
-      named_assumptions=[],
-      issuer={ id: "backend-lane:" + backend, role: @ev.IssuerRole::BackendLane },
-      provenance={
-        started_at: "1970-01-01T00:00:00Z",
-        finished_at: "1970-01-01T00:00:00Z",
-        exit_code: 0,
-        tool: backend,
-        command: [backend, proof_target],
-        host: "silverfire-lane",
-      },
-      extensions=[
-        { key: "x-case-proof-target", value: @ev.ExtString(proof_target) },
-        { key: "x-case-source-digest", value: @ev.ExtString(source_digest) },
-        { key: "x-case-verified-cases", value: @ev.ExtStringArray(named_cases) },
-      ],
-    ) {
-    Ok(rec) => Ok(rec.to_canonical_json())
-    Err(_) => Err("W2-11: failed to construct verified proof-run ReceiptV2")
+  let txt = @utf8.decode_lossy(src_bytes)
+  if txt.contains(target) {
+    return true
   }
+  let mut last_dot = -1
+  for i = 0; i < target.length(); i = i + 1 {
+    if target.code_unit_at(i).to_int() == 0x2E {
+      last_dot = i
+    }
+  }
+  if last_dot >= 0 && last_dot + 1 < target.length() {
+    let tail = target[last_dot + 1:].to_owned()
+    if tail.length() > 0 && txt.contains(tail) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -2234,39 +2303,9 @@ pub fn compute_verified_case_evidence_sha256(
   t08_len_prefix(sb, ev.tree_sha)
   t08_len_prefix(sb, ev.source_digest)
   t08_len_prefix(sb, ev.proof_run_receipt_sha256)
+  t08_len_prefix(sb, ev.proof_run_envelope_sha256)
   t08_len_prefix(sb, ev.proof_run_receipt_json)
   t08_sha256_utf8_hex(sb.to_string())
-}
-
-///|
-/// Construct a sealed `VerifiedCaseProofEvidence` bound to `(row_id, proof_target,
-/// named_cases, tree_sha, source_digest)` and a verified `ReceiptV2` proof run (`W2-11`).
-pub fn make_verified_case_evidence(
-  row_id : String,
-  proof_target : String,
-  named_cases : Array[String],
-  verdict : EvidenceVerdict,
-  tree_sha : String,
-  source_digest~ : String,
-  proof_run_receipt_json~ : String,
-) -> VerifiedCaseProofEvidence {
-  let run_sha = match @ev.parse_receipt_v2_json(proof_run_receipt_json) {
-    Ok(r) => r.receipt_sha256()
-    Err(_) => ""
-  }
-  let base : VerifiedCaseProofEvidence = {
-    schema: Q04_EVIDENCE_SCHEMA_V2,
-    row_id,
-    proof_target,
-    named_cases,
-    verdict,
-    tree_sha,
-    source_digest,
-    proof_run_receipt_sha256: run_sha,
-    proof_run_receipt_json,
-    evidence_sha256: "",
-  }
-  { ..base, evidence_sha256: compute_verified_case_evidence_sha256(base) }
 }
 
 ///|
@@ -2296,6 +2335,8 @@ pub fn encode_verified_case_evidence_json(
   sb.write_string(t08_json_escape(ev.source_digest))
   sb.write_string(",\"proof_run_receipt_sha256\":")
   sb.write_string(t08_json_escape(ev.proof_run_receipt_sha256))
+  sb.write_string(",\"proof_run_envelope_sha256\":")
+  sb.write_string(t08_json_escape(ev.proof_run_envelope_sha256))
   sb.write_string(",\"proof_run_receipt_json\":")
   sb.write_string(t08_json_escape(ev.proof_run_receipt_json))
   sb.write_string(",\"evidence_sha256\":")
@@ -2305,13 +2346,21 @@ pub fn encode_verified_case_evidence_json(
 }
 
 ///|
-/// Verify that a `VerifiedCaseProofEvidence` carries a genuine, sealed, verified
-/// `libs/evidence` `ReceiptV2` proof run matching `expected_tree_sha`,
-/// `expected_source_digest`, `(row_id, proof_target)`, and exact non-wildcard cases (`W2-11`).
+/// Verify that a `VerifiedCaseProofEvidence` carries a genuine, independently
+/// gate-verified `libs/evidence` `ReceiptV2` proof run through
+/// `GateVerifier::ingest_receipt_bytes` (`IssuerRegistry`, outer envelope SHA-256,
+/// canonical self-digest, `AttachmentStore`, `ReadStore`, `TrustCatalog`), bound to
+/// real `toolchain.lock`, live git `HEAD^{tree}`, non-epoch prover provenance,
+/// real proof-source `reads[]` bytes on disk, `(row_id, proof_target)`, and exact
+/// non-wildcard cases (`W2-11`).
 fn t08_verify_case_proof_run(
   ev : VerifiedCaseProofEvidence,
   expected_tree_sha : String,
   expected_source_digest : String,
+  expected_toolchain_digest : String,
+  gate_verifier : @ev.GateVerifier,
+  read_store : @ev.ReadStore,
+  attachment_store : @ev.AttachmentStore,
 ) -> Result[Array[String], String] {
   if ev.schema != Q04_EVIDENCE_SCHEMA_V2 {
     return Err("W2-11: invalid evidence schema '" + ev.schema + "'")
@@ -2352,24 +2401,86 @@ fn t08_verify_case_proof_run(
       "'",
     )
   }
+  if !t08_is_valid_toolchain_digest(expected_toolchain_digest) ||
+    t08_is_synthetic_case_toolchain_digest(expected_toolchain_digest) {
+    return Err(
+      "W2-11[toolchain-digest-mismatch]: missing or synthetic expected toolchain.lock digest '" +
+      expected_toolchain_digest +
+      "'",
+    )
+  }
   if dp_is_blank(ev.proof_run_receipt_json) ||
-    !dp_is_lower_hex_64(ev.proof_run_receipt_sha256) {
+    !dp_is_lower_hex_64(ev.proof_run_receipt_sha256) ||
+    !dp_is_lower_hex_64(ev.proof_run_envelope_sha256) {
     return Err(
-      "W2-11[unverified-proof-run]: missing verified ReceiptV2 proof run binding",
+      "W2-11[unverified-proof-run]: missing verified ReceiptV2 proof run or envelope digest binding",
     )
   }
-  let ev_rec = match @ev.parse_receipt_v2_json(ev.proof_run_receipt_json) {
-    Ok(r) => r
-    Err(_) =>
+  // Independent libs/evidence GateVerifier ingestion:
+  // Enforces IssuerRegistry, outer raw-bytes envelope SHA-256, canonical self-digest,
+  // AttachmentStore, ReadStore (real on-disk bytes for every reads[] entry),
+  // dual-prelude pre-payload barrier, strict payload decode, and TrustCatalog!
+  let raw_receipt_bytes = @utf8.encode(ev.proof_run_receipt_json)
+  let verified_rec = match
+    gate_verifier.ingest_receipt_bytes(
+      raw_receipt_bytes,
+      attachment_store~,
+      expected_envelope_sha256=ev.proof_run_envelope_sha256,
+      read_store=Some(read_store),
+    ) {
+    Ok(vr) => vr
+    Err(e) => {
+      let (tag, detail) = match e {
+        @ev.UnauthorizedIssuer(issuer_id~, role~, kind~) =>
+          (
+            "unauthorized-issuer",
+            "unauthorized issuer '" + issuer_id + "' (role=" + role + ", kind=" + kind + ")",
+          )
+        @ev.EnvelopeDigestMismatch(expected~, actual~) =>
+          (
+            "envelope-digest-mismatch",
+            "envelope SHA-256 mismatch (expected=" + expected + ", actual=" + actual + ")",
+          )
+        @ev.ReadUnavailable(p) =>
+          ("read-store-mismatch", "read unavailable in ReadStore: '" + p + "'")
+        @ev.ReadDigestMismatch(path~, expected~, actual~) =>
+          (
+            "read-store-mismatch",
+            "read digest mismatch for '" + path + "' (expected=" + expected + ", actual=" + actual + ")",
+          )
+        @ev.UndeclaredAxiom(goal~, axiom~) =>
+          (
+            "trust-catalog-rejected",
+            "undeclared axiom '" + axiom + "' on goal '" + goal + "'",
+          )
+        @ev.UndeclaredAssumption(goal~, assumption~) =>
+          (
+            "trust-catalog-rejected",
+            "undeclared assumption '" + assumption + "' on goal '" + goal + "'",
+          )
+        @ev.ReceiptSelfDigestMismatch(expected~, actual~) =>
+          (
+            "unverified-proof-run",
+            "receipt self-digest mismatch (expected=" + expected + ", actual=" + actual + ")",
+          )
+        @ev.AttachmentMissing(a) =>
+          ("unverified-proof-run", "attachment missing: " + a)
+        @ev.AttachmentDigestMismatch(name~, expected~, actual~) =>
+          (
+            "unverified-proof-run",
+            "attachment digest mismatch for '" + name + "' (expected=" + expected + ", actual=" + actual + ")",
+          )
+        _ => ("unverified-proof-run", "libs/evidence GateVerifier rejection")
+      }
       return Err(
-        "W2-11[unverified-proof-run]: embedded proof_run_receipt_json failed shared ReceiptV2 decode/seal verification",
+        "W2-11[" +
+        tag +
+        "]: libs/evidence GateVerifier rejected proof run receipt: " +
+        detail,
       )
+    }
   }
-  if ev_rec.verify_self_digest() is Err(_) {
-    return Err(
-      "W2-11[unverified-proof-run]: embedded ReceiptV2 self-digest failed",
-    )
-  }
+  let ev_rec = verified_rec.receipt()
   if ev_rec.receipt_sha256() != ev.proof_run_receipt_sha256 {
     return Err(
       "W2-11[unverified-proof-run]: proof_run_receipt_sha256 does not match verified ReceiptV2 seal",
@@ -2416,21 +2527,44 @@ fn t08_verify_case_proof_run(
       "'",
     )
   }
-  let mut read_src_ok = false
-  for rd in ev_rec.reads() {
-    if rd.sha256 == expected_source_digest {
-      read_src_ok = true
-    }
-  }
-  if !read_src_ok {
+  if t08_is_synthetic_case_toolchain_digest(ev_rec.toolchain_digest()) ||
+    ev_rec.toolchain_digest() != expected_toolchain_digest {
     return Err(
-      "W2-11[source-digest-mismatch]: embedded ReceiptV2 reads[] does not bind current source_digest '" +
-      expected_source_digest +
+      "W2-11[toolchain-digest-mismatch]: ReceiptV2 toolchain_digest '" +
+      ev_rec.toolchain_digest() +
+      "' != expected toolchain.lock digest '" +
+      expected_toolchain_digest +
       "'",
+    )
+  }
+  let prov = ev_rec.provenance()
+  if prov.exit_code != 0 {
+    return Err(
+      "W2-11[synthetic-provenance]: proof run ReceiptV2 exit_code must be 0 (got " +
+      prov.exit_code.to_string() +
+      ")",
+    )
+  }
+  if !t08_is_valid_non_epoch_utc_timestamp(prov.started_at) ||
+    !t08_is_valid_non_epoch_utc_timestamp(prov.finished_at) ||
+    !t08_utc_prefix_leq(prov.started_at, prov.finished_at) {
+    return Err(
+      "W2-11[synthetic-provenance]: proof run ReceiptV2 timestamps ('" +
+      prov.started_at +
+      "' .. '" +
+      prov.finished_at +
+      "') must be real non-epoch UTC timestamps",
+    )
+  }
+  if dp_is_blank(prov.tool) || prov.command.length() < 2 {
+    return Err(
+      "W2-11[synthetic-provenance]: proof run ReceiptV2 missing real prover command provenance",
     )
   }
   let mut rec_target = ""
   let mut rec_src_dig = ""
+  let mut rec_proof_src_path = ""
+  let mut rec_proof_src_dig = ""
   let rec_cases : Array[String] = []
   for slot in ev_rec.extensions() {
     if slot.key == "x-case-proof-target" {
@@ -2441,6 +2575,16 @@ fn t08_verify_case_proof_run(
     } else if slot.key == "x-case-source-digest" {
       match slot.value {
         @ev.ExtString(s) => rec_src_dig = s
+        _ => ()
+      }
+    } else if slot.key == "x-case-proof-source" {
+      match slot.value {
+        @ev.ExtString(s) => rec_proof_src_path = s.trim().to_owned()
+        _ => ()
+      }
+    } else if slot.key == "x-case-proof-source-digest" {
+      match slot.value {
+        @ev.ExtString(s) => rec_proof_src_dig = s.trim().to_owned()
         _ => ()
       }
     } else if slot.key == "x-case-verified-cases" {
@@ -2471,6 +2615,57 @@ fn t08_verify_case_proof_run(
       "'",
     )
   }
+  if !t08_is_proof_source_path(rec_proof_src_path) ||
+    !dp_is_lower_hex_64(rec_proof_src_dig) ||
+    rec_proof_src_dig == expected_source_digest {
+    return Err(
+      "W2-11[missing-proof-source-read]: ReceiptV2 must bind a real proof source artifact via x-case-proof-source and x-case-proof-source-digest",
+    )
+  }
+  let mut read_ledger_ok = false
+  let mut read_proof_src_ok = false
+  for rd in ev_rec.reads() {
+    if rd.sha256 == expected_source_digest {
+      read_ledger_ok = true
+    }
+    if rd.path == rec_proof_src_path && rd.sha256 == rec_proof_src_dig {
+      read_proof_src_ok = true
+    }
+  }
+  if !read_ledger_ok {
+    return Err(
+      "W2-11[source-digest-mismatch]: embedded ReceiptV2 reads[] does not bind current source_digest '" +
+      expected_source_digest +
+      "'",
+    )
+  }
+  if !read_proof_src_ok {
+    return Err(
+      "W2-11[missing-proof-source-read]: embedded ReceiptV2 reads[] does not bind proof source '" +
+      rec_proof_src_path +
+      "' with digest '" +
+      rec_proof_src_dig +
+      "'",
+    )
+  }
+  match read_store.get_raw(rec_proof_src_path) {
+    Some(proof_bytes) =>
+      if !t08_proof_source_mentions_target(proof_bytes, ev.proof_target) {
+        return Err(
+          "W2-11[proof-target-not-in-source]: proof source '" +
+          rec_proof_src_path +
+          "' does not declare target '" +
+          ev.proof_target +
+          "'",
+        )
+      }
+    None =>
+      return Err(
+        "W2-11[read-store-mismatch]: proof source '" +
+        rec_proof_src_path +
+        "' unavailable in ReadStore",
+      )
+  }
   let verified_cases : Array[String] = []
   for cn in ev.named_cases {
     let trimmed = cn.trim().to_owned()
@@ -2494,8 +2689,10 @@ fn t08_verify_case_proof_run(
 }
 
 ///|
-/// Decode and cryptographically verify a `VerifiedCaseProofEvidence` JSON record
-/// including its embedded `libs/evidence` `ReceiptV2` proof-run binding (`W2-11`).
+/// Decode and verify the outer seal of a `VerifiedCaseProofEvidence` JSON record
+/// (`W2-11`). Full ReceiptV2 issuer/envelope/read-store/trust-catalog verification
+/// runs exclusively through `libs/evidence` `GateVerifier::ingest_receipt_bytes`
+/// inside `extract_document_case_coverage`.
 pub fn decode_verified_case_evidence_json(
   raw : String,
 ) -> Result[VerifiedCaseProofEvidence, String] {
@@ -2564,6 +2761,14 @@ pub fn decode_verified_case_evidence_json(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let proof_run_envelope_sha256 = match
+    t08_req_json_str(m, "proof_run_envelope_sha256") {
+    Ok(v) => v
+    Err(_) =>
+      return Err(
+        "W2-11[envelope-digest-missing]: missing required field 'proof_run_envelope_sha256'",
+      )
+  }
   let proof_run_receipt_json = match
     t08_req_json_str(m, "proof_run_receipt_json") {
     Ok(v) => v
@@ -2582,6 +2787,7 @@ pub fn decode_verified_case_evidence_json(
     tree_sha,
     source_digest,
     proof_run_receipt_sha256,
+    proof_run_envelope_sha256,
     proof_run_receipt_json,
     evidence_sha256,
   }
@@ -2595,18 +2801,11 @@ pub fn decode_verified_case_evidence_json(
       "')",
     )
   }
-  // Verify embedded ReceiptV2 proof run structure & seal immediately on decode!
-  let ev_rec = match @ev.parse_receipt_v2_json(ev.proof_run_receipt_json) {
-    Ok(r) => r
-    Err(_) =>
-      return Err(
-        "W2-11[unverified-proof-run]: missing or invalid embedded ReceiptV2 proof run",
-      )
-  }
-  if ev_rec.verify_self_digest() is Err(_) ||
-    ev_rec.receipt_sha256() != ev.proof_run_receipt_sha256 {
+  if dp_is_blank(ev.proof_run_receipt_json) ||
+    !dp_is_lower_hex_64(ev.proof_run_receipt_sha256) ||
+    !dp_is_lower_hex_64(ev.proof_run_envelope_sha256) {
     return Err(
-      "W2-11[unverified-proof-run]: embedded ReceiptV2 proof run seal mismatch",
+      "W2-11[unverified-proof-run]: missing ReceiptV2 payload or digest bindings",
     )
   }
   Ok(ev)
@@ -2634,10 +2833,16 @@ pub fn extract_document_case_coverage(
   verified_evidence? : Array[VerifiedCaseProofEvidence] = [],
   expected_tree_sha? : String = "",
   expected_source_digest? : String = "",
+  expected_toolchain_digest? : String = "",
+  gate_verifier? : @ev.GateVerifier? = None,
+  read_store? : @ev.ReadStore? = None,
+  attachment_store? : @ev.AttachmentStore? = None,
 ) -> CaseCoverageReport {
   let extra_rejections : Array[String] = []
   let has_valid_current_tree = t08_is_valid_tree_oid(expected_tree_sha)
   let has_valid_source_dig = dp_is_lower_hex_64(expected_source_digest)
+  let has_valid_tc_dig = t08_is_valid_toolchain_digest(expected_toolchain_digest) &&
+    !t08_is_synthetic_case_toolchain_digest(expected_toolchain_digest)
   if !has_valid_current_tree {
     extra_rejections.push(
       "W2-11[tree-oid-mismatch]: missing or invalid current git tree OID '" +
@@ -2652,22 +2857,55 @@ pub fn extract_document_case_coverage(
       "'",
     )
   }
+  if !has_valid_tc_dig {
+    extra_rejections.push(
+      "W2-11[toolchain-digest-mismatch]: missing or synthetic expected toolchain.lock digest '" +
+      expected_toolchain_digest +
+      "'",
+    )
+  }
+  let att_store = match attachment_store {
+    Some(s) => s
+    None => @ev.AttachmentStore::new()
+  }
   // Sealed VerifiedCaseProofEvidence records bind the EXACT triple `(row_id, proof_target, case_name)`
-  // ONLY when verified against current tree OID, current source digest, AND a verified ReceiptV2 proof run!
+  // ONLY when verified through independent `libs/evidence` `GateVerifier::ingest_receipt_bytes`
+  // (`IssuerRegistry`, `TrustCatalog`, envelope SHA-256, `ReadStore`, `AttachmentStore`),
+  // real `toolchain.lock` digest, live git tree OID, non-epoch prover provenance, and real proof source!
   // NO audit-only wildcard case fallback is permitted!
   let verified_triple_set : Map[String, Bool] = Map([])
-  if has_valid_current_tree && has_valid_source_dig {
-    for ev in verified_evidence {
-      match t08_verify_case_proof_run(ev, expected_tree_sha, expected_source_digest) {
-        Ok(valid_cases) => {
-          let pair_key = ev.row_id + "\u0000" + ev.proof_target
-          for cn in valid_cases {
-            verified_triple_set[pair_key + "\u0000" + cn] = true
+  match (gate_verifier, read_store) {
+    (Some(gv), Some(rs)) =>
+      if has_valid_current_tree && has_valid_source_dig && has_valid_tc_dig {
+        for ev in verified_evidence {
+          match
+            t08_verify_case_proof_run(
+              ev,
+              expected_tree_sha,
+              expected_source_digest,
+              expected_toolchain_digest,
+              gv,
+              rs,
+              att_store,
+            ) {
+            Ok(valid_cases) => {
+              let pair_key = ev.row_id + "\u0000" + ev.proof_target
+              for cn in valid_cases {
+                verified_triple_set[pair_key + "\u0000" + cn] = true
+              }
+            }
+            Err(reason) => extra_rejections.push(reason)
           }
         }
-        Err(reason) => extra_rejections.push(reason)
       }
-    }
+    (None, _) =>
+      extra_rejections.push(
+        "W2-11[missing-gate-verifier]: independent libs/evidence GateVerifier (IssuerRegistry + TrustCatalog) is required",
+      )
+    (_, None) =>
+      extra_rejections.push(
+        "W2-11[missing-read-store]: trusted libs/evidence ReadStore for ledger and proof sources is required",
+      )
   }
 
   let cases : Array[RowCase] = []
@@ -2732,7 +2970,7 @@ pub fn extract_document_case_coverage(
     for r in extra_rejections {
       merged_rej.push(r)
     }
-    { ..base_rep, rejected_claims: merged_rej }
+    { ..base_rep, ok: false, verdict: Failed, rejected_claims: merged_rej }
   }
 }
 
