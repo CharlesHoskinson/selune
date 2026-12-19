@@ -421,6 +421,8 @@ pub(all) struct PipelineRunState {
   toolchain_digest : String
   current_stage : PipelineStage
   run_open_receipt_sha256 : String
+  run_open_envelope_sha256 : String
+  last_gate_digest : String
   stage_gate_receipt_bytes : Array[Bytes]
   stage4a_tree_oid : String
   stage5_reference_sha256 : String
@@ -432,6 +434,10 @@ pub(all) struct PipelineRunState {
   soundness_ledger : @ev.SoundnessRecordLedger
   used_backends : Array[String]
   sealed_contract_digests : Array[(String, String)]
+  sealed_foreign_contracts : Array[(String, String)]
+  stage2_sealed : Bool
+  contract_epoch : Int32
+  invalidated_gate_digests : Array[String]
   accepted_in_current_stage : Int32
 }
 

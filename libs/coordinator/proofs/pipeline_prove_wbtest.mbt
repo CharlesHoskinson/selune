@@ -18,13 +18,20 @@ test "pipeline_prove concrete boundary witnesses match dual-prelude contracts" {
   assert_false(q13_gate_receipt_issuable(true, true, true, false, true))
   assert_false(q13_gate_receipt_issuable(true, true, true, true, false))
 
-  // Q13-14, Q13-15, Q13-17, Q13-41: stage advancement
-  assert_true(q13_stage_advance_allowed(4, 5, true, true, false, false))
-  assert_false(q13_stage_advance_allowed(4, 5, true, false, false, false))
-  assert_true(q13_stage_advance_allowed(5, 6, true, true, true, false))
-  assert_false(q13_stage_advance_allowed(5, 6, true, true, false, false))
-  assert_true(q13_stage_advance_allowed(6, 7, true, true, true, true))
-  assert_false(q13_stage_advance_allowed(6, 7, true, true, true, false))
+  // Q13-14, Q13-15, Q13-17, Q13-41, W3-09: stage advancement requires gate_advancing=true at ALL stages 1..7
+  for s in 1..<=7 {
+    assert_false(q13_stage_advance_allowed(s, s + 1, true, false, true, true, true))
+  }
+  assert_true(q13_stage_advance_allowed(0, 1, true, false, false, false, false))
+  assert_true(q13_stage_advance_allowed(1, 2, true, true, false, false, false))
+  assert_true(q13_stage_advance_allowed(2, 3, true, true, false, false, false))
+  assert_true(q13_stage_advance_allowed(3, 4, true, true, false, false, false))
+  assert_true(q13_stage_advance_allowed(4, 5, true, true, true, false, false))
+  assert_false(q13_stage_advance_allowed(4, 5, true, true, false, false, false))
+  assert_true(q13_stage_advance_allowed(5, 6, true, true, true, true, false))
+  assert_false(q13_stage_advance_allowed(5, 6, true, true, true, false, false))
+  assert_true(q13_stage_advance_allowed(6, 7, true, true, true, true, true))
+  assert_false(q13_stage_advance_allowed(6, 7, true, true, true, true, false))
 
   // Q13-07, Q13-10, Q13-11: Stage 2 target & floor checks
   assert_eq(q13_stage2_attainable_target(3, 0, false), 3)

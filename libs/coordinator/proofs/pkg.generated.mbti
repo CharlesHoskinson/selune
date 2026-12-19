@@ -76,7 +76,7 @@ pub fn q13_stage5_discharges_foreign_contracts(Int32, Int32, Bool, Bool, Bool) -
 
 pub fn q13_stage6_fallback_decision(Int32, Int32, Bool) -> Int32
 
-pub fn q13_stage_advance_allowed(Int32, Int32, Bool, Bool, Bool, Bool) -> Bool
+pub fn q13_stage_advance_allowed(Int32, Int32, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q13_stage_order_valid(Int32, Int32) -> Bool
 

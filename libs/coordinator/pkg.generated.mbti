@@ -39,7 +39,7 @@ pub const TICK0_RECEIPT_SCHEMA : String = "selune-coordinator-tick0/2"
 
 pub const WARDEN_TICK_REPORT_SCHEMA : String = "selune.warden.tick.v1"
 
-pub fn advance_pipeline_stage(PipelineRunState, PipelineStage, Bytes, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, stage5_all_foreign_discharged? : Bool) -> Result[PipelineRunState, String]
+pub fn advance_pipeline_stage(PipelineRunState, PipelineStage, Bytes, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, expected_envelope_sha256~ : String, stage5_inputs? : Stage5GateInputs?) -> Result[PipelineRunState, String]
 
 pub fn allowed_runtime_states(CellState) -> Array[RuntimeCellState]
 
@@ -77,6 +77,8 @@ pub fn encode_stage2_contract_digests(Array[(String, String)]) -> Array[String]
 
 pub fn evaluate_abba_selector_ppm(Int64, Int64, Int64, Int64) -> AbbaSelectorDecision
 
+pub fn evaluate_and_seal_stage2(PipelineRunState, Array[PipelineObligationNode], Bytes?, link_expectation? : Stage2LinkExpectation?) -> Result[(PipelineRunState, Stage2GateReport), String]
+
 pub fn evaluate_candidate_with_retry_cap(String, Array[@agentic_evidence.EvidenceStatus]) -> CandidateRetryResult
 
 pub fn evaluate_coordinator_warden(Gameplan, Int32) -> AuditReport
@@ -89,7 +91,7 @@ pub fn evaluate_stage2_gate(Array[PipelineObligationNode], Bytes?, link_expectat
 
 pub fn evaluate_stage4a_candidate(HillClimbCandidate, HillClimbCandidate, Array[String], Map[String, @agentic_evidence.EvidenceLevel], Array[(String, String)]) -> (Bool, HillClimbAdmissibility, Int32, Int32)
 
-pub fn evaluate_stage5_gate(Stage5GateInputs) -> Result[(Bool, Array[String]), String]
+pub fn evaluate_stage5_gate(PipelineRunState, Stage5GateInputs, verifier? : @agentic_evidence.GateVerifier?, attachment_store? : @agentic_evidence.AttachmentStore?) -> Result[(Bool, Array[String]), String]
 
 pub fn evaluate_stage_plateau(PipelineStage, Int32, Int32, k_rounds? : Int32, perf_g_rise_ppm? : Int64, nf_ppm? : Int64) -> Bool
 
@@ -121,7 +123,7 @@ pub fn is_task_unblocked(TaskRecord, Map[String, Bool]) -> Bool
 
 pub fn is_valid_git_oid(String) -> Bool
 
-pub fn[V : @agentic_evidence.ReplayVerifier] issue_pipeline_stage_gate_receipt(verifier~ : V, stage~ : PipelineStage, issuer~ : @agentic_evidence.ReceiptIssuer, registry~ : @agentic_evidence.IssuerRegistry, evidence_receipts~ : Array[@agentic_evidence.VerifiedReceipt], parent_receipt~ : @agentic_evidence.VerifiedReceipt, audit_approval_sha256~ : String, row~ : String, checker_digest~ : String, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance, attachment_store~ : @agentic_evidence.AttachmentStore, advancing? : Bool, applied_stop_reason? : String, holding_triggers? : Array[String], unsatisfied_rows? : Array[String], named_assumptions? : Array[String], extra_extensions? : Array[@agentic_evidence.ExtensionSlot]) -> Result[@agentic_evidence.ReceiptV2, String]
+pub fn[V : @agentic_evidence.ReplayVerifier] issue_pipeline_stage_gate_receipt(verifier~ : V, stage~ : PipelineStage, issuer~ : @agentic_evidence.ReceiptIssuer, registry~ : @agentic_evidence.IssuerRegistry, evidence_receipts~ : Array[@agentic_evidence.VerifiedReceipt], parent_receipt~ : @agentic_evidence.VerifiedReceipt, audit_approval_sha256~ : String, row~ : String, checker_digest~ : String, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance, attachment_store~ : @agentic_evidence.AttachmentStore, advancing? : Bool, applied_stop_reason? : String, holding_triggers? : Array[String], unsatisfied_rows? : Array[String], named_assumptions? : Array[String], extra_extensions? : Array[@agentic_evidence.ExtensionSlot], run_id? : String, contract_epoch? : Int32, stage5_state_and_inputs? : (PipelineRunState, Stage5GateInputs)?) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn lint_blocker_graph(Array[BlockerNode]) -> (Array[String], Array[CoordFinding])
 
@@ -203,7 +205,7 @@ pub fn resolve_repo_rev_tree_oid(String, String) -> Result[String, String]
 
 pub fn resolve_repo_tree_oid(String) -> Result[String, String]
 
-pub fn resolve_stage4b_fallback(stage4a_tree_oid~ : String, incumbent_tree_oid~ : String, accepted_count~ : Int32, applied_stop~ : StopTrigger, stage4b_gate_bytes~ : Bytes?) -> Stage4bFallbackResult
+pub fn resolve_stage4b_fallback(stage4a_tree_oid~ : String, incumbent_tree_oid~ : String, accepted_count~ : Int32, applied_stop~ : StopTrigger, stage4b_gate_bytes~ : Bytes?, expected_tree_oid? : String?, expected_toolchain_digest? : String?, soundness_ledger? : @agentic_evidence.SoundnessRecordLedger?, used_backends? : Array[String]) -> Stage4bFallbackResult
 
 pub fn route_stage4a_exit(StopTrigger, Bool) -> PipelineStage
 
@@ -257,7 +259,7 @@ pub fn verify_production_calls_cited_kernels(Array[(String, String)], Array[Stri
 
 pub fn verify_stage2_link_receipt_bytes(Bytes, Array[PipelineObligationNode], Stage2LinkExpectation) -> Result[Array[String], String]
 
-pub fn verify_stage4b_entry_gate(Bytes) -> Result[@agentic_evidence.ReceiptV2, String]
+pub fn verify_stage4b_entry_gate(Bytes, expected_tree_oid? : String?, expected_toolchain_digest? : String?) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn verify_stage_gate_evidence_binding(Bytes, Array[String]) -> Result[@agentic_evidence.ReceiptV2, String]
 
@@ -671,6 +673,8 @@ pub(all) struct PipelineRunState {
   toolchain_digest : String
   current_stage : PipelineStage
   run_open_receipt_sha256 : String
+  run_open_envelope_sha256 : String
+  last_gate_digest : String
   stage_gate_receipt_bytes : Array[Bytes]
   stage4a_tree_oid : String
   stage5_reference_sha256 : String
@@ -682,6 +686,10 @@ pub(all) struct PipelineRunState {
   soundness_ledger : @agentic_evidence.SoundnessRecordLedger
   used_backends : Array[String]
   sealed_contract_digests : Array[(String, String)]
+  sealed_foreign_contracts : Array[(String, String)]
+  stage2_sealed : Bool
+  contract_epoch : Int32
+  invalidated_gate_digests : Array[String]
   accepted_in_current_stage : Int32
 }
 

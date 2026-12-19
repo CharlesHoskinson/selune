@@ -259,13 +259,14 @@ structure GateIssueInput where
   stageEvidenceDigests : List Nat
   boundEvidenceDigests : List Nat
 
-/-- Stage transition request (`Q13-01`, `Q13-02`, `Q13-14`, `Q13-15`, `Q13-41`). -/
+/-- Stage transition request (`Q13-01`, `Q13-02`, `Q13-14`, `Q13-15`, `Q13-41`, `W3-09`). -/
 structure StageAdvanceInput where
   current : Stage
   target : Stage
   hasGateReceipt : Bool
   gateIssuer : IssuerRole
   gateKind : ReceiptKind
+  gateAdvancing : Bool
   stage4aStop : Option StopTrigger
   stage4bAdvancingGate : Bool
 
@@ -344,7 +345,8 @@ def isValidStageStep (cur nxt : Stage) : Bool :=
   | some s => natEq s.rank nxt.rank
   | none => false
 
-/-- `Q13-02`, `Q13-14`, `Q13-15`, `Q13-41`: master-coordinator gate advancement rule. -/
+/-- `Q13-02`, `Q13-14`, `Q13-15`, `Q13-41`, `W3-09`: master-coordinator gate advancement rule
+    requiring `gateAdvancing = true` at ALL stages `stage1..stage6` (never ignored at stages 1–3). -/
 def canAdvanceStage (inp : StageAdvanceInput) : Bool :=
   let orderOk := isValidStageStep inp.current inp.target
   let gateOk := inp.hasGateReceipt && inp.gateIssuer.isMaster && inp.gateKind.isGate
@@ -355,13 +357,13 @@ def canAdvanceStage (inp : StageAdvanceInput) : Bool :=
   let stageSpecificOk :=
     Stage.casesOn inp.current
       true
-      true
-      true
-      true
-      stage4aOk
-      inp.stage4bAdvancingGate
-      true
-      true
+      inp.gateAdvancing
+      inp.gateAdvancing
+      inp.gateAdvancing
+      (inp.gateAdvancing && stage4aOk)
+      (inp.gateAdvancing && inp.stage4bAdvancingGate)
+      inp.gateAdvancing
+      inp.gateAdvancing
       true
   orderOk && gateOk && stageSpecificOk
 
@@ -570,7 +572,7 @@ theorem stageAdvanceRequiresGateReceipt_witness :
     ∃ inp : StageAdvanceInput,
       inp.hasGateReceipt = false ∨ inp.gateIssuer = .backendLane ∨ inp.gateKind ≠ .gate :=
   ⟨{ current := .stage1, target := .stage2, hasGateReceipt := false,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := none, stage4bAdvancingGate := false }, Or.inl rfl⟩
 
 theorem stageAdvanceRequiresGateReceipt_drop_nogate :
@@ -578,7 +580,7 @@ theorem stageAdvanceRequiresGateReceipt_drop_nogate :
       ¬(inp.hasGateReceipt = false ∨ inp.gateIssuer = .backendLane ∨ inp.gateKind ≠ .gate) ∧
       ¬(canAdvanceStage inp = false) :=
   ⟨{ current := .stage1, target := .stage2, hasGateReceipt := true,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := none, stage4bAdvancingGate := false },
    (fun h ↦
      match h with
@@ -586,6 +588,43 @@ theorem stageAdvanceRequiresGateReceipt_drop_nogate :
      | Or.inr (Or.inl h2) => Bool.noConfusion (congrArg IssuerRole.isMaster h2)
      | Or.inr (Or.inr h3) => h3 rfl),
    (fun h ↦ Bool.noConfusion h)⟩
+
+/-- `W3-09`: Non-advancing gate (`gateAdvancing = false`) is rejected at ALL stages 1..6. -/
+theorem stageAdvanceRequiresAdvancingGate
+    (inp : StageAdvanceInput)
+    (hStage : inp.current ≠ .runOpen ∧ inp.current ≠ .complete)
+    (hNotAdv : inp.gateAdvancing = false) :
+    canAdvanceStage inp = false := by
+  cases inp with
+  | mk cur tgt hasGate issuer kind gateAdv stop4a adv4b =>
+    simp only at hStage hNotAdv
+    subst hNotAdv
+    cases cur with
+    | runOpen => exact absurd rfl hStage.1
+    | complete => exact absurd rfl hStage.2
+    | stage1 | stage2 | stage3 | stage4a | stage4b | stage5 | stage6 =>
+      simp only [canAdvanceStage, Bool.false_and, Bool.and_false]
+
+theorem stageAdvanceRequiresAdvancingGate_witness :
+    ∃ inp : StageAdvanceInput,
+      (inp.current ≠ .runOpen ∧ inp.current ≠ .complete) ∧ inp.gateAdvancing = false :=
+  ⟨{ current := .stage2, target := .stage3, hasGateReceipt := true,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := false,
+     stage4aStop := none, stage4bAdvancingGate := false },
+   ⟨(fun h ↦ Bool.noConfusion (congrArg (fun s ↦ natEq s.rank 2) h)),
+    (fun h ↦ Bool.noConfusion (congrArg (fun s ↦ natEq s.rank 2) h))⟩, rfl⟩
+
+theorem stageAdvanceRequiresAdvancingGate_drop_notadv :
+    ∃ inp : StageAdvanceInput,
+      (inp.current ≠ .runOpen ∧ inp.current ≠ .complete) ∧
+      ¬(inp.gateAdvancing = false) ∧
+      ¬(canAdvanceStage inp = false) :=
+  ⟨{ current := .stage2, target := .stage3, hasGateReceipt := true,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
+     stage4aStop := none, stage4bAdvancingGate := false },
+   ⟨(fun h ↦ Bool.noConfusion (congrArg (fun s ↦ natEq s.rank 2) h)),
+    (fun h ↦ Bool.noConfusion (congrArg (fun s ↦ natEq s.rank 2) h))⟩,
+   (fun h ↦ Bool.noConfusion h), (fun h ↦ Bool.noConfusion h)⟩
 
 /-! ### 3. Q13-03: `gateReceiptRequiresMatchingReplay` -/
 theorem gateReceiptRequiresMatchingReplay
@@ -925,7 +964,7 @@ theorem stage4bRequires4aDoneGate
     (hNotDone : inp.stage4aStop ≠ some .done) :
     canAdvanceStage inp = false := by
   cases inp with
-  | mk cur tgt hasGate issuer kind stop4a adv4b =>
+  | mk cur tgt hasGate issuer kind gateAdv stop4a adv4b =>
     simp only at hFrom4a hNotDone
     subst hFrom4a
     cases stop4a with
@@ -939,7 +978,7 @@ theorem stage4bRequires4aDoneGate
 theorem stage4bRequires4aDoneGate_witness :
     ∃ inp : StageAdvanceInput, inp.current = .stage4a ∧ inp.stage4aStop ≠ some .done :=
   ⟨{ current := .stage4a, target := .stage4b, hasGateReceipt := true,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := some .budget, stage4bAdvancingGate := false },
    rfl, (fun h ↦ Bool.noConfusion (false_of_opt_some_done (some .budget) h))⟩
 
@@ -949,7 +988,7 @@ theorem stage4bRequires4aDoneGate_drop_notdone :
       ¬(inp.stage4aStop ≠ some .done) ∧
       ¬(canAdvanceStage inp = false) :=
   ⟨{ current := .stage4a, target := .stage4b, hasGateReceipt := true,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := some .done, stage4bAdvancingGate := false },
    rfl, (fun h ↦ h rfl), (fun h ↦ Bool.noConfusion h)⟩
 
@@ -964,7 +1003,7 @@ theorem stage5Requires4bGateReceipt
     inp.gateKind = .gate ∧
     inp.stage4bAdvancingGate = true := by
   cases inp with
-  | mk cur tgt hasGate issuer kind stop4a adv4b =>
+  | mk cur tgt hasGate issuer kind gateAdv stop4a adv4b =>
     simp only at hTo5
     subst hTo5
     cases cur with
@@ -997,7 +1036,7 @@ theorem stage5Requires4bGateReceipt
 theorem stage5Requires4bGateReceipt_witness :
     ∃ inp : StageAdvanceInput, inp.target = .stage5 ∧ canAdvanceStage inp = true :=
   ⟨{ current := .stage4b, target := .stage5, hasGateReceipt := true,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := some .done, stage4bAdvancingGate := true }, rfl, rfl⟩
 
 theorem stage5Requires4bGateReceipt_drop_can :
@@ -1008,7 +1047,7 @@ theorem stage5Requires4bGateReceipt_drop_can :
         inp.gateIssuer = .masterCoordinator ∧ inp.gateKind = .gate ∧
         inp.stage4bAdvancingGate = true) :=
   ⟨{ current := .stage4a, target := .stage5, hasGateReceipt := true,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := some .done, stage4bAdvancingGate := false },
    rfl, (fun h ↦ Bool.noConfusion h), (fun h ↦ Bool.noConfusion (congrArg Stage.isStage4a h.1))⟩
 
@@ -1404,7 +1443,7 @@ theorem nonDone4aBlocks4b
       inp.stage4aStop = some .plateau) :
     canAdvanceStage inp = false := by
   cases inp with
-  | mk cur tgt hasGate issuer kind stop4a adv4b =>
+  | mk cur tgt hasGate issuer kind gateAdv stop4a adv4b =>
     simp only at h4aTo4b hStopNonDone
     rcases h4aTo4b with ⟨rfl, rfl⟩
     rcases hStopNonDone with h | h | h | h <;> subst h <;>
@@ -1416,7 +1455,7 @@ theorem nonDone4aBlocks4b_witness :
       (inp.stage4aStop = none ∨ inp.stage4aStop = some .soundnessBlock ∨
        inp.stage4aStop = some .budget ∨ inp.stage4aStop = some .plateau) :=
   ⟨{ current := .stage4a, target := .stage4b, hasGateReceipt := true,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := some .plateau, stage4bAdvancingGate := false },
    ⟨rfl, rfl⟩, Or.inr (Or.inr (Or.inr rfl))⟩
 
@@ -1427,7 +1466,7 @@ theorem nonDone4aBlocks4b_drop_nondone :
         inp.stage4aStop = some .budget ∨ inp.stage4aStop = some .plateau) ∧
       ¬(canAdvanceStage inp = false) :=
   ⟨{ current := .stage4a, target := .stage4b, hasGateReceipt := true,
-     gateIssuer := .masterCoordinator, gateKind := .gate,
+     gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := true,
      stage4aStop := some .done, stage4bAdvancingGate := false },
    ⟨rfl, rfl⟩,
    (fun h ↦

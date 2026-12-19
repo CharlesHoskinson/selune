@@ -19,7 +19,16 @@ theorem neg_stage3_skip_rejected :
 theorem neg_worker_receipt_cannot_advance :
     canAdvanceStage {
       current := .stage1, target := .stage2, hasGateReceipt := true,
-      gateIssuer := .backendLane, gateKind := .evidence,
+      gateIssuer := .backendLane, gateKind := .evidence, gateAdvancing := true,
+      stage4aStop := none, stage4bAdvancingGate := false
+    } = false :=
+  rfl
+
+/-- W3-09 negative control: non-advancing Stage-2 gate (`gateAdvancing = false`) cannot advance Stage 2 -> Stage 3. -/
+theorem neg_stage2_non_advancing_rejected :
+    canAdvanceStage {
+      current := .stage2, target := .stage3, hasGateReceipt := true,
+      gateIssuer := .masterCoordinator, gateKind := .gate, gateAdvancing := false,
       stage4aStop := none, stage4bAdvancingGate := false
     } = false :=
   rfl
@@ -58,6 +67,7 @@ theorem neg_stage6_fallback_not_applicable_to_4b :
 
 #print axioms PipelineStagesProofs.pipelineStageOrder
 #print axioms PipelineStagesProofs.stageAdvanceRequiresGateReceipt
+#print axioms PipelineStagesProofs.stageAdvanceRequiresAdvancingGate
 #print axioms PipelineStagesProofs.gateReceiptRequiresMatchingReplay
 #print axioms PipelineStagesProofs.gateReceiptRequiresApprovedAudit
 #print axioms PipelineStagesProofs.runOpenReceiptStage1Parent

@@ -84,15 +84,17 @@ pub fn q13_gate_receipt_issuable(
 }
 
 ///|
-/// Q13-01, Q13-02, Q13-14, Q13-15, Q13-16, Q13-17, Q13-41:
+/// Q13-01, Q13-02, Q13-14, Q13-15, Q13-16, Q13-17, Q13-41 (W3-09):
 /// Combined stage advancement predicate enforcing fixed stage order, master
-/// coordinator gate Receipt, Stage 4a `done` gate before Stage 4b, advancing
-/// Stage 4b gate Receipt before Stage 5, and full Stage 5 foreign contract discharge
-/// before Stage 6.
+/// coordinator gate Receipt, `gate_advancing == true` at ALL stages 1..6
+/// (codes 1..7, NEVER ignored at stages 1..3!), Stage 4a `done` gate before
+/// Stage 4b, advancing Stage 4b gate Receipt before Stage 5, and full Stage 5
+/// foreign contract discharge before Stage 6.
 pub fn q13_stage_advance_allowed(
   current_stage : Int32,
   next_stage : Int32,
   has_master_gate_receipt : Bool,
+  gate_advancing : Bool,
   stage4a_stop_done : Bool,
   stage4b_advancing_gate : Bool,
   stage5_all_foreign_discharged : Bool,
@@ -108,6 +110,11 @@ pub fn q13_stage_advance_allowed(
       true
     }) &&
     (if !has_master_gate_receipt { !res } else { true }) &&
+    (if current_stage >= 1 && current_stage <= 7 && !gate_advancing {
+      !res
+    } else {
+      true
+    }) &&
     (if current_stage == 4 && !stage4a_stop_done { !res } else { true }) &&
     (if current_stage == 5 && !stage4b_advancing_gate { !res } else { true }) &&
     (if current_stage == 6 && !stage5_all_foreign_discharged {
@@ -120,6 +127,8 @@ pub fn q13_stage_advance_allowed(
   if current_stage >= 8 || next_stage != current_stage + 1 {
     false
   } else if !has_master_gate_receipt {
+    false
+  } else if current_stage >= 1 && current_stage <= 7 && !gate_advancing {
     false
   } else if current_stage == 4 {
     stage4a_stop_done
