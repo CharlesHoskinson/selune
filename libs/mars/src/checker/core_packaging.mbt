@@ -17,7 +17,6 @@ pub fn default_silverfire_core_module_names() -> Array[String] {
     "hoskinson/formal_bridge",
     "hoskinson/selune_coordinator",
     "hoskinson/agentic_cells",
-    "hoskinson/agentic_protocol_vocab",
   ]
 }
 
@@ -325,6 +324,50 @@ fn pkg_looks_like_cardano_dep(imp : String) -> Bool {
 }
 
 ///|
+fn pkg_looks_like_protocol_vocab_dep(imp : String) -> Bool {
+  if pkg_is_stdlib_import(imp) {
+    return false
+  }
+  imp.contains("protocol_vocab")
+}
+
+///|
+/// Resolve a relative member path (e.g. from `moon.work`) against a repo-relative
+/// base directory (e.g. `"libs/mars"` + `"../../vendor/moonbitlang_x"` ->
+/// `"vendor/moonbitlang_x"`).
+pub fn pkg_resolve_rel_dir(base_rel_dir : String, rel_target : String) -> String {
+  let parts : Array[String] = []
+  let seed = if rel_target.has_prefix("/") { "" } else { base_rel_dir }
+  if seed != "" && seed != "." {
+    for seg in seed.split("/") {
+      let s = seg.to_owned()
+      if s == "" || s == "." {
+        continue
+      } else if s == ".." {
+        if !parts.is_empty() {
+          ignore(parts.pop())
+        }
+      } else {
+        parts.push(s)
+      }
+    }
+  }
+  for seg in rel_target.split("/") {
+    let s = seg.to_owned()
+    if s == "" || s == "." {
+      continue
+    } else if s == ".." {
+      if !parts.is_empty() {
+        ignore(parts.pop())
+      }
+    } else {
+      parts.push(s)
+    }
+  }
+  parts.join("/")
+}
+
+///|
 fn pkg_looks_like_domain_pack_dep(
   imp : String,
   known_domain_packs : Array[String],
@@ -594,6 +637,102 @@ pub fn audit_core_transitive_pack_independence(
 }
 
 ///|
+/// Full transitive dependency boundary report for Silverfire core modules
+/// (`Q06-02` + `Q06-06`), rejecting transitive crypto, cardano, domain-pack,
+/// and non-core Selune consumer imports.
+#derive(Eq, @debug.Debug)
+pub(all) struct CoreTransitiveBoundaryReport {
+  ok : Bool
+  has_crypto : Bool
+  has_cardano : Bool
+  has_domain_pack : Bool
+  has_consumer : Bool
+  violations : Array[String]
+}
+
+///|
+/// Traverse the actual `libs/` module dependency graph from all Silverfire core
+/// roots (`Q06-02`, `Q06-06`). Governed directly by `@proofs.core_module_imports_admissible`.
+pub fn audit_core_transitive_imports(
+  core_roots : Array[String],
+  dep_graph : Map[String, Array[String]],
+  known_core? : Array[String] = default_silverfire_core_module_names(),
+  known_domain_packs? : Array[String] = [],
+) -> CoreTransitiveBoundaryReport {
+  let effective_core = known_core.copy()
+  for root in core_roots {
+    if root != "" && !effective_core.contains(root) {
+      effective_core.push(root)
+    }
+  }
+  let violations : Array[String] = []
+  let mut has_crypto = false
+  let mut has_cardano = false
+  let mut has_domain_pack = false
+  let mut has_consumer = false
+  for root in core_roots {
+    let visited : Map[String, Bool] = Map([])
+    let queue : Array[(String, String)] = [(root, root)]
+    visited[root] = true
+    let mut head = 0
+    while head < queue.length() {
+      let (cur, trace) = queue[head]
+      head = head + 1
+      let deps = dep_graph.get(cur).unwrap_or([])
+      for dep in deps {
+        if dep == "" || dep == cur || pkg_is_stdlib_import(dep) {
+          continue
+        }
+        let next_trace = trace + " -> " + dep
+        match classify_core_import(dep, effective_core, known_domain_packs) {
+          CoreAllowed => ()
+          ForbiddenCrypto => {
+            has_crypto = true
+            let msg = "Q06-02: transitive core dependency on crypto: " +
+              next_trace
+            if !violations.contains(msg) {
+              violations.push(msg)
+            }
+          }
+          ForbiddenCardano => {
+            has_cardano = true
+            let msg = "Q06-02: transitive core dependency on cardano: " +
+              next_trace
+            if !violations.contains(msg) {
+              violations.push(msg)
+            }
+          }
+          ForbiddenDomainPack => {
+            has_domain_pack = true
+            let msg = "Q06-06: transitive core dependency on domain pack: " +
+              next_trace
+            if !violations.contains(msg) {
+              violations.push(msg)
+            }
+          }
+          ForbiddenConsumer => {
+            has_consumer = true
+            let msg = "Q06-02: transitive core dependency on non-core consumer: " +
+              next_trace
+            if !violations.contains(msg) {
+              violations.push(msg)
+            }
+          }
+        }
+        if !visited.contains(dep) {
+          visited[dep] = true
+          queue.push((dep, next_trace))
+        }
+      }
+    }
+  }
+  let ok = @proofs.core_module_imports_admissible(
+    true, true, has_crypto, has_cardano, has_domain_pack, has_consumer,
+  )
+  { ok, has_crypto, has_cardano, has_domain_pack, has_consumer, violations }
+}
+
+///|
 /// Input bundle for `Q10-07` core verification engine import boundary check
 /// (`silverfire_ct`, `silverfire_cat`, `silverfire_mt`).
 #derive(Eq, @debug.Debug)
@@ -616,8 +755,8 @@ pub(all) struct CoreEngineBoundaryReport {
 
 ///|
 /// Audit verification engine manifests (`silverfire_ct`, `silverfire_cat`,
-/// `silverfire_mt`) for `Q10-07`: ZERO crypto or cardano imports in `moon.mod`,
-/// `moon.pkg`, or `moon.work`. Governed by `@proofs.core_module_imports_admissible`.
+/// `silverfire_mt`) for `Q10-07`: ZERO crypto, cardano, or protocol_vocab imports
+/// in `moon.mod`, `moon.pkg`, or `moon.work`. Governed by `@proofs.core_module_imports_admissible`.
 pub fn audit_core_engines_no_domain_imports(
   engines : Array[CoreEngineManifestInput],
 ) -> CoreEngineBoundaryReport {
@@ -625,6 +764,7 @@ pub fn audit_core_engines_no_domain_imports(
   let violations : Array[String] = []
   let mut any_crypto = false
   let mut any_cardano = false
+  let mut any_protocol_vocab = false
   let mut all_in_libs = true
   let mut all_apache2 = true
   for eng in engines {
@@ -661,29 +801,107 @@ pub fn audit_core_engines_no_domain_imports(
     for r in refs {
       if pkg_looks_like_crypto_dep(r) {
         any_crypto = true
-        violations.push(
-          "Q10-07: engine '" +
+        let msg = "Q10-07: engine '" +
           eng.engine_name +
           "' imports forbidden crypto package/member '" +
           r +
-          "'",
-        )
+          "'"
+        if !violations.contains(msg) {
+          violations.push(msg)
+        }
       }
       if pkg_looks_like_cardano_dep(r) {
         any_cardano = true
-        violations.push(
-          "Q10-07: engine '" +
+        let msg = "Q10-07: engine '" +
           eng.engine_name +
           "' imports forbidden cardano package/member '" +
           r +
-          "'",
-        )
+          "'"
+        if !violations.contains(msg) {
+          violations.push(msg)
+        }
+      }
+      if pkg_looks_like_protocol_vocab_dep(r) {
+        any_protocol_vocab = true
+        let msg = "Q10-07: engine '" +
+          eng.engine_name +
+          "' imports forbidden protocol_vocab package/member '" +
+          r +
+          "'"
+        if !violations.contains(msg) {
+          violations.push(msg)
+        }
       }
     }
   }
   let ok = !engines.is_empty() &&
     @proofs.core_module_imports_admissible(
-      all_in_libs, all_apache2, any_crypto, any_cardano, false, false,
+      all_in_libs, all_apache2, any_crypto, any_cardano, false, any_protocol_vocab,
+    )
+  { ok, checked_engines, violations }
+}
+
+///|
+/// Transitive dependency closure audit for verification engines (`silverfire_ct`,
+/// `silverfire_cat`, `silverfire_mt`, `Q10-07`): rejects ANY transitive dependency
+/// on crypto, cardano, or protocol_vocab packages across `dep_graph`.
+pub fn audit_core_engines_transitive_deps(
+  engine_roots : Array[String],
+  dep_graph : Map[String, Array[String]],
+) -> CoreEngineBoundaryReport {
+  let checked_engines = engine_roots.copy()
+  let violations : Array[String] = []
+  let mut any_crypto = false
+  let mut any_cardano = false
+  let mut any_protocol_vocab = false
+  for root in engine_roots {
+    let visited : Map[String, Bool] = Map([])
+    let queue : Array[(String, String)] = [(root, root)]
+    visited[root] = true
+    let mut head = 0
+    while head < queue.length() {
+      let (cur, trace) = queue[head]
+      head = head + 1
+      let deps = dep_graph.get(cur).unwrap_or([])
+      for dep in deps {
+        if dep == "" || dep == cur || pkg_is_stdlib_import(dep) {
+          continue
+        }
+        let next_trace = trace + " -> " + dep
+        if pkg_looks_like_crypto_dep(dep) {
+          any_crypto = true
+          let msg = "Q10-07: transitive engine dependency on crypto: " +
+            next_trace
+          if !violations.contains(msg) {
+            violations.push(msg)
+          }
+        }
+        if pkg_looks_like_cardano_dep(dep) {
+          any_cardano = true
+          let msg = "Q10-07: transitive engine dependency on cardano: " +
+            next_trace
+          if !violations.contains(msg) {
+            violations.push(msg)
+          }
+        }
+        if pkg_looks_like_protocol_vocab_dep(dep) {
+          any_protocol_vocab = true
+          let msg = "Q10-07: transitive engine dependency on protocol_vocab: " +
+            next_trace
+          if !violations.contains(msg) {
+            violations.push(msg)
+          }
+        }
+        if !visited.contains(dep) {
+          visited[dep] = true
+          queue.push((dep, next_trace))
+        }
+      }
+    }
+  }
+  let ok = !engine_roots.is_empty() &&
+    @proofs.core_module_imports_admissible(
+      true, true, any_crypto, any_cardano, false, any_protocol_vocab,
     )
   { ok, checked_engines, violations }
 }
@@ -915,6 +1133,103 @@ pub fn validate_consumer_module_pins(
 }
 
 ///|
+fn pkg_lex_compare(a : String, b : String) -> Int {
+  let na = a.length()
+  let nb = b.length()
+  let n = if na < nb { na } else { nb }
+  for i = 0; i < n; i = i + 1 {
+    let ca = a.code_unit_at(i).to_int()
+    let cb = b.code_unit_at(i).to_int()
+    if ca < cb {
+      return -1
+    }
+    if ca > cb {
+      return 1
+    }
+  }
+  if na < nb {
+    -1
+  } else if na > nb {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Compute a canonical 64-hex SHA-256 module digest from `(rel_path, file_sha256)`
+/// pairs (`Q06-04`), independent of filesystem directory iteration order.
+pub fn compute_module_pin_digest(entries : Array[(String, String)]) -> String {
+  let sorted = entries.copy()
+  sorted.sort_by(fn(a, b) {
+    let c = pkg_lex_compare(a.0, b.0)
+    if c != 0 {
+      c
+    } else {
+      pkg_lex_compare(a.1, b.1)
+    }
+  })
+  let sb = StringBuilder(capacity=256)
+  for pair in sorted {
+    sb.write_string(pair.0)
+    sb.write_char(':')
+    sb.write_string(pair.1)
+    sb.write_char('\n')
+  }
+  t08_sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Parse a Selune consumer pin manifest JSON document (`Q06-04`) for
+/// `mars1 check-packaging --consumer-manifest <path>`.
+pub fn parse_consumer_pin_manifest_json(
+  raw_json : String,
+) -> Result[ConsumerPinManifest, String] {
+  let parsed = @json.parse(raw_json, reject_duplicate_keys=true) catch {
+    e => return Err("Q06-04: invalid consumer pin manifest JSON: " + e.to_string())
+  }
+  let root = match parsed {
+    Object(m) => m
+    _ => return Err("Q06-04: consumer pin manifest root must be a JSON object")
+  }
+  let consumer_name = match dp_opt_string(root, "consumer_name", "Q06-04") {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let raw_pins = match root.get("pins") {
+    Some(Array(arr)) => arr
+    Some(_) => return Err("Q06-04: field 'pins' must be a JSON array")
+    None => return Err("Q06-04: missing required field 'pins'")
+  }
+  let pins : Array[ConsumerModulePin] = []
+  for i = 0; i < raw_pins.length(); i = i + 1 {
+    let ctx = "Q06-04 pins[" + i.to_string() + "]"
+    let obj = match raw_pins[i] {
+      Object(m) => m
+      _ => return Err(ctx + ": pin entry must be a JSON object")
+    }
+    let module_path = match dp_req_string(obj, "module_path", ctx) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    let module_name = match dp_req_string(obj, "module_name", ctx) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    let exact_version = match dp_opt_string(obj, "exact_version", ctx) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    let digest_sha256 = match dp_opt_string(obj, "digest_sha256", ctx) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    pins.push({ module_path, module_name, exact_version, digest_sha256 })
+  }
+  Ok({ consumer_name, pins })
+}
+
+///|
 /// One installed CLI binary entry inside a staged release prefix (`Q06-05`).
 #derive(Eq, @debug.Debug)
 pub(all) struct StagedCliBinaryEntry {
@@ -943,7 +1258,8 @@ fn pkg_is_build_dir_path(p : String) -> Bool {
   p.has_prefix("_build/") ||
   p.has_suffix("/_build") ||
   p.contains("/target/") ||
-  p.has_prefix("target/")
+  p.has_prefix("target/") ||
+  p.has_suffix("/target")
 }
 
 ///|

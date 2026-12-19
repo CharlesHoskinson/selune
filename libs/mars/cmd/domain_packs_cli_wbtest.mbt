@@ -207,3 +207,391 @@ test "T07 CLI: check-packaging verifies clean synthetic repo and rejects duplica
   let _ = @fs.remove_file(root + "/LICENSE") catch { _ => () }
   let _ = @fs.remove_dir(root) catch { _ => () }
 }
+
+///|
+test "W2-13c CLI: check-packaging enforces license, transitive core/engine graphs, frozen builds, consumer pins, and staged prefix (Q06-01..07, Q10-07)" {
+  let root = match host_mkdtemp("mars-w213c-pkg-") {
+    Some(d) => d
+    None => fail("failed to create temp repo dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(root)
+  }
+  ignore(host_mkdir_p(root + "/libs"))
+  @fs.write_string_to_file(
+    root + "/LICENSE",
+    "Apache License\nVersion 2.0, January 2004\n",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write LICENSE failed")
+    }
+  }
+  let mods = [
+    ("mars", "hoskinson/agentic_mars"),
+    ("evidence", "hoskinson/agentic_evidence"),
+    ("identity", "hoskinson/agentic_identity"),
+    ("toolchain", "hoskinson/agentic_toolchain"),
+    ("formal_bridge", "hoskinson/formal_bridge"),
+    ("coordinator", "hoskinson/selune_coordinator"),
+    ("cells", "hoskinson/agentic_cells"),
+  ]
+  for pair in mods {
+    let d = root + "/libs/" + pair.0
+    ignore(host_mkdir_p(d))
+    @fs.write_string_to_file(
+      d + "/moon.mod",
+      "name = \"" + pair.1 + "\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\n",
+    ) catch {
+      _ => {
+        cleanup()
+        fail("write core moon.mod failed")
+      }
+    }
+    @fs.write_string_to_file(d + "/moon.pkg", "import {}\n") catch {
+      _ => {
+        cleanup()
+        fail("write core moon.pkg failed")
+      }
+    }
+    @fs.write_string_to_file(d + "/lib.mbt", "pub fn ok() -> Bool { true }\n") catch {
+      _ => {
+        cleanup()
+        fail("write core lib.mbt failed")
+      }
+    }
+  }
+  ignore(host_mkdir_p(root + "/libs/mars/lean"))
+  @fs.write_string_to_file(
+    root + "/libs/mars/lean/MarsAudit.lean",
+    "-- single authoritative MarsAudit\n",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write MarsAudit.lean failed")
+    }
+  }
+  let engines = [
+    ("silverfire_ct", "hoskinson/silverfire_ct"),
+    ("silverfire_cat", "hoskinson/silverfire_cat"),
+    ("silverfire_mt", "hoskinson/silverfire_mt"),
+  ]
+  for pair in engines {
+    let d = root + "/libs/" + pair.0
+    ignore(host_mkdir_p(d))
+    @fs.write_string_to_file(
+      d + "/moon.mod",
+      "name = \"" + pair.1 + "\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\n",
+    ) catch {
+      _ => {
+        cleanup()
+        fail("write engine moon.mod failed")
+      }
+    }
+    @fs.write_string_to_file(
+      d + "/moon.pkg",
+      "import {\n  \"moonbitlang/x/crypto\",\n}\n",
+    ) catch {
+      _ => {
+        cleanup()
+        fail("write engine moon.pkg failed")
+      }
+    }
+    @fs.write_string_to_file(d + "/moon.work", "members = [\".\"]\n") catch {
+      _ => {
+        cleanup()
+        fail("write engine moon.work failed")
+      }
+    }
+  }
+
+  // Build valid staged prefix & consumer manifest
+  let staged_dir = root + "/staged_prefix"
+  ignore(host_mkdir_p(staged_dir + "/bin"))
+  let staged_bin = staged_dir + "/bin/mars1"
+  @fs.write_string_to_file(staged_bin, "#!/bin/sh\nexit 0\n") catch {
+    _ => {
+      cleanup()
+      fail("write staged bin failed")
+    }
+  }
+  let (ch_rc, _, _) = run_capture(["chmod", "0755", staged_bin], root, [])
+  assert_eq(ch_rc, 0)
+  let (has_bin_sha, staged_bin_sha) = hash_file_on_disk(staged_bin)
+  assert_true(has_bin_sha)
+
+  let mars_pin_digest = compute_dir_module_pin_digest(root + "/libs/mars")
+  let manifest_path = root + "/consumer_pins.json"
+  @fs.write_string_to_file(
+    manifest_path,
+    "{\"consumer_name\":\"selune-cli\",\"pins\":[{\"module_path\":\"libs/mars\",\"module_name\":\"hoskinson/agentic_mars\",\"exact_version\":\"1.0.0\",\"digest_sha256\":\"" +
+    mars_pin_digest +
+    "\"}]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write consumer manifest failed")
+    }
+  }
+
+  // 1. FULL POSITIVE CONTROL: all 7 checks pass together!
+  let (all_rc, all_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--engines",
+    "--verify-frozen-builds", "--consumer-manifest", manifest_path,
+    "--staged-prefix", staged_dir, "--staged-digest",
+    "mars1=" + staged_bin_sha, "--format", "json",
+  ])
+  if all_rc != 0 {
+    cleanup()
+    fail("expected full clean check-packaging to pass, got: " + all_out)
+  }
+  assert_true(all_out.contains("\"ok\":true"))
+  assert_true(all_out.contains("\"core_modules_checked\":7"))
+  assert_true(all_out.contains("\"transitive_core_ok\":true"))
+  assert_true(all_out.contains("\"engines_checked\":true"))
+  assert_true(all_out.contains("\"engines_ok\":true"))
+  assert_true(all_out.contains("\"frozen_builds_checked\":7"))
+  assert_true(all_out.contains("\"frozen_builds_ok\":true"))
+  assert_true(all_out.contains("\"consumer_manifests_checked\":1"))
+  assert_true(all_out.contains("\"consumer_manifests_ok\":true"))
+  assert_true(all_out.contains("\"staged_prefix_checked\":true"))
+  assert_true(all_out.contains("\"staged_prefix_ok\":true"))
+  assert_true(all_out.contains("\"mars_audit_count\":1"))
+
+  // 2. NEGATIVE CONTROL (Q06-01): missing license in libs/evidence/moon.mod
+  let ev_mod = root + "/libs/evidence/moon.mod"
+  let ev_mod_orig = @fs.read_file_to_string(ev_mod) catch { _ => "" }
+  @fs.write_string_to_file(
+    ev_mod,
+    "name = \"hoskinson/agentic_evidence\"\nversion = \"1.0.0\"\n",
+  ) catch {
+    _ => ()
+  }
+  let (lic_rc, lic_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--format", "json",
+  ])
+  assert_true(lic_rc != 0)
+  assert_true(lic_out.contains("Q06-01"))
+  @fs.write_string_to_file(ev_mod, ev_mod_orig) catch { _ => () }
+
+  // 3. NEGATIVE CONTROL (Q06-02 + Q06-06): transitive crypto & domain-pack imports in core
+  ignore(host_mkdir_p(root + "/libs/protocol_vocab"))
+  @fs.write_string_to_file(
+    root + "/libs/protocol_vocab/moon.mod",
+    "name = \"hoskinson/agentic_protocol_vocab\"\nversion = \"0.3.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/agentic_crypto_types@0.3.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  ignore(host_mkdir_p(root + "/libs/demo_domain_pack"))
+  @fs.write_string_to_file(
+    root + "/libs/demo_domain_pack/moon.mod",
+    "name = \"hoskinson/demo_domain_pack\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\n",
+  ) catch {
+    _ => ()
+  }
+  // Core module libs/mars -> libs/evidence -> libs/protocol_vocab -> agentic_crypto_types
+  let mars_mod = root + "/libs/mars/moon.mod"
+  let mars_mod_orig = @fs.read_file_to_string(mars_mod) catch { _ => "" }
+  @fs.write_string_to_file(
+    mars_mod,
+    "name = \"hoskinson/agentic_mars\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/agentic_evidence@1.0.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    ev_mod,
+    "name = \"hoskinson/agentic_evidence\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/agentic_protocol_vocab@0.3.0\", \"hoskinson/demo_domain_pack@0.1.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  let (trans_rc, trans_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--format", "json",
+  ])
+  assert_true(trans_rc != 0)
+  assert_true(trans_out.contains("\"transitive_core_ok\":false"))
+  assert_true(trans_out.contains("Q06-02"))
+  assert_true(trans_out.contains("Q06-06"))
+  assert_true(trans_out.contains("agentic_crypto_types"))
+  @fs.write_string_to_file(mars_mod, mars_mod_orig) catch { _ => () }
+  @fs.write_string_to_file(ev_mod, ev_mod_orig) catch { _ => () }
+
+  // 4. NEGATIVE CONTROL (Q10-07): transitive crypto & direct protocol_vocab in --engines
+  ignore(host_mkdir_p(root + "/libs/neutral_helper"))
+  @fs.write_string_to_file(
+    root + "/libs/neutral_helper/moon.mod",
+    "name = \"hoskinson/neutral_helper\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/agentic_crypto_core@0.3.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  let ct_mod = root + "/libs/silverfire_ct/moon.mod"
+  let ct_mod_orig = @fs.read_file_to_string(ct_mod) catch { _ => "" }
+  @fs.write_string_to_file(
+    ct_mod,
+    "name = \"hoskinson/silverfire_ct\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/neutral_helper@0.1.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  let cat_mod = root + "/libs/silverfire_cat/moon.mod"
+  let cat_mod_orig = @fs.read_file_to_string(cat_mod) catch { _ => "" }
+  @fs.write_string_to_file(
+    cat_mod,
+    "name = \"hoskinson/silverfire_cat\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/agentic_protocol_vocab@0.3.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  let (eng_rc, eng_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--engines", "--format", "json",
+  ])
+  assert_true(eng_rc != 0)
+  assert_true(eng_out.contains("\"engines_ok\":false"))
+  assert_true(eng_out.contains("Q10-07"))
+  assert_true(eng_out.contains("agentic_crypto_core"))
+  assert_true(eng_out.contains("protocol_vocab"))
+  @fs.write_string_to_file(ct_mod, ct_mod_orig) catch { _ => () }
+  @fs.write_string_to_file(cat_mod, cat_mod_orig) catch { _ => () }
+
+  // 5. NEGATIVE CONTROL (Q06-04): floating version & missing/mismatched digest in consumer manifest
+  let bad_float_path = root + "/consumer_float.json"
+  @fs.write_string_to_file(
+    bad_float_path,
+    "{\"consumer_name\":\"selune-cli\",\"pins\":[{\"module_path\":\"libs/mars\",\"module_name\":\"hoskinson/agentic_mars\",\"exact_version\":\"^1.0.0\",\"digest_sha256\":\"" +
+    mars_pin_digest +
+    "\"}]}",
+  ) catch {
+    _ => ()
+  }
+  let (flt_rc, flt_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--consumer-manifest",
+    bad_float_path, "--format", "json",
+  ])
+  assert_true(flt_rc != 0)
+  assert_true(flt_out.contains("\"consumer_manifests_ok\":false"))
+  assert_true(flt_out.contains("Q06-04"))
+
+  let bad_dig_path = root + "/consumer_bad_dig.json"
+  @fs.write_string_to_file(
+    bad_dig_path,
+    "{\"consumer_name\":\"selune-cli\",\"pins\":[{\"module_path\":\"libs/mars\",\"module_name\":\"hoskinson/agentic_mars\",\"exact_version\":\"1.0.0\",\"digest_sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}]}",
+  ) catch {
+    _ => ()
+  }
+  let (dig_rc, dig_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--consumer-manifest",
+    bad_dig_path, "--format", "json",
+  ])
+  assert_true(dig_rc != 0)
+  assert_true(dig_out.contains("Q06-04"))
+
+  // 6. NEGATIVE CONTROL (Q06-05): staged symlink pointing into mutable _build/ directory
+  let bad_staged = root + "/bad_staged_prefix"
+  ignore(host_mkdir_p(bad_staged + "/bin"))
+  ignore(host_mkdir_p(root + "/libs/mars/_build/native/release/build/cmd"))
+  let build_target = root + "/libs/mars/_build/native/release/build/cmd/cmd.exe"
+  @fs.write_string_to_file(build_target, "#!/bin/sh\nexit 0\n") catch { _ => () }
+  ignore(run_capture(["chmod", "0755", build_target], root, []))
+  let (ln_rc, _, _) = run_capture(
+    ["ln", "-s", build_target, bad_staged + "/bin/mars1"],
+    root,
+    [],
+  )
+  assert_eq(ln_rc, 0)
+  let (sym_rc, sym_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--staged-prefix", bad_staged,
+    "--format", "json",
+  ])
+  assert_true(sym_rc != 0)
+  assert_true(sym_out.contains("\"staged_prefix_ok\":false"))
+  assert_true(sym_out.contains("Q06-05"))
+  assert_true(sym_out.contains("_build"))
+
+  // 6b. NEGATIVE CONTROL (Q06-05): non-executable regular file & digest mismatch
+  let noexec_staged = root + "/noexec_staged_prefix"
+  ignore(host_mkdir_p(noexec_staged + "/bin"))
+  let noexec_bin = noexec_staged + "/bin/mars1"
+  @fs.write_string_to_file(noexec_bin, "#!/bin/sh\nexit 0\n") catch { _ => () }
+  ignore(run_capture(["chmod", "0644", noexec_bin], root, []))
+  let (nx_rc, nx_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--staged-prefix", noexec_staged,
+    "--format", "json",
+  ])
+  assert_true(nx_rc != 0)
+  assert_true(nx_out.contains("Q06-05"))
+  let (bad_sd_rc, bad_sd_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--staged-prefix", staged_dir,
+    "--staged-digest",
+    "mars1=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "--format", "json",
+  ])
+  assert_true(bad_sd_rc != 0)
+  assert_true(bad_sd_out.contains("Q06-05"))
+
+  // 6c. NEGATIVE CONTROL (Q06-04): missing digest in consumer manifest
+  let miss_dig_path = root + "/consumer_missing_dig.json"
+  @fs.write_string_to_file(
+    miss_dig_path,
+    "{\"consumer_name\":\"selune-cli\",\"pins\":[{\"module_path\":\"libs/mars\",\"module_name\":\"hoskinson/agentic_mars\",\"exact_version\":\"1.0.0\"}]}",
+  ) catch {
+    _ => ()
+  }
+  let (md_rc, md_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--consumer-manifest",
+    miss_dig_path, "--format", "json",
+  ])
+  assert_true(md_rc != 0)
+  assert_true(md_out.contains("Q06-04"))
+
+  // 6d. NEGATIVE CONTROL (Q06-01): missing repo LICENSE file
+  let _ = @fs.remove_file(root + "/LICENSE") catch { _ => () }
+  let (nolic_rc, nolic_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--format", "json",
+  ])
+  assert_true(nolic_rc != 0)
+  assert_true(nolic_out.contains("Q06-01"))
+  @fs.write_string_to_file(
+    root + "/LICENSE",
+    "Apache License\nVersion 2.0, January 2004\n",
+  ) catch {
+    _ => ()
+  }
+
+  // 6e. NEGATIVE CONTROL (Q10-07): transitive cardano import in silverfire_mt
+  ignore(host_mkdir_p(root + "/libs/mt_helper"))
+  @fs.write_string_to_file(
+    root + "/libs/mt_helper/moon.mod",
+    "name = \"hoskinson/mt_helper\"\nversion = \"0.1.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/selune_cardano_conway@0.3.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  let mt_mod = root + "/libs/silverfire_mt/moon.mod"
+  let mt_mod_orig = @fs.read_file_to_string(mt_mod) catch { _ => "" }
+  @fs.write_string_to_file(
+    mt_mod,
+    "name = \"hoskinson/silverfire_mt\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\nimport { \"hoskinson/mt_helper@0.1.0\" }\n",
+  ) catch {
+    _ => ()
+  }
+  let (mt_rc, mt_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--engines", "--format", "json",
+  ])
+  assert_true(mt_rc != 0)
+  assert_true(mt_out.contains("Q10-07"))
+  assert_true(mt_out.contains("selune_cardano_conway"))
+  @fs.write_string_to_file(mt_mod, mt_mod_orig) catch { _ => () }
+
+  // 7. NEGATIVE CONTROL (Q06-03): core module fails `moon build --frozen` (unvendored dependency)
+  @fs.write_string_to_file(
+    ev_mod,
+    "name = \"hoskinson/agentic_evidence\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\nimport { \"moonbitlang/x@0.5.9\" }\n",
+  ) catch {
+    _ => ()
+  }
+  let (fb_rc, fb_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", root, "--verify-frozen-builds",
+    "--format", "json",
+  ])
+  assert_true(fb_rc != 0)
+  assert_true(fb_out.contains("\"frozen_builds_ok\":false"))
+  assert_true(fb_out.contains("Q06-03"))
+
+  cleanup()
+}

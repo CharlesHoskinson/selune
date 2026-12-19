@@ -885,3 +885,240 @@ pub fn foreign_contract_discharged_level_rank(
     0
   }
 }
+
+///|
+/// Foreign-contract discharge identity and Q02 bridge kernel (`Q12-02`, `Q02-36`, `W2-04`):
+/// Admits L2 discharge and Q02 row promotion ONLY when:
+/// 1. Base discharge succeeded (`base_discharged`),
+/// 2. Verified receipt claimed level is strictly `L2` (`claimed_level_rank == 2`;
+///    rejects `L0`, `L1`, and `L3` — never awards `L2` on lower-level input),
+/// 3. Verified receipt tree OID independently matches the caller's current tree (`same_tree_oid`),
+/// 4. Verified receipt source digest independently matches the caller's current source digest (`same_source_digest`),
+/// 5. Verified receipt proof declaration / theorem name matches the expected theorem (`same_theorem`),
+/// 6. Verified proof file, receipt digest, and toolchain digest are valid (`metadata_present`).
+pub fn foreign_contract_identity_admissible(
+  base_discharged : Bool,
+  claimed_level_rank : Int,
+  same_tree_oid : Bool,
+  same_source_digest : Bool,
+  same_theorem : Bool,
+  metadata_present : Bool,
+) -> Bool where {
+  proof_require: valid_level(claimed_level_rank),
+  proof_ensure: res => res ==
+    (base_discharged &&
+    claimed_level_rank == 2 &&
+    same_tree_oid &&
+    same_source_digest &&
+    same_theorem &&
+    metadata_present) &&
+    (base_discharged || !res) &&
+    (!(claimed_level_rank != 2) || !res) &&
+    (same_tree_oid || !res) &&
+    (same_source_digest || !res) &&
+    (same_theorem || !res) &&
+    (metadata_present || !res),
+} {
+  base_discharged &&
+  claimed_level_rank == 2 &&
+  same_tree_oid &&
+  same_source_digest &&
+  same_theorem &&
+  metadata_present
+}
+
+///|
+/// FFI source / MARS binding report admissibility kernel (`Q12-01`, `W2-05`):
+/// Rejects zero declarations or zero bindings fail-closed; never passes on empty input.
+pub fn ffi_source_report_admissible(
+  decl_count : Int,
+  bound_count : Int,
+  rejected_count : Int,
+) -> Bool where {
+  proof_require: nonneg_count(decl_count) &&
+    nonneg_count(bound_count) &&
+    nonneg_count(rejected_count),
+  proof_ensure: res => res ==
+    (decl_count > 0 && bound_count > 0 && rejected_count == 0) &&
+    (!(decl_count == 0) || !res) &&
+    (!(bound_count == 0) || !res) &&
+    (!(rejected_count > 0) || !res),
+} {
+  decl_count > 0 && bound_count > 0 && rejected_count == 0
+}
+
+///|
+/// Linked symbol & artifact binding kernel for foreign-contract discharge (`Q12-01`..`Q12-03`, `W2-05`):
+/// Requires BOTH an inspected MoonBit `extern` declaration AND an inspected linked
+/// `.jazz`/C artifact matching symbol identity, calling ABI, parameter/representation layout,
+/// memory footprint, and return contract. Manifest + receipt alone is never sufficient.
+pub fn foreign_linked_symbol_binding_admissible(
+  has_linked_decl : Bool,
+  has_linked_artifact : Bool,
+  symbol_matches : Bool,
+  abi_matches : Bool,
+  param_layout_matches : Bool,
+  memory_matches : Bool,
+  return_matches : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (has_linked_decl &&
+    has_linked_artifact &&
+    symbol_matches &&
+    abi_matches &&
+    param_layout_matches &&
+    memory_matches &&
+    return_matches) &&
+    (has_linked_decl || !res) &&
+    (has_linked_artifact || !res) &&
+    (symbol_matches || !res) &&
+    (abi_matches || !res) &&
+    (param_layout_matches || !res) &&
+    (memory_matches || !res) &&
+    (return_matches || !res),
+} {
+  has_linked_decl &&
+  has_linked_artifact &&
+  symbol_matches &&
+  abi_matches &&
+  param_layout_matches &&
+  memory_matches &&
+  return_matches
+}
+
+///|
+/// Strict frozen-build receipt admissibility kernel (`Q14-12`, `Q14-13`, `W2-10`):
+/// Requires ACTUAL `moon build` subcommand (never `check` or `test`), pinned
+/// `moon` executable SHA-256, `--frozen`, unchanged lock digests, zero network
+/// fetches, matching toolchain digest, matching repo tree OID, exit code 0,
+/// verdict `passed` (code 1), and non-conflicting canonical `(dir, module)` identity.
+pub fn frozen_build_strict_admissible(
+  is_build_subcmd : Bool,
+  moon_binary_pinned : Bool,
+  identity_consistent : Bool,
+  has_frozen_arg : Bool,
+  lock_unchanged : Bool,
+  zero_network : Bool,
+  toolchain_matches : Bool,
+  tree_matches : Bool,
+  exit_ok : Bool,
+  verdict_code : Int,
+) -> Bool where {
+  proof_require: valid_evidence_verdict_code(verdict_code),
+  proof_ensure: res => res ==
+    (is_build_subcmd &&
+    moon_binary_pinned &&
+    identity_consistent &&
+    has_frozen_arg &&
+    lock_unchanged &&
+    zero_network &&
+    toolchain_matches &&
+    tree_matches &&
+    exit_ok &&
+    verdict_code == 1) &&
+    (is_build_subcmd || !res) &&
+    (moon_binary_pinned || !res) &&
+    (identity_consistent || !res) &&
+    (has_frozen_arg || !res) &&
+    (lock_unchanged || !res) &&
+    (zero_network || !res) &&
+    (toolchain_matches || !res) &&
+    (tree_matches || !res) &&
+    (exit_ok || !res) &&
+    (!(verdict_code != 1) || !res),
+} {
+  is_build_subcmd &&
+  moon_binary_pinned &&
+  identity_consistent &&
+  has_frozen_arg &&
+  lock_unchanged &&
+  zero_network &&
+  toolchain_matches &&
+  tree_matches &&
+  exit_ok &&
+  verdict_code == 1
+}
+
+///|
+/// Freeze-gate MT distinct canonical binding kernel (`Q14-14`, `Q14-15`, `W2-10`):
+/// Requires TWO distinct receipts canonically bound to `(libs/silverfire_mt,
+/// hoskinson/silverfire_mt)` and `(libs/silverfire_mt_web,
+/// hoskinson/silverfire_mt_web)` with zero conflicting identities.
+pub fn freeze_gate_mt_distinct_admissible(
+  mt_canonical_bound : Bool,
+  mt_ok : Bool,
+  web_canonical_bound : Bool,
+  web_ok : Bool,
+  distinct_receipts : Bool,
+  no_identity_conflict : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (mt_canonical_bound &&
+    mt_ok &&
+    web_canonical_bound &&
+    web_ok &&
+    distinct_receipts &&
+    no_identity_conflict) &&
+    (mt_canonical_bound || !res) &&
+    (mt_ok || !res) &&
+    (web_canonical_bound || !res) &&
+    (web_ok || !res) &&
+    (distinct_receipts || !res) &&
+    (no_identity_conflict || !res),
+} {
+  mt_canonical_bound &&
+  mt_ok &&
+  web_canonical_bound &&
+  web_ok &&
+  distinct_receipts &&
+  no_identity_conflict
+}
+
+///|
+/// Exact per-case covering proof binding kernel (`Q14-21`, `Q14-22`, `W2-11`):
+/// Credits a case on row `R` ONLY when verified evidence is bound to the exact
+/// `(row_id, proof_target, explicit_named_case)` tuple with no wildcard and no
+/// cross-proof or cross-row name borrowing.
+pub fn case_proof_binding_admissible(
+  row_matches : Bool,
+  proof_target_matches : Bool,
+  case_explicitly_named : Bool,
+  evidence_verified : Bool,
+  not_wildcard : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (row_matches &&
+    proof_target_matches &&
+    case_explicitly_named &&
+    evidence_verified &&
+    not_wildcard) &&
+    (row_matches || !res) &&
+    (proof_target_matches || !res) &&
+    (case_explicitly_named || !res) &&
+    (evidence_verified || !res) &&
+    (not_wildcard || !res),
+} {
+  row_matches &&
+  proof_target_matches &&
+  case_explicitly_named &&
+  evidence_verified &&
+  not_wildcard
+}
+
+///|
+/// Default TrustCatalog enforcement policy kernel (`Q14-19`, `Q14-20`, `W2-12`):
+/// Silverfire obligation ledgers ALWAYS enforce versioned TrustCatalog import,
+/// sha256 digest verification, and inline-copy rejection by default (and cannot
+/// be opted out via `--legacy-trust-catalog`). Legacy non-Silverfire ledgers
+/// enforce TrustCatalog checks when `explicit_strict` is set and `legacy_opt_out`
+/// is false.
+pub fn trust_catalog_enforcement_required(
+  is_silverfire_ledger : Bool,
+  explicit_strict : Bool,
+  legacy_opt_out : Bool,
+) -> Bool where {
+  proof_ensure: res => (!is_silverfire_ledger || res) &&
+    res == (is_silverfire_ledger || (explicit_strict && !legacy_opt_out)),
+} {
+  is_silverfire_ledger || (explicit_strict && !legacy_opt_out)
+}

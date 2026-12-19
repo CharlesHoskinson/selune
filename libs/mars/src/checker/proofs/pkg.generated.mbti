@@ -6,6 +6,8 @@ pub fn backend_cap_rank(Int32, Bool, Bool, Bool, Bool, Bool) -> Int32
 
 pub fn bool_lowering_containment_admissible(Bool, Bool, Int32) -> Bool
 
+pub fn case_proof_binding_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn case_proof_credit_allowed(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn classify_bool_lowering_verdict_code(Bool, Bool, Int32) -> Int32
@@ -28,15 +30,25 @@ pub fn ffi_boundary_decl_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn ffi_contract_fields_match(Bool, Bool, Bool, Bool, Bool) -> Bool
 
+pub fn ffi_source_report_admissible(Int32, Int32, Int32) -> Bool
+
 pub fn foreign_contract_discharge_admissible(Bool, Bool, Int32, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn foreign_contract_discharged_level_rank(Bool) -> Int32
 
+pub fn foreign_contract_identity_admissible(Bool, Int32, Bool, Bool, Bool, Bool) -> Bool
+
 pub fn foreign_contract_next_status_code(Bool) -> Int32
+
+pub fn foreign_linked_symbol_binding_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn freeze_gate_mt_distinct_admissible(Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn freeze_gate_mt_prereqs_admissible(Bool, Bool, Bool, Bool) -> Bool
 
 pub fn frozen_build_receipt_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Bool
+
+pub fn frozen_build_strict_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Int32) -> Bool
 
 pub fn min_level_rank(Int32, Int32) -> Int32
 
@@ -61,6 +73,8 @@ pub fn required_observation_passes_kernel(Bool, Bool) -> Bool
 pub fn row_case_coverage_complete(Int32, Int32, Int32) -> Bool
 
 pub fn single_mars_audit_admissible(Int32) -> Bool
+
+pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
 
 pub fn trust_catalog_ledger_admissible(Bool, Bool, Bool, Int32) -> Bool
 

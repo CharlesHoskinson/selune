@@ -17,6 +17,8 @@ priv struct StubBackendPlugin {
   override_row : String?
   override_tree : String?
   override_backend : String?
+  emit_per_goal_axioms : Array[BackendGoalAxioms]
+  emit_extensions : Array[BackendExtensionSlot]
 }
 
 ///|
@@ -52,6 +54,7 @@ impl Backend for StubBackendPlugin with invoke(self, req) {
     toolchain_digest=req.toolchain_digest,
     limits=req.limits,
     reads=req.reads,
+    per_goal_axioms=self.emit_per_goal_axioms,
     issuer={ id: self.plugin_manifest.tool_id, role: self.emit_role },
     provenance={
       started_at: "2026-12-19T06:00:00Z",
@@ -61,6 +64,7 @@ impl Backend for StubBackendPlugin with invoke(self, req) {
       command: [self.plugin_manifest.tool_id, req.target_path],
       host: "tyr",
     },
+    extensions=self.emit_extensions,
   )
 }
 
@@ -77,6 +81,8 @@ fn q04_make_stub(
   override_row? : String? = None,
   override_tree? : String? = None,
   override_backend? : String? = None,
+  emit_per_goal_axioms? : Array[BackendGoalAxioms] = [],
+  emit_extensions? : Array[BackendExtensionSlot] = [],
 ) -> StubBackendPlugin {
   {
     plugin_manifest: {
@@ -93,6 +99,8 @@ fn q04_make_stub(
     override_row,
     override_tree,
     override_backend,
+    emit_per_goal_axioms,
+    emit_extensions,
   }
 }
 
@@ -146,22 +154,58 @@ test "Q04 pre-fix failing test: uniform Backend interface, cap clamping, prove-a
     tool_id="quint-unified",
     config=quint_cfg,
     declared_max=LatticeLevel::TierL3,
-    executor=fn(_cfg, _req) {
-      {
-        invariants_checked: 1,
-        invariants_passed: 1,
-        invariant_counterexample: None,
-        witnesses_checked: 1,
-        witnesses_reached: 1,
-        mutants_checked: 2,
-        mutants_killed: 2,
-        timed_out: false,
-        tool_error: None,
-        exit_code: 0,
-        started_at: "2026-12-19T06:00:00Z",
-        finished_at: "2026-12-19T06:00:01Z",
-        host: "tyr",
-      }
+    executor=fn(cfg, _req) {
+      QuintPhaseOutcome::from_steps(
+        typecheck_step=Some({
+          phase: PhaseTypecheck,
+          target_name: cfg.model_path,
+          exit_code: 0,
+          stdout: "",
+          stderr: "",
+          timed_out: false,
+        }),
+        invariant_steps=[
+          {
+            phase: PhaseInvariant,
+            target_name: "inv_all",
+            exit_code: 0,
+            stdout: "[ok] No violation found",
+            stderr: "",
+            timed_out: false,
+          },
+        ],
+        witness_steps=[
+          {
+            phase: PhaseWitness,
+            target_name: "not_wit_q04_lifecycle",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        mutant_steps=[
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        started_at="2026-12-19T06:00:00Z",
+        finished_at="2026-12-19T06:00:01Z",
+        host="tyr",
+      )
     },
   )
   let registry = BackendRegistry::new()
@@ -255,6 +299,12 @@ test "Q04-01: uniform Backend interface returns silverfire-evidence/2 receipt an
     [ModeExhaustive],
     emit_verdict=VerdictProved,
     emit_level=TierL2,
+    emit_per_goal_axioms=[
+      {
+        goal: "Silverfire.bv_goal",
+        axioms: ["propext", "Silverfire.bv_goal._native.bv_decide.ax_1_1"],
+      },
+    ],
   )
   let fuzz = q04_make_stub(
     "fuzz-plugin",
@@ -512,6 +562,12 @@ test "Q04-03: core unconditionally clamps plugin max_evidence_level to Q02 Backe
     [ModeExhaustive],
     emit_verdict=VerdictProved,
     emit_level=TierL3,
+    emit_per_goal_axioms=[
+      {
+        goal: "Silverfire.rogue_bv",
+        axioms: ["propext", "Silverfire.rogue_bv._native.bv_decide.ax_1_1"],
+      },
+    ],
   )
   let reg_rogue = match registry.register(rogue_bv) {
     Ok(r) => r
@@ -540,6 +596,12 @@ test "Q04-04 & Q04-05 & Q04-06: prove-all uniform orchestration, NEEDS-RUN repor
     [ModeExhaustive],
     emit_verdict=VerdictProved,
     emit_level=TierL3,
+    emit_per_goal_axioms=[
+      { goal: "Silverfire.r1", axioms: ["propext", "Quot.sound"] },
+    ],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
   )
   let mp_p = q04_make_stub(
     "moon-prove",
@@ -902,22 +964,58 @@ test "Q04-09: unified Quint plugin config shares seed/bounds, caps at L1, enforc
     tool_id="quint-unified",
     config=cfg,
     declared_max=TierL3,
-    executor=fn(_c, _r) {
-      {
-        invariants_checked: 1,
-        invariants_passed: 1,
-        invariant_counterexample: None,
-        witnesses_checked: 1,
-        witnesses_reached: 1,
-        mutants_checked: 2,
-        mutants_killed: 2,
-        timed_out: false,
-        tool_error: None,
-        exit_code: 0,
-        started_at: "2026-12-19T06:00:00Z",
-        finished_at: "2026-12-19T06:00:02Z",
-        host: "tyr",
-      }
+    executor=fn(c, _r) {
+      QuintPhaseOutcome::from_steps(
+        typecheck_step=Some({
+          phase: PhaseTypecheck,
+          target_name: c.model_path,
+          exit_code: 0,
+          stdout: "",
+          stderr: "",
+          timed_out: false,
+        }),
+        invariant_steps=[
+          {
+            phase: PhaseInvariant,
+            target_name: "inv_all",
+            exit_code: 0,
+            stdout: "[ok] No violation found",
+            stderr: "",
+            timed_out: false,
+          },
+        ],
+        witness_steps=[
+          {
+            phase: PhaseWitness,
+            target_name: "not_wit_q04_lifecycle",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        mutant_steps=[
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        started_at="2026-12-19T06:00:00Z",
+        finished_at="2026-12-19T06:00:02Z",
+        host="tyr",
+      )
     },
   )
   let reg = match registry.register(q_ok) {
@@ -936,58 +1034,118 @@ test "Q04-09: unified Quint plugin config shares seed/bounds, caps at L1, enforc
     audit_quint_runner_output(cfg, inv.receipt.to_canonical_json()) is Ok(_),
   )
 
-  // Negative control 1: surviving mutant under strict_mutants => Failed
-  let v_surv = classify_quint_phase_verdict(cfg, {
-    invariants_checked: 1,
-    invariants_passed: 1,
-    invariant_counterexample: None,
-    witnesses_checked: 1,
-    witnesses_reached: 1,
-    mutants_checked: 2,
-    mutants_killed: 1,
-    timed_out: false,
-    tool_error: None,
+  let ok_tc : QuintStepOutcome = {
+    phase: PhaseTypecheck,
+    target_name: cfg.model_path,
     exit_code: 0,
-    started_at: "2026-12-19T06:00:00Z",
-    finished_at: "2026-12-19T06:00:02Z",
-    host: "tyr",
-  })
+    stdout: "",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv : QuintStepOutcome = {
+    phase: PhaseInvariant,
+    target_name: "inv_all",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_wit : QuintStepOutcome = {
+    phase: PhaseWitness,
+    target_name: "not_wit_q04_lifecycle",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  let mut1_killed : QuintStepOutcome = {
+    phase: PhaseMutant,
+    target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  let mut2_killed : QuintStepOutcome = {
+    phase: PhaseMutant,
+    target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+
+  // Negative control 1: surviving mutant under strict_mutants => Failed
+  let v_surv = classify_quint_phase_verdict(
+    cfg,
+    QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[ok_inv],
+      witness_steps=[ok_wit],
+      mutant_steps=[
+        mut1_killed,
+        {
+          phase: PhaseMutant,
+          target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+          exit_code: 0,
+          stdout: "[ok] No violation found",
+          stderr: "",
+          timed_out: false,
+        },
+      ],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:02Z",
+      host="tyr",
+    ),
+  )
   assert_eq(v_surv, VerdictFailed)
 
   // Negative control 2: unreached witness => Failed
-  let v_unreached = classify_quint_phase_verdict(cfg, {
-    invariants_checked: 1,
-    invariants_passed: 1,
-    invariant_counterexample: None,
-    witnesses_checked: 1,
-    witnesses_reached: 0,
-    mutants_checked: 2,
-    mutants_killed: 2,
-    timed_out: false,
-    tool_error: None,
-    exit_code: 0,
-    started_at: "2026-12-19T06:00:00Z",
-    finished_at: "2026-12-19T06:00:02Z",
-    host: "tyr",
-  })
+  let v_unreached = classify_quint_phase_verdict(
+    cfg,
+    QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[ok_inv],
+      witness_steps=[
+        {
+          phase: PhaseWitness,
+          target_name: "not_wit_q04_lifecycle",
+          exit_code: 0,
+          stdout: "[ok] No violation found",
+          stderr: "",
+          timed_out: false,
+        },
+      ],
+      mutant_steps=[mut1_killed, mut2_killed],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:02Z",
+      host="tyr",
+    ),
+  )
   assert_eq(v_unreached, VerdictFailed)
 
   // Negative control 3: invariant counterexample => Counterexample
-  let v_cex = classify_quint_phase_verdict(cfg, {
-    invariants_checked: 1,
-    invariants_passed: 0,
-    invariant_counterexample: Some("inv_all violated at step 3"),
-    witnesses_checked: 1,
-    witnesses_reached: 1,
-    mutants_checked: 2,
-    mutants_killed: 2,
-    timed_out: false,
-    tool_error: None,
-    exit_code: 1,
-    started_at: "2026-12-19T06:00:00Z",
-    finished_at: "2026-12-19T06:00:02Z",
-    host: "tyr",
-  })
+  let v_cex = classify_quint_phase_verdict(
+    cfg,
+    QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[
+        {
+          phase: PhaseInvariant,
+          target_name: "inv_all",
+          exit_code: 1,
+          stdout: "[violation] Found an issue",
+          stderr: "error: Invariant violated",
+          timed_out: false,
+        },
+      ],
+      witness_steps=[ok_wit],
+      mutant_steps=[mut1_killed, mut2_killed],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:02Z",
+      host="tyr",
+    ),
+  )
   assert_eq(v_cex, VerdictCounterexample)
 
   // Negative control 4: legacy duplicate Quint runner with divergent seed rejected
@@ -1018,4 +1176,746 @@ test "Q04-09: unified Quint plugin config shares seed/bounds, caps at L1, enforc
     invariants=["inv"],
   )
   assert_true(bad_cfg.validate() is Err(QuintConfigInvalid(_)))
+}
+
+///|
+test "W2-01 pre-fix failing test: per-run evidence cap rejects bounded CBMC L2, unaudited Lean L3, and plan/receipt mode mismatch" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let registry = BackendRegistry::new()
+
+  // Negative control 1: CBMC plugin registered as supporting BOTH bounded & exhaustive
+  // submits L2 on a bounded run with NO exhaustive fields -> MUST REJECT!
+  let cbmc_dual_bounded = q04_make_stub(
+    "cbmc-dual-bounded",
+    FamilyCbmc,
+    Some(TierL2),
+    [ModeBounded, ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL2,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+    ],
+  )
+  assert_true(registry.register(cbmc_dual_bounded) is Ok(_))
+  let req_cbmc_bounded : BackendRequest = {
+    ..q04_sample_request("Q04-03", "cbmc-dual-bounded", tree),
+    mode: ModeBounded,
+  }
+  assert_true(
+    registry.invoke(req_cbmc_bounded)
+      is Err(EvidenceLevelExceedsCap(claimed=TierL2, effective_cap=TierL1)),
+  )
+
+  // Negative control 2a: Lean plugin submits L3 WITHOUT strict axiom audit -> MUST REJECT!
+  let lean_no_audit = q04_make_stub(
+    "lean-no-audit",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[{ goal: "FormalBridgeProofs.coreClampPluginMaxLevel", axioms: ["propext"] }],
+  )
+  assert_true(registry.register(lean_no_audit) is Ok(_))
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-03", "lean-no-audit", tree))
+      is Err(EvidenceLevelExceedsCap(claimed=TierL3, effective_cap=TierL0)),
+  )
+
+  // Negative control 2b: Lean plugin submits L3 WITH strict audit flag but EMPTY audited goals -> MUST REJECT!
+  let lean_empty_goals = q04_make_stub(
+    "lean-empty-goals",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(lean_empty_goals) is Ok(_))
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-03", "lean-empty-goals", tree))
+      is Err(EvidenceLevelExceedsCap(claimed=TierL3, effective_cap=TierL0)),
+  )
+
+  // Negative control 2c: Lean plugin submits L3 with sorryAx in audited goals -> MUST REJECT!
+  let lean_sorry = q04_make_stub(
+    "lean-sorry",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[{ goal: "FormalBridgeProofs.bad", axioms: ["sorryAx"] }],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(lean_sorry) is Ok(_))
+  assert_true(
+    registry.invoke(q04_sample_request("Q04-03", "lean-sorry", tree))
+      is Err(EvidenceLevelExceedsCap(claimed=TierL3, effective_cap=TierL0)),
+  )
+
+  // Negative control 3: Plan requests ModeBounded while CBMC receipt claims exhaustive L2 -> MUST REJECT!
+  let cbmc_claims_exh = q04_make_stub(
+    "cbmc-plan-bounded",
+    FamilyCbmc,
+    Some(TierL2),
+    [ModeBounded, ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL2,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("exhaustive") },
+      { key: "x-q02.unwinding_assertions_enabled", value: ExtBool(true) },
+      { key: "x-q02.unwinding_assertions_passed", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(cbmc_claims_exh) is Ok(_))
+  let req_plan_bounded : BackendRequest = {
+    ..q04_sample_request("Q04-03", "cbmc-plan-bounded", tree),
+    mode: ModeBounded,
+  }
+  assert_true(
+    registry.invoke(req_plan_bounded)
+      is Err(EvidenceLevelExceedsCap(claimed=TierL2, effective_cap=TierL1)),
+  )
+
+  // Positive control 1: CBMC exhaustive run with all exhaustive fields -> L2 ACCEPTED!
+  let req_plan_exh : BackendRequest = {
+    ..q04_sample_request("Q04-03", "cbmc-plan-bounded", tree),
+    mode: ModeExhaustive,
+  }
+  let ok_cbmc = match registry.invoke(req_plan_exh) {
+    Ok(v) => v
+    Err(e) => fail("expected exhaustive CBMC L2 to succeed, got: " + e.to_string())
+  }
+  assert_eq(ok_cbmc.effective_cap, TierL2)
+  assert_eq(ok_cbmc.receipt.evidence_level, TierL2)
+
+  // Positive control 2: Lean strict run with strict axiom audit & non-empty audited goals -> L3 ACCEPTED!
+  let lean_ok = q04_make_stub(
+    "lean-strict-ok",
+    FamilyLean,
+    Some(TierL3),
+    [ModeExhaustive],
+    emit_verdict=VerdictProved,
+    emit_level=TierL3,
+    emit_per_goal_axioms=[
+      {
+        goal: "FormalBridgeProofs.coreClampPluginMaxLevel",
+        axioms: ["propext", "Quot.sound"],
+      },
+    ],
+    emit_extensions=[
+      { key: "x-q04.strict_axiom_audit", value: ExtBool(true) },
+    ],
+  )
+  assert_true(registry.register(lean_ok) is Ok(_))
+  let ok_lean = match registry.invoke(q04_sample_request("Q04-03", "lean-strict-ok", tree)) {
+    Ok(v) => v
+    Err(e) => fail("expected strict audited Lean L3 to succeed, got: " + e.to_string())
+  }
+  assert_eq(ok_lean.effective_cap, TierL3)
+  assert_eq(ok_lean.receipt.evidence_level, TierL3)
+
+  // Negative control 4 (imported receipt path): imported bounded CBMC L2 and unaudited Lean L3 rejected at Gate!
+  let imported_cbmc_bad = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL2,
+      tree~,
+      dirty_count=0,
+      row="Q04-IMP-1",
+      method_name="cbmc",
+      backend="cbmc-dual-bounded",
+      checker_digest=sha256_utf8_hex("chk"),
+      toolchain_digest=sha256_utf8_hex("tc"),
+      limits={ timeout_s: 60, memory_mb: None, cpu_cores: None },
+      issuer={ id: "cbmc-dual-bounded", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "cbmc",
+        command: ["cbmc"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let imported_lean_bad = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL3,
+      tree~,
+      dirty_count=0,
+      row="Q04-IMP-2",
+      method_name="lean",
+      backend="lean-no-audit",
+      checker_digest=sha256_utf8_hex("chk"),
+      toolchain_digest=sha256_utf8_hex("tc"),
+      limits={ timeout_s: 60, memory_mb: None, cpu_cores: None },
+      issuer={ id: "lean-no-audit", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "lean",
+        command: ["lean"],
+        host: "tyr",
+      },
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let imp_rep = match
+    build_coordinator_status_report(
+      tree,
+      [("Q04-IMP-1", "cbmc-dual-bounded"), ("Q04-IMP-2", "lean-no-audit")],
+      [imported_cbmc_bad, imported_lean_bad],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let imp_gate = evaluate_release_gate(
+    imp_rep,
+    [("Q04-IMP-1", "cbmc-dual-bounded"), ("Q04-IMP-2", "lean-no-audit")],
+    registry,
+  )
+  assert_false(imp_gate.gate_passes)
+  assert_eq(imp_gate.cap_rejected_rows, ["Q04-IMP-1", "Q04-IMP-2"])
+}
+
+///|
+test "W2-02 pre-fix failing test: exact tool_id binding, unique receipt consumption, live registration, no dirty/input mismatch, no ambiguous duplicates" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let chk = sha256_utf8_hex("checker-v1")
+  let tc = sha256_utf8_hex("toolchain-v1")
+  let reads : Array[BackendReadEntry] = [
+    { path: "src/kernel.c", sha256: sha256_utf8_hex("kernel-c-v1") },
+  ]
+  let registry = BackendRegistry::new()
+  let cbmc_a = q04_make_stub(
+    "cbmc-a",
+    FamilyCbmc,
+    Some(TierL1),
+    [ModeBounded],
+    emit_verdict=VerdictProved,
+    emit_level=TierL1,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+    ],
+  )
+  let cbmc_b = q04_make_stub(
+    "cbmc-b",
+    FamilyCbmc,
+    Some(TierL1),
+    [ModeBounded],
+    emit_verdict=VerdictProved,
+    emit_level=TierL1,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+    ],
+  )
+  let reg_a = match registry.register(cbmc_a) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(registry.register(cbmc_b) is Ok(_))
+
+  // Negative control 1: ONE family-named receipt ("cbmc") MUST NOT satisfy cbmc-a or cbmc-b!
+  let family_rec = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL1,
+      tree~,
+      dirty_count=0,
+      row="Q04-W2-02",
+      method_name="cbmc-bounded",
+      backend="cbmc",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+      reads~,
+      issuer={ id: "cbmc", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "cbmc",
+        command: ["cbmc", "src/kernel.c"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let fam_report = match
+    build_coordinator_status_report(
+      tree,
+      [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+      [family_rec],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(fam_report.entries[0].status.is_needs_run())
+  assert_true(fam_report.entries[1].status.is_needs_run())
+  let fam_gate = evaluate_release_gate(
+    fam_report,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    registry,
+  )
+  assert_false(fam_gate.gate_passes)
+  assert_eq(fam_gate.passed_count, 0)
+  assert_eq(fam_gate.needs_run_rows.length(), 2)
+
+  // Family alias also rejected directly at request validation
+  let req_a : BackendRequest = {
+    row: "Q04-W2-02",
+    backend_tool_id: "cbmc-a",
+    tree,
+    dirty_count: 0,
+    dirty_paths: [],
+    method_name: "cbmc-bounded",
+    mode: ModeBounded,
+    checker_digest: chk,
+    toolchain_digest: tc,
+    target_path: "src/kernel.c",
+    limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+    reads,
+  }
+  assert_true(
+    validate_backend_receipt_for_request(req_a, reg_a, family_rec)
+      is Err(RequestReceiptMismatch(field="backend", ..)),
+  )
+
+  // Negative control 2: unregistered tool with entry-supplied cap MUST BE REJECTED at Gate!
+  let unreg_rec = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL2,
+      tree~,
+      dirty_count=0,
+      row="Q04-UNREG",
+      method_name="moon-prove",
+      backend="unregistered-tool",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: None, cpu_cores: None },
+      issuer={ id: "unregistered-tool", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "unregistered-tool",
+        command: ["unregistered-tool"],
+        host: "tyr",
+      },
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let unreg_report : CoordinatorStatusReport = {
+    tree,
+    entries: [
+      {
+        row: "Q04-UNREG",
+        backend_tool_id: "unregistered-tool",
+        tree,
+        status: Recorded(unreg_rec),
+        effective_cap: Some(TierL2),
+        planned_mode: ModeExhaustive,
+        planned_request: None,
+      },
+    ],
+    invoked_via_uniform_interface: true,
+  }
+  let unreg_gate = evaluate_stage_gate(
+    unreg_report,
+    [("Q04-UNREG", "unregistered-tool")],
+    registry,
+  )
+  assert_false(unreg_gate.gate_passes)
+
+  // Negative control 3: ambiguous duplicate receipts matching ONE planned invocation MUST REJECT!
+  let rec_a_1 = match registry.invoke(req_a) {
+    Ok(v) => v.receipt
+    Err(e) => fail(e.to_string())
+  }
+  let rec_a_2 = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL1,
+      tree~,
+      dirty_count=0,
+      row="Q04-W2-02",
+      method_name="cbmc-bounded",
+      backend="cbmc-a",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+      reads~,
+      issuer={ id: "cbmc-a", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:02Z",
+        finished_at: "2026-12-19T06:00:03Z",
+        exit_code: 0,
+        tool: "cbmc-a",
+        command: ["cbmc-a", "src/kernel.c"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(
+    build_coordinator_status_report(
+      tree,
+      [("Q04-W2-02", "cbmc-a")],
+      [rec_a_1, rec_a_2],
+      registry,
+    )
+      is Err(CoordinatorAuditFailed(_)),
+  )
+
+  // Negative control 4: dirty request paired with clean receipt metadata MUST REJECT!
+  let dirty_req : BackendRequest = {
+    ..req_a,
+    dirty_count: 1,
+    dirty_paths: ["src/kernel.c"],
+  }
+  assert_true(
+    validate_backend_receipt_for_request(dirty_req, reg_a, rec_a_1)
+      is Err(RequestReceiptMismatch(field="dirty_state", ..)),
+  )
+
+  // Negative control 5: mismatched checker, method, toolchain, or reads MUST REJECT!
+  assert_true(
+    validate_backend_receipt_for_request(
+      { ..req_a, checker_digest: sha256_utf8_hex("checker-v2") },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="checker_digest", ..)),
+  )
+  assert_true(
+    validate_backend_receipt_for_request(
+      { ..req_a, method_name: "other-method" },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="method", ..)),
+  )
+  assert_true(
+    validate_backend_receipt_for_request(
+      { ..req_a, toolchain_digest: sha256_utf8_hex("toolchain-v2") },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="toolchain_digest", ..)),
+  )
+  assert_true(
+    validate_backend_receipt_for_request(
+      {
+        ..req_a,
+        reads: [
+          { path: "src/kernel.c", sha256: sha256_utf8_hex("kernel-c-v2") },
+        ],
+      },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="reads", ..)),
+  )
+
+  // Positive control: two distinct tools in the same family with two distinct uniquely bound clean receipts -> BOTH credited cleanly!
+  let req_b : BackendRequest = { ..req_a, backend_tool_id: "cbmc-b" }
+  let rec_b = match registry.invoke(req_b) {
+    Ok(v) => v.receipt
+    Err(e) => fail(e.to_string())
+  }
+  let ok_rep = match
+    build_coordinator_status_report(
+      tree,
+      [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+      [rec_a_1, rec_b],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let ok_gate = evaluate_release_gate(
+    ok_rep,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    registry,
+  )
+  assert_true(ok_gate.gate_passes)
+  assert_eq(ok_gate.passed_count, 2)
+
+  // Negative control 6: dirty plan paired with clean receipt rejected at import AND release Gate!
+  let dirty_plan : ProveAllPlan = {
+    tree,
+    dirty_count: 1,
+    dirty_paths: ["src/kernel.c"],
+    toolchain_digest: tc,
+    items: [
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-a",
+        method_name: "cbmc-bounded",
+        mode: ModeBounded,
+        target_path: "src/kernel.c",
+        checker_digest: chk,
+        limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+        reads,
+      },
+    ],
+  }
+  assert_true(
+    build_coordinator_status_report_for_plan(dirty_plan, [rec_a_1], registry)
+      is Err(RequestReceiptMismatch(field="dirty_state", ..)),
+  )
+  // Also direct Gate evaluation with dirty planned_request paired with clean receipt MUST reject!
+  let forged_dirty_req_report : CoordinatorStatusReport = {
+    tree,
+    entries: [
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-a",
+        tree,
+        status: Recorded(rec_a_1),
+        effective_cap: Some(TierL1),
+        planned_mode: ModeBounded,
+        planned_request: Some(dirty_req),
+      },
+    ],
+    invoked_via_uniform_interface: true,
+  }
+  let forged_dirty_gate = evaluate_release_gate(
+    forged_dirty_req_report,
+    [("Q04-W2-02", "cbmc-a")],
+    registry,
+  )
+  assert_false(forged_dirty_gate.gate_passes)
+  assert_eq(forged_dirty_gate.dirty_rejected_rows, ["Q04-W2-02"])
+
+  // Negative control 7: ONE receipt reused across two report entries MUST NOT credit both at Gate!
+  let dup_use_report : CoordinatorStatusReport = {
+    tree,
+    entries: [
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-a",
+        tree,
+        status: Recorded(rec_a_1),
+        effective_cap: Some(TierL1),
+        planned_mode: ModeBounded,
+        planned_request: None,
+      },
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-b",
+        tree,
+        status: Recorded(rec_a_1),
+        effective_cap: Some(TierL1),
+        planned_mode: ModeBounded,
+        planned_request: None,
+      },
+    ],
+    invoked_via_uniform_interface: true,
+  }
+  let dup_use_gate = evaluate_release_gate(
+    dup_use_report,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    registry,
+  )
+  assert_false(dup_use_gate.gate_passes)
+  assert_eq(dup_use_gate.passed_count, 1)
+}
+
+///|
+test "W2-03 pre-fix failing test: Quint partial execution, omitted phases, and non-zero tool errors MUST fail" {
+  let cfg = QuintPluginConfig::new(
+    model_path="libs/formal_bridge/spec/backend_interface.qnt",
+    main_module="backend_interface",
+    invariants=["inv_all", "inv_cap"],
+    reachability_witnesses=["not_wit_q04_lifecycle"],
+    mutant_paths=[
+      "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    ],
+    seed=42,
+    max_samples=1000,
+    max_steps=20,
+    strict_mutants=true,
+    mode=QuintUnifiedAll,
+  )
+  let ok_tc : QuintStepOutcome = {
+    phase: PhaseTypecheck,
+    target_name: cfg.model_path,
+    exit_code: 0,
+    stdout: "",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv1 : QuintStepOutcome = {
+    phase: PhaseInvariant,
+    target_name: "inv_all",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv2 : QuintStepOutcome = {
+    phase: PhaseInvariant,
+    target_name: "inv_cap",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_wit : QuintStepOutcome = {
+    phase: PhaseWitness,
+    target_name: "not_wit_q04_lifecycle",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  let ok_mut : QuintStepOutcome = {
+    phase: PhaseMutant,
+    target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+
+  // Negative control 1: config requires 2 invariants + 1 witness + 1 mutant,
+  // but only 1 invariant checked and passed (0 witnesses, 0 mutants) -> MUST FAIL!
+  let partial_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1],
+    witness_steps=[],
+    mutant_steps=[],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, partial_outcome), VerdictFailed)
+
+  // Negative control 2a: witness exits 1 with parse/tool error (NO [violation] diagnostic) -> tool-error, NEVER passed!
+  let bad_wit_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[
+      {
+        phase: PhaseWitness,
+        target_name: "not_wit_q04_lifecycle",
+        exit_code: 1,
+        stdout: "",
+        stderr: "error: [QNT404] Name 'not_wit_q04_lifecycle' not found\nerror: Argument error",
+        timed_out: false,
+      },
+    ],
+    mutant_steps=[ok_mut],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, bad_wit_outcome), VerdictToolError)
+
+  // Negative control 2b: mutant exits 1 with parse/file error (NO [violation] diagnostic) -> tool-error, NEVER killed!
+  let bad_mut_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[
+      {
+        phase: PhaseMutant,
+        target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+        exit_code: 1,
+        stdout: "",
+        stderr: "error: file does not exist",
+        timed_out: false,
+      },
+    ],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, bad_mut_outcome), VerdictToolError)
+
+  // Negative control 3a: omitted typecheck phase -> MUST FAIL!
+  let no_tc_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=None,
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[ok_mut],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, no_tc_outcome), VerdictFailed)
+
+  // Negative control 3b: omitted mutant phase -> MUST FAIL!
+  let no_mut_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, no_mut_outcome), VerdictFailed)
+
+  // Negative control 3c: aggregate non-zero exit_code even with passing steps -> tool-error!
+  let nonzero_agg : QuintPhaseOutcome = {
+    ..QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[ok_inv1, ok_inv2],
+      witness_steps=[ok_wit],
+      mutant_steps=[ok_mut],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:01Z",
+      host="tyr",
+    ),
+    exit_code: 1,
+  }
+  assert_eq(classify_quint_phase_verdict(cfg, nonzero_agg), VerdictToolError)
+
+  // Positive control: full seeded Quint run with all configured phases, invariants,
+  // witnesses, and strict mutants present and matching expected diagnostics -> VerdictPassed!
+  let full_ok = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[ok_mut],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, full_ok), VerdictPassed)
 }

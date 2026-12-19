@@ -47,11 +47,54 @@ fn q12_test_jasminc_sha() -> String {
 }
 
 ///|
+fn q12_test_expected_theorem() -> String {
+  "sfj_k1_fp_mul_correct"
+}
+
+///|
+fn q12_test_source_digest() -> String {
+  "4444444444444444444444444444444444444444444444444444444444444444"
+}
+
+///|
+fn q12_test_linked_symbol() -> LinkedSymbolEvidence {
+  let mbt_src =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let decls = parse_moonbit_ffi_declarations("test_ffi.mbt", mbt_src)
+  let jazz_src =
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) {
+    #|  reg u64 t;
+    #|  t = [ap + 0];
+    #|  [rp + 0] = t;
+    #|}
+  let art = match
+    parse_linked_artifact_symbol(
+      "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      jazz_src,
+      "sfj_k1_fp_mul",
+    ) {
+    Ok(a) => a
+    Err(_) => abort("test jazz fixture must parse")
+  }
+  { moonbit_decl: decls[0], artifact: art }
+}
+
+///|
 fn q12_test_gate_ctx() -> ForeignDischargeGateContext {
   ForeignDischargeGateContext::x86_64_clean(
     q12_test_tree(),
     q12_test_tc_digest(),
     q12_test_jasminc_sha(),
+    expected_easycrypt_theorem=q12_test_expected_theorem(),
+    expected_source_digest=q12_test_source_digest(),
+    linked_symbol=Some(q12_test_linked_symbol()),
   )
 }
 
@@ -69,10 +112,11 @@ fn q12_test_valid_receipt(b : FFIBoundary) -> EasyCryptDischargeReceipt {
     JASMIN_LANE_PINNED_VERSION,
     q12_test_jasminc_sha(),
     "proofs/ec/secp256k1_fp_mul.ec",
-    "sfj_k1_fp_mul_correct",
+    q12_test_expected_theorem(),
     b.contract_name,
     b.symbol_name,
     b.contract,
+    source_digest=q12_test_source_digest(),
   )
 }
 
@@ -209,12 +253,30 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
   assert_true(res_ok.boundary.is_release_obligation)
   assert_true(res_ok.rejection_codes.is_empty())
 
-  // Q02 graph bridge check: discharged foreign contract is L2 release obligation; L3 GIVEN caller stays L3
+  // Q02 graph bridge check: discharged foreign contract preserves verified identity and is L2 release obligation; L3 GIVEN caller stays L3
+  assert_eq(res_ok.verified_tree_sha, q12_test_tree())
+  assert_eq(res_ok.verified_source_digest, q12_test_source_digest())
+  assert_eq(res_ok.verified_proof_declaration, q12_test_expected_theorem())
+  assert_eq(res_ok.verified_proof_file, "proofs/ec/secp256k1_fp_mul.ec")
+  assert_eq(res_ok.verified_evidence_level, L2)
+  assert_eq(res_ok.verified_toolchain_digest, q12_test_tc_digest())
   let q02_fc = foreign_contract_to_q02_row(
     res_ok,
     q12_test_tree(),
-    b.contract_digest,
+    q12_test_source_digest(),
+    q12_test_expected_theorem(),
   )
+  assert_eq(q02_fc.declared_proof_target, q12_test_expected_theorem())
+  match q02_fc.receipt {
+    Some(qr) => {
+      assert_eq(qr.tree_sha, q12_test_tree())
+      assert_eq(qr.source_digest, q12_test_source_digest())
+      assert_eq(qr.declaration_name, q12_test_expected_theorem())
+      assert_true(qr.declaration_name != b.symbol_name)
+      assert_eq(qr.claimed_level, Some(L2))
+    }
+    None => fail("expected preserved Q02EvidenceReceipt on matching identity")
+  }
   let caller_l3 : Q02RowInput = {
     ..Q02RowInput::formal("R_CallerL3", ModelScope, Lean),
     written_status: "stubbed",
@@ -224,12 +286,12 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
         Lean,
         Proved,
         q12_test_tree(),
-        b.contract_digest,
+        q12_test_source_digest(),
       ),
       axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
     }),
     current_tree_sha: q12_test_tree(),
-    current_source_digest: b.contract_digest,
+    current_source_digest: q12_test_source_digest(),
     given: [b.contract_name],
     target_level: L3,
   }
@@ -258,6 +320,7 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
     b.contract_name,
     b.symbol_name,
     b.contract,
+    source_digest=q12_test_source_digest(),
   )
   let res_stale = discharge_foreign_contract(b, rec_stale, ctx)
   assert_false(res_stale.ok)
@@ -284,6 +347,7 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
     b.contract_name,
     b.symbol_name,
     b.contract,
+    source_digest=q12_test_source_digest(),
   )
   let res_dirty = discharge_foreign_contract(b, rec_dirty, ctx)
   assert_false(res_dirty.ok)
@@ -315,6 +379,7 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
     b.contract_name,
     b.symbol_name,
     b.contract,
+    source_digest=q12_test_source_digest(),
   )
   let res_wrong_be = discharge_foreign_contract(b, rec_wrong_be, ctx)
   assert_false(res_wrong_be.ok)
@@ -339,6 +404,7 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
       b.contract_name,
       b.symbol_name,
       b.contract,
+      source_digest=q12_test_source_digest(),
     )
     let r = discharge_foreign_contract(b, rec_bad_v, ctx)
     assert_false(r.ok)
@@ -363,6 +429,7 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
     b.contract_name,
     b.symbol_name,
     b.contract,
+    source_digest=q12_test_source_digest(),
   )
   let r_old_j = discharge_foreign_contract(b, rec_old_jasmin, ctx)
   assert_false(r_old_j.ok)
@@ -384,6 +451,7 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
     b.contract_name,
     b.symbol_name,
     b.contract,
+    source_digest=q12_test_source_digest(),
   )
   let r_bad_sha = discharge_foreign_contract(b, rec_bad_sha, ctx)
   assert_false(r_bad_sha.ok)
@@ -414,20 +482,38 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
     b.contract_name,
     b.symbol_name,
     b.contract,
+    source_digest=q12_test_source_digest(),
   )
   let r_l3 = discharge_foreign_contract(b, rec_l3, ctx)
   assert_false(r_l3.ok)
   assert_true(r_l3.rejection_codes.contains(ClaimedLevelExceedsL2))
 
-  // Tampered JSON bytes (fails receipt_sha256 verification before discharge) -> REJECTED
+  // Tampered JSON bytes (fails canonical ReceiptV2 seal verification before discharge) -> REJECTED
   let tampered_json = raw_json.replace(
-    old="\"easycrypt_theorem\":\"sfj_k1_fp_mul_correct\"",
-    new="\"easycrypt_theorem\":\"forged_thm\"",
+    old="\"foreign_contract.easycrypt_theorem\":\"sfj_k1_fp_mul_correct\"",
+    new="\"foreign_contract.easycrypt_theorem\":\"forged_thm\"",
   )
   let r_tamp = discharge_foreign_contract_from_json(b, tampered_json, ctx)
   assert_false(r_tamp.ok)
   assert_eq(r_tamp.status, ProvisionalGiven)
+  assert_true(r_tamp.rejection_codes.contains(InvalidSeal))
   assert_true(r_tamp.rejection_codes.contains(InvalidReceiptDigest))
+
+  // W2-14: Mutate ONLY tree in the exact valid ReceiptV2 JSON and re-seal cleanly -> fails specifically with TreeOidMismatch!
+  let resealed_stale_json = match
+    reseal_receipt_v2_json(
+      raw_json.replace(old=q12_test_tree(), new=q12_test_other_tree()),
+    ) {
+    Ok(s) => s
+    Err(e) => fail("reseal_receipt_v2_json failed: " + e)
+  }
+  let r_resealed_stale = discharge_foreign_contract_from_json(
+    b, resealed_stale_json, ctx,
+  )
+  assert_false(r_resealed_stale.ok)
+  assert_eq(r_resealed_stale.status, ProvisionalGiven)
+  assert_eq(r_resealed_stale.evidence_level, L0)
+  assert_eq(r_resealed_stale.rejection_codes, [TreeOidMismatch])
 }
 
 ///|
@@ -453,6 +539,7 @@ test "Q12-03: Reject foreign discharge fail-closed on ANY single mismatch in ABI
     b.contract_name,
     b.symbol_name,
     { ..base_spec, abi_calling_convention: "win64-ms-abi" },
+    source_digest=q12_test_source_digest(),
   )
   let r_abi = discharge_foreign_contract(b, rec_abi, ctx)
   assert_false(r_abi.ok)
@@ -480,6 +567,7 @@ test "Q12-03: Reject foreign discharge fail-closed on ANY single mismatch in ABI
       ..base_spec,
       representation_layout: "rp:u64[4]_be_montgomery;ap:u64[4]_be_montgomery;bp:u64[4]_be_montgomery",
     },
+    source_digest=q12_test_source_digest(),
   )
   let r_rep = discharge_foreign_contract(b, rec_rep, ctx)
   assert_false(r_rep.ok)
@@ -503,6 +591,7 @@ test "Q12-03: Reject foreign discharge fail-closed on ANY single mismatch in ABI
     b.contract_name,
     b.symbol_name,
     { ..base_spec, alias_discipline: "strictly_disjoint_pointers_only" },
+    source_digest=q12_test_source_digest(),
   )
   let r_alias = discharge_foreign_contract(b, rec_alias, ctx)
   assert_false(r_alias.ok)
@@ -529,6 +618,7 @@ test "Q12-03: Reject foreign discharge fail-closed on ANY single mismatch in ABI
       ..base_spec,
       memory_footprint: "read:ap[0..32],bp[0..32];write:rp[0..64];stack_zero:none",
     },
+    source_digest=q12_test_source_digest(),
   )
   let r_mem = discharge_foreign_contract(b, rec_mem, ctx)
   assert_false(r_mem.ok)
@@ -555,6 +645,7 @@ test "Q12-03: Reject foreign discharge fail-closed on ANY single mismatch in ABI
       ..base_spec,
       result_contract: "rp == (ap * bp) mod p_secp256k1; non-canonical allowed",
     },
+    source_digest=q12_test_source_digest(),
   )
   let r_res = discharge_foreign_contract(b, rec_res, ctx)
   assert_false(r_res.ok)
@@ -582,4 +673,283 @@ test "Q12-03: Reject foreign discharge fail-closed on ANY single mismatch in ABI
   assert_true(r_match.ok)
   assert_eq(r_match.status, DischargedL2)
   assert_eq(r_match.evidence_level, L2)
+}
+
+///|
+test "W2-04: Reject cross-tree reuse, changed source digest, unrelated theorem, and L0/L1 promotion" {
+  let b = q12_test_boundary()
+  let ctx = q12_test_gate_ctx()
+  let rec = q12_test_valid_receipt(b)
+  let res_ok = discharge_foreign_contract(b, rec, ctx)
+  assert_true(res_ok.ok)
+  assert_eq(res_ok.verified_tree_sha, q12_test_tree())
+  assert_eq(res_ok.verified_source_digest, q12_test_source_digest())
+  assert_eq(res_ok.verified_proof_declaration, q12_test_expected_theorem())
+  assert_eq(res_ok.verified_proof_file, "proofs/ec/secp256k1_fp_mul.ec")
+  assert_eq(res_ok.verified_evidence_level, L2)
+  assert_eq(res_ok.verified_toolchain_digest, q12_test_tc_digest())
+  assert_eq(res_ok.receipt_sha256, rec.receipt_sha256)
+
+  // (a) Valid discharge on tree A passed into foreign_contract_to_q02_row with tree B + digest B -> MUST REJECT (L0)
+  let digest_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let q02_cross_tree = foreign_contract_to_q02_row(
+    res_ok,
+    q12_test_other_tree(),
+    digest_b,
+    q12_test_expected_theorem(),
+  )
+  assert_true(q02_cross_tree.receipt is None)
+  let gres_cross = evaluate_q02_graph([q02_cross_tree], [b.contract_name])
+  assert_false(gres_cross.rows[0].satisfied)
+  assert_eq(gres_cross.rows[0].evidence_level, L0)
+  assert_true(gres_cross.rows[0].closure != ImplementationProved)
+
+  // (b) Changed source digest (both in Q02 bridge and in discharge_foreign_contract) -> MUST REJECT (L0)
+  let q02_changed_src = foreign_contract_to_q02_row(
+    res_ok,
+    q12_test_tree(),
+    digest_b,
+    q12_test_expected_theorem(),
+  )
+  assert_true(q02_changed_src.receipt is None)
+  let gres_src = evaluate_q02_graph([q02_changed_src], [b.contract_name])
+  assert_false(gres_src.rows[0].satisfied)
+  assert_eq(gres_src.rows[0].evidence_level, L0)
+
+  let r_changed_src = discharge_foreign_contract(b, rec, {
+    ..ctx,
+    expected_source_digest: digest_b,
+  })
+  assert_false(r_changed_src.ok)
+  assert_eq(r_changed_src.status, ProvisionalGiven)
+  assert_eq(r_changed_src.evidence_level, L0)
+  assert_true(r_changed_src.rejection_codes.contains(SourceDigestMismatch))
+
+  // (c) Re-sealed receipt proving an unrelated theorem name -> MUST REJECT in discharge AND Q02 bridge
+  let rec_unrelated_thm = make_easycrypt_discharge_receipt(
+    EasyCrypt,
+    Proved,
+    L2,
+    q12_test_tree(),
+    0,
+    [],
+    q12_test_tc_digest(),
+    JASMIN_LANE_TARGET_ARCH_X86_64,
+    JASMIN_LANE_PINNED_VERSION,
+    q12_test_jasminc_sha(),
+    "proofs/ec/secp256k1_fp_mul.ec",
+    "unrelated_trivial_lemma",
+    b.contract_name,
+    b.symbol_name,
+    b.contract,
+    source_digest=q12_test_source_digest(),
+  )
+  let r_unrel = discharge_foreign_contract(b, rec_unrelated_thm, ctx)
+  assert_false(r_unrel.ok)
+  assert_eq(r_unrel.status, ProvisionalGiven)
+  assert_eq(r_unrel.evidence_level, L0)
+  assert_true(r_unrel.rejection_codes.contains(TheoremMismatch))
+  assert_eq(r_unrel.verified_proof_declaration, "")
+
+  let q02_wrong_thm = foreign_contract_to_q02_row(
+    res_ok,
+    q12_test_tree(),
+    q12_test_source_digest(),
+    "different_expected_theorem",
+  )
+  assert_true(q02_wrong_thm.receipt is None)
+  let gres_thm = evaluate_q02_graph([q02_wrong_thm], [b.contract_name])
+  assert_false(gres_thm.rows[0].satisfied)
+  assert_eq(gres_thm.rows[0].evidence_level, L0)
+
+  // Blank expected_theorem MUST also fail closed (never accept non-blank wildcard)
+  let r_blank_thm = discharge_foreign_contract(b, rec, {
+    ..ctx,
+    expected_easycrypt_theorem: "",
+  })
+  assert_false(r_blank_thm.ok)
+  assert_true(r_blank_thm.rejection_codes.contains(TheoremMismatch))
+
+  // (d) L0 and L1 input receipts -> MUST REJECT (never promoted to L2!)
+  for low_lvl in [L0, L1] {
+    let rec_low = make_easycrypt_discharge_receipt(
+      EasyCrypt,
+      Proved,
+      low_lvl,
+      q12_test_tree(),
+      0,
+      [],
+      q12_test_tc_digest(),
+      JASMIN_LANE_TARGET_ARCH_X86_64,
+      JASMIN_LANE_PINNED_VERSION,
+      q12_test_jasminc_sha(),
+      "proofs/ec/secp256k1_fp_mul.ec",
+      q12_test_expected_theorem(),
+      b.contract_name,
+      b.symbol_name,
+      b.contract,
+      source_digest=q12_test_source_digest(),
+    )
+    let r_low = discharge_foreign_contract(b, rec_low, ctx)
+    assert_false(r_low.ok)
+    assert_eq(r_low.status, ProvisionalGiven)
+    assert_eq(r_low.evidence_level, L0)
+    assert_true(r_low.rejection_codes.contains(ClaimedLevelBelowL2))
+    let q02_low = foreign_contract_to_q02_row(
+      r_low,
+      q12_test_tree(),
+      q12_test_source_digest(),
+      q12_test_expected_theorem(),
+    )
+    let gres_low = evaluate_q02_graph([q02_low], [b.contract_name])
+    assert_false(gres_low.rows[0].satisfied)
+    assert_eq(gres_low.rows[0].evidence_level, L0)
+  }
+
+  // Positive control: exact same tree, source digest, expected theorem, L2, proved -> discharges at L2
+  let q02_ok = foreign_contract_to_q02_row(
+    res_ok,
+    q12_test_tree(),
+    q12_test_source_digest(),
+    q12_test_expected_theorem(),
+  )
+  let gres_ok = evaluate_q02_graph([q02_ok], [b.contract_name])
+  assert_true(gres_ok.ok)
+  assert_true(gres_ok.rows[0].satisfied)
+  assert_eq(gres_ok.rows[0].closure, ImplementationProved)
+  assert_eq(gres_ok.rows[0].evidence_level, L2)
+}
+
+///|
+test "W2-05: Reject zero bindings and mutated linked declaration contract with unchanged manifest/receipt" {
+  let b = q12_test_boundary()
+  let manifest : FFIBoundaryManifest = {
+    schema: FFI_CONTRACTS_MANIFEST_SCHEMA_V1,
+    manifest_name: "w2-05-test",
+    target_arch: JASMIN_LANE_TARGET_ARCH_X86_64,
+    required_jasminc_version: JASMIN_LANE_PINNED_VERSION,
+    boundaries: [b],
+  }
+
+  // (a) Zero FFI declarations -> MUST FAIL (never report passed on zero bindings!)
+  let empty_rep = check_moonbit_ffi_source(
+    "empty.mbt",
+    "/// no extern declarations here\npub fn helper(x : Int) -> Int { x + 1 }\n",
+    manifest,
+  )
+  assert_false(empty_rep.ok)
+  assert_eq(empty_rep.verdict, Failed)
+  assert_eq(empty_rep.decl_count, 0)
+  assert_eq(empty_rep.bound_count, 0)
+
+  // (a2) Zero MARS x-ffi rows -> MUST FAIL!
+  let empty_mars_doc = @syntax.parse_mars(
+    "no_ffi.mars",
+    "mars 1.0\nmodule NoFfi version 1.0.0\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `x` SHALL PROVE \"plain row\"\nend\n",
+  )
+  let empty_mars_cres = check_document(empty_mars_doc, CheckContext::empty())
+  let empty_mars_rep = check_mars_ffi_contract_rows(empty_mars_cres, manifest)
+  assert_false(empty_mars_rep.ok)
+  assert_eq(empty_mars_rep.decl_count, 0)
+
+  // (b) Same symbol name & contract name, unchanged manifest AND unchanged receipt,
+  //     but mutated linked declaration parameter layout (2 params instead of 3) -> MUST REJECT!
+  let bad_arity_mbt =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let arity_rep = check_moonbit_ffi_source("bad_arity.mbt", bad_arity_mbt, manifest)
+  assert_false(arity_rep.ok)
+  assert_eq(arity_rep.rejected_count, 1)
+
+  // (b2) Same symbol name & 3 params, unchanged manifest & receipt, but mutated memory contract
+  //      (immutable Bytes for write output rp!) -> MUST REJECT in source check AND discharge!
+  let bad_mem_mbt =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : Bytes,
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let mem_rep = check_moonbit_ffi_source("bad_mem.mbt", bad_mem_mbt, manifest)
+  assert_false(mem_rep.ok)
+  assert_eq(mem_rep.rejected_count, 1)
+
+  let good_ctx = q12_test_gate_ctx()
+  let rec = q12_test_valid_receipt(b)
+  let good_linked = q12_test_linked_symbol()
+
+  // Mutated MoonBit decl passed into discharge_foreign_contract with UNCHANGED manifest & receipt -> REJECTED!
+  let bad_mem_decls = parse_moonbit_ffi_declarations("bad_mem.mbt", bad_mem_mbt)
+  let r_mut_decl = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    linked_symbol: Some({ moonbit_decl: bad_mem_decls[0], artifact: good_linked.artifact }),
+  })
+  assert_false(r_mut_decl.ok)
+  assert_eq(r_mut_decl.status, ProvisionalGiven)
+  assert_eq(r_mut_decl.evidence_level, L0)
+  assert_true(r_mut_decl.rejection_codes.contains(MemoryMismatch))
+
+  // Mutated MoonBit return type (`-> UInt64` instead of `-> Unit`) with UNCHANGED manifest & receipt -> REJECTED!
+  let bad_ret_mbt =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> UInt64 = "sfj_k1_fp_mul"
+  let bad_ret_decls = parse_moonbit_ffi_declarations("bad_ret.mbt", bad_ret_mbt)
+  let r_mut_ret = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    linked_symbol: Some({ moonbit_decl: bad_ret_decls[0], artifact: good_linked.artifact }),
+  })
+  assert_false(r_mut_ret.ok)
+  assert_true(r_mut_ret.rejection_codes.contains(ResultMismatch))
+
+  // Mutated linked .jazz artifact (writes to read-only input `ap`!) with UNCHANGED manifest, decl & receipt -> REJECTED!
+  let bad_jazz =
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) {
+    #|  reg u64 t;
+    #|  t = [bp + 0];
+    #|  [ap + 0] = t;
+    #|  [rp + 0] = t;
+    #|}
+  let bad_art = match
+    parse_linked_artifact_symbol("bad.jazz", bad_jazz, "sfj_k1_fp_mul") {
+    Ok(a) => a
+    Err(e) => fail("unexpected jazz parse err: " + e)
+  }
+  let r_mut_art = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    linked_symbol: Some({ moonbit_decl: good_linked.moonbit_decl, artifact: bad_art }),
+  })
+  assert_false(r_mut_art.ok)
+  assert_eq(r_mut_art.status, ProvisionalGiven)
+  assert_eq(r_mut_art.evidence_level, L0)
+  assert_true(r_mut_art.rejection_codes.contains(MemoryMismatch))
+
+  // (c) Discharge from manifest + receipt alone (linked_symbol = None) -> MUST REJECT!
+  let ctx_no_linked = { ..good_ctx, linked_symbol: None }
+  let r_no_link = discharge_foreign_contract(b, rec, ctx_no_linked)
+  assert_false(r_no_link.ok)
+  assert_eq(r_no_link.status, ProvisionalGiven)
+  assert_eq(r_no_link.evidence_level, L0)
+  assert_true(r_no_link.rejection_codes.contains(MissingLinkedDeclaration))
+  assert_true(r_no_link.rejection_codes.contains(MissingLinkedArtifact))
+
+  // Positive control: matching linked decl + .jazz artifact + foreign contract + verified receipt -> PASS at L2!
+  let r_ok = discharge_foreign_contract(b, rec, good_ctx)
+  assert_true(r_ok.ok)
+  assert_eq(r_ok.status, DischargedL2)
+  assert_eq(r_ok.evidence_level, L2)
+  assert_eq(r_ok.verified_linked_decl_path, "test_ffi.mbt")
+  assert_eq(r_ok.verified_artifact_sha256, good_linked.artifact.artifact_sha256)
 }

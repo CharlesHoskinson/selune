@@ -105,8 +105,9 @@ pub fn clamp_plugin_max_monotonic(
 }
 
 ///|
-/// Effective plugin registration cap (Q04-02, Q04-03, Q04-09):
-/// A plugin manifest can NEVER raise its Backend family's Q02 core cap.
+/// Effective plugin registration ceiling (static upper bound only — NEVER
+/// substitutes for a per-run cap on live or imported receipts; see
+/// `effective_run_cap_rank` for per-run enforcement under W2-01 / Q04-02 / Q04-03).
 pub fn effective_plugin_registration_cap(
   family_code : Int,
   declared_max : Int,
@@ -129,6 +130,144 @@ pub fn effective_plugin_registration_cap(
     true,
   )
   clamp_plugin_max_rank(declared_max, core_cap)
+}
+
+///|
+/// Per-run core Q02 Backend EvidenceLevel cap rank (W2-01 / Q04-02 / Q04-03 / Q02-29..39):
+/// Recomputed on EVERY live and imported run from actual runtime inputs — NEVER
+/// from a static registration capability bit or hardcoded `true` audit flags.
+/// - Empirical (0) => `0` (`L0`)
+/// - Quint / jasmin-ct / jasmin-checksafety (1) => `1` (`L1`)
+/// - SMT/BMC (2) => `2` iff `plan_mode == 3 && recorded_mode == 3 && has_exhaustive_fields`, else `1`
+/// - moon_prove / EasyCrypt (3) => `2` (`L2`)
+/// - lean_bv_decide (4) => `2` iff `bv_audit_passed && audited_goals_nonempty`, else `0` (NEVER `3`)
+/// - Strict Lean / Veil (5) => `3` iff `strict_audit_passed && audited_goals_nonempty`, else `0`
+pub fn core_run_backend_cap_rank(
+  family_code : Int,
+  plan_mode : Int,
+  recorded_mode : Int,
+  has_exhaustive_fields : Bool,
+  strict_audit_passed : Bool,
+  audited_goals_nonempty : Bool,
+  bv_audit_passed : Bool,
+) -> Int where {
+  proof_require: valid_backend_family(family_code) &&
+    valid_run_mode(plan_mode) &&
+    valid_run_mode(recorded_mode),
+  proof_ensure: res => valid_level(res) &&
+    (!(res == 3) ||
+      (family_code == 5 && strict_audit_passed && audited_goals_nonempty)) &&
+    (!(family_code == 5) ||
+      ((strict_audit_passed && audited_goals_nonempty && res == 3) ||
+        (!(strict_audit_passed && audited_goals_nonempty) && res == 0))) &&
+    (!(family_code == 4) ||
+      (res <= 2 &&
+        ((bv_audit_passed && audited_goals_nonempty && res == 2) ||
+          (!(bv_audit_passed && audited_goals_nonempty) && res == 0)))) &&
+    (!(family_code == 3) || res == 2) &&
+    (!(family_code == 2) ||
+      ((is_exhaustive_mode(plan_mode) &&
+        is_exhaustive_mode(recorded_mode) &&
+        has_exhaustive_fields &&
+        res == 2) ||
+        (!(is_exhaustive_mode(plan_mode) &&
+          is_exhaustive_mode(recorded_mode) &&
+          has_exhaustive_fields) &&
+          res == 1))) &&
+    (!(family_code == 1) || res == 1) &&
+    (!(family_code == 0) || res == 0),
+} {
+  if family_code == 5 {
+    if strict_audit_passed && audited_goals_nonempty {
+      3
+    } else {
+      0
+    }
+  } else if family_code == 4 {
+    if bv_audit_passed && audited_goals_nonempty {
+      2
+    } else {
+      0
+    }
+  } else if family_code == 3 {
+    2
+  } else if family_code == 2 {
+    if plan_mode == 3 && recorded_mode == 3 && has_exhaustive_fields {
+      2
+    } else {
+      1
+    }
+  } else if family_code == 1 {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Exact 3-way minimum over valid lattice ranks (W2-01 / Q04-03):
+/// `res = min(a, b, c)` with exact membership (`res == a || res == b || res == c`).
+pub fn clamp_run_cap_min3(
+  a : Int,
+  b : Int,
+  c : Int,
+) -> Int where {
+  proof_require: valid_level(a) && valid_level(b) && valid_level(c),
+  proof_ensure: res => valid_level(res) && is_min3(res, a, b, c),
+} {
+  let ab = clamp_plugin_max_rank(a, b)
+  clamp_plugin_max_rank(ab, c)
+}
+
+///|
+/// Per-run effective evidence cap kernel (W2-01 / Q04-02 / Q04-03):
+/// Takes the strict minimum of `plugin_max`, `core_cap`, and the per-run
+/// backend cap computed from `(plan_mode, recorded_mode, has_exhaustive_fields,
+/// strict_audit_passed, audited_goals_nonempty, bv_audit_passed)`.
+pub fn effective_run_cap_rank(
+  family_code : Int,
+  plan_mode : Int,
+  recorded_mode : Int,
+  has_exhaustive_fields : Bool,
+  strict_audit_passed : Bool,
+  audited_goals_nonempty : Bool,
+  bv_audit_passed : Bool,
+  plugin_max : Int,
+  core_cap : Int,
+) -> Int where {
+  proof_require: valid_backend_family(family_code) &&
+    valid_run_mode(plan_mode) &&
+    valid_run_mode(recorded_mode) &&
+    valid_level(plugin_max) &&
+    valid_level(core_cap),
+  proof_ensure: res => valid_level(res) &&
+    res <= plugin_max &&
+    res <= core_cap &&
+    (!(family_code == 0) || res == 0) &&
+    (!(family_code == 1) || res <= 1) &&
+    (!(family_code == 2) ||
+      (res <= 2 &&
+        ((is_exhaustive_mode(plan_mode) &&
+          is_exhaustive_mode(recorded_mode) &&
+          has_exhaustive_fields) ||
+          res <= 1))) &&
+    (!(family_code == 3) || res <= 2) &&
+    (!(family_code == 4) ||
+      (res <= 2 && ((bv_audit_passed && audited_goals_nonempty) || res == 0))) &&
+    (!(family_code == 5) ||
+      ((strict_audit_passed && audited_goals_nonempty) || res == 0)) &&
+    (!(res == 3) ||
+      (family_code == 5 &&
+        strict_audit_passed &&
+        audited_goals_nonempty &&
+        plugin_max == 3 &&
+        core_cap == 3)),
+} {
+  let run_backend_cap = core_run_backend_cap_rank(
+    family_code, plan_mode, recorded_mode, has_exhaustive_fields, strict_audit_passed,
+    audited_goals_nonempty, bv_audit_passed,
+  )
+  clamp_run_cap_min3(plugin_max, core_cap, run_backend_cap)
 }
 
 ///|
@@ -188,6 +327,30 @@ pub fn release_gate_clean_tree_kernel(
     (!(dirty_path_count > 0) || !res),
 } {
   dirty_count == 0 && dirty_path_count == 0
+}
+
+///|
+/// Dedicated W2-02 / Q04-08 theorem: release Gate requires BOTH the planned
+/// request tree state AND the recorded receipt tree state to be clean (`0`).
+/// A dirty request paired with clean receipt metadata is ALWAYS rejected.
+pub fn release_gate_request_and_receipt_clean_kernel(
+  req_dirty_count : Int,
+  req_dirty_path_count : Int,
+  rec_dirty_count : Int,
+  rec_dirty_path_count : Int,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (req_dirty_count == 0 &&
+      req_dirty_path_count == 0 &&
+      rec_dirty_count == 0 &&
+      rec_dirty_path_count == 0) &&
+    (!(req_dirty_count > 0 || req_dirty_count < 0 || req_dirty_path_count > 0) ||
+      !res) &&
+    (!(rec_dirty_count > 0 || rec_dirty_count < 0 || rec_dirty_path_count > 0) ||
+      !res),
+} {
+  release_gate_clean_tree_kernel(req_dirty_count, req_dirty_path_count) &&
+  release_gate_clean_tree_kernel(rec_dirty_count, rec_dirty_path_count)
 }
 
 ///|

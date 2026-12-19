@@ -64,6 +64,8 @@ pub(all) struct CoordinatorCheckEntry {
   tree : String
   status : CoordinatorRowStatus
   effective_cap : LatticeLevel?
+  planned_mode : BackendMode
+  planned_request : BackendRequest?
 }
 
 ///|
@@ -168,11 +170,40 @@ pub fn run_prove_all(
     )
   }
   let entries : Array[CoordinatorCheckEntry] = []
+  let seen_plan_keys : Map[String, Bool] = Map([])
+  let consumed_digests : Map[String, String] = Map([])
   for item in plan.items {
     if !is_valid_row_key(item.row) {
       return Err(
         InvalidField(field="item.row", detail="invalid row key: " + item.row),
       )
+    }
+    let item_key = item.row + "\u0000" + item.backend_tool_id
+    if seen_plan_keys.contains(item_key) {
+      return Err(
+        CoordinatorAuditFailed(
+          "duplicate planned invocation for (" +
+          item.row +
+          ", " +
+          item.backend_tool_id +
+          ")",
+        ),
+      )
+    }
+    seen_plan_keys[item_key] = true
+    let req : BackendRequest = {
+      row: item.row,
+      backend_tool_id: item.backend_tool_id,
+      tree: plan.tree,
+      dirty_count: plan.dirty_count,
+      dirty_paths: plan.dirty_paths,
+      method_name: item.method_name,
+      mode: item.mode,
+      checker_digest: item.checker_digest,
+      toolchain_digest: plan.toolchain_digest,
+      target_path: item.target_path,
+      limits: item.limits,
+      reads: item.reads,
     }
     let scheduled_now = match execute_tools {
       Some(allow) => array_contains_str(allow, item.backend_tool_id)
@@ -189,6 +220,8 @@ pub fn run_prove_all(
         tree: plan.tree,
         status: NeedsRun("backend run deferred on active tree"),
         effective_cap: cap_opt,
+        planned_mode: item.mode,
+        planned_request: Some(req),
       })
       continue
     }
@@ -205,9 +238,116 @@ pub fn run_prove_all(
           "no live backend plugin registered for tool_id=" + item.backend_tool_id,
         ),
         effective_cap: cap_opt,
+        planned_mode: item.mode,
+        planned_request: Some(req),
       })
       continue
     }
+    let inv = match registry.invoke(req) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    match consumed_digests.get(inv.receipt.receipt_sha256) {
+      Some(prev_owner) =>
+        return Err(
+          CoordinatorAuditFailed(
+            "receipt digest " +
+            inv.receipt.receipt_sha256 +
+            " already bound to " +
+            prev_owner,
+          ),
+        )
+      None =>
+        consumed_digests[inv.receipt.receipt_sha256] = item.row +
+          ":" +
+          item.backend_tool_id
+    }
+    entries.push({
+      row: inv.row,
+      backend_tool_id: inv.backend_tool_id,
+      tree: inv.tree,
+      status: Recorded(inv.receipt),
+      effective_cap: Some(inv.effective_cap),
+      planned_mode: item.mode,
+      planned_request: Some(req),
+    })
+  }
+  Ok({ tree: plan.tree, entries, invoked_via_uniform_interface: true })
+}
+
+///|
+/// Build a coordinator status report from collected evidence Receipts bound to a
+/// full `ProveAllPlan` (`W2-02` / `Q04-04`..`Q04-08`).
+/// Validates EVERY planned input (exact `tool_id`, `checker_digest`, `method_name`,
+/// `toolchain_digest`, `reads`, `row`, `tree`, dirty state, and per-run cap),
+/// binds each verified receipt uniquely to at most ONE planned invocation, and
+/// rejects ambiguous duplicate receipts or unregistered tools.
+pub fn build_coordinator_status_report_for_plan(
+  plan : ProveAllPlan,
+  receipts : Array[BackendReceipt],
+  registry : BackendRegistry,
+) -> Result[CoordinatorStatusReport, BackendError] {
+  if !is_valid_git_tree_sha(plan.tree) {
+    return Err(
+      InvalidField(
+        field="plan.tree",
+        detail="invalid active tree SHA: " + plan.tree,
+      ),
+    )
+  }
+  if plan.dirty_count < 0 {
+    return Err(
+      InvalidField(field="plan.dirty_count", detail="dirty_count must be >= 0"),
+    )
+  }
+  if !is_valid_sha256_hex(plan.toolchain_digest) {
+    return Err(
+      InvalidField(
+        field="plan.toolchain_digest",
+        detail="must be 64-char lowercase hex sha256",
+      ),
+    )
+  }
+  for rec in receipts {
+    match rec.verify_self_digest() {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    if !@proofs.backend_receipt_kind_allowed(
+        rec.kind.code(),
+        rec.issuer.role.code(),
+      ) {
+      return Err(
+        ForbiddenReceiptKind(
+          kind=rec.kind.as_str(),
+          issuer_role=rec.issuer.role.as_str(),
+        ),
+      )
+    }
+  }
+  let entries : Array[CoordinatorCheckEntry] = []
+  let seen_items : Map[String, Bool] = Map([])
+  let consumed_idx : Map[Int, Bool] = Map([])
+  let consumed_digests : Map[String, Bool] = Map([])
+  for item in plan.items {
+    if !is_valid_row_key(item.row) {
+      return Err(
+        InvalidField(field="item.row", detail="invalid row key: " + item.row),
+      )
+    }
+    let item_key = item.row + "\u0000" + item.backend_tool_id
+    if seen_items.contains(item_key) {
+      return Err(
+        CoordinatorAuditFailed(
+          "duplicate planned invocation for (" +
+          item.row +
+          ", " +
+          item.backend_tool_id +
+          ")",
+        ),
+      )
+    }
+    seen_items[item_key] = true
     let req : BackendRequest = {
       row: item.row,
       backend_tool_id: item.backend_tool_id,
@@ -222,16 +362,73 @@ pub fn run_prove_all(
       limits: item.limits,
       reads: item.reads,
     }
-    let inv = match registry.invoke(req) {
-      Ok(r) => r
+    // Exact tool_id match ONLY (NEVER family alias!)
+    let matches : Array[(Int, BackendReceipt)] = []
+    for idx = 0; idx < receipts.length(); idx = idx + 1 {
+      let rec = receipts[idx]
+      if rec.row == item.row &&
+        rec.backend == item.backend_tool_id &&
+        rec.tree == plan.tree {
+        matches.push((idx, rec))
+      }
+    }
+    if matches.length() > 1 {
+      return Err(
+        CoordinatorAuditFailed(
+          "ambiguous duplicate receipts for (" +
+          item.row +
+          ", " +
+          item.backend_tool_id +
+          ")",
+        ),
+      )
+    }
+    if matches.length() == 0 {
+      let cap_opt = match registry.get_registration(item.backend_tool_id) {
+        Some(r) => Some(r.effective_max)
+        None => None
+      }
+      entries.push({
+        row: item.row,
+        backend_tool_id: item.backend_tool_id,
+        tree: plan.tree,
+        status: NeedsRun(
+          "missing current-tree evidence receipt on " + plan.tree,
+        ),
+        effective_cap: cap_opt,
+        planned_mode: item.mode,
+        planned_request: Some(req),
+      })
+      continue
+    }
+    let (midx, rec) = matches[0]
+    if consumed_idx.contains(midx) || consumed_digests.contains(rec.receipt_sha256) {
+      return Err(
+        CoordinatorAuditFailed(
+          "receipt digest " +
+          rec.receipt_sha256 +
+          " already consumed by another planned invocation",
+        ),
+      )
+    }
+    let reg = match registry.get_registration(item.backend_tool_id) {
+      Some(r) => r
+      None => return Err(PluginNotRegistered(item.backend_tool_id))
+    }
+    let validated = match validate_backend_receipt_for_request(req, reg, rec) {
+      Ok(v) => v
       Err(e) => return Err(e)
     }
+    consumed_idx[midx] = true
+    consumed_digests[rec.receipt_sha256] = true
     entries.push({
-      row: inv.row,
-      backend_tool_id: inv.backend_tool_id,
-      tree: inv.tree,
-      status: Recorded(inv.receipt),
-      effective_cap: Some(inv.effective_cap),
+      row: item.row,
+      backend_tool_id: item.backend_tool_id,
+      tree: plan.tree,
+      status: Recorded(validated.receipt),
+      effective_cap: Some(validated.effective_cap),
+      planned_mode: item.mode,
+      planned_request: Some(req),
     })
   }
   Ok({ tree: plan.tree, entries, invoked_via_uniform_interface: true })
@@ -247,6 +444,7 @@ pub fn build_coordinator_status_report(
   required_items : Array[(String, String)],
   receipts : Array[BackendReceipt],
   registry : BackendRegistry,
+  planned_modes? : Map[String, BackendMode] = Map([]),
 ) -> Result[CoordinatorStatusReport, BackendError] {
   if !is_valid_git_tree_sha(active_tree) {
     return Err(
@@ -275,43 +473,86 @@ pub fn build_coordinator_status_report(
     }
   }
   let entries : Array[CoordinatorCheckEntry] = []
+  let seen_req_keys : Map[String, Bool] = Map([])
+  let consumed_idx : Map[Int, Bool] = Map([])
+  let consumed_digests : Map[String, Bool] = Map([])
   for pair in required_items {
     let (row, tool_id) = pair
+    let req_key = row + "\u0000" + tool_id
+    if seen_req_keys.contains(req_key) {
+      return Err(
+        CoordinatorAuditFailed(
+          "duplicate required invocation (" + row + ", " + tool_id + ")",
+        ),
+      )
+    }
+    seen_req_keys[req_key] = true
     let reg_opt = registry.get_registration(tool_id)
     let cap_opt = match reg_opt {
       Some(r) => Some(r.effective_max)
       None => None
     }
-    let family_name = match reg_opt {
-      Some(r) => r.manifest.backend_family.canonical_name()
-      None => ""
-    }
-    let mut matched : BackendReceipt? = None
-    for rec in receipts {
-      let backend_matches = rec.backend == tool_id ||
-        (family_name.length() > 0 && rec.backend == family_name)
-      if rec.row == row && backend_matches && rec.tree == active_tree {
-        matched = Some(rec)
-        break
+    // Exact tool_id match ONLY — NEVER family-name alias matching (W2-02)
+    let matches : Array[(Int, BackendReceipt)] = []
+    for idx = 0; idx < receipts.length(); idx = idx + 1 {
+      let rec = receipts[idx]
+      if rec.row == row && rec.backend == tool_id && rec.tree == active_tree {
+        matches.push((idx, rec))
       }
     }
-    match matched {
-      Some(rec) =>
-        entries.push({
-          row,
-          backend_tool_id: tool_id,
-          tree: active_tree,
-          status: Recorded(rec),
-          effective_cap: cap_opt,
-        })
+    if matches.length() > 1 {
+      return Err(
+        CoordinatorAuditFailed(
+          "ambiguous duplicate receipts matching (" + row + ", " + tool_id + ")",
+        ),
+      )
+    }
+    let plan_mode = match planned_modes.get(row + "\u0000" + tool_id) {
+      Some(m) => m
       None =>
-        entries.push({
-          row,
-          backend_tool_id: tool_id,
-          tree: active_tree,
-          status: NeedsRun("missing current-tree evidence receipt on " + active_tree),
-          effective_cap: cap_opt,
-        })
+        match planned_modes.get(tool_id) {
+          Some(m) => m
+          None => ModeBounded
+        }
+    }
+    if matches.length() == 1 {
+      let (midx, rec) = matches[0]
+      if consumed_idx.contains(midx) ||
+        consumed_digests.contains(rec.receipt_sha256) {
+        return Err(
+          CoordinatorAuditFailed(
+            "receipt digest " +
+            rec.receipt_sha256 +
+            " already consumed by another required check",
+          ),
+        )
+      }
+      let reg = match reg_opt {
+        Some(r) => r
+        None => return Err(PluginNotRegistered(tool_id))
+      }
+      consumed_idx[midx] = true
+      consumed_digests[rec.receipt_sha256] = true
+      let eff_cap = Some(compute_effective_run_cap(reg, plan_mode, rec))
+      entries.push({
+        row,
+        backend_tool_id: tool_id,
+        tree: active_tree,
+        status: Recorded(rec),
+        effective_cap: eff_cap,
+        planned_mode: plan_mode,
+        planned_request: None,
+      })
+    } else {
+      entries.push({
+        row,
+        backend_tool_id: tool_id,
+        tree: active_tree,
+        status: NeedsRun("missing current-tree evidence receipt on " + active_tree),
+        effective_cap: cap_opt,
+        planned_mode: plan_mode,
+        planned_request: None,
+      })
     }
   }
   Ok({ tree: active_tree, entries, invoked_via_uniform_interface: true })
@@ -342,7 +583,22 @@ pub fn audit_coordinator_status_report(
       ),
     )
   }
+  let seen_entry_keys : Map[String, Bool] = Map([])
+  let seen_receipt_digests : Map[String, Bool] = Map([])
   for e in report.entries {
+    let ekey = e.row + "\u0000" + e.backend_tool_id
+    if seen_entry_keys.contains(ekey) {
+      return Err(
+        CoordinatorAuditFailed(
+          "duplicate coordinator entry for (" +
+          e.row +
+          ", " +
+          e.backend_tool_id +
+          ")",
+        ),
+      )
+    }
+    seen_entry_keys[ekey] = true
     if e.tree != active_tree {
       return Err(
         CoordinatorAuditFailed(
@@ -362,6 +618,24 @@ pub fn audit_coordinator_status_report(
           Ok(_) => ()
           Err(err) => return Err(err)
         }
+        if rec.backend != e.backend_tool_id {
+          return Err(
+            CoordinatorAuditFailed(
+              "receipt backend " +
+              rec.backend +
+              " does not equal exact required tool_id " +
+              e.backend_tool_id,
+            ),
+          )
+        }
+        if seen_receipt_digests.contains(rec.receipt_sha256) {
+          return Err(
+            CoordinatorAuditFailed(
+              "duplicate receipt digest reused in report: " + rec.receipt_sha256,
+            ),
+          )
+        }
+        seen_receipt_digests[rec.receipt_sha256] = true
         if rec.tree != active_tree {
           return Err(
             CoordinatorAuditFailed(
@@ -621,14 +895,40 @@ fn evaluate_gate_internal(
     }
   }
 
+  let seen_req_keys : Map[String, Bool] = Map([])
+  let consumed_digests : Map[String, String] = Map([])
   for pair in required_items {
     let (row, tool_id) = pair
-    let mut entry_opt : CoordinatorCheckEntry? = None
+    let req_key = row + "\u0000" + tool_id
+    if seen_req_keys.contains(req_key) {
+      failed_rows.push(row)
+      reasons.push(
+        "duplicate required invocation (" + row + ", " + tool_id + ") (W2-02)",
+      )
+      continue
+    }
+    seen_req_keys[req_key] = true
+    let matched_entries : Array[CoordinatorCheckEntry] = []
     for e in report.entries {
       if e.row == row && e.backend_tool_id == tool_id {
-        entry_opt = Some(e)
-        break
+        matched_entries.push(e)
       }
+    }
+    if matched_entries.length() > 1 {
+      failed_rows.push(row)
+      reasons.push(
+        "ambiguous duplicate coordinator entries for (" +
+        row +
+        ", " +
+        tool_id +
+        ") (W2-02)",
+      )
+      continue
+    }
+    let entry_opt : CoordinatorCheckEntry? = if matched_entries.length() == 1 {
+      Some(matched_entries[0])
+    } else {
+      None
     }
     match entry_opt {
       None => {
@@ -669,36 +969,105 @@ fn evaluate_gate_internal(
                 " (Q04-07)",
               )
             }
+            // W2-02: exact tool_id match ONLY + unique receipt binding + LIVE registration required
+            let exact_tool_ok = rec.backend == tool_id
+            if !exact_tool_ok {
+              reasons.push(
+                "row " +
+                row +
+                " rejected: receipt backend '" +
+                rec.backend +
+                "' != exact required tool_id '" +
+                tool_id +
+                "' (W2-02)",
+              )
+            }
+            let unique_receipt_ok = match
+              consumed_digests.get(rec.receipt_sha256) {
+              Some(prev_owner) => {
+                reasons.push(
+                  "row " +
+                  row +
+                  " rejected: receipt digest " +
+                  rec.receipt_sha256 +
+                  " already consumed by " +
+                  prev_owner +
+                  " (W2-02)",
+                )
+                false
+              }
+              None => {
+                consumed_digests[rec.receipt_sha256] = row + ":" + tool_id
+                true
+              }
+            }
+            let reg_opt = registry.get_registration(tool_id)
+            let live_reg_ok = reg_opt is Some(_)
+            if !live_reg_ok {
+              reasons.push(
+                "row " +
+                row +
+                " rejected: unregistered backend plugin '" +
+                tool_id +
+                "' (no entry-supplied cap fallback permitted, W2-02)",
+              )
+            }
+            let req_match_ok = match (entry.planned_request, reg_opt) {
+              (Some(req), Some(reg)) =>
+                match validate_backend_receipt_for_request(req, reg, rec) {
+                  Ok(_) => true
+                  Err(err) => {
+                    reasons.push(
+                      "row " +
+                      row +
+                      " rejected: planned request/receipt mismatch: " +
+                      err.to_string() +
+                      " (W2-02)",
+                    )
+                    false
+                  }
+                }
+              (Some(_), None) => false
+              (None, _) => true
+            }
             let tree_matches = entry.tree == report.tree &&
               rec.tree == report.tree &&
-              rec.row == row
-            let cap_ok = match registry.get_registration(tool_id) {
-              Some(reg) =>
+              rec.row == row &&
+              exact_tool_ok &&
+              unique_receipt_ok &&
+              live_reg_ok &&
+              req_match_ok
+            let cap_ok = match reg_opt {
+              Some(reg) => {
+                let run_cap = compute_effective_run_cap(
+                  reg,
+                  entry.planned_mode,
+                  rec,
+                )
                 @proofs.receipt_level_within_cap(
                   rec.evidence_level.to_rank(),
-                  reg.effective_max.to_rank(),
+                  run_cap.to_rank(),
                 )
-              None =>
-                match entry.effective_cap {
-                  Some(cap) =>
-                    @proofs.receipt_level_within_cap(
-                      rec.evidence_level.to_rank(),
-                      cap.to_rank(),
-                    )
-                  None => false
-                }
+              }
+              None => false
             }
-            if !cap_ok {
+            if live_reg_ok && !cap_ok {
               cap_rejected_rows.push(row)
               reasons.push(
                 "row " +
                 row +
                 " rejected: evidence_level " +
                 rec.evidence_level.as_str() +
-                " exceeds clamped plugin cap (Q04-03)",
+                " exceeds per-run effective cap (W2-01 / Q04-03)",
               )
             }
-            let clean_ok = @proofs.release_gate_clean_tree_kernel(
+            let (req_dirty_c, req_dirty_p) = match entry.planned_request {
+              Some(req) => (req.dirty_count, req.dirty_paths.length())
+              None => (0, 0)
+            }
+            let clean_ok = @proofs.release_gate_request_and_receipt_clean_kernel(
+              req_dirty_c,
+              req_dirty_p,
               rec.dirty_count,
               rec.dirty_paths.length(),
             )
@@ -707,12 +1076,26 @@ fn evaluate_gate_internal(
               reasons.push(
                 "row " +
                 row +
-                " rejected at release Gate: dirty_count=" +
+                " rejected at release Gate: req_dirty=" +
+                req_dirty_c.to_string() +
+                "/" +
+                req_dirty_p.to_string() +
+                ", rec_dirty=" +
                 rec.dirty_count.to_string() +
-                ", dirty_paths=" +
+                "/" +
                 rec.dirty_paths.length().to_string() +
-                " (Q04-08)",
+                " (Q04-08 / W2-02)",
               )
+            }
+            let eff_dirty_count = if req_dirty_c != 0 {
+              req_dirty_c
+            } else {
+              rec.dirty_count
+            }
+            let eff_dirty_paths = if req_dirty_p > rec.dirty_paths.length() {
+              req_dirty_p
+            } else {
+              rec.dirty_paths.length()
             }
             let check_passes = digest_ok &&
               @proofs.gate_check_passes_kernel(
@@ -724,12 +1107,14 @@ fn evaluate_gate_internal(
                 tree_matches,
                 cap_ok,
                 is_release_gate,
-                rec.dirty_count,
-                rec.dirty_paths.length(),
+                eff_dirty_count,
+                eff_dirty_paths,
               )
             if check_passes {
               passed_count = passed_count + 1
-            } else if kind_ok && cap_ok && (!is_release_gate || clean_ok) {
+            } else if kind_ok &&
+              (!live_reg_ok || cap_ok) &&
+              (!is_release_gate || clean_ok) {
               failed_rows.push(row)
               reasons.push(
                 "row " +

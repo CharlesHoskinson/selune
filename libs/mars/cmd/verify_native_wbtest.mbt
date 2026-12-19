@@ -286,6 +286,34 @@ test "Gap 64: MarsAudit.lean resolves self-contained inside libs/mars/lean" {
     Some(p) => assert_true(p.has_suffix("/libs/mars/lean/MarsAudit.lean"))
     None => fail("expected standalone find_mars_audit_lean resolution")
   }
+  // Q06-07 (W2-13a): mars-next/lean/MarsAudit.lean MUST NOT exist, and repo MUST have strictly one MarsAudit.lean
+  let dup_path = resolve_rel_path(repo_root, "mars-next/lean/MarsAudit.lean")
+  assert_false(@fs.is_file(dup_path) catch { _ => false })
+  let found_auditors : Array[(String, String)] = []
+  find_mars_audit_lean_rec(repo_root, "", found_auditors, 0)
+  let rep = @checker.audit_single_mars_audit_lean(found_auditors)
+  assert_true(rep.ok)
+  assert_eq(rep.count, 1)
+  assert_eq(rep.paths, ["libs/mars/lean/MarsAudit.lean"])
+  // Negative control: verify_ctoridx_controls rejects any repo containing mars-next/lean/MarsAudit.lean
+  let tmp = match host_mkdtemp("mars-q06-07-neg-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  ignore(host_mkdir_p(tmp + "/libs/mars/lean"))
+  ignore(host_mkdir_p(tmp + "/mars-next/lean"))
+  @fs.write_string_to_file(tmp + "/libs/mars/lean/MarsAudit.lean", "-- a\n") catch {
+    _ => fail("write tmp auditor a failed")
+  }
+  @fs.write_string_to_file(tmp + "/mars-next/lean/MarsAudit.lean", "-- a\n") catch {
+    _ => fail("write tmp auditor b failed")
+  }
+  let dup_err = match verify_ctoridx_controls(tmp, false) {
+    Ok(_) => ""
+    Err(e) => e
+  }
+  host_rm_rf(tmp)
+  assert_true(dup_err.contains("Q06-07"))
 }
 
 ///|

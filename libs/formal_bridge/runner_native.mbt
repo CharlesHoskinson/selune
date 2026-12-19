@@ -2468,3 +2468,225 @@ pub fn run_silverfire_dogfood_bundle(
     external_backend_probes,
   }
 }
+
+///|
+/// Detect `module <Name>` from a Quint `.qnt` source file; falls back to
+/// `fallback_module` if not found.
+fn detect_quint_module_name_host(
+  path : String,
+  fallback_module : String,
+) -> String {
+  match read_text_file(path) {
+    Err(_) => fallback_module
+    Ok(content) => {
+      for raw_line in content.split("\n") {
+        let line = raw_line.trim().to_owned()
+        if line.has_prefix("module ") {
+          let rest = line[7:].trim().to_owned()
+          let sb = StringBuilder()
+          for i = 0; i < rest.length(); i = i + 1 {
+            let cu = rest.code_unit_at(i).to_int()
+            let ok = (cu >= 48 && cu <= 57) ||
+              (cu >= 65 && cu <= 90) ||
+              (cu >= 97 && cu <= 122) ||
+              cu == 95
+            if ok {
+              sb.write_char(Int::unsafe_to_char(cu))
+            } else {
+              break
+            }
+          }
+          let name = sb.to_string()
+          if name.length() > 0 {
+            return name
+          }
+        }
+      }
+      fallback_module
+    }
+  }
+}
+
+///|
+fn run_one_quint_step_host(
+  phase : QuintStepPhase,
+  target_name : String,
+  argv : Array[String],
+  timeout_ms : Int64,
+) -> QuintStepOutcome {
+  match exec_subproc(argv, timeout_ms) {
+    Ok(out) =>
+      if out.exec_errno != 0 {
+        {
+          phase,
+          target_name,
+          exit_code: 127,
+          stdout: out.stdout,
+          stderr: "exec failed (errno=" +
+          out.exec_errno.to_string() +
+          "): " +
+          out.stderr,
+          timed_out: false,
+        }
+      } else {
+        {
+          phase,
+          target_name,
+          exit_code: out.exit_code,
+          stdout: out.stdout,
+          stderr: out.stderr,
+          timed_out: out.timed_out,
+        }
+      }
+    Err(msg) =>
+      {
+        phase,
+        target_name,
+        exit_code: 127,
+        stdout: "",
+        stderr: "error: " + msg,
+        timed_out: false,
+      }
+  }
+}
+
+///|
+/// Execute all required phases of a unified `QuintPluginConfig` (`typecheck`,
+/// `invariants`, `witnesses`, `mutants`) against the real Quint CLI binary
+/// (`W2-03` / `Q04-09`), binding EVERY configured item to its exact subprocess
+/// `exit_code` and diagnostic output.
+pub fn execute_quint_plugin_live(
+  cfg : QuintPluginConfig,
+  req : BackendRequest,
+) -> QuintPhaseOutcome {
+  let started_at = current_utc_timestamp()
+  let timeout_ms : Int64 = if req.limits.timeout_s > 0 {
+    req.limits.timeout_s.to_int64() * 1000L
+  } else {
+    60000L
+  }
+  let tc_step = run_one_quint_step_host(
+    PhaseTypecheck,
+    cfg.model_path,
+    build_quint_typecheck_argv(cfg),
+    timeout_ms,
+  )
+  let inv_steps : Array[QuintStepOutcome] = []
+  let wit_steps : Array[QuintStepOutcome] = []
+  let mut_steps : Array[QuintStepOutcome] = []
+  let run_invs = match cfg.mode {
+    QuintSimulation | QuintUnifiedAll | QuintMutantRefutation => true
+    QuintWitnessReachability => false
+  }
+  let run_wits = match cfg.mode {
+    QuintWitnessReachability => true
+    QuintUnifiedAll => cfg.reachability_witnesses.length() > 0
+    QuintSimulation | QuintMutantRefutation => false
+  }
+  let run_muts = match cfg.mode {
+    QuintMutantRefutation => true
+    QuintUnifiedAll => cfg.mutant_paths.length() > 0
+    QuintSimulation | QuintWitnessReachability => false
+  }
+  if classify_quint_step(tc_step) == StepPassed {
+    if run_invs {
+      for inv in cfg.invariants {
+        inv_steps.push(
+          run_one_quint_step_host(
+            PhaseInvariant,
+            inv,
+            build_quint_simulation_argv(cfg, inv),
+            timeout_ms,
+          ),
+        )
+      }
+    }
+    if run_wits {
+      for wit in cfg.reachability_witnesses {
+        wit_steps.push(
+          run_one_quint_step_host(
+            PhaseWitness,
+            wit,
+            build_quint_witness_argv(cfg, wit),
+            timeout_ms,
+          ),
+        )
+      }
+    }
+    if run_muts {
+      for mp in cfg.mutant_paths {
+        let mtc = run_one_quint_step_host(
+          PhaseTypecheck,
+          mp,
+          build_quint_typecheck_argv(cfg, target_path=mp),
+          timeout_ms,
+        )
+        if classify_quint_step(mtc) != StepPassed {
+          mut_steps.push({
+            phase: PhaseMutant,
+            target_name: mp,
+            exit_code: if mtc.exit_code != 0 { mtc.exit_code } else { 1 },
+            stdout: mtc.stdout,
+            stderr: "error: mutant typecheck failed: " + mtc.stderr,
+            timed_out: mtc.timed_out,
+          })
+          continue
+        }
+        let mut_mod = detect_quint_module_name_host(mp, cfg.main_module)
+        let mut final_step : QuintStepOutcome? = None
+        for inv in cfg.invariants {
+          let st = run_one_quint_step_host(
+            PhaseMutant,
+            mp,
+            build_quint_mutant_argv(cfg, mp, mut_mod, inv),
+            timeout_ms,
+          )
+          final_step = Some(st)
+          match classify_quint_step(st) {
+            StepPassed | StepToolError(_) | StepTimeout => break
+            _ => ()
+          }
+        }
+        match final_step {
+          Some(s) => mut_steps.push(s)
+          None =>
+            mut_steps.push({
+              phase: PhaseMutant,
+              target_name: mp,
+              exit_code: 1,
+              stdout: "",
+              stderr: "error: no invariants configured for mutant " + mp,
+              timed_out: false,
+            })
+        }
+      }
+    }
+  }
+  let finished_at = current_utc_timestamp()
+  QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(tc_step),
+    invariant_steps=inv_steps,
+    witness_steps=wit_steps,
+    mutant_steps=mut_steps,
+    started_at~,
+    finished_at~,
+    host="native-host",
+  )
+}
+
+///|
+/// Construct a live native `QuintBackendPlugin` backed by `execute_quint_plugin_live` (`W2-03`).
+pub fn QuintBackendPlugin::new_live(
+  tool_id~ : String,
+  config~ : QuintPluginConfig,
+  declared_max? : LatticeLevel = LatticeLevel::TierL1,
+  plugin_version? : String = "1.0.0",
+) -> QuintBackendPlugin {
+  QuintBackendPlugin::new(
+    tool_id~,
+    config~,
+    declared_max~,
+    plugin_version~,
+    executor=execute_quint_plugin_live,
+  )
+}

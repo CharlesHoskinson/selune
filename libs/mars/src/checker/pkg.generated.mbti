@@ -8,6 +8,14 @@ import {
 }
 
 // Values
+pub const CANONICAL_SILVERFIRE_MT_DIR : String = "libs/silverfire_mt"
+
+pub const CANONICAL_SILVERFIRE_MT_MOD : String = "hoskinson/silverfire_mt"
+
+pub const CANONICAL_SILVERFIRE_MT_WEB_DIR : String = "libs/silverfire_mt_web"
+
+pub const CANONICAL_SILVERFIRE_MT_WEB_MOD : String = "hoskinson/silverfire_mt_web"
+
 pub const DOMAIN_PACK_SCHEMA_V1 : String = "silverfire-domain-pack/1"
 
 pub const EASYCRYPT_DISCHARGE_RECEIPT_KIND : String = "evidence"
@@ -38,7 +46,11 @@ pub fn audit_case_coverage_credit(Array[RowCase], Array[CoveringProofCredit], Ca
 
 pub fn audit_core_engines_no_domain_imports(Array[CoreEngineManifestInput]) -> CoreEngineBoundaryReport
 
+pub fn audit_core_engines_transitive_deps(Array[String], Map[String, Array[String]]) -> CoreEngineBoundaryReport
+
 pub fn audit_core_module_packaging(CoreModulePackageInput, known_core? : Array[String], known_domain_packs? : Array[String]) -> CorePackageAuditResult
+
+pub fn audit_core_transitive_imports(Array[String], Map[String, Array[String]], known_core? : Array[String], known_domain_packs? : Array[String]) -> CoreTransitiveBoundaryReport
 
 pub fn audit_core_transitive_pack_independence(Array[String], Map[String, Array[String]], Array[String]) -> CoreTransitivePackReport
 
@@ -88,7 +100,13 @@ pub fn compute_foreign_contract_digest(String, String, String, ForeignContractSp
 
 pub fn compute_frozen_build_receipt_sha256(FrozenBuildReceipt) -> String
 
+pub fn compute_module_pin_digest(Array[(String, String)]) -> String
+
+pub fn compute_q04_effective_run_cap(Q04ClampedPlugin, Q04BackendReceiptCheck) -> EvidenceLevel
+
 pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
+
+pub fn compute_verified_case_evidence_sha256(VerifiedCaseProofEvidence) -> String
 
 pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
@@ -105,6 +123,8 @@ pub fn decode_q02_evidence_receipt_json(String) -> Result[Q02EvidenceReceipt, St
 pub fn decode_uses_any_bindings_json(String) -> Result[Array[UsesAnySelection], String]
 
 pub fn decode_uses_any_selection_json(@json.Json) -> Result[UsesAnySelection, String]
+
+pub fn decode_verified_case_evidence_json(String) -> Result[VerifiedCaseProofEvidence, String]
 
 pub fn default_silverfire_core_dirs() -> Array[String]
 
@@ -136,33 +156,35 @@ pub fn encode_uses_any_bindings_json(Array[UsesAnySelection]) -> String
 
 pub fn encode_uses_any_selection_json(UsesAnySelection) -> @json.Json
 
+pub fn encode_verified_case_evidence_json(VerifiedCaseProofEvidence) -> String
+
 pub fn eval_smt_exhaustive_predicate(BackendKind, SmtExhaustiveFields) -> Bool
 
 pub fn eval_smt_exhaustive_predicate_map(BackendKind, Map[String, String]) -> Bool
 
 pub fn evaluate_bool_lowering_containment_fixture(String, Bool, EvidenceVerdict, String) -> BoolLoweringContainmentResult
 
-pub fn evaluate_freeze_gate_mt_prereqs(Array[FrozenBuildReceipt], String, String) -> FreezeGateMtPrereqsResult
+pub fn evaluate_freeze_gate_mt_prereqs(Array[FrozenBuildReceipt], String, String, expected_moon_binary_sha256? : String) -> FreezeGateMtPrereqsResult
 
-pub fn evaluate_frozen_build_receipt(FrozenBuildReceipt, String, String) -> FrozenBuildReceiptCheck
+pub fn evaluate_frozen_build_receipt(FrozenBuildReceipt, String, String, expected_moon_binary_sha256? : String) -> FrozenBuildReceiptCheck
 
 pub fn evaluate_q02_graph(Array[Q02RowInput], Array[String]) -> Q02GraphResult
 
 pub fn evaluate_q04_gate(String, Array[(String, String)], Array[(String, String, Q04CoordinatorRowReport)], Map[String, Q04ClampedPlugin], Bool) -> Q04GateVerdict
 
-pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], String, String) -> FrozenBuildGateResult
+pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], String, String, expected_moon_binary_sha256? : String) -> FrozenBuildGateResult
 
 pub fn evidence_verdict_from_code(Int32) -> EvidenceVerdict
 
 pub fn evidence_verdict_to_code(EvidenceVerdict) -> Int32
 
-pub fn extract_document_case_coverage(CheckResult, verified_proof_ids? : Array[String]) -> CaseCoverageReport
+pub fn extract_document_case_coverage(CheckResult, verified_evidence? : Array[VerifiedCaseProofEvidence]) -> CaseCoverageReport
 
 pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
 
 pub fn extract_x_sha256_pairs(@syntax.Block) -> Array[(String, String, String, @syntax.Span)]
 
-pub fn foreign_contract_to_q02_row(ForeignDischargeResult, String, String) -> Q02RowInput
+pub fn foreign_contract_to_q02_row(ForeignDischargeResult, String, String, String) -> Q02RowInput
 
 pub fn generate_cag_rank_table_markdown() -> String
 
@@ -182,6 +204,8 @@ pub fn is_known_proof_lane(String) -> Bool
 
 pub fn is_moon_prove_bool_lowering_error(String) -> Bool
 
+pub fn is_silverfire_obligation_ledger(@syntax.MarsDocument, file_path? : String) -> Bool
+
 pub fn is_smt_capped_impl_lane(String) -> Bool
 
 pub fn is_wildcard_or_blank_case_name(String) -> Bool
@@ -190,11 +214,13 @@ pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceRe
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
 
-pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec) -> EasyCryptDischargeReceipt
+pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec, source_digest? : String) -> EasyCryptDischargeReceipt
 
 pub fn make_ffi_boundary(String, String, String, String, String, String, ForeignContractSpec) -> FFIBoundary
 
-pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict) -> FrozenBuildReceipt
+pub fn make_frozen_build_receipt(String, String, String, String, String, Array[String], String, String, Int32, Int32, EvidenceVerdict, moon_binary_sha256? : String) -> FrozenBuildReceipt
+
+pub fn make_verified_case_evidence(String, String, Array[String], EvidenceVerdict, String) -> VerifiedCaseProofEvidence
 
 pub fn min_evidence_level(EvidenceLevel, EvidenceLevel) -> EvidenceLevel
 
@@ -206,11 +232,15 @@ pub fn parse_backend_kind(String) -> BackendKind
 
 pub fn parse_closure_status(String) -> ClosureStatus?
 
+pub fn parse_consumer_pin_manifest_json(String) -> Result[ConsumerPinManifest, String]
+
 pub fn parse_evidence_level(String) -> EvidenceLevel?
 
 pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
 pub fn parse_foreign_contract_status(String) -> ForeignContractStatus?
+
+pub fn parse_linked_artifact_symbol(String, String, String) -> Result[LinkedArtifactSymbol, String]
 
 pub fn parse_moon_mod_manifest(String, String) -> MoonModManifestSummary
 
@@ -220,11 +250,17 @@ pub fn parse_moon_work_members(String) -> Array[String]
 
 pub fn parse_moonbit_ffi_declarations(String, String) -> Array[MoonBitFfiDecl]
 
+pub fn parse_pinned_moon_binary_sha256(String, arch? : String) -> Result[String, String]
+
+pub fn parse_pinned_moon_version(String) -> String
+
 pub fn parse_q04_receipt_kind(String) -> Q04ReceiptKind?
 
 pub fn parse_registered_core_backend(String) -> BackendKind?
 
 pub fn paths_refer_to_same_file(String, String) -> Bool
+
+pub fn pkg_resolve_rel_dir(String, String) -> String
 
 pub fn production_binding(@syntax.MarsDocument, @syntax.Block) -> (String, String)?
 
@@ -234,9 +270,13 @@ pub fn receipt_is_current(Q02EvidenceReceipt, String, String) -> Bool
 
 pub fn release_blocker_count(CheckResult) -> Int32
 
+pub fn reseal_receipt_v2_json(String) -> Result[String, String]
+
 pub fn select_uses_any_member(Int32, Array[String], Array[String], Map[String, ClosureStatus], Map[String, EvidenceLevel], Map[String, Array[String]]) -> UsesAnySelection?
 
 pub fn source_contains_symbol(String, String) -> Bool
+
+pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
 
 pub fn validate_and_clamp_q04_plugin(Q04PluginManifest) -> Result[Q04ClampedPlugin, String]
 
@@ -258,7 +298,13 @@ pub fn validate_q04_quint_config(Q04QuintConfigSpec, EvidenceLevel) -> Result[Ev
 
 pub fn validate_staged_prefix_install(StagedPrefixInstallRecord) -> Result[Unit, String]
 
+pub fn verify_linked_artifact_contract(LinkedArtifactSymbol, FFIBoundary) -> (Bool, Bool, Bool, Bool, Bool, Array[ForeignDischargeRejectionCode], Array[String])
+
+pub fn verify_moonbit_decl_contract(MoonBitFfiDecl, FFIBoundary) -> (Bool, Bool, Bool, Bool, Bool, Array[ForeignDischargeRejectionCode], Array[String])
+
 pub fn verify_q04_clamped_plugin(Q04ClampedPlugin) -> Result[Unit, String]
+
+pub fn verify_q04_quint_execution(Q04QuintConfigSpec, Q04QuintStepRecord?, Array[Q04QuintStepRecord], Array[Q04QuintStepRecord], Array[Q04QuintStepRecord]) -> Result[EvidenceVerdict, String]
 
 pub fn verify_source_symbol(String, String) -> SymbolMatchResult
 
@@ -445,6 +491,16 @@ pub(all) struct CorePackageAuditResult {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CoreTransitiveBoundaryReport {
+  ok : Bool
+  has_crypto : Bool
+  has_cardano : Bool
+  has_domain_pack : Bool
+  has_consumer : Bool
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CoreTransitivePackReport {
   ok : Bool
   violation_paths : Array[String]
@@ -524,6 +580,7 @@ pub(all) struct EasyCryptDischargeReceipt {
   symbol_name : String
   contract : ForeignContractSpec
   contract_digest : String
+  source_digest : String
   receipt_sha256 : String
 }
 
@@ -617,6 +674,12 @@ pub(all) struct FFISourceCheckReport {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FfiParamSig {
+  name : String
+  type_expr : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ForeignContractSpec {
   abi_calling_convention : String
   representation_layout : String
@@ -643,16 +706,24 @@ pub(all) struct ForeignDischargeGateContext {
   expected_jasminc_version : String
   expected_jasminc_binary_sha256 : String
   gate_dirty_count : Int32
+  expected_easycrypt_theorem : String
+  expected_source_digest : String
+  linked_symbol : LinkedSymbolEvidence?
 }
-pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String) -> Self
+pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String, expected_easycrypt_theorem? : String, expected_source_digest? : String, linked_symbol? : LinkedSymbolEvidence?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ForeignDischargeRejectionCode {
+  MalformedReceipt
+  InvalidSeal
   InvalidEnvelope
   InvalidReceiptDigest
   InvalidBackend
   NonProvedVerdict
   ClaimedLevelExceedsL2
+  ClaimedLevelBelowL2
+  TheoremMismatch
+  SourceDigestMismatch
   TreeOidMismatch
   DirtyWorkingTree
   ToolchainDigestMismatch
@@ -666,6 +737,9 @@ pub(all) enum ForeignDischargeRejectionCode {
   AliasMismatch
   MemoryMismatch
   ResultMismatch
+  MissingLinkedDeclaration
+  MissingLinkedArtifact
+  LinkedContractMismatch
 }
 pub fn ForeignDischargeRejectionCode::to_wire_string(Self) -> String
 
@@ -679,6 +753,14 @@ pub(all) struct ForeignDischargeResult {
   is_release_obligation : Bool
   boundary : FFIBoundary
   receipt_sha256 : String
+  verified_tree_sha : String
+  verified_source_digest : String
+  verified_proof_declaration : String
+  verified_proof_file : String
+  verified_evidence_level : EvidenceLevel
+  verified_toolchain_digest : String
+  verified_linked_decl_path : String
+  verified_artifact_sha256 : String
   rejection_codes : Array[ForeignDischargeRejectionCode]
   reasons : Array[String]
 }
@@ -713,6 +795,7 @@ pub(all) struct FrozenBuildReceipt {
   tree_sha : String
   toolchain_digest : String
   moon_version : String
+  moon_binary_sha256 : String
   command_argv : Array[String]
   lock_sha256_before : String
   lock_sha256_after : String
@@ -792,6 +875,24 @@ pub(all) struct LatticeTableEntry {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LinkedArtifactSymbol {
+  artifact_path : String
+  artifact_kind : String
+  artifact_sha256 : String
+  symbol_name : String
+  params : Array[FfiParamSig]
+  return_type : String
+  written_params : Array[String]
+  raw_signature : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkedSymbolEvidence {
+  moonbit_decl : MoonBitFfiDecl
+  artifact : LinkedArtifactSymbol
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MarkdownSourceFile {
   path : String
   exists : Bool
@@ -805,6 +906,13 @@ pub(all) struct MoonBitFfiDecl {
   moonbit_decl : String
   symbol_name : String
   foreign_contract_name : String?
+  calling_abi : String
+  params : Array[FfiParamSig]
+  return_type : String
+  borrowed_params : Array[String]
+  memory_annotation : String
+  alias_annotation : String
+  raw_signature : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -990,13 +1098,25 @@ pub(all) struct Q04BackendReceiptCheck {
   kind : Q04ReceiptKind
   issuer_is_backend_lane : Bool
   row : String
+  tool_id : String
+  receipt_id : String
   backend : BackendKind
   tree_sha : String
   dirty_count : Int32
   dirty_paths : Array[String]
+  request_dirty_count : Int32
+  request_dirty_paths : Array[String]
   result_word_raw : String
   claimed_level : EvidenceLevel
+  plan_mode : SmtMode
+  recorded_mode : SmtMode
+  smt_fields : SmtExhaustiveFields
+  strict_axiom_audit_passed : Bool
+  audited_goals : Array[String]
+  axioms_audit : Array[String]?
+  declaration_name : String
 }
+pub fn Q04BackendReceiptCheck::new(schema? : String, kind? : Q04ReceiptKind, issuer_is_backend_lane? : Bool, row~ : String, tool_id? : String, receipt_id? : String, backend~ : BackendKind, tree_sha~ : String, dirty_count? : Int32, dirty_paths? : Array[String], request_dirty_count? : Int32, request_dirty_paths? : Array[String], result_word_raw~ : String, claimed_level~ : EvidenceLevel, plan_mode? : SmtMode, recorded_mode? : SmtMode, smt_fields? : SmtExhaustiveFields, strict_axiom_audit_passed? : Bool, audited_goals? : Array[String], axioms_audit? : Array[String]?, declaration_name? : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Q04ClampedPlugin {
@@ -1048,6 +1168,15 @@ pub(all) struct Q04QuintConfigSpec {
   max_samples : Int32
   max_steps : Int32
   strict_mutants : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04QuintStepRecord {
+  target_name : String
+  exit_code : Int32
+  stdout : String
+  stderr : String
+  timed_out : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -1257,6 +1386,17 @@ pub(all) struct UsesAnySelection {
   selected_member : String
   selected_level : EvidenceLevel
   selected_premises : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedCaseProofEvidence {
+  schema : String
+  row_id : String
+  proof_target : String
+  named_cases : Array[String]
+  verdict : EvidenceVerdict
+  tree_sha : String
+  evidence_sha256 : String
 }
 
 // Type aliases

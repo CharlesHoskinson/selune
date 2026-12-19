@@ -60,3 +60,23 @@ predicate is_passing_verdict(v : Int) {
 predicate is_min2(res : Int, a : Int, b : Int) {
   res <= a && res <= b && (res == a || res == b)
 }
+
+///|
+/// Valid planned / recorded execution mode codes for per-run cap computation (W2-01):
+/// 0 = empirical / unspecified
+/// 1 = simulation / bounded-model-check (quint)
+/// 2 = bounded (SMT/BMC bounded)
+/// 3 = exhaustive (SMT/BMC exhaustive or kernel proof)
+predicate valid_run_mode(m : Int) {
+  0 <= m && m <= 3
+}
+
+///|
+predicate is_exhaustive_mode(m : Int) {
+  m == 3
+}
+
+///|
+predicate is_min3(res : Int, a : Int, b : Int, c : Int) {
+  res <= a && res <= b && res <= c && (res == a || res == b || res == c)
+}

@@ -89,6 +89,10 @@ fn t10_format_discharge_text(res : @checker.ForeignDischargeResult) -> String {
   sb.write_string(res.verdict.to_wire_string())
   sb.write_string("\nstatus: ")
   sb.write_string(res.status.to_wire_string())
+  sb.write_string("\ndischarged: ")
+  sb.write_string(if res.ok && res.status == @checker.DischargedL2 { "true" } else { "false" })
+  sb.write_string("\nlevel: ")
+  sb.write_string(res.evidence_level.to_wire_string())
   sb.write_string("\nevidence_level: ")
   sb.write_string(res.evidence_level.to_wire_string())
   sb.write_string(" (target=")
@@ -96,6 +100,27 @@ fn t10_format_discharge_text(res : @checker.ForeignDischargeResult) -> String {
   sb.write_string(", release_obligation=")
   sb.write_string(if res.is_release_obligation { "true" } else { "false" })
   sb.write_string(")\n")
+  if !res.rejection_codes.is_empty() {
+    sb.write_string("rejection_codes: ")
+    for i = 0; i < res.rejection_codes.length(); i = i + 1 {
+      if i > 0 {
+        sb.write_string(", ")
+      }
+      sb.write_string(res.rejection_codes[i].to_wire_string())
+    }
+    sb.write_char('\n')
+  }
+  if res.verified_proof_declaration != "" {
+    sb.write_string("verified_tree_sha: ")
+    sb.write_string(res.verified_tree_sha)
+    sb.write_string("\nverified_source_digest: ")
+    sb.write_string(res.verified_source_digest)
+    sb.write_string("\nverified_proof_declaration: ")
+    sb.write_string(res.verified_proof_declaration)
+    sb.write_string(" (")
+    sb.write_string(res.verified_proof_file)
+    sb.write_string(")\n")
+  }
   for r in res.reasons {
     sb.write_string("  - ")
     sb.write_string(r)
@@ -105,11 +130,154 @@ fn t10_format_discharge_text(res : @checker.ForeignDischargeResult) -> String {
 }
 
 ///|
+/// Static manifest inspection subcommand (`inspect-ffi-manifest` / `check-ffi-manifest`),
+/// strictly separated from foreign discharge (`W2-05`). Validates manifest JSON,
+/// provisional-given status, canonical digests, and optionally verifies real
+/// exported `.jazz`/C symbol signatures under `--repo-root <dir>`.
+/// Always reports `mode="manifest-inspection"`, `discharged=false`, `evidence_level="L0"`.
+fn exec_inspect_ffi_manifest(args : Array[String]) -> (Int32, String) {
+  let usage = "Usage: mars1 inspect-ffi-manifest --manifest <ffi_contracts.json> [--repo-root <dir>] [--format json|text]"
+  let mut manifest_path = ""
+  let mut repo_root = ""
+  let mut json_mode = true
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--manifest" && i + 1 < args.length() {
+      manifest_path = args[i + 1]
+      i = i + 2
+    } else if a == "--repo-root" && i + 1 < args.length() {
+      repo_root = args[i + 1]
+      i = i + 2
+    } else if a == "--json" {
+      json_mode = true
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      if args[i + 1] == "json" {
+        json_mode = true
+      } else if args[i + 1] == "text" {
+        json_mode = false
+      } else {
+        return (2, "error: unsupported --format '" + args[i + 1] + "'")
+      }
+      i = i + 2
+    } else if a == "--help" || a == "-h" {
+      return (0, usage)
+    } else {
+      return (2, "error: unknown flag '" + a + "' for inspect-ffi-manifest")
+    }
+  }
+  if manifest_path == "" {
+    return (2, usage)
+  }
+  let manifest_raw = @fs.read_file_to_string(manifest_path) catch {
+    _ =>
+      return (
+        2, "Q12-01: cannot read FFI contracts manifest '" + manifest_path + "'",
+      )
+  }
+  let manifest = match @checker.decode_ffi_boundary_manifest_json(manifest_raw) {
+    Ok(m) => m
+    Err(e) =>
+      if json_mode {
+        return (
+          1,
+          "{\"mode\":\"manifest-inspection\",\"ok\":false,\"verdict\":\"failed\",\"discharged\":false,\"evidence_level\":\"L0\",\"reasons\":[" +
+          t10_json_escape(e) +
+          "]}",
+        )
+      } else {
+        return (1, e)
+      }
+  }
+  let reasons : Array[String] = []
+  let mut artifacts_checked = 0
+  if repo_root != "" {
+    for b in manifest.boundaries {
+      let art_path = if repo_root.has_suffix("/") {
+        repo_root + b.jasmin_source
+      } else {
+        repo_root + "/" + b.jasmin_source
+      }
+      let art_txt = @fs.read_file_to_string(art_path) catch {
+        _ => {
+          reasons.push(
+            "W2-05: missing linked artifact '" +
+            art_path +
+            "' for boundary '" +
+            b.contract_name +
+            "'",
+          )
+          continue
+        }
+      }
+      match @checker.parse_linked_artifact_symbol(art_path, art_txt, b.symbol_name) {
+        Err(e) => reasons.push(e)
+        Ok(sym) => {
+          artifacts_checked = artifacts_checked + 1
+          let (s_ok, a_ok, l_ok, m_ok, r_ok, _, a_reasons) = @checker.verify_linked_artifact_contract(
+            sym, b,
+          )
+          if !(s_ok && a_ok && l_ok && m_ok && r_ok) {
+            for msg in a_reasons {
+              reasons.push(msg)
+            }
+          }
+        }
+      }
+    }
+  }
+  let ok = manifest.boundaries.length() > 0 && reasons.is_empty()
+  if json_mode {
+    let sb = StringBuilder(capacity=256)
+    sb.write_string("{\"mode\":\"manifest-inspection\",\"schema\":")
+    sb.write_string(t10_json_escape(manifest.schema))
+    sb.write_string(",\"manifest_name\":")
+    sb.write_string(t10_json_escape(manifest.manifest_name))
+    sb.write_string(",\"boundary_count\":")
+    sb.write_string(manifest.boundaries.length().to_string())
+    sb.write_string(",\"artifacts_checked\":")
+    sb.write_string(artifacts_checked.to_string())
+    sb.write_string(",\"ok\":")
+    sb.write_string(if ok { "true" } else { "false" })
+    sb.write_string(",\"verdict\":")
+    sb.write_string(t10_json_escape(if ok { "passed" } else { "failed" }))
+    sb.write_string(",\"discharged\":false,\"evidence_level\":\"L0\",\"reasons\":[")
+    for idx = 0; idx < reasons.length(); idx = idx + 1 {
+      if idx > 0 {
+        sb.write_char(',')
+      }
+      sb.write_string(t10_json_escape(reasons[idx]))
+    }
+    sb.write_string("]}")
+    (if ok { 0 } else { 1 }, sb.to_string())
+  } else {
+    let sb = StringBuilder(capacity=256)
+    sb.write_string("mode: manifest-inspection (not discharge; evidence_level=L0)\n")
+    sb.write_string("manifest: ")
+    sb.write_string(manifest.manifest_name)
+    sb.write_string(" (boundaries=")
+    sb.write_string(manifest.boundaries.length().to_string())
+    sb.write_string(", artifacts_checked=")
+    sb.write_string(artifacts_checked.to_string())
+    sb.write_string(")\nverdict: ")
+    sb.write_string(if ok { "passed\n" } else { "failed\n" })
+    for r in reasons {
+      sb.write_string("  - ")
+      sb.write_string(r)
+      sb.write_char('\n')
+    }
+    (if ok { 0 } else { 1 }, sb.to_string())
+  }
+}
+
+///|
 fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 check-ffi-contracts --manifest <ffi_contracts.json> [--source <file.mbt>]... [--mars <file.mars>] [--format json|text]"
+  let usage = "Usage: mars1 check-ffi-contracts --manifest <ffi_contracts.json> (--source <file.mbt>... | --mars <file.mars>) [--repo-root <dir>] [--format json|text]"
   let mut manifest_path = ""
   let source_paths : Array[String] = []
   let mut mars_path = ""
+  let mut repo_root = ""
   let mut json_mode = true
   let mut i = 2
   while i < args.length() {
@@ -122,6 +290,9 @@ fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--mars" && i + 1 < args.length() {
       mars_path = args[i + 1]
+      i = i + 2
+    } else if a == "--repo-root" && i + 1 < args.length() {
+      repo_root = args[i + 1]
       i = i + 2
     } else if a == "--json" {
       json_mode = true
@@ -181,6 +352,47 @@ fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
     total_rejected = total_rejected + rep.rejected_count
     for r in rep.results {
       all_results.push(r)
+      if r.ok && repo_root != "" {
+        match r.bound_boundary {
+          Some(b) => {
+            let art_path = if repo_root.has_suffix("/") {
+              repo_root + b.jasmin_source
+            } else {
+              repo_root + "/" + b.jasmin_source
+            }
+            let art_txt = @fs.read_file_to_string(art_path) catch {
+              _ => {
+                total_rejected = total_rejected + 1
+                all_reasons.push(
+                  "W2-05: cannot read linked artifact '" + art_path + "'",
+                )
+                continue
+              }
+            }
+            match
+              @checker.parse_linked_artifact_symbol(
+                art_path, art_txt, b.symbol_name,
+              ) {
+              Err(e) => {
+                total_rejected = total_rejected + 1
+                all_reasons.push(e)
+              }
+              Ok(sym) => {
+                let (s_ok, a_ok, l_ok, m_ok, r_ok, _, a_reasons) = @checker.verify_linked_artifact_contract(
+                  sym, b,
+                )
+                if !(s_ok && a_ok && l_ok && m_ok && r_ok) {
+                  total_rejected = total_rejected + 1
+                  for msg in a_reasons {
+                    all_reasons.push(msg)
+                  }
+                }
+              }
+            }
+          }
+          None => ()
+        }
+      }
     }
     for msg in rep.reasons {
       all_reasons.push(msg)
@@ -205,7 +417,16 @@ fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
     }
   }
 
-  let ok = total_rejected == 0
+  if total_decls == 0 || total_bound == 0 {
+    all_reasons.push(
+      "W2-05: check-ffi-contracts requires at least one bound MoonBit --source or --mars FFI declaration (got decls=" +
+      total_decls.to_string() +
+      ", bound=" +
+      total_bound.to_string() +
+      "); use inspect-ffi-manifest for static manifest inspection",
+    )
+  }
+  let ok = total_decls > 0 && total_bound > 0 && total_rejected == 0
   let agg : @checker.FFISourceCheckReport = {
     ok,
     verdict: if ok { @checker.Passed } else { @checker.Failed },
@@ -225,10 +446,15 @@ fn exec_check_ffi_contracts(args : Array[String]) -> (Int32, String) {
 
 ///|
 fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --receipt <easycrypt_receipt.json> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]"
+  let usage = "Usage: mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --source <file.mbt> (--artifact <file.jazz|.c> | --repo-root <dir>) --receipt <easycrypt_receipt.json> --expected-theorem <name> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--source-digest <64-hex>] [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]"
   let mut manifest_path = ""
   let mut contract_name = ""
+  let mut source_path = ""
+  let mut artifact_path = ""
+  let mut repo_root = ""
   let mut receipt_path = ""
+  let mut expected_theorem = ""
+  let mut source_digest = ""
   let mut toolchain_lock = ""
   let mut toolchain_digest = ""
   let mut tree_sha = ""
@@ -246,8 +472,23 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
     } else if a == "--contract" && i + 1 < args.length() {
       contract_name = args[i + 1]
       i = i + 2
+    } else if a == "--source" && i + 1 < args.length() {
+      source_path = args[i + 1]
+      i = i + 2
+    } else if a == "--artifact" && i + 1 < args.length() {
+      artifact_path = args[i + 1]
+      i = i + 2
+    } else if a == "--repo-root" && i + 1 < args.length() {
+      repo_root = args[i + 1]
+      i = i + 2
     } else if a == "--receipt" && i + 1 < args.length() {
       receipt_path = args[i + 1]
+      i = i + 2
+    } else if a == "--expected-theorem" && i + 1 < args.length() {
+      expected_theorem = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--source-digest" && i + 1 < args.length() {
+      source_digest = trim_str(args[i + 1])
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
@@ -348,6 +589,60 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
       Err(e) => return (2, "Q12-02: cannot resolve git tree OID: " + e)
     }
   }
+  let resolved_source_digest = if source_digest != "" {
+    source_digest
+  } else {
+    boundary.contract_digest
+  }
+  // W2-05: Extract actual linked MoonBit extern declaration AND linked .jazz/C artifact.
+  // Never discharge from manifest + receipt alone!
+  let mut linked_symbol : @checker.LinkedSymbolEvidence? = None
+  let resolved_art_path = if artifact_path != "" {
+    artifact_path
+  } else if repo_root != "" {
+    if repo_root.has_suffix("/") {
+      repo_root + boundary.jasmin_source
+    } else {
+      repo_root + "/" + boundary.jasmin_source
+    }
+  } else {
+    ""
+  }
+  if source_path != "" && resolved_art_path != "" {
+    let src_txt = @fs.read_file_to_string(source_path) catch {
+      _ => ""
+    }
+    let art_txt = @fs.read_file_to_string(resolved_art_path) catch {
+      _ => ""
+    }
+    if src_txt != "" && art_txt != "" {
+      let decls = @checker.parse_moonbit_ffi_declarations(source_path, src_txt)
+      let mut found_decl : @checker.MoonBitFfiDecl? = None
+      for d in decls {
+        let matches_contract = match d.foreign_contract_name {
+          Some(cn) => cn.trim().to_owned() == boundary.contract_name
+          None => false
+        }
+        if matches_contract || d.symbol_name == boundary.symbol_name {
+          found_decl = Some(d)
+          break
+        }
+      }
+      match
+        (
+          found_decl,
+          @checker.parse_linked_artifact_symbol(
+            resolved_art_path,
+            art_txt,
+            boundary.symbol_name,
+          ),
+        ) {
+        (Some(d), Ok(a)) =>
+          linked_symbol = Some({ moonbit_decl: d, artifact: a })
+        _ => ()
+      }
+    }
+  }
   let gate_ctx : @checker.ForeignDischargeGateContext = {
     expected_tree_sha: resolved_tree,
     expected_toolchain_digest: resolved_tc,
@@ -355,6 +650,9 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
     expected_jasminc_version: jasminc_version,
     expected_jasminc_binary_sha256: jasminc_sha256,
     gate_dirty_count: dirty_count,
+    expected_easycrypt_theorem: expected_theorem,
+    expected_source_digest: resolved_source_digest,
+    linked_symbol,
   }
   let res = @checker.discharge_foreign_contract_from_json(
     boundary, receipt_raw, gate_ctx,

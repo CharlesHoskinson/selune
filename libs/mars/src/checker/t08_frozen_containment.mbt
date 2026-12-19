@@ -115,25 +115,59 @@ fn t08_json_escape(s : String) -> String {
 }
 
 ///|
-fn t08_canonical_pkg_key(raw : String) -> String {
+pub const CANONICAL_SILVERFIRE_MT_DIR : String = "libs/silverfire_mt"
+
+///|
+pub const CANONICAL_SILVERFIRE_MT_MOD : String = "hoskinson/silverfire_mt"
+
+///|
+pub const CANONICAL_SILVERFIRE_MT_WEB_DIR : String = "libs/silverfire_mt_web"
+
+///|
+pub const CANONICAL_SILVERFIRE_MT_WEB_MOD : String = "hoskinson/silverfire_mt_web"
+
+///|
+fn t08_normalize_rel_dir(raw : String) -> String {
   let mut s = raw.trim().to_owned()
   while s.has_prefix("./") {
     s = s[2:].to_owned()
   }
-  if s.has_prefix("libs/") {
-    s = s[5:].to_owned()
+  while s.length() > 1 && s.has_suffix("/") {
+    s = s[:s.length() - 1].to_owned()
   }
-  let mut last_slash = -1
-  for i = 0; i < s.length(); i = i + 1 {
-    if s.code_unit_at(i).to_int() == 0x2F {
-      last_slash = i
-    }
+  s
+}
+
+///|
+fn t08_has_conflicting_mt_identity(r : FrozenBuildReceipt) -> Bool {
+  let dir = t08_normalize_rel_dir(r.package_dir)
+  let pkg = r.package_name.trim().to_owned()
+  if pkg == CANONICAL_SILVERFIRE_MT_MOD && dir != CANONICAL_SILVERFIRE_MT_DIR {
+    return true
   }
-  if last_slash >= 0 && last_slash + 1 < s.length() {
-    s[last_slash + 1:].to_owned()
-  } else {
-    s
+  if dir == CANONICAL_SILVERFIRE_MT_DIR && pkg != CANONICAL_SILVERFIRE_MT_MOD {
+    return true
   }
+  if pkg == CANONICAL_SILVERFIRE_MT_WEB_MOD &&
+     dir != CANONICAL_SILVERFIRE_MT_WEB_DIR {
+    return true
+  }
+  if dir == CANONICAL_SILVERFIRE_MT_WEB_DIR &&
+     pkg != CANONICAL_SILVERFIRE_MT_WEB_MOD {
+    return true
+  }
+  false
+}
+
+///|
+fn t08_receipt_matches_canonical_pair(
+  r : FrozenBuildReceipt,
+  expected_dir : String,
+  expected_mod : String,
+) -> Bool {
+  let dir = t08_normalize_rel_dir(r.package_dir)
+  let pkg = r.package_name.trim().to_owned()
+  dir == expected_dir && pkg == expected_mod
 }
 
 ///|
@@ -142,16 +176,119 @@ fn t08_receipt_matches_package(
   target_pkg : String,
 ) -> Bool {
   let t = target_pkg.trim().to_owned()
-  if t == "" {
+  if t == "" || t08_has_conflicting_mt_identity(r) {
     return false
   }
-  if r.package_name == t || r.package_dir == t {
-    return true
+  let t_dir = t08_normalize_rel_dir(t)
+  if t == "silverfire_mt" ||
+     t == CANONICAL_SILVERFIRE_MT_MOD ||
+     t_dir == CANONICAL_SILVERFIRE_MT_DIR {
+    return t08_receipt_matches_canonical_pair(
+      r, CANONICAL_SILVERFIRE_MT_DIR, CANONICAL_SILVERFIRE_MT_MOD,
+    )
   }
-  let tk = t08_canonical_pkg_key(t)
-  let nk = t08_canonical_pkg_key(r.package_name)
-  let dk = t08_canonical_pkg_key(r.package_dir)
-  tk != "" && (nk == tk || dk == tk)
+  if t == "silverfire_mt_web" ||
+     t == CANONICAL_SILVERFIRE_MT_WEB_MOD ||
+     t_dir == CANONICAL_SILVERFIRE_MT_WEB_DIR {
+    return t08_receipt_matches_canonical_pair(
+      r, CANONICAL_SILVERFIRE_MT_WEB_DIR, CANONICAL_SILVERFIRE_MT_WEB_MOD,
+    )
+  }
+  r.package_name.trim().to_owned() == t ||
+  t08_normalize_rel_dir(r.package_dir) == t_dir
+}
+
+///|
+/// Extract the pinned `moon` binary SHA-256 for `arch` (`linux_x86_64` or
+/// `linux_aarch64`) from a `toolchain.lock` TOML document (`W2-10`).
+/// Fails closed if the key is absent, empty, `NEEDS-RUN`, or not 64 lower-hex chars.
+pub fn parse_pinned_moon_binary_sha256(
+  lock_toml : String,
+  arch? : String = "linux_x86_64",
+) -> Result[String, String] {
+  let key_moonbit = "moon_binary_sha256_" + arch
+  let key_moon_sec = "binary_sha256_" + arch
+  let mut section = ""
+  for raw_line in lock_toml.split("\n") {
+    let mut line = raw_line.to_owned().trim().to_owned()
+    if line.has_suffix("\r") {
+      line = line[:line.length() - 1].to_owned().trim().to_owned()
+    }
+    if line == "" || line.has_prefix("#") {
+      continue
+    }
+    if line.has_prefix("[") && line.has_suffix("]") && line.length() >= 2 {
+      section = line[1:line.length() - 1].to_owned().trim().to_owned()
+      continue
+    }
+    let eq = q12_find_substr(line, "=")
+    if eq <= 0 {
+      continue
+    }
+    let k = line[:eq].to_owned().trim().to_owned()
+    let mut v = line[eq + 1:].to_owned().trim().to_owned()
+    if v.has_prefix("\"") {
+      let rest = v[1:].to_owned()
+      let q2 = q12_find_substr(rest, "\"")
+      if q2 >= 0 {
+        v = rest[:q2].to_owned().trim().to_owned()
+      }
+    }
+    if (section == "moonbit" && k == key_moonbit) ||
+       (section == "moon" && k == key_moon_sec) {
+      if v == "" || v == "NEEDS-RUN" || !dp_is_lower_hex_64(v) {
+        return Err(
+          "W2-10: unpinned or invalid moon binary SHA-256 '" +
+          v +
+          "' for " +
+          arch +
+          " in toolchain.lock",
+        )
+      }
+      return Ok(v)
+    }
+  }
+  Err(
+    "W2-10: toolchain.lock is missing required pinned [moonbit]." +
+    key_moonbit +
+    " (unpinned moon executable rejected fail-closed)",
+  )
+}
+
+///|
+/// Extract the pinned `[moonbit].moon` version string from `toolchain.lock`, if present.
+pub fn parse_pinned_moon_version(lock_toml : String) -> String {
+  let mut section = ""
+  for raw_line in lock_toml.split("\n") {
+    let mut line = raw_line.to_owned().trim().to_owned()
+    if line.has_suffix("\r") {
+      line = line[:line.length() - 1].to_owned().trim().to_owned()
+    }
+    if line == "" || line.has_prefix("#") {
+      continue
+    }
+    if line.has_prefix("[") && line.has_suffix("]") && line.length() >= 2 {
+      section = line[1:line.length() - 1].to_owned().trim().to_owned()
+      continue
+    }
+    let eq = q12_find_substr(line, "=")
+    if eq <= 0 {
+      continue
+    }
+    let k = line[:eq].to_owned().trim().to_owned()
+    let mut v = line[eq + 1:].to_owned().trim().to_owned()
+    if v.has_prefix("\"") {
+      let rest = v[1:].to_owned()
+      let q2 = q12_find_substr(rest, "\"")
+      if q2 >= 0 {
+        v = rest[:q2].to_owned().trim().to_owned()
+      }
+    }
+    if section == "moonbit" && k == "moon" {
+      return v
+    }
+  }
+  ""
 }
 
 ///|
@@ -166,6 +303,7 @@ pub(all) struct FrozenBuildReceipt {
   tree_sha : String
   toolchain_digest : String
   moon_version : String
+  moon_binary_sha256 : String
   command_argv : Array[String]
   lock_sha256_before : String
   lock_sha256_after : String
@@ -180,7 +318,7 @@ pub(all) struct FrozenBuildReceipt {
 /// `FrozenBuildReceipt` (excluding `receipt_sha256` itself).
 pub fn compute_frozen_build_receipt_sha256(r : FrozenBuildReceipt) -> String {
   let sb = StringBuilder(capacity=512)
-  t08_len_prefix(sb, "silverfire-frozen-build-receipt-v1")
+  t08_len_prefix(sb, "silverfire-frozen-build-receipt-v2")
   t08_len_prefix(sb, r.schema)
   t08_len_prefix(sb, r.receipt_kind)
   t08_len_prefix(sb, r.backend)
@@ -189,6 +327,7 @@ pub fn compute_frozen_build_receipt_sha256(r : FrozenBuildReceipt) -> String {
   t08_len_prefix(sb, r.tree_sha)
   t08_len_prefix(sb, r.toolchain_digest)
   t08_len_prefix(sb, r.moon_version)
+  t08_len_prefix(sb, r.moon_binary_sha256)
   t08_len_prefix(sb, r.command_argv.length().to_string())
   for arg in r.command_argv {
     t08_len_prefix(sb, arg)
@@ -215,6 +354,7 @@ pub fn make_frozen_build_receipt(
   network_fetches : Int,
   exit_code : Int,
   verdict : EvidenceVerdict,
+  moon_binary_sha256? : String = "",
 ) -> FrozenBuildReceipt {
   let base : FrozenBuildReceipt = {
     schema: Q04_EVIDENCE_SCHEMA_V2,
@@ -225,6 +365,7 @@ pub fn make_frozen_build_receipt(
     tree_sha,
     toolchain_digest,
     moon_version,
+    moon_binary_sha256,
     command_argv,
     lock_sha256_before,
     lock_sha256_after,
@@ -256,6 +397,8 @@ pub fn encode_frozen_build_receipt_json(r : FrozenBuildReceipt) -> String {
   sb.write_string(t08_json_escape(r.toolchain_digest))
   sb.write_string(",\"moon_version\":")
   sb.write_string(t08_json_escape(r.moon_version))
+  sb.write_string(",\"moon_binary_sha256\":")
+  sb.write_string(t08_json_escape(r.moon_binary_sha256))
   sb.write_string(",\"command_argv\":[")
   for i = 0; i < r.command_argv.length(); i = i + 1 {
     if i > 0 {
@@ -348,6 +491,10 @@ pub fn decode_frozen_build_receipt_json(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let moon_binary_sha256 = match t08_req_json_str(m, "moon_binary_sha256") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let command_argv : Array[String] = []
   match m.get("command_argv") {
     Some(Array(arr)) =>
@@ -404,6 +551,7 @@ pub fn decode_frozen_build_receipt_json(
     tree_sha,
     toolchain_digest,
     moon_version,
+    moon_binary_sha256,
     command_argv,
     lock_sha256_before,
     lock_sha256_after,
@@ -437,12 +585,15 @@ pub(all) struct FrozenBuildReceiptCheck {
 
 ///|
 /// Independently validate one `FrozenBuildReceipt` against the pinned
-/// `expected_toolchain_digest` and `expected_tree_sha`.
-/// Governed directly by `@proofs.frozen_build_receipt_admissible`.
+/// `expected_toolchain_digest`, `expected_tree_sha`, and pinned `moon` binary
+/// SHA-256 (`Q14-12`..`Q14-15`, `W2-10`).
+/// Strictly requires `moon build --frozen` (rejects `check` and `test`), pinned
+/// `moon` binary SHA-256, and non-conflicting canonical `(package_dir, package_name)`.
 pub fn evaluate_frozen_build_receipt(
   r : FrozenBuildReceipt,
   expected_toolchain_digest : String,
   expected_tree_sha : String,
+  expected_moon_binary_sha256? : String = "",
 ) -> FrozenBuildReceiptCheck {
   let reasons : Array[String] = []
   let mut envelope_ok = true
@@ -478,6 +629,16 @@ pub fn evaluate_frozen_build_receipt(
     envelope_ok = false
     reasons.push("Q14-12: package_name and package_dir must be non-empty")
   }
+  let identity_consistent = !t08_has_conflicting_mt_identity(r)
+  if !identity_consistent {
+    reasons.push(
+      "W2-10: conflicting canonical identity in receipt (package_name='" +
+      r.package_name +
+      "', package_dir='" +
+      r.package_dir +
+      "')",
+    )
+  }
   let computed_sha = compute_frozen_build_receipt_sha256(r)
   if !dp_is_lower_hex_64(r.receipt_sha256) || r.receipt_sha256 != computed_sha {
     envelope_ok = false
@@ -487,23 +648,42 @@ pub fn evaluate_frozen_build_receipt(
       "' (tampered or unsealed receipt bytes)",
     )
   }
-  let invokes_moon = !r.command_argv.is_empty() &&
+  let moon_binary_pinned = dp_is_lower_hex_64(r.moon_binary_sha256) &&
+    (expected_moon_binary_sha256 == "" ||
+    (dp_is_lower_hex_64(expected_moon_binary_sha256) &&
+    r.moon_binary_sha256 == expected_moon_binary_sha256))
+  if !moon_binary_pinned {
+    reasons.push(
+      "W2-10: package '" +
+      r.package_name +
+      "' moon executable SHA-256 '" +
+      r.moon_binary_sha256 +
+      "' is unpinned or does not match toolchain.lock pin '" +
+      expected_moon_binary_sha256 +
+      "'",
+    )
+  }
+  let invokes_moon = r.command_argv.length() >= 3 &&
     (r.command_argv[0] == "moon" || r.command_argv[0].has_suffix("/moon"))
-  let mut has_build_subcmd = false
+  let is_build_subcmd = invokes_moon && r.command_argv[1] == "build"
   let mut has_frozen_arg = false
   for arg in r.command_argv {
     if arg == "--frozen" {
       has_frozen_arg = true
-    } else if arg == "build" || arg == "check" || arg == "test" {
-      has_build_subcmd = true
     }
   }
-  if !invokes_moon || !has_build_subcmd {
-    envelope_ok = false
+  if !is_build_subcmd {
+    let actual_sub = if r.command_argv.length() >= 2 {
+      r.command_argv[1]
+    } else {
+      "<missing>"
+    }
     reasons.push(
-      "Q14-12: package '" +
+      "W2-10: package '" +
       r.package_name +
-      "' command_argv must invoke moon build/check/test",
+      "' command_argv must execute actual `moon build --frozen` (got subcommand '" +
+      actual_sub +
+      "'; `check`/`test` receipts are rejected)",
     )
   }
   if !has_frozen_arg {
@@ -583,8 +763,20 @@ pub fn evaluate_frozen_build_receipt(
       "' (required 'passed')",
     )
   }
-  let ok = @proofs.frozen_build_receipt_admissible(
+  let base_ok = @proofs.frozen_build_receipt_admissible(
     has_frozen_arg && envelope_ok,
+    lock_unchanged,
+    zero_network,
+    toolchain_matches,
+    tree_matches,
+    exit_ok,
+    verdict_code,
+  )
+  let ok = @proofs.frozen_build_strict_admissible(
+    is_build_subcmd,
+    moon_binary_pinned,
+    identity_consistent,
+    has_frozen_arg && envelope_ok && base_ok,
     lock_unchanged,
     zero_network,
     toolchain_matches,
@@ -614,24 +806,36 @@ pub(all) struct FrozenBuildGateResult {
 }
 
 ///|
-/// Release gate evaluator for `Q14-12` and `Q14-13`:
-/// Requires every shipped package to carry a verified `--frozen` build Receipt
-/// with verdict `passed` on the pinned MoonBit toolchain and current tree, and
-/// rejects the release if ANY shipped package fails or lacks a valid Receipt.
-/// Governed directly by `@proofs.release_frozen_builds_admissible`.
+/// Release gate evaluator for `Q14-12` and `Q14-13` (`W2-10`):
+/// Requires every shipped package to carry a distinct, verified `moon build --frozen`
+/// Receipt with verdict `passed` on the pinned MoonBit executable, pinned toolchain,
+/// and current tree, rejecting conflicting identities or reused receipts fail-closed.
 pub fn evaluate_release_frozen_builds(
   shipped_packages : Array[String],
   receipts : Array[FrozenBuildReceipt],
   expected_toolchain_digest : String,
   expected_tree_sha : String,
+  expected_moon_binary_sha256? : String = "",
 ) -> FrozenBuildGateResult {
   let checked_packages : Array[String] = []
   let accepted_packages : Array[String] = []
   let rejected_packages : Array[(String, String)] = []
   let missing_packages : Array[String] = []
   let reasons : Array[String] = []
+  let used_receipt_shas : Map[String, String] = Map([])
   if shipped_packages.is_empty() {
     reasons.push("Q14-12: shipped package list is empty")
+  }
+  for r in receipts {
+    if t08_has_conflicting_mt_identity(r) {
+      let msg = "W2-10: conflicting canonical identity in receipt (package_name='" +
+        r.package_name +
+        "', package_dir='" +
+        r.package_dir +
+        "')"
+      rejected_packages.push((r.package_name, msg))
+      reasons.push(msg)
+    }
   }
   for pkg in shipped_packages {
     checked_packages.push(pkg)
@@ -655,18 +859,36 @@ pub fn evaluate_release_frozen_builds(
       rejected_packages.push((pkg, msg))
       reasons.push(msg)
     } else {
-      let chk = evaluate_frozen_build_receipt(
-        matched[0],
-        expected_toolchain_digest,
-        expected_tree_sha,
-      )
-      if chk.ok {
-        accepted_packages.push(pkg)
-      } else {
-        let joined = chk.reasons.join("; ")
-        rejected_packages.push((pkg, joined))
-        for rsn in chk.reasons {
-          reasons.push(rsn)
+      let rec = matched[0]
+      match used_receipt_shas.get(rec.receipt_sha256) {
+        Some(prev_pkg) => {
+          let msg = "W2-10: receipt '" +
+            rec.receipt_sha256 +
+            "' already credited to '" +
+            prev_pkg +
+            "' and cannot also satisfy '" +
+            pkg +
+            "'"
+          rejected_packages.push((pkg, msg))
+          reasons.push(msg)
+        }
+        None => {
+          used_receipt_shas[rec.receipt_sha256] = pkg
+          let chk = evaluate_frozen_build_receipt(
+            rec,
+            expected_toolchain_digest,
+            expected_tree_sha,
+            expected_moon_binary_sha256~,
+          )
+          if chk.ok {
+            accepted_packages.push(pkg)
+          } else {
+            let joined = chk.reasons.join("; ")
+            rejected_packages.push((pkg, joined))
+            for rsn in chk.reasons {
+              reasons.push(rsn)
+            }
+          }
         }
       }
     }
@@ -700,23 +922,41 @@ pub(all) struct FreezeGateMtPrereqsResult {
 }
 
 ///|
-/// Freeze-gate verifier for `Q14-14` (`silverfire_mt`) and `Q14-15` (`silverfire_mt_web`):
-/// Requires a verified `--frozen` build Receipt with result `passed` on the pinned
-/// MoonBit toolchain and current tree for BOTH `silverfire_mt` AND `silverfire_mt_web`.
-/// Governed directly by `@proofs.freeze_gate_mt_prereqs_admissible`.
+/// Freeze-gate verifier for `Q14-14` (`silverfire_mt`) and `Q14-15` (`silverfire_mt_web`, `W2-10`):
+/// Requires TWO distinct, verified `moon build --frozen` Receipts with canonical
+/// bound `(package_dir, package_name)` pairs:
+/// - `("libs/silverfire_mt", "hoskinson/silverfire_mt")`
+/// - `("libs/silverfire_mt_web", "hoskinson/silverfire_mt_web")`
+/// Rejects any conflicting identity or single receipt standing in for two builds.
 pub fn evaluate_freeze_gate_mt_prereqs(
   receipts : Array[FrozenBuildReceipt],
   expected_toolchain_digest : String,
   expected_tree_sha : String,
+  expected_moon_binary_sha256? : String = "",
 ) -> FreezeGateMtPrereqsResult {
   let reasons : Array[String] = []
+  let mut no_identity_conflict = true
   let mt_matches : Array[FrozenBuildReceipt] = []
   let web_matches : Array[FrozenBuildReceipt] = []
   for r in receipts {
-    if t08_receipt_matches_package(r, "silverfire_mt") {
-      mt_matches.push(r)
+    if t08_has_conflicting_mt_identity(r) {
+      no_identity_conflict = false
+      reasons.push(
+        "W2-10: conflicting MT canonical identity rejected (package_name='" +
+        r.package_name +
+        "', package_dir='" +
+        r.package_dir +
+        "')",
+      )
+      continue
     }
-    if t08_receipt_matches_package(r, "silverfire_mt_web") {
+    if t08_receipt_matches_canonical_pair(
+      r, CANONICAL_SILVERFIRE_MT_DIR, CANONICAL_SILVERFIRE_MT_MOD,
+    ) {
+      mt_matches.push(r)
+    } else if t08_receipt_matches_canonical_pair(
+      r, CANONICAL_SILVERFIRE_MT_WEB_DIR, CANONICAL_SILVERFIRE_MT_WEB_MOD,
+    ) {
       web_matches.push(r)
     }
   }
@@ -724,7 +964,7 @@ pub fn evaluate_freeze_gate_mt_prereqs(
   let mut mt_ok = false
   if mt_matches.is_empty() {
     reasons.push(
-      "Q14-14: freeze gate missing --frozen build Receipt for silverfire_mt",
+      "Q14-14: freeze gate missing canonical --frozen build Receipt for (libs/silverfire_mt, hoskinson/silverfire_mt)",
     )
   } else if mt_matches.length() > 1 {
     reasons.push(
@@ -735,6 +975,7 @@ pub fn evaluate_freeze_gate_mt_prereqs(
       mt_matches[0],
       expected_toolchain_digest,
       expected_tree_sha,
+      expected_moon_binary_sha256~,
     )
     mt_ok = chk.ok
     if !chk.ok {
@@ -749,7 +990,7 @@ pub fn evaluate_freeze_gate_mt_prereqs(
   let mut web_ok = false
   if web_matches.is_empty() {
     reasons.push(
-      "Q14-15: freeze gate missing --frozen build Receipt for silverfire_mt_web",
+      "Q14-15: freeze gate missing canonical --frozen build Receipt for (libs/silverfire_mt_web, hoskinson/silverfire_mt_web)",
     )
   } else if web_matches.length() > 1 {
     reasons.push(
@@ -760,6 +1001,7 @@ pub fn evaluate_freeze_gate_mt_prereqs(
       web_matches[0],
       expected_toolchain_digest,
       expected_tree_sha,
+      expected_moon_binary_sha256~,
     )
     web_ok = chk.ok
     if !chk.ok {
@@ -770,14 +1012,38 @@ pub fn evaluate_freeze_gate_mt_prereqs(
     }
   }
 
-  let ok = @proofs.freeze_gate_mt_prereqs_admissible(
+  let distinct_receipts = mt_has &&
+    web_has &&
+    mt_matches[0].receipt_sha256 != web_matches[0].receipt_sha256
+  if mt_has && web_has && !distinct_receipts {
+    reasons.push(
+      "W2-10: freeze gate requires two distinct Receipts for silverfire_mt and silverfire_mt_web",
+    )
+  }
+  let base_ok = @proofs.freeze_gate_mt_prereqs_admissible(
     mt_has, mt_ok, web_has, web_ok,
+  )
+  let ok = @proofs.freeze_gate_mt_distinct_admissible(
+    mt_has && base_ok,
+    mt_ok,
+    web_has && base_ok,
+    web_ok,
+    distinct_receipts,
+    no_identity_conflict,
   )
   {
     ok,
     verdict: if ok { Passed } else { Failed },
-    silverfire_mt_verdict: if mt_has && mt_ok { Passed } else { Failed },
-    silverfire_mt_web_verdict: if web_has && web_ok { Passed } else { Failed },
+    silverfire_mt_verdict: if mt_has && mt_ok && no_identity_conflict {
+      Passed
+    } else {
+      Failed
+    },
+    silverfire_mt_web_verdict: if web_has && web_ok && no_identity_conflict {
+      Passed
+    } else {
+      Failed
+    },
     reasons,
   }
 }
@@ -819,6 +1085,112 @@ fn t08_lookup_file_digest(
     }
   }
   None
+}
+
+///|
+fn t08_path_basename(raw : String) -> String {
+  let norm = raw.replace(old="\\", new="/")
+  let mut last = norm
+  for part in norm.split("/") {
+    let s = part.to_owned()
+    if s != "" {
+      last = s
+    }
+  }
+  last
+}
+
+///|
+/// Detect whether a parsed MARS document is a Silverfire obligation ledger
+/// (`Q14-19`, `Q14-20`, `W2-12`).
+/// Returns `true` for:
+/// - Change-root obligation ledgers (`openspec/changes/<change>/obligations*.mars`)
+/// - Silverfire spec ledgers (`spec/SILVERFIRE.mars` or `*silverfire*.mars`)
+/// - Modules whose name begins with `Silverfire` (case-insensitive)
+/// - Ledgers declaring Silverfire obligation metadata (`x-council.id`,
+///   `x-council.erratum`, `x-release.minimum_set`, `x-evidence.ceiling`, or
+///   `x-silverfire.*`)
+/// Excludes delta documents and standalone TrustCatalog library modules.
+pub fn is_silverfire_obligation_ledger(
+  doc : @syntax.MarsDocument,
+  file_path? : String = "",
+) -> Bool {
+  if doc.is_delta {
+    return false
+  }
+  let mut resolved_path = file_path.trim().to_owned()
+  if resolved_path == "" {
+    for d in doc.directives {
+      let f = d.span.file.trim().to_owned()
+      if f != "" {
+        resolved_path = f
+        break
+      }
+    }
+  }
+  if resolved_path == "" {
+    for b in doc.blocks {
+      let f = b.span.file.trim().to_owned()
+      if f != "" {
+        resolved_path = f
+        break
+      }
+    }
+  }
+  let norm_l = resolved_path.replace(old="\\", new="/").to_lower()
+  let base_l = t08_path_basename(norm_l)
+  let in_openspec_change = norm_l.contains("/openspec/changes/") ||
+    norm_l.has_prefix("openspec/changes/")
+  let is_change_root_ledger = in_openspec_change &&
+    base_l.has_prefix("obligations") &&
+    base_l.has_suffix(".mars")
+  let is_silverfire_path = base_l == "silverfire.mars" ||
+    (base_l.contains("silverfire") && base_l.has_suffix(".mars"))
+  let is_silverfire_module = doc.name.trim().to_lower().has_prefix("silverfire")
+
+  let mut has_obligation_block = false
+  let mut has_silverfire_field = false
+  for b in doc.blocks {
+    if b.kind == "requirement" || b.kind == "statement" {
+      has_obligation_block = true
+      for f in b.fields {
+        if f.key == "x-council.id" ||
+          f.key == "x-council.erratum" ||
+          f.key == "x-release.minimum_set" ||
+          f.key == "x-evidence.ceiling" ||
+          f.key.has_prefix("x-silverfire.") {
+          has_silverfire_field = true
+        }
+      }
+    }
+  }
+
+  // Standalone TrustCatalog modules (only `trust` blocks, no obligations, and not
+  // located at a Silverfire or change-root ledger path) are catalog definitions,
+  // not obligation ledgers.
+  if !has_obligation_block &&
+    !is_change_root_ledger &&
+    !is_silverfire_path &&
+    !is_silverfire_module {
+    return false
+  }
+  is_change_root_ledger ||
+  is_silverfire_path ||
+  is_silverfire_module ||
+  has_silverfire_field
+}
+
+///|
+/// Governed delegation to the dual-prelude proved kernel
+/// `@proofs.trust_catalog_enforcement_required`.
+pub fn trust_catalog_enforcement_required(
+  is_silverfire_ledger : Bool,
+  explicit_strict : Bool,
+  legacy_opt_out : Bool,
+) -> Bool {
+  @proofs.trust_catalog_enforcement_required(
+    is_silverfire_ledger, explicit_strict, legacy_opt_out,
+  )
 }
 
 ///|
@@ -908,7 +1280,31 @@ pub fn validate_ledger_trust_catalog(
       }
     }
     match found_im {
-      None => ()
+      None =>
+        match t08_lookup_file_digest(ctx, dir.target_path) {
+          Some(fd) =>
+            if fd.exists && fd.actual_sha256 != dir.sha256 {
+              any_digest_mismatch = true
+              let msg = "Q14-19: TrustCatalog '" +
+                dir.alias_name +
+                "' sha256 digest mismatch (pinned='" +
+                dir.sha256 +
+                "', actual='" +
+                fd.actual_sha256 +
+                "')"
+              reasons.push(msg)
+              diagnostics.push(
+                err_diag(
+                  "MARS-E091",
+                  msg,
+                  dir.span,
+                  "",
+                  "update the pinned sha256 digest after reviewing the TrustCatalog",
+                ),
+              )
+            }
+          None => ()
+        }
       Some(im) => {
         let trust_ids : Array[String] = []
         for b in im.doc.blocks {
@@ -1395,35 +1791,240 @@ fn t08_parse_case_proof_spec(raw : String) -> (String, Array[String]) {
 }
 
 ///|
+/// Sealed verified evidence record binding per-case discharge strictly to the
+/// exact tuple `(row_id, proof_target, explicit_named_cases)` (`Q14-21`, `Q14-22`, `W2-11`).
+/// Eliminates plain-text proof name pooling and cross-proof/cross-row borrowing.
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedCaseProofEvidence {
+  schema : String
+  row_id : String
+  proof_target : String
+  named_cases : Array[String]
+  verdict : EvidenceVerdict
+  tree_sha : String
+  evidence_sha256 : String
+}
+
+///|
+/// Compute canonical SHA-256 seal over a `VerifiedCaseProofEvidence` record.
+pub fn compute_verified_case_evidence_sha256(
+  ev : VerifiedCaseProofEvidence,
+) -> String {
+  let sb = StringBuilder(capacity=256)
+  t08_len_prefix(sb, "silverfire-verified-case-evidence-v1")
+  t08_len_prefix(sb, ev.schema)
+  t08_len_prefix(sb, ev.row_id)
+  t08_len_prefix(sb, ev.proof_target)
+  t08_len_prefix(sb, ev.named_cases.length().to_string())
+  for c in ev.named_cases {
+    t08_len_prefix(sb, c)
+  }
+  t08_len_prefix(sb, ev.verdict.to_wire_string())
+  t08_len_prefix(sb, ev.tree_sha)
+  t08_sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Construct a sealed `VerifiedCaseProofEvidence` bound to `(row_id, proof_target, named_cases)`.
+pub fn make_verified_case_evidence(
+  row_id : String,
+  proof_target : String,
+  named_cases : Array[String],
+  verdict : EvidenceVerdict,
+  tree_sha : String,
+) -> VerifiedCaseProofEvidence {
+  let base : VerifiedCaseProofEvidence = {
+    schema: Q04_EVIDENCE_SCHEMA_V2,
+    row_id,
+    proof_target,
+    named_cases,
+    verdict,
+    tree_sha,
+    evidence_sha256: "",
+  }
+  { ..base, evidence_sha256: compute_verified_case_evidence_sha256(base) }
+}
+
+///|
+/// Serialize a `VerifiedCaseProofEvidence` record to canonical JSON.
+pub fn encode_verified_case_evidence_json(
+  ev : VerifiedCaseProofEvidence,
+) -> String {
+  let sb = StringBuilder(capacity=256)
+  sb.write_string("{\"schema\":")
+  sb.write_string(t08_json_escape(ev.schema))
+  sb.write_string(",\"row_id\":")
+  sb.write_string(t08_json_escape(ev.row_id))
+  sb.write_string(",\"proof_target\":")
+  sb.write_string(t08_json_escape(ev.proof_target))
+  sb.write_string(",\"named_cases\":[")
+  for i = 0; i < ev.named_cases.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(t08_json_escape(ev.named_cases[i]))
+  }
+  sb.write_string("],\"verdict\":")
+  sb.write_string(t08_json_escape(ev.verdict.to_wire_string()))
+  sb.write_string(",\"tree_sha\":")
+  sb.write_string(t08_json_escape(ev.tree_sha))
+  sb.write_string(",\"evidence_sha256\":")
+  sb.write_string(t08_json_escape(ev.evidence_sha256))
+  sb.write_char('}')
+  sb.to_string()
+}
+
+///|
+/// Decode and cryptographically verify a `VerifiedCaseProofEvidence` JSON record.
+pub fn decode_verified_case_evidence_json(
+  raw : String,
+) -> Result[VerifiedCaseProofEvidence, String] {
+  let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
+    _ => return Err("W2-11: invalid JSON in verified case evidence")
+  }
+  guard parsed is Object(m) else {
+    return Err("W2-11: verified case evidence root must be a JSON object")
+  }
+  let schema = match t08_req_json_str(m, "schema") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if schema != Q04_EVIDENCE_SCHEMA_V2 {
+    return Err(
+      "W2-11: verified case evidence schema must be '" +
+      Q04_EVIDENCE_SCHEMA_V2 +
+      "' (got '" +
+      schema +
+      "')",
+    )
+  }
+  let row_id = match t08_req_json_str(m, "row_id") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let proof_target = match t08_req_json_str(m, "proof_target") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let named_cases : Array[String] = []
+  match m.get("named_cases") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          String(s) => named_cases.push(s)
+          _ =>
+            return Err("W2-11: verified case evidence named_cases must be strings")
+        }
+      }
+    _ => return Err("W2-11: verified case evidence missing named_cases array")
+  }
+  let verdict_raw = match t08_req_json_str(m, "verdict") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let verdict = match parse_evidence_verdict(verdict_raw) {
+    Some(v) => v
+    None =>
+      return Err(
+        "W2-11: verified case evidence verdict '" +
+        verdict_raw +
+        "' is outside the 10-word vocabulary",
+      )
+  }
+  let tree_sha = match t08_req_json_str(m, "tree_sha") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let evidence_sha256 = match t08_req_json_str(m, "evidence_sha256") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let ev : VerifiedCaseProofEvidence = {
+    schema,
+    row_id,
+    proof_target,
+    named_cases,
+    verdict,
+    tree_sha,
+    evidence_sha256,
+  }
+  let computed = compute_verified_case_evidence_sha256(ev)
+  if !dp_is_lower_hex_64(ev.evidence_sha256) || ev.evidence_sha256 != computed {
+    return Err(
+      "W2-11: verified case evidence SHA-256 mismatch (claimed='" +
+      ev.evidence_sha256 +
+      "', computed='" +
+      computed +
+      "')",
+    )
+  }
+  Ok(ev)
+}
+
+///|
+fn t08_is_wildcard_case_token(raw : String) -> Bool {
+  let c = raw.trim().to_owned()
+  c == "" || c == "*" || c == "all" || c == "ALL" || c == "..."
+}
+
+///|
 /// Extract `RowCase` and `CoveringProofCredit` records from a checked MARS
-/// document (`x-case.name` and `x-case.proof`) and compute per-row-case coverage.
-/// A covering proof counts as `verified` ONLY when its `proof_id` is present in
-/// `verified_proof_ids` or resolves to a closed audited row in `res`.
+/// document (`x-case.name` and `x-case.proof`) and compute per-row-case coverage
+/// (`Q14-21`, `Q14-22`, `W2-11`).
+///
+/// Strictly binds verification to the exact `(row_id, proof_target, explicit_named_cases)`
+/// tuple:
+/// - NEVER pools plain-text proof IDs with audited rows or proof targets.
+/// - NEVER treats `proof_id match OR row_id match` as verification.
+/// - An audited proof A naming case A on row R credits ONLY `(R, A, case A)`,
+///   NEVER an unverified proof B on row R and NEVER another row R2 reusing A's name.
 pub fn extract_document_case_coverage(
   res : CheckResult,
-  verified_proof_ids? : Array[String] = [],
+  verified_evidence? : Array[VerifiedCaseProofEvidence] = [],
 ) -> CaseCoverageReport {
-  let verified_set : Map[String, Bool] = Map([])
-  for vp in verified_proof_ids {
-    let t = vp.trim().to_owned()
+  let audited_row_set : Map[String, Bool] = Map([])
+  for ar in res.audited_rows {
+    let t = ar.trim().to_owned()
     if t != "" {
-      verified_set[t] = true
+      audited_row_set[t] = true
     }
   }
-  for ar in res.audited_rows {
-    verified_set[ar] = true
-  }
+  // Audited closed rows bind the EXACT pair `(row.id, row.proof_target)` together!
+  let audited_pair_set : Map[String, Bool] = Map([])
   for row in res.rows {
-    if row.closure == "proved" ||
-      row.closure == "model-proved" ||
-      row.closure == "implementation-proved" ||
-      row.closure == "refuted" {
-      verified_set[row.id] = true
-      if row.proof_target != "" {
-        verified_set[row.proof_target] = true
+    if (row.closure == "proved" ||
+       row.closure == "model-proved" ||
+       row.closure == "implementation-proved" ||
+       row.closure == "refuted") &&
+       audited_row_set.contains(row.id) &&
+       !dp_is_blank(row.proof_target) {
+      audited_pair_set[row.id + "\u0000" + row.proof_target] = true
+    }
+  }
+  // Sealed VerifiedCaseProofEvidence records bind the EXACT triple `(row_id, proof_target, case_name)`!
+  let evidence_pair_present : Map[String, Bool] = Map([])
+  let verified_triple_set : Map[String, Bool] = Map([])
+  for ev in verified_evidence {
+    let seal_ok = ev.schema == Q04_EVIDENCE_SCHEMA_V2 &&
+      ev.verdict == Proved &&
+      t08_is_valid_tree_oid(ev.tree_sha) &&
+      dp_is_lower_hex_64(ev.evidence_sha256) &&
+      ev.evidence_sha256 == compute_verified_case_evidence_sha256(ev) &&
+      !dp_is_blank(ev.row_id) &&
+      !dp_is_blank(ev.proof_target) &&
+      !ev.named_cases.is_empty()
+    if seal_ok {
+      let pair_key = ev.row_id + "\u0000" + ev.proof_target
+      evidence_pair_present[pair_key] = true
+      for cn in ev.named_cases {
+        let trimmed = cn.trim().to_owned()
+        if !t08_is_wildcard_case_token(trimmed) {
+          verified_triple_set[pair_key + "\u0000" + trimmed] = true
+        }
       }
     }
   }
+
   let cases : Array[RowCase] = []
   let proofs : Array[CoveringProofCredit] = []
   for rb in res.resolved_blocks {
@@ -1435,13 +2036,58 @@ pub fn extract_document_case_coverage(
       } else if f.key == "x-case.proof" && !f.raw_args.is_empty() {
         let spec = strip_delims(f.raw_args[0])
         let (pid, named) = t08_parse_case_proof_spec(spec)
-        let is_verified = verified_set.contains(pid) || verified_set.contains(rid)
-        proofs.push({
-          proof_id: pid,
-          target_row_id: rid,
-          named_cases: named,
-          verified: is_verified,
-        })
+        let pair_key = rid + "\u0000" + pid
+        let has_ev_pair = evidence_pair_present.contains(pair_key)
+        let has_audit_pair = audited_pair_set.contains(pair_key)
+        if !has_ev_pair && !has_audit_pair {
+          // Unverified on this exact (row_id, proof_target) pair: zero credit!
+          proofs.push({
+            proof_id: pid,
+            target_row_id: rid,
+            named_cases: named,
+            verified: false,
+          })
+        } else {
+          let verified_cases : Array[String] = []
+          let unverified_cases : Array[String] = []
+          for cn in named {
+            let trimmed = cn.trim().to_owned()
+            let not_wild = !t08_is_wildcard_case_token(trimmed)
+            let case_authorized = if has_ev_pair {
+              verified_triple_set.contains(pair_key + "\u0000" + trimmed)
+            } else {
+              has_audit_pair && not_wild
+            }
+            let admitted = @proofs.case_proof_binding_admissible(
+              true,
+              !dp_is_blank(pid),
+              case_authorized,
+              has_ev_pair || has_audit_pair,
+              not_wild,
+            )
+            if admitted {
+              verified_cases.push(trimmed)
+            } else {
+              unverified_cases.push(cn)
+            }
+          }
+          if !verified_cases.is_empty() {
+            proofs.push({
+              proof_id: pid,
+              target_row_id: rid,
+              named_cases: verified_cases,
+              verified: true,
+            })
+          }
+          if !unverified_cases.is_empty() || named.is_empty() {
+            proofs.push({
+              proof_id: pid,
+              target_row_id: rid,
+              named_cases: unverified_cases,
+              verified: false,
+            })
+          }
+        }
       }
     }
   }

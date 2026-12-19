@@ -5,6 +5,8 @@
 ///   selune_formal dogfood [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH]
 ///   selune_formal verify --manifest PATH [--replay] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH] <receipt.json>
 ///   selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]
+///   selune_formal quint-run --model PATH --main MOD --invariant INV [--invariant ...] [--witness WIT ...] [--mutant PATH ...] --seed N [--max-samples N] [--max-steps N] [--row ROW] [--tree SHA] [--quint-bin BIN] [--strict-mutants|--no-strict-mutants] [--dirty-count N] [--release-gate]
+///   selune_formal prove-all --model PATH --main MOD --invariant INV [--invariant ...] [--witness WIT ...] [--mutant PATH ...] --seed N [--max-samples N] [--max-steps N] [--row ROW] [--tree SHA] [--quint-bin BIN] [--strict-mutants|--no-strict-mutants] [--dirty-count N] [--release-gate]
 
 ///|
 fn print_usage() -> Unit {
@@ -20,6 +22,12 @@ fn print_usage() -> Unit {
   )
   @fb.write_stderr_line(
     "  selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]",
+  )
+  @fb.write_stderr_line(
+    "  selune_formal quint-run --model PATH --main MOD --invariant INV [--witness WIT] [--mutant PATH] --seed N [--max-samples N] [--max-steps N] [--row ROW] [--tree SHA] [--quint-bin BIN] [--strict-mutants|--no-strict-mutants] [--dirty-count N] [--release-gate]",
+  )
+  @fb.write_stderr_line(
+    "  selune_formal prove-all --model PATH --main MOD --invariant INV [--witness WIT] [--mutant PATH] --seed N [--max-samples N] [--max-steps N] [--row ROW] [--tree SHA] [--quint-bin BIN] [--strict-mutants|--no-strict-mutants] [--dirty-count N] [--release-gate]",
   )
 }
 
@@ -397,6 +405,239 @@ fn cmd_refresh_production_pins(args : Array[String]) -> Int {
 }
 
 ///|
+fn parse_nonneg_int_cli(s : String) -> Result[Int, String] {
+  if s.length() == 0 {
+    return Err("expected non-negative integer, got empty string")
+  }
+  let mut acc = 0
+  for ch in s {
+    if ch < '0' || ch > '9' {
+      return Err("invalid non-negative integer: " + s)
+    }
+    acc = acc * 10 + (ch.to_int() - 48)
+  }
+  Ok(acc)
+}
+
+///|
+/// Unified live production entry point for `selune_formal quint-run` and
+/// `selune_formal prove-all` (`W2-03` / `Q04-04` / `Q04-09`).
+/// Requires an explicit deterministic `--seed`, constructs `QuintBackendPlugin::new`,
+/// registers it in `BackendRegistry`, and executes `run_prove_all` + gate evaluation.
+fn cmd_prove_all_or_quint(args : Array[String], require_release_default : Bool) -> Int {
+  let mut model_path = ""
+  let mut main_module = ""
+  let invariants : Array[String] = []
+  let witnesses : Array[String] = []
+  let mutants : Array[String] = []
+  let mut seed_opt : Int? = None
+  let mut max_samples = @fb.DEFAULT_QUINT_MAX_SAMPLES
+  let mut max_steps = @fb.DEFAULT_QUINT_MAX_STEPS
+  let mut strict_mutants = true
+  let mut quint_bin = "quint"
+  let mut tool_id = "quint-unified"
+  let mut row = "Q04-09"
+  let mut tree = "0000000000000000000000000000000000000000"
+  let mut dirty_count = 0
+  let dirty_paths : Array[String] = []
+  let mut is_release_gate = require_release_default
+  let mut timeout_s = 120
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--model" && i + 1 < args.length() {
+      model_path = args[i + 1]
+      i = i + 2
+    } else if a == "--main" && i + 1 < args.length() {
+      main_module = args[i + 1]
+      i = i + 2
+    } else if a == "--invariant" && i + 1 < args.length() {
+      invariants.push(args[i + 1])
+      i = i + 2
+    } else if a == "--witness" && i + 1 < args.length() {
+      witnesses.push(args[i + 1])
+      i = i + 2
+    } else if a == "--mutant" && i + 1 < args.length() {
+      mutants.push(args[i + 1])
+      i = i + 2
+    } else if a == "--seed" && i + 1 < args.length() {
+      match parse_nonneg_int_cli(args[i + 1]) {
+        Ok(v) => seed_opt = Some(v)
+        Err(e) => {
+          @fb.write_stderr_line("FAIL: --seed " + e)
+          return 2
+        }
+      }
+      i = i + 2
+    } else if a == "--max-samples" && i + 1 < args.length() {
+      match parse_nonneg_int_cli(args[i + 1]) {
+        Ok(v) => max_samples = v
+        Err(e) => {
+          @fb.write_stderr_line("FAIL: --max-samples " + e)
+          return 2
+        }
+      }
+      i = i + 2
+    } else if a == "--max-steps" && i + 1 < args.length() {
+      match parse_nonneg_int_cli(args[i + 1]) {
+        Ok(v) => max_steps = v
+        Err(e) => {
+          @fb.write_stderr_line("FAIL: --max-steps " + e)
+          return 2
+        }
+      }
+      i = i + 2
+    } else if a == "--timeout" && i + 1 < args.length() {
+      match parse_nonneg_int_cli(args[i + 1]) {
+        Ok(v) => timeout_s = v
+        Err(e) => {
+          @fb.write_stderr_line("FAIL: --timeout " + e)
+          return 2
+        }
+      }
+      i = i + 2
+    } else if a == "--strict-mutants" {
+      strict_mutants = true
+      i = i + 1
+    } else if a == "--no-strict-mutants" {
+      strict_mutants = false
+      i = i + 1
+    } else if a == "--quint-bin" && i + 1 < args.length() {
+      quint_bin = args[i + 1]
+      i = i + 2
+    } else if a == "--tool-id" && i + 1 < args.length() {
+      tool_id = args[i + 1]
+      i = i + 2
+    } else if a == "--row" && i + 1 < args.length() {
+      row = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree = args[i + 1]
+      i = i + 2
+    } else if a == "--dirty-count" && i + 1 < args.length() {
+      match parse_nonneg_int_cli(args[i + 1]) {
+        Ok(v) => dirty_count = v
+        Err(e) => {
+          @fb.write_stderr_line("FAIL: --dirty-count " + e)
+          return 2
+        }
+      }
+      i = i + 2
+    } else if a == "--dirty-path" && i + 1 < args.length() {
+      dirty_paths.push(args[i + 1])
+      i = i + 2
+    } else if a == "--release-gate" {
+      is_release_gate = true
+      i = i + 1
+    } else if a == "--stage-gate" {
+      is_release_gate = false
+      i = i + 1
+    } else {
+      @fb.write_stderr_line("unknown option: \{a}")
+      return 2
+    }
+  }
+  let seed = match seed_opt {
+    Some(s) => s
+    None => {
+      @fb.write_stderr_line(
+        "FAIL: explicit deterministic --seed <N> is required for unified Quint execution (W2-03)",
+      )
+      return 2
+    }
+  }
+  let cfg = @fb.QuintPluginConfig::new(
+    model_path~,
+    main_module~,
+    invariants~,
+    reachability_witnesses=witnesses,
+    mutant_paths=mutants,
+    seed~,
+    max_samples~,
+    max_steps~,
+    strict_mutants~,
+    quint_bin~,
+    mode=@fb.QuintUnifiedAll,
+  )
+  match cfg.validate() {
+    Ok(_) => ()
+    Err(e) => {
+      @fb.write_stderr_line("FAIL quint config: \{e.to_string()}")
+      return 2
+    }
+  }
+  let plugin = @fb.QuintBackendPlugin::new(
+    tool_id~,
+    config=cfg,
+    declared_max=@fb.LatticeLevel::TierL1,
+    executor=@fb.execute_quint_plugin_live,
+  )
+  let registry = @fb.BackendRegistry::new()
+  match registry.register(plugin) {
+    Ok(_) => ()
+    Err(e) => {
+      @fb.write_stderr_line("FAIL plugin registration: \{e.to_string()}")
+      return 1
+    }
+  }
+  let reads : Array[@fb.BackendReadEntry] = []
+  match @fb.sha256_file_host(model_path) {
+    Ok(h) => reads.push({ path: model_path, sha256: h })
+    Err(_) => ()
+  }
+  for mp in mutants {
+    match @fb.sha256_file_host(mp) {
+      Ok(h) => reads.push({ path: mp, sha256: h })
+      Err(_) => ()
+    }
+  }
+  let checker_digest = @fb.sha256_utf8_hex(
+    "selune_formal:quint_plugin:" + cfg.config_sha256(),
+  )
+  let toolchain_digest = @fb.sha256_utf8_hex("quint:" + quint_bin)
+  let plan : @fb.ProveAllPlan = {
+    tree,
+    dirty_count,
+    dirty_paths,
+    toolchain_digest,
+    items: [
+      {
+        row,
+        backend_tool_id: tool_id,
+        method_name: "quint-unified-all",
+        mode: @fb.BackendMode::ModeSimulation,
+        target_path: model_path,
+        checker_digest,
+        limits: { timeout_s, memory_mb: None, cpu_cores: None },
+        reads,
+      },
+    ],
+  }
+  let report = match @fb.run_prove_all(registry, plan) {
+    Ok(r) => r
+    Err(e) => {
+      @fb.write_stderr_line("FAIL prove-all: \{e.to_string()}")
+      return 1
+    }
+  }
+  let required = [(row, tool_id)]
+  let gate = if is_release_gate {
+    @fb.evaluate_release_gate(report, required, registry)
+  } else {
+    @fb.evaluate_stage_gate(report, required, registry)
+  }
+  println(report.to_canonical_json())
+  if gate.gate_passes {
+    0
+  } else {
+    for r in gate.reasons {
+      @fb.write_stderr_line("GATE REJECT: \{r}")
+    }
+    1
+  }
+}
+
+///|
 fn main {
   let args = @env.args()
   if args.length() < 2 {
@@ -413,6 +654,10 @@ fn main {
     cmd_verify(args)
   } else if sub == "refresh-production-pins" || sub == "--refresh-production-pins" {
     cmd_refresh_production_pins(args)
+  } else if sub == "quint-run" {
+    cmd_prove_all_or_quint(args, false)
+  } else if sub == "prove-all" {
+    cmd_prove_all_or_quint(args, true)
   } else if sub == "--help" || sub == "-h" || sub == "help" {
     print_usage()
     0

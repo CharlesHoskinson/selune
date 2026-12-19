@@ -1,17 +1,81 @@
 ///|
 /// Native CLI subcommands for T08:
-/// - `frozen-build` (`Q14-12`, `Q14-13`): runs real `moon check --frozen --deny-warn`
-///   on a package, computes pinned `ToolchainDigest`, git tree OID, lock hashes
-///   before/after, and emits a sealed `silverfire-evidence/2` `FrozenBuildReceipt`.
-/// - `verify-frozen-builds` (`Q14-12`..`Q14-15`): verifies real decoded JSON
-///   `FrozenBuildReceipt` files against pinned toolchain & tree, enforcing both
-///   release package completeness (`Q14-12`/`Q14-13`) and `--freeze-gate`
-///   multicore prerequisites (`silverfire_mt` & `silverfire_mt_web`, `Q14-14`/`Q14-15`).
+/// - `frozen-build` (`Q14-12`, `Q14-13`, `W2-10`): verifies the located `moon`
+///   executable SHA-256 against `toolchain.lock`, resolves git tree OID directly
+///   from the repo (rejecting spoofed `--tree`), runs real `moon build --frozen
+///   --deny-warn` on the shipped target(s), verifies lock state & offline output
+///   (zero network fetches), and emits a sealed `FrozenBuildReceipt`.
+/// - `verify-frozen-builds` (`Q14-12`..`Q14-15`, `W2-10`): verifies real decoded
+///   JSON `FrozenBuildReceipt` files against pinned `moon` SHA-256, toolchain &
+///   tree, enforcing distinct canonical `(package_dir, package_name)` bindings.
 /// - `check-case-coverage` (`Q14-21`, `Q14-22`): computes per-row-case discharge
 ///   coverage from a MARS ledger, crediting ONLY explicitly named verified cases.
 /// - `check-bool-lowering-containment` (`Q14-28`, `Q14-29`): executes a real live
 ///   Bool-lowering fixture on the pinned `moon prove` binary and verifies exact
 ///   verdict `tool-error` (`reason_code=moon-prove-bool-lowering`), never `proved`/`passed`.
+
+///|
+fn t08_detect_host_arch() -> String {
+  let (rc, out_b, _) = run_capture(["uname", "-m"], ".", [])
+  if rc != 0 {
+    return "linux_x86_64"
+  }
+  let m = trim_str(@utf8.decode_lossy(out_b))
+  if m == "aarch64" || m == "arm64" {
+    "linux_aarch64"
+  } else {
+    "linux_x86_64"
+  }
+}
+
+///|
+fn t08_canonical_rel_dir_from_git(abs_pkg : String, fallback : String) -> String {
+  let (rc, out_b, _) = run_capture(
+    ["git", "rev-parse", "--show-toplevel"],
+    abs_pkg,
+    [],
+  )
+  if rc != 0 {
+    return fallback
+  }
+  let root = host_realpath(trim_str(@utf8.decode_lossy(out_b)))
+  if root == "" {
+    return fallback
+  }
+  let prefix = if root.has_suffix("/") { root } else { root + "/" }
+  if abs_pkg == root {
+    "."
+  } else if abs_pkg.has_prefix(prefix) {
+    abs_pkg[prefix.length():].to_owned()
+  } else {
+    fallback
+  }
+}
+
+///|
+fn t08_observe_network_fetches(
+  stdout_txt : String,
+  stderr_txt : String,
+  lock_before : String,
+  lock_after : String,
+) -> Int {
+  let mut count = if lock_before != lock_after { 1 } else { 0 }
+  let combined = (stdout_txt + "\n" + stderr_txt).to_lower()
+  for raw_line in combined.split("\n") {
+    let ln = trim_str(raw_line.to_owned())
+    if ln == "" {
+      continue
+    }
+    if ln.contains("downloading ") ||
+       ln.contains("fetching ") ||
+       ln.contains("http://") ||
+       ln.contains("https://") ||
+       ln.contains("mooncakes.io") {
+      count = count + 1
+    }
+  }
+  count
+}
 
 ///|
 fn t08_hash_lock_state(pkg_dir : String) -> String {
@@ -76,11 +140,16 @@ fn t08_read_moon_version(moon_exe : String, cwd : String) -> String {
 }
 
 ///|
-/// Execute a real `--frozen --deny-warn` build of a shipped MoonBit package and
-/// emit a sealed `silverfire-evidence/2` `FrozenBuildReceipt` (`Q14-12`, `Q14-13`).
+/// Execute a real `moon build --frozen --deny-warn` of a shipped MoonBit package
+/// using a `toolchain.lock`-pinned `moon` executable and emit a sealed
+/// `silverfire-evidence/2` `FrozenBuildReceipt` (`Q14-12`, `Q14-13`, `W2-10`).
 fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
+  let usage = "Usage: mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--moon <exe>] [--target <native|wasm|wasm-gc|js|llvm>] [--build-path <rel>]... [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]"
   let mut pkg_dir = ""
   let mut toolchain_lock = ""
+  let mut moon_override = ""
+  let mut target_backend = ""
+  let build_paths : Array[String] = []
   let mut tree_sha = ""
   let mut target_dir = ""
   let mut output_path = ""
@@ -93,6 +162,15 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
+      i = i + 2
+    } else if a == "--moon" && i + 1 < args.length() {
+      moon_override = args[i + 1]
+      i = i + 2
+    } else if a == "--target" && i + 1 < args.length() {
+      target_backend = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--build-path" && i + 1 < args.length() {
+      build_paths.push(args[i + 1])
       i = i + 2
     } else if a == "--tree" && i + 1 < args.length() {
       tree_sha = trim_str(args[i + 1])
@@ -116,17 +194,13 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
       }
       i = i + 2
     } else if a == "--help" || a == "-h" {
-      return (
-        0, "Usage: mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]",
-      )
+      return (0, usage)
     } else {
       return (2, "error: unknown flag '" + a + "' for frozen-build")
     }
   }
   if pkg_dir == "" {
-    return (
-      2, "Usage: mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]",
-    )
+    return (2, usage)
   }
   let abs_pkg = host_realpath(pkg_dir)
   let mod_txt = @fs.read_file_to_string(abs_pkg + "/moon.mod") catch {
@@ -134,6 +208,7 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
   }
   let summary = @checker.parse_moon_mod_manifest(pkg_dir, mod_txt)
   let pkg_name = if summary.name != "" { summary.name } else { pkg_dir }
+  let canonical_dir = t08_canonical_rel_dir_from_git(abs_pkg, pkg_dir)
 
   let lock_path = if toolchain_lock != "" {
     toolchain_lock
@@ -146,23 +221,71 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
         )
     }
   }
+  let lock_toml = @fs.read_file_to_string(lock_path) catch {
+    _ => return (2, "error: cannot read toolchain.lock '" + lock_path + "'")
+  }
   let tc_digest = match t08_compute_toolchain_digest(lock_path) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
-  let resolved_tree = if tree_sha != "" {
-    tree_sha
-  } else {
-    match rm_resolve_git_tree_oid(abs_pkg) {
-      Ok(t) => t
-      Err(e) => return (2, "error: cannot resolve git tree OID: " + e)
-    }
+  // W2-10: Verify located moon binary SHA-256 against toolchain.lock BEFORE executing!
+  let host_arch = t08_detect_host_arch()
+  let pinned_moon_sha = match
+    @checker.parse_pinned_moon_binary_sha256(lock_toml, arch=host_arch) {
+    Ok(h) => h
+    Err(e) => return (1, e)
   }
-  let moon_exe = find_moon_exe()
+  let moon_exe = if moon_override != "" {
+    moon_override
+  } else {
+    find_moon_exe()
+  }
   if moon_exe == "" {
     return (2, "error: moon executable not found on PATH")
   }
-  let moon_ver = t08_read_moon_version(moon_exe, abs_pkg)
+  let resolved_moon_exe = host_realpath(moon_exe)
+  let (moon_hash_ok, actual_moon_sha) = hash_file_on_disk(resolved_moon_exe)
+  if !moon_hash_ok || actual_moon_sha != pinned_moon_sha {
+    return (
+      1,
+      "W2-10: moon binary SHA-256 mismatch for '" +
+      resolved_moon_exe +
+      "' (actual='" +
+      actual_moon_sha +
+      "', pinned='" +
+      pinned_moon_sha +
+      "'); refusing to execute unpinned moon binary",
+    )
+  }
+  // W2-10: Always resolve git tree OID directly from repo and reject spoofed --tree!
+  let actual_tree = match rm_resolve_git_tree_oid(abs_pkg) {
+    Ok(t) => t
+    Err(e) => return (2, "error: cannot resolve git tree OID: " + e)
+  }
+  if tree_sha != "" && tree_sha != actual_tree {
+    return (
+      1,
+      "W2-10: explicit --tree '" +
+      tree_sha +
+      "' does not match actual repository git tree OID '" +
+      actual_tree +
+      "'",
+    )
+  }
+  let moon_ver = t08_read_moon_version(resolved_moon_exe, abs_pkg)
+  let pinned_ver = @checker.parse_pinned_moon_version(lock_toml)
+  if pinned_ver != "" &&
+     moon_ver != "moon " + pinned_ver &&
+     moon_ver != pinned_ver {
+    return (
+      1,
+      "W2-10: moon version mismatch (actual='" +
+      moon_ver +
+      "', pinned='" +
+      pinned_ver +
+      "')",
+    )
+  }
   let lock_before = t08_hash_lock_state(abs_pkg)
 
   let own_tmp = target_dir == ""
@@ -174,32 +297,78 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
   } else {
     target_dir
   }
+  // Determine real shipped build target & package paths (NEVER `moon check`!)
+  let eff_target = if target_backend != "" {
+    target_backend
+  } else if pkg_name == @checker.CANONICAL_SILVERFIRE_MT_WEB_MOD {
+    "wasm-gc"
+  } else {
+    "native"
+  }
+  let eff_paths : Array[String] = if !build_paths.is_empty() {
+    build_paths
+  } else if pkg_name == @checker.CANONICAL_SILVERFIRE_MT_MOD {
+    if (@fs.is_dir(abs_pkg + "/cmd/selune_mcw") catch { _ => false }) {
+      [".", "cmd/selune_mcw"]
+    } else {
+      ["."]
+    }
+  } else if pkg_name == @checker.CANONICAL_SILVERFIRE_MT_WEB_MOD {
+    if eff_target == "js" &&
+       (@fs.is_dir(abs_pkg + "/js_export") catch { _ => false }) {
+      [".", "js_export"]
+    } else if (@fs.is_dir(abs_pkg + "/wasm_export") catch { _ => false }) {
+      [".", "wasm_export"]
+    } else {
+      ["."]
+    }
+  } else {
+    ["."]
+  }
   let argv : Array[String] = [
-    moon_exe, "check", "--frozen", "--deny-warn", "--target-dir", eff_target_dir,
+    resolved_moon_exe,
+    "build",
+    "--frozen",
+    "--deny-warn",
+    "--target",
+    eff_target,
+    "--target-dir",
+    eff_target_dir,
   ]
-  let (rc, _, _) = run_capture(argv, abs_pkg, [])
+  for bp in eff_paths {
+    argv.push(bp)
+  }
+  let (rc, out_b, err_b) = run_capture(argv, abs_pkg, [])
   if own_tmp {
     host_rm_rf(eff_target_dir)
   }
   let lock_after = t08_hash_lock_state(abs_pkg)
+  let observed_fetches = t08_observe_network_fetches(
+    @utf8.decode_lossy(out_b),
+    err_b,
+    lock_before,
+    lock_after,
+  )
   let verdict : @checker.EvidenceVerdict = if rc == 0 &&
-    lock_before == lock_after {
+    lock_before == lock_after &&
+    observed_fetches == 0 {
     @checker.Passed
   } else {
     @checker.Failed
   }
   let rec = @checker.make_frozen_build_receipt(
     pkg_name,
-    pkg_dir,
-    resolved_tree,
+    canonical_dir,
+    actual_tree,
     tc_digest,
     moon_ver,
     argv,
     lock_before,
     lock_after,
-    0,
+    observed_fetches,
     rc,
     verdict,
+    moon_binary_sha256=actual_moon_sha,
   )
   let rec_json = @checker.encode_frozen_build_receipt_json(rec)
   if output_path != "" {
@@ -212,10 +381,14 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
   } else {
     "frozen-build package=" +
     rec.package_name +
+    " dir=" +
+    rec.package_dir +
     " verdict=" +
     rec.verdict.to_wire_string() +
     " exit_code=" +
     rec.exit_code.to_string() +
+    " moon_sha256=" +
+    rec.moon_binary_sha256 +
     " toolchain_digest=" +
     rec.toolchain_digest +
     " tree=" +
@@ -227,10 +400,11 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
 }
 
 ///|
-/// Release & freeze-gate verifier for `--frozen` build Receipts (`Q14-12`..`Q14-15`).
+/// Release & freeze-gate verifier for `--frozen` build Receipts (`Q14-12`..`Q14-15`, `W2-10`).
 fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
   let mut toolchain_lock = ""
   let mut expected_tc_digest = ""
+  let mut expected_moon_sha = ""
   let mut expected_tree = ""
   let receipt_paths : Array[String] = []
   let required_pkgs : Array[String] = []
@@ -244,6 +418,9 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--toolchain-digest" && i + 1 < args.length() {
       expected_tc_digest = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--moon-sha256" && i + 1 < args.length() {
+      expected_moon_sha = trim_str(args[i + 1])
       i = i + 2
     } else if a == "--tree" && i + 1 < args.length() {
       expected_tree = trim_str(args[i + 1])
@@ -271,15 +448,32 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--help" || a == "-h" {
       return (
-        0, "Usage: mars1 verify-frozen-builds (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --receipt <file.json>... [--require-package <name>]... [--freeze-gate] [--format json|text]",
+        0, "Usage: mars1 verify-frozen-builds (--toolchain-lock <path> | --toolchain-digest <digest> --moon-sha256 <64-hex>) --tree <oid> --receipt <file.json>... [--require-package <name>]... [--freeze-gate] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for verify-frozen-builds")
     }
   }
+  let mut pinned_moon_sha = expected_moon_sha
   let tc_digest = if expected_tc_digest != "" {
     expected_tc_digest
   } else if toolchain_lock != "" {
+    let lock_toml = @fs.read_file_to_string(toolchain_lock) catch {
+      _ =>
+        return (
+          2, "error: cannot read toolchain.lock '" + toolchain_lock + "'",
+        )
+    }
+    if pinned_moon_sha == "" {
+      match
+        @checker.parse_pinned_moon_binary_sha256(
+          lock_toml,
+          arch=t08_detect_host_arch(),
+        ) {
+        Ok(h) => pinned_moon_sha = h
+        Err(e) => return (1, e)
+      }
+    }
     match t08_compute_toolchain_digest(toolchain_lock) {
       Ok(d) => d
       Err(e) => return (2, e)
@@ -322,7 +516,11 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
   let mut missing_pkgs : Array[String] = []
   if !eff_required.is_empty() {
     let rel_res = @checker.evaluate_release_frozen_builds(
-      eff_required, receipts, tc_digest, expected_tree,
+      eff_required,
+      receipts,
+      tc_digest,
+      expected_tree,
+      expected_moon_binary_sha256=pinned_moon_sha,
     )
     release_ok = rel_res.ok
     accepted_pkgs = rel_res.accepted_packages
@@ -340,7 +538,10 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
   let mut mt_web_verdict = "passed"
   if freeze_gate {
     let fg = @checker.evaluate_freeze_gate_mt_prereqs(
-      receipts, tc_digest, expected_tree,
+      receipts,
+      tc_digest,
+      expected_tree,
+      expected_moon_binary_sha256=pinned_moon_sha,
     )
     freeze_ok = fg.ok
     mt_verdict = fg.silverfire_mt_verdict.to_wire_string()
@@ -405,16 +606,25 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
 }
 
 ///|
-/// Per-row-case discharge coverage CLI command (`Q14-21`, `Q14-22`).
+/// Per-row-case discharge coverage CLI command (`Q14-21`, `Q14-22`, `W2-11`).
+/// Strictly rejects plain-text `--verified-proof` name assertions on the
+/// production coverage gate; requires audited ledger rows or sealed
+/// `--evidence <file.json>` bound to exact `(row_id, proof_target, named_cases)`.
 fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
+  let usage = "Usage: mars1 check-case-coverage <file.mars> [--evidence <verified_case_evidence.json>]... [--format json|text]"
   let mut mars_file = ""
-  let verified_proofs : Array[String] = []
+  let evidence_paths : Array[String] = []
   let mut json_mode = false
   let mut i = 2
   while i < args.length() {
     let a = args[i]
-    if a == "--verified-proof" && i + 1 < args.length() {
-      verified_proofs.push(args[i + 1])
+    if a == "--verified-proof" {
+      return (
+        2,
+        "W2-11: plain-text --verified-proof proof name assertion is forbidden on the production coverage gate; supply sealed --evidence <file.json> bound to exact (row_id, proof_target, named_cases)",
+      )
+    } else if a == "--evidence" && i + 1 < args.length() {
+      evidence_paths.push(args[i + 1])
       i = i + 2
     } else if a == "--json" {
       json_mode = true
@@ -429,9 +639,7 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
       }
       i = i + 2
     } else if a == "--help" || a == "-h" {
-      return (
-        0, "Usage: mars1 check-case-coverage <file.mars> [--verified-proof <id>]... [--format json|text]",
-      )
+      return (0, usage)
     } else if a.has_prefix("-") {
       return (2, "error: unknown flag '" + a + "' for check-case-coverage")
     } else if mars_file == "" {
@@ -442,9 +650,20 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     }
   }
   if mars_file == "" {
-    return (
-      2, "Usage: mars1 check-case-coverage <file.mars> [--verified-proof <id>]... [--format json|text]",
-    )
+    return (2, usage)
+  }
+  let verified_evidence : Array[@checker.VerifiedCaseProofEvidence] = []
+  for ep in evidence_paths {
+    let raw = @fs.read_file_to_string(ep) catch {
+      _ =>
+        return (
+          2, "W2-11: cannot read verified case evidence file '" + ep + "'",
+        )
+    }
+    match @checker.decode_verified_case_evidence_json(raw) {
+      Ok(ev) => verified_evidence.push(ev)
+      Err(e) => return (1, ep + ": " + e)
+    }
   }
   let doc = match parse_mars_file_res(mars_file) {
     Ok(d) => d
@@ -454,7 +673,7 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   let res = @checker.check_document(doc, ctx)
   let rep = @checker.extract_document_case_coverage(
     res,
-    verified_proof_ids=verified_proofs,
+    verified_evidence~,
   )
   let out = if json_mode {
     @checker.encode_case_coverage_report_json(rep)

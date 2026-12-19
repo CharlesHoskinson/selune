@@ -352,4 +352,111 @@ test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCry
   assert_eq(foreign_contract_next_status_code(false), 0)
   assert_eq(foreign_contract_discharged_level_rank(true), 2)
   assert_eq(foreign_contract_discharged_level_rank(false), 0)
+
+  // W2-04: Exact L2 claimed level + independent tree, source, theorem, metadata identity
+  assert_true(
+    foreign_contract_identity_admissible(true, 2, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 0, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 1, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 3, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(false, 2, true, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, false, true, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, true, false, true, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, true, true, false, true),
+  )
+  assert_false(
+    foreign_contract_identity_admissible(true, 2, true, true, true, false),
+  )
+
+  // W2-05: Reject zero declarations / zero bindings & require linked decl + artifact
+  assert_true(ffi_source_report_admissible(1, 1, 0))
+  assert_false(ffi_source_report_admissible(0, 0, 0))
+  assert_false(ffi_source_report_admissible(1, 0, 0))
+  assert_false(ffi_source_report_admissible(2, 1, 1))
+  assert_true(
+    foreign_linked_symbol_binding_admissible(
+      true, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      false, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      true, false, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      true, true, true, true, false, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      true, true, true, true, true, false, true,
+    ),
+  )
+
+  // W2-10: Strict moon build + pinned binary + canonical distinct MT bindings
+  assert_true(
+    frozen_build_strict_admissible(
+      true, true, true, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_false(
+    frozen_build_strict_admissible(
+      false, true, true, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_false(
+    frozen_build_strict_admissible(
+      true, false, true, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_false(
+    frozen_build_strict_admissible(
+      true, true, false, true, true, true, true, true, true, 1,
+    ),
+  )
+  assert_true(
+    freeze_gate_mt_distinct_admissible(true, true, true, true, true, true),
+  )
+  assert_false(
+    freeze_gate_mt_distinct_admissible(true, true, true, true, false, true),
+  )
+  assert_false(
+    freeze_gate_mt_distinct_admissible(true, true, true, true, true, false),
+  )
+
+  // W2-11: Exact (row, proof_target, case) binding without name borrowing
+  assert_true(case_proof_binding_admissible(true, true, true, true, true))
+  assert_false(case_proof_binding_admissible(false, true, true, true, true))
+  assert_false(case_proof_binding_admissible(true, false, true, true, true))
+  assert_false(case_proof_binding_admissible(true, true, false, true, true))
+  assert_false(case_proof_binding_admissible(true, true, true, false, true))
+  assert_false(case_proof_binding_admissible(true, true, true, true, false))
+
+  // W2-12: TrustCatalog enforcement always required on Silverfire obligation ledgers
+  assert_true(trust_catalog_enforcement_required(true, false, false))
+  assert_true(trust_catalog_enforcement_required(true, false, true))
+  assert_true(trust_catalog_enforcement_required(true, true, false))
+  assert_true(trust_catalog_enforcement_required(false, true, false))
+  assert_false(trust_catalog_enforcement_required(false, false, false))
+  assert_false(trust_catalog_enforcement_required(false, true, true))
 }

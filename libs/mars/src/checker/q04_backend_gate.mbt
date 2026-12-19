@@ -192,23 +192,151 @@ pub fn verify_q04_clamped_plugin(
 }
 
 ///|
-/// Receipt view audited by the MARS Q04 Gate (`Q04-01`, `Q04-03`, `Q04-05`, `Q04-07`, `Q04-08`).
+/// Receipt view audited by the MARS Q04 Gate (`Q04-01`, `Q04-03`, `Q04-05`, `Q04-07`, `Q04-08`, `W2-01`).
 #derive(Eq, @debug.Debug)
 pub(all) struct Q04BackendReceiptCheck {
   schema : String
   kind : Q04ReceiptKind
   issuer_is_backend_lane : Bool
   row : String
+  tool_id : String
+  receipt_id : String
   backend : BackendKind
   tree_sha : String
   dirty_count : Int
   dirty_paths : Array[String]
+  request_dirty_count : Int
+  request_dirty_paths : Array[String]
   result_word_raw : String
   claimed_level : EvidenceLevel
+  plan_mode : SmtMode
+  recorded_mode : SmtMode
+  smt_fields : SmtExhaustiveFields
+  strict_axiom_audit_passed : Bool
+  audited_goals : Array[String]
+  axioms_audit : Array[String]?
+  declaration_name : String
 }
 
 ///|
-/// Validate one Backend Receipt against Q04-01, Q04-03, Q04-05, Q04-07.
+/// Construct a fail-closed `Q04BackendReceiptCheck` with explicit per-run evidence
+/// fields (`tool_id`, `receipt_id`, `plan_mode`, `recorded_mode`, `smt_fields`,
+/// `strict_axiom_audit_passed`, `audited_goals`, `axioms_audit`, `request_dirty_*`).
+pub fn Q04BackendReceiptCheck::new(
+  schema? : String = Q04_EVIDENCE_SCHEMA_V2,
+  kind? : Q04ReceiptKind = Q04ReceiptKind::Evidence,
+  issuer_is_backend_lane? : Bool = true,
+  row~ : String,
+  tool_id? : String = "",
+  receipt_id? : String = "",
+  backend~ : BackendKind,
+  tree_sha~ : String,
+  dirty_count? : Int = 0,
+  dirty_paths? : Array[String] = [],
+  request_dirty_count? : Int = -1,
+  request_dirty_paths? : Array[String] = [],
+  result_word_raw~ : String,
+  claimed_level~ : EvidenceLevel,
+  plan_mode? : SmtMode = SmtMode::Bounded,
+  recorded_mode? : SmtMode = SmtMode::Unspecified,
+  smt_fields? : SmtExhaustiveFields = SmtExhaustiveFields::empty(),
+  strict_axiom_audit_passed? : Bool = false,
+  audited_goals? : Array[String] = [],
+  axioms_audit? : Array[String]? = None,
+  declaration_name? : String = "",
+) -> Q04BackendReceiptCheck {
+  let eff_req_dirty_c = if request_dirty_count < 0 {
+    dirty_count
+  } else {
+    request_dirty_count
+  }
+  let eff_req_dirty_p = if request_dirty_count < 0 &&
+    request_dirty_paths.length() == 0 {
+    dirty_paths
+  } else {
+    request_dirty_paths
+  }
+  {
+    schema,
+    kind,
+    issuer_is_backend_lane,
+    row,
+    tool_id,
+    receipt_id,
+    backend,
+    tree_sha,
+    dirty_count,
+    dirty_paths,
+    request_dirty_count: eff_req_dirty_c,
+    request_dirty_paths: eff_req_dirty_p,
+    result_word_raw,
+    claimed_level,
+    plan_mode,
+    recorded_mode,
+    smt_fields,
+    strict_axiom_audit_passed,
+    audited_goals,
+    axioms_audit,
+    declaration_name,
+  }
+}
+
+///|
+fn q04_audited_goals_nonempty(goals : Array[String]) -> Bool {
+  if goals.length() == 0 {
+    return false
+  }
+  for g in goals {
+    if q04_is_blank(g) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Recompute the effective per-run evidence cap from ALL runtime inputs (`W2-01` /
+/// `Q04-02` / `Q04-03` / `Q02-29` / `Q02-37`..`Q02-39`) via the dual-prelude proved
+/// kernel `@proofs.backend_cap_rank` and `@proofs.min_level_rank`.
+/// Never substitutes a plugin's registration ceiling for the actual run's cap.
+pub fn compute_q04_effective_run_cap(
+  plugin : Q04ClampedPlugin,
+  rec : Q04BackendReceiptCheck,
+) -> EvidenceLevel {
+  let fam = plugin.backend.family_code()
+  let plan_exh = rec.plan_mode == SmtMode::Exhaustive
+  let rec_exh = rec.recorded_mode == SmtMode::Exhaustive
+  let pred_exh = eval_smt_exhaustive_predicate(plugin.backend, rec.smt_fields)
+  let goals_ok = q04_audited_goals_nonempty(rec.audited_goals)
+  let strict_ok = rec.strict_axiom_audit_passed &&
+    goals_ok &&
+    (match audit_strict_lean_axioms(rec.axioms_audit) {
+      AxiomAuditPassed => true
+      AxiomAuditFailed(_) => false
+    })
+  let bv_decl = if !q04_is_blank(rec.declaration_name) {
+    rec.declaration_name
+  } else if rec.audited_goals.length() > 0 {
+    rec.audited_goals[0]
+  } else {
+    ""
+  }
+  let bv_ok = goals_ok &&
+    (match audit_lean_bv_decide_axioms(rec.axioms_audit, None, bv_decl) {
+      AxiomAuditPassed => true
+      AxiomAuditFailed(_) => false
+    })
+  let run_core_rank = @proofs.backend_cap_rank(
+    fam, plan_exh, rec_exh, pred_exh, strict_ok, bv_ok,
+  )
+  let min1 = @proofs.min_level_rank(run_core_rank, plugin.core_cap.to_rank())
+  let min2 = @proofs.min_level_rank(min1, plugin.declared_max.to_rank())
+  let eff_rank = @proofs.min_level_rank(min2, plugin.effective_max.to_rank())
+  EvidenceLevel::from_rank(eff_rank)
+}
+
+///|
+/// Validate one Backend Receipt against Q04-01, Q04-03, Q04-05, Q04-07, and W2-01 per-run cap.
 pub fn validate_q04_backend_receipt(
   rec : Q04BackendReceiptCheck,
   expected_row : String,
@@ -265,6 +393,15 @@ pub fn validate_q04_backend_receipt(
       ")",
     )
   }
+  if q04_is_blank(rec.tool_id) || rec.tool_id != plugin.tool_id {
+    return Err(
+      "Q04-01/W2-02: receipt tool_id mismatch (expected exact " +
+      plugin.tool_id +
+      ", got " +
+      rec.tool_id +
+      ")",
+    )
+  }
   if rec.backend != plugin.backend {
     return Err(
       "Q04-01: receipt backend mismatch (expected " +
@@ -274,16 +411,27 @@ pub fn validate_q04_backend_receipt(
       ")",
     )
   }
-  if rec.claimed_level.to_rank() > plugin.effective_max.to_rank() {
+  let run_cap = compute_q04_effective_run_cap(plugin, rec)
+  if rec.claimed_level.to_rank() > run_cap.to_rank() {
     return Err(
       "Q04-03: receipt evidence_level " +
       rec.claimed_level.to_wire_string() +
-      " exceeds clamped plugin effective cap " +
-      plugin.effective_max.to_wire_string(),
+      " exceeds per-run effective cap " +
+      run_cap.to_wire_string(),
     )
   }
-  if rec.dirty_count < 0 {
+  if rec.dirty_count < 0 || rec.request_dirty_count < 0 {
     return Err("Q04-08: dirty_count must be >= 0")
+  }
+  let rec_is_dirty = rec.dirty_count != 0 || rec.dirty_paths.length() > 0
+  let req_is_dirty = rec.request_dirty_count != 0 ||
+    rec.request_dirty_paths.length() > 0
+  if req_is_dirty != rec_is_dirty ||
+    rec.request_dirty_count != rec.dirty_count ||
+    rec.request_dirty_paths != rec.dirty_paths {
+    return Err(
+      "Q04-08/W2-02: request dirty-tree state does not match receipt metadata",
+    )
   }
   Ok(verdict)
 }
@@ -359,15 +507,37 @@ pub fn evaluate_q04_gate(
     }
   }
 
+  let seen_req_keys : Map[String, Bool] = Map([])
+  let consumed_receipt_keys : Map[String, String] = Map([])
   for req in required_rows {
     let (row, tool_id) = req
-    let mut found_entry : Q04CoordinatorRowReport? = None
+    let req_key = row + "\u0000" + tool_id
+    if seen_req_keys.contains(req_key) {
+      failed_rows.push(row)
+      reasons.push(
+        "W2-02: duplicate required check (" + row + ", " + tool_id + ")",
+      )
+      continue
+    }
+    seen_req_keys[req_key] = true
+    let matched_entries : Array[Q04CoordinatorRowReport] = []
     for e in entries {
       let (er, et, rep) = e
       if er == row && et == tool_id {
-        found_entry = Some(rep)
-        break
+        matched_entries.push(rep)
       }
+    }
+    if matched_entries.length() > 1 {
+      failed_rows.push(row)
+      reasons.push(
+        "W2-02: ambiguous duplicate entries for (" + row + ", " + tool_id + ")",
+      )
+      continue
+    }
+    let found_entry : Q04CoordinatorRowReport? = if matched_entries.length() == 1 {
+      Some(matched_entries[0])
+    } else {
+      None
     }
     match found_entry {
       None => {
@@ -405,6 +575,35 @@ pub fn evaluate_q04_gate(
             continue
           }
         }
+        let rec_unique_key = if !q04_is_blank(rec.receipt_id) {
+          "id:" + rec.receipt_id
+        } else {
+          "anon:" +
+          rec.row +
+          "|" +
+          rec.tool_id +
+          "|" +
+          rec.backend.canonical_name() +
+          "|" +
+          rec.tree_sha +
+          "|" +
+          rec.result_word_raw +
+          "|" +
+          rec.claimed_level.to_wire_string()
+        }
+        match consumed_receipt_keys.get(rec_unique_key) {
+          Some(prev_owner) => {
+            failed_rows.push(row)
+            reasons.push(
+              "W2-02: receipt " +
+              rec_unique_key +
+              " already consumed by " +
+              prev_owner,
+            )
+            continue
+          }
+          None => consumed_receipt_keys[rec_unique_key] = row + ":" + tool_id
+        }
         let mut rejected = false
         match rec.kind {
           Evidence =>
@@ -426,28 +625,32 @@ pub fn evaluate_q04_gate(
             rejected = true
           }
         }
-        if rec.claimed_level.to_rank() > plugin.effective_max.to_rank() {
+        let run_cap = compute_q04_effective_run_cap(plugin, rec)
+        if rec.claimed_level.to_rank() > run_cap.to_rank() {
           cap_rejected_rows.push(row)
           reasons.push(
             "Q04-03: row " +
             row +
             " claimed level " +
             rec.claimed_level.to_wire_string() +
-            " exceeds clamped cap " +
-            plugin.effective_max.to_wire_string(),
+            " exceeds per-run effective cap " +
+            run_cap.to_wire_string(),
           )
           rejected = true
         }
-        let is_dirty = rec.dirty_count != 0 || rec.dirty_paths.length() > 0
+        let is_dirty = rec.dirty_count != 0 ||
+          rec.dirty_paths.length() > 0 ||
+          rec.request_dirty_count != 0 ||
+          rec.request_dirty_paths.length() > 0
         if is_release_gate && is_dirty {
           dirty_rejected_rows.push(row)
           reasons.push(
-            "Q04-08: release Gate rejected dirty receipt on row " +
+            "Q04-08: release Gate rejected dirty receipt/request on row " +
             row +
             " (dirty_count=" +
             rec.dirty_count.to_string() +
-            ", dirty_paths=" +
-            rec.dirty_paths.length().to_string() +
+            ", req_dirty_count=" +
+            rec.request_dirty_count.to_string() +
             ")",
           )
           rejected = true
@@ -540,4 +743,147 @@ pub fn validate_q04_quint_config(
   }
   let eff = clamp_plugin_max_to_q02_cap(declared_max, Quint, Unspecified, None)
   Ok(eff)
+}
+
+///|
+/// Observed outcome of one Quint execution step audited in MARS (`W2-03` / `Q04-09`).
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04QuintStepRecord {
+  target_name : String
+  exit_code : Int
+  stdout : String
+  stderr : String
+  timed_out : Bool
+}
+
+///|
+fn q04_quint_has_tool_error(combined : String) -> Bool {
+  combined.contains("error: [QNT") ||
+  combined.contains("Argument error") ||
+  combined.contains("Syntax error") ||
+  combined.contains("Type error") ||
+  combined.contains("does not exist") ||
+  combined.contains("Unknown argument") ||
+  combined.contains("Parse error") ||
+  combined.contains("not found (given with")
+}
+
+///|
+fn q04_quint_has_violation(combined : String) -> Bool {
+  combined.contains("[violation]") || combined.contains("Invariant violated")
+}
+
+///|
+fn q04_find_unique_quint_step(
+  steps : Array[Q04QuintStepRecord],
+  name : String,
+) -> Result[Q04QuintStepRecord, String] {
+  let mut found : Q04QuintStepRecord? = None
+  for s in steps {
+    if s.target_name == name {
+      match found {
+        Some(_) => return Err("W2-03: duplicate Quint step for " + name)
+        None => found = Some(s)
+      }
+    }
+  }
+  match found {
+    Some(s) => Ok(s)
+    None => Err("W2-03: missing required Quint step for " + name)
+  }
+}
+
+///|
+/// Audit complete Quint phase & named-item coverage + diagnostic text (`W2-03` / `Q04-09`).
+/// Binds `typecheck`, EVERY configured invariant, EVERY configured witness, and
+/// EVERY configured mutant to its actual step exit code and diagnostic output.
+/// Rejects partial execution, omitted phases, and unrelated non-zero tool/parse errors.
+pub fn verify_q04_quint_execution(
+  cfg : Q04QuintConfigSpec,
+  typecheck_step : Q04QuintStepRecord?,
+  invariant_steps : Array[Q04QuintStepRecord],
+  witness_steps : Array[Q04QuintStepRecord],
+  mutant_steps : Array[Q04QuintStepRecord],
+) -> Result[EvidenceVerdict, String] {
+  match validate_q04_quint_config(cfg, EvidenceLevel::L1) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match typecheck_step {
+    None => return Err("W2-03: required typecheck phase was omitted")
+    Some(tc) => {
+      if tc.timed_out {
+        return Ok(EvidenceVerdict::Timeout)
+      }
+      let comb = tc.stdout + "\n" + tc.stderr
+      if tc.target_name != cfg.model_path ||
+        tc.exit_code != 0 ||
+        q04_quint_has_tool_error(comb) ||
+        comb.contains("error:") {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    }
+  }
+  for inv in cfg.invariants {
+    let st = match q04_find_unique_quint_step(invariant_steps, inv) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    if st.timed_out {
+      return Ok(EvidenceVerdict::Timeout)
+    }
+    let comb = st.stdout + "\n" + st.stderr
+    if st.exit_code == 0 {
+      if !comb.contains("[ok]") ||
+        q04_quint_has_violation(comb) ||
+        q04_quint_has_tool_error(comb) {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    } else if q04_quint_has_violation(comb) && !q04_quint_has_tool_error(comb) {
+      return Ok(EvidenceVerdict::Counterexample)
+    } else {
+      return Ok(EvidenceVerdict::ToolError)
+    }
+  }
+  for wit in cfg.reachability_witnesses {
+    let st = match q04_find_unique_quint_step(witness_steps, wit) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    if st.timed_out {
+      return Ok(EvidenceVerdict::Timeout)
+    }
+    let comb = st.stdout + "\n" + st.stderr
+    if st.exit_code != 0 {
+      if !q04_quint_has_violation(comb) || q04_quint_has_tool_error(comb) {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    } else if comb.contains("[ok]") && !q04_quint_has_tool_error(comb) {
+      return Ok(EvidenceVerdict::Failed)
+    } else {
+      return Ok(EvidenceVerdict::ToolError)
+    }
+  }
+  for mp in cfg.mutant_paths {
+    let st = match q04_find_unique_quint_step(mutant_steps, mp) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    if st.timed_out {
+      return Ok(EvidenceVerdict::Timeout)
+    }
+    let comb = st.stdout + "\n" + st.stderr
+    if st.exit_code != 0 {
+      if !q04_quint_has_violation(comb) || q04_quint_has_tool_error(comb) {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    } else if comb.contains("[ok]") && !q04_quint_has_tool_error(comb) {
+      if cfg.strict_mutants {
+        return Ok(EvidenceVerdict::Failed)
+      }
+    } else {
+      return Ok(EvidenceVerdict::ToolError)
+    }
+  }
+  Ok(EvidenceVerdict::Passed)
 }

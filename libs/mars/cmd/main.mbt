@@ -840,6 +840,15 @@ fn collect_module_artifacts(
         continue
       }
       let (cexists, csha) = hash_file_on_disk(child_path)
+      let imp_digest_key = prefix + dir.target_path
+      if !seen_paths.contains(imp_digest_key) {
+        seen_paths[imp_digest_key] = true
+        file_digests.push({
+          path: imp_digest_key,
+          actual_sha256: csha,
+          exists: cexists,
+        })
+      }
       if !cexists {
         extra_diags.push(
           make_cli_error(
@@ -1480,6 +1489,7 @@ priv struct ParsedCli {
   moonprove : Bool
   strict_lattice : Bool
   strict_trust_catalog : Bool
+  legacy_trust_catalog : Bool
   strict_mutants : Bool
   complete : Bool
   frozen : String?
@@ -1510,6 +1520,7 @@ fn parse_cli_args_res(
   let mut moonprove = false
   let mut strict_lattice = false
   let mut strict_trust_catalog = false
+  let mut legacy_trust_catalog = false
   let mut strict_mutants = false
   let mut complete = false
   let mut frozen : String? = None
@@ -1531,6 +1542,9 @@ fn parse_cli_args_res(
       i = i + 1
     } else if a == "--strict-trust-catalog" {
       strict_trust_catalog = true
+      i = i + 1
+    } else if a == "--legacy-trust-catalog" {
+      legacy_trust_catalog = true
       i = i + 1
     } else if a == "--strict-mutants" && allow_exercise {
       strict_mutants = true
@@ -1627,6 +1641,11 @@ fn parse_cli_args_res(
   if !trace_dirs.is_empty() && !exercise {
     return Err("error: --trace-dir requires --exercise")
   }
+  if strict_trust_catalog && legacy_trust_catalog {
+    return Err(
+      "error: --strict-trust-catalog and --legacy-trust-catalog cannot be combined",
+    )
+  }
   Ok({
     pos,
     fresh,
@@ -1636,6 +1655,7 @@ fn parse_cli_args_res(
     moonprove,
     strict_lattice,
     strict_trust_catalog,
+    legacy_trust_catalog,
     strict_mutants,
     complete,
     frozen,
@@ -1690,6 +1710,7 @@ fn execute_checked_pipeline_res(
   allow_stale_continue : Bool,
   strict_lattice~ : Bool = false,
   strict_trust_catalog~ : Bool = false,
+  legacy_trust_catalog~ : Bool = false,
   campaigns~ : Map[String, Json] = Map([]),
   pack_paths~ : Array[String] = [],
 ) -> Result[
@@ -1704,11 +1725,25 @@ fn execute_checked_pipeline_res(
     Ok(d) => d
     Err(e) => return Err(e)
   }
+  let is_sf_ledger = @checker.is_silverfire_obligation_ledger(
+    doc,
+    file_path=file,
+  )
+  if legacy_trust_catalog && is_sf_ledger {
+    return Err(
+      "error[MARS-E091]: --legacy-trust-catalog is forbidden on Silverfire obligation ledger '" +
+      file +
+      "'",
+    )
+  }
+  let effective_strict_trust_catalog = @checker.trust_catalog_enforcement_required(
+    is_sf_ledger, strict_trust_catalog, legacy_trust_catalog,
+  )
   let (base_ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
   let ctx : @checker.CheckContext = {
     ..base_ctx,
     strict_lattice,
-    strict_trust_catalog,
+    strict_trust_catalog: effective_strict_trust_catalog,
     loaded_packs,
   }
   let mut res = @checker.check_document(doc, ctx)
@@ -2118,6 +2153,8 @@ fn exec_freeze(args : Array[String]) -> (Int32, String) {
       false,
       cli.gates,
       false,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -2150,6 +2187,8 @@ fn exec_freeze(args : Array[String]) -> (Int32, String) {
         true,
         cli.gates,
         false,
+        strict_trust_catalog=cli.strict_trust_catalog,
+        legacy_trust_catalog=cli.legacy_trust_catalog,
       ) {
       Ok(x) => x
       Err(e) => return (2, e)
@@ -2413,6 +2452,7 @@ fn exec_check(args : Array[String]) -> (Int32, String) {
       false,
       strict_lattice=cli.strict_lattice,
       strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       campaigns~,
       pack_paths=cli.pack_paths,
     ) {
@@ -2480,7 +2520,7 @@ fn exec_check(args : Array[String]) -> (Int32, String) {
   }
   if cli.exercise {
     match
-      run_quint_exercise(
+      run_unified_quint_exercise_checked(
         mod_dirs,
         res,
         cli.adapters,
@@ -2547,6 +2587,8 @@ fn exec_audit(args : Array[String]) -> (Int32, String) {
       true,
       cli.gates,
       false,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
@@ -2797,6 +2839,8 @@ fn exec_coverage(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
@@ -2920,6 +2964,8 @@ fn exec_status(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       campaigns~,
       pack_paths=cli.pack_paths,
     ) {
@@ -3003,6 +3049,8 @@ fn exec_emit_graph(args : Array[String]) -> (Int32, String) {
       cli.audit,
       cli.gates,
       true,
+      strict_trust_catalog=cli.strict_trust_catalog,
+      legacy_trust_catalog=cli.legacy_trust_catalog,
       pack_paths=cli.pack_paths,
     ) {
     Ok(x) => x
@@ -3045,7 +3093,25 @@ fn exec_emit_lean(args : Array[String]) -> (Int32, String) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
-  let (ctx, _) = build_check_context_full(file, doc, cli.fresh, cli.gates)
+  let is_sf_ledger = @checker.is_silverfire_obligation_ledger(
+    doc,
+    file_path=file,
+  )
+  if cli.legacy_trust_catalog && is_sf_ledger {
+    return (
+      2,
+      "error[MARS-E091]: --legacy-trust-catalog is forbidden on Silverfire obligation ledger '" +
+      file +
+      "'",
+    )
+  }
+  let (base_ctx, _) = build_check_context_full(file, doc, cli.fresh, cli.gates)
+  let ctx : @checker.CheckContext = {
+    ..base_ctx,
+    strict_trust_catalog: @checker.trust_catalog_enforcement_required(
+      is_sf_ledger, cli.strict_trust_catalog, cli.legacy_trust_catalog,
+    ),
+  }
   let res = @checker.check_document(doc, ctx)
   if !res.ok {
     return (1, format_diagnostics_human(res.diagnostics))
@@ -3190,7 +3256,25 @@ fn exec_prove(args : Array[String]) -> (Int32, String) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
-  let (ctx, mod_dirs) = build_check_context_full(file, doc, true, cli.gates)
+  let is_sf_ledger = @checker.is_silverfire_obligation_ledger(
+    doc,
+    file_path=file,
+  )
+  if cli.legacy_trust_catalog && is_sf_ledger {
+    return (
+      2,
+      "error[MARS-E091]: --legacy-trust-catalog is forbidden on Silverfire obligation ledger '" +
+      file +
+      "'",
+    )
+  }
+  let (base_ctx, mod_dirs) = build_check_context_full(file, doc, true, cli.gates)
+  let ctx : @checker.CheckContext = {
+    ..base_ctx,
+    strict_trust_catalog: @checker.trust_catalog_enforcement_required(
+      is_sf_ledger, cli.strict_trust_catalog, cli.legacy_trust_catalog,
+    ),
+  }
   let res = @checker.check_document(doc, ctx)
   let all_diags = res.diagnostics.copy()
   if has_error_diag(all_diags) {
@@ -3341,6 +3425,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "freeze" => exec_freeze(args)
     "migrate" => exec_migrate(args)
     "prove" => exec_prove(args)
+    "prove-all" => exec_prove_all(args)
     "derive-proof-policy" => exec_derive_proof_policy(args)
     "prove-receipt" => exec_prove_receipt(args)
     "verify-proof-receipt" => exec_verify_proof_receipt(args)
@@ -3358,8 +3443,11 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "check-case-coverage" => exec_check_case_coverage(args)
     "check-bool-lowering-containment" =>
       exec_check_bool_lowering_containment(args)
+    "inspect-ffi-manifest" | "check-ffi-manifest" =>
+      exec_inspect_ffi_manifest(args)
     "check-ffi-contracts" => exec_check_ffi_contracts(args)
-    "discharge-foreign-contract" => exec_discharge_foreign_contract(args)
+    "discharge-foreign-contract" | "discharge-ffi" | "check-ffi-discharge" =>
+      exec_discharge_foreign_contract(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -3695,10 +3783,337 @@ fn find_mars_audit_lean_rec(
 }
 
 ///|
+fn collect_moon_pkg_files_in_module_rec(
+  dir : String,
+  is_root : Bool,
+  out : Array[String],
+  depth : Int,
+) -> Unit {
+  if depth > 6 {
+    return
+  }
+  if !is_root && (@fs.is_file(dir + "/moon.mod") catch { _ => false }) {
+    return
+  }
+  let entries = @fs.read_dir(dir) catch { _ => return }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
+      continue
+    }
+    let full = dir + "/" + name
+    if name == "moon.pkg" {
+      let content = @fs.read_file_to_string(full) catch { _ => "" }
+      if content != "" {
+        out.push(content)
+      }
+    } else if (@fs.is_dir(full) catch { _ => false }) {
+      collect_moon_pkg_files_in_module_rec(full, false, out, depth + 1)
+    }
+  }
+}
+
+///|
+fn collect_module_pin_files_rec(
+  base_dir : String,
+  rel_prefix : String,
+  out : Array[(String, String)],
+  depth : Int,
+) -> Unit {
+  if depth > 6 {
+    return
+  }
+  let cur_dir = if rel_prefix == "" {
+    base_dir
+  } else {
+    base_dir + "/" + rel_prefix
+  }
+  if rel_prefix != "" && (@fs.is_file(cur_dir + "/moon.mod") catch { _ => false }) {
+    return
+  }
+  let entries = @fs.read_dir(cur_dir) catch { _ => return }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
+      continue
+    }
+    let rel = if rel_prefix == "" { name } else { rel_prefix + "/" + name }
+    let full = base_dir + "/" + rel
+    if (@fs.is_dir(full) catch { _ => false }) {
+      collect_module_pin_files_rec(base_dir, rel, out, depth + 1)
+    } else if name == "moon.mod" ||
+      name == "moon.pkg" ||
+      name == "moon.work" ||
+      name.has_suffix(".mbt") ||
+      name.has_suffix(".mbti") ||
+      name.has_suffix(".mbtp") {
+      let (ok, sha) = hash_file_on_disk(full)
+      if ok {
+        out.push((rel, sha))
+      }
+    }
+  }
+}
+
+///|
+fn compute_dir_module_pin_digest(mod_dir : String) -> String {
+  let entries : Array[(String, String)] = []
+  collect_module_pin_files_rec(mod_dir, "", entries, 0)
+  @checker.compute_module_pin_digest(entries)
+}
+
+///|
+fn discover_libs_modules_rec(
+  repo_root : String,
+  rel_dir : String,
+  out : Array[(String, @checker.MoonModManifestSummary, Array[String], Array[String], Bool)],
+  depth : Int,
+) -> Unit {
+  if depth > 4 {
+    return
+  }
+  let abs_dir = repo_root + "/" + rel_dir
+  let entries = @fs.read_dir(abs_dir) catch { _ => return }
+  let mod_path = abs_dir + "/moon.mod"
+  if (@fs.is_file(mod_path) catch { _ => false }) {
+    let mod_txt = @fs.read_file_to_string(mod_path) catch { _ => "" }
+    let summary = @checker.parse_moon_mod_manifest(rel_dir, mod_txt)
+    let pkg_txts : Array[String] = []
+    collect_moon_pkg_files_in_module_rec(abs_dir, true, pkg_txts, 0)
+    let pkg_imports : Array[String] = []
+    for pt in pkg_txts {
+      for imp in @checker.parse_moon_pkg_imports(pt) {
+        if !pkg_imports.contains(imp) {
+          pkg_imports.push(imp)
+        }
+      }
+    }
+    let work_txt = @fs.read_file_to_string(abs_dir + "/moon.work") catch {
+      _ => ""
+    }
+    let work_members = @checker.parse_moon_work_members(work_txt)
+    let mut has_pack_json = false
+    for name in entries {
+      if name == "domain-pack.json" || name.has_suffix("-domain-pack.json") {
+        has_pack_json = true
+      }
+    }
+    out.push((rel_dir, summary, pkg_imports, work_members, has_pack_json))
+  }
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == ".git" ||
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
+      continue
+    }
+    let child_rel = rel_dir + "/" + name
+    let child_abs = repo_root + "/" + child_rel
+    if (@fs.is_dir(child_abs) catch { _ => false }) {
+      discover_libs_modules_rec(repo_root, child_rel, out, depth + 1)
+    }
+  }
+}
+
+///|
+fn build_libs_dep_graph_and_pins(
+  repo_root : String,
+) -> (
+  Map[String, Array[String]],
+  Map[String, @checker.ResolvedCoreModulePin],
+  Array[String],
+  Int,
+) {
+  let discovered : Array[
+    (String, @checker.MoonModManifestSummary, Array[String], Array[String], Bool),
+  ] = []
+  discover_libs_modules_rec(repo_root, "libs", discovered, 0)
+  let dir_to_mod : Map[String, String] = Map([])
+  let all_mod_names : Array[String] = []
+  let resolved_pins : Map[String, @checker.ResolvedCoreModulePin] = Map([])
+  let discovered_domain_packs : Array[String] = []
+  for item in discovered {
+    let (rel_dir, summary, _, _, has_pack_json) = item
+    if summary.name != "" {
+      dir_to_mod[rel_dir] = summary.name
+      if !all_mod_names.contains(summary.name) {
+        all_mod_names.push(summary.name)
+      }
+      if has_pack_json && !discovered_domain_packs.contains(summary.name) {
+        discovered_domain_packs.push(summary.name)
+      }
+    }
+    resolved_pins[rel_dir] = {
+      module_path: rel_dir,
+      module_name: summary.name,
+      actual_version: summary.version,
+      actual_digest_sha256: compute_dir_module_pin_digest(
+        repo_root + "/" + rel_dir,
+      ),
+    }
+  }
+  fn resolve_dep_name(raw : String) -> String {
+    if raw == "" {
+      return ""
+    }
+    if raw.has_prefix("moonbitlang/") {
+      return raw
+    }
+    for m in all_mod_names {
+      if raw == m || raw.has_prefix(m + "/") {
+        return m
+      }
+    }
+    raw
+  }
+  let dep_graph : Map[String, Array[String]] = Map([])
+  for item in discovered {
+    let (rel_dir, summary, pkg_imports, work_members, _) = item
+    let mod_key = if summary.name != "" { summary.name } else { rel_dir }
+    let edges : Array[String] = dep_graph.get(mod_key).unwrap_or([])
+    for imp in summary.imports {
+      let target = resolve_dep_name(imp)
+      if target != "" && target != mod_key && !edges.contains(target) {
+        edges.push(target)
+      }
+    }
+    for imp in pkg_imports {
+      let target = resolve_dep_name(imp)
+      if target != "" && target != mod_key && !edges.contains(target) {
+        edges.push(target)
+      }
+    }
+    for mem in work_members {
+      if mem == "" || mem == "." {
+        continue
+      }
+      let resolved_dir = @checker.pkg_resolve_rel_dir(rel_dir, mem)
+      let target = match dir_to_mod.get(resolved_dir) {
+        Some(m) => m
+        None => {
+          let ext_mod = repo_root + "/" + resolved_dir + "/moon.mod"
+          if (@fs.is_file(ext_mod) catch { _ => false }) {
+            let txt = @fs.read_file_to_string(ext_mod) catch { _ => "" }
+            let sum = @checker.parse_moon_mod_manifest(resolved_dir, txt)
+            if sum.name != "" { sum.name } else { resolved_dir }
+          } else {
+            resolved_dir
+          }
+        }
+      }
+      if target != "" && target != mod_key && !edges.contains(target) {
+        edges.push(target)
+      }
+    }
+    dep_graph[mod_key] = edges
+  }
+  (dep_graph, resolved_pins, discovered_domain_packs, discovered.length())
+}
+
+///|
+fn inspect_staged_cli_entry(
+  binary_name : String,
+  full_path : String,
+  expected_digests : Map[String, String],
+) -> @checker.StagedCliBinaryEntry {
+  let (link_rc, _, _) = run_capture(["test", "-L", full_path], ".", [])
+  let is_symlink = link_rc == 0
+  let symlink_target = if is_symlink {
+    let (rl_rc, rl_out, _) = run_capture(["readlink", full_path], ".", [])
+    let raw = if rl_rc == 0 {
+      trim_str(@utf8.decode_lossy(rl_out))
+    } else {
+      ""
+    }
+    if raw == "" { "<symlink>" } else { raw }
+  } else {
+    ""
+  }
+  let (ex_rc, _, _) = run_capture(["test", "-e", full_path], ".", [])
+  let exists = ex_rc == 0
+  let is_regular_file = !is_symlink &&
+    run_capture(["test", "-f", full_path], ".", []).0 == 0
+  let is_executable = !is_symlink &&
+    run_capture(["test", "-x", full_path], ".", []).0 == 0
+  let actual_sha256 = if exists && is_regular_file {
+    let (ok, sha) = hash_file_on_disk(full_path)
+    if ok { sha } else { "" }
+  } else {
+    ""
+  }
+  let expected_sha256 = match expected_digests.get(binary_name) {
+    Some(d) => d
+    None => actual_sha256
+  }
+  {
+    binary_name,
+    installed_path: full_path,
+    exists,
+    is_regular_file,
+    is_executable,
+    is_symlink,
+    symlink_target,
+    expected_sha256,
+    actual_sha256,
+  }
+}
+
+///|
+fn collect_staged_prefix_entries(
+  prefix_dir : String,
+  expected_digests : Map[String, String],
+) -> Array[@checker.StagedCliBinaryEntry] {
+  let out : Array[@checker.StagedCliBinaryEntry] = []
+  let entries = @fs.read_dir(prefix_dir) catch { _ => return out }
+  for name in entries {
+    if name == "." || name == ".." {
+      continue
+    }
+    let full = prefix_dir + "/" + name
+    let (link_rc, _, _) = run_capture(["test", "-L", full], ".", [])
+    if link_rc == 0 {
+      out.push(inspect_staged_cli_entry(name, full, expected_digests))
+    } else if (@fs.is_dir(full) catch { _ => false }) {
+      if name == "bin" {
+        let bin_entries = @fs.read_dir(full) catch { _ => [] }
+        for bname in bin_entries {
+          if bname == "." || bname == ".." {
+            continue
+          }
+          let bfull = full + "/" + bname
+          let (blink_rc, _, _) = run_capture(["test", "-L", bfull], ".", [])
+          if blink_rc == 0 || !(@fs.is_dir(bfull) catch { _ => false }) {
+            out.push(inspect_staged_cli_entry(bname, bfull, expected_digests))
+          }
+        }
+      }
+    } else {
+      out.push(inspect_staged_cli_entry(name, full, expected_digests))
+    }
+  }
+  out
+}
+
+///|
 fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
   let mut repo_root = "."
   let mut json_mode = false
   let mut check_engines = false
+  let mut verify_frozen_builds = false
+  let mut moon_override = ""
+  let consumer_manifests : Array[String] = []
+  let mut staged_prefix = ""
+  let staged_digests : Map[String, String] = Map([])
   let mut i = 2
   while i < args.length() {
     let a = args[i]
@@ -3708,6 +4123,37 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     } else if a == "--engines" {
       check_engines = true
       i = i + 1
+    } else if a == "--verify-frozen-builds" {
+      verify_frozen_builds = true
+      i = i + 1
+    } else if a == "--moon" && i + 1 < args.length() {
+      moon_override = args[i + 1]
+      i = i + 2
+    } else if a == "--consumer-manifest" && i + 1 < args.length() {
+      consumer_manifests.push(args[i + 1])
+      i = i + 2
+    } else if a == "--staged-prefix" && i + 1 < args.length() {
+      staged_prefix = args[i + 1]
+      i = i + 2
+    } else if a == "--staged-digest" && i + 1 < args.length() {
+      let spec = args[i + 1]
+      let mut eq_idx = -1
+      for k = 0; k < spec.length(); k = k + 1 {
+        if spec.code_unit_at(k).to_int() == 0x3D {
+          eq_idx = k
+          break
+        }
+      }
+      if eq_idx <= 0 || eq_idx + 1 >= spec.length() {
+        return (
+          2,
+          "error: --staged-digest expects <binary_name>=<64-hex>, got '" +
+          spec +
+          "'",
+        )
+      }
+      staged_digests[spec[0:eq_idx].to_owned()] = spec[eq_idx + 1:].to_owned()
+      i = i + 2
     } else if a == "--json" {
       json_mode = true
       i = i + 1
@@ -3728,9 +4174,16 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     _ => ""
   }
   let core_dirs = @checker.default_silverfire_core_dirs()
+  let core_allowlist = @checker.default_silverfire_core_module_names()
+  let (dep_graph, resolved_pins, discovered_domain_packs, scanned_mod_count) = build_libs_dep_graph_and_pins(
+    repo_root,
+  )
   let core_results : Array[@checker.CorePackageAuditResult] = []
+  let core_roots : Array[String] = []
   let all_errors : Array[String] = []
   let mut all_ok = true
+
+  // 1. Direct core libs/ placement + Apache-2.0 license + import hygiene (Q06-01, Q06-02, Q06-06)
   for rel_dir in core_dirs {
     let mod_dir = repo_root + "/" + rel_dir
     let mod_txt = @fs.read_file_to_string(mod_dir + "/moon.mod") catch {
@@ -3738,30 +4191,76 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     }
     let pkg_txts : Array[String] = []
     collect_moon_pkg_files_rec(mod_dir, pkg_txts, 0)
-    let r = @checker.audit_core_module_packaging({
-      rel_dir,
-      moon_mod_content: mod_txt,
-      moon_pkg_contents: pkg_txts,
-      repo_license_text: license_txt,
-    })
+    let r = @checker.audit_core_module_packaging(
+      {
+        rel_dir,
+        moon_mod_content: mod_txt,
+        moon_pkg_contents: pkg_txts,
+        repo_license_text: license_txt,
+      },
+      known_core=core_allowlist,
+      known_domain_packs=discovered_domain_packs,
+    )
     core_results.push(r)
+    if r.module_name != "" && !core_roots.contains(r.module_name) {
+      core_roots.push(r.module_name)
+    }
     if !r.ok {
       all_ok = false
       for e in r.errors {
-        all_errors.push(e)
+        if !all_errors.contains(e) {
+          all_errors.push(e)
+        }
       }
     }
   }
+
+  // 2. Transitive dependency graph traversal across all actual libs/ manifests (Q06-02, Q06-06)
+  let eff_core_roots = if core_roots.is_empty() {
+    core_allowlist
+  } else {
+    core_roots
+  }
+  let trans_pack_rep = @checker.audit_core_transitive_pack_independence(
+    eff_core_roots, dep_graph, discovered_domain_packs,
+  )
+  let trans_imp_rep = @checker.audit_core_transitive_imports(
+    eff_core_roots,
+    dep_graph,
+    known_core=core_allowlist,
+    known_domain_packs=discovered_domain_packs,
+  )
+  let transitive_core_ok = trans_pack_rep.ok && trans_imp_rep.ok
+  if !transitive_core_ok {
+    all_ok = false
+    for v in trans_pack_rep.violation_paths {
+      if !all_errors.contains(v) {
+        all_errors.push(v)
+      }
+    }
+    for v in trans_imp_rep.violations {
+      if !all_errors.contains(v) {
+        all_errors.push(v)
+      }
+    }
+  }
+
+  // 3. Single authoritative MarsAudit.lean repository check (Q06-07)
   let mars_audit_found : Array[(String, String)] = []
   find_mars_audit_lean_rec(repo_root, "", mars_audit_found, 0)
   let mars_audit_rep = @checker.audit_single_mars_audit_lean(mars_audit_found)
   if !mars_audit_rep.ok {
     all_ok = false
-    all_errors.push(mars_audit_rep.message)
+    if !all_errors.contains(mars_audit_rep.message) {
+      all_errors.push(mars_audit_rep.message)
+    }
   }
-  let engine_violations : Array[String] = []
+
+  // 4. Verification engines direct + transitive boundary check (--engines, Q10-07)
+  let mut engines_ok = true
   if check_engines {
     let eng_inputs : Array[@checker.CoreEngineManifestInput] = []
+    let eng_roots : Array[String] = []
     for ename in ["silverfire_ct", "silverfire_cat", "silverfire_mt"] {
       let rel = "libs/" + ename
       let ed = repo_root + "/" + rel
@@ -3769,6 +4268,8 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
       let work_txt = @fs.read_file_to_string(ed + "/moon.work") catch { _ => "" }
       let pkg_txts : Array[String] = []
       collect_moon_pkg_files_rec(ed, pkg_txts, 0)
+      let sum = @checker.parse_moon_mod_manifest(rel, mod_txt)
+      eng_roots.push(if sum.name != "" { sum.name } else { "hoskinson/" + ename })
       eng_inputs.push({
         engine_name: ename,
         rel_dir: rel,
@@ -3778,26 +4279,210 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
       })
     }
     let eng_rep = @checker.audit_core_engines_no_domain_imports(eng_inputs)
-    if !eng_rep.ok {
+    let eng_trans_rep = @checker.audit_core_engines_transitive_deps(
+      eng_roots, dep_graph,
+    )
+    if !eng_rep.ok || !eng_trans_rep.ok {
+      engines_ok = false
       all_ok = false
       for v in eng_rep.violations {
-        engine_violations.push(v)
-        all_errors.push(v)
+        if !all_errors.contains(v) {
+          all_errors.push(v)
+        }
+      }
+      for v in eng_trans_rep.violations {
+        if !all_errors.contains(v) {
+          all_errors.push(v)
+        }
       }
     }
   }
+
+  // 5. Real --frozen core module builds (--verify-frozen-builds, Q06-03)
+  let mut frozen_builds_checked = 0
+  let mut frozen_builds_ok = true
+  if verify_frozen_builds {
+    let moon_exe = if moon_override != "" {
+      moon_override
+    } else {
+      host_which("moon")
+    }
+    if moon_exe == "" {
+      frozen_builds_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-03: unable to locate moon executable for --verify-frozen-builds",
+      )
+    } else {
+      for rel_dir in core_dirs {
+        frozen_builds_checked = frozen_builds_checked + 1
+        let mod_dir = repo_root + "/" + rel_dir
+        let lock_before = t08_hash_lock_state(mod_dir)
+        let tmp_target = match host_mkdtemp("mars-pkg-frozen-") {
+          Some(d) => d
+          None => {
+            frozen_builds_ok = false
+            all_ok = false
+            all_errors.push(
+              "Q06-03: failed to create temp target directory for '" +
+              rel_dir +
+              "'",
+            )
+            continue
+          }
+        }
+        let argv = [
+          moon_exe, "build", "--frozen", "--deny-warn", "--target-dir",
+          tmp_target,
+        ]
+        let (rc, out_b, err_b) = run_capture(argv, mod_dir, [])
+        host_rm_rf(tmp_target)
+        let lock_after = t08_hash_lock_state(mod_dir)
+        let fetches = t08_observe_network_fetches(
+          @utf8.decode_lossy(out_b),
+          err_b,
+          lock_before,
+          lock_after,
+        )
+        let desc : @checker.FrozenCoreBuildDescriptor = {
+          module_dir: rel_dir,
+          command_argv: argv,
+          lock_sha256_before: lock_before,
+          lock_sha256_after: lock_after,
+          network_fetches: fetches,
+          exit_code: rc,
+        }
+        match @checker.validate_frozen_core_build_descriptor(desc) {
+          Ok(_) => ()
+          Err(msg) => {
+            frozen_builds_ok = false
+            all_ok = false
+            all_errors.push(msg + " [" + rel_dir + "]")
+          }
+        }
+      }
+    }
+  }
+
+  // 6. Real Selune consumer manifest exact version + digest pin check (--consumer-manifest, Q06-04)
+  let mut consumer_manifests_checked = 0
+  let mut consumer_manifests_ok = true
+  for mpath in consumer_manifests {
+    consumer_manifests_checked = consumer_manifests_checked + 1
+    let raw = @fs.read_file_to_string(mpath) catch {
+      _ => {
+        consumer_manifests_ok = false
+        all_ok = false
+        all_errors.push(
+          "Q06-04: cannot read consumer pin manifest '" + mpath + "'",
+        )
+        continue
+      }
+    }
+    match @checker.parse_consumer_pin_manifest_json(raw) {
+      Err(e) => {
+        consumer_manifests_ok = false
+        all_ok = false
+        all_errors.push(e)
+      }
+      Ok(manifest) =>
+        match @checker.validate_consumer_module_pins(manifest, resolved_pins) {
+          Ok(_) => ()
+          Err(e) => {
+            consumer_manifests_ok = false
+            all_ok = false
+            all_errors.push(e)
+          }
+        }
+    }
+  }
+
+  // 7. Real staged prefix CLI installation check (--staged-prefix, Q06-05)
+  let staged_prefix_checked = staged_prefix != ""
+  let mut staged_prefix_ok = true
+  if staged_prefix_checked {
+    let (pref_link_rc, _, _) = run_capture(["test", "-L", staged_prefix], ".", [])
+    let real_sp = host_realpath(staged_prefix)
+    if !(@fs.is_dir(staged_prefix) catch { _ => false }) {
+      staged_prefix_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-05: staged prefix directory '" +
+        staged_prefix +
+        "' does not exist",
+      )
+    } else if pref_link_rc == 0 {
+      staged_prefix_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-05: staged prefix '" +
+        staged_prefix +
+        "' is a symlink (resolved='" +
+        real_sp +
+        "'); staged regular directory required",
+      )
+    } else if real_sp.contains("/_build/") ||
+      real_sp.has_suffix("/_build") ||
+      real_sp.contains("/target/") ||
+      real_sp.has_suffix("/target") {
+      staged_prefix_ok = false
+      all_ok = false
+      all_errors.push(
+        "Q06-05: staged prefix '" +
+        staged_prefix +
+        "' resolves into mutable build directory '" +
+        real_sp +
+        "'",
+      )
+    } else {
+      let entries = collect_staged_prefix_entries(staged_prefix, staged_digests)
+      let rec : @checker.StagedPrefixInstallRecord = {
+        prefix_dir: staged_prefix,
+        entries,
+      }
+      match @checker.validate_staged_prefix_install(rec) {
+        Ok(_) => ()
+        Err(e) => {
+          staged_prefix_ok = false
+          all_ok = false
+          all_errors.push(e)
+        }
+      }
+    }
+  }
+
   let out = if json_mode {
     let sb = StringBuilder()
     sb.write_string("{\"ok\":")
     sb.write_string(if all_ok { "true" } else { "false" })
     sb.write_string(",\"core_modules_checked\":")
     sb.write_string(core_results.length().to_string())
+    sb.write_string(",\"transitive_modules_scanned\":")
+    sb.write_string(scanned_mod_count.to_string())
+    sb.write_string(",\"transitive_core_ok\":")
+    sb.write_string(if transitive_core_ok { "true" } else { "false" })
     sb.write_string(",\"mars_audit_count\":")
     sb.write_string(mars_audit_rep.count.to_string())
     sb.write_string(",\"mars_audit_all_identical\":")
     sb.write_string(if mars_audit_rep.all_identical { "true" } else { "false" })
     sb.write_string(",\"mars_audit_paths\":")
     write_json_str_array(sb, mars_audit_rep.paths)
+    sb.write_string(",\"engines_checked\":")
+    sb.write_string(if check_engines { "true" } else { "false" })
+    sb.write_string(",\"engines_ok\":")
+    sb.write_string(if engines_ok { "true" } else { "false" })
+    sb.write_string(",\"frozen_builds_checked\":")
+    sb.write_string(frozen_builds_checked.to_string())
+    sb.write_string(",\"frozen_builds_ok\":")
+    sb.write_string(if frozen_builds_ok { "true" } else { "false" })
+    sb.write_string(",\"consumer_manifests_checked\":")
+    sb.write_string(consumer_manifests_checked.to_string())
+    sb.write_string(",\"consumer_manifests_ok\":")
+    sb.write_string(if consumer_manifests_ok { "true" } else { "false" })
+    sb.write_string(",\"staged_prefix_checked\":")
+    sb.write_string(if staged_prefix_checked { "true" } else { "false" })
+    sb.write_string(",\"staged_prefix_ok\":")
+    sb.write_string(if staged_prefix_ok { "true" } else { "false" })
     sb.write_string(",\"errors\":")
     write_json_str_array(sb, all_errors)
     sb.write_char('}')
@@ -3809,8 +4494,18 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
       all_ok.to_string() +
       " core_modules=" +
       core_results.length().to_string() +
+      " transitive_modules=" +
+      scanned_mod_count.to_string() +
       " mars_audit_count=" +
-      mars_audit_rep.count.to_string(),
+      mars_audit_rep.count.to_string() +
+      " engines_checked=" +
+      check_engines.to_string() +
+      " frozen_builds=" +
+      frozen_builds_checked.to_string() +
+      " consumer_manifests=" +
+      consumer_manifests_checked.to_string() +
+      " staged_prefix=" +
+      staged_prefix_checked.to_string(),
     )
     for e in all_errors {
       lines.push("  FAIL: " + e)
@@ -3818,6 +4513,496 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     join_sep(lines, "\n")
   }
   (if all_ok { 0 } else { 1 }, out)
+}
+
+///|
+/// Locate the native `selune_formal` binary (`QuintBackendPlugin` + `run_prove_all`
+/// production entry point) cleanly via `--formal-bin`, `SELUNE_FORMAL_BIN`, or
+/// walking up to the repository root (`W2-03`).
+fn find_selune_formal_bin(explicit_bin : String, hint_path : String) -> String? {
+  if explicit_bin.length() > 0 {
+    let ok = @fs.is_file(explicit_bin) catch { _ => false }
+    if ok {
+      return Some(host_realpath(explicit_bin))
+    }
+    return None
+  }
+  let env_bin = host_getenv("SELUNE_FORMAL_BIN")
+  if env_bin.length() > 0 {
+    let ok = @fs.is_file(env_bin) catch { _ => false }
+    if ok {
+      return Some(host_realpath(env_bin))
+    }
+  }
+  let seeds : Array[String] = []
+  let argv = @env.args()
+  if argv.length() > 0 {
+    seeds.push(path_dirname(host_realpath(argv[0])))
+  }
+  seeds.push(host_realpath("."))
+  if hint_path.length() > 0 {
+    seeds.push(path_dirname(host_realpath(hint_path)))
+  }
+  let suffixes = [
+    "/libs/formal_bridge/_build/native/release/build/cmd/selune_formal/selune_formal.exe",
+    "/libs/formal_bridge/_build/native/debug/build/cmd/selune_formal/selune_formal.exe",
+  ]
+  for seed in seeds {
+    let mut cur = seed
+    for _ in 0..<10 {
+      let base = if cur == "/" { "" } else { cur }
+      for suf in suffixes {
+        let cand = base + suf
+        if (@fs.is_file(cand) catch { _ => false }) {
+          return Some(host_realpath(cand))
+        }
+      }
+      let parent = path_dirname(cur)
+      if parent == cur {
+        break
+      }
+      cur = parent
+    }
+  }
+  None
+}
+
+///|
+fn parse_nonneg_int_mars(s : String) -> Result[Int, String] {
+  if s.length() == 0 {
+    return Err("expected non-negative integer")
+  }
+  let mut acc = 0
+  for ch in s {
+    if ch < '0' || ch > '9' {
+      return Err("invalid non-negative integer: " + s)
+    }
+    acc = acc * 10 + (ch.to_int() - 48)
+  }
+  Ok(acc)
+}
+
+///|
+/// Unified Quint exercise wrapper for `mars1 check --exercise` (`W2-03` / `Q04-09`).
+/// Validates every declared Quint block against `validate_q04_quint_config`,
+/// executes `run_quint_exercise`, and audits complete block/invariant/mutant
+/// coverage in the returned matrix so partial execution can NEVER report success.
+fn run_unified_quint_exercise_checked(
+  mod_dirs : Map[String, String],
+  res : @checker.CheckResult,
+  adapter_opts : Array[String],
+  trace_dirs~ : Map[String, String] = Map([]),
+  strict_mutants~ : Bool = false,
+) -> Result[String, String] {
+  let expected_blocks : Array[(String, Array[String], Array[String])] = []
+  for rb in res.resolved_blocks {
+    if rb.block.kind != "quint" {
+      continue
+    }
+    let blk = rb.block
+    let checks = block_names_for(blk, "checks")
+    let model_file = match block_artifact_pin(blk, "file") {
+      Some((p, _)) => p
+      None => ""
+    }
+    let main_mod = block_one_scalar(blk, "module")
+    let witness = block_one_scalar(blk, "witness")
+    let wit_arr : Array[String] = if witness.length() > 0 { [witness] } else { [] }
+    let mut_labels : Array[String] = []
+    let mut_paths : Array[String] = []
+    for mtoks in block_field_toks(blk, "mutant") {
+      match parse_mutant_decl(mtoks) {
+        Ok((mlabel, mpath, _, _, _)) => {
+          mut_labels.push(mlabel)
+          mut_paths.push(mpath)
+        }
+        Err(_) => ()
+      }
+    }
+    if model_file.length() > 0 && main_mod.length() > 0 && checks.length() > 0 {
+      let cfg : @checker.Q04QuintConfigSpec = {
+        model_path: model_file,
+        main_module: main_mod,
+        invariants: checks,
+        reachability_witnesses: wit_arr,
+        mutant_paths: mut_paths,
+        seed: 42,
+        max_samples: 1000,
+        max_steps: 20,
+        strict_mutants: strict_mutants && mut_paths.length() > 0,
+      }
+      match @checker.validate_q04_quint_config(cfg, @checker.EvidenceLevel::L1) {
+        Ok(_) => ()
+        Err(e) => return Err("W2-03 unified Quint config invalid for " + rb.qualified_id + ": " + e)
+      }
+    }
+    expected_blocks.push((rb.qualified_id, checks, mut_labels))
+  }
+  let frag = match
+    run_quint_exercise(
+      mod_dirs,
+      res,
+      adapter_opts,
+      trace_dirs~,
+      strict_mutants~,
+    ) {
+    Ok(f) => f
+    Err(e) => return Err(e)
+  }
+  // Audit complete phase/item coverage of every declared Quint block, invariant, and mutant
+  let parsed = @json.parse("{" + frag + "}", reject_duplicate_keys=true) catch {
+    _ => return Err("W2-03: malformed exercise output JSON")
+  }
+  guard parsed is Object(root_m) else {
+    return Err("W2-03: exercise output root must be a JSON object")
+  }
+  guard root_m.get("exercise") is Some(Object(ex_m)) else {
+    return Err("W2-03: missing exercise object in output")
+  }
+  for blk_spec in expected_blocks {
+    let (qid, checks, mut_labels) = blk_spec
+    guard ex_m.get(qid) is Some(Object(bm)) else {
+      return Err("W2-03: omitted Quint block " + qid + " from exercise output")
+    }
+    guard bm.get("matrix") is Some(Array(mat)) else {
+      return Err("W2-03: missing matrix for Quint block " + qid)
+    }
+    for cname in checks {
+      let mut orig_seen = false
+      for entry in mat {
+        if entry is Object(em) &&
+          em.get("mutant") is Some(Null) &&
+          em.get("invariant") is Some(String(inv)) &&
+          inv == cname {
+          orig_seen = true
+          break
+        }
+      }
+      if !orig_seen {
+        return Err(
+          "W2-03: partial Quint execution omitted invariant " +
+          cname +
+          " for block " +
+          qid,
+        )
+      }
+      for mlabel in mut_labels {
+        let mut mut_seen = false
+        for entry in mat {
+          if entry is Object(em) &&
+            em.get("mutant") is Some(String(ml)) &&
+            ml == mlabel &&
+            em.get("invariant") is Some(String(inv)) &&
+            inv == cname {
+            mut_seen = true
+            break
+          }
+        }
+        if !mut_seen {
+          return Err(
+            "W2-03: partial Quint execution omitted mutant " +
+            mlabel +
+            " invariant " +
+            cname +
+            " for block " +
+            qid,
+          )
+        }
+      }
+    }
+  }
+  Ok(frag)
+}
+
+///|
+/// Production `mars1 prove-all` subcommand (`W2-03` / `Q04-04` / `Q04-09`).
+/// Validates the unified seeded `Q04QuintConfigSpec`, executes the unified
+/// `QuintBackendPlugin::new` + `run_prove_all` native bridge (`selune_formal prove-all`),
+/// and independently verifies the returned `silverfire-coordinator-report/1` and
+/// `silverfire-evidence/2` receipt via `@checker.evaluate_q04_gate`.
+fn exec_prove_all(args : Array[String]) -> (Int32, String) {
+  let mut model_path = ""
+  let mut main_module = ""
+  let invariants : Array[String] = []
+  let witnesses : Array[String] = []
+  let mutants : Array[String] = []
+  let mut seed_opt : Int? = None
+  let mut max_samples = 1000
+  let mut max_steps = 20
+  let mut strict_mutants = true
+  let mut quint_bin = "quint"
+  let mut formal_bin = ""
+  let mut tool_id = "quint-unified"
+  let mut row = "Q04-09"
+  let mut tree = "0000000000000000000000000000000000000000"
+  let mut dirty_count = 0
+  let dirty_paths : Array[String] = []
+  let mut is_release_gate = true
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--model" && i + 1 < args.length() {
+      model_path = args[i + 1]
+      i = i + 2
+    } else if a == "--main" && i + 1 < args.length() {
+      main_module = args[i + 1]
+      i = i + 2
+    } else if a == "--invariant" && i + 1 < args.length() {
+      invariants.push(args[i + 1])
+      i = i + 2
+    } else if a == "--witness" && i + 1 < args.length() {
+      witnesses.push(args[i + 1])
+      i = i + 2
+    } else if a == "--mutant" && i + 1 < args.length() {
+      mutants.push(args[i + 1])
+      i = i + 2
+    } else if a == "--seed" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => seed_opt = Some(v)
+        Err(e) => return (2, "error: --seed " + e)
+      }
+      i = i + 2
+    } else if a == "--max-samples" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => max_samples = v
+        Err(e) => return (2, "error: --max-samples " + e)
+      }
+      i = i + 2
+    } else if a == "--max-steps" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => max_steps = v
+        Err(e) => return (2, "error: --max-steps " + e)
+      }
+      i = i + 2
+    } else if a == "--strict-mutants" {
+      strict_mutants = true
+      i = i + 1
+    } else if a == "--no-strict-mutants" {
+      strict_mutants = false
+      i = i + 1
+    } else if a == "--quint-bin" && i + 1 < args.length() {
+      quint_bin = args[i + 1]
+      i = i + 2
+    } else if a == "--formal-bin" && i + 1 < args.length() {
+      formal_bin = args[i + 1]
+      i = i + 2
+    } else if a == "--tool-id" && i + 1 < args.length() {
+      tool_id = args[i + 1]
+      i = i + 2
+    } else if a == "--row" && i + 1 < args.length() {
+      row = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree = args[i + 1]
+      i = i + 2
+    } else if a == "--dirty-count" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => dirty_count = v
+        Err(e) => return (2, "error: --dirty-count " + e)
+      }
+      i = i + 2
+    } else if a == "--dirty-path" && i + 1 < args.length() {
+      dirty_paths.push(args[i + 1])
+      i = i + 2
+    } else if a == "--release-gate" {
+      is_release_gate = true
+      i = i + 1
+    } else if a == "--stage-gate" {
+      is_release_gate = false
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      i = i + 2
+    } else if a == "--json" {
+      i = i + 1
+    } else {
+      return (2, "error: unsupported option '" + a + "' for subcommand 'prove-all'")
+    }
+  }
+  let seed = match seed_opt {
+    Some(s) => s
+    None =>
+      return (
+        2,
+        "error: W2-03 prove-all requires explicit deterministic --seed <N>",
+      )
+  }
+  let cfg : @checker.Q04QuintConfigSpec = {
+    model_path,
+    main_module,
+    invariants,
+    reachability_witnesses: witnesses,
+    mutant_paths: mutants,
+    seed,
+    max_samples,
+    max_steps,
+    strict_mutants,
+  }
+  match @checker.validate_q04_quint_config(cfg, @checker.EvidenceLevel::L1) {
+    Ok(_) => ()
+    Err(e) => return (2, "error: " + e)
+  }
+  let sf_bin = match find_selune_formal_bin(formal_bin, model_path) {
+    Some(p) => p
+    None =>
+      return (
+        1,
+        "error: selune_formal binary not found (build libs/formal_bridge cmd/selune_formal or pass --formal-bin)",
+      )
+  }
+  let argv : Array[String] = [
+    sf_bin,
+    "prove-all",
+    "--model",
+    model_path,
+    "--main",
+    main_module,
+    "--seed",
+    seed.to_string(),
+    "--max-samples",
+    max_samples.to_string(),
+    "--max-steps",
+    max_steps.to_string(),
+    "--quint-bin",
+    quint_bin,
+    "--tool-id",
+    tool_id,
+    "--row",
+    row,
+    "--tree",
+    tree,
+    "--dirty-count",
+    dirty_count.to_string(),
+  ]
+  for inv in invariants {
+    argv.push("--invariant")
+    argv.push(inv)
+  }
+  for wit in witnesses {
+    argv.push("--witness")
+    argv.push(wit)
+  }
+  for mp in mutants {
+    argv.push("--mutant")
+    argv.push(mp)
+  }
+  for dp in dirty_paths {
+    argv.push("--dirty-path")
+    argv.push(dp)
+  }
+  argv.push(if strict_mutants { "--strict-mutants" } else { "--no-strict-mutants" })
+  argv.push(if is_release_gate { "--release-gate" } else { "--stage-gate" })
+  let (rc, out_b, err_s) = run_capture(argv, "", [])
+  let stdout_str = bytes_to_string_lossy(out_b).trim().to_owned()
+  if stdout_str.length() == 0 {
+    return (1, "error: selune_formal prove-all produced empty output: " + err_s)
+  }
+  // Independently verify the returned silverfire-coordinator-report/1 via MARS Q04 Gate
+  let parsed = @json.parse(stdout_str, reject_duplicate_keys=true) catch {
+    _ =>
+      return (
+        1,
+        "error: selune_formal prove-all emitted non-JSON output: " + stdout_str,
+      )
+  }
+  guard parsed is Object(rep_m) else {
+    return (1, "error: prove-all output root must be a JSON object")
+  }
+  guard rep_m.get("schema") is Some(String(sch)) &&
+    sch == "silverfire-coordinator-report/1" else {
+    return (1, "error: unexpected prove-all report schema")
+  }
+  guard rep_m.get("entries") is Some(Array(ents)) && ents.length() == 1 else {
+    return (1, "error: prove-all report missing single bound entry")
+  }
+  guard ents[0] is Object(ent_m) else {
+    return (1, "error: prove-all entry must be a JSON object")
+  }
+  guard ent_m.get("receipt") is Some(Object(rec_m)) else {
+    return (1, stdout_str)
+  }
+  let rec_schema = match rec_m.get("schema") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_kind = match rec_m.get("kind") {
+    Some(String(s)) =>
+      @checker.parse_q04_receipt_kind(s).unwrap_or(@checker.Q04ReceiptKind::Gate)
+    _ => @checker.Q04ReceiptKind::Gate
+  }
+  let rec_res = match rec_m.get("result") {
+    Some(String(s)) => s
+    _ => "unknown"
+  }
+  let rec_lvl = match rec_m.get("evidence_level") {
+    Some(String("L0")) => @checker.EvidenceLevel::L0
+    Some(String("L1")) => @checker.EvidenceLevel::L1
+    Some(String("L2")) => @checker.EvidenceLevel::L2
+    Some(String("L3")) => @checker.EvidenceLevel::L3
+    _ => @checker.EvidenceLevel::L3
+  }
+  let rec_row = match rec_m.get("row") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_backend = match rec_m.get("backend") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_tree = match rec_m.get("tree") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_sha = match rec_m.get("receipt_sha256") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_dirty = match rec_m.get("dirty_count") {
+    Some(Number(n, ..)) => n.to_int()
+    _ => 0
+  }
+  let issuer_ok = match rec_m.get("issuer") {
+    Some(Object(im)) => im.get("role") is Some(String("backend-lane"))
+    _ => false
+  }
+  let plugin_clamped = match
+    @checker.validate_and_clamp_q04_plugin({
+      tool_id,
+      backend: @checker.BackendKind::Quint,
+      declared_max_level: Some(@checker.EvidenceLevel::L1),
+      supports_exhaustive: false,
+      supported_modes: ["simulation", "witness-reachability", "mutant-refutation"],
+    }) {
+    Ok(p) => p
+    Err(e) => return (1, "error: " + e)
+  }
+  let rec_check = @checker.Q04BackendReceiptCheck::new(
+    schema=rec_schema,
+    kind=rec_kind,
+    issuer_is_backend_lane=issuer_ok,
+    row=rec_row,
+    tool_id=rec_backend,
+    receipt_id=rec_sha,
+    backend=@checker.BackendKind::Quint,
+    tree_sha=rec_tree,
+    dirty_count=rec_dirty,
+    dirty_paths~,
+    request_dirty_count=dirty_count,
+    request_dirty_paths=dirty_paths,
+    result_word_raw=rec_res,
+    claimed_level=rec_lvl,
+  )
+  let gate_verdict = @checker.evaluate_q04_gate(
+    tree,
+    [(row, tool_id)],
+    [(row, tool_id, @checker.Q04CoordinatorRowReport::HasReceipt(rec_check))],
+    Map([(tool_id, plugin_clamped)]),
+    is_release_gate,
+  )
+  if rc == 0 && gate_verdict.gate_passes {
+    (0, stdout_str)
+  } else {
+    (1, stdout_str)
+  }
 }
 
 ///|
@@ -3833,6 +5018,9 @@ fn print_usage() -> Unit {
   println("  mars1 freeze <file> [--proof-module NAME]... -o <out.freeze.json>")
   println("  mars1 migrate --to 1.1 <file>...")
   println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
+  println(
+    "  mars1 prove-all --model <path> --main <mod> --invariant <inv>... [--witness <wit>...] [--mutant <path>...] --seed <N> [--max-samples <N>] [--max-steps <N>] [--row <id>] [--tree <sha>] [--quint-bin <bin>] [--formal-bin <bin>] [--strict-mutants|--no-strict-mutants] [--dirty-count <N>] [--stage-gate|--release-gate]",
+  )
   println(
     "  mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]",
   )
@@ -3861,7 +5049,7 @@ fn print_usage() -> Unit {
     "  mars1 validate-pack <pack.json> [--format json]",
   )
   println(
-    "  mars1 check-packaging [--repo <dir>] [--engines] [--format json]",
+    "  mars1 check-packaging [--repo <dir>] [--engines] [--verify-frozen-builds] [--moon <exe>] [--consumer-manifest <path>]... [--staged-prefix <dir>] [--staged-digest <name>=<64-hex>]... [--format json]",
   )
   println(
     "  mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]",
@@ -3870,16 +5058,19 @@ fn print_usage() -> Unit {
     "  mars1 verify-frozen-builds (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --receipt <file.json>... [--require-package <name>]... [--freeze-gate] [--format json|text]",
   )
   println(
-    "  mars1 check-case-coverage <file.mars> [--verified-proof <id>]... [--format json|text]",
+    "  mars1 check-case-coverage <file.mars> [--evidence <verified_case_evidence.json>]... [--format json|text]",
   )
   println(
     "  mars1 check-bool-lowering-containment [--prelude default|machine-int] [--format json|text]",
   )
   println(
-    "  mars1 check-ffi-contracts --manifest <ffi_contracts.json> [--source <file.mbt>]... [--mars <file.mars>] [--format json|text]",
+    "  mars1 inspect-ffi-manifest --manifest <ffi_contracts.json> [--repo-root <dir>] [--format json|text]",
   )
   println(
-    "  mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --receipt <easycrypt_receipt.json> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]",
+    "  mars1 check-ffi-contracts --manifest <ffi_contracts.json> (--source <file.mbt>... | --mars <file.mars>) [--repo-root <dir>] [--format json|text]",
+  )
+  println(
+    "  mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --source <file.mbt> (--artifact <file.jazz|.c> | --repo-root <dir>) --receipt <easycrypt_receipt.json> --expected-theorem <name> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--source-digest <64-hex>] [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]",
   )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
@@ -3932,8 +5123,12 @@ fn main {
     | "verify-frozen-builds"
     | "check-case-coverage"
     | "check-bool-lowering-containment"
+    | "inspect-ffi-manifest"
+    | "check-ffi-manifest"
     | "check-ffi-contracts"
     | "discharge-foreign-contract"
+    | "discharge-ffi"
+    | "check-ffi-discharge"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

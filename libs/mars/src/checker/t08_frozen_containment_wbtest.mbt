@@ -30,6 +30,7 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
   let tree = t08_wb_tree40("b")
   let lock_h = t08_wb_hex64("c")
   let lock_mut = t08_wb_hex64("d")
+  let moon_sha = t08_wb_hex64("e")
 
   let ok_mars = make_frozen_build_receipt(
     "hoskinson/agentic_mars",
@@ -37,12 +38,13 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
     0,
     0,
     Passed,
+    moon_binary_sha256=moon_sha,
   )
   let ok_mt = make_frozen_build_receipt(
     "hoskinson/silverfire_mt",
@@ -50,12 +52,13 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
     0,
     0,
     Passed,
+    moon_binary_sha256=moon_sha,
   )
 
   // Round-trip JSON encode/decode verifies canonical SHA-256 sealing
@@ -76,6 +79,7 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     [ok_mars, ok_mt],
     tc,
     tree,
+    expected_moon_binary_sha256=moon_sha,
   )
   assert_true(rel_ok.ok)
   assert_eq(rel_ok.verdict, Passed)
@@ -90,18 +94,20 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--deny-warn"],
+    ["moon", "build", "--deny-warn"],
     lock_h,
     lock_mut,
     1,
     0,
     Passed,
+    moon_binary_sha256=moon_sha,
   )
   let rel_unfrozen = evaluate_release_frozen_builds(
     ["hoskinson/agentic_mars"],
     [unfrozen_mutated],
     tc,
     tree,
+    expected_moon_binary_sha256=moon_sha,
   )
   assert_false(rel_unfrozen.ok)
   assert_eq(rel_unfrozen.verdict, Failed)
@@ -115,18 +121,20 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
     0,
     1,
     Failed,
+    moon_binary_sha256=moon_sha,
   )
   let rel_fail = evaluate_release_frozen_builds(
     ["hoskinson/agentic_mars", "hoskinson/silverfire_mt"],
     [ok_mars, failed_pkg],
     tc,
     tree,
+    expected_moon_binary_sha256=moon_sha,
   )
   assert_false(rel_fail.ok)
   assert_eq(rel_fail.verdict, Failed)
@@ -139,6 +147,7 @@ test "T08 (Q14-12 & Q14-13): frozen build receipts, tampering rejection, and rel
     [ok_mars],
     "NEEDS-RUN",
     tree,
+    expected_moon_binary_sha256=moon_sha,
   )
   assert_false(rel_wrong_tc.ok)
 }
@@ -148,6 +157,7 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
   let tc = "tc:sha256:" + t08_wb_hex64("1")
   let tree = t08_wb_tree40("2")
   let lock_h = t08_wb_hex64("3")
+  let moon_sha = t08_wb_hex64("4")
 
   let mt_pass = make_frozen_build_receipt(
     "hoskinson/silverfire_mt",
@@ -155,12 +165,13 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
     0,
     0,
     Passed,
+    moon_binary_sha256=moon_sha,
   )
   let web_pass = make_frozen_build_receipt(
     "hoskinson/silverfire_mt_web",
@@ -168,23 +179,34 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
     0,
     0,
     Passed,
+    moon_binary_sha256=moon_sha,
   )
 
-  // Positive: both silverfire_mt and silverfire_mt_web carry passing --frozen receipts
-  let fg_ok = evaluate_freeze_gate_mt_prereqs([mt_pass, web_pass], tc, tree)
+  // Positive: both silverfire_mt and silverfire_mt_web carry passing --frozen build receipts
+  let fg_ok = evaluate_freeze_gate_mt_prereqs(
+    [mt_pass, web_pass],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
   assert_true(fg_ok.ok)
   assert_eq(fg_ok.verdict, Passed)
   assert_eq(fg_ok.silverfire_mt_verdict, Passed)
   assert_eq(fg_ok.silverfire_mt_web_verdict, Passed)
 
   // Q14-14 negative control: missing silverfire_mt receipt -> blocks freeze
-  let fg_no_mt = evaluate_freeze_gate_mt_prereqs([web_pass], tc, tree)
+  let fg_no_mt = evaluate_freeze_gate_mt_prereqs(
+    [web_pass],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
   assert_false(fg_no_mt.ok)
   assert_eq(fg_no_mt.silverfire_mt_verdict, Failed)
   assert_eq(fg_no_mt.silverfire_mt_web_verdict, Passed)
@@ -196,19 +218,30 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
     0,
     0,
     Unknown,
+    moon_binary_sha256=moon_sha,
   )
-  let fg_mt_unk = evaluate_freeze_gate_mt_prereqs([mt_unknown, web_pass], tc, tree)
+  let fg_mt_unk = evaluate_freeze_gate_mt_prereqs(
+    [mt_unknown, web_pass],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
   assert_false(fg_mt_unk.ok)
   assert_eq(fg_mt_unk.silverfire_mt_verdict, Failed)
 
   // Q14-15 negative control: missing silverfire_mt_web receipt -> blocks freeze
-  let fg_no_web = evaluate_freeze_gate_mt_prereqs([mt_pass], tc, tree)
+  let fg_no_web = evaluate_freeze_gate_mt_prereqs(
+    [mt_pass],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
   assert_false(fg_no_web.ok)
   assert_eq(fg_no_web.silverfire_mt_verdict, Passed)
   assert_eq(fg_no_web.silverfire_mt_web_verdict, Failed)
@@ -220,14 +253,20 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
     tree,
     tc,
     "moon 0.1.20261207",
-    ["moon", "check", "--frozen", "--deny-warn"],
+    ["moon", "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
     0,
     1,
     Failed,
+    moon_binary_sha256=moon_sha,
   )
-  let fg_web_fail = evaluate_freeze_gate_mt_prereqs([mt_pass, web_fail], tc, tree)
+  let fg_web_fail = evaluate_freeze_gate_mt_prereqs(
+    [mt_pass, web_fail],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
   assert_false(fg_web_fail.ok)
   assert_eq(fg_web_fail.silverfire_mt_web_verdict, Failed)
 
@@ -236,6 +275,7 @@ test "T08 (Q14-14 & Q14-15): freeze gate requires passing --frozen receipts for 
     [mt_pass, web_pass],
     tc,
     t08_wb_tree40("9"),
+    expected_moon_binary_sha256=moon_sha,
   )
   assert_false(fg_stale.ok)
 }
@@ -530,4 +570,393 @@ test "T08 (Q14-28 & Q14-29): moon prove Bool-lowering error strictly maps to too
       "0 goals proved (no type error)", true, ToolError, MOON_PROVE_BOOL_LOWERING_REASON,
     ).ok,
   )
+}
+
+///|
+test "W2-10: Reject conflicting MT identity, unpinned moon binary, moon check/test receipts, and require two distinct canonical-bound build receipts" {
+  let tc = "tc:sha256:" + t08_wb_hex64("1")
+  let tree = t08_wb_tree40("2")
+  let lock_h = t08_wb_hex64("3")
+  let moon_sha = t08_wb_hex64("4")
+  let wrong_moon_sha = t08_wb_hex64("5")
+
+  // Negative control 1: SINGLE receipt claiming hoskinson/silverfire_mt in libs/silverfire_mt_web
+  // MUST REJECT as conflicting identity and NEVER satisfy either or both MT lists!
+  let hybrid_rec = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "build", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+  )
+  let fg_hybrid = evaluate_freeze_gate_mt_prereqs(
+    [hybrid_rec],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_false(fg_hybrid.ok)
+  assert_eq(fg_hybrid.silverfire_mt_verdict, Failed)
+  assert_eq(fg_hybrid.silverfire_mt_web_verdict, Failed)
+  assert_true(fg_hybrid.reasons.join(" ").contains("conflicting"))
+
+  // Also rejected in release gate!
+  let rel_hybrid = evaluate_release_frozen_builds(
+    ["silverfire_mt", "silverfire_mt_web"],
+    [hybrid_rec],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_false(rel_hybrid.ok)
+
+  // Negative control 2: unpinned / missing / mismatched moon executable SHA-256 -> MUST REJECT!
+  assert_true(
+    parse_pinned_moon_binary_sha256("[moonbit]\nmoon = \"0.1.20261207\"\n") is Err(_),
+  )
+  assert_true(
+    parse_pinned_moon_binary_sha256(
+      "[moonbit]\nmoon_binary_sha256_linux_x86_64 = \"NEEDS-RUN\"\n",
+    )
+    is Err(_),
+  )
+  let unpinned_rec = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "build", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256="",
+  )
+  assert_false(evaluate_frozen_build_receipt(unpinned_rec, tc, tree).ok)
+
+  let valid_mt = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "build", "--frozen", "--deny-warn", "--target", "native"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+  )
+  assert_false(
+    evaluate_frozen_build_receipt(
+      valid_mt,
+      tc,
+      tree,
+      expected_moon_binary_sha256=wrong_moon_sha,
+    ).ok,
+  )
+
+  // Negative control 3: receipt from `moon check --frozen` or `moon test --frozen`
+  // (or passing check followed by failing build) MUST REJECT!
+  let check_mt = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "check", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+  )
+  let test_mt = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "test", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+  )
+  assert_false(
+    evaluate_frozen_build_receipt(
+      check_mt,
+      tc,
+      tree,
+      expected_moon_binary_sha256=moon_sha,
+    ).ok,
+  )
+  assert_false(
+    evaluate_frozen_build_receipt(
+      test_mt,
+      tc,
+      tree,
+      expected_moon_binary_sha256=moon_sha,
+    ).ok,
+  )
+  let failed_build_web = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt_web",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "build", "--frozen", "--deny-warn", "--target", "wasm-gc"],
+    lock_h,
+    lock_h,
+    0,
+    1,
+    Failed,
+    moon_binary_sha256=moon_sha,
+  )
+  let fg_check_then_fail = evaluate_freeze_gate_mt_prereqs(
+    [check_mt, failed_build_web],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_false(fg_check_then_fail.ok)
+
+  // Positive control: two distinct pinned `moon build --frozen` receipts for canonical MT & MT_WEB -> PASS!
+  let valid_web = make_frozen_build_receipt(
+    "hoskinson/silverfire_mt_web",
+    "libs/silverfire_mt_web",
+    tree,
+    tc,
+    "moon 0.1.20261207",
+    ["moon", "build", "--frozen", "--deny-warn", "--target", "wasm-gc"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_sha,
+  )
+  assert_true(valid_mt.receipt_sha256 != valid_web.receipt_sha256)
+  let fg_ok = evaluate_freeze_gate_mt_prereqs(
+    [valid_mt, valid_web],
+    tc,
+    tree,
+    expected_moon_binary_sha256=moon_sha,
+  )
+  assert_true(fg_ok.ok)
+  assert_eq(fg_ok.silverfire_mt_verdict, Passed)
+  assert_eq(fg_ok.silverfire_mt_web_verdict, Passed)
+}
+
+///|
+test "W2-11: Reject cross-proof borrowing on same audited row and cross-row proof-name reuse" {
+  // Ledger with Row1 (proof A audited for case_a; unverified proof B naming case_b)
+  // and Row2 (reusing proof A's name without verified evidence bound to Row2!)
+  let src =
+    #|mars 1.0
+    #|module BorrowLedger version 1.0.0
+    #|requirement Row1:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  x-case.name "case_a"
+    #|  x-case.name "case_b"
+    #|  x-case.proof "Mod.proofA:case_a"
+    #|  x-case.proof "Mod.proofB:case_b"
+    #|  THE `row1` SHALL PROVE "Two-case row 1."
+    #|end
+    #|requirement Row2:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  x-case.name "case_x"
+    #|  x-case.proof "Mod.proofA:case_x"
+    #|  THE `row2` SHALL PROVE "Row 2 trying to borrow proofA by name."
+    #|end
+  let doc = @syntax.parse_mars("borrow.mars", src)
+  let base_res = check_document(doc, CheckContext::empty())
+  // Simulate Row1 having audited proof Mod.proofA (ONLY Row1 + Mod.proofA audited, NOT Mod.proofB, NOT Row2!)
+  let rows_with_audit : Array[RowStatus] = []
+  for r in base_res.rows {
+    if r.id == "Row1" {
+      rows_with_audit.push({
+        ..r,
+        closure: "model-proved",
+        proof_target: "Mod.proofA",
+      })
+    } else {
+      rows_with_audit.push(r)
+    }
+  }
+  let audited_res : CheckResult = {
+    ..base_res,
+    audited_rows: ["Row1"],
+    rows: rows_with_audit,
+  }
+  let rep = extract_document_case_coverage(audited_res)
+  // Negative control 1: case_a is covered, case_b on Row1 MUST remain open!
+  // Negative control 2: case_x on Row2 MUST remain open (no cross-row borrowing of Mod.proofA)!
+  assert_false(rep.ok)
+  assert_eq(rep.covered_cases, 1)
+  assert_eq(rep.total_cases, 3)
+  assert_true(rep.uncovered_cases.contains(("Row1", "case_b")))
+  assert_true(rep.uncovered_cases.contains(("Row2", "case_x")))
+
+  // Negative control 3: Sealed VerifiedCaseProofEvidence bound to (Row1, Mod.proofA, ["case_a"])
+  // MUST NOT cover case_b on Row1 or case_x on Row2, and tampered JSON fails decode closed!
+  let tree = t08_wb_tree40("a")
+  let ev_a = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofA",
+    ["case_a"],
+    Proved,
+    tree,
+  )
+  let ev_json = encode_verified_case_evidence_json(ev_a)
+  assert_eq(decode_verified_case_evidence_json(ev_json), Ok(ev_a))
+  let ev_tampered = ev_json.replace(old="case_a", new="case_b")
+  assert_true(decode_verified_case_evidence_json(ev_tampered) is Err(_))
+
+  let rep_ev_only_a = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_a],
+  )
+  assert_false(rep_ev_only_a.ok)
+  assert_eq(rep_ev_only_a.covered_cases, 1)
+  assert_true(rep_ev_only_a.uncovered_cases.contains(("Row1", "case_b")))
+  assert_true(rep_ev_only_a.uncovered_cases.contains(("Row2", "case_x")))
+
+  // Positive control: sealed verified evidence explicitly bound to EVERY (row_id, proof_target, cases) covers cleanly!
+  let ev_b = make_verified_case_evidence(
+    "Row1",
+    "Mod.proofB",
+    ["case_b"],
+    Proved,
+    tree,
+  )
+  let ev_r2 = make_verified_case_evidence(
+    "Row2",
+    "Mod.proofA",
+    ["case_x"],
+    Proved,
+    tree,
+  )
+  let rep_full = extract_document_case_coverage(
+    base_res,
+    verified_evidence=[ev_a, ev_b, ev_r2],
+  )
+  assert_true(rep_full.ok)
+  assert_eq(rep_full.covered_cases, 3)
+  assert_eq(rep_full.complete_rows, 2)
+  assert_true(rep_full.uncovered_cases.is_empty())
+}
+
+///|
+test "W2-12 (Q14-19 & Q14-20): Silverfire obligation ledgers enforce TrustCatalog import, digest, and no-inline BY DEFAULT" {
+  let cat_src =
+    #|mars 1.0
+    #|module LeanRuntime version 4.35.0
+    #|trust LeanRuntime:
+    #|  flag extern `Nat.add`
+    #|end
+  let cat_sha = @crypto.bytes_to_hex_string(@crypto.sha256(@utf8.encode(cat_src)))
+  let cat_doc = {
+    ..@syntax.parse_mars("LeanRuntime-v4.35.0.mars", cat_src),
+    source_sha256: cat_sha,
+  }
+  let imported_cat : ImportedModule = {
+    alias_name: "LeanRuntimeCatalog",
+    prefix: "LeanRuntimeCatalog.",
+    module_name: "LeanRuntime",
+    declared_path: "LeanRuntime-v4.35.0.mars",
+    sha256: cat_sha,
+    doc: cat_doc,
+  }
+
+  // Negative control 1 (change-root path): missing TrustCatalog import -> REJECTED with CheckContext::empty() (NO strict_trust_catalog flag!)
+  let chg_missing_src =
+    #|mars 1.1
+    #|module ChangeRootMissing version 1.0.0
+    #|requirement R1:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  THE `f` SHALL PROVE "Change-root ledger missing TrustCatalog import."
+    #|end
+  let chg_missing_doc = @syntax.parse_mars(
+    "openspec/changes/demo-change/obligations.mars",
+    chg_missing_src,
+  )
+  let chg_missing_res = check_document(chg_missing_doc, CheckContext::empty())
+  assert_false(chg_missing_res.ok)
+  assert_true(chg_missing_res.diagnostics.any(fn(d) { d.code == "MARS-E091" }))
+
+  // Negative control 2 (SILVERFIRE.mars / Silverfire module): inline TrustCatalog copy -> REJECTED BY DEFAULT (MARS-E092) even WITH valid external import!
+  let sf_inline_src =
+    "mars 1.1\nmodule SilverfireInline version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    cat_sha +
+    "\"\ntrust InlineCopy:\n  flag extern `Nat.add`\nend\nrequirement Q14_20:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-20\"\n  THE `f` SHALL PROVE \"Inline copy forbidden by default.\"\nend\n"
+  let sf_inline_doc = @syntax.parse_mars("spec/SILVERFIRE.mars", sf_inline_src)
+  let default_ctx_with_cat : CheckContext = {
+    ..CheckContext::empty(),
+    imported_modules: [imported_cat],
+  }
+  let sf_inline_res = check_document(sf_inline_doc, default_ctx_with_cat)
+  assert_false(sf_inline_res.ok)
+  assert_true(sf_inline_res.diagnostics.any(fn(d) { d.code == "MARS-E092" }))
+
+  // Negative control 3: Silverfire ledger with wrong TrustCatalog sha256 digest -> REJECTED BY DEFAULT (MARS-E091)
+  let wrong_sha = t08_wb_hex64("e")
+  let sf_bad_digest_src =
+    "mars 1.1\nmodule SilverfireBadDigest version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    wrong_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Digest mismatch forbidden by default.\"\nend\n"
+  let sf_bad_digest_doc = @syntax.parse_mars(
+    "openspec/changes/silverfire-demo/obligations.mars",
+    sf_bad_digest_src,
+  )
+  let sf_bad_digest_res = check_document(
+    sf_bad_digest_doc,
+    {
+      ..CheckContext::empty(),
+      file_digests: [
+        {
+          path: "LeanRuntime-v4.35.0.mars",
+          actual_sha256: cat_sha,
+          exists: true,
+        },
+      ],
+    },
+  )
+  assert_false(sf_bad_digest_res.ok)
+  assert_true(
+    sf_bad_digest_res.diagnostics.any(fn(d) {
+      d.code == "MARS-E091" && d.message.contains("digest mismatch")
+    }),
+  )
+
+  // Positive control: valid Silverfire change-root ledger with pinned versioned TrustCatalog and zero inline trust -> PASSES BY DEFAULT!
+  let sf_good_src =
+    "mars 1.1\nmodule SilverfireGood version 1.0.0\nimport LeanRuntimeCatalog from \"LeanRuntime-v4.35.0.mars\" sha256 \"" +
+    cat_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Valid pinned TrustCatalog import.\"\nend\n"
+  let sf_good_doc = @syntax.parse_mars(
+    "openspec/changes/silverfire-demo/obligations.mars",
+    sf_good_src,
+  )
+  let sf_good_res = check_document(sf_good_doc, default_ctx_with_cat)
+  assert_true(sf_good_res.ok)
 }

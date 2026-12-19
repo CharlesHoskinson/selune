@@ -5584,8 +5584,14 @@ pub fn check_document(
     }
   }
 
-  // Q14-19 & Q14-20: Strict versioned TrustCatalog digest-import & inline-copy rejection.
-  if ctx.strict_trust_catalog {
+  // Q14-19 & Q14-20 (W2-12): Enforce versioned TrustCatalog digest-import & inline-copy rejection
+  // BY DEFAULT on Silverfire obligation ledgers (including change-root ledgers and SILVERFIRE.mars),
+  // or whenever `strict_trust_catalog` is explicitly requested.
+  if trust_catalog_enforcement_required(
+      is_silverfire_obligation_ledger(doc),
+      ctx.strict_trust_catalog,
+      false,
+    ) {
     let tc_res = validate_ledger_trust_catalog(doc, ctx)
     if !tc_res.ok {
       for d in tc_res.diagnostics {

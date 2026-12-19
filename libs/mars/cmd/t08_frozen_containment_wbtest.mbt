@@ -3,12 +3,51 @@
 /// (`Q14-12`..`Q14-15`, `Q14-19`..`Q14-22`, `Q14-28`..`Q14-29`).
 
 ///|
-test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_mt_web and freeze-gate verification" {
+test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_mt & silverfire_mt_web, unpinned/spoofed/hybrid rejections" {
   let tmp = match host_mkdtemp("mars-t08-frozen-") {
     Some(d) => d
     None => fail("cannot create temp dir")
   }
-  let lock_path = "../../toolchain.lock"
+  let base_lock_path = "../../toolchain.lock"
+  let base_lock_toml = @fs.read_file_to_string(base_lock_path) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read base toolchain.lock")
+    }
+  }
+  let moon_exe = host_realpath(find_moon_exe())
+  let (h_ok, real_moon_sha) = hash_file_on_disk(moon_exe)
+  if !h_ok || real_moon_sha.length() != 64 {
+    host_rm_rf(tmp)
+    fail("cannot hash moon executable")
+  }
+  let host_arch = t08_detect_host_arch()
+  let pin_key = "moon_binary_sha256_" + host_arch
+  let pinned_lock_path = tmp + "/pinned_toolchain.lock"
+  let pinned_toml = base_lock_toml.replace(
+    old="[moonbit]\n",
+    new="[moonbit]\n" + pin_key + " = \"" + real_moon_sha + "\"\n",
+  )
+  @fs.write_string_to_file(pinned_lock_path, pinned_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write pinned_toolchain.lock failed")
+    }
+  }
+  let bad_pin_lock_path = tmp + "/bad_pin_toolchain.lock"
+  let bad_pin_toml = base_lock_toml.replace(
+    old="[moonbit]\n",
+    new="[moonbit]\n" +
+    pin_key +
+    " = \"0000000000000000000000000000000000000000000000000000000000000000\"\n",
+  )
+  @fs.write_string_to_file(bad_pin_lock_path, bad_pin_toml) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write bad_pin_toolchain.lock failed")
+    }
+  }
+
   let tree_oid = match rm_resolve_git_tree_oid("../..") {
     Ok(t) => t
     Err(e) => {
@@ -16,17 +55,43 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
       fail("cannot resolve git tree OID: " + e)
     }
   }
+
+  // W2-10 Negative control A: unpinned toolchain.lock (missing moon binary pin) -> REJECTED before running moon!
+  let (rc_unpin, out_unpin) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
+    base_lock_path, "--format", "json",
+  ])
+  assert_true(rc_unpin != 0)
+  assert_true(out_unpin.contains("W2-10"))
+
+  // W2-10 Negative control B: mismatched moon binary SHA-256 -> REJECTED before running moon!
+  let (rc_badpin, out_badpin) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
+    bad_pin_lock_path, "--format", "json",
+  ])
+  assert_true(rc_badpin != 0)
+  assert_true(out_badpin.contains("SHA-256 mismatch"))
+
+  // W2-10 Negative control C: spoofed explicit --tree OID -> REJECTED!
+  let (rc_spoof, out_spoof) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
+    pinned_lock_path, "--tree", "ffffffffffffffffffffffffffffffffffffffff", "--format",
+    "json",
+  ])
+  assert_true(rc_spoof != 0)
+  assert_true(out_spoof.contains("does not match actual repository git tree OID"))
+
   let mt_rcpt = tmp + "/silverfire_mt.receipt.json"
   let web_rcpt = tmp + "/silverfire_mt_web.receipt.json"
 
-  // 1. Live `mars1 frozen-build` on real `libs/silverfire_mt` & `libs/silverfire_mt_web`
+  // 1. Live `mars1 frozen-build` executing REAL `moon build --frozen` on `libs/silverfire_mt` & `libs/silverfire_mt_web`
   let (rc_mt, out_mt) = exec_mars_inproc([
     "mars1",
     "frozen-build",
     "--package",
     "../silverfire_mt",
     "--toolchain-lock",
-    lock_path,
+    pinned_lock_path,
     "--tree",
     tree_oid,
     "--target-dir",
@@ -41,7 +106,10 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
     fail("frozen-build failed for silverfire_mt: " + out_mt)
   }
   assert_true(out_mt.contains("\"verdict\":\"passed\""))
+  assert_true(out_mt.contains("\"build\""))
   assert_true(out_mt.contains("\"--frozen\""))
+  assert_true(out_mt.contains("\"package_dir\":\"libs/silverfire_mt\""))
+  assert_true(out_mt.contains("\"moon_binary_sha256\":\"" + real_moon_sha + "\""))
 
   let (rc_web, out_web) = exec_mars_inproc([
     "mars1",
@@ -49,7 +117,7 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
     "--package",
     "../silverfire_mt_web",
     "--toolchain-lock",
-    lock_path,
+    pinned_lock_path,
     "--tree",
     tree_oid,
     "--target-dir",
@@ -64,14 +132,16 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
     fail("frozen-build failed for silverfire_mt_web: " + out_web)
   }
   assert_true(out_web.contains("\"verdict\":\"passed\""))
+  assert_true(out_web.contains("\"build\""))
   assert_true(out_web.contains("\"--frozen\""))
+  assert_true(out_web.contains("\"package_dir\":\"libs/silverfire_mt_web\""))
 
-  // 2. Live `mars1 verify-frozen-builds --freeze-gate` with BOTH receipts -> PASSES (Q14-12..15)
+  // 2. Live `mars1 verify-frozen-builds --freeze-gate` with BOTH distinct pinned receipts -> PASSES (Q14-12..15)
   let (v_ok_rc, v_ok_out) = exec_mars_inproc([
     "mars1",
     "verify-frozen-builds",
     "--toolchain-lock",
-    lock_path,
+    pinned_lock_path,
     "--tree",
     tree_oid,
     "--receipt",
@@ -99,7 +169,7 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
     "mars1",
     "verify-frozen-builds",
     "--toolchain-lock",
-    lock_path,
+    pinned_lock_path,
     "--tree",
     tree_oid,
     "--receipt",
@@ -116,7 +186,7 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
     "mars1",
     "verify-frozen-builds",
     "--toolchain-lock",
-    lock_path,
+    pinned_lock_path,
     "--tree",
     tree_oid,
     "--receipt",
@@ -128,7 +198,46 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
   assert_true(v_no_mt_rc != 0)
   assert_true(v_no_mt_out.contains("\"silverfire_mt_verdict\":\"failed\""))
 
-  // 5. Negative control Q14-12: tamper receipt JSON bytes -> MUST FAIL closed
+  // 5. W2-10 Negative control: single hybrid receipt claiming hoskinson/silverfire_mt in libs/silverfire_mt_web -> MUST REJECT!
+  let tc_dig = match t08_compute_toolchain_digest(pinned_lock_path) {
+    Ok(d) => d
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail(e)
+    }
+  }
+  let lock_h = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  let hybrid_rec = @checker.make_frozen_build_receipt(
+    "hoskinson/silverfire_mt",
+    "libs/silverfire_mt_web",
+    tree_oid,
+    tc_dig,
+    t08_read_moon_version(moon_exe, "../silverfire_mt"),
+    [moon_exe, "build", "--frozen", "--deny-warn"],
+    lock_h,
+    lock_h,
+    0,
+    0,
+    @checker.Passed,
+    moon_binary_sha256=real_moon_sha,
+  )
+  let hybrid_p = tmp + "/hybrid.receipt.json"
+  @fs.write_string_to_file(
+    hybrid_p,
+    @checker.encode_frozen_build_receipt_json(hybrid_rec),
+  ) catch {
+    _ => fail("write hybrid receipt failed")
+  }
+  let (v_hyb_rc, v_hyb_out) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
+    tree_oid, "--receipt", hybrid_p, "--freeze-gate", "--format", "json",
+  ])
+  assert_true(v_hyb_rc != 0)
+  assert_true(v_hyb_out.contains("\"ok\":false"))
+  assert_true(v_hyb_out.contains("\"silverfire_mt_verdict\":\"failed\""))
+  assert_true(v_hyb_out.contains("\"silverfire_mt_web_verdict\":\"failed\""))
+
+  // 6. Negative control Q14-12: tamper receipt JSON bytes -> MUST FAIL closed
   let raw_mt = @fs.read_file_to_string(mt_rcpt) catch { _ => "" }
   let bad_rcpt = tmp + "/tampered.json"
   @fs.write_string_to_file(
@@ -141,7 +250,7 @@ test "T08 CLI (Q14-12..Q14-15): live frozen-build on silverfire_mt & silverfire_
     "mars1",
     "verify-frozen-builds",
     "--toolchain-lock",
-    lock_path,
+    pinned_lock_path,
     "--tree",
     tree_oid,
     "--receipt",
@@ -227,11 +336,12 @@ test "T08 CLI (Q14-19 & Q14-20): mars1 check --strict-trust-catalog accepts pinn
 }
 
 ///|
-test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit and rejects wildcard/blanket credit" {
+test "T08 CLI (Q14-21 & Q14-22, W2-11): check-case-coverage binds exact (row, proof_target, cases) evidence and rejects plain-text name injection" {
   let tmp = match host_mkdtemp("mars-t08-casecov-") {
     Some(d) => d
     None => fail("cannot create temp dir")
   }
+  let tree_oid = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   let f = tmp + "/cases.mars"
   @fs.write_string_to_file(
     f,
@@ -240,15 +350,58 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
     _ => fail("write cases.mars failed")
   }
 
-  // Only 2 of 3 proofs verified -> 2/3 covered, case_c uncovered, rc=1
+  // W2-11 Negative control: CLI MUST REJECT plain-text --verified-proof name assertions!
+  let (rc_plain, out_plain) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f, "--verified-proof", "thm_a", "--format",
+    "json",
+  ])
+  assert_true(rc_plain != 0)
+  assert_true(out_plain.contains("W2-11"))
+
+  // Write sealed VerifiedCaseProofEvidence records bound to exact (RowThree, thm_*, [case_*])
+  let ev_a_p = tmp + "/ev_a.json"
+  let ev_b_p = tmp + "/ev_b.json"
+  let ev_c_p = tmp + "/ev_c.json"
+  @fs.write_string_to_file(
+    ev_a_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowThree", "thm_a", ["case_a"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_a failed")
+  }
+  @fs.write_string_to_file(
+    ev_b_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowThree", "thm_b", ["case_b"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_b failed")
+  }
+  @fs.write_string_to_file(
+    ev_c_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowThree", "thm_c", ["case_c"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_c failed")
+  }
+
+  // Only 2 of 3 sealed evidences provided -> 2/3 covered, case_c remains open, rc=1
   let (rc_part, out_part) = exec_mars_inproc([
     "mars1",
     "check-case-coverage",
     f,
-    "--verified-proof",
-    "thm_a",
-    "--verified-proof",
-    "thm_b",
+    "--evidence",
+    ev_a_p,
+    "--evidence",
+    ev_b_p,
     "--format",
     "json",
   ])
@@ -257,17 +410,17 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
   assert_true(out_part.contains("\"total_cases\":3"))
   assert_true(out_part.contains("\"case_name\":\"case_c\""))
 
-  // All 3 proofs verified -> 3/3 covered, ok=true, rc=0
+  // Positive control: all 3 sealed evidences bound to exact (RowThree, thm_*, [case_*]) -> 3/3 covered, ok=true, rc=0
   let (rc_full, out_full) = exec_mars_inproc([
     "mars1",
     "check-case-coverage",
     f,
-    "--verified-proof",
-    "thm_a",
-    "--verified-proof",
-    "thm_b",
-    "--verified-proof",
-    "thm_c",
+    "--evidence",
+    ev_a_p,
+    "--evidence",
+    ev_b_p,
+    "--evidence",
+    ev_c_p,
     "--format",
     "json",
   ])
@@ -278,6 +431,26 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
   assert_true(out_full.contains("\"ok\":true"))
   assert_true(out_full.contains("\"covered_cases\":3"))
 
+  // Cross-row borrowing negative control: evidence bound to RowOther cannot credit RowThree!
+  let ev_other_p = tmp + "/ev_other.json"
+  @fs.write_string_to_file(
+    ev_other_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowOther", "thm_c", ["case_c"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_other failed")
+  }
+  let (rc_borrow, out_borrow) = exec_mars_inproc([
+    "mars1", "check-case-coverage", f, "--evidence", ev_a_p, "--evidence", ev_b_p,
+    "--evidence", ev_other_p, "--format", "json",
+  ])
+  assert_true(rc_borrow != 0)
+  assert_true(out_borrow.contains("\"covered_cases\":2"))
+  assert_true(out_borrow.contains("\"case_name\":\"case_c\""))
+
   // Wildcard blanket proof claim -> rejected with 0 covered cases
   let wf = tmp + "/wildcard.mars"
   @fs.write_string_to_file(
@@ -286,12 +459,23 @@ test "T08 CLI (Q14-21 & Q14-22): check-case-coverage computes per-case credit an
   ) catch {
     _ => fail("write wildcard.mars failed")
   }
+  let ev_wild_p = tmp + "/ev_wild.json"
+  @fs.write_string_to_file(
+    ev_wild_p,
+    @checker.encode_verified_case_evidence_json(
+      @checker.make_verified_case_evidence(
+        "RowAB", "thm_wild", ["*"], @checker.Proved, tree_oid,
+      ),
+    ),
+  ) catch {
+    _ => fail("write ev_wild failed")
+  }
   let (rc_wild, out_wild) = exec_mars_inproc([
     "mars1",
     "check-case-coverage",
     wf,
-    "--verified-proof",
-    "thm_wild",
+    "--evidence",
+    ev_wild_p,
     "--format",
     "json",
   ])
@@ -400,6 +584,119 @@ test "T08 CLI (Q14-28 & Q14-29): live moon prove Bool-lowering containment fixtu
   ])
   assert_true(rc_bad != 0)
   assert_true(out_bad.contains("tool-error"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "W2-12 CLI (Q14-19 & Q14-20): ordinary mars1 check enforces TrustCatalog BY DEFAULT on Silverfire change-root ledgers without extra flags" {
+  let tmp = match host_mkdtemp("mars-w212-cli-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let real_cat = host_realpath("../../mars-next/lib/LeanRuntime-v4.35.0.mars")
+  let (ok_sha, cat_sha) = hash_file_on_disk(real_cat)
+  if !ok_sha || cat_sha.length() != 64 {
+    host_rm_rf(tmp)
+    fail("cannot hash real LeanRuntime-v4.35.0.mars")
+  }
+  let chg_dir = tmp + "/openspec/changes/demo-sf-change"
+  @fs.create_dir(tmp + "/openspec") catch { _ => () }
+  @fs.create_dir(tmp + "/openspec/changes") catch { _ => () }
+  @fs.create_dir(chg_dir) catch { _ => () }
+
+  // 1. Negative control 1: change-root ledger omitting TrustCatalog import -> REJECTED by ordinary `mars1 check` (NO --strict-trust-catalog!)
+  let missing_f = chg_dir + "/obligations.mars"
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Missing catalog import.\"\nend\n",
+  ) catch {
+    _ => fail("write missing obligations.mars failed")
+  }
+  let (rc_miss, out_miss) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  assert_true(rc_miss != 0)
+  assert_true(out_miss.contains("MARS-E091"))
+
+  // 2. Negative control 1b: --legacy-trust-catalog MUST BE REFUSED on Silverfire obligation ledgers!
+  let (rc_leg_sf, out_leg_sf) = exec_mars_inproc([
+    "mars1", "check", "--legacy-trust-catalog", missing_f, "--format", "json",
+  ])
+  assert_true(rc_leg_sf != 0)
+  assert_true(out_leg_sf.contains("--legacy-trust-catalog"))
+
+  // 3. Negative control 2: inline TrustCatalog copy -> REJECTED by ordinary `mars1 check` (NO --strict-trust-catalog!)
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    cat_sha +
+    "\"\ntrust InlineCopy:\n  flag extern `Nat.add`\nend\nrequirement Q14_20:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-20\"\n  THE `f` SHALL PROVE \"Inline copy.\"\nend\n",
+  ) catch {
+    _ => fail("write inline obligations.mars failed")
+  }
+  let (rc_inline, out_inline) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  assert_true(rc_inline != 0)
+  assert_true(out_inline.contains("MARS-E092"))
+
+  // 4. Negative control 3: wrong TrustCatalog sha256 digest -> REJECTED by ordinary `mars1 check` (NO --strict-trust-catalog!)
+  let wrong_sha = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    wrong_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Bad digest.\"\nend\n",
+  ) catch {
+    _ => fail("write bad-digest obligations.mars failed")
+  }
+  let (rc_bad_sha, out_bad_sha) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  assert_true(rc_bad_sha != 0)
+  assert_true(
+    out_bad_sha.contains("MARS-E091") && out_bad_sha.contains("digest mismatch"),
+  )
+
+  // 5. Positive control: valid Silverfire change-root ledger with pinned versioned TrustCatalog -> PASSES ordinary `mars1 check`!
+  @fs.write_string_to_file(
+    missing_f,
+    "mars 1.1\nmodule SilverfireDemoChange version 1.0.0\nimport LeanRuntimeCatalog from \"" +
+    real_cat +
+    "\" sha256 \"" +
+    cat_sha +
+    "\"\nrequirement Q14_19:\n  status open\n  scope model\n  priority MUST\n  x-council.id \"Q14-19\"\n  THE `f` SHALL PROVE \"Valid pinned import.\"\nend\n",
+  ) catch {
+    _ => fail("write valid obligations.mars failed")
+  }
+  let (rc_good, out_good) = exec_mars_inproc([
+    "mars1", "check", missing_f, "--format", "json",
+  ])
+  if rc_good != 0 {
+    host_rm_rf(tmp)
+    fail("ordinary mars1 check rejected valid Silverfire ledger: " + out_good)
+  }
+
+  // 6. Legacy non-Silverfire compatibility control: explicit --legacy-trust-catalog allows legacy v1.0 ledger without TrustCatalog import
+  let leg_f = tmp + "/legacy_selune.mars"
+  @fs.write_string_to_file(
+    leg_f,
+    "mars 1.0\nmodule LegacySelune version 1.0.0\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `f` SHALL PROVE \"Legacy fixture.\"\nend\n",
+  ) catch {
+    _ => fail("write legacy_selune.mars failed")
+  }
+  let (rc_leg, out_leg) = exec_mars_inproc([
+    "mars1", "check", "--legacy-trust-catalog", leg_f, "--format", "json",
+  ])
+  if rc_leg != 0 {
+    host_rm_rf(tmp)
+    fail("--legacy-trust-catalog failed on legacy ledger: " + out_leg)
+  }
 
   host_rm_rf(tmp)
 }
