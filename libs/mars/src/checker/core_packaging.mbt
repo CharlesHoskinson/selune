@@ -1042,23 +1042,29 @@ fn pkg_is_exact_semver(v : String) -> Bool {
 }
 
 ///|
-/// Validate Selune consumer manifest pins (`Q06-04`): every referenced Silverfire
-/// module under `libs/` MUST declare an exact semver version and 64-hex SHA-256
-/// digest matching the resolved module on disk.
+/// Validate Selune consumer manifest pins (`Q06-04`, `W2-13`): every referenced
+/// Silverfire module under `libs/` MUST declare an exact semver version and
+/// 64-hex SHA-256 digest matching the resolved module on disk. When
+/// `used_silverfire_modules` is non-empty, EVERY imported/used Silverfire
+/// module MUST be pinned (missing any used module fails closed with
+/// `Q06-04[missing-consumer-pin]`).
 pub fn validate_consumer_module_pins(
   manifest : ConsumerPinManifest,
   resolved : Map[String, ResolvedCoreModulePin],
+  used_silverfire_modules? : Array[String] = [],
 ) -> Result[Unit, String] {
   if dp_is_blank(manifest.consumer_name) {
     return Err("Q06-04: consumer_name must be non-empty")
   }
   if manifest.pins.is_empty() {
     return Err(
-      "Q06-04: consumer '" +
+      "Q06-04[missing-consumer-pin]: consumer '" +
       manifest.consumer_name +
       "' declares zero pinned Silverfire modules",
     )
   }
+  let seen_names : Map[String, Bool] = Map([])
+  let seen_paths : Map[String, Bool] = Map([])
   for pin in manifest.pins {
     if !pkg_is_under_libs_dir(pin.module_path) {
       return Err(
@@ -1067,6 +1073,17 @@ pub fn validate_consumer_module_pins(
         "' path '" +
         pin.module_path +
         "' is not under libs/",
+      )
+    }
+    if seen_names.contains(pin.module_name) || seen_paths.contains(pin.module_path) {
+      return Err(
+        "Q06-04[duplicate-consumer-pin]: consumer '" +
+        manifest.consumer_name +
+        "' declares duplicate pin for '" +
+        pin.module_name +
+        "' (" +
+        pin.module_path +
+        ")",
       )
     }
     if !pkg_is_exact_semver(pin.exact_version) {
@@ -1126,7 +1143,152 @@ pub fn validate_consumer_module_pins(
             "'",
           )
         }
+        seen_names[pin.module_name] = true
+        seen_paths[pin.module_path] = true
       }
+    }
+  }
+  for used in used_silverfire_modules {
+    if used == "" {
+      continue
+    }
+    if !seen_names.contains(used) && !seen_paths.contains(used) {
+      return Err(
+        "Q06-04[missing-consumer-pin]: consumer '" +
+        manifest.consumer_name +
+        "' imports Silverfire core module '" +
+        used +
+        "' without an exact version + SHA-256 pin",
+      )
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Discover every non-core consumer module in `dep_graph` that directly imports
+/// one or more Silverfire core modules (`Q06-04`, `W2-13`).
+/// Returns deterministically sorted `(consumer_module_name, used_core_modules)` pairs.
+pub fn discover_consumer_used_silverfire_modules(
+  dep_graph : Map[String, Array[String]],
+  core_modules? : Array[String] = default_silverfire_core_module_names(),
+) -> Array[(String, Array[String])] {
+  let out : Array[(String, Array[String])] = []
+  let keys : Array[String] = []
+  for k, _ in dep_graph {
+    keys.push(k)
+  }
+  keys.sort_by(pkg_lex_compare)
+  for mod_name in keys {
+    if mod_name == "" || pkg_is_stdlib_import(mod_name) {
+      continue
+    }
+    let mut is_core = false
+    for c in core_modules {
+      if pkg_matches_module_or_subpkg(mod_name, c) {
+        is_core = true
+        break
+      }
+    }
+    if is_core {
+      continue
+    }
+    let deps = dep_graph.get(mod_name).unwrap_or([])
+    let used : Array[String] = []
+    for dep in deps {
+      if dep == "" || pkg_is_stdlib_import(dep) {
+        continue
+      }
+      for c in core_modules {
+        if pkg_matches_module_or_subpkg(dep, c) {
+          if !used.contains(c) {
+            used.push(c)
+          }
+          break
+        }
+      }
+    }
+    if !used.is_empty() {
+      used.sort_by(pkg_lex_compare)
+      out.push((mod_name, used))
+    }
+  }
+  out
+}
+
+///|
+/// Aggregate the deterministically sorted, deduplicated union of all Silverfire
+/// core modules used across discovered consumer modules (`Q06-04`, `W2-13`).
+pub fn aggregate_used_silverfire_modules(
+  consumer_usages : Array[(String, Array[String])],
+) -> Array[String] {
+  let union : Array[String] = []
+  for entry in consumer_usages {
+    for m in entry.1 {
+      if m != "" && !union.contains(m) {
+        union.push(m)
+      }
+    }
+  }
+  union.sort_by(pkg_lex_compare)
+  union
+}
+
+///|
+/// Enforce fail-closed completeness across all supplied Selune consumer pin
+/// manifests (`Q06-04`, `W2-13`):
+/// 1. Empty manifest list is ALWAYS rejected (`Q06-04[missing-consumer-manifest]`).
+/// 2. Every manifest is verified via `validate_consumer_module_pins`; when
+///    `manifest.consumer_name` matches a discovered consumer in `consumer_usages`,
+///    that consumer's exact imported Silverfire modules are enforced per-manifest.
+/// 3. Repository-wide completeness: EVERY discovered Silverfire core module used
+///    by any non-core consumer MUST be covered by a verified pin across the
+///    supplied manifests (`Q06-04[missing-consumer-pin]`).
+pub fn validate_consumer_pin_manifests_complete(
+  manifests : Array[ConsumerPinManifest],
+  resolved : Map[String, ResolvedCoreModulePin],
+  consumer_usages : Array[(String, Array[String])],
+) -> Result[Unit, String] {
+  let all_used = aggregate_used_silverfire_modules(consumer_usages)
+  if manifests.is_empty() {
+    let summary = if all_used.is_empty() {
+      "none-discovered"
+    } else {
+      all_used.join(", ")
+    }
+    return Err(
+      "Q06-04[missing-consumer-manifest]: no Selune consumer pin manifests supplied (discovered_used_silverfire_modules=[" +
+      summary +
+      "])",
+    )
+  }
+  let usage_by_consumer : Map[String, Array[String]] = Map([])
+  for entry in consumer_usages {
+    usage_by_consumer[entry.0] = entry.1
+  }
+  let covered_core_mods : Map[String, Bool] = Map([])
+  for manifest in manifests {
+    let per_consumer_used = usage_by_consumer.get(manifest.consumer_name).unwrap_or([])
+    match
+      validate_consumer_module_pins(
+        manifest,
+        resolved,
+        used_silverfire_modules=per_consumer_used,
+      ) {
+      Ok(_) =>
+        for pin in manifest.pins {
+          covered_core_mods[pin.module_name] = true
+        }
+      Err(e) => return Err(e)
+    }
+  }
+  for used_mod in all_used {
+    if !covered_core_mods.contains(used_mod) {
+      return Err(
+        "Q06-04[missing-consumer-pin]: discovered consumer usage of Silverfire core module '" +
+        used_mod +
+        "' is not pinned by any supplied consumer manifest",
+      )
     }
   }
   Ok(())

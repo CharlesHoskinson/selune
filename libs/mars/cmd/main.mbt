@@ -4109,8 +4109,9 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
   let mut repo_root = "."
   let mut json_mode = false
   let mut check_engines = false
-  let mut verify_frozen_builds = false
+  let mut verify_frozen_builds = true
   let mut moon_override = ""
+  let mut target_dir_override = ""
   let consumer_manifests : Array[String] = []
   let mut staged_prefix = ""
   let staged_digests : Map[String, String] = Map([])
@@ -4123,9 +4124,15 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     } else if a == "--engines" {
       check_engines = true
       i = i + 1
-    } else if a == "--verify-frozen-builds" {
+    } else if a == "--verify-frozen-builds" || a == "--verify-builds" {
       verify_frozen_builds = true
       i = i + 1
+    } else if a == "--no-verify-frozen-builds" || a == "--static-only" {
+      verify_frozen_builds = false
+      i = i + 1
+    } else if a == "--target-dir" && i + 1 < args.length() {
+      target_dir_override = args[i + 1]
+      i = i + 2
     } else if a == "--moon" && i + 1 < args.length() {
       moon_override = args[i + 1]
       i = i + 2
@@ -4298,7 +4305,7 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     }
   }
 
-  // 5. Real --frozen core module builds (--verify-frozen-builds, Q06-03)
+  // 5. Real --frozen core module builds (default ON, opt-out via --static-only / --no-verify-frozen-builds, Q06-03, W2-13)
   let mut frozen_builds_checked = 0
   let mut frozen_builds_ok = true
   if verify_frozen_builds {
@@ -4318,25 +4325,41 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
         frozen_builds_checked = frozen_builds_checked + 1
         let mod_dir = repo_root + "/" + rel_dir
         let lock_before = t08_hash_lock_state(mod_dir)
-        let tmp_target = match host_mkdtemp("mars-pkg-frozen-") {
-          Some(d) => d
-          None => {
-            frozen_builds_ok = false
-            all_ok = false
-            all_errors.push(
-              "Q06-03: failed to create temp target directory for '" +
-              rel_dir +
-              "'",
-            )
-            continue
+        let mut cleanup_tmp_target = false
+        let build_target = if target_dir_override != "" {
+          let safe_parts : Array[String] = []
+          for part in rel_dir.split("/") {
+            safe_parts.push(part.to_owned())
+          }
+          let d = target_dir_override + "/" + safe_parts.join("_")
+          ignore(host_mkdir_p(d))
+          d
+        } else {
+          match host_mkdtemp("mars-pkg-frozen-") {
+            Some(d) => {
+              cleanup_tmp_target = true
+              d
+            }
+            None => {
+              frozen_builds_ok = false
+              all_ok = false
+              all_errors.push(
+                "Q06-03: failed to create temp target directory for '" +
+                rel_dir +
+                "'",
+              )
+              continue
+            }
           }
         }
         let argv = [
           moon_exe, "build", "--frozen", "--deny-warn", "--target-dir",
-          tmp_target,
+          build_target,
         ]
         let (rc, out_b, err_b) = run_capture(argv, mod_dir, [])
-        host_rm_rf(tmp_target)
+        if cleanup_tmp_target {
+          host_rm_rf(build_target)
+        }
         let lock_after = t08_hash_lock_state(mod_dir)
         let fetches = t08_observe_network_fetches(
           @utf8.decode_lossy(out_b),
@@ -4364,9 +4387,26 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     }
   }
 
-  // 6. Real Selune consumer manifest exact version + digest pin check (--consumer-manifest, Q06-04)
+  // 6. Real Selune consumer manifest exact version + digest + completeness pin check (Q06-04, W2-13)
+  let consumer_usages = @checker.discover_consumer_used_silverfire_modules(
+    dep_graph,
+    core_modules=core_allowlist,
+  )
+  let discovered_used_core = @checker.aggregate_used_silverfire_modules(
+    consumer_usages,
+  )
+  if consumer_manifests.is_empty() {
+    let default_m1 = repo_root + "/silverfire-consumer-pins.json"
+    let default_m2 = repo_root + "/consumer-pins.json"
+    if (@fs.is_file(default_m1) catch { _ => false }) {
+      consumer_manifests.push(default_m1)
+    } else if (@fs.is_file(default_m2) catch { _ => false }) {
+      consumer_manifests.push(default_m2)
+    }
+  }
   let mut consumer_manifests_checked = 0
   let mut consumer_manifests_ok = true
+  let parsed_manifests : Array[@checker.ConsumerPinManifest] = []
   for mpath in consumer_manifests {
     consumer_manifests_checked = consumer_manifests_checked + 1
     let raw = @fs.read_file_to_string(mpath) catch {
@@ -4385,15 +4425,20 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
         all_ok = false
         all_errors.push(e)
       }
-      Ok(manifest) =>
-        match @checker.validate_consumer_module_pins(manifest, resolved_pins) {
-          Ok(_) => ()
-          Err(e) => {
-            consumer_manifests_ok = false
-            all_ok = false
-            all_errors.push(e)
-          }
-        }
+      Ok(manifest) => parsed_manifests.push(manifest)
+    }
+  }
+  if consumer_manifests.is_empty() || !parsed_manifests.is_empty() {
+    match
+      @checker.validate_consumer_pin_manifests_complete(
+        parsed_manifests, resolved_pins, consumer_usages,
+      ) {
+      Ok(_) => ()
+      Err(e) => {
+        consumer_manifests_ok = false
+        all_ok = false
+        all_errors.push(e)
+      }
     }
   }
 
@@ -4479,6 +4524,8 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     sb.write_string(consumer_manifests_checked.to_string())
     sb.write_string(",\"consumer_manifests_ok\":")
     sb.write_string(if consumer_manifests_ok { "true" } else { "false" })
+    sb.write_string(",\"discovered_used_silverfire_modules\":")
+    write_json_str_array(sb, discovered_used_core)
     sb.write_string(",\"staged_prefix_checked\":")
     sb.write_string(if staged_prefix_checked { "true" } else { "false" })
     sb.write_string(",\"staged_prefix_ok\":")
@@ -5368,7 +5415,7 @@ fn print_usage() -> Unit {
     "  mars1 validate-pack <pack.json> [--format json]",
   )
   println(
-    "  mars1 check-packaging [--repo <dir>] [--engines] [--verify-frozen-builds] [--moon <exe>] [--consumer-manifest <path>]... [--staged-prefix <dir>] [--staged-digest <name>=<64-hex>]... [--format json]",
+    "  mars1 check-packaging [--repo <dir>] [--engines] [--verify-builds|--verify-frozen-builds|--static-only|--no-verify-frozen-builds] [--target-dir <dir>] [--moon <exe>] [--consumer-manifest <path>]... [--staged-prefix <dir>] [--staged-digest <name>=<64-hex>]... [--format json]",
   )
   println(
     "  mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]",

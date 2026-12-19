@@ -37,6 +37,8 @@ pub const Q04_EVIDENCE_SCHEMA_V2 : String = "silverfire-evidence/2"
 
 pub const Q04_NEEDS_RUN_STATUS : String = "NEEDS-RUN"
 
+pub fn aggregate_used_silverfire_modules(Array[(String, Array[String])]) -> Array[String]
+
 pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
 
 pub fn apply_delta_with_context(@syntax.MarsDocument, @syntax.MarsDocument, CheckContext) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
@@ -138,6 +140,8 @@ pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[Strin
 pub fn discharge_foreign_contract(FFIBoundary, EasyCryptDischargeReceipt, ForeignDischargeGateContext) -> ForeignDischargeResult
 
 pub fn discharge_foreign_contract_from_json(FFIBoundary, String, ForeignDischargeGateContext) -> ForeignDischargeResult
+
+pub fn discover_consumer_used_silverfire_modules(Map[String, Array[String]], core_modules? : Array[String]) -> Array[(String, Array[String])]
 
 pub fn encode_case_coverage_report_json(CaseCoverageReport) -> String
 
@@ -287,7 +291,9 @@ pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
 
 pub fn validate_and_clamp_q04_plugin(Q04PluginManifest) -> Result[Q04ClampedPlugin, String]
 
-pub fn validate_consumer_module_pins(ConsumerPinManifest, Map[String, ResolvedCoreModulePin]) -> Result[Unit, String]
+pub fn validate_consumer_module_pins(ConsumerPinManifest, Map[String, ResolvedCoreModulePin], used_silverfire_modules? : Array[String]) -> Result[Unit, String]
+
+pub fn validate_consumer_pin_manifests_complete(Array[ConsumerPinManifest], Map[String, ResolvedCoreModulePin], Array[(String, Array[String])]) -> Result[Unit, String]
 
 pub fn validate_consumer_uses_any_receipt(Array[UsesAnySelection], Array[UsesAnySelection], Map[String, ClosureStatus]) -> Result[Unit, String]
 

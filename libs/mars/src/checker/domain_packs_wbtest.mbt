@@ -913,3 +913,109 @@ test "W2-13c: exact 7-module core allowlist, transitive core & engine closures, 
   assert_true(parse_consumer_pin_manifest_json("not-json") is Err(_))
   assert_true(parse_consumer_pin_manifest_json("{\"consumer_name\":\"x\"}") is Err(_))
 }
+
+///|
+test "W2-13 r3: consumer pin completeness against discovered Silverfire core imports and fail-closed empty manifests" {
+  let sha1 = "1111111111111111111111111111111111111111111111111111111111111111"
+  let sha2 = "2222222222222222222222222222222222222222222222222222222222222222"
+  let resolved : Map[String, ResolvedCoreModulePin] = Map([
+    (
+      "libs/mars",
+      {
+        module_path: "libs/mars",
+        module_name: "hoskinson/agentic_mars",
+        actual_version: "1.1.0",
+        actual_digest_sha256: sha1,
+      },
+    ),
+    (
+      "libs/evidence",
+      {
+        module_path: "libs/evidence",
+        module_name: "hoskinson/agentic_evidence",
+        actual_version: "0.1.0",
+        actual_digest_sha256: sha2,
+      },
+    ),
+  ])
+  let dep_graph : Map[String, Array[String]] = Map([
+    ("hoskinson/agentic_mars", ["hoskinson/agentic_evidence"]),
+    ("hoskinson/agentic_cli", ["hoskinson/agentic_mars", "hoskinson/agentic_evidence"]),
+    ("hoskinson/agentic_cache", ["hoskinson/agentic_evidence"]),
+  ])
+  let usages = discover_consumer_used_silverfire_modules(dep_graph)
+  assert_eq(usages.length(), 2)
+  assert_eq(usages[0].0, "hoskinson/agentic_cache")
+  assert_eq(usages[0].1, ["hoskinson/agentic_evidence"])
+  assert_eq(usages[1].0, "hoskinson/agentic_cli")
+  assert_eq(
+    usages[1].1,
+    ["hoskinson/agentic_evidence", "hoskinson/agentic_mars"],
+  )
+  let union_used = aggregate_used_silverfire_modules(usages)
+  assert_eq(
+    union_used,
+    ["hoskinson/agentic_evidence", "hoskinson/agentic_mars"],
+  )
+
+  // Empty manifests -> MUST fail closed with missing-consumer-manifest!
+  match validate_consumer_pin_manifests_complete([], resolved, usages) {
+    Ok(_) => fail("empty consumer manifests must fail closed")
+    Err(e) => assert_true(e.contains("missing-consumer-manifest"))
+  }
+
+  // Missing one used module (dropping hoskinson/agentic_evidence) -> MUST fail closed!
+  let partial : ConsumerPinManifest = {
+    consumer_name: "hoskinson/agentic_cli",
+    pins: [
+      {
+        module_path: "libs/mars",
+        module_name: "hoskinson/agentic_mars",
+        exact_version: "1.1.0",
+        digest_sha256: sha1,
+      },
+    ],
+  }
+  match
+    validate_consumer_module_pins(
+      partial,
+      resolved,
+      used_silverfire_modules=["hoskinson/agentic_mars", "hoskinson/agentic_evidence"],
+    ) {
+    Ok(_) => fail("partial pin manifest missing evidence must fail closed")
+    Err(e) => {
+      assert_true(e.contains("missing-consumer-pin"))
+      assert_true(e.contains("hoskinson/agentic_evidence"))
+    }
+  }
+  match validate_consumer_pin_manifests_complete([partial], resolved, usages) {
+    Ok(_) => fail("incomplete manifest list must fail closed")
+    Err(e) => {
+      assert_true(e.contains("missing-consumer-pin"))
+      assert_true(e.contains("hoskinson/agentic_evidence"))
+    }
+  }
+
+  // Complete manifest covering every discovered used Silverfire module -> PASSES!
+  let complete : ConsumerPinManifest = {
+    consumer_name: "selune-consumers",
+    pins: [
+      {
+        module_path: "libs/mars",
+        module_name: "hoskinson/agentic_mars",
+        exact_version: "1.1.0",
+        digest_sha256: sha1,
+      },
+      {
+        module_path: "libs/evidence",
+        module_name: "hoskinson/agentic_evidence",
+        exact_version: "0.1.0",
+        digest_sha256: sha2,
+      },
+    ],
+  }
+  match validate_consumer_pin_manifests_complete([complete], resolved, usages) {
+    Ok(_) => ()
+    Err(e) => fail("expected complete consumer manifest to pass: " + e)
+  }
+}

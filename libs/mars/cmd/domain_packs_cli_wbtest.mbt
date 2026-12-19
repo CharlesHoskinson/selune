@@ -152,9 +152,21 @@ test "T07 CLI: check-packaging verifies clean synthetic repo and rejects duplica
     _ => fail("write MarsAudit.lean failed")
   }
 
+  let mars_pin_digest = compute_dir_module_pin_digest(root + "/libs/mars")
+  let manifest_path = root + "/consumer_pins.json"
+  @fs.write_string_to_file(
+    manifest_path,
+    "{\"consumer_name\":\"selune-cli\",\"pins\":[{\"module_path\":\"libs/mars\",\"module_name\":\"hoskinson/agentic_mars\",\"exact_version\":\"1.0.0\",\"digest_sha256\":\"" +
+    mars_pin_digest +
+    "\"}]}",
+  ) catch {
+    _ => fail("write consumer_pins.json failed")
+  }
+
   // Clean synthetic repo MUST pass check-packaging (Q06-01, Q06-02, Q06-06, Q06-07)
   let (ok_rc, ok_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   if ok_rc != 0 {
     fail("expected clean synthetic repo to pass check-packaging, got: " + ok_out)
@@ -172,7 +184,8 @@ test "T07 CLI: check-packaging verifies clean synthetic repo and rejects duplica
     _ => fail("write dup MarsAudit.lean failed")
   }
   let (dup_rc, dup_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(dup_rc != 0)
   assert_true(dup_out.contains("\"mars_audit_count\":2"))
@@ -187,12 +200,14 @@ test "T07 CLI: check-packaging verifies clean synthetic repo and rejects duplica
     _ => fail("write bad moon.pkg failed")
   }
   let (cry_rc, cry_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(cry_rc != 0)
   assert_true(cry_out.contains("Q06-02"))
 
   // Cleanup temp synthetic tree
+  let _ = @fs.remove_file(manifest_path) catch { _ => () }
   let _ = @fs.remove_file(root + "/libs/mars/lean/MarsAudit.lean") catch { _ => () }
   let _ = @fs.remove_dir(root + "/libs/mars/lean") catch { _ => () }
   let _ = @fs.remove_dir(root + "/mars-next/lean") catch { _ => () }
@@ -368,7 +383,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
     _ => ()
   }
   let (lic_rc, lic_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(lic_rc != 0)
   assert_true(lic_out.contains("Q06-01"))
@@ -405,7 +421,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
     _ => ()
   }
   let (trans_rc, trans_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(trans_rc != 0)
   assert_true(trans_out.contains("\"transitive_core_ok\":false"))
@@ -440,7 +457,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
     _ => ()
   }
   let (eng_rc, eng_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--engines", "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--engines", "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(eng_rc != 0)
   assert_true(eng_out.contains("\"engines_ok\":false"))
@@ -461,8 +479,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
     _ => ()
   }
   let (flt_rc, flt_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--consumer-manifest",
-    bad_float_path, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", bad_float_path, "--format", "json",
   ])
   assert_true(flt_rc != 0)
   assert_true(flt_out.contains("\"consumer_manifests_ok\":false"))
@@ -476,8 +494,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
     _ => ()
   }
   let (dig_rc, dig_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--consumer-manifest",
-    bad_dig_path, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", bad_dig_path, "--format", "json",
   ])
   assert_true(dig_rc != 0)
   assert_true(dig_out.contains("Q06-04"))
@@ -496,7 +514,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
   )
   assert_eq(ln_rc, 0)
   let (sym_rc, sym_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--staged-prefix", bad_staged,
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--staged-prefix", bad_staged,
     "--format", "json",
   ])
   assert_true(sym_rc != 0)
@@ -511,13 +530,15 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
   @fs.write_string_to_file(noexec_bin, "#!/bin/sh\nexit 0\n") catch { _ => () }
   ignore(run_capture(["chmod", "0644", noexec_bin], root, []))
   let (nx_rc, nx_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--staged-prefix", noexec_staged,
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--staged-prefix", noexec_staged,
     "--format", "json",
   ])
   assert_true(nx_rc != 0)
   assert_true(nx_out.contains("Q06-05"))
   let (bad_sd_rc, bad_sd_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--staged-prefix", staged_dir,
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--staged-prefix", staged_dir,
     "--staged-digest",
     "mars1=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     "--format", "json",
@@ -534,8 +555,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
     _ => ()
   }
   let (md_rc, md_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--consumer-manifest",
-    miss_dig_path, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", miss_dig_path, "--format", "json",
   ])
   assert_true(md_rc != 0)
   assert_true(md_out.contains("Q06-04"))
@@ -543,7 +564,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
   // 6d. NEGATIVE CONTROL (Q06-01): missing repo LICENSE file
   let _ = @fs.remove_file(root + "/LICENSE") catch { _ => () }
   let (nolic_rc, nolic_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(nolic_rc != 0)
   assert_true(nolic_out.contains("Q06-01"))
@@ -571,7 +593,8 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
     _ => ()
   }
   let (mt_rc, mt_out) = exec_mars_inproc([
-    "mars1", "check-packaging", "--repo", root, "--engines", "--format", "json",
+    "mars1", "check-packaging", "--repo", root, "--engines", "--static-only",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(mt_rc != 0)
   assert_true(mt_out.contains("Q10-07"))
@@ -587,11 +610,204 @@ test "W2-13c CLI: check-packaging enforces license, transitive core/engine graph
   }
   let (fb_rc, fb_out) = exec_mars_inproc([
     "mars1", "check-packaging", "--repo", root, "--verify-frozen-builds",
-    "--format", "json",
+    "--consumer-manifest", manifest_path, "--format", "json",
   ])
   assert_true(fb_rc != 0)
   assert_true(fb_out.contains("\"frozen_builds_ok\":false"))
   assert_true(fb_out.contains("Q06-03"))
+
+  cleanup()
+}
+
+///|
+test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discovers consumer imports, rejects empty/incomplete manifests, passes complete manifest" {
+  let tmp = match host_mkdtemp("mars-w213-r3-") {
+    Some(d) => d
+    None => fail("cannot create temp dir")
+  }
+  let build_cache = tmp + "/build_cache"
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
+  }
+
+  // Compute exact real on-disk digests for all 5 discovered used Silverfire core modules.
+  let mars_dig = compute_dir_module_pin_digest("../../libs/mars")
+  let ev_dig = compute_dir_module_pin_digest("../../libs/evidence")
+  let id_dig = compute_dir_module_pin_digest("../../libs/identity")
+  let tc_dig = compute_dir_module_pin_digest("../../libs/toolchain")
+  let coord_dig = compute_dir_module_pin_digest("../../libs/coordinator")
+
+  let pin_mars = "{\"module_path\":\"libs/mars\",\"module_name\":\"hoskinson/agentic_mars\",\"exact_version\":\"1.1.0\",\"digest_sha256\":\"" +
+    mars_dig +
+    "\"}"
+  let pin_ev = "{\"module_path\":\"libs/evidence\",\"module_name\":\"hoskinson/agentic_evidence\",\"exact_version\":\"0.1.0\",\"digest_sha256\":\"" +
+    ev_dig +
+    "\"}"
+  let pin_id = "{\"module_path\":\"libs/identity\",\"module_name\":\"hoskinson/agentic_identity\",\"exact_version\":\"0.1.0\",\"digest_sha256\":\"" +
+    id_dig +
+    "\"}"
+  let pin_tc = "{\"module_path\":\"libs/toolchain\",\"module_name\":\"hoskinson/agentic_toolchain\",\"exact_version\":\"0.1.0\",\"digest_sha256\":\"" +
+    tc_dig +
+    "\"}"
+  let pin_coord = "{\"module_path\":\"libs/coordinator\",\"module_name\":\"hoskinson/selune_coordinator\",\"exact_version\":\"0.1.0\",\"digest_sha256\":\"" +
+    coord_dig +
+    "\"}"
+
+  // 1. NEGATIVE: empty consumer manifests on real repo MUST fail closed, WITH default frozen builds ON (7/7 passing)!
+  let (empty_rc, empty_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--target-dir", build_cache, "--format", "json",
+  ])
+  if empty_rc == 0 {
+    cleanup()
+    fail("expected empty consumer manifests on real repo to fail closed, got: " + empty_out)
+  }
+  assert_true(empty_out.contains("\"consumer_manifests_ok\":false"))
+  assert_true(empty_out.contains("missing-consumer-manifest"))
+  assert_true(empty_out.contains("\"frozen_builds_checked\":7"))
+  assert_true(empty_out.contains("\"frozen_builds_ok\":true"))
+  assert_true(empty_out.contains("\"engines_ok\":true"))
+  assert_true(empty_out.contains("hoskinson/agentic_evidence"))
+  assert_true(empty_out.contains("hoskinson/agentic_mars"))
+  assert_true(empty_out.contains("hoskinson/selune_coordinator"))
+
+  // 2. NEGATIVE: drop ONE real pin (hoskinson/agentic_evidence) -> MUST fail closed with missing-consumer-pin!
+  let drop_ev_p = tmp + "/drop_evidence.json"
+  @fs.write_string_to_file(
+    drop_ev_p,
+    "{\"consumer_name\":\"selune-consumers\",\"pins\":[" +
+    pin_mars +
+    "," +
+    pin_id +
+    "," +
+    pin_tc +
+    "," +
+    pin_coord +
+    "]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write drop_evidence.json failed")
+    }
+  }
+  let (de_rc, de_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--static-only", "--consumer-manifest", drop_ev_p, "--format", "json",
+  ])
+  assert_true(de_rc != 0)
+  assert_true(de_out.contains("\"consumer_manifests_ok\":false"))
+  assert_true(de_out.contains("missing-consumer-pin"))
+  assert_true(de_out.contains("hoskinson/agentic_evidence"))
+
+  // 3. NEGATIVE: drop ONE different real pin (hoskinson/selune_coordinator) -> MUST fail closed!
+  let drop_coord_p = tmp + "/drop_coordinator.json"
+  @fs.write_string_to_file(
+    drop_coord_p,
+    "{\"consumer_name\":\"selune-consumers\",\"pins\":[" +
+    pin_mars +
+    "," +
+    pin_ev +
+    "," +
+    pin_id +
+    "," +
+    pin_tc +
+    "]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write drop_coordinator.json failed")
+    }
+  }
+  let (dc_rc, dc_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--static-only", "--consumer-manifest", drop_coord_p, "--format", "json",
+  ])
+  assert_true(dc_rc != 0)
+  assert_true(dc_out.contains("missing-consumer-pin"))
+  assert_true(dc_out.contains("hoskinson/selune_coordinator"))
+
+  // 4. NEGATIVE: per-consumer manifest for hoskinson/agentic_cli omitting hoskinson/agentic_toolchain
+  // even when another manifest pins toolchain -> per-consumer completeness MUST reject!
+  let partial_cli_p = tmp + "/partial_cli.json"
+  let rest_p = tmp + "/rest_pins.json"
+  @fs.write_string_to_file(
+    partial_cli_p,
+    "{\"consumer_name\":\"hoskinson/agentic_cli\",\"pins\":[" +
+    pin_mars +
+    "," +
+    pin_id +
+    "]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write partial_cli.json failed")
+    }
+  }
+  @fs.write_string_to_file(
+    rest_p,
+    "{\"consumer_name\":\"other-consumers\",\"pins\":[" +
+    pin_ev +
+    "," +
+    pin_tc +
+    "," +
+    pin_coord +
+    "]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write rest_pins.json failed")
+    }
+  }
+  let (pcli_rc, pcli_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--static-only", "--consumer-manifest", partial_cli_p,
+    "--consumer-manifest", rest_p, "--format", "json",
+  ])
+  assert_true(pcli_rc != 0)
+  assert_true(pcli_out.contains("missing-consumer-pin"))
+  assert_true(pcli_out.contains("hoskinson/agentic_toolchain"))
+
+  // 5. POSITIVE on REAL repository layout: complete consumer pin manifest covering ALL discovered
+  // used Silverfire core modules AND default real `--frozen` builds of all 7 core modules PASS!
+  let complete_p = tmp + "/complete_pins.json"
+  @fs.write_string_to_file(
+    complete_p,
+    "{\"consumer_name\":\"selune-consumers\",\"pins\":[" +
+    pin_mars +
+    "," +
+    pin_ev +
+    "," +
+    pin_id +
+    "," +
+    pin_tc +
+    "," +
+    pin_coord +
+    "]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write complete_pins.json failed")
+    }
+  }
+  let (ok_rc, ok_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--target-dir", build_cache, "--consumer-manifest", complete_p,
+    "--format", "json",
+  ])
+  if ok_rc != 0 {
+    cleanup()
+    fail("expected complete real-repo check-packaging to pass, got: " + ok_out)
+  }
+  assert_true(ok_out.contains("\"ok\":true"))
+  assert_true(ok_out.contains("\"core_modules_checked\":7"))
+  assert_true(ok_out.contains("\"transitive_core_ok\":true"))
+  assert_true(ok_out.contains("\"engines_checked\":true"))
+  assert_true(ok_out.contains("\"engines_ok\":true"))
+  assert_true(ok_out.contains("\"frozen_builds_checked\":7"))
+  assert_true(ok_out.contains("\"frozen_builds_ok\":true"))
+  assert_true(ok_out.contains("\"consumer_manifests_checked\":1"))
+  assert_true(ok_out.contains("\"consumer_manifests_ok\":true"))
+  assert_true(ok_out.contains("\"mars_audit_count\":1"))
 
   cleanup()
 }
