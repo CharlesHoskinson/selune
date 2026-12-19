@@ -1,9 +1,16 @@
-///| Positive and negative tests for Q06-08 & Q06-09 in-tree DBOS ReplayVerifier adapter.
+///| Positive and negative tests for Q06-08 & Q06-09 in-tree DBOS adapter
+/// (`CellRunner`, `ArtifactStore`, and all three `ReplayVerifier` interfaces).
 
 ///|
 fn build_verified_evidence_and_parent(
   tree : String,
   toolchain_digest : String,
+  command? : Array[String] = ["moon", "test", "--deny-warn"],
+  exit_code? : Int = 0,
+  result? : @ev.EvidenceStatus = @ev.EvidenceStatus::Passed,
+  row? : String = "Q06-09",
+  method_name? : String = "unit-test",
+  backend? : String = "moon-test",
 ) -> (
   @ev.VerifiedReceipt,
   @ev.VerifiedReceipt,
@@ -29,9 +36,9 @@ fn build_verified_evidence_and_parent(
   let prov : @ev.ReceiptProvenance = {
     started_at: "2026-12-19T12:00:00Z",
     finished_at: "2026-12-19T12:00:03Z",
-    exit_code: 0,
-    tool: "moon-test",
-    command: ["moon", "test", "--deny-warn"],
+    exit_code,
+    tool: backend,
+    command,
     host: "tyr",
   }
 
@@ -42,7 +49,7 @@ fn build_verified_evidence_and_parent(
       tree~,
       toolchain_digest~,
       checker_digest=@ev.sha256_utf8_hex("checker-v1"),
-      row="Q06-09",
+      row~,
       target="silverfire-v1",
       claim="replay-test",
       budget="16G",
@@ -68,13 +75,13 @@ fn build_verified_evidence_and_parent(
   let ev_rec = match
     @ev.ReceiptV2::create(
       kind=@ev.ReceiptKind::Evidence,
-      result=@ev.EvidenceStatus::Passed,
+      result~,
       evidence_level=@ev.EvidenceLevel::L0,
       tree~,
       dirty_count=0,
-      row="Q06-09",
-      method_name="unit-test",
-      backend="moon-test",
+      row~,
+      method_name~,
+      backend~,
       checker_digest=@ev.sha256_utf8_hex("checker-v1"),
       toolchain_digest~,
       limits~,
@@ -101,7 +108,7 @@ fn build_verified_evidence_and_parent(
 
   let approval : @ev.AuditApprovalRecord = {
     approval_id: "appr-q06-09",
-    subject: "Q06-09",
+    subject: row,
     tree_oid: tree,
     decision: @ev.AuditDecision::Approved,
     auditor_id: "sf-astra-audit",
@@ -124,38 +131,88 @@ fn build_verified_evidence_and_parent(
 }
 
 ///|
-test "q06_09_dbos_adapter_implements_evidence_coordinator_and_runtime_replay_verifiers" {
+fn make_deterministic_process_service(
+  expected_prog : String,
+  exit_code : Ref[Int],
+  stdout_ref : Ref[String],
+  call_count : Ref[Int],
+) -> @rt.ProcessService {
+  {
+    exec: fn(req : @rt.ProcessRequest) {
+      call_count.val = call_count.val + 1
+      if req.program != expected_prog {
+        return @rt.Outcome::Failure({
+          message: "unexpected program: " + req.program,
+          timed_out: false,
+        })
+      }
+      @rt.Outcome::Success({
+        exit_code: exit_code.val,
+        stdout: stdout_ref.val,
+        stderr: "",
+        duration_ms: 5L,
+      })
+    },
+  }
+}
+
+///|
+test "q06_09_dbos_adapter_executes_cell_runner_stores_artifacts_and_replays_all_three_verifiers" {
   let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
   let tc = @ev.sha256_utf8_hex("toolchain-lock-v1")
+  let cmd = ["moon", "test", "--deny-warn"]
   let (verified_ev, verified_parent, issuers, _trust, store, appr_sha, ev_bytes) = build_verified_evidence_and_parent(
-    tree, tc,
+    tree,
+    tc,
+    command=cmd,
   )
   let ev_sha = verified_ev.receipt().receipt_sha256()
-  let log_bytes = b"dbos replay log: MATCHES EXPECTED on 48f29a35"
-  let log_sha = @ev.sha256_bytes_hex(log_bytes)
 
-  let adapter = DbosReplayAdapter::new(agenda_id="silverfire-v1-agenda")
-  assert_true(
-    adapter.record_entry({
-      workflow_id: "wf-t09-001",
-      cell_id: "cell-platform",
-      row: "Q06-09",
-      method_name: "unit-test",
-      backend: "moon-test",
-      tree_oid: tree,
-      toolchain_digest: tc,
-      evidence_receipt_sha256: ev_sha,
-      raw_receipt_bytes: Some(ev_bytes),
-      observed_result: @ev.EvidenceStatus::Passed,
-      observed_level: @ev.EvidenceLevel::L0,
-      replay_log_bytes: log_bytes,
-      replay_log_sha256: log_sha,
-      exit_code: 0,
-    })
-    is Ok(_),
+  let exit_ref : Ref[Int] = Ref(0)
+  let stdout_ref : Ref[String] = Ref("Total tests: 12, passed: 12, failed: 0.\n")
+  let exec_calls : Ref[Int] = Ref(0)
+  let proc_svc = make_deterministic_process_service(
+    "moon", exit_ref, stdout_ref, exec_calls,
   )
 
-  // 1. Positive: `@ev.issue_gate_receipt` accepts `DbosReplayAdapter` via core `@ev.ReplayVerifier`
+  let adapter = DbosReplayAdapter::with_process_service(
+    agenda_id="silverfire-v1-agenda",
+    process_service=proc_svc,
+  )
+  let spec : @rt.CellRunSpec = {
+    workflow_id: "wf-t09-001",
+    cell_id: "cell-platform",
+    subject: "Q06-09",
+    command: cmd,
+    cwd: None,
+    env: Map([]),
+    timeout_ms: 60000L,
+  }
+
+  // Execute via CellRunner + persist receipt & log via ArtifactStore
+  let recorded = match
+    adapter.execute_and_record(
+      spec,
+      row="Q06-09",
+      method_name="unit-test",
+      backend="moon-test",
+      tree_oid=tree,
+      toolchain_digest=tc,
+      raw_receipt_bytes=ev_bytes,
+      observed_result=@ev.EvidenceStatus::Passed,
+      observed_level=@ev.EvidenceLevel::L0,
+    ) {
+    Ok(e) => e
+    Err(msg) => abort("execute_and_record failed: " + msg)
+  }
+  assert_eq(exec_calls.val, 1)
+  // ArtifactStore interface holds both receipt bytes and execution log bytes
+  let raw_rcpt_sha = @ev.sha256_bytes_hex(ev_bytes)
+  assert_true(@rt.ArtifactStore::has_artifact(adapter, raw_rcpt_sha))
+  assert_true(@rt.ArtifactStore::has_artifact(adapter, recorded.replay_log_sha256))
+  assert_true(@rt.ArtifactStore::get_artifact(adapter, raw_rcpt_sha) is Ok(_))
+
+  // 1. Positive: `@ev.issue_gate_receipt` performs live replay via `@ev.ReplayVerifier`
   let gate_res = @ev.issue_gate_receipt(
     verifier=adapter,
     issuer={ id: "master-coord", role: @ev.IssuerRole::MasterCoordinator },
@@ -179,8 +236,9 @@ test "q06_09_dbos_adapter_implements_evidence_coordinator_and_runtime_replay_ver
     attachment_store=store,
   )
   assert_true(gate_res is Ok(_))
+  assert_eq(exec_calls.val, 2)
 
-  // 2. Positive: `@coord.close_unified_cell_with_verifier` accepts `DbosReplayAdapter` via `@coord.ReplayVerifier`
+  // 2. Positive: `@coord.close_unified_cell_with_verifier` performs live replay via `@coord.ReplayVerifier`
   let cell : @coord.UnifiedCell = {
     cell_id: "cell-platform",
     role: @coord.CellRole::Worker,
@@ -205,86 +263,312 @@ test "q06_09_dbos_adapter_implements_evidence_coordinator_and_runtime_replay_ver
     Ok(c) => assert_eq(c.plan_state, @coord.CellState::Done)
     Err(e) => abort("expected cell closure to succeed: " + e)
   }
+  assert_eq(exec_calls.val, 3)
 
-  // 3. Positive: `@rt.verify_replay_via_interface` accepts `DbosReplayAdapter` via `@rt.ReplayVerifier`
+  // 3. Positive: `@rt.verify_replay_via_interface` performs live replay via `@rt.ReplayVerifier`
   let rt_claim : @rt.ReplayClaim = {
     tree_oid: tree,
     toolchain_digest: tc,
     subject: "Q06-09",
-    command: ["moon", "test", "--deny-warn"],
+    command: cmd,
     expected_result: @rt.EvidenceStatus::Passed,
     expected_level: "L0",
     evidence_receipt_sha256: ev_sha,
   }
   assert_true(@rt.verify_replay_via_interface(adapter, rt_claim) is Ok(_))
+  assert_eq(exec_calls.val, 4)
+
+  // 4. Negative live divergence: if replay command now exits non-zero, ALL 3 interfaces MUST reject!
+  exit_ref.val = 1
+  assert_true(@rt.verify_replay_via_interface(adapter, rt_claim) is Err(_))
+  assert_true(
+    @coord.ReplayVerifier::verify_replay(adapter, "cell-platform", tree, tc)
+    is @coord.ReplayOutcome::Diverged(..),
+  )
+  let ev_req : @ev.ReplayRequest = {
+    tree,
+    toolchain_digest: tc,
+    row: "Q06-09",
+    method_name: "unit-test",
+    backend: "moon-test",
+    evidence_receipt_sha256: ev_sha,
+    expected_result: @ev.EvidenceStatus::Passed,
+    expected_level: @ev.EvidenceLevel::L0,
+  }
+  assert_true(@ev.ReplayVerifier::replay(adapter, ev_req) is Err(_))
+
+  // 5. Negative observation divergence: exit 0 but different stdout -> Diverged!
+  exit_ref.val = 0
+  stdout_ref.val = "DIFFERENT OUTPUT ON REPLAY\n"
+  match @rt.ReplayVerifier::verify_replay_claim(adapter, rt_claim) {
+    @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
+      assert_eq(field, "observations")
+    other => abort("expected ReplayDiverged(observations), got: " + @debug.to_string(other))
+  }
 }
 
 ///|
-test "q06_09_dbos_adapter_rejects_diverging_tree_verdict_and_tampered_log" {
+test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_changed_cmd_subject_bad_exit_and_receipt_identity_mismatch" {
   let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
-  let other_tree = "1111111111111111111111111111111111111111"
   let tc = @ev.sha256_utf8_hex("toolchain-lock-v1")
-  let (verified_ev, verified_parent, issuers, _trust, store, appr_sha, _ev_bytes) = build_verified_evidence_and_parent(
-    tree, tc,
+  let cmd = ["moon", "test", "--deny-warn"]
+  let (verified_ev, _verified_parent, _issuers, _trust, _store, _appr_sha, ev_bytes) = build_verified_evidence_and_parent(
+    tree,
+    tc,
+    command=cmd,
   )
   let ev_sha = verified_ev.receipt().receipt_sha256()
-  let log_bytes = b"dbos replay log: diverged verdict"
+  let log_bytes = b"fabricated literal log never executed"
   let log_sha = @ev.sha256_bytes_hex(log_bytes)
 
-  // Diverged verdict (observed Failed vs expected Passed)
-  let div_adapter = DbosReplayAdapter::new(agenda_id="silverfire-v1-agenda")
+  // 0. Absent run returns Unavailable / NotReplayed / Err across all 3 ReplayVerifier interfaces
+  let empty_adapter = DbosReplayAdapter::new(agenda_id="w2-06-empty")
   assert_true(
-    div_adapter.record_entry({
-      workflow_id: "wf-t09-bad",
-      cell_id: "cell-platform",
+    @coord.ReplayVerifier::verify_replay(empty_adapter, "missing-cell", tree, tc)
+    is @coord.ReplayOutcome::NotReplayed,
+  )
+  let absent_claim : @rt.ReplayClaim = {
+    tree_oid: tree,
+    toolchain_digest: tc,
+    subject: "Q06-09",
+    command: cmd,
+    expected_result: @rt.EvidenceStatus::Passed,
+    expected_level: "L0",
+    evidence_receipt_sha256: ev_sha,
+  }
+  assert_true(
+    @rt.ReplayVerifier::verify_replay_claim(empty_adapter, absent_claim)
+    is @rt.ReplayCheckOutcome::ReplayUnavailable(..),
+  )
+  assert_true(
+    @ev.ReplayVerifier::replay(empty_adapter, {
+      tree,
+      toolchain_digest: tc,
       row: "Q06-09",
       method_name: "unit-test",
       backend: "moon-test",
-      tree_oid: tree,
-      toolchain_digest: tc,
       evidence_receipt_sha256: ev_sha,
-      raw_receipt_bytes: None,
-      observed_result: @ev.EvidenceStatus::Failed,
-      observed_level: @ev.EvidenceLevel::L0,
-      replay_log_bytes: log_bytes,
-      replay_log_sha256: log_sha,
-      exit_code: 1,
+      expected_result: @ev.EvidenceStatus::Passed,
+      expected_level: @ev.EvidenceLevel::L0,
     })
+    is Err(_),
+  )
+
+  // 1. Missing raw_receipt_bytes MUST be rejected by record_entry, parse_dbos_entry_json, and all 3 ReplayVerifier interfaces
+  let missing_rcpt = DbosReplayAdapter::new(agenda_id="w2-06-neg")
+  let missing_entry : DbosAgendaEntry = {
+    workflow_id: "wf-no-rcpt",
+    cell_id: "cell-no-rcpt",
+    row: "Q06-09",
+    subject: "Q06-09",
+    command: cmd,
+    method_name: "unit-test",
+    backend: "moon-test",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    evidence_receipt_sha256: ev_sha,
+    raw_receipt_bytes: None,
+    observed_result: @ev.EvidenceStatus::Passed,
+    observed_level: @ev.EvidenceLevel::L0,
+    replay_log_bytes: log_bytes,
+    replay_log_sha256: log_sha,
+    exit_code: 0,
+    completed: true,
+  }
+  assert_true(missing_rcpt.record_entry(missing_entry) is Err(_))
+  missing_rcpt.record_unverified_entry_for_test(missing_entry)
+  assert_true(
+    @coord.ReplayVerifier::verify_replay(missing_rcpt, "cell-no-rcpt", tree, tc)
+    is @coord.ReplayOutcome::NotReplayed,
+  )
+  assert_true(
+    @rt.ReplayVerifier::verify_replay_claim(missing_rcpt, absent_claim)
+    is @rt.ReplayCheckOutcome::ReplayUnavailable(..),
+  )
+  assert_true(parse_dbos_entry_json("{}", None) is Err(_))
+
+  // 2. Caller-supplied literal log with NO runner/live replay MUST NOT match (Unavailable / NotReplayed / Err)
+  let literal_only = DbosReplayAdapter::new(agenda_id="w2-06-literal")
+  let literal_entry : DbosAgendaEntry = {
+    workflow_id: "wf-literal",
+    cell_id: "cell-literal",
+    row: "Q06-09",
+    subject: "Q06-09",
+    command: cmd,
+    method_name: "unit-test",
+    backend: "moon-test",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    evidence_receipt_sha256: ev_sha,
+    raw_receipt_bytes: Some(ev_bytes),
+    observed_result: @ev.EvidenceStatus::Passed,
+    observed_level: @ev.EvidenceLevel::L0,
+    replay_log_bytes: log_bytes,
+    replay_log_sha256: log_sha,
+    exit_code: 0,
+    completed: true,
+  }
+  assert_true(literal_only.record_entry(literal_entry) is Ok(_))
+  assert_true(
+    @coord.ReplayVerifier::verify_replay(literal_only, "cell-literal", tree, tc)
+    is @coord.ReplayOutcome::NotReplayed,
+  )
+  assert_true(
+    @rt.ReplayVerifier::verify_replay_claim(literal_only, absent_claim)
+    is @rt.ReplayCheckOutcome::ReplayUnavailable(..),
+  )
+  assert_true(@rt.verify_replay_via_interface(literal_only, absent_claim) is Err(_))
+
+  // 3. Contradictory exit_code (exit_code=1 with Passed) MUST be rejected
+  let bad_exit = DbosReplayAdapter::new(agenda_id="w2-06-exit")
+  let bad_exit_entry : DbosAgendaEntry = { ..literal_entry, exit_code: 1 }
+  assert_true(bad_exit.record_entry(bad_exit_entry) is Err(_))
+  bad_exit.record_unverified_entry_for_test(bad_exit_entry)
+  assert_true(
+    @coord.ReplayVerifier::verify_replay(bad_exit, "cell-literal", tree, tc)
+    is @coord.ReplayOutcome::Diverged(..),
+  )
+  match @rt.ReplayVerifier::verify_replay_claim(bad_exit, absent_claim) {
+    @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
+      assert_eq(field, "exit_code")
+    other => abort("expected ReplayDiverged(exit_code), got: " + @debug.to_string(other))
+  }
+
+  // 4. Mismatched row / method_name / backend against raw_receipt_bytes MUST be rejected
+  let bad_row = DbosReplayAdapter::new(agenda_id="w2-06-row")
+  let bad_row_entry : DbosAgendaEntry = { ..literal_entry, row: "Q99-99", subject: "Q99-99" }
+  assert_true(bad_row.record_entry(bad_row_entry) is Err(_))
+  bad_row.record_unverified_entry_for_test(bad_row_entry)
+  assert_true(
+    @coord.ReplayVerifier::verify_replay(bad_row, "cell-literal", tree, tc)
+    is @coord.ReplayOutcome::Diverged(..),
+  )
+  let bad_method = DbosReplayAdapter::new(agenda_id="w2-06-method")
+  let bad_method_entry : DbosAgendaEntry = { ..literal_entry, method_name: "wrong-method" }
+  assert_true(bad_method.record_entry(bad_method_entry) is Err(_))
+  let bad_backend = DbosReplayAdapter::new(agenda_id="w2-06-backend")
+  let bad_backend_entry : DbosAgendaEntry = { ..literal_entry, backend: "wrong-backend" }
+  assert_true(bad_backend.record_entry(bad_backend_entry) is Err(_))
+
+  // 5. Changed command or changed subject in ReplayClaim MUST return ReplayDiverged
+  let exit_ref : Ref[Int] = Ref(0)
+  let stdout_ref : Ref[String] = Ref("ok\n")
+  let calls : Ref[Int] = Ref(0)
+  let runner_adapter = DbosReplayAdapter::with_process_service(
+    agenda_id="w2-06-cmd-subj",
+    process_service=make_deterministic_process_service("moon", exit_ref, stdout_ref, calls),
+  )
+  assert_true(
+    runner_adapter.execute_and_record(
+      {
+        workflow_id: "wf-cmd-subj",
+        cell_id: "cell-cmd-subj",
+        subject: "Q06-09",
+        command: cmd,
+        cwd: None,
+        env: Map([]),
+        timeout_ms: 60000L,
+      },
+      row="Q06-09",
+      method_name="unit-test",
+      backend="moon-test",
+      tree_oid=tree,
+      toolchain_digest=tc,
+      raw_receipt_bytes=ev_bytes,
+      observed_result=@ev.EvidenceStatus::Passed,
+      observed_level=@ev.EvidenceLevel::L0,
+    )
     is Ok(_),
   )
+  let bad_claim_cmd : @rt.ReplayClaim = {
+    ..absent_claim,
+    command: ["completely-different-command", "--bogus"],
+  }
+  match @rt.ReplayVerifier::verify_replay_claim(runner_adapter, bad_claim_cmd) {
+    @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
+      assert_eq(field, "command")
+    other => abort("expected ReplayDiverged(command), got: " + @debug.to_string(other))
+  }
+  let bad_claim_subj : @rt.ReplayClaim = {
+    ..absent_claim,
+    subject: "WRONG-SUBJECT",
+  }
+  match @rt.ReplayVerifier::verify_replay_claim(runner_adapter, bad_claim_subj) {
+    @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
+      assert_eq(field, "subject")
+    other => abort("expected ReplayDiverged(subject), got: " + @debug.to_string(other))
+  }
 
-  // Gate issuance MUST fail on diverging replay
-  let bad_gate = @ev.issue_gate_receipt(
-    verifier=div_adapter,
-    issuer={ id: "master-coord", role: @ev.IssuerRole::MasterCoordinator },
-    registry=issuers,
-    evidence_receipts=[verified_ev],
-    parent_receipt=verified_parent,
-    audit_approval_sha256=appr_sha,
-    row="Q06-09",
-    method_name="unit-test",
-    backend="moon-test",
-    checker_digest=@ev.sha256_utf8_hex("checker-v1"),
-    limits={ timeout_s: 60, memory_mb: Some(2048), cpu_cores: Some(4) },
-    provenance={
-      started_at: "2026-12-19T12:00:04Z",
-      finished_at: "2026-12-19T12:00:05Z",
-      exit_code: 0,
-      tool: "dbos-replay",
-      command: ["dbos-replay", "verify"],
-      host: "tyr",
-    },
-    attachment_store=store,
+  // 6. Corrupt ArtifactStore bytes MUST fail closed
+  let corrupt_store = DbosArtifactStore::new()
+  let real_sha = match @rt.ArtifactStore::put_artifact(corrupt_store, ev_bytes) {
+    Ok(s) => s
+    Err(e) => abort(e)
+  }
+  corrupt_store.put_corrupt_for_test(real_sha, b"corrupted bytes")
+  assert_true(@rt.ArtifactStore::get_artifact(corrupt_store, real_sha) is Err(_))
+}
+
+///|
+test "q06_09_dbos_adapter_supports_independently_obtained_completed_run_from_runner_and_store" {
+  let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
+  let tc = @ev.sha256_utf8_hex("toolchain-lock-v1")
+  let cmd = ["moon", "test", "--deny-warn"]
+  let (verified_ev, _verified_parent, _issuers, _trust, _store, appr_sha, ev_bytes) = build_verified_evidence_and_parent(
+    tree,
+    tc,
+    command=cmd,
   )
-  assert_true(bad_gate is Err(_))
+  let ev_sha = verified_ev.receipt().receipt_sha256()
 
-  // Coordinator cell closure MUST fail on diverging tree or non-positive verdict
+  // Independently run through DbosCellRunner + DbosArtifactStore
+  let exit_ref : Ref[Int] = Ref(0)
+  let stdout_ref : Ref[String] = Ref("real runner output\n")
+  let calls : Ref[Int] = Ref(0)
+  let runner = DbosCellRunner::new(
+    process_service=make_deterministic_process_service("moon", exit_ref, stdout_ref, calls),
+  )
+  let ext_store = DbosArtifactStore::new()
+  let completed = match
+    runner.execute_completed(
+      {
+        workflow_id: "wf-ext-001",
+        cell_id: "cell-ext",
+        subject: "Q06-09",
+        command: cmd,
+        cwd: None,
+        env: Map([]),
+        timeout_ms: 60000L,
+      },
+      ext_store,
+    ) {
+    Ok(c) => c
+    Err(e) => abort(e)
+  }
+  assert_eq(calls.val, 1)
+
+  // Adapter without live re-execution accepts the opaque DbosCompletedRun
+  let adapter = DbosReplayAdapter::new(agenda_id="completed-store-agenda")
+  assert_true(
+    adapter.record_completed_run(
+      completed,
+      row="Q06-09",
+      method_name="unit-test",
+      backend="moon-test",
+      tree_oid=tree,
+      toolchain_digest=tc,
+      raw_receipt_bytes=ev_bytes,
+      observed_result=@ev.EvidenceStatus::Passed,
+      observed_level=@ev.EvidenceLevel::L0,
+    )
+    is Ok(_),
+  )
   let cell : @coord.UnifiedCell = {
-    cell_id: "cell-platform",
+    cell_id: "cell-ext",
     role: @coord.CellRole::Worker,
     plan_state: @coord.CellState::Active,
     runtime_state: @coord.RuntimeCellState::Submitted,
-    owned_paths: ["libs/warden"],
+    owned_paths: ["libs/adapter/dbos"],
     assigned_task: "T09",
     repair_for: None,
     blocked_by: [],
@@ -296,49 +580,20 @@ test "q06_09_dbos_adapter_rejects_diverging_tree_verdict_and_tampered_log" {
     @coord.close_unified_cell_with_verifier(
       cell,
       @coord.AuditApproval::Approved(audit_receipt_sha256=appr_sha),
-      div_adapter,
+      adapter,
       tree,
       tc,
     )
-    is Err(_),
+    is Ok(_),
   )
-  assert_true(
-    @coord.close_unified_cell_with_verifier(
-      cell,
-      @coord.AuditApproval::Approved(audit_receipt_sha256=appr_sha),
-      div_adapter,
-      other_tree,
-      tc,
-    )
-    is Err(_),
-  )
-
-  // Tampered replay log bytes MUST be rejected even when stored directly
-  let tamper_adapter = DbosReplayAdapter::new(agenda_id="tamper-agenda")
-  tamper_adapter.record_unverified_entry_for_test({
-    workflow_id: "wf-tamper",
-    cell_id: "cell-platform",
-    row: "Q06-09",
-    method_name: "unit-test",
-    backend: "moon-test",
-    tree_oid: tree,
-    toolchain_digest: tc,
-    evidence_receipt_sha256: ev_sha,
-    raw_receipt_bytes: None,
-    observed_result: @ev.EvidenceStatus::Passed,
-    observed_level: @ev.EvidenceLevel::L0,
-    replay_log_bytes: b"tampered bytes",
-    replay_log_sha256: log_sha,
-    exit_code: 0,
-  })
-  let rt_claim : @rt.ReplayClaim = {
+  let claim : @rt.ReplayClaim = {
     tree_oid: tree,
     toolchain_digest: tc,
     subject: "Q06-09",
-    command: ["moon", "test"],
+    command: cmd,
     expected_result: @rt.EvidenceStatus::Passed,
     expected_level: "L0",
     evidence_receipt_sha256: ev_sha,
   }
-  assert_true(@rt.verify_replay_via_interface(tamper_adapter, rt_claim) is Err(_))
+  assert_true(@rt.verify_replay_via_interface(adapter, claim) is Ok(_))
 }

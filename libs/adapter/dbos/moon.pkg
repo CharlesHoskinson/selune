@@ -8,3 +8,14 @@ import {
   "hoskinson/selune_coordinator" @coord,
   "hoskinson/agentic_runtime" @rt,
 }
+
+#cfg(target="native")
+import {
+  "hoskinson/agentic_runtime/host_proc" @hp,
+} for "wbtest"
+
+options(
+  targets: {
+    "dbos_replay_native_wbtest.mbt": [ "native" ],
+  },
+)

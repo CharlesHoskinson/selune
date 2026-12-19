@@ -38,6 +38,49 @@ pub(all) enum ReplayCheckOutcome {
 }
 
 ///|
+/// Specification for executing a cell command through a `CellRunner` (`Q06-09`).
+#derive(Eq, Debug)
+pub(all) struct CellRunSpec {
+  workflow_id : String
+  cell_id : String
+  subject : String
+  command : Array[String]
+  cwd : String?
+  env : Map[String, String]
+  timeout_ms : Int64
+}
+
+///|
+/// Completed execution record returned by a `CellRunner` (`Q06-09`).
+#derive(Eq, Debug)
+pub(all) struct CellRunRecord {
+  workflow_id : String
+  cell_id : String
+  subject : String
+  command : Array[String]
+  exit_code : Int
+  stdout : String
+  stderr : String
+  log_bytes : Bytes
+  log_sha256 : String
+  completed : Bool
+}
+
+///|
+/// Core `CellRunner` interface implemented by externalized adapters (`Q06-08`/`Q06-09`).
+pub(open) trait CellRunner {
+  run_cell(Self, CellRunSpec) -> Result[CellRunRecord, String]
+}
+
+///|
+/// Core content-addressed `ArtifactStore` interface implemented by externalized adapters (`Q06-08`/`Q06-09`).
+pub(open) trait ArtifactStore {
+  put_artifact(Self, Bytes) -> Result[String, String]
+  get_artifact(Self, String) -> Result[Bytes, String]
+  has_artifact(Self, String) -> Bool
+}
+
+///|
 /// Core `ReplayVerifier` interface implemented by externalized replay adapters
 /// outside the core libraries (`Q06-08`/`Q06-09`).
 pub(open) trait ReplayVerifier {
@@ -177,6 +220,12 @@ pub fn[V : ReplayVerifier] verify_replay_via_interface(
     claim.toolchain_digest == "" ||
     claim.evidence_receipt_sha256 == "" {
     return Err("replay claim missing required tree_oid, toolchain_digest, or receipt sha256")
+  }
+  if claim.subject == "" {
+    return Err("replay claim missing required subject")
+  }
+  if claim.command.length() == 0 || claim.command[0] == "" {
+    return Err("replay claim missing required command")
   }
   let outcome = verifier.verify_replay_claim(claim)
   match outcome {

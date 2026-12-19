@@ -6,6 +6,7 @@ fn build_q14_test_receipt(
   tree : String,
   metric_key : String,
   metric_count : Int,
+  reads? : Array[@ev.ReadEntry] = [],
 ) -> (Bytes, String, String, @ev.IssuerRegistry, @ev.TrustCatalog) {
   let issuers = @ev.IssuerRegistry::new()
   issuers.register_backend_lane("lane-manual")
@@ -26,7 +27,7 @@ fn build_q14_test_receipt(
       checker_digest=@ev.sha256_utf8_hex("checker-v1"),
       toolchain_digest=@ev.sha256_utf8_hex("toolchain-v1"),
       limits={ timeout_s: 60, memory_mb: Some(2048), cpu_cores: Some(4) },
-      reads=[],
+      reads~,
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=[],
@@ -52,16 +53,22 @@ fn build_q14_test_receipt(
 
 ///|
 test "q14_16_17_18_manual_generator_and_release_gate_anchor_and_metric_checks" {
-  let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
-  let (raw, raw_sha, _rcpt_sha, issuers, trust) = build_q14_test_receipt(
-    tree, "x-sf.goals_proved", 11,
-  )
+  let tree = "b5f10ec886d15707169e7e2fdc0ae9d45add8738"
+  let reg_src = "///| Header\npub struct WardenCheckRegistry {\n  priv definitions : Map[String, CheckDefinitionRecord]\n}\n"
   let repo_files : Map[String, String] = Map([
-    (
-      "libs/warden/q09_registry.mbt",
-      "///| Header\npub struct WardenCheckRegistry {\n  priv definitions : Map[String, CheckDefinitionRecord]\n}\n",
-    ),
+    ("libs/warden/q09_registry.mbt", reg_src),
   ])
+  let (raw, raw_sha, _rcpt_sha, issuers, trust) = build_q14_test_receipt(
+    tree,
+    "x-sf.goals_proved",
+    11,
+    reads=[
+      {
+        path: "libs/warden/q09_registry.mbt",
+        sha256: @ev.sha256_utf8_hex(reg_src),
+      },
+    ],
+  )
   let store = @ev.AttachmentStore::new()
 
   // Q14-16 positive: builds manual from resolved source anchors and verified Receipt bytes
@@ -194,6 +201,151 @@ test "q14_16_17_18_manual_generator_and_release_gate_anchor_and_metric_checks" {
     None,
   )
   assert_false(rep_unbacked_prose.passed)
+}
+
+///|
+test "w2_09_negative_controls_reject_edited_visible_prose_empty_reads_and_unrelated_proof_inputs" {
+  let tree = "b5f10ec886d15707169e7e2fdc0ae9d45add8738"
+  let kernel_src = "pub fn q09_pack_can_disable_check() -> Bool { false }\n"
+  let repo_files : Map[String, String] = Map([
+    ("libs/warden/proofs/kernel.mbt", kernel_src),
+  ])
+  let store = @ev.AttachmentStore::new()
+
+  // Negative (b1): receipt with empty `reads` MUST be rejected
+  let (raw_empty_reads, raw_sha_empty, rcpt_sha_empty, issuers, trust) = build_q14_test_receipt(
+    tree, "x-sf.goals_proved", 19, reads=[],
+  )
+  let receipts_empty : Map[String, Bytes] = Map([(raw_sha_empty, raw_empty_reads)])
+  let md_empty_reads = "# Manual\n\n<!-- sf-metric id=\"M1\" key=\"x-sf.goals_proved\" value=\"19\" verdict=\"proved\" level=\"L2\" tree=\"" +
+    tree +
+    "\" receipt_sha256=\"" +
+    rcpt_sha_empty +
+    "\" raw_bytes_sha256=\"" +
+    raw_sha_empty +
+    "\" -->\n- **`M1`** (Dual-prelude goals): count=`19`, verdict=`proved`, level=`L2`, receipt=`" +
+    rcpt_sha_empty +
+    "`\n"
+  assert_false(
+    verify_release_manual_gate(
+      md_empty_reads, tree, repo_files, receipts_empty, issuers, trust, store, None,
+    ).passed,
+  )
+
+  // Negative (b2): receipt citing a proof file absent from measured tree / unrelated proof input MUST be rejected
+  let (raw_absent, raw_sha_absent, rcpt_sha_absent, issuers2, trust2) = build_q14_test_receipt(
+    tree,
+    "x-sf.goals_proved",
+    19,
+    reads=[
+      {
+        path: "libs/nonexistent/proofs/kernel.mbt",
+        sha256: @ev.sha256_utf8_hex("unrelated"),
+      },
+    ],
+  )
+  let receipts_absent : Map[String, Bytes] = Map([(raw_sha_absent, raw_absent)])
+  let md_absent = "# Manual\n\n<!-- sf-metric id=\"M1\" key=\"x-sf.goals_proved\" value=\"19\" verdict=\"proved\" level=\"L2\" tree=\"" +
+    tree +
+    "\" receipt_sha256=\"" +
+    rcpt_sha_absent +
+    "\" raw_bytes_sha256=\"" +
+    raw_sha_absent +
+    "\" -->\n- **`M1`** (Dual-prelude goals): count=`19`, verdict=`proved`, level=`L2`, receipt=`" +
+    rcpt_sha_absent +
+    "`\n"
+  assert_false(
+    verify_release_manual_gate(
+      md_absent, tree, repo_files, receipts_absent, issuers2, trust2, store, None,
+    ).passed,
+  )
+
+  // Valid receipt with concrete matched read on measured tree
+  let (raw_ok, raw_sha_ok, rcpt_sha_ok, issuers3, trust3) = build_q14_test_receipt(
+    tree,
+    "x-sf.goals_proved",
+    19,
+    reads=[
+      {
+        path: "libs/warden/proofs/kernel.mbt",
+        sha256: @ev.sha256_utf8_hex(kernel_src),
+      },
+    ],
+  )
+  let receipts_ok : Map[String, Bytes] = Map([(raw_sha_ok, raw_ok)])
+
+  // Positive control: untouched rendered prose matches verified receipt -> PASS
+  let md_valid = "# Manual\n\n> Generated deterministically on tree `" +
+    tree +
+    "` (`1.0.0`).\n\n<!-- sf-metric id=\"M1\" key=\"x-sf.goals_proved\" value=\"19\" verdict=\"proved\" level=\"L2\" tree=\"" +
+    tree +
+    "\" receipt_sha256=\"" +
+    rcpt_sha_ok +
+    "\" raw_bytes_sha256=\"" +
+    raw_sha_ok +
+    "\" -->\n- **`M1`** (Dual-prelude goals): count=`19`, verdict=`proved`, level=`L2`, receipt=`" +
+    rcpt_sha_ok +
+    "`\n"
+  let rep_valid = verify_release_manual_gate(
+    md_valid, tree, repo_files, receipts_ok, issuers3, trust3, store, None,
+  )
+  assert_true(rep_valid.passed)
+  assert_eq(rep_valid.metrics_verified, 1)
+
+  // Negative (c1): editing visible prose `19` -> `20` while keeping marker intact MUST FAIL!
+  let edited_count_md = "# Manual\n\n<!-- sf-metric id=\"M1\" key=\"x-sf.goals_proved\" value=\"19\" verdict=\"proved\" level=\"L2\" tree=\"" +
+    tree +
+    "\" receipt_sha256=\"" +
+    rcpt_sha_ok +
+    "\" raw_bytes_sha256=\"" +
+    raw_sha_ok +
+    "\" -->\n- **`M1`** (Dual-prelude goals): count=`20`, verdict=`proved`, level=`L2`, receipt=`" +
+    rcpt_sha_ok +
+    "`\n"
+  assert_false(
+    verify_release_manual_gate(
+      edited_count_md, tree, repo_files, receipts_ok, issuers3, trust3, store, None,
+    ).passed,
+  )
+
+  // Negative (c2): editing visible level `L2` -> `L3` while keeping marker intact MUST FAIL!
+  let edited_level_md = "# Manual\n\n<!-- sf-metric id=\"M1\" key=\"x-sf.goals_proved\" value=\"19\" verdict=\"proved\" level=\"L2\" tree=\"" +
+    tree +
+    "\" receipt_sha256=\"" +
+    rcpt_sha_ok +
+    "\" raw_bytes_sha256=\"" +
+    raw_sha_ok +
+    "\" -->\n- **`M1`** (Dual-prelude goals): count=`19`, verdict=`proved`, level=`L3`, receipt=`" +
+    rcpt_sha_ok +
+    "`\n"
+  assert_false(
+    verify_release_manual_gate(
+      edited_level_md, tree, repo_files, receipts_ok, issuers3, trust3, store, None,
+    ).passed,
+  )
+
+  // Negative (c3): editing visible table row count `19` -> `20` MUST FAIL!
+  let edited_table_md = "# Manual\n\n<!-- sf-metric id=\"M1\" key=\"x-sf.goals_proved\" value=\"19\" verdict=\"proved\" level=\"L2\" tree=\"" +
+    tree +
+    "\" receipt_sha256=\"" +
+    rcpt_sha_ok +
+    "\" raw_bytes_sha256=\"" +
+    raw_sha_ok +
+    "\" -->\n| `M1` | `20` | `proved` | `L2` | `" +
+    rcpt_sha_ok +
+    "` |\n"
+  assert_false(
+    verify_release_manual_gate(
+      edited_table_md, tree, repo_files, receipts_ok, issuers3, trust3, store, None,
+    ).passed,
+  )
+
+  // Negative (c4): non-hex / invalid tree OID MUST FAIL!
+  assert_false(
+    verify_release_manual_gate(
+      md_valid, "not-a-hex-tree-oid", repo_files, receipts_ok, issuers3, trust3, store, None,
+    ).passed,
+  )
 }
 
 ///|

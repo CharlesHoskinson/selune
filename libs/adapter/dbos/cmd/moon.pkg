@@ -5,8 +5,11 @@ supported_targets = "native"
 import {
   "hoskinson/silverfire_dbos_adapter" @dbos,
   "hoskinson/agentic_evidence" @ev,
+  "hoskinson/selune_coordinator" @coord,
   "hoskinson/agentic_runtime" @rt,
+  "hoskinson/agentic_runtime/host_proc" @hp,
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
   "moonbitlang/x/fs",
 }

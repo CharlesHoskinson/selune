@@ -3030,8 +3030,9 @@ pub fn count_verified_checklist_receipts(
   (verified, total)
 }
 
-///| Return true if a finding belongs to the `--scope crypto` gate (crypto/MARS/receipt/mirror/CAG/ABI).
+///| Return true if a finding belongs to the `--scope crypto` gate (core attribution/catalog/MARS/receipt/mirror + crypto CAG/ABI).
 pub fn is_crypto_scope_finding(f : Finding) -> Bool {
+  f.category == "ai-attribution" ||
   f.category == "mars-code-pin" ||
   f.category == "mars-vacuity" ||
   f.category == "formal-mirror-drift" ||
@@ -3047,6 +3048,9 @@ pub fn is_crypto_scope_finding(f : Finding) -> Bool {
   f.category == "permanent-boundary" ||
   f.category == "receipt-integrity" ||
   f.category == "abi-parity" ||
+  f.id.has_prefix("WD-ATTR-") ||
+  f.id == "WD-CAT-001" ||
+  f.id == "WD-STALE-001" ||
   f.id.has_prefix("WD-MARS-") ||
   f.id.has_prefix("WD-DRIFT-") ||
   f.id.has_prefix("WD-CAG-") ||

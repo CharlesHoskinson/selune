@@ -2,19 +2,23 @@
 package "hoskinson/selune_warden/proofs"
 
 // Values
-pub fn q09_gate_cited_check_admissible(Bool, Bool, Bool) -> Bool
+pub fn q09_gate_cited_check_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q09_overlay_effective_level(Bool, Int32) -> Int32
 
 pub fn q09_overlay_effective_verdict(Bool, Int32) -> Int32
 
-pub fn q09_overlay_record_valid(Bool, Int32, Int32) -> Bool
+pub fn q09_overlay_record_valid(Bool, Bool, Bool, Int32, Int32, Bool, Bool) -> Bool
 
 pub fn q09_pack_can_disable_check(Bool, Bool, Bool) -> Bool
+
+pub fn q09_recompute_gate_credit(Bool, Bool, Int32) -> Bool
 
 pub fn q09_skipped_check_valid(Int32, Int32) -> Bool
 
 pub fn q09_verdict_not_upgraded(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn q09_wdsf_backend_and_goals_valid(Int32, Int32, Bool, Int32, Bool, Bool) -> Bool
 
 // Errors
 

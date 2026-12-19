@@ -1,0 +1,51 @@
+///|
+/// Formal specification predicates for Silverfire Q09 Warden check registry,
+/// handler resolution, expected backend matching, audited goal completeness,
+/// and non-upgradable gate proof credit (`libs/warden/proofs/kernel.mbtp`).
+
+///|
+/// Exact 10-word EvidenceVerdict codes:
+/// 0 = proved, 1 = passed, 2 = failed, 3 = disproved, 4 = counterexample,
+/// 5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
+predicate valid_verdict_code(v : Int) {
+  0 <= v && v <= 9
+}
+
+///|
+predicate is_positive_verdict(v : Int) {
+  v == 0 || v == 1
+}
+
+///|
+/// Evidence level codes: 0 = L0, 1 = L1, 2 = L2, 3 = L3.
+predicate valid_level_code(l : Int) {
+  0 <= l && l <= 3
+}
+
+///|
+/// Backend class codes:
+///   0 = any recognized non-empty backend (expected) / empty or invalid (actual)
+///   1 = moon-prove
+///   2 = lean4 / lean / mars-audit / veil
+///   3 = other recognized non-empty backend
+predicate valid_backend_code(b : Int) {
+  0 <= b && b <= 3
+}
+
+///|
+predicate backend_matches(expected_backend : Int, actual_backend : Int) {
+  actual_backend > 0 &&
+  (expected_backend == 0 || actual_backend == expected_backend)
+}
+
+///|
+predicate audited_goals_complete(
+  require_nonempty : Bool,
+  goal_count : Int,
+  all_names_nonempty : Bool,
+  all_axioms_standard : Bool,
+) {
+  (!require_nonempty || goal_count > 0) &&
+  all_names_nonempty &&
+  all_axioms_standard
+}

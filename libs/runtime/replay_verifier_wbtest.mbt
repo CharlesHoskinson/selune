@@ -80,4 +80,10 @@ test "q06_09_core_replay_verifier_accepts_verified_match_and_rejects_divergence_
     ),
   }
   assert_true(verify_replay_via_interface(div_v, claim) is Err(_))
+
+  // Negative 4: empty subject or empty command rejected before match
+  let empty_subj_claim : ReplayClaim = { ..claim, subject: "" }
+  assert_true(verify_replay_via_interface(ok_v, empty_subj_claim) is Err(_))
+  let empty_cmd_claim : ReplayClaim = { ..claim, command: [] }
+  assert_true(verify_replay_via_interface(ok_v, empty_cmd_claim) is Err(_))
 }

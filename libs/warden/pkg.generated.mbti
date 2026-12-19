@@ -253,6 +253,10 @@ pub fn split_nul_paths(Bytes) -> Array[String]
 
 pub fn validate_overlay_tick_record(OverlayTickRecord) -> Result[Unit, String]
 
+pub fn validate_overlay_tick_record_with_registry(WardenCheckRegistry, OverlayTickRecord) -> Result[Unit, String]
+
+pub fn validate_tick_inventory_partition(WardenCheckRegistry, TickCheckInventory) -> Result[Unit, String]
+
 pub fn validate_tick_receipt_inventory_json(String) -> Result[TickCheckInventory, String]
 
 // Errors
@@ -583,6 +587,16 @@ pub(all) struct TickCheckInventory {
 }
 pub fn TickCheckInventory::empty() -> Self
 
+pub struct TickExecutionRecorder {
+  // private fields
+}
+pub fn TickExecutionRecorder::finalize(Self) -> Result[TickCheckInventory, String]
+pub fn TickExecutionRecorder::is_active(Self, String) -> Bool
+pub fn TickExecutionRecorder::new(WardenCheckRegistry, ResolvedCheckPlan) -> Self
+pub fn TickExecutionRecorder::record_executed(Self, String) -> Unit
+pub fn TickExecutionRecorder::record_overlay_skipped(Self, OverlayTickRecord, String) -> Unit
+pub fn TickExecutionRecorder::record_skipped(Self, String, String) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) struct TickReport {
   timestamp_utc : String
@@ -605,6 +619,7 @@ pub fn WardenCheckRegistry::audit_registered_check_ids(Self, Array[String]) -> R
 pub fn WardenCheckRegistry::default_registry() -> Self
 pub fn WardenCheckRegistry::evaluate_wdsf_check(Self, String, Bool, WdsfExecutionContext) -> WdsfCheckOutcome
 pub fn WardenCheckRegistry::get_check(Self, String) -> CheckDefinitionRecord?
+pub fn WardenCheckRegistry::has_authoritative_native_handler(Self, String) -> (Bool, Bool)
 pub fn WardenCheckRegistry::list_checks(Self) -> Array[CheckDefinitionRecord]
 pub fn WardenCheckRegistry::list_packs(Self) -> Array[String]
 pub fn WardenCheckRegistry::new() -> Self

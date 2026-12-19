@@ -4,6 +4,7 @@ supported_targets = "native"
 
 import {
   "hoskinson/agentic_validate" @val,
+  "hoskinson/agentic_validate/proofs" @vproofs,
   "hoskinson/agentic_evidence" @ev,
   "hoskinson/agentic_cache" @cache,
   "moonbitlang/core/debug",

@@ -518,3 +518,338 @@ test "q09_07_and_q09_08_tick_inventory_validation_and_coord_compat" {
   let inflated_overlay = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\",\"silverfire\"],\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[],\"overlay_records\":[{\"id\":\"WD-SF-001\",\"pack\":\"silverfire\",\"has_native_handler\":false,\"result\":\"passed\",\"level\":\"L1\",\"credited_gate_proof\":false,\"receipt_sha256\":\"\",\"detail\":\"bad\"}]}"
   assert_true(validate_tick_receipt_inventory_json(inflated_overlay) is Err(_))
 }
+
+///|
+test "w2_07_negative_controls_reject_wrong_backend_empty_goals_and_spoofed_has_native_handler" {
+  let reg = WardenCheckRegistry::default_registry()
+  let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
+
+  // Probe 1 (Astra exact probe): WD-SF-012 gate-cited on moon-prove receipt with empty per_goal_axioms
+  // MUST reject even with matching tree, exact byte hash, and registered issuer!
+  let (raw_mp, sha_mp, issuers_mp, trust_mp) = make_q09_test_receipt_bytes(
+    tree,
+    "moon-prove",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L2,
+    0,
+    [],
+    [],
+    [],
+  )
+  let out_mp = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_mp,
+    raw_receipt_bytes: raw_mp,
+    issuers: issuers_mp,
+    trust_catalog: trust_mp,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out_mp.verdict, @ev.EvidenceStatus::Failed)
+  assert_eq(out_mp.level, @ev.EvidenceLevel::L0)
+  assert_false(out_mp.credited_gate_proof)
+
+  // Probe 1b: WD-SF-012 on lean4 receipt with EMPTY per_goal_axioms MUST fail closed!
+  let (raw_empty_goals, sha_eg, issuers_eg, trust_eg) = make_q09_test_receipt_bytes(
+    tree,
+    "lean4",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L3,
+    0,
+    [],
+    [],
+    [],
+  )
+  let out_eg = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_eg,
+    raw_receipt_bytes: raw_empty_goals,
+    issuers: issuers_eg,
+    trust_catalog: trust_eg,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out_eg.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out_eg.credited_gate_proof)
+
+  // Probe 2 (Astra exact probe): validate-tick on inflated overlay WD-SF-001 with caller-supplied has_native_handler=true
+  let spoofed_tick = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\",\"silverfire\"],\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[],\"overlay_records\":[{\"id\":\"WD-SF-001\",\"pack\":\"silverfire\",\"has_native_handler\":true,\"result\":\"passed\",\"level\":\"L2\",\"credited_gate_proof\":true,\"receipt_sha256\":\"\",\"detail\":\"spoofed\"}]}"
+  assert_true(validate_tick_receipt_inventory_json(spoofed_tick) is Err(_))
+
+  // Also direct validate_overlay_tick_record with spoofed has_native_handler=true on WD-SF-001 MUST reject!
+  assert_true(
+    validate_overlay_tick_record({
+      id: "WD-SF-001",
+      pack: "silverfire",
+      has_native_handler: true,
+      result: "passed",
+      level: "L2",
+      credited_gate_proof: true,
+      receipt_sha256: "",
+      detail: "spoofed",
+    })
+    is Err(_),
+  )
+
+  // Probe 3: WD-SF-012 on moon-prove WITH non-empty goals STILL rejected (wrong backend)
+  let (raw_mp_g, sha_mp_g, issuers_mp_g, trust_mp_g) = make_q09_test_receipt_bytes(
+    tree,
+    "moon-prove",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L2,
+    0,
+    [{ goal: "Warden.q09_goal", axioms: [] }],
+    [],
+    [],
+  )
+  let out_mp_g = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_mp_g,
+    raw_receipt_bytes: raw_mp_g,
+    issuers: issuers_mp_g,
+    trust_catalog: trust_mp_g,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out_mp_g.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out_mp_g.credited_gate_proof)
+
+  // Probe 4: WD-SF-012 with blank goal name or Passed (non-Proved) verdict rejected
+  let (raw_blank, sha_blank, issuers_blank, trust_blank) = make_q09_test_receipt_bytes(
+    tree,
+    "lean4",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L3,
+    0,
+    [{ goal: "   ", axioms: [] }],
+    [],
+    [],
+  )
+  let out_blank = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_blank,
+    raw_receipt_bytes: raw_blank,
+    issuers: issuers_blank,
+    trust_catalog: trust_blank,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out_blank.verdict, @ev.EvidenceStatus::Failed)
+  assert_false(out_blank.credited_gate_proof)
+
+  // Positive control (W2-07): genuine WD-SF-012 Lean receipt with matching backend,
+  // non-empty audited goals (axiom-free + standard axioms only), matching tree/hash -> PASS
+  let (raw_ok, sha_ok, issuers_ok, trust_ok) = make_q09_test_receipt_bytes(
+    tree,
+    "lean4",
+    @ev.EvidenceStatus::Proved,
+    @ev.EvidenceLevel::L3,
+    0,
+    [
+      { goal: "WardenRegistryProofs.registryProtectsCoreChecks", axioms: [] },
+      {
+        goal: "WardenRegistryProofs.registryProtectsCoreChecks_witness",
+        axioms: ["propext", "Classical.choice", "Quot.sound"],
+      },
+    ],
+    [],
+    [],
+  )
+  trust_ok.add_entry(
+    goal="WardenRegistryProofs.registryProtectsCoreChecks",
+    allowed_axioms=["propext", "Classical.choice", "Quot.sound"],
+    allowed_assumptions=[],
+  )
+  trust_ok.add_entry(
+    goal="WardenRegistryProofs.registryProtectsCoreChecks_witness",
+    allowed_axioms=["propext", "Classical.choice", "Quot.sound"],
+    allowed_assumptions=[],
+  )
+  let out_ok = reg.evaluate_wdsf_check("WD-SF-012", true, {
+    expected_tree: tree,
+    expected_envelope_sha256: sha_ok,
+    raw_receipt_bytes: raw_ok,
+    issuers: issuers_ok,
+    trust_catalog: trust_ok,
+    attachment_store: @ev.AttachmentStore::new(),
+    read_store: None,
+    claimed_verdict: None,
+    claimed_level: None,
+    require_clean_tree: true,
+  })
+  assert_eq(out_ok.verdict, @ev.EvidenceStatus::Proved)
+  assert_eq(out_ok.level, @ev.EvidenceLevel::L3)
+  assert_true(out_ok.has_native_handler)
+  assert_true(out_ok.credited_gate_proof)
+}
+
+///|
+test "w2_08_negative_controls_crypto_attr_and_complete_disjoint_tick_partition" {
+  // (a) Crypto-scope MUST preserve core WD-ATTR-001 and WD-ATTR-002 attribution leak findings!
+  let attr_findings : Array[Finding] = [
+    {
+      id: "WD-ATTR-001",
+      category: "ai-attribution",
+      severity: Severity::Critical,
+      title: "AI co-author trailer leak",
+      evidence: "libs/crypto_field/foo.mbt:1",
+      remediation: "remove trailer",
+    },
+    {
+      id: "WD-ATTR-002",
+      category: "ai-attribution",
+      severity: Severity::High,
+      title: "Model/brand attribution token",
+      evidence: "libs/crypto_field/bar.mbt:2",
+      remediation: "scrub token",
+    },
+  ]
+  let kept_crypto = filter_findings_by_scope(attr_findings, "crypto")
+  assert_eq(kept_crypto.length(), 2)
+  assert_eq(kept_crypto[0].id, "WD-ATTR-001")
+  assert_eq(kept_crypto[1].id, "WD-ATTR-002")
+
+  // (b) Missing active IDs from tick inventory MUST be rejected!
+  let incomplete_tick = "{\"schema\":\"selune.warden.tick.v1\",\"enabled_packs\":[\"core\"],\"executed_checks\":[\"WD-HOST-STOP\"],\"skipped_checks\":[]}"
+  assert_true(validate_tick_receipt_inventory_json(incomplete_tick) is Err(_))
+
+  // Build a real complete baseline inventory from project scope, then inject faults:
+  let base_inv = default_tick_inventory_for_scope("project")
+  let base_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    7,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    base_inv,
+  )
+  assert_true(validate_tick_receipt_inventory_json(render_json_report(base_rep)) is Ok(_))
+
+  // (b2) Removing a single active core ID (WD-ATTR-001) MUST fail completeness!
+  let dropped_exec = base_inv.executed_checks.filter(fn(id) { id != "WD-ATTR-001" })
+  let missing_one_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    8,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, executed_checks: dropped_exec },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(missing_one_rep))
+    is Err(_),
+  )
+
+  // (c) Duplicated ID in BOTH executed_checks and skipped_checks MUST fail disjointness!
+  let dup_skipped : Array[SkippedCheckEntry] = []
+  for sk in base_inv.skipped_checks {
+    dup_skipped.push(sk)
+  }
+  dup_skipped.push({
+    id: "WD-ATTR-001",
+    pack: "core",
+    reason: "contradictorily marked both executed and skipped",
+  })
+  let dup_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    9,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, skipped_checks: dup_skipped },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(dup_rep)) is Err(_),
+  )
+
+  // (c2) Unexpected ghost check ID in executed_checks MUST fail!
+  let ghost_exec : Array[String] = []
+  for id in base_inv.executed_checks {
+    ghost_exec.push(id)
+  }
+  ghost_exec.push("WD-GHOST-999")
+  let ghost_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    10,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, executed_checks: ghost_exec },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(ghost_rep)) is Err(_),
+  )
+
+  // (d) Skipped check with blank/whitespace reason MUST fail!
+  let blank_skipped : Array[SkippedCheckEntry] = []
+  for i = 0; i < base_inv.skipped_checks.length(); i = i + 1 {
+    let sk = base_inv.skipped_checks[i]
+    if i == 0 {
+      blank_skipped.push({ ..sk, reason: "   " })
+    } else {
+      blank_skipped.push(sk)
+    }
+  }
+  let blank_rep = build_tick_report_with_inventory(
+    "2026-12-19T12:45:00Z",
+    11,
+    "/downstream/proj",
+    HostSnapshot::clean(),
+    [],
+    { ..AuditMetrics::empty(), scope: "project" },
+    { ..base_inv, skipped_checks: blank_skipped },
+  )
+  assert_true(
+    validate_tick_receipt_inventory_json(render_json_report(blank_rep)) is Err(_),
+  )
+
+  // (e) TickExecutionRecorder fails closed if any active check is omitted, and
+  // succeeds only when every active check is recorded as executed or skipped!
+  let reg = WardenCheckRegistry::default_registry()
+  let plan = match
+    reg.resolve_active_checks([
+      { name: "core", enabled: true, disabled_checks: [] },
+      { name: "crypto", enabled: true, disabled_checks: [] },
+      { name: "selune-product", enabled: false, disabled_checks: [] },
+      { name: "silverfire", enabled: false, disabled_checks: [] },
+    ]) {
+    Ok(p) => p
+    Err(e) => abort(e.to_string())
+  }
+  let incomplete_rec = TickExecutionRecorder::new(reg, plan)
+  incomplete_rec.record_executed("WD-ATTR-001")
+  assert_true(incomplete_rec.finalize() is Err(_))
+
+  let complete_rec = TickExecutionRecorder::new(reg, plan)
+  for def in plan.active_checks {
+    if def.id.has_prefix("WD-HOST-") || def.id == "WD-GIT-001" {
+      complete_rec.record_skipped(def.id, "scope=crypto skips host/git checks")
+    } else {
+      complete_rec.record_executed(def.id)
+    }
+  }
+  match complete_rec.finalize() {
+    Ok(inv) => {
+      assert_true(inv.executed_checks.contains("WD-ATTR-001"))
+      assert_true(inv.executed_checks.contains("WD-ATTR-002"))
+      assert_true(validate_tick_inventory_partition(reg, inv) is Ok(_))
+    }
+    Err(msg) => abort("expected complete TickExecutionRecorder to succeed: " + msg)
+  }
+}

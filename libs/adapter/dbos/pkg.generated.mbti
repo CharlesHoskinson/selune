@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn format_cell_run_log(String, String, String, Array[String], Int32, String, String) -> Bytes
+
 pub fn parse_dbos_entry_json(String, Bytes?) -> Result[DbosAgendaEntry, String]
 
 // Errors
@@ -19,6 +21,8 @@ pub(all) struct DbosAgendaEntry {
   workflow_id : String
   cell_id : String
   row : String
+  subject : String
+  command : Array[String]
   method_name : String
   backend : String
   tree_oid : String
@@ -30,16 +34,43 @@ pub(all) struct DbosAgendaEntry {
   replay_log_bytes : Bytes
   replay_log_sha256 : String
   exit_code : Int32
+  completed : Bool
 }
+
+pub struct DbosArtifactStore {
+  // private fields
+}
+pub fn DbosArtifactStore::new() -> Self
+pub fn DbosArtifactStore::put_corrupt_for_test(Self, String, Bytes) -> Unit
+pub impl @agentic_runtime.ArtifactStore for DbosArtifactStore
+
+pub struct DbosCellRunner {
+  // private fields
+}
+pub fn DbosCellRunner::execute_completed(Self, @agentic_runtime.CellRunSpec, DbosArtifactStore) -> Result[DbosCompletedRun, String]
+pub fn DbosCellRunner::new(process_service~ : @agentic_runtime.ProcessService) -> Self
+pub impl @agentic_runtime.CellRunner for DbosCellRunner
+
+pub struct DbosCompletedRun {
+  // private fields
+}
+pub fn DbosCompletedRun::log_artifact_sha256(Self) -> String
+pub fn DbosCompletedRun::record(Self) -> @agentic_runtime.CellRunRecord
 
 pub struct DbosReplayAdapter {
   // private fields
 }
 pub fn DbosReplayAdapter::agenda_id(Self) -> String
+pub fn DbosReplayAdapter::artifact_store(Self) -> DbosArtifactStore
+pub fn DbosReplayAdapter::execute_and_record(Self, @agentic_runtime.CellRunSpec, row~ : String, method_name~ : String, backend~ : String, tree_oid~ : String, toolchain_digest~ : String, raw_receipt_bytes~ : Bytes, observed_result~ : @agentic_evidence.EvidenceStatus, observed_level~ : @agentic_evidence.EvidenceLevel) -> Result[DbosAgendaEntry, String]
 pub fn DbosReplayAdapter::new(agenda_id~ : String) -> Self
+pub fn DbosReplayAdapter::record_completed_run(Self, DbosCompletedRun, row~ : String, method_name~ : String, backend~ : String, tree_oid~ : String, toolchain_digest~ : String, raw_receipt_bytes~ : Bytes, observed_result~ : @agentic_evidence.EvidenceStatus, observed_level~ : @agentic_evidence.EvidenceLevel) -> Result[DbosAgendaEntry, String]
 pub fn DbosReplayAdapter::record_entry(Self, DbosAgendaEntry) -> Result[Unit, String]
 pub fn DbosReplayAdapter::record_unverified_entry_for_test(Self, DbosAgendaEntry) -> Unit
+pub fn DbosReplayAdapter::with_process_service(agenda_id~ : String, process_service~ : @agentic_runtime.ProcessService, cwd? : String?) -> Self
 pub impl @agentic_evidence.ReplayVerifier for DbosReplayAdapter
+pub impl @agentic_runtime.ArtifactStore for DbosReplayAdapter
+pub impl @agentic_runtime.CellRunner for DbosReplayAdapter
 pub impl @agentic_runtime.ReplayVerifier for DbosReplayAdapter
 pub impl @selune_coordinator.ReplayVerifier for DbosReplayAdapter
 
