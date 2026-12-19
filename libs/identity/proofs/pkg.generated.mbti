@@ -2,7 +2,7 @@
 package "hoskinson/agentic_identity/proofs"
 
 // Values
-pub fn q03_digest_input_invariant(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+pub fn q03_digest_input_projection_independent(Bytes, Bytes, Int32, Bytes, Bytes, Int32, Bytes, Bytes, Int32, Bytes, Bytes, Int32, Bytes) -> Bool
 
 pub fn q03_field_affects_digest(Int32) -> Bool
 
@@ -15,6 +15,10 @@ pub fn q03_legacy_migration_valid(Int32, Int32, Bool, Bool, Bool, Bool) -> Bool
 pub fn q03_new_requirement_length_ok(Int32, Bool) -> Bool
 
 pub fn q03_priority_paragraph_kind(Int32) -> Int32
+
+pub fn q03_project_digest_input_bytes(Bytes, Bytes, Int32, Bytes, Bytes, Int32, Bytes) -> FixedArray[Byte]
+
+pub fn q03_projected_bytes_equal(FixedArray[Byte], FixedArray[Byte]) -> Bool
 
 pub fn q03_reader_pin_allowed(Bool, Bool, Int32, Bool, Bool, Int32, Int32, Int32, Bool, Bool) -> Bool
 

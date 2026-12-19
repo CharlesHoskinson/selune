@@ -118,35 +118,216 @@ pub fn q03_field_affects_digest(field_code : Int) -> Bool where {
 }
 
 ///|
-/// Q03-07 / Q03-10: Identity digest input equivalence selector.
-/// Two requirement records select the same identity digest input if and only if
-/// their identity sentence hashes match — strictly invariant under changes to
-/// trailing priority paragraph (`prio`), runner `check` command (`check_tag`),
-/// or runner `timeout` (`timeout_s`).
-pub fn q03_digest_input_invariant(
-  stmt_tag_a : Int,
-  prio_a : Int,
-  check_tag_a : Int,
-  timeout_a : Int,
-  stmt_tag_b : Int,
-  prio_b : Int,
-  check_tag_b : Int,
-  timeout_b : Int,
-) -> Bool where {
-  proof_ensure: res => (stmt_tag_a != stmt_tag_b || res) &&
-    (stmt_tag_a == stmt_tag_b || !res) &&
-    (!(stmt_tag_a == stmt_tag_b && prio_a != prio_b) || res) &&
-    (!(stmt_tag_a == stmt_tag_b && check_tag_a != check_tag_b) || res) &&
-    (!(stmt_tag_a == stmt_tag_b && timeout_a != timeout_b) || res) &&
-    res == (stmt_tag_a == stmt_tag_b),
+/// Q03-01 / Q03-07 / Q03-10: Shared canonical digest-input byte projection.
+///
+/// Projects a requirement record's identity sentence (`statement_utf8`) together
+/// with ALL excluded non-identity fields (`priority_code`, `priority_paragraph_utf8`,
+/// `runner_check_utf8`, `runner_timeout`, `runner_evidence_ceiling_utf8`) into the
+/// exact canonical byte array entering `sha256-ears-utf8-v1`:
+///   `domain_bytes || 0x00 || statement_utf8`.
+///
+/// Proved scope (under both mathematical-integer and `--machine-int` preludes):
+/// - For all valid-length inputs (`valid_digest_input_lengths`), output length is
+///   strictly `domain_bytes.length() + 1 + statement_utf8.length()`, prefix matches
+///   `domain_bytes`, byte at `domain_bytes.length()` is `0x00`, and suffix matches
+///   `statement_utf8` byte-for-byte.
+/// - Excluded fields (`priority`, `check`, `timeout`, `evidence_ceiling`) never
+///   contribute any byte to the projected digest input.
+/// - Does NOT claim a formal proof of SHA-256 collision resistance.
+pub fn q03_project_digest_input_bytes(
+  domain_bytes : Bytes,
+  statement_utf8 : Bytes,
+  priority_code : Int,
+  priority_paragraph_utf8 : Bytes,
+  runner_check_utf8 : Bytes,
+  runner_timeout : Int,
+  runner_evidence_ceiling_utf8 : Bytes,
+) -> FixedArray[Byte] where {
+  proof_ensure: res =>
+    if !valid_digest_input_lengths(
+        domain_bytes.length(),
+        statement_utf8.length(),
+      ) {
+      res.length() == 0
+    } else {
+      res.length() == domain_bytes.length() + 1 + statement_utf8.length() &&
+      (∀ i : Int, (0 <= i && i < domain_bytes.length()) →
+        res[i] == domain_bytes[i]) &&
+      res[domain_bytes.length()] == b'\x00' &&
+      (∀ j : Int, (0 <= j && j < statement_utf8.length()) →
+        res[domain_bytes.length() + 1 + j] == statement_utf8[j]) &&
+      (∀ i : Int, (domain_bytes.length() + 1 <= i &&
+        i < domain_bytes.length() + 1 + statement_utf8.length()) →
+        res[i] == statement_utf8[i - (domain_bytes.length() + 1)])
+    },
 } {
-  let _ = prio_a
-  let _ = check_tag_a
-  let _ = timeout_a
-  let _ = prio_b
-  let _ = check_tag_b
-  let _ = timeout_b
-  stmt_tag_a == stmt_tag_b
+  let _ = priority_code
+  let _ = priority_paragraph_utf8
+  let _ = runner_check_utf8
+  let _ = runner_timeout
+  let _ = runner_evidence_ceiling_utf8
+  let dlen = domain_bytes.length()
+  let slen = statement_utf8.length()
+  if dlen < 0 || dlen > 1000000000 || slen < 0 || slen > 1000000000 {
+    FixedArray::make(0, b'\x00')
+  } else {
+    let total = dlen + 1 + slen
+    let buf = FixedArray::make(total, b'\x00')
+    for i = 0; i < dlen; i = i + 1 {
+      buf[i] = domain_bytes[i]
+    } where {
+      proof_invariant: 0 <= i && i <= dlen && buf.length() == total,
+      proof_invariant: ∀ k : Int, (0 <= k && k < i) → buf[k] == domain_bytes[k],
+      proof_reasoning: "Copies domain_bytes[0..dlen) verbatim into buf[0..dlen).",
+    }
+    buf[dlen] = b'\x00'
+    let off = dlen + 1
+    for j = 0; j < slen; j = j + 1 {
+      buf[off + j] = statement_utf8[j]
+    } where {
+      proof_invariant: 0 <= j && j <= slen && buf.length() == total,
+      proof_invariant: ∀ k : Int, (0 <= k && k < dlen) →
+        buf[k] == domain_bytes[k],
+      proof_invariant: buf[dlen] == b'\x00',
+      proof_invariant: ∀ k : Int, (0 <= k && k < j) →
+        buf[off + k] == statement_utf8[k],
+      proof_invariant: ∀ i : Int, (off <= i && i < off + j) →
+        buf[i] == statement_utf8[i - off],
+      proof_reasoning: "Copies statement_utf8[0..slen) verbatim into buf[dlen+1..total) while preserving prefix and NUL separator.",
+    }
+    buf
+  }
+}
+
+///|
+/// Q03-07 / Q03-10: Proved byte-for-byte equality check over projected digest inputs.
+pub fn q03_projected_bytes_equal(
+  a : FixedArray[Byte],
+  b : FixedArray[Byte],
+) -> Bool where {
+  proof_ensure: res =>
+    if a.length() != b.length() {
+      !res
+    } else if res {
+      ∀ i : Int, (0 <= i && i < a.length()) → a[i] == b[i]
+    } else {
+      ∃ i : Int, 0 <= i && i < a.length() && a[i] != b[i]
+    },
+} {
+  let n = a.length()
+  if n != b.length() {
+    false
+  } else {
+    let mut eq = true
+    for i = 0; i < n; i = i + 1 {
+      if eq && a[i] != b[i] {
+        eq = false
+      }
+    } where {
+      proof_invariant: 0 <= i && i <= n,
+      proof_invariant: if eq {
+        ∀ k : Int, (0 <= k && k < i) → a[k] == b[k]
+      } else {
+        ∃ k : Int, 0 <= k && k < i && a[k] != b[k]
+      },
+      proof_reasoning: "Tracks byte-for-byte equality across [0, i) or an explicit first differing index witness.",
+    }
+    eq
+  }
+}
+
+///|
+/// Q03-07 / Q03-10: Formal excluded-field independence and statement sensitivity
+/// proof on the shared projection `q03_project_digest_input_bytes`.
+///
+/// Proved scope (under both mathematical-integer and `--machine-int` preludes):
+/// - Calls `q03_project_digest_input_bytes` on both records' full field tuples
+///   and compares the exact projected byte arrays via `q03_projected_bytes_equal`.
+/// - Returns `true` iff both inputs satisfy `valid_digest_input_lengths` and
+///   have byte-identical `statement_utf8`.
+/// - Explicitly proves independence of EVERY excluded field (`priority_code`,
+///   `priority_paragraph_utf8`, `runner_check_utf8`, `runner_timeout`,
+///   `runner_evidence_ceiling_utf8`) and sensitivity to any change in `statement_utf8`.
+/// - Does NOT claim a formal proof of SHA-256 collision resistance.
+pub fn q03_digest_input_projection_independent(
+  domain_bytes : Bytes,
+  statement_utf8_a : Bytes,
+  priority_code_a : Int,
+  priority_paragraph_utf8_a : Bytes,
+  runner_check_utf8_a : Bytes,
+  runner_timeout_a : Int,
+  runner_evidence_ceiling_utf8_a : Bytes,
+  statement_utf8_b : Bytes,
+  priority_code_b : Int,
+  priority_paragraph_utf8_b : Bytes,
+  runner_check_utf8_b : Bytes,
+  runner_timeout_b : Int,
+  runner_evidence_ceiling_utf8_b : Bytes,
+) -> Bool where {
+  proof_ensure: res =>
+    if !valid_digest_input_lengths(
+        domain_bytes.length(),
+        statement_utf8_a.length(),
+      ) ||
+      !valid_digest_input_lengths(
+        domain_bytes.length(),
+        statement_utf8_b.length(),
+      ) {
+      !res
+    } else {
+      res == same_bytes(statement_utf8_a, statement_utf8_b) &&
+      (!(same_bytes(statement_utf8_a, statement_utf8_b) &&
+        priority_code_a != priority_code_b) ||
+        res) &&
+      (!(same_bytes(statement_utf8_a, statement_utf8_b) &&
+        diff_bytes(priority_paragraph_utf8_a, priority_paragraph_utf8_b)) ||
+        res) &&
+      (!(same_bytes(statement_utf8_a, statement_utf8_b) &&
+        diff_bytes(runner_check_utf8_a, runner_check_utf8_b)) ||
+        res) &&
+      (!(same_bytes(statement_utf8_a, statement_utf8_b) &&
+        runner_timeout_a != runner_timeout_b) ||
+        res) &&
+      (!(same_bytes(statement_utf8_a, statement_utf8_b) &&
+        diff_bytes(
+          runner_evidence_ceiling_utf8_a,
+          runner_evidence_ceiling_utf8_b,
+        )) ||
+        res) &&
+      (!diff_bytes(statement_utf8_a, statement_utf8_b) || !res)
+    },
+} {
+  let dlen = domain_bytes.length()
+  let slen_a = statement_utf8_a.length()
+  let slen_b = statement_utf8_b.length()
+  if dlen < 0 ||
+    dlen > 1000000000 ||
+    slen_a < 0 ||
+    slen_a > 1000000000 ||
+    slen_b < 0 ||
+    slen_b > 1000000000 {
+    false
+  } else {
+    let proj_a = q03_project_digest_input_bytes(
+      domain_bytes,
+      statement_utf8_a,
+      priority_code_a,
+      priority_paragraph_utf8_a,
+      runner_check_utf8_a,
+      runner_timeout_a,
+      runner_evidence_ceiling_utf8_a,
+    )
+    let proj_b = q03_project_digest_input_bytes(
+      domain_bytes,
+      statement_utf8_b,
+      priority_code_b,
+      priority_paragraph_utf8_b,
+      runner_check_utf8_b,
+      runner_timeout_b,
+      runner_evidence_ceiling_utf8_b,
+    )
+    q03_projected_bytes_equal(proj_a, proj_b)
+  }
 }
 
 ///|

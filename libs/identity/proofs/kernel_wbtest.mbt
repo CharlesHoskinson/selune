@@ -77,10 +77,67 @@ test "q03 kernel: priority paragraph kind and digest field exclusion (Q03-05, Q0
   assert_false(q03_field_affects_digest(-1))
   assert_false(q03_field_affects_digest(7))
 
-  // Changing priority, check, timeout preserves identity digest input
-  assert_true(q03_digest_input_invariant(42, 0, 100, 10, 42, 1, 200, 30))
-  // Changing statement hash changes identity digest input
-  assert_false(q03_digest_input_invariant(42, 0, 100, 10, 43, 0, 100, 10))
+  // Shared byte-level digest-input projection: domain || 0x00 || statement_utf8
+  let domain = Bytes::from_array([b'd', b'r', b'w'])
+  let stmt_a = Bytes::from_array([b'T', b'h', b'e', b'.'])
+  let stmt_b = Bytes::from_array([b'T', b'h', b'e', b'!'])
+  let p_must = Bytes::from_array([b'M', b'U', b'S', b'T'])
+  let p_should = Bytes::from_array([b'S', b'H', b'O', b'U', b'L', b'D'])
+  let chk_a = Bytes::from_array([b'a'])
+  let chk_b = Bytes::from_array([b'b', b'c'])
+  let ceil_a = Bytes::from_array([b'L', b'0'])
+  let ceil_b = Bytes::from_array([b'L', b'3'])
+
+  let proj = q03_project_digest_input_bytes(
+    domain, stmt_a, 0, p_must, chk_a, 10, ceil_a,
+  )
+  assert_eq(proj.length(), 8)
+  assert_eq(proj[0], b'd')
+  assert_eq(proj[1], b'r')
+  assert_eq(proj[2], b'w')
+  assert_eq(proj[3], b'\x00')
+  assert_eq(proj[4], b'T')
+  assert_eq(proj[5], b'h')
+  assert_eq(proj[6], b'e')
+  assert_eq(proj[7], b'.')
+
+  // Independence of EVERY excluded field (priority, check, timeout, evidence_ceiling)
+  assert_true(
+    q03_digest_input_projection_independent(
+      domain, stmt_a, 0, p_must, chk_a, 10, ceil_a, stmt_a, 1, p_should, chk_a,
+      10, ceil_a,
+    ),
+  )
+  assert_true(
+    q03_digest_input_projection_independent(
+      domain, stmt_a, 0, p_must, chk_a, 10, ceil_a, stmt_a, 0, p_must, chk_b, 10,
+      ceil_a,
+    ),
+  )
+  assert_true(
+    q03_digest_input_projection_independent(
+      domain, stmt_a, 0, p_must, chk_a, 10, ceil_a, stmt_a, 0, p_must, chk_a, 30,
+      ceil_a,
+    ),
+  )
+  assert_true(
+    q03_digest_input_projection_independent(
+      domain, stmt_a, 0, p_must, chk_a, 10, ceil_a, stmt_a, 0, p_must, chk_a, 10,
+      ceil_b,
+    ),
+  )
+  // Statement sensitivity: changing even 1 byte in statement changes projection
+  assert_false(
+    q03_digest_input_projection_independent(
+      domain, stmt_a, 0, p_must, chk_a, 10, ceil_a, stmt_b, 0, p_must, chk_a, 10,
+      ceil_a,
+    ),
+  )
+  let proj_b = q03_project_digest_input_bytes(
+    domain, stmt_b, 0, p_must, chk_a, 10, ceil_a,
+  )
+  assert_true(q03_projected_bytes_equal(proj, proj))
+  assert_false(q03_projected_bytes_equal(proj, proj_b))
 }
 
 ///|

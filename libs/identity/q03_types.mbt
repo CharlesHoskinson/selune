@@ -241,23 +241,26 @@ pub impl Show for EarsStatementDigest with fn output(self, logger) {
 /// `sha256(utf8("drwatt:requirement-statement:v1") || 0x00 || utf8(statement))`
 /// prefixed with `"sha256-ears-utf8-v1:"` (`Q03-01`).
 ///
-/// Strictly encodes `String` with `@utf8.encode` (NEVER UTF-16 code units).
+/// Strictly encodes `String` with `@utf8.encode` (NEVER UTF-16 code units),
+/// builds the canonical hash input via the shared dual-prelude `moon prove`-verified
+/// projection `@proofs.q03_project_digest_input_bytes`, and passes that exact
+/// byte buffer directly to `@crypto.sha256`.
+///
+/// Proved scope: projection correctness and excluded-field independence over
+/// `domain_bytes || 0x00 || utf8(statement)`; does NOT claim a formal proof of
+/// SHA-256 cryptographic collision resistance.
 pub fn compute_ears_statement_digest(statement : String) -> EarsStatementDigest {
-  // Kernel guard confirming statement (field 0) is the sole digest input.
-  let _ = @proofs.q03_field_affects_digest(0)
-  let prefix = @utf8.encode(EARS_DIGEST_DOMAIN)
-  let stmt_bytes = @utf8.encode(statement)
-  let total = prefix.length() + 1 + stmt_bytes.length()
-  let buf = FixedArray::make(total, b'\x00')
-  for i = 0; i < prefix.length(); i = i + 1 {
-    buf[i] = prefix[i]
-  }
-  buf[prefix.length()] = b'\x00'
-  let off = prefix.length() + 1
-  for i = 0; i < stmt_bytes.length(); i = i + 1 {
-    buf[off + i] = stmt_bytes[i]
-  }
-  let hex = @crypto.bytes_to_hex_string(@crypto.sha256(buf))
+  let empty = Bytes::make(0, b'\x00')
+  let projected = @proofs.q03_project_digest_input_bytes(
+    @utf8.encode(EARS_DIGEST_DOMAIN),
+    @utf8.encode(statement),
+    0,
+    empty,
+    empty,
+    0,
+    empty,
+  )
+  let hex = @crypto.bytes_to_hex_string(@crypto.sha256(projected))
   { raw: EARS_DIGEST_PREFIX + hex }
 }
 

@@ -174,110 +174,170 @@ pub fn verify_priority_paragraph(
 }
 
 ///|
-/// Split a rendered requirement body (`statement + "\n\n" + priority_paragraph`)
-/// into its first paragraph (identity sentence) and optional trailing paragraphs.
-pub fn extract_first_paragraph(rendered_body : String) -> String {
+fn split_first_and_trailing_paragraphs(rendered_body : String) -> (String, String) {
   let n = rendered_body.length()
   let mut i = 0
   while i + 1 < n {
     if rendered_body[i] == '\n' && rendered_body[i + 1] == '\n' {
-      return rendered_body[0:i].to_owned()
+      return (
+        rendered_body[0:i].to_owned(),
+        rendered_body[i + 2:].to_owned(),
+      )
     }
     if i + 3 < n &&
       rendered_body[i] == '\r' &&
       rendered_body[i + 1] == '\n' &&
       rendered_body[i + 2] == '\r' &&
       rendered_body[i + 3] == '\n' {
-      return rendered_body[0:i].to_owned()
+      return (
+        rendered_body[0:i].to_owned(),
+        rendered_body[i + 4:].to_owned(),
+      )
     }
     i = i + 1
   }
-  rendered_body
+  (rendered_body, "")
+}
+
+///|
+/// Split a rendered requirement body (`statement + "\n\n" + priority_paragraph`)
+/// into its first paragraph (identity sentence) and optional trailing paragraphs.
+pub fn extract_first_paragraph(rendered_body : String) -> String {
+  split_first_and_trailing_paragraphs(rendered_body).0
+}
+
+///|
+fn encode_priority_paragraph_bytes(priority : RequirementPriority) -> Bytes {
+  match generate_priority_paragraph(priority) {
+    Ok(p) => @utf8.encode(p)
+    Err(_) => @utf8.encode(priority.label())
+  }
+}
+
+///|
+fn encode_runner_check_bytes(check : Array[String]) -> Bytes {
+  @utf8.encode(check.join("\u{0000}"))
+}
+
+///|
+fn encode_evidence_ceiling_bytes(ceiling : String?) -> Bytes {
+  match ceiling {
+    Some(c) => @utf8.encode(c)
+    None => Bytes::make(0, b'\x00')
+  }
+}
+
+///|
+fn digest_from_projected_input(
+  projected : FixedArray[Byte],
+) -> EarsStatementDigest {
+  let hex = @crypto.bytes_to_hex_string(@crypto.sha256(projected))
+  { raw: EARS_DIGEST_PREFIX + hex }
+}
+
+///|
+/// Single shared canonical digest-input projection from a full `RequirementRecord`
+/// to the exact UTF-8 byte sequence (`drwatt:requirement-statement:v1\0<utf8(statement)>`)
+/// that enters `sha256-ears-utf8-v1` (`Q03-07`, `Q03-10`).
+///
+/// Delegates directly to the dual-prelude `moon prove`-verified kernel
+/// `@proofs.q03_project_digest_input_bytes`, passing the identity sentence together
+/// with every excluded field (`priority`, `runner.check`, `runner.timeout`,
+/// `runner.evidence_ceiling`).
+///
+/// Proved scope: projection independence over excluded fields (`priority`, `check`,
+/// `timeout`, `evidence_ceiling`) and byte-projection injectivity on `statement`
+/// UTF-8 bytes for fixed domain prefix. Does NOT claim a formal proof of SHA-256
+/// cryptographic collision resistance.
+pub fn project_record_digest_input(
+  rec : RequirementRecord,
+) -> FixedArray[Byte] {
+  @proofs.q03_project_digest_input_bytes(
+    @utf8.encode(EARS_DIGEST_DOMAIN),
+    @utf8.encode(rec.statement),
+    rec.priority.code(),
+    encode_priority_paragraph_bytes(rec.priority),
+    encode_runner_check_bytes(rec.runner.check),
+    rec.runner.timeout,
+    encode_evidence_ceiling_bytes(rec.runner.evidence_ceiling),
+  )
 }
 
 ///|
 /// Compute `sha256-ears-utf8-v1` from rendered requirement text while strictly
-/// excluding the trailing priority paragraph (`Q03-07`).
+/// excluding the trailing priority paragraph via the shared proved projection
+/// `@proofs.q03_project_digest_input_bytes` (`Q03-07`).
 pub fn compute_rendered_requirement_digest(
   rendered_body : String,
 ) -> Result[EarsStatementDigest, SentenceError] {
-  // Kernel guard confirming trailing priority paragraph (field 1) is excluded.
-  if @proofs.q03_field_affects_digest(1) {
-    return Err(InvalidEarsDigest("kernel invariant violation"))
-  }
-  let first_para = extract_first_paragraph(rendered_body)
+  let (first_para, trailing_para) = split_first_and_trailing_paragraphs(
+    rendered_body,
+  )
   if first_para.is_empty() {
     return Err(EmptyStatement)
   }
-  Ok(compute_ears_statement_digest(first_para))
+  let empty = Bytes::make(0, b'\x00')
+  let projected = @proofs.q03_project_digest_input_bytes(
+    @utf8.encode(EARS_DIGEST_DOMAIN),
+    @utf8.encode(first_para),
+    1,
+    @utf8.encode(trailing_para),
+    empty,
+    0,
+    empty,
+  )
+  Ok(digest_from_projected_input(projected))
 }
 
 ///|
 /// Compute requirement identity `(uid, sha256-ears-utf8-v1)` from a full
-/// `RequirementRecord`, strictly excluding `priority` and runner fields
-/// (`check`, `timeout`, `evidence_ceiling`) (`Q03-07`, `Q03-10`).
+/// `RequirementRecord` by hashing the exact canonical byte output of the shared
+/// proved projection `project_record_digest_input` (`Q03-07`, `Q03-10`).
+///
+/// Proved scope: excluded fields (`priority`, `check`, `timeout`, `evidence_ceiling`)
+/// cannot alter the projected byte input passed to SHA-256; does NOT claim a formal
+/// proof of SHA-256 collision resistance.
 pub fn compute_record_identity(
   rec : RequirementRecord,
 ) -> (RequirementUid, EarsStatementDigest) {
-  let _ = @proofs.q03_field_affects_digest(1)
-  let _ = @proofs.q03_field_affects_digest(2)
-  let _ = @proofs.q03_field_affects_digest(3)
-  let _ = @proofs.q03_field_affects_digest(4)
-  (rec.uid, compute_ears_statement_digest(rec.statement))
-}
-
-///|
-fn small_tag_from_hex(hex : String) -> Int {
-  let mut acc = 0
-  let limit = if hex.length() < 7 { hex.length() } else { 7 }
-  for i = 0; i < limit; i = i + 1 {
-    let c = hex[i].to_int()
-    let nibble = if c >= 48 && c <= 57 {
-      c - 48
-    } else if c >= 97 && c <= 102 {
-      c - 87
-    } else {
-      0
-    }
-    acc = acc * 16 + nibble
-  }
-  acc
+  let projected = project_record_digest_input(rec)
+  (rec.uid, digest_from_projected_input(projected))
 }
 
 ///|
 /// Compare whether two `RequirementRecord`s yield the identical `sha256-ears-utf8-v1`
-/// digest, routing non-identity field invariance through the proved kernel
-/// `@proofs.q03_digest_input_invariant` (`Q03-07`, `Q03-10`).
+/// digest through the shared proved projection
+/// `@proofs.q03_digest_input_projection_independent` and `@proofs.q03_projected_bytes_equal`
+/// (`Q03-07`, `Q03-10`).
+///
+/// Proved scope: projection independence over excluded fields (`priority`, `check`,
+/// `timeout`, `evidence_ceiling`) and projection sensitivity to any byte change in
+/// `statement`; does NOT claim a formal proof of SHA-256 collision resistance.
 pub fn records_have_same_identity_digest(
   a : RequirementRecord,
   b : RequirementRecord,
 ) -> Bool {
-  let da = compute_ears_statement_digest(a.statement)
-  let db = compute_ears_statement_digest(b.statement)
-  let stmt_eq = da == db
-  let tag_a = small_tag_from_hex(da.hex())
-  let tag_b = if stmt_eq { tag_a } else if small_tag_from_hex(db.hex()) == tag_a {
-    tag_a + 1
-  } else {
-    small_tag_from_hex(db.hex())
-  }
-  let check_tag_a = small_tag_from_hex(
-    sha256_utf8_hex(a.runner.check.join("\u{0000}")),
-  )
-  let check_tag_b = small_tag_from_hex(
-    sha256_utf8_hex(b.runner.check.join("\u{0000}")),
-  )
-  @proofs.q03_digest_input_invariant(
-    tag_a,
+  let same_projected_input = @proofs.q03_digest_input_projection_independent(
+    @utf8.encode(EARS_DIGEST_DOMAIN),
+    @utf8.encode(a.statement),
     a.priority.code(),
-    check_tag_a,
+    encode_priority_paragraph_bytes(a.priority),
+    encode_runner_check_bytes(a.runner.check),
     a.runner.timeout,
-    tag_b,
+    encode_evidence_ceiling_bytes(a.runner.evidence_ceiling),
+    @utf8.encode(b.statement),
     b.priority.code(),
-    check_tag_b,
+    encode_priority_paragraph_bytes(b.priority),
+    encode_runner_check_bytes(b.runner.check),
     b.runner.timeout,
-  ) &&
-  stmt_eq
+    encode_evidence_ceiling_bytes(b.runner.evidence_ceiling),
+  )
+  let proj_a = project_record_digest_input(a)
+  let proj_b = project_record_digest_input(b)
+  let bytes_eq = @proofs.q03_projected_bytes_equal(proj_a, proj_b)
+  let digests_eq = digest_from_projected_input(proj_a) ==
+    digest_from_projected_input(proj_b)
+  same_projected_input && bytes_eq && digests_eq
 }
 
 ///|

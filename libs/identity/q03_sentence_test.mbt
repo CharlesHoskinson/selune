@@ -205,3 +205,63 @@ test "blackbox W1-07: public API enforces recomputed vector corpus digest and va
     Ok(()),
   )
 }
+
+///|
+test "blackbox W1-08: public project_record_digest_input excludes priority, check, timeout, evidence_ceiling" {
+  let uid = @agentic_identity.RequirementUid::parse(
+    "6217601e-d406-4803-a3ab-23e62ce923cf",
+  ).unwrap()
+  let stmt = "The requirement schema shall classify check and timeout as runner fields outside requirement identity computation."
+  let base : @agentic_identity.RequirementRecord = {
+    id: "Q03-10",
+    title: "Runner Fields Outside Requirement Identity",
+    uid,
+    statement: stmt,
+    statement_digest: @agentic_identity.compute_ears_statement_digest(stmt),
+    specification: "specs/sentence-layer/spec.md#requirement-q03-10-runner-fields-outside-requirement-identity",
+    priority: Must,
+    runner: { check: ["./bin/selune", "test", "identity"], timeout: 10, evidence_ceiling: Some("L0") },
+  }
+  let base_proj = @agentic_identity.project_record_digest_input(base)
+  let (_, base_dig) = @agentic_identity.compute_record_identity(base)
+  assert_eq(
+    base_dig.hex(),
+    @agentic_identity.sha256_bytes_hex(Bytes::from_array(base_proj[:])),
+  )
+
+  // Differing ONLY in each excluded field keeps projected bytes & digest identical
+  let diff_prio : @agentic_identity.RequirementRecord = { ..base, priority: Should }
+  let diff_check : @agentic_identity.RequirementRecord = {
+    ..base,
+    runner: { ..base.runner, check: ["/bin/true"] },
+  }
+  let diff_timeout : @agentic_identity.RequirementRecord = {
+    ..base,
+    runner: { ..base.runner, timeout: 99 },
+  }
+  let diff_ceiling : @agentic_identity.RequirementRecord = {
+    ..base,
+    runner: { ..base.runner, evidence_ceiling: Some("L3") },
+  }
+  let diff_ceiling_none : @agentic_identity.RequirementRecord = {
+    ..base,
+    runner: { ..base.runner, evidence_ceiling: None },
+  }
+  for variant in [diff_prio, diff_check, diff_timeout, diff_ceiling, diff_ceiling_none] {
+    assert_eq(@agentic_identity.project_record_digest_input(variant), base_proj)
+    assert_eq(@agentic_identity.compute_record_identity(variant).1, base_dig)
+    assert_true(@agentic_identity.records_have_same_identity_digest(base, variant))
+  }
+
+  // Differing in statement alters both projected bytes and digest
+  let diff_stmt : @agentic_identity.RequirementRecord = {
+    ..base,
+    statement: "The requirement schema shall classify check and timeout outside identity.",
+    statement_digest: @agentic_identity.compute_ears_statement_digest(
+      "The requirement schema shall classify check and timeout outside identity.",
+    ),
+  }
+  assert_not_eq(@agentic_identity.project_record_digest_input(diff_stmt), base_proj)
+  assert_not_eq(@agentic_identity.compute_record_identity(diff_stmt).1, base_dig)
+  assert_false(@agentic_identity.records_have_same_identity_digest(base, diff_stmt))
+}

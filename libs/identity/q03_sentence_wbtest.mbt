@@ -1167,3 +1167,90 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
     }),
   )
 }
+
+///|
+test "W1-08 (Q03-07/Q03-10): shared digest-input projection is independent of priority, check, timeout, evidence_ceiling and sensitive to statement" {
+  let stmt = "The requirement schema shall classify check and timeout as runner fields outside requirement identity computation."
+  let base_rec = make_test_record(
+    "Q03-10",
+    "Runner Fields Outside Requirement Identity",
+    "6217601e-d406-4803-a3ab-23e62ce923cf",
+    stmt,
+    "specs/sentence-layer/spec.md",
+    Must,
+    ["./bin/selune", "test", "identity"],
+    10,
+    Some("L0"),
+  )
+
+  // Shared canonical digest-input projection must match exact domain || 0x00 || utf8(statement) bytes
+  let base_proj = project_record_digest_input(base_rec)
+  let expected_domain = @utf8.encode(EARS_DIGEST_DOMAIN)
+  let expected_stmt = @utf8.encode(stmt)
+  assert_eq(
+    base_proj.length(),
+    expected_domain.length() + 1 + expected_stmt.length(),
+  )
+  for i = 0; i < expected_domain.length(); i = i + 1 {
+    assert_eq(base_proj[i], expected_domain[i])
+  }
+  assert_eq(base_proj[expected_domain.length()], b'\x00')
+  for i = 0; i < expected_stmt.length(); i = i + 1 {
+    assert_eq(base_proj[expected_domain.length() + 1 + i], expected_stmt[i])
+  }
+  let (base_uid, base_dig) = compute_record_identity(base_rec)
+  assert_eq(base_uid, base_rec.uid)
+  assert_eq(
+    base_dig.hex(),
+    sha256_bytes_hex(Bytes::from_array(base_proj[:])),
+  )
+
+  // 1. Differing ONLY in priority (Must -> Should, May, Custom("OPTIONAL"))
+  for prio in [Should, May, Custom("OPTIONAL")] {
+    let rec_prio : RequirementRecord = { ..base_rec, priority: prio }
+    assert_eq(project_record_digest_input(rec_prio), base_proj)
+    assert_eq(compute_record_identity(rec_prio), (base_uid, base_dig))
+    assert_true(records_have_same_identity_digest(base_rec, rec_prio))
+  }
+
+  // 2. Differing ONLY in runner.check
+  let rec_check : RequirementRecord = {
+    ..base_rec,
+    runner: { ..base_rec.runner, check: ["/bin/false", "NEEDS-RUN: Q03-10", "--verbose"] },
+  }
+  assert_eq(project_record_digest_input(rec_check), base_proj)
+  assert_eq(compute_record_identity(rec_check), (base_uid, base_dig))
+  assert_true(records_have_same_identity_digest(base_rec, rec_check))
+
+  // 3. Differing ONLY in runner.timeout
+  let rec_timeout : RequirementRecord = {
+    ..base_rec,
+    runner: { ..base_rec.runner, timeout: 120 },
+  }
+  assert_eq(project_record_digest_input(rec_timeout), base_proj)
+  assert_eq(compute_record_identity(rec_timeout), (base_uid, base_dig))
+  assert_true(records_have_same_identity_digest(base_rec, rec_timeout))
+
+  // 4. Differing ONLY in runner.evidence_ceiling (Some("L0") -> None, Some("L1"), Some("L2"), Some("L3"))
+  for ceil in [None, Some("L1"), Some("L2"), Some("L3")] {
+    let rec_ceil : RequirementRecord = {
+      ..base_rec,
+      runner: { ..base_rec.runner, evidence_ceiling: ceil },
+    }
+    assert_eq(project_record_digest_input(rec_ceil), base_proj)
+    assert_eq(compute_record_identity(rec_ceil), (base_uid, base_dig))
+    assert_true(records_have_same_identity_digest(base_rec, rec_ceil))
+  }
+
+  // 5. Differing in statement (even 1 character) MUST produce different projected bytes and different digest
+  let alt_stmt = "The requirement schema shall classify check and timeout as runner fields outside requirement identity computations."
+  let rec_stmt : RequirementRecord = {
+    ..base_rec,
+    statement: alt_stmt,
+    statement_digest: compute_ears_statement_digest(alt_stmt),
+  }
+  assert_not_eq(project_record_digest_input(rec_stmt), base_proj)
+  let (_, alt_dig) = compute_record_identity(rec_stmt)
+  assert_not_eq(alt_dig, base_dig)
+  assert_false(records_have_same_identity_digest(base_rec, rec_stmt))
+}

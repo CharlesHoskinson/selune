@@ -35,6 +35,32 @@ predicate is_non_identity_excluded_field(f : Int) {
 }
 
 ///|
+/// Overflow-safe length bound for canonical digest-input projection
+/// (`domain_len + 1 + stmt_len <= 2000000001 <= 2147483647 = Int32::MAX`),
+/// ensuring zero 32-bit signed integer wraparound under `--machine-int`.
+predicate valid_digest_input_lengths(domain_len : Int, stmt_len : Int) {
+  0 <= domain_len &&
+  domain_len <= 1000000000 &&
+  0 <= stmt_len &&
+  stmt_len <= 1000000000
+}
+
+///|
+/// Byte-for-byte equality predicate over two `Bytes` buffers.
+predicate same_bytes(a : Bytes, b : Bytes) {
+  a.length() == b.length() &&
+  (∀ i : Int, (0 <= i && i < a.length()) → a[i] == b[i])
+}
+
+///|
+/// Byte-level difference predicate over two `Bytes` buffers (either length
+/// differs or some index holds distinct bytes).
+predicate diff_bytes(a : Bytes, b : Bytes) {
+  a.length() != b.length() ||
+  (∃ k : Int, 0 <= k && k < a.length() && k < b.length() && a[k] != b[k])
+}
+
+///|
 /// Priority codes for `Q03-05` and `Q03-06`:
 /// 0 = MUST (mandatory)
 /// 1 = SHOULD (non-mandatory)

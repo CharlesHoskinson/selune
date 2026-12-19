@@ -102,6 +102,8 @@ pub fn parse_registry_key(String) -> (String, String, String)?
 
 pub fn parse_spec_markdown_requirements(String) -> Array[ParsedSpecRequirement]
 
+pub fn project_record_digest_input(RequirementRecord) -> FixedArray[Byte]
+
 pub fn published_conformance_vectors() -> Array[EarsConformanceVector]
 
 pub fn published_conformance_vectors_bytes() -> Bytes
