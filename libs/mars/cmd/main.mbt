@@ -5580,6 +5580,7 @@ fn main {
     | "freeze"
     | "migrate"
     | "prove"
+    | "prove-all"
     | "derive-proof-policy"
     | "diffo"
     | "prove-receipt"
