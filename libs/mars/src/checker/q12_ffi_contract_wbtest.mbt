@@ -57,6 +57,36 @@ fn q12_test_source_digest() -> String {
 }
 
 ///|
+fn q12_test_linked_symbol() -> LinkedSymbolEvidence {
+  let mbt_src =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let decls = parse_moonbit_ffi_declarations("test_ffi.mbt", mbt_src)
+  let jazz_src =
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) {
+    #|  reg u64 t;
+    #|  t = [ap + 0];
+    #|  [rp + 0] = t;
+    #|}
+  let art = match
+    parse_linked_artifact_symbol(
+      "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+      jazz_src,
+      "sfj_k1_fp_mul",
+    ) {
+    Ok(a) => a
+    Err(_) => abort("test jazz fixture must parse")
+  }
+  { moonbit_decl: decls[0], artifact: art }
+}
+
+///|
 fn q12_test_gate_ctx() -> ForeignDischargeGateContext {
   ForeignDischargeGateContext::x86_64_clean(
     q12_test_tree(),
@@ -64,6 +94,7 @@ fn q12_test_gate_ctx() -> ForeignDischargeGateContext {
     q12_test_jasminc_sha(),
     expected_easycrypt_theorem=q12_test_expected_theorem(),
     expected_source_digest=q12_test_source_digest(),
+    linked_symbol=Some(q12_test_linked_symbol()),
   )
 }
 
@@ -770,4 +801,138 @@ test "W2-04: Reject cross-tree reuse, changed source digest, unrelated theorem, 
   assert_true(gres_ok.rows[0].satisfied)
   assert_eq(gres_ok.rows[0].closure, ImplementationProved)
   assert_eq(gres_ok.rows[0].evidence_level, L2)
+}
+
+///|
+test "W2-05: Reject zero bindings and mutated linked declaration contract with unchanged manifest/receipt" {
+  let b = q12_test_boundary()
+  let manifest : FFIBoundaryManifest = {
+    schema: FFI_CONTRACTS_MANIFEST_SCHEMA_V1,
+    manifest_name: "w2-05-test",
+    target_arch: JASMIN_LANE_TARGET_ARCH_X86_64,
+    required_jasminc_version: JASMIN_LANE_PINNED_VERSION,
+    boundaries: [b],
+  }
+
+  // (a) Zero FFI declarations -> MUST FAIL (never report passed on zero bindings!)
+  let empty_rep = check_moonbit_ffi_source(
+    "empty.mbt",
+    "/// no extern declarations here\npub fn helper(x : Int) -> Int { x + 1 }\n",
+    manifest,
+  )
+  assert_false(empty_rep.ok)
+  assert_eq(empty_rep.verdict, Failed)
+  assert_eq(empty_rep.decl_count, 0)
+  assert_eq(empty_rep.bound_count, 0)
+
+  // (a2) Zero MARS x-ffi rows -> MUST FAIL!
+  let empty_mars_doc = @syntax.parse_mars(
+    "no_ffi.mars",
+    "mars 1.0\nmodule NoFfi version 1.0.0\nrequirement R1:\n  status open\n  scope model\n  priority MUST\n  THE `x` SHALL PROVE \"plain row\"\nend\n",
+  )
+  let empty_mars_cres = check_document(empty_mars_doc, CheckContext::empty())
+  let empty_mars_rep = check_mars_ffi_contract_rows(empty_mars_cres, manifest)
+  assert_false(empty_mars_rep.ok)
+  assert_eq(empty_mars_rep.decl_count, 0)
+
+  // (b) Same symbol name & contract name, unchanged manifest AND unchanged receipt,
+  //     but mutated linked declaration parameter layout (2 params instead of 3) -> MUST REJECT!
+  let bad_arity_mbt =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let arity_rep = check_moonbit_ffi_source("bad_arity.mbt", bad_arity_mbt, manifest)
+  assert_false(arity_rep.ok)
+  assert_eq(arity_rep.rejected_count, 1)
+
+  // (b2) Same symbol name & 3 params, unchanged manifest & receipt, but mutated memory contract
+  //      (immutable Bytes for write output rp!) -> MUST REJECT in source check AND discharge!
+  let bad_mem_mbt =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : Bytes,
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> Unit = "sfj_k1_fp_mul"
+  let mem_rep = check_moonbit_ffi_source("bad_mem.mbt", bad_mem_mbt, manifest)
+  assert_false(mem_rep.ok)
+  assert_eq(mem_rep.rejected_count, 1)
+
+  let good_ctx = q12_test_gate_ctx()
+  let rec = q12_test_valid_receipt(b)
+  let good_linked = q12_test_linked_symbol()
+
+  // Mutated MoonBit decl passed into discharge_foreign_contract with UNCHANGED manifest & receipt -> REJECTED!
+  let bad_mem_decls = parse_moonbit_ffi_declarations("bad_mem.mbt", bad_mem_mbt)
+  let r_mut_decl = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    linked_symbol: Some({ moonbit_decl: bad_mem_decls[0], artifact: good_linked.artifact }),
+  })
+  assert_false(r_mut_decl.ok)
+  assert_eq(r_mut_decl.status, ProvisionalGiven)
+  assert_eq(r_mut_decl.evidence_level, L0)
+  assert_true(r_mut_decl.rejection_codes.contains(MemoryMismatch))
+
+  // Mutated MoonBit return type (`-> UInt64` instead of `-> Unit`) with UNCHANGED manifest & receipt -> REJECTED!
+  let bad_ret_mbt =
+    #|///|
+    #|/// @foreign-contract fc.sfj_k1_fp_mul
+    #|#borrow(rp, ap, bp)
+    #|extern "c" fn ffi_sfj_k1_fp_mul(
+    #|  rp : FixedArray[UInt64],
+    #|  ap : FixedArray[UInt64],
+    #|  bp : FixedArray[UInt64],
+    #|) -> UInt64 = "sfj_k1_fp_mul"
+  let bad_ret_decls = parse_moonbit_ffi_declarations("bad_ret.mbt", bad_ret_mbt)
+  let r_mut_ret = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    linked_symbol: Some({ moonbit_decl: bad_ret_decls[0], artifact: good_linked.artifact }),
+  })
+  assert_false(r_mut_ret.ok)
+  assert_true(r_mut_ret.rejection_codes.contains(ResultMismatch))
+
+  // Mutated linked .jazz artifact (writes to read-only input `ap`!) with UNCHANGED manifest, decl & receipt -> REJECTED!
+  let bad_jazz =
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) {
+    #|  reg u64 t;
+    #|  t = [bp + 0];
+    #|  [ap + 0] = t;
+    #|  [rp + 0] = t;
+    #|}
+  let bad_art = match
+    parse_linked_artifact_symbol("bad.jazz", bad_jazz, "sfj_k1_fp_mul") {
+    Ok(a) => a
+    Err(e) => fail("unexpected jazz parse err: " + e)
+  }
+  let r_mut_art = discharge_foreign_contract(b, rec, {
+    ..good_ctx,
+    linked_symbol: Some({ moonbit_decl: good_linked.moonbit_decl, artifact: bad_art }),
+  })
+  assert_false(r_mut_art.ok)
+  assert_eq(r_mut_art.status, ProvisionalGiven)
+  assert_eq(r_mut_art.evidence_level, L0)
+  assert_true(r_mut_art.rejection_codes.contains(MemoryMismatch))
+
+  // (c) Discharge from manifest + receipt alone (linked_symbol = None) -> MUST REJECT!
+  let ctx_no_linked = { ..good_ctx, linked_symbol: None }
+  let r_no_link = discharge_foreign_contract(b, rec, ctx_no_linked)
+  assert_false(r_no_link.ok)
+  assert_eq(r_no_link.status, ProvisionalGiven)
+  assert_eq(r_no_link.evidence_level, L0)
+  assert_true(r_no_link.rejection_codes.contains(MissingLinkedDeclaration))
+  assert_true(r_no_link.rejection_codes.contains(MissingLinkedArtifact))
+
+  // Positive control: matching linked decl + .jazz artifact + foreign contract + verified receipt -> PASS at L2!
+  let r_ok = discharge_foreign_contract(b, rec, good_ctx)
+  assert_true(r_ok.ok)
+  assert_eq(r_ok.status, DischargedL2)
+  assert_eq(r_ok.evidence_level, L2)
+  assert_eq(r_ok.verified_linked_decl_path, "test_ffi.mbt")
+  assert_eq(r_ok.verified_artifact_sha256, good_linked.artifact.artifact_sha256)
 }

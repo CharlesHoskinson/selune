@@ -585,7 +585,18 @@ pub fn decode_ffi_boundary_manifest_json(
 }
 
 ///|
-/// A parsed MoonBit `extern "c"` / `extern "C"` FFI declaration (`Q12-01`).
+/// Extracted parameter `(name, type_expr)` from a MoonBit `extern` declaration or
+/// linked `.jazz`/C artifact (`Q12-01`..`Q12-03`, `W2-05`).
+#derive(Eq, @debug.Debug)
+pub(all) struct FfiParamSig {
+  name : String
+  type_expr : String
+}
+
+///|
+/// A parsed MoonBit `extern "c"` / `extern "C"` FFI declaration (`Q12-01`, `W2-05`)
+/// including extracted calling ABI, ordered parameter types, return type,
+/// `#borrow(...)` ownership annotations, and optional memory/alias annotations.
 #derive(Eq, @debug.Debug)
 pub(all) struct MoonBitFfiDecl {
   source_path : String
@@ -593,6 +604,37 @@ pub(all) struct MoonBitFfiDecl {
   moonbit_decl : String
   symbol_name : String
   foreign_contract_name : String?
+  calling_abi : String
+  params : Array[FfiParamSig]
+  return_type : String
+  borrowed_params : Array[String]
+  memory_annotation : String
+  alias_annotation : String
+  raw_signature : String
+}
+
+///|
+/// Extracted exported symbol signature and memory-write footprint from a linked
+/// Jasmin (`.jazz`) or C (`.c`/`.h`) artifact (`Q12-01`..`Q12-03`, `W2-05`).
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkedArtifactSymbol {
+  artifact_path : String
+  artifact_kind : String
+  artifact_sha256 : String
+  symbol_name : String
+  params : Array[FfiParamSig]
+  return_type : String
+  written_params : Array[String]
+  raw_signature : String
+}
+
+///|
+/// Paired inspected source evidence linking a MoonBit `extern` declaration to
+/// the actual linked `.jazz`/C artifact on the same source tree (`W2-05`).
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkedSymbolEvidence {
+  moonbit_decl : MoonBitFfiDecl
+  artifact : LinkedArtifactSymbol
 }
 
 ///|
@@ -708,15 +750,22 @@ fn q12_extract_contract_annotation_from_line(line : String) -> String? {
 }
 
 ///|
-fn q12_extract_extern_fn_name(line : String) -> String? {
-  let mut idx = q12_find_substr(line, "extern \"c\" fn ")
-  if idx < 0 {
-    idx = q12_find_substr(line, "extern \"C\" fn ")
-  }
-  if idx < 0 {
+fn q12_extract_extern_fn_and_abi(line : String) -> (String, String)? {
+  let idx_ext = q12_find_substr(line, "extern \"")
+  if idx_ext < 0 {
     return None
   }
-  let rest = line[idx + 14:].to_owned().trim().to_owned()
+  let after_ext = line[idx_ext + 8:].to_owned()
+  let q2 = q12_find_substr(after_ext, "\"")
+  if q2 <= 0 {
+    return None
+  }
+  let abi = after_ext[:q2].to_owned().trim().to_owned()
+  let after_q2 = after_ext[q2 + 1:].to_owned().trim().to_owned()
+  if !after_q2.has_prefix("fn ") {
+    return None
+  }
+  let rest = after_q2[3:].to_owned().trim().to_owned()
   let mut end = 0
   while end < rest.length() && q12_is_ident_char(rest.code_unit_at(end).to_int()) {
     end = end + 1
@@ -724,8 +773,158 @@ fn q12_extract_extern_fn_name(line : String) -> String? {
   if end == 0 {
     None
   } else {
-    Some(rest[:end].to_owned())
+    Some((abi, rest[:end].to_owned()))
   }
+}
+
+///|
+fn q12_extract_borrow_params(line : String) -> Array[String] {
+  let out : Array[String] = []
+  let idx = q12_find_substr(line, "#borrow(")
+  if idx < 0 {
+    return out
+  }
+  let rest = line[idx + 8:].to_owned()
+  let close = q12_find_substr(rest, ")")
+  if close < 0 {
+    return out
+  }
+  let inner = rest[:close].to_owned()
+  for part in inner.split(",") {
+    let p = part.to_owned().trim().to_owned()
+    if !dp_is_blank(p) {
+      out.push(p)
+    }
+  }
+  out
+}
+
+///|
+fn q12_extract_comment_tag_value(line : String, tag1 : String, tag2 : String) -> String {
+  let t = line.trim().to_owned()
+  if !t.has_prefix("//") {
+    return ""
+  }
+  let mut idx = q12_find_substr(t, tag1)
+  let mut skip = tag1.length()
+  if idx < 0 {
+    idx = q12_find_substr(t, tag2)
+    skip = tag2.length()
+  }
+  if idx < 0 {
+    return ""
+  }
+  let mut rest = t[idx + skip:].to_owned().trim().to_owned()
+  if rest.has_prefix(":") || rest.has_prefix("=") {
+    rest = rest[1:].to_owned().trim().to_owned()
+  }
+  if rest.has_prefix("\"") && rest.has_suffix("\"") && rest.length() >= 2 {
+    rest = rest[1:rest.length() - 1].to_owned().trim().to_owned()
+  }
+  rest
+}
+
+///|
+fn q12_strip_spaces(s : String) -> String {
+  let sb = StringBuilder(capacity=s.length())
+  for ch in s {
+    if ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n' {
+      sb.write_char(ch)
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn q12_split_top_level_commas(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let mut depth_paren = 0
+  let mut depth_brack = 0
+  let mut start = 0
+  for i = 0; i < raw.length(); i = i + 1 {
+    let cu = raw.code_unit_at(i).to_int()
+    if cu == 0x28 {
+      depth_paren = depth_paren + 1
+    } else if cu == 0x29 {
+      if depth_paren > 0 {
+        depth_paren = depth_paren - 1
+      }
+    } else if cu == 0x5B {
+      depth_brack = depth_brack + 1
+    } else if cu == 0x5D {
+      if depth_brack > 0 {
+        depth_brack = depth_brack - 1
+      }
+    } else if cu == 0x2C && depth_paren == 0 && depth_brack == 0 {
+      let piece = raw[start:i].to_owned().trim().to_owned()
+      if piece != "" {
+        out.push(piece)
+      }
+      start = i + 1
+    }
+  }
+  let tail = raw[start:].to_owned().trim().to_owned()
+  if tail != "" {
+    out.push(tail)
+  }
+  out
+}
+
+///|
+fn q12_parse_mbt_params_and_return(sig : String) -> (Array[FfiParamSig], String) {
+  let params : Array[FfiParamSig] = []
+  let open = q12_find_substr(sig, "(")
+  if open < 0 {
+    return (params, "")
+  }
+  let mut depth = 0
+  let mut close = -1
+  for i = open; i < sig.length(); i = i + 1 {
+    let cu = sig.code_unit_at(i).to_int()
+    if cu == 0x28 {
+      depth = depth + 1
+    } else if cu == 0x29 {
+      depth = depth - 1
+      if depth == 0 {
+        close = i
+        break
+      }
+    }
+  }
+  if close < 0 {
+    return (params, "")
+  }
+  let inside = sig[open + 1:close].to_owned().trim().to_owned()
+  if inside != "" {
+    for raw_p in q12_split_top_level_commas(inside) {
+      let colon = q12_find_substr(raw_p, ":")
+      if colon >= 0 {
+        let mut pname = raw_p[:colon].to_owned().trim().to_owned()
+        if pname.has_suffix("~") {
+          pname = pname[:pname.length() - 1].to_owned().trim().to_owned()
+        }
+        let ptype = q12_strip_spaces(raw_p[colon + 1:].to_owned())
+        params.push({ name: pname, type_expr: ptype })
+      } else {
+        params.push({ name: "", type_expr: q12_strip_spaces(raw_p) })
+      }
+    }
+  }
+  let after_close = sig[close + 1:].to_owned()
+  let arrow = q12_find_substr(after_close, "->")
+  let ret = if arrow >= 0 {
+    let after_arrow = after_close[arrow + 2:].to_owned()
+    let eq = q12_find_substr(after_arrow, "=")
+    let raw_ret = if eq >= 0 {
+      after_arrow[:eq].to_owned()
+    } else {
+      after_arrow
+    }
+    q12_strip_spaces(raw_ret)
+  } else {
+    ""
+  }
+  (params, ret)
 }
 
 ///|
@@ -748,10 +947,11 @@ fn q12_extract_symbol_after_eq(snippet : String) -> String {
 }
 
 ///|
-/// Parse all MoonBit `extern "c" fn` / `extern "C" fn` declarations from a
-/// MoonBit source file, extracting any immediately preceding named foreign
-/// contract annotation (`/// @foreign-contract <name>`, `// foreign-contract: <name>`,
-/// or `#foreign_contract("<name>")`). Declarations without one record `None`.
+/// Parse all MoonBit `extern "<abi>" fn` declarations from a MoonBit source
+/// file, extracting preceding named foreign contract annotations, `#borrow(...)`
+/// parameter ownership lists, optional `@memory-footprint` / `@alias-discipline`
+/// comments, ordered parameter types, return type, and linked C/Jasmin symbol
+/// (`Q12-01`, `W2-05`).
 pub fn parse_moonbit_ffi_declarations(
   source_path : String,
   source_text : String,
@@ -766,11 +966,14 @@ pub fn parse_moonbit_ffi_declarations(
       i = i + 1
       continue
     }
-    match q12_extract_extern_fn_name(t) {
+    match q12_extract_extern_fn_and_abi(t) {
       None => i = i + 1
-      Some(decl_name) => {
+      Some((calling_abi, decl_name)) => {
         // Walk backwards across immediately contiguous attributes & comments
         let mut fc_name : String? = None
+        let borrowed_params : Array[String] = []
+        let mut memory_annotation = ""
+        let mut alias_annotation = ""
         let mut j = i - 1
         while j >= 0 {
           let prev = lines[j].trim().to_owned()
@@ -782,46 +985,805 @@ pub fn parse_moonbit_ffi_declarations(
             continue
           }
           if prev.has_prefix("//") || prev.has_prefix("#") {
-            match q12_extract_contract_annotation_from_line(prev) {
-              Some(name) => {
-                fc_name = Some(name)
-                break
+            if fc_name is None {
+              match q12_extract_contract_annotation_from_line(prev) {
+                Some(name) => fc_name = Some(name)
+                None => ()
               }
-              None => j = j - 1
             }
+            for bp in q12_extract_borrow_params(prev) {
+              if !borrowed_params.contains(bp) {
+                borrowed_params.push(bp)
+              }
+            }
+            if memory_annotation == "" {
+              let ma = q12_extract_comment_tag_value(
+                prev, "@memory-footprint", "memory-footprint:",
+              )
+              if ma != "" {
+                memory_annotation = ma
+              }
+            }
+            if alias_annotation == "" {
+              let aa = q12_extract_comment_tag_value(
+                prev, "@alias-discipline", "alias-discipline:",
+              )
+              if aa != "" {
+                alias_annotation = aa
+              }
+            }
+            j = j - 1
           } else {
             break
           }
         }
-        // Scan forward up to 40 lines to locate `= "<symbol>"` on multi-line externs
+        // Collect full multi-line declaration up to `= "<symbol>"`
+        let sig_sb = StringBuilder(capacity=256)
+        sig_sb.write_string(t)
         let mut sym = q12_extract_symbol_after_eq(t)
         let mut k = i + 1
         let limit = if i + 40 < lines.length() { i + 40 } else { lines.length() }
         while sym == "" && k < limit {
           let ln = lines[k].trim().to_owned()
           if !ln.has_prefix("//") {
-            sym = q12_extract_symbol_after_eq(ln)
-            if sym != "" {
+            if ln == "" || ln.has_prefix("fn ") || ln.has_prefix("pub ") {
               break
             }
-            if ln == "" || ln.has_prefix("fn ") || ln.has_prefix("pub ") {
+            sig_sb.write_char(' ')
+            sig_sb.write_string(ln)
+            sym = q12_extract_symbol_after_eq(ln)
+            if sym != "" {
+              k = k + 1
               break
             }
           }
           k = k + 1
         }
+        let raw_signature = sig_sb.to_string()
+        let (params, return_type) = q12_parse_mbt_params_and_return(raw_signature)
         out.push({
           source_path,
           line_no: i + 1,
           moonbit_decl: decl_name,
           symbol_name: sym,
           foreign_contract_name: fc_name,
+          calling_abi,
+          params,
+          return_type,
+          borrowed_params,
+          memory_annotation,
+          alias_annotation,
+          raw_signature,
         })
         i = if k > i { k } else { i + 1 }
       }
     }
   }
   out
+}
+
+///|
+fn q12_strip_line_comment(line : String) -> String {
+  let idx = q12_find_substr(line, "//")
+  if idx >= 0 {
+    line[:idx].to_owned()
+  } else {
+    line
+  }
+}
+
+///|
+fn q12_parse_contract_layout_params(
+  representation_layout : String,
+) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  for part in representation_layout.split(";") {
+    let t = part.to_owned().trim().to_owned()
+    if t == "" {
+      continue
+    }
+    let colon = q12_find_substr(t, ":")
+    if colon > 0 {
+      let pname = t[:colon].to_owned().trim().to_owned()
+      let desc = t[colon + 1:].to_owned().trim().to_owned()
+      if pname != "" && desc != "" {
+        out.push((pname, desc))
+      }
+    }
+  }
+  out
+}
+
+///|
+fn q12_parse_contract_write_params(memory_footprint : String) -> Array[String] {
+  let out : Array[String] = []
+  for seg in memory_footprint.split(";") {
+    let t = seg.to_owned().trim().to_owned()
+    if t.has_prefix("write:") {
+      let body = t[6:].to_owned().trim().to_owned()
+      if body == "" || body == "none" {
+        return out
+      }
+      for item in body.split(",") {
+        let it = item.to_owned().trim().to_owned()
+        if it == "" || it == "none" {
+          continue
+        }
+        let br = q12_find_substr(it, "[")
+        let name = if br > 0 {
+          it[:br].to_owned().trim().to_owned()
+        } else {
+          it
+        }
+        if name != "" && !out.contains(name) {
+          out.push(name)
+        }
+      }
+    }
+  }
+  out
+}
+
+///|
+fn q12_parse_expected_return_kind(result_contract : String) -> String {
+  let idx = q12_find_substr(result_contract, "return:")
+  if idx < 0 {
+    return ""
+  }
+  let rest = result_contract[idx + 7:].to_owned().trim().to_owned()
+  let mut end = 0
+  while end < rest.length() && q12_is_ident_char(rest.code_unit_at(end).to_int()) {
+    end = end + 1
+  }
+  if end == 0 {
+    ""
+  } else {
+    rest[:end].to_owned().to_lower()
+  }
+}
+
+///|
+fn q12_scan_jasmin_written_params(
+  body_lines : Array[String],
+  param_names : Array[String],
+) -> Array[String] {
+  let written : Array[String] = []
+  for raw_ln in body_lines {
+    let clean = q12_strip_line_comment(raw_ln)
+    for stmt in clean.split(";") {
+      let s = stmt.to_owned().trim().to_owned()
+      if !s.has_prefix("[") {
+        continue
+      }
+      let close_br = q12_find_substr(s, "]")
+      if close_br <= 1 {
+        continue
+      }
+      let after_br = s[close_br + 1:].to_owned().trim().to_owned()
+      if !after_br.has_prefix("=") || after_br.has_prefix("==") {
+        continue
+      }
+      let addr = s[1:close_br].to_owned().trim().to_owned()
+      // Extract leading identifier inside `[param + ...]` or `[param]`
+      let mut end = 0
+      while end < addr.length() &&
+            q12_is_ident_char(addr.code_unit_at(end).to_int()) {
+        end = end + 1
+      }
+      if end > 0 {
+        let base_ident = addr[:end].to_owned()
+        if param_names.contains(base_ident) && !written.contains(base_ident) {
+          written.push(base_ident)
+        }
+      }
+    }
+  }
+  written
+}
+
+///|
+/// Parse an exported Jasmin (`.jazz`) or C (`.c`/`.h`) symbol signature and
+/// memory-write footprint from real on-disk artifact text (`Q12-01`..`Q12-03`, `W2-05`).
+pub fn parse_linked_artifact_symbol(
+  artifact_path : String,
+  source_text : String,
+  symbol_name : String,
+) -> Result[LinkedArtifactSymbol, String] {
+  if dp_is_blank(symbol_name) {
+    return Err("W2-05: cannot extract linked artifact symbol with empty symbol name")
+  }
+  let artifact_sha256 = t08_sha256_utf8_hex(source_text)
+  let lines = q12_split_lines(source_text)
+  let needle_jazz = "export fn " + symbol_name + "("
+  // 1. Try Jasmin `export fn <symbol_name>(...)`
+  for i = 0; i < lines.length(); i = i + 1 {
+    let clean = q12_strip_line_comment(lines[i]).trim().to_owned()
+    let idx = q12_find_substr(clean, needle_jazz)
+    if idx < 0 {
+      continue
+    }
+    let sig_sb = StringBuilder(capacity=256)
+    let mut k = i
+    let mut found_brace = false
+    while k < lines.length() && k < i + 40 {
+      let ln = q12_strip_line_comment(lines[k]).trim().to_owned()
+      sig_sb.write_char(' ')
+      sig_sb.write_string(ln)
+      if q12_find_substr(ln, "{") >= 0 {
+        found_brace = true
+        break
+      }
+      k = k + 1
+    }
+    if !found_brace {
+      return Err(
+        "W2-05: malformed Jasmin export header for '" +
+        symbol_name +
+        "' in '" +
+        artifact_path +
+        "'",
+      )
+    }
+    let header = sig_sb.to_string().trim().to_owned()
+    let open = q12_find_substr(header, "(")
+    let close = q12_find_substr(header, ")")
+    if open < 0 || close < open {
+      return Err(
+        "W2-05: cannot parse Jasmin parameter list for '" +
+        symbol_name +
+        "' in '" +
+        artifact_path +
+        "'",
+      )
+    }
+    let params_raw = header[open + 1:close].to_owned().trim().to_owned()
+    let params : Array[FfiParamSig] = []
+    let param_names : Array[String] = []
+    if params_raw != "" {
+      for p_entry in q12_split_top_level_commas(params_raw) {
+        let mut last_space = -1
+        for ci = 0; ci < p_entry.length(); ci = ci + 1 {
+          let cu = p_entry.code_unit_at(ci).to_int()
+          if cu == 0x20 || cu == 0x09 {
+            last_space = ci
+          }
+        }
+        if last_space > 0 {
+          let ptype = p_entry[:last_space].to_owned().trim().to_owned()
+          let pname = p_entry[last_space + 1:].to_owned().trim().to_owned()
+          params.push({ name: pname, type_expr: ptype })
+          param_names.push(pname)
+        } else {
+          params.push({ name: "", type_expr: p_entry })
+        }
+      }
+    }
+    let after_close = header[close + 1:].to_owned()
+    let brace_pos = q12_find_substr(after_close, "{")
+    let ret_slice = if brace_pos >= 0 {
+      after_close[:brace_pos].to_owned()
+    } else {
+      after_close
+    }
+    let arrow = q12_find_substr(ret_slice, "->")
+    let return_type = if arrow >= 0 {
+      let rraw = ret_slice[arrow + 2:].to_owned().trim().to_owned()
+      if rraw.contains("u64") {
+        "u64"
+      } else if rraw.contains("u32") || rraw.contains("i32") {
+        "i32"
+      } else {
+        rraw
+      }
+    } else {
+      "void"
+    }
+    // Collect body lines until matching `}`
+    let body_lines : Array[String] = []
+    let mut depth = 0
+    let mut started = false
+    let mut bi = i
+    while bi < lines.length() {
+      let ln = q12_strip_line_comment(lines[bi])
+      for ci = 0; ci < ln.length(); ci = ci + 1 {
+        let cu = ln.code_unit_at(ci).to_int()
+        if cu == 0x7B {
+          depth = depth + 1
+          started = true
+        } else if cu == 0x7D {
+          depth = depth - 1
+        }
+      }
+      if started {
+        body_lines.push(ln)
+      }
+      if started && depth <= 0 {
+        break
+      }
+      bi = bi + 1
+    }
+    let written_params = q12_scan_jasmin_written_params(body_lines, param_names)
+    return Ok({
+      artifact_path,
+      artifact_kind: "jasmin",
+      artifact_sha256,
+      symbol_name,
+      params,
+      return_type,
+      written_params,
+      raw_signature: header,
+    })
+  }
+  // 2. Fallback: C function prototype/definition `<ret> <symbol_name>(...)`
+  let needle_c = symbol_name + "("
+  for i = 0; i < lines.length(); i = i + 1 {
+    let clean = q12_strip_line_comment(lines[i]).trim().to_owned()
+    let idx = q12_find_substr(clean, needle_c)
+    if idx <= 0 {
+      continue
+    }
+    let before = clean[:idx].to_owned().trim().to_owned()
+    if !(before.contains("void") ||
+         before.contains("uint64_t") ||
+         before.contains("int32_t") ||
+         before.contains("int")) {
+      continue
+    }
+    let sig_sb = StringBuilder(capacity=256)
+    let mut k = i
+    let mut found_close = false
+    while k < lines.length() && k < i + 20 {
+      let ln = q12_strip_line_comment(lines[k]).trim().to_owned()
+      sig_sb.write_char(' ')
+      sig_sb.write_string(ln)
+      if q12_find_substr(ln, ")") >= 0 {
+        found_close = true
+        break
+      }
+      k = k + 1
+    }
+    if !found_close {
+      continue
+    }
+    let header = sig_sb.to_string().trim().to_owned()
+    let open = q12_find_substr(header, "(")
+    let close = q12_find_substr(header, ")")
+    if open < 0 || close < open {
+      continue
+    }
+    let ret_type = if before.contains("uint64_t") {
+      "u64"
+    } else if before.contains("int32_t") || before.contains("int") {
+      "i32"
+    } else {
+      "void"
+    }
+    let params_raw = header[open + 1:close].to_owned().trim().to_owned()
+    let params : Array[FfiParamSig] = []
+    let written_params : Array[String] = []
+    if params_raw != "" && params_raw != "void" {
+      for p_entry in q12_split_top_level_commas(params_raw) {
+        let mut pclean = p_entry
+        let br = q12_find_substr(pclean, "[")
+        if br >= 0 {
+          pclean = pclean[:br].to_owned().trim().to_owned()
+        }
+        let mut last_sep = -1
+        for ci = 0; ci < pclean.length(); ci = ci + 1 {
+          let cu = pclean.code_unit_at(ci).to_int()
+          if cu == 0x20 || cu == 0x09 || cu == 0x2A {
+            last_sep = ci
+          }
+        }
+        let (ptype, pname) = if last_sep >= 0 {
+          (
+            p_entry[:last_sep + 1].to_owned().trim().to_owned(),
+            pclean[last_sep + 1:].to_owned().trim().to_owned(),
+          )
+        } else {
+          (p_entry, "")
+        }
+        params.push({ name: pname, type_expr: ptype })
+        if (p_entry.contains("*") || p_entry.contains("[")) &&
+           !p_entry.contains("const") &&
+           pname != "" {
+          written_params.push(pname)
+        }
+      }
+    }
+    return Ok({
+      artifact_path,
+      artifact_kind: "c",
+      artifact_sha256,
+      symbol_name,
+      params,
+      return_type: ret_type,
+      written_params,
+      raw_signature: header,
+    })
+  }
+  Err(
+    "W2-05: exported symbol '" +
+    symbol_name +
+    "' not found in linked artifact '" +
+    artifact_path +
+    "'",
+  )
+}
+
+///|
+/// Verify an extracted MoonBit `extern` declaration against a declared
+/// `FFIBoundary` foreign contract (symbol, calling ABI, parameter count & layout,
+/// write-param mutability / `#borrow` / memory footprint, and return type).
+pub fn verify_moonbit_decl_contract(
+  decl : MoonBitFfiDecl,
+  boundary : FFIBoundary,
+) -> (Bool, Bool, Bool, Bool, Bool, Array[ForeignDischargeRejectionCode], Array[String]) {
+  let codes : Array[ForeignDischargeRejectionCode] = []
+  let reasons : Array[String] = []
+  let symbol_ok = !dp_is_blank(decl.symbol_name) &&
+    decl.symbol_name == boundary.symbol_name &&
+    (dp_is_blank(boundary.moonbit_decl) || decl.moonbit_decl == boundary.moonbit_decl)
+  if !symbol_ok {
+    codes.push(ContractIdentityMismatch)
+    reasons.push(
+      "W2-05: MoonBit extern declaration '" +
+      decl.moonbit_decl +
+      "' (symbol '" +
+      decl.symbol_name +
+      "') does not match boundary ('" +
+      boundary.moonbit_decl +
+      "' / '" +
+      boundary.symbol_name +
+      "')",
+    )
+  }
+  let abi_lower = decl.calling_abi.trim().to_owned().to_lower()
+  let boundary_abi_lower = boundary.contract.abi_calling_convention
+    .trim()
+    .to_owned()
+    .to_lower()
+  let abi_ok = if boundary_abi_lower.contains("sysv") ||
+    boundary_abi_lower.contains("aapcs") ||
+    boundary_abi_lower.contains("c") {
+    abi_lower == "c"
+  } else {
+    !dp_is_blank(abi_lower) && abi_lower == boundary_abi_lower
+  }
+  if !abi_ok {
+    codes.push(AbiMismatch)
+    reasons.push(
+      "W2-05: MoonBit extern ABI '" +
+      decl.calling_abi +
+      "' is incompatible with foreign contract ABI '" +
+      boundary.contract.abi_calling_convention +
+      "'",
+    )
+  }
+  let contract_params = q12_parse_contract_layout_params(
+    boundary.contract.representation_layout,
+  )
+  let write_params = q12_parse_contract_write_params(
+    boundary.contract.memory_footprint,
+  )
+  let mut layout_ok = !contract_params.is_empty() &&
+    decl.params.length() == contract_params.length()
+  if !layout_ok {
+    codes.push(RepresentationMismatch)
+    reasons.push(
+      "W2-05: MoonBit extern '" +
+      decl.moonbit_decl +
+      "' has " +
+      decl.params.length().to_string() +
+      " parameter(s) but foreign contract '" +
+      boundary.contract_name +
+      "' declares " +
+      contract_params.length().to_string() +
+      " parameter(s)",
+    )
+  }
+  let mut memory_ok = true
+  let buffer_param_names : Array[String] = []
+  if layout_ok {
+    for i = 0; i < contract_params.length(); i = i + 1 {
+      let (cp_name, cp_desc) = contract_params[i]
+      let dp = decl.params[i]
+      let ty = dp.type_expr
+      let expects_buf = cp_desc.contains("ptr(") || cp_desc.contains("[")
+      let expects_u64_buf = cp_desc.contains("u64[") || cp_desc.contains("ptr(u64")
+      let is_mut_buf = ty == "FixedArray[UInt64]" || ty == "FixedArray[Byte]"
+      let is_ro_buf = ty == "Bytes"
+      let is_any_buf = is_mut_buf || is_ro_buf
+      if expects_buf {
+        if dp.name != "" {
+          buffer_param_names.push(dp.name)
+        }
+        if !is_any_buf {
+          layout_ok = false
+          codes.push(RepresentationMismatch)
+          reasons.push(
+            "W2-05: MoonBit extern '" +
+            decl.moonbit_decl +
+            "' param #" +
+            i.to_string() +
+            " ('" +
+            dp.name +
+            " : " +
+            ty +
+            "') violates pointer/buffer representation '" +
+            cp_name +
+            ":" +
+            cp_desc +
+            "'",
+          )
+        } else if expects_u64_buf &&
+                  ty.has_prefix("FixedArray[") &&
+                  ty != "FixedArray[UInt64]" &&
+                  ty != "FixedArray[Byte]" {
+          layout_ok = false
+          codes.push(RepresentationMismatch)
+          reasons.push(
+            "W2-05: MoonBit extern '" +
+            decl.moonbit_decl +
+            "' param '" +
+            dp.name +
+            "' element type '" +
+            ty +
+            "' mismatches u64 buffer layout '" +
+            cp_desc +
+            "'",
+          )
+        }
+        if write_params.contains(cp_name) && !is_mut_buf {
+          memory_ok = false
+          codes.push(MemoryMismatch)
+          reasons.push(
+            "W2-05: MoonBit extern '" +
+            decl.moonbit_decl +
+            "' param #" +
+            i.to_string() +
+            " ('" +
+            dp.name +
+            " : " +
+            ty +
+            "') is not mutable for contract write footprint '" +
+            cp_name +
+            "'",
+          )
+        }
+      } else {
+        if is_any_buf ||
+           (ty != "UInt64" && ty != "Int64" && ty != "Int" && ty != "Int32" && ty != "UInt") {
+          layout_ok = false
+          codes.push(RepresentationMismatch)
+          reasons.push(
+            "W2-05: MoonBit extern '" +
+            decl.moonbit_decl +
+            "' scalar param '" +
+            dp.name +
+            " : " +
+            ty +
+            "' mismatches '" +
+            cp_name +
+            ":" +
+            cp_desc +
+            "'",
+          )
+        }
+      }
+    }
+  }
+  if !decl.borrowed_params.is_empty() {
+    let decl_param_names : Array[String] = []
+    for dp in decl.params {
+      if dp.name != "" {
+        decl_param_names.push(dp.name)
+      }
+    }
+    for bp in decl.borrowed_params {
+      if !decl_param_names.contains(bp) {
+        memory_ok = false
+        codes.push(MemoryMismatch)
+        reasons.push(
+          "W2-05: #borrow('" +
+          bp +
+          "') on '" +
+          decl.moonbit_decl +
+          "' does not match any declared parameter",
+        )
+      }
+    }
+    for bname in buffer_param_names {
+      if !decl.borrowed_params.contains(bname) {
+        memory_ok = false
+        codes.push(MemoryMismatch)
+        reasons.push(
+          "W2-05: buffer parameter '" +
+          bname +
+          "' on '" +
+          decl.moonbit_decl +
+          "' is missing from #borrow(...) ownership list",
+        )
+      }
+    }
+  }
+  if decl.memory_annotation != "" &&
+     decl.memory_annotation != boundary.contract.memory_footprint {
+    memory_ok = false
+    codes.push(MemoryMismatch)
+    reasons.push(
+      "W2-05: MoonBit @memory-footprint annotation ('" +
+      decl.memory_annotation +
+      "') disagrees with foreign contract ('" +
+      boundary.contract.memory_footprint +
+      "')",
+    )
+  }
+  if decl.alias_annotation != "" &&
+     decl.alias_annotation != boundary.contract.alias_discipline {
+    memory_ok = false
+    codes.push(AliasMismatch)
+    reasons.push(
+      "W2-05: MoonBit @alias-discipline annotation ('" +
+      decl.alias_annotation +
+      "') disagrees with foreign contract ('" +
+      boundary.contract.alias_discipline +
+      "')",
+    )
+  }
+  let expected_ret = q12_parse_expected_return_kind(
+    boundary.contract.result_contract,
+  )
+  let return_ok = match expected_ret {
+    "void" => decl.return_type == "Unit"
+    "u64" => decl.return_type == "UInt64"
+    "i32" => decl.return_type == "Int" || decl.return_type == "Int32"
+    "" => !dp_is_blank(decl.return_type)
+    _ => decl.return_type.to_lower() == expected_ret
+  }
+  if !return_ok {
+    codes.push(ResultMismatch)
+    reasons.push(
+      "W2-05: MoonBit extern '" +
+      decl.moonbit_decl +
+      "' return type '" +
+      decl.return_type +
+      "' mismatches foreign contract return:" +
+      expected_ret,
+    )
+  }
+  (symbol_ok, abi_ok, layout_ok, memory_ok, return_ok, codes, reasons)
+}
+
+///|
+/// Verify an extracted linked `.jazz` / C artifact symbol against a declared
+/// `FFIBoundary` foreign contract (symbol name, SysV register ABI, exact
+/// parameter count & names, return type, and body memory writes vs footprint).
+pub fn verify_linked_artifact_contract(
+  artifact : LinkedArtifactSymbol,
+  boundary : FFIBoundary,
+) -> (Bool, Bool, Bool, Bool, Bool, Array[ForeignDischargeRejectionCode], Array[String]) {
+  let codes : Array[ForeignDischargeRejectionCode] = []
+  let reasons : Array[String] = []
+  let symbol_ok = !dp_is_blank(artifact.symbol_name) &&
+    artifact.symbol_name == boundary.symbol_name &&
+    dp_is_lower_hex_64(artifact.artifact_sha256)
+  if !symbol_ok {
+    codes.push(ContractIdentityMismatch)
+    reasons.push(
+      "W2-05: linked artifact symbol '" +
+      artifact.symbol_name +
+      "' does not match boundary symbol '" +
+      boundary.symbol_name +
+      "'",
+    )
+  }
+  let contract_params = q12_parse_contract_layout_params(
+    boundary.contract.representation_layout,
+  )
+  let write_params = q12_parse_contract_write_params(
+    boundary.contract.memory_footprint,
+  )
+  let mut abi_ok = true
+  if boundary.contract.abi_calling_convention.to_lower().contains("sysv") &&
+     artifact.artifact_kind == "jasmin" &&
+     artifact.params.length() > 6 {
+    abi_ok = false
+    codes.push(AbiMismatch)
+    reasons.push(
+      "W2-05: Jasmin export '" +
+      artifact.symbol_name +
+      "' exceeds 6 x86-64 SysV register arguments (" +
+      artifact.params.length().to_string() +
+      ")",
+    )
+  }
+  let mut layout_ok = !contract_params.is_empty() &&
+    artifact.params.length() == contract_params.length()
+  if !layout_ok {
+    codes.push(RepresentationMismatch)
+    reasons.push(
+      "W2-05: linked artifact '" +
+      artifact.symbol_name +
+      "' exports " +
+      artifact.params.length().to_string() +
+      " parameter(s) but foreign contract '" +
+      boundary.contract_name +
+      "' declares " +
+      contract_params.length().to_string() +
+      " parameter(s)",
+    )
+  } else {
+    for i = 0; i < contract_params.length(); i = i + 1 {
+      let (cp_name, _) = contract_params[i]
+      let ap = artifact.params[i]
+      if artifact.artifact_kind == "jasmin" {
+        if ap.name != cp_name {
+          layout_ok = false
+          codes.push(RepresentationMismatch)
+          reasons.push(
+            "W2-05: linked Jasmin export '" +
+            artifact.symbol_name +
+            "' param #" +
+            i.to_string() +
+            " name '" +
+            ap.name +
+            "' mismatches contract param '" +
+            cp_name +
+            "'",
+          )
+        }
+        if !ap.type_expr.contains("u64") {
+          abi_ok = false
+          codes.push(AbiMismatch)
+          reasons.push(
+            "W2-05: linked Jasmin export '" +
+            artifact.symbol_name +
+            "' param '" +
+            ap.name +
+            "' has non-u64 register type '" +
+            ap.type_expr +
+            "'",
+          )
+        }
+      }
+    }
+  }
+  let mut memory_ok = true
+  for wp in artifact.written_params {
+    if !write_params.contains(wp) {
+      memory_ok = false
+      codes.push(MemoryMismatch)
+      reasons.push(
+        "W2-05: linked artifact '" +
+        artifact.symbol_name +
+        "' writes through parameter '" +
+        wp +
+        "' which is NOT permitted by memory_footprint '" +
+        boundary.contract.memory_footprint +
+        "'",
+      )
+    }
+  }
+  let expected_ret = q12_parse_expected_return_kind(
+    boundary.contract.result_contract,
+  )
+  let return_ok = match expected_ret {
+    "" => !dp_is_blank(artifact.return_type)
+    _ => artifact.return_type == expected_ret
+  }
+  if !return_ok {
+    codes.push(ResultMismatch)
+    reasons.push(
+      "W2-05: linked artifact '" +
+      artifact.symbol_name +
+      "' return type '" +
+      artifact.return_type +
+      "' mismatches foreign contract return:" +
+      expected_ret,
+    )
+  }
+  (symbol_ok, abi_ok, layout_ok, memory_ok, return_ok, codes, reasons)
 }
 
 ///|
@@ -925,7 +1887,20 @@ pub fn bind_moonbit_ffi_declaration(
           "' has invalid or tampered contract_digest",
         )
       }
-      (sym_ok, fields_ok, dig_ok)
+      // W2-05: For MoonBit extern declarations (not MARS x-ffi rows), verify
+      // extracted signature / parameter layout / ABI / memory / return contract!
+      let sig_ok = if decl.calling_abi != "mars-row" {
+        let (s_ok, a_ok, l_ok, m_ok, r_ok, _, v_reasons) = verify_moonbit_decl_contract(
+          decl, b,
+        )
+        for msg in v_reasons {
+          reasons.push(msg)
+        }
+        s_ok && a_ok && l_ok && m_ok && r_ok
+      } else {
+        true
+      }
+      (sym_ok && sig_ok, fields_ok, dig_ok)
     }
   }
   let ok = @proofs.ffi_boundary_decl_admissible(
@@ -984,7 +1959,18 @@ pub fn check_moonbit_ffi_source(
     }
     results.push(r)
   }
-  let ok = rejected_count == 0
+  if decls.is_empty() {
+    reasons.push(
+      "W2-05: zero MoonBit extern FFI declarations found in '" +
+      source_path +
+      "' (zero bindings rejected fail-closed)",
+    )
+  }
+  let ok = @proofs.ffi_source_report_admissible(
+    decls.length(),
+    bound_count,
+    rejected_count,
+  )
   {
     ok,
     verdict: if ok { Passed } else { Failed },
@@ -1027,6 +2013,13 @@ pub fn check_mars_ffi_contract_rows(
         moonbit_decl: rb.qualified_id,
         symbol_name: sym_name,
         foreign_contract_name: fc_name,
+        calling_abi: "mars-row",
+        params: [],
+        return_type: "",
+        borrowed_params: [],
+        memory_annotation: "",
+        alias_annotation: "",
+        raw_signature: "",
       }
       let r = bind_moonbit_ffi_declaration(decl, manifest.boundaries)
       if r.ok {
@@ -1040,7 +2033,16 @@ pub fn check_mars_ffi_contract_rows(
       results.push(r)
     }
   }
-  let ok = rejected_count == 0
+  if results.is_empty() {
+    reasons.push(
+      "W2-05: zero MARS x-ffi contract rows found (zero bindings rejected fail-closed)",
+    )
+  }
+  let ok = @proofs.ffi_source_report_admissible(
+    results.length(),
+    bound_count,
+    rejected_count,
+  )
   {
     ok,
     verdict: if ok { Passed } else { Failed },
@@ -1399,6 +2401,7 @@ pub(all) struct ForeignDischargeGateContext {
   gate_dirty_count : Int
   expected_easycrypt_theorem : String
   expected_source_digest : String
+  linked_symbol : LinkedSymbolEvidence?
 }
 
 ///|
@@ -1409,6 +2412,7 @@ pub fn ForeignDischargeGateContext::x86_64_clean(
   expected_jasminc_binary_sha256 : String,
   expected_easycrypt_theorem? : String = "",
   expected_source_digest? : String = "",
+  linked_symbol? : LinkedSymbolEvidence? = None,
 ) -> ForeignDischargeGateContext {
   {
     expected_tree_sha,
@@ -1419,6 +2423,7 @@ pub fn ForeignDischargeGateContext::x86_64_clean(
     gate_dirty_count: 0,
     expected_easycrypt_theorem,
     expected_source_digest,
+    linked_symbol,
   }
 }
 
@@ -1447,6 +2452,9 @@ pub(all) enum ForeignDischargeRejectionCode {
   AliasMismatch
   MemoryMismatch
   ResultMismatch
+  MissingLinkedDeclaration
+  MissingLinkedArtifact
+  LinkedContractMismatch
 }
 
 ///|
@@ -1475,6 +2483,9 @@ pub fn ForeignDischargeRejectionCode::to_wire_string(
     AliasMismatch => "alias-mismatch"
     MemoryMismatch => "memory-mismatch"
     ResultMismatch => "result-mismatch"
+    MissingLinkedDeclaration => "missing-linked-declaration"
+    MissingLinkedArtifact => "missing-linked-artifact"
+    LinkedContractMismatch => "linked-contract-mismatch"
   }
 }
 
@@ -1482,7 +2493,8 @@ pub fn ForeignDischargeRejectionCode::to_wire_string(
 /// Result of evaluating stage-5 EasyCrypt discharge for one `FFIBoundary`.
 /// Preserves all verified original evidence identity (tree OID, source digest,
 /// exact proof declaration/theorem, proof file, evidence level, receipt digest,
-/// and toolchain digest) so downstream Q02 bridges never synthesize fresh claims.
+/// toolchain digest, and linked declaration/artifact binding) so downstream Q02
+/// bridges never synthesize fresh claims.
 #derive(Eq, @debug.Debug)
 pub(all) struct ForeignDischargeResult {
   ok : Bool
@@ -1499,6 +2511,8 @@ pub(all) struct ForeignDischargeResult {
   verified_proof_file : String
   verified_evidence_level : EvidenceLevel
   verified_toolchain_digest : String
+  verified_linked_decl_path : String
+  verified_artifact_sha256 : String
   rejection_codes : Array[ForeignDischargeRejectionCode]
   reasons : Array[String]
 }
@@ -1848,15 +2862,121 @@ pub fn discharge_foreign_contract(
     }
   }
 
-  // 8. Final kernel-governed admission, identity check, state transition, and L2 level cap
+  // 7b. Linked MoonBit extern declaration AND linked .jazz/C artifact binding (W2-05):
+  //     Discharge MUST NEVER succeed from manifest + receipt alone without inspecting
+  //     the actual linked declaration & artifact!
+  let mut linked_ok = false
+  let mut verified_decl_path = ""
+  let mut verified_art_sha = ""
+  match gate_ctx.linked_symbol {
+    None => {
+      codes.push(MissingLinkedDeclaration)
+      codes.push(MissingLinkedArtifact)
+      reasons.push(
+        "W2-05: foreign contract discharge requires an inspected linked MoonBit extern declaration AND linked .jazz/C artifact (manifest + receipt alone is rejected)",
+      )
+    }
+    Some(ev) => {
+      let has_decl = !dp_is_blank(ev.moonbit_decl.moonbit_decl) &&
+        !dp_is_blank(ev.moonbit_decl.symbol_name)
+      let has_art = !dp_is_blank(ev.artifact.symbol_name) &&
+        dp_is_lower_hex_64(ev.artifact.artifact_sha256)
+      if !has_decl {
+        codes.push(MissingLinkedDeclaration)
+        reasons.push("W2-05: missing linked MoonBit extern declaration")
+      }
+      if !has_art {
+        codes.push(MissingLinkedArtifact)
+        reasons.push("W2-05: missing linked .jazz/C artifact symbol")
+      }
+      let contract_ann_ok = match ev.moonbit_decl.foreign_contract_name {
+        Some(cn) => cn.trim().to_owned() == boundary.contract_name
+        None => false
+      }
+      if !contract_ann_ok {
+        codes.push(LinkedContractMismatch)
+        reasons.push(
+          "W2-05: linked MoonBit extern '" +
+          ev.moonbit_decl.moonbit_decl +
+          "' is missing or mismatched @foreign-contract annotation for '" +
+          boundary.contract_name +
+          "'",
+        )
+      }
+      let (d_sym, d_abi, d_lay, d_mem, d_ret, d_codes, d_reasons) = verify_moonbit_decl_contract(
+        ev.moonbit_decl, boundary,
+      )
+      for c in d_codes {
+        if !codes.contains(c) {
+          codes.push(c)
+        }
+      }
+      for msg in d_reasons {
+        reasons.push(msg)
+      }
+      let (a_sym, a_abi, a_lay, a_mem, a_ret, a_codes, a_reasons) = verify_linked_artifact_contract(
+        ev.artifact, boundary,
+      )
+      for c in a_codes {
+        if !codes.contains(c) {
+          codes.push(c)
+        }
+      }
+      for msg in a_reasons {
+        reasons.push(msg)
+      }
+      let cross_arity_ok = ev.moonbit_decl.params.length() ==
+        ev.artifact.params.length()
+      if !cross_arity_ok {
+        if !codes.contains(RepresentationMismatch) {
+          codes.push(RepresentationMismatch)
+        }
+        reasons.push(
+          "W2-05: MoonBit extern parameter count (" +
+          ev.moonbit_decl.params.length().to_string() +
+          ") disagrees with linked artifact parameter count (" +
+          ev.artifact.params.length().to_string() +
+          ")",
+        )
+      }
+      let linked_admissible = @proofs.foreign_linked_symbol_binding_admissible(
+        has_decl && contract_ann_ok,
+        has_art,
+        d_sym && a_sym && ev.moonbit_decl.symbol_name == receipt.symbol_name && ev.artifact.symbol_name == receipt.symbol_name,
+        d_abi && a_abi,
+        d_lay && a_lay && cross_arity_ok,
+        d_mem && a_mem,
+        d_ret && a_ret,
+      )
+      if !linked_admissible && !codes.contains(LinkedContractMismatch) {
+        codes.push(LinkedContractMismatch)
+      }
+      linked_ok = linked_admissible
+      if linked_admissible {
+        verified_decl_path = ev.moonbit_decl.source_path
+        verified_art_sha = ev.artifact.artifact_sha256
+      }
+    }
+  }
+
+  // 8. Final kernel-governed admission, identity check, linked-symbol check, state transition, and L2 level cap
   let base_ok = @proofs.foreign_contract_discharge_admissible(
-    envelope_and_digest_ok, backend_is_easycrypt, verdict_code, same_tree_oid, effective_dirty,
-    toolchain_and_jasmin_pin_ok, abi_matches, representation_matches, alias_matches,
-    memory_matches, result_matches,
+    envelope_and_digest_ok && linked_ok,
+    backend_is_easycrypt,
+    verdict_code,
+    same_tree_oid,
+    effective_dirty,
+    toolchain_and_jasmin_pin_ok,
+    abi_matches,
+    representation_matches,
+    alias_matches,
+    memory_matches,
+    result_matches,
   )
   let metadata_present = proof_file_ok &&
     dp_is_lower_hex_64(receipt.receipt_sha256) &&
-    t08_is_valid_toolchain_digest(receipt.toolchain_digest)
+    t08_is_valid_toolchain_digest(receipt.toolchain_digest) &&
+    linked_ok
   let ok = @proofs.foreign_contract_identity_admissible(
     base_ok,
     receipt.claimed_level.to_rank(),
@@ -1891,6 +3011,8 @@ pub fn discharge_foreign_contract(
     verified_proof_file: if ok { receipt.easycrypt_proof_file } else { "" },
     verified_evidence_level: if ok { receipt.claimed_level } else { L0 },
     verified_toolchain_digest: if ok { receipt.toolchain_digest } else { "" },
+    verified_linked_decl_path: if ok { verified_decl_path } else { "" },
+    verified_artifact_sha256: if ok { verified_art_sha } else { "" },
     rejection_codes: codes,
     reasons,
   }
@@ -1933,6 +3055,8 @@ pub fn discharge_foreign_contract_from_json(
         verified_proof_file: "",
         verified_evidence_level: L0,
         verified_toolchain_digest: "",
+        verified_linked_decl_path: "",
+        verified_artifact_sha256: "",
         rejection_codes: [code],
         reasons: [err],
       }
@@ -2116,6 +3240,12 @@ pub fn encode_foreign_discharge_result_json(
   sb.write_string(t08_json_escape(res.verified_evidence_level.to_wire_string()))
   sb.write_string(",\"verified_toolchain_digest\":")
   sb.write_string(t08_json_escape(res.verified_toolchain_digest))
+  sb.write_string(",\"verified_linked_decl_path\":")
+  sb.write_string(t08_json_escape(res.verified_linked_decl_path))
+  sb.write_string(",\"verified_artifact_sha256\":")
+  sb.write_string(t08_json_escape(res.verified_artifact_sha256))
+  sb.write_string(",\"discharged\":")
+  sb.write_string(if res.ok && res.status == DischargedL2 { "true" } else { "false" })
   sb.write_string(",\"rejection_codes\":[")
   for i = 0; i < res.rejection_codes.length(); i = i + 1 {
     if i > 0 {

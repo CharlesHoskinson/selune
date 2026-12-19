@@ -381,4 +381,35 @@ test "T10 proof kernel: Q12-01 FFI declaration binding, Q12-02 same-tree EasyCry
   assert_false(
     foreign_contract_identity_admissible(true, 2, true, true, true, false),
   )
+
+  // W2-05: Reject zero declarations / zero bindings & require linked decl + artifact
+  assert_true(ffi_source_report_admissible(1, 1, 0))
+  assert_false(ffi_source_report_admissible(0, 0, 0))
+  assert_false(ffi_source_report_admissible(1, 0, 0))
+  assert_false(ffi_source_report_admissible(2, 1, 1))
+  assert_true(
+    foreign_linked_symbol_binding_admissible(
+      true, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      false, true, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      true, false, true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      true, true, true, true, false, true, true,
+    ),
+  )
+  assert_false(
+    foreign_linked_symbol_binding_admissible(
+      true, true, true, true, true, false, true,
+    ),
+  )
 }

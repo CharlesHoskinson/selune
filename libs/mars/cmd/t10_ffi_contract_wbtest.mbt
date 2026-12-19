@@ -7,17 +7,32 @@
 /// mismatch negative controls via `exec_mars_inproc`.
 
 ///|
-test "T10 CLI (Q12-01): check-ffi-contracts validates real libs/crypto_jasmin/ffi_contracts.json and MoonBit extern bindings" {
+test "T10 CLI (Q12-01): inspect-ffi-manifest and check-ffi-contracts validate real libs/crypto_jasmin/ffi_contracts.json and MoonBit extern bindings" {
   let manifest_path = "../crypto_jasmin/ffi_contracts.json"
+  // W2-05: Static manifest inspection is separated into inspect-ffi-manifest (never claims discharge!)
   let (rc_m, out_m) = exec_mars_inproc([
-    "mars1", "check-ffi-contracts", "--manifest", manifest_path, "--format", "json",
+    "mars1", "inspect-ffi-manifest", "--manifest", manifest_path, "--repo-root",
+    "../..", "--format", "json",
   ])
   if rc_m != 0 {
-    fail("check-ffi-contracts failed on real crypto_jasmin manifest: " + out_m)
+    fail("inspect-ffi-manifest failed on real crypto_jasmin manifest: " + out_m)
   }
+  assert_true(out_m.contains("\"mode\":\"manifest-inspection\""))
   assert_true(out_m.contains("\"ok\":true"))
   assert_true(out_m.contains("\"verdict\":\"passed\""))
   assert_true(out_m.contains("\"boundary_count\":10"))
+  assert_true(out_m.contains("\"artifacts_checked\":10"))
+  assert_true(out_m.contains("\"discharged\":false"))
+  assert_true(out_m.contains("\"evidence_level\":\"L0\""))
+
+  // W2-05 Negative control: check-ffi-contracts with ZERO declarations / ZERO bindings MUST FAIL!
+  let (rc_zero, out_zero) = exec_mars_inproc([
+    "mars1", "check-ffi-contracts", "--manifest", manifest_path, "--format", "json",
+  ])
+  assert_true(rc_zero != 0)
+  assert_true(out_zero.contains("\"ok\":false"))
+  assert_true(out_zero.contains("\"verdict\":\"failed\""))
+  assert_true(out_zero.contains("\"decl_count\":0"))
 
   // Verify every declared jasmin_source in crypto_jasmin/ffi_contracts.json really exports its symbol
   let manifest_raw = @fs.read_file_to_string(manifest_path) catch {
@@ -41,11 +56,11 @@ test "T10 CLI (Q12-01): check-ffi-contracts validates real libs/crypto_jasmin/ff
     None => fail("cannot create temp dir")
   }
 
-  // Positive control (Q12-01): MoonBit extern declarations carrying named foreign contracts -> PASS
+  // Positive control (Q12-01, W2-05): MoonBit extern declarations carrying named foreign contracts + exact ABI/layout/return -> PASS
   let good_mbt = tmp + "/good_jasmin_ffi.mbt"
   @fs.write_string_to_file(
     good_mbt,
-    "///|\n/// @foreign-contract fc.sfj_k1_fp_mul\n#borrow(rp, ap, bp)\nextern \"c\" fn ffi_sfj_k1_fp_mul(\n  rp : FixedArray[UInt64],\n  ap : FixedArray[UInt64],\n  bp : FixedArray[UInt64],\n) -> Unit = \"sfj_k1_fp_mul\"\n\n///|\n/// @foreign-contract fc.sfj_p256_verify_x86\nextern \"C\" fn ffi_sfj_p256_verify_ecdsa(\n  inp : Bytes,\n  tbl : Bytes,\n) -> Int = \"sfj_p256_verify_x86\"\n",
+    "///|\n/// @foreign-contract fc.sfj_k1_fp_mul\n#borrow(rp, ap, bp)\nextern \"c\" fn ffi_sfj_k1_fp_mul(\n  rp : FixedArray[UInt64],\n  ap : FixedArray[UInt64],\n  bp : FixedArray[UInt64],\n) -> Unit = \"sfj_k1_fp_mul\"\n\n///|\n/// @foreign-contract fc.sfj_p256_verify_x86\nextern \"C\" fn ffi_sfj_p256_verify_ecdsa(\n  inp : Bytes,\n  g_pub_table : Bytes,\n) -> UInt64 = \"sfj_p256_verify_x86\"\n",
   ) catch {
     _ => {
       host_rm_rf(tmp)
@@ -59,6 +74,8 @@ test "T10 CLI (Q12-01): check-ffi-contracts validates real libs/crypto_jasmin/ff
     manifest_path,
     "--source",
     good_mbt,
+    "--repo-root",
+    "../..",
     "--format",
     "json",
   ])
@@ -132,6 +149,28 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
     None => fail("cannot create temp dir")
   }
 
+  // Linked MoonBit extern declaration matching fc.sfj_k1_fp_mul and real secp256k1_fp.jazz
+  let linked_mbt = tmp + "/linked_k1_fp_mul.mbt"
+  @fs.write_string_to_file(
+    linked_mbt,
+    "///|\n/// @foreign-contract fc.sfj_k1_fp_mul\n#borrow(rp, ap, bp)\nextern \"c\" fn ffi_sfj_k1_fp_mul(\n  rp : FixedArray[UInt64],\n  ap : FixedArray[UInt64],\n  bp : FixedArray[UInt64],\n) -> Unit = \"sfj_k1_fp_mul\"\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write linked_mbt failed")
+    }
+  }
+  let mutated_mbt = tmp + "/mutated_k1_fp_mul.mbt"
+  @fs.write_string_to_file(
+    mutated_mbt,
+    "///|\n/// @foreign-contract fc.sfj_k1_fp_mul\n#borrow(rp, ap, bp)\nextern \"c\" fn ffi_sfj_k1_fp_mul(\n  rp : Bytes,\n  ap : FixedArray[UInt64],\n  bp : FixedArray[UInt64],\n) -> Unit = \"sfj_k1_fp_mul\"\n",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write mutated_mbt failed")
+    }
+  }
+
   // Helper to write a receipt JSON and invoke `mars1 discharge-foreign-contract`
   fn run_discharge(
     file_name : String,
@@ -152,6 +191,10 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
       manifest_path,
       "--contract",
       "fc.sfj_k1_fp_mul",
+      "--source",
+      linked_mbt,
+      "--repo-root",
+      "../..",
       "--receipt",
       p,
       "--expected-theorem",
@@ -197,6 +240,35 @@ test "T10 CLI (Q12-02 & Q12-03): discharge-foreign-contract verifies same-tree E
   assert_true(out_ok.contains("\"status\":\"discharged-l2\""))
   assert_true(out_ok.contains("\"evidence_level\":\"L2\""))
   assert_true(out_ok.contains("\"is_release_obligation\":true"))
+  assert_true(out_ok.contains("\"discharged\":true"))
+
+  // 1b. W2-05 Negative control: manifest + valid receipt WITHOUT linked --source/--artifact -> MUST REJECT!
+  let valid_p = tmp + "/valid.json"
+  let (rc_nolink, out_nolink) = exec_mars_inproc([
+    "mars1", "discharge-ffi", "--manifest", manifest_path, "--contract", "fc.sfj_k1_fp_mul",
+    "--receipt", valid_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
+    lock_path, "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_2026_09_1_sha,
+    "--format", "json",
+  ])
+  assert_true(rc_nolink != 0)
+  assert_true(out_nolink.contains("\"ok\":false"))
+  assert_true(out_nolink.contains("\"discharged\":false"))
+  assert_true(out_nolink.contains("\"evidence_level\":\"L0\""))
+  assert_true(out_nolink.contains("missing-linked-declaration"))
+
+  // 1c. W2-05 Negative control: SAME manifest + SAME valid receipt, mutated linked MoonBit memory contract -> MUST REJECT!
+  let (rc_mut, out_mut) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", mutated_mbt, "--repo-root", "../..", "--receipt",
+    valid_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock", lock_path,
+    "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_2026_09_1_sha, "--format",
+    "json",
+  ])
+  assert_true(rc_mut != 0)
+  assert_true(out_mut.contains("\"ok\":false"))
+  assert_true(out_mut.contains("\"discharged\":false"))
+  assert_true(out_mut.contains("\"evidence_level\":\"L0\""))
+  assert_true(out_mut.contains("memory-mismatch"))
 
   // 2. Q12-02 Negative control: stale/other-tree receipt -> REJECTED, stays provisional-given
   let stale_rec = @checker.make_easycrypt_discharge_receipt(

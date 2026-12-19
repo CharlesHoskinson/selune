@@ -214,6 +214,8 @@ pub fn parse_evidence_verdict(String) -> EvidenceVerdict?
 
 pub fn parse_foreign_contract_status(String) -> ForeignContractStatus?
 
+pub fn parse_linked_artifact_symbol(String, String, String) -> Result[LinkedArtifactSymbol, String]
+
 pub fn parse_moon_mod_manifest(String, String) -> MoonModManifestSummary
 
 pub fn parse_moon_pkg_imports(String) -> Array[String]
@@ -259,6 +261,10 @@ pub fn validate_q04_backend_receipt(Q04BackendReceiptCheck, String, String, Q04C
 pub fn validate_q04_quint_config(Q04QuintConfigSpec, EvidenceLevel) -> Result[EvidenceLevel, String]
 
 pub fn validate_staged_prefix_install(StagedPrefixInstallRecord) -> Result[Unit, String]
+
+pub fn verify_linked_artifact_contract(LinkedArtifactSymbol, FFIBoundary) -> (Bool, Bool, Bool, Bool, Bool, Array[ForeignDischargeRejectionCode], Array[String])
+
+pub fn verify_moonbit_decl_contract(MoonBitFfiDecl, FFIBoundary) -> (Bool, Bool, Bool, Bool, Bool, Array[ForeignDischargeRejectionCode], Array[String])
 
 pub fn verify_q04_clamped_plugin(Q04ClampedPlugin) -> Result[Unit, String]
 
@@ -622,6 +628,12 @@ pub(all) struct FFISourceCheckReport {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FfiParamSig {
+  name : String
+  type_expr : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ForeignContractSpec {
   abi_calling_convention : String
   representation_layout : String
@@ -650,8 +662,9 @@ pub(all) struct ForeignDischargeGateContext {
   gate_dirty_count : Int32
   expected_easycrypt_theorem : String
   expected_source_digest : String
+  linked_symbol : LinkedSymbolEvidence?
 }
-pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String, expected_easycrypt_theorem? : String, expected_source_digest? : String) -> Self
+pub fn ForeignDischargeGateContext::x86_64_clean(String, String, String, expected_easycrypt_theorem? : String, expected_source_digest? : String, linked_symbol? : LinkedSymbolEvidence?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ForeignDischargeRejectionCode {
@@ -676,6 +689,9 @@ pub(all) enum ForeignDischargeRejectionCode {
   AliasMismatch
   MemoryMismatch
   ResultMismatch
+  MissingLinkedDeclaration
+  MissingLinkedArtifact
+  LinkedContractMismatch
 }
 pub fn ForeignDischargeRejectionCode::to_wire_string(Self) -> String
 
@@ -695,6 +711,8 @@ pub(all) struct ForeignDischargeResult {
   verified_proof_file : String
   verified_evidence_level : EvidenceLevel
   verified_toolchain_digest : String
+  verified_linked_decl_path : String
+  verified_artifact_sha256 : String
   rejection_codes : Array[ForeignDischargeRejectionCode]
   reasons : Array[String]
 }
@@ -808,6 +826,24 @@ pub(all) struct LatticeTableEntry {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LinkedArtifactSymbol {
+  artifact_path : String
+  artifact_kind : String
+  artifact_sha256 : String
+  symbol_name : String
+  params : Array[FfiParamSig]
+  return_type : String
+  written_params : Array[String]
+  raw_signature : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkedSymbolEvidence {
+  moonbit_decl : MoonBitFfiDecl
+  artifact : LinkedArtifactSymbol
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MarkdownSourceFile {
   path : String
   exists : Bool
@@ -821,6 +857,13 @@ pub(all) struct MoonBitFfiDecl {
   moonbit_decl : String
   symbol_name : String
   foreign_contract_name : String?
+  calling_abi : String
+  params : Array[FfiParamSig]
+  return_type : String
+  borrowed_params : Array[String]
+  memory_annotation : String
+  alias_annotation : String
+  raw_signature : String
 }
 
 #derive(Eq, @debug.Debug)

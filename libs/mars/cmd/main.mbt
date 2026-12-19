@@ -3359,8 +3359,11 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "check-case-coverage" => exec_check_case_coverage(args)
     "check-bool-lowering-containment" =>
       exec_check_bool_lowering_containment(args)
+    "inspect-ffi-manifest" | "check-ffi-manifest" =>
+      exec_inspect_ffi_manifest(args)
     "check-ffi-contracts" => exec_check_ffi_contracts(args)
-    "discharge-foreign-contract" => exec_discharge_foreign_contract(args)
+    "discharge-foreign-contract" | "discharge-ffi" | "check-ffi-discharge" =>
+      exec_discharge_foreign_contract(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -4370,10 +4373,13 @@ fn print_usage() -> Unit {
     "  mars1 check-bool-lowering-containment [--prelude default|machine-int] [--format json|text]",
   )
   println(
-    "  mars1 check-ffi-contracts --manifest <ffi_contracts.json> [--source <file.mbt>]... [--mars <file.mars>] [--format json|text]",
+    "  mars1 inspect-ffi-manifest --manifest <ffi_contracts.json> [--repo-root <dir>] [--format json|text]",
   )
   println(
-    "  mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --receipt <easycrypt_receipt.json> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]",
+    "  mars1 check-ffi-contracts --manifest <ffi_contracts.json> (--source <file.mbt>... | --mars <file.mars>) [--repo-root <dir>] [--format json|text]",
+  )
+  println(
+    "  mars1 discharge-foreign-contract --manifest <ffi_contracts.json> --contract <name> --source <file.mbt> (--artifact <file.jazz|.c> | --repo-root <dir>) --receipt <easycrypt_receipt.json> --expected-theorem <name> (--toolchain-lock <path> | --toolchain-digest <digest>) --tree <oid> --jasminc-sha256 <64-hex> [--source-digest <64-hex>] [--jasminc-version <ver>] [--target-arch <arch>] [--dirty-count <n>] [--format json|text]",
   )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
@@ -4426,8 +4432,12 @@ fn main {
     | "verify-frozen-builds"
     | "check-case-coverage"
     | "check-bool-lowering-containment"
+    | "inspect-ffi-manifest"
+    | "check-ffi-manifest"
     | "check-ffi-contracts"
     | "discharge-foreign-contract"
+    | "discharge-ffi"
+    | "check-ffi-discharge"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

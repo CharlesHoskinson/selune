@@ -926,3 +926,62 @@ pub fn foreign_contract_identity_admissible(
   same_theorem &&
   metadata_present
 }
+
+///|
+/// FFI source / MARS binding report admissibility kernel (`Q12-01`, `W2-05`):
+/// Rejects zero declarations or zero bindings fail-closed; never passes on empty input.
+pub fn ffi_source_report_admissible(
+  decl_count : Int,
+  bound_count : Int,
+  rejected_count : Int,
+) -> Bool where {
+  proof_require: nonneg_count(decl_count) &&
+    nonneg_count(bound_count) &&
+    nonneg_count(rejected_count),
+  proof_ensure: res => res ==
+    (decl_count > 0 && bound_count > 0 && rejected_count == 0) &&
+    (!(decl_count == 0) || !res) &&
+    (!(bound_count == 0) || !res) &&
+    (!(rejected_count > 0) || !res),
+} {
+  decl_count > 0 && bound_count > 0 && rejected_count == 0
+}
+
+///|
+/// Linked symbol & artifact binding kernel for foreign-contract discharge (`Q12-01`..`Q12-03`, `W2-05`):
+/// Requires BOTH an inspected MoonBit `extern` declaration AND an inspected linked
+/// `.jazz`/C artifact matching symbol identity, calling ABI, parameter/representation layout,
+/// memory footprint, and return contract. Manifest + receipt alone is never sufficient.
+pub fn foreign_linked_symbol_binding_admissible(
+  has_linked_decl : Bool,
+  has_linked_artifact : Bool,
+  symbol_matches : Bool,
+  abi_matches : Bool,
+  param_layout_matches : Bool,
+  memory_matches : Bool,
+  return_matches : Bool,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (has_linked_decl &&
+    has_linked_artifact &&
+    symbol_matches &&
+    abi_matches &&
+    param_layout_matches &&
+    memory_matches &&
+    return_matches) &&
+    (has_linked_decl || !res) &&
+    (has_linked_artifact || !res) &&
+    (symbol_matches || !res) &&
+    (abi_matches || !res) &&
+    (param_layout_matches || !res) &&
+    (memory_matches || !res) &&
+    (return_matches || !res),
+} {
+  has_linked_decl &&
+  has_linked_artifact &&
+  symbol_matches &&
+  abi_matches &&
+  param_layout_matches &&
+  memory_matches &&
+  return_matches
+}
