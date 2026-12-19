@@ -38,7 +38,42 @@ pub(all) enum ReplayCheckOutcome {
 }
 
 ///|
-/// Specification for executing a cell command through a `CellRunner` (`Q06-09`).
+/// Typed replay divergence categories (`W2-06`).
+#derive(Eq, Debug)
+pub(all) enum ReplayDivergenceKind {
+  ReplayTreeDivergence
+  ReplayToolchainDivergence
+  ReplayCommandDivergence
+  ReplayReceiptDivergence
+  ReplaySubjectDivergence
+  ReplayExitCodeDivergence
+  ReplayObservationsDivergence
+  ReplayVerdictDivergence
+  ReplayLevelDivergence
+  ReplayMetadataDivergence(String)
+}
+
+///|
+pub fn ReplayDivergenceKind::code(self : ReplayDivergenceKind) -> String {
+  match self {
+    ReplayTreeDivergence => "replay-tree-divergence"
+    ReplayToolchainDivergence => "replay-toolchain-divergence"
+    ReplayCommandDivergence => "replay-command-divergence"
+    ReplayReceiptDivergence => "replay-receipt-divergence"
+    ReplaySubjectDivergence => "replay-subject-divergence"
+    ReplayExitCodeDivergence => "replay-exit-code-divergence"
+    ReplayObservationsDivergence => "replay-observations-divergence"
+    ReplayVerdictDivergence => "replay-verdict-divergence"
+    ReplayLevelDivergence => "replay-level-divergence"
+    ReplayMetadataDivergence(field) => "replay-" + field + "-divergence"
+  }
+}
+
+///|
+/// Specification for executing a cell command through a `CellRunner` (`Q06-09`, `W2-06`).
+/// `execution_receipt_sha256` binds the launched run to its target receipt digest;
+/// `execution_tree_oid` and `execution_toolchain_digest` are NEVER caller-supplied
+/// here and MUST be captured live at run time by the `CellRunner`.
 #derive(Eq, Debug)
 pub(all) struct CellRunSpec {
   workflow_id : String
@@ -48,16 +83,25 @@ pub(all) struct CellRunSpec {
   cwd : String?
   env : Map[String, String]
   timeout_ms : Int64
+  execution_receipt_sha256 : String
 }
 
 ///|
-/// Completed execution record returned by a `CellRunner` (`Q06-09`).
+/// Completed execution record returned by a `CellRunner` (`Q06-09`, `W2-06`).
+/// Captures verified live execution identity at run time:
+/// - `execution_tree_oid` from live `git rev-parse HEAD^{tree}` in execution repo/cwd
+/// - `execution_toolchain_digest` from live SHA-256 of `toolchain.lock`
+/// - `execution_command` exact argv executed
+/// - `execution_receipt_sha256` receipt digest bound when launched/recorded
 #derive(Eq, Debug)
 pub(all) struct CellRunRecord {
   workflow_id : String
   cell_id : String
   subject : String
-  command : Array[String]
+  execution_command : Array[String]
+  execution_tree_oid : String
+  execution_toolchain_digest : String
+  execution_receipt_sha256 : String
   exit_code : Int
   stdout : String
   stderr : String
@@ -208,6 +252,95 @@ pub fn replay_sha256_bytes_hex(data : Bytes) -> String {
 }
 
 ///|
+fn rt_is_hex_lower(s : String, start : Int, len : Int) -> Bool {
+  if s.length() != start + len {
+    return false
+  }
+  for i = start; i < start + len; i = i + 1 {
+    let c = s.code_unit_at(i).to_int()
+    let ok = (c >= 48 && c <= 57) || (c >= 97 && c <= 102)
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Normalize a valid SHA-256 digest (`<64-hex>`, `sha256:<64-hex>`, or `tc:sha256:<64-hex>`)
+/// to its canonical 64-character lowercase hex string. Returns `None` if malformed.
+pub fn normalize_replay_sha256_hex(s : String) -> String? {
+  if rt_is_hex_lower(s, 0, 64) {
+    return Some(s)
+  }
+  if s.has_prefix("sha256:") && rt_is_hex_lower(s, 7, 64) {
+    return Some(s[7:].to_owned())
+  }
+  if s.has_prefix("tc:sha256:") && rt_is_hex_lower(s, 10, 64) {
+    return Some(s[10:].to_owned())
+  }
+  None
+}
+
+///|
+fn rt_commands_equal(a : Array[String], b : Array[String]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i = 0; i < a.length(); i = i + 1 {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Verify a `CellRunRecord`'s run-time captured identity (`execution_command`,
+/// `execution_tree_oid`, `execution_toolchain_digest`, `execution_receipt_sha256`)
+/// against expected values, returning the exact typed `ReplayDivergenceKind` on
+/// mismatch (`W2-06`).
+pub fn verify_cell_run_identity(
+  record : CellRunRecord,
+  expected_command~ : Array[String],
+  expected_tree_oid~ : String,
+  expected_toolchain_digest~ : String,
+  expected_receipt_sha256~ : String,
+  alternate_receipt_sha256? : String = "",
+) -> Result[Unit, ReplayDivergenceKind] {
+  if !rt_commands_equal(record.execution_command, expected_command) {
+    return Err(ReplayDivergenceKind::ReplayCommandDivergence)
+  }
+  if record.execution_tree_oid == "" ||
+    record.execution_tree_oid != expected_tree_oid {
+    return Err(ReplayDivergenceKind::ReplayTreeDivergence)
+  }
+  match
+    (
+      normalize_replay_sha256_hex(record.execution_toolchain_digest),
+      normalize_replay_sha256_hex(expected_toolchain_digest),
+    ) {
+    (Some(a), Some(b)) =>
+      if a != b {
+        return Err(ReplayDivergenceKind::ReplayToolchainDivergence)
+      }
+    _ => return Err(ReplayDivergenceKind::ReplayToolchainDivergence)
+  }
+  let rcpt_match = record.execution_receipt_sha256 != "" &&
+    (
+      record.execution_receipt_sha256 == expected_receipt_sha256 ||
+      (
+        alternate_receipt_sha256 != "" &&
+        record.execution_receipt_sha256 == alternate_receipt_sha256
+      )
+    )
+  if !rcpt_match {
+    return Err(ReplayDivergenceKind::ReplayReceiptDivergence)
+  }
+  Ok(())
+}
+
+///|
 /// Independent core verification through any `ReplayVerifier` implementation (`Q06-09`):
 /// verifies that the returned outcome matches the claim's tree OID, toolchain digest,
 /// expected verdict, expected evidence level, AND that `replay_log_bytes` hashes
@@ -261,7 +394,7 @@ pub fn[V : ReplayVerifier] verify_replay_via_interface(
       }
       if tree_oid != claim.tree_oid {
         return Err(
-          "replay tree mismatch: expected=" +
+          "replay-tree-divergence: expected=" +
           claim.tree_oid +
           " actual=" +
           tree_oid,
@@ -269,7 +402,7 @@ pub fn[V : ReplayVerifier] verify_replay_via_interface(
       }
       if toolchain_digest != claim.toolchain_digest {
         return Err(
-          "replay toolchain_digest mismatch: expected=" +
+          "replay-toolchain-divergence: expected=" +
           claim.toolchain_digest +
           " actual=" +
           toolchain_digest,
@@ -277,7 +410,7 @@ pub fn[V : ReplayVerifier] verify_replay_via_interface(
       }
       if result != claim.expected_result {
         return Err(
-          "replay verdict mismatch: expected=" +
+          "replay-verdict-divergence: expected=" +
           claim.expected_result.as_wire_string() +
           " actual=" +
           result.as_wire_string(),
@@ -285,7 +418,7 @@ pub fn[V : ReplayVerifier] verify_replay_via_interface(
       }
       if evidence_level != claim.expected_level {
         return Err(
-          "replay level mismatch: expected=" +
+          "replay-level-divergence: expected=" +
           claim.expected_level +
           " actual=" +
           evidence_level,

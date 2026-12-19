@@ -159,20 +159,32 @@ fn main {
   }
   // Independently compute expected receipt digest from caller-supplied --receipt
   // (never derived from the entry JSON under test).
+  let parsed_rcpt = match @ev.parse_receipt_v2_bytes(receipt_bytes) {
+    Ok(r) => r
+    Err(e) => {
+      println(
+        "DBOS REPLAY failed: replay-receipt-divergence: --receipt failed ReceiptV2 decode: " +
+        @debug.to_string(e),
+      )
+      @env.exit(1)
+      abort("unreachable")
+    }
+  }
+  let actual_rcpt_sha = parsed_rcpt.receipt_sha256()
+  let raw_rcpt_sha = @ev.sha256_bytes_hex(receipt_bytes)
   let expected_receipt_sha = if receipt_sha_arg != "" {
+    if receipt_sha_arg != actual_rcpt_sha && receipt_sha_arg != raw_rcpt_sha {
+      println(
+        "DBOS REPLAY failed: replay-receipt-divergence: expected=" +
+        receipt_sha_arg +
+        " actual=" +
+        actual_rcpt_sha,
+      )
+      @env.exit(1)
+    }
     receipt_sha_arg
   } else {
-    match @ev.parse_receipt_v2_bytes(receipt_bytes) {
-      Ok(r) => r.receipt_sha256()
-      Err(e) => {
-        println(
-          "DBOS REPLAY failed: --receipt failed ReceiptV2 decode: " +
-          @debug.to_string(e),
-        )
-        @env.exit(1)
-        ""
-      }
-    }
+    actual_rcpt_sha
   }
   let entry = match @dbos.parse_dbos_entry_json(entry_json, Some(receipt_bytes)) {
     Ok(e) => e
@@ -189,8 +201,8 @@ fn main {
   )
   match adapter.record_entry(entry) {
     Ok(_) => ()
-    Err(msg) => {
-      println("DBOS REPLAY failed: " + msg)
+    Err(err) => {
+      println("DBOS REPLAY failed: " + err.message())
       @env.exit(1)
     }
   }

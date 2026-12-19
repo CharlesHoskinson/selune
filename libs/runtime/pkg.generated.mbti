@@ -10,6 +10,8 @@ pub fn[R, A, E] bracket_protected_sync(String, CancelToken, ClockService, Int64,
 
 pub fn[R, A, E] bracket_protected_sync_with_cause(String, CancelToken, ClockService, Int64, () -> Outcome[R, E], (R) -> Result[Unit, String], (R, CancelToken) -> Outcome[A, E]) -> (Outcome[A, E], Cause[E])
 
+pub fn normalize_replay_sha256_hex(String) -> String?
+
 pub fn replay_sha256_bytes_hex(Bytes) -> String
 
 pub fn[A, E] run_fail_fast_sync(Array[(String, (CancelToken) -> Outcome[A, E])], CancelToken) -> Outcome[Array[A], E]
@@ -21,6 +23,8 @@ pub fn[A] run_tx_isolated((TxJournal) -> A) -> TxStatus[A]
 pub fn[A] run_tx_retry_scheduled(Schedule, ClockService, (TxJournal) -> A, on_retry? : (Int32, Int64) -> Unit, rng_unit? : Double) -> TxStatus[A]
 
 pub fn[A] run_tx_with_retry(Int32, (TxJournal) -> A, on_retry? : (Int32) -> Unit) -> TxStatus[A]
+
+pub fn verify_cell_run_identity(CellRunRecord, expected_command~ : Array[String], expected_tree_oid~ : String, expected_toolchain_digest~ : String, expected_receipt_sha256~ : String, alternate_receipt_sha256? : String) -> Result[Unit, ReplayDivergenceKind]
 
 pub fn[V : ReplayVerifier] verify_replay_via_interface(V, ReplayClaim) -> Result[ReplayCheckOutcome, String]
 
@@ -75,7 +79,10 @@ pub(all) struct CellRunRecord {
   workflow_id : String
   cell_id : String
   subject : String
-  command : Array[String]
+  execution_command : Array[String]
+  execution_tree_oid : String
+  execution_toolchain_digest : String
+  execution_receipt_sha256 : String
   exit_code : Int32
   stdout : String
   stderr : String
@@ -93,6 +100,7 @@ pub(all) struct CellRunSpec {
   cwd : String?
   env : Map[String, String]
   timeout_ms : Int64
+  execution_receipt_sha256 : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -320,6 +328,21 @@ pub(all) struct ReplayClaim {
   expected_level : String
   evidence_receipt_sha256 : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayDivergenceKind {
+  ReplayTreeDivergence
+  ReplayToolchainDivergence
+  ReplayCommandDivergence
+  ReplayReceiptDivergence
+  ReplaySubjectDivergence
+  ReplayExitCodeDivergence
+  ReplayObservationsDivergence
+  ReplayVerdictDivergence
+  ReplayLevelDivergence
+  ReplayMetadataDivergence(String)
+}
+pub fn ReplayDivergenceKind::code(Self) -> String
 
 pub struct ResourceScope {
   entries : Array[CleanupEntry]

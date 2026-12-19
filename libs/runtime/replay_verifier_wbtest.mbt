@@ -87,3 +87,119 @@ test "q06_09_core_replay_verifier_accepts_verified_match_and_rejects_divergence_
   let empty_cmd_claim : ReplayClaim = { ..claim, command: [] }
   assert_true(verify_replay_via_interface(ok_v, empty_cmd_claim) is Err(_))
 }
+
+///|
+test "w2_06_cell_run_record_identity_checks_report_exact_single_field_divergences" {
+  let tree1 = "1111111111111111111111111111111111111111"
+  let tree2 = "2222222222222222222222222222222222222222"
+  let tc1 = replay_sha256_bytes_hex(b"toolchain-lock-v1")
+  let tc2 = replay_sha256_bytes_hex(b"toolchain-lock-v2")
+  let rcpt1 = replay_sha256_bytes_hex(b"receipt-1")
+  let rcpt2 = replay_sha256_bytes_hex(b"receipt-2")
+  let cmd1 = ["moon", "test", "--deny-warn"]
+  let cmd2 = ["moon", "test", "--target", "js"]
+  let log_bytes = b"run log"
+  let log_sha = replay_sha256_bytes_hex(log_bytes)
+
+  let rec : CellRunRecord = {
+    workflow_id: "wf-1",
+    cell_id: "cell-1",
+    subject: "Q06-09",
+    execution_command: cmd1,
+    execution_tree_oid: tree1,
+    execution_toolchain_digest: tc1,
+    execution_receipt_sha256: rcpt1,
+    exit_code: 0,
+    stdout: "ok\n",
+    stderr: "",
+    log_bytes,
+    log_sha256: log_sha,
+    completed: true,
+  }
+
+  // Untouched valid record passes (both raw and tc:sha256:-prefixed toolchain)
+  assert_true(
+    verify_cell_run_identity(
+      rec,
+      expected_command=cmd1,
+      expected_tree_oid=tree1,
+      expected_toolchain_digest=tc1,
+      expected_receipt_sha256=rcpt1,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    verify_cell_run_identity(
+      rec,
+      expected_command=cmd1,
+      expected_tree_oid=tree1,
+      expected_toolchain_digest="tc:sha256:" + tc1,
+      expected_receipt_sha256=rcpt1,
+    )
+    is Ok(_),
+  )
+
+  // Vary ONLY command -> exact replay-command-divergence
+  match
+    verify_cell_run_identity(
+      rec,
+      expected_command=cmd2,
+      expected_tree_oid=tree1,
+      expected_toolchain_digest=tc1,
+      expected_receipt_sha256=rcpt2,
+    ) {
+    Err(k) => {
+      assert_eq(k, ReplayDivergenceKind::ReplayCommandDivergence)
+      assert_eq(k.code(), "replay-command-divergence")
+    }
+    Ok(_) => abort("expected ReplayCommandDivergence")
+  }
+
+  // Vary ONLY tree -> exact replay-tree-divergence
+  match
+    verify_cell_run_identity(
+      rec,
+      expected_command=cmd1,
+      expected_tree_oid=tree2,
+      expected_toolchain_digest=tc1,
+      expected_receipt_sha256=rcpt2,
+    ) {
+    Err(k) => {
+      assert_eq(k, ReplayDivergenceKind::ReplayTreeDivergence)
+      assert_eq(k.code(), "replay-tree-divergence")
+    }
+    Ok(_) => abort("expected ReplayTreeDivergence")
+  }
+
+  // Vary ONLY toolchain -> exact replay-toolchain-divergence
+  match
+    verify_cell_run_identity(
+      rec,
+      expected_command=cmd1,
+      expected_tree_oid=tree1,
+      expected_toolchain_digest=tc2,
+      expected_receipt_sha256=rcpt2,
+    ) {
+    Err(k) => {
+      assert_eq(k, ReplayDivergenceKind::ReplayToolchainDivergence)
+      assert_eq(k.code(), "replay-toolchain-divergence")
+    }
+    Ok(_) => abort("expected ReplayToolchainDivergence")
+  }
+
+  // Vary ONLY receipt -> exact replay-receipt-divergence
+  match
+    verify_cell_run_identity(
+      rec,
+      expected_command=cmd1,
+      expected_tree_oid=tree1,
+      expected_toolchain_digest=tc1,
+      expected_receipt_sha256=rcpt2,
+    ) {
+    Err(k) => {
+      assert_eq(k, ReplayDivergenceKind::ReplayReceiptDivergence)
+      assert_eq(k.code(), "replay-receipt-divergence")
+    }
+    Ok(_) => abort("expected ReplayReceiptDivergence")
+  }
+}

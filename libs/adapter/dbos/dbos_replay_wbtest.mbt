@@ -11,6 +11,7 @@ fn build_verified_evidence_and_parent(
   row? : String = "Q06-09",
   method_name? : String = "unit-test",
   backend? : String = "moon-test",
+  finished_at? : String = "2026-12-19T12:00:03Z",
 ) -> (
   @ev.VerifiedReceipt,
   @ev.VerifiedReceipt,
@@ -35,7 +36,7 @@ fn build_verified_evidence_and_parent(
   }
   let prov : @ev.ReceiptProvenance = {
     started_at: "2026-12-19T12:00:00Z",
-    finished_at: "2026-12-19T12:00:03Z",
+    finished_at,
     exit_code,
     tool: backend,
     command,
@@ -136,9 +137,43 @@ fn make_deterministic_process_service(
   exit_code : Ref[Int],
   stdout_ref : Ref[String],
   call_count : Ref[Int],
+  tree_ref : Ref[String],
+  lock_content_ref : Ref[String],
 ) -> @rt.ProcessService {
   {
     exec: fn(req : @rt.ProcessRequest) {
+      if req.program == "git" &&
+        req.args.length() == 2 &&
+        req.args[0] == "rev-parse" &&
+        req.args[1] == "HEAD^{tree}" {
+        return @rt.Outcome::Success({
+          exit_code: 0,
+          stdout: tree_ref.val + "\n",
+          stderr: "",
+          duration_ms: 1L,
+        })
+      }
+      if req.program == "git" &&
+        req.args.length() == 2 &&
+        req.args[0] == "rev-parse" &&
+        req.args[1] == "--show-toplevel" {
+        return @rt.Outcome::Success({
+          exit_code: 0,
+          stdout: "/sim/repo\n",
+          stderr: "",
+          duration_ms: 1L,
+        })
+      }
+      if req.program == "cat" &&
+        req.args.length() == 1 &&
+        req.args[0] == "/sim/repo/toolchain.lock" {
+        return @rt.Outcome::Success({
+          exit_code: 0,
+          stdout: lock_content_ref.val,
+          stderr: "",
+          duration_ms: 1L,
+        })
+      }
       call_count.val = call_count.val + 1
       if req.program != expected_prog {
         return @rt.Outcome::Failure({
@@ -159,7 +194,8 @@ fn make_deterministic_process_service(
 ///|
 test "q06_09_dbos_adapter_executes_cell_runner_stores_artifacts_and_replays_all_three_verifiers" {
   let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
-  let tc = @ev.sha256_utf8_hex("toolchain-lock-v1")
+  let lock_content = "toolchain-lock-v1\n"
+  let tc = @ev.sha256_utf8_hex(lock_content)
   let cmd = ["moon", "test", "--deny-warn"]
   let (verified_ev, verified_parent, issuers, _trust, store, appr_sha, ev_bytes) = build_verified_evidence_and_parent(
     tree,
@@ -171,8 +207,10 @@ test "q06_09_dbos_adapter_executes_cell_runner_stores_artifacts_and_replays_all_
   let exit_ref : Ref[Int] = Ref(0)
   let stdout_ref : Ref[String] = Ref("Total tests: 12, passed: 12, failed: 0.\n")
   let exec_calls : Ref[Int] = Ref(0)
+  let tree_ref : Ref[String] = Ref(tree)
+  let lock_ref : Ref[String] = Ref(lock_content)
   let proc_svc = make_deterministic_process_service(
-    "moon", exit_ref, stdout_ref, exec_calls,
+    "moon", exit_ref, stdout_ref, exec_calls, tree_ref, lock_ref,
   )
 
   let adapter = DbosReplayAdapter::with_process_service(
@@ -187,25 +225,26 @@ test "q06_09_dbos_adapter_executes_cell_runner_stores_artifacts_and_replays_all_
     cwd: None,
     env: Map([]),
     timeout_ms: 60000L,
+    execution_receipt_sha256: ev_sha,
   }
 
-  // Execute via CellRunner + persist receipt & log via ArtifactStore
+  // Execute via CellRunner + persist receipt & log via ArtifactStore (tree & tc captured live, NOT caller-supplied!)
   let recorded = match
     adapter.execute_and_record(
       spec,
       row="Q06-09",
       method_name="unit-test",
       backend="moon-test",
-      tree_oid=tree,
-      toolchain_digest=tc,
       raw_receipt_bytes=ev_bytes,
       observed_result=@ev.EvidenceStatus::Passed,
       observed_level=@ev.EvidenceLevel::L0,
     ) {
     Ok(e) => e
-    Err(msg) => abort("execute_and_record failed: " + msg)
+    Err(err) => abort("execute_and_record failed: " + err.message())
   }
   assert_eq(exec_calls.val, 1)
+  assert_eq(recorded.tree_oid, tree)
+  assert_eq(recorded.toolchain_digest, tc)
   // ArtifactStore interface holds both receipt bytes and execution log bytes
   let raw_rcpt_sha = @ev.sha256_bytes_hex(ev_bytes)
   assert_true(@rt.ArtifactStore::has_artifact(adapter, raw_rcpt_sha))
@@ -302,15 +341,20 @@ test "q06_09_dbos_adapter_executes_cell_runner_stores_artifacts_and_replays_all_
   stdout_ref.val = "DIFFERENT OUTPUT ON REPLAY\n"
   match @rt.ReplayVerifier::verify_replay_claim(adapter, rt_claim) {
     @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
-      assert_eq(field, "observations")
-    other => abort("expected ReplayDiverged(observations), got: " + @debug.to_string(other))
+      assert_eq(field, "replay-observations-divergence")
+    other =>
+      abort(
+        "expected ReplayDiverged(replay-observations-divergence), got: " +
+        @debug.to_string(other),
+      )
   }
 }
 
 ///|
 test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_changed_cmd_subject_bad_exit_and_receipt_identity_mismatch" {
   let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
-  let tc = @ev.sha256_utf8_hex("toolchain-lock-v1")
+  let lock_content = "toolchain-lock-v1\n"
+  let tc = @ev.sha256_utf8_hex(lock_content)
   let cmd = ["moon", "test", "--deny-warn"]
   let (verified_ev, _verified_parent, _issuers, _trust, _store, _appr_sha, ev_bytes) = build_verified_evidence_and_parent(
     tree,
@@ -430,8 +474,12 @@ test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_chan
   )
   match @rt.ReplayVerifier::verify_replay_claim(bad_exit, absent_claim) {
     @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
-      assert_eq(field, "exit_code")
-    other => abort("expected ReplayDiverged(exit_code), got: " + @debug.to_string(other))
+      assert_eq(field, "replay-exit-code-divergence")
+    other =>
+      abort(
+        "expected ReplayDiverged(replay-exit-code-divergence), got: " +
+        @debug.to_string(other),
+      )
   }
 
   // 4. Mismatched row / method_name / backend against raw_receipt_bytes MUST be rejected
@@ -450,13 +498,17 @@ test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_chan
   let bad_backend_entry : DbosAgendaEntry = { ..literal_entry, backend: "wrong-backend" }
   assert_true(bad_backend.record_entry(bad_backend_entry) is Err(_))
 
-  // 5. Changed command or changed subject in ReplayClaim MUST return ReplayDiverged
+  // 5. Changed command or changed subject in ReplayClaim MUST return exact typed ReplayDiverged
   let exit_ref : Ref[Int] = Ref(0)
   let stdout_ref : Ref[String] = Ref("ok\n")
   let calls : Ref[Int] = Ref(0)
+  let tree_ref : Ref[String] = Ref(tree)
+  let lock_ref : Ref[String] = Ref(lock_content)
   let runner_adapter = DbosReplayAdapter::with_process_service(
     agenda_id="w2-06-cmd-subj",
-    process_service=make_deterministic_process_service("moon", exit_ref, stdout_ref, calls),
+    process_service=make_deterministic_process_service(
+      "moon", exit_ref, stdout_ref, calls, tree_ref, lock_ref,
+    ),
   )
   assert_true(
     runner_adapter.execute_and_record(
@@ -468,12 +520,11 @@ test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_chan
         cwd: None,
         env: Map([]),
         timeout_ms: 60000L,
+        execution_receipt_sha256: ev_sha,
       },
       row="Q06-09",
       method_name="unit-test",
       backend="moon-test",
-      tree_oid=tree,
-      toolchain_digest=tc,
       raw_receipt_bytes=ev_bytes,
       observed_result=@ev.EvidenceStatus::Passed,
       observed_level=@ev.EvidenceLevel::L0,
@@ -486,8 +537,12 @@ test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_chan
   }
   match @rt.ReplayVerifier::verify_replay_claim(runner_adapter, bad_claim_cmd) {
     @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
-      assert_eq(field, "command")
-    other => abort("expected ReplayDiverged(command), got: " + @debug.to_string(other))
+      assert_eq(field, "replay-command-divergence")
+    other =>
+      abort(
+        "expected ReplayDiverged(replay-command-divergence), got: " +
+        @debug.to_string(other),
+      )
   }
   let bad_claim_subj : @rt.ReplayClaim = {
     ..absent_claim,
@@ -495,8 +550,12 @@ test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_chan
   }
   match @rt.ReplayVerifier::verify_replay_claim(runner_adapter, bad_claim_subj) {
     @rt.ReplayCheckOutcome::ReplayDiverged(field~, ..) =>
-      assert_eq(field, "subject")
-    other => abort("expected ReplayDiverged(subject), got: " + @debug.to_string(other))
+      assert_eq(field, "replay-subject-divergence")
+    other =>
+      abort(
+        "expected ReplayDiverged(replay-subject-divergence), got: " +
+        @debug.to_string(other),
+      )
   }
 
   // 6. Corrupt ArtifactStore bytes MUST fail closed
@@ -510,23 +569,32 @@ test "w2_06_negative_controls_reject_absent_run_missing_receipt_literal_log_chan
 }
 
 ///|
-test "q06_09_dbos_adapter_supports_independently_obtained_completed_run_from_runner_and_store" {
-  let tree = "48f29a350e97422f970f8ea41545cc1a38c01d8a"
-  let tc = @ev.sha256_utf8_hex("toolchain-lock-v1")
-  let cmd = ["moon", "test", "--deny-warn"]
-  let (verified_ev, _verified_parent, _issuers, _trust, _store, appr_sha, ev_bytes) = build_verified_evidence_and_parent(
-    tree,
-    tc,
-    command=cmd,
+test "q06_09_dbos_adapter_supports_independently_obtained_completed_run_and_rejects_single_field_divergences" {
+  let tree1 = "1111111111111111111111111111111111111111"
+  let tree2 = "2222222222222222222222222222222222222222"
+  let lock1 = "toolchain-lock-v1\n"
+  let lock2 = "toolchain-lock-v2\n"
+  let tc1 = @ev.sha256_utf8_hex(lock1)
+  let tc2 = @ev.sha256_utf8_hex(lock2)
+  let cmd1 = ["moon", "test", "--deny-warn"]
+  let cmd2 = ["moon", "test", "--target", "js"]
+  let (verified_ev1, _p1, _i1, _t1, _s1, appr_sha1, ev_bytes1) = build_verified_evidence_and_parent(
+    tree1,
+    tc1,
+    command=cmd1,
   )
-  let ev_sha = verified_ev.receipt().receipt_sha256()
+  let ev_sha1 = verified_ev1.receipt().receipt_sha256()
 
-  // Independently run through DbosCellRunner + DbosArtifactStore
+  // Independently run through DbosCellRunner + DbosArtifactStore capturing live tree1 & tc1
   let exit_ref : Ref[Int] = Ref(0)
   let stdout_ref : Ref[String] = Ref("real runner output\n")
   let calls : Ref[Int] = Ref(0)
+  let tree_ref : Ref[String] = Ref(tree1)
+  let lock_ref : Ref[String] = Ref(lock1)
   let runner = DbosCellRunner::new(
-    process_service=make_deterministic_process_service("moon", exit_ref, stdout_ref, calls),
+    process_service=make_deterministic_process_service(
+      "moon", exit_ref, stdout_ref, calls, tree_ref, lock_ref,
+    ),
   )
   let ext_store = DbosArtifactStore::new()
   let completed = match
@@ -535,10 +603,11 @@ test "q06_09_dbos_adapter_supports_independently_obtained_completed_run_from_run
         workflow_id: "wf-ext-001",
         cell_id: "cell-ext",
         subject: "Q06-09",
-        command: cmd,
+        command: cmd1,
         cwd: None,
         env: Map([]),
         timeout_ms: 60000L,
+        execution_receipt_sha256: ev_sha1,
       },
       ext_store,
     ) {
@@ -546,8 +615,100 @@ test "q06_09_dbos_adapter_supports_independently_obtained_completed_run_from_run
     Err(e) => abort(e)
   }
   assert_eq(calls.val, 1)
+  assert_eq(completed.record().execution_tree_oid, tree1)
+  assert_eq(completed.record().execution_toolchain_digest, tc1)
+  assert_eq(completed.record().execution_command, cmd1)
+  assert_eq(completed.record().execution_receipt_sha256, ev_sha1)
 
-  // Adapter without live re-execution accepts the opaque DbosCompletedRun
+  // Vary ONLY command (consistent receipt for cmd2, same tree1 & tc1) -> exact replay-command-divergence
+  let (_ev_cmd2, _, _, _, _, _, ev_bytes_cmd2) = build_verified_evidence_and_parent(
+    tree1, tc1, command=cmd2,
+  )
+  let bad_cmd_adapter = DbosReplayAdapter::new(agenda_id="w2-06-cmd-div")
+  match
+    bad_cmd_adapter.record_completed_run(
+      completed,
+      row="Q06-09",
+      method_name="unit-test",
+      backend="moon-test",
+      raw_receipt_bytes=ev_bytes_cmd2,
+      observed_result=@ev.EvidenceStatus::Passed,
+      observed_level=@ev.EvidenceLevel::L0,
+    ) {
+    Err(DbosReplayError::Diverged(kind~, ..)) => {
+      assert_eq(kind, @rt.ReplayDivergenceKind::ReplayCommandDivergence)
+      assert_eq(kind.code(), "replay-command-divergence")
+    }
+    other => abort("expected ReplayCommandDivergence, got: " + @debug.to_string(other))
+  }
+
+  // Vary ONLY tree (consistent receipt for tree2, same tc1 & cmd1) -> exact replay-tree-divergence
+  let (_ev_tree2, _, _, _, _, _, ev_bytes_tree2) = build_verified_evidence_and_parent(
+    tree2, tc1, command=cmd1,
+  )
+  let bad_tree_adapter = DbosReplayAdapter::new(agenda_id="w2-06-tree-div")
+  match
+    bad_tree_adapter.record_completed_run(
+      completed,
+      row="Q06-09",
+      method_name="unit-test",
+      backend="moon-test",
+      raw_receipt_bytes=ev_bytes_tree2,
+      observed_result=@ev.EvidenceStatus::Passed,
+      observed_level=@ev.EvidenceLevel::L0,
+    ) {
+    Err(DbosReplayError::Diverged(kind~, ..)) => {
+      assert_eq(kind, @rt.ReplayDivergenceKind::ReplayTreeDivergence)
+      assert_eq(kind.code(), "replay-tree-divergence")
+    }
+    other => abort("expected ReplayTreeDivergence, got: " + @debug.to_string(other))
+  }
+
+  // Vary ONLY toolchain (consistent receipt for tc2, same tree1 & cmd1) -> exact replay-toolchain-divergence
+  let (_ev_tc2, _, _, _, _, _, ev_bytes_tc2) = build_verified_evidence_and_parent(
+    tree1, tc2, command=cmd1,
+  )
+  let bad_tc_adapter = DbosReplayAdapter::new(agenda_id="w2-06-tc-div")
+  match
+    bad_tc_adapter.record_completed_run(
+      completed,
+      row="Q06-09",
+      method_name="unit-test",
+      backend="moon-test",
+      raw_receipt_bytes=ev_bytes_tc2,
+      observed_result=@ev.EvidenceStatus::Passed,
+      observed_level=@ev.EvidenceLevel::L0,
+    ) {
+    Err(DbosReplayError::Diverged(kind~, ..)) => {
+      assert_eq(kind, @rt.ReplayDivergenceKind::ReplayToolchainDivergence)
+      assert_eq(kind.code(), "replay-toolchain-divergence")
+    }
+    other => abort("expected ReplayToolchainDivergence, got: " + @debug.to_string(other))
+  }
+
+  // Vary ONLY receipt (same tree1, tc1, cmd1, different timestamp -> different receipt_sha256) -> exact replay-receipt-divergence
+  let (_ev_rcpt2, _, _, _, _, _, ev_bytes_rcpt2) = build_verified_evidence_and_parent(
+    tree1, tc1, command=cmd1, finished_at="2026-12-19T12:00:59Z",
+  )
+  let bad_rcpt_adapter = DbosReplayAdapter::new(agenda_id="w2-06-rcpt-div")
+  match
+    bad_rcpt_adapter.record_completed_run(
+      completed,
+      row="Q06-09",
+      method_name="unit-test",
+      backend="moon-test",
+      raw_receipt_bytes=ev_bytes_rcpt2,
+      observed_result=@ev.EvidenceStatus::Passed,
+      observed_level=@ev.EvidenceLevel::L0,
+    ) {
+    Err(DbosReplayError::Diverged(kind~, ..)) => {
+      assert_eq(kind, @rt.ReplayDivergenceKind::ReplayReceiptDivergence)
+      assert_eq(kind.code(), "replay-receipt-divergence")
+    }
+    other => abort("expected ReplayReceiptDivergence, got: " + @debug.to_string(other))
+  }
+
+  // Untouched valid entry succeeds and verifies across interfaces
   let adapter = DbosReplayAdapter::new(agenda_id="completed-store-agenda")
   assert_true(
     adapter.record_completed_run(
@@ -555,9 +716,7 @@ test "q06_09_dbos_adapter_supports_independently_obtained_completed_run_from_run
       row="Q06-09",
       method_name="unit-test",
       backend="moon-test",
-      tree_oid=tree,
-      toolchain_digest=tc,
-      raw_receipt_bytes=ev_bytes,
+      raw_receipt_bytes=ev_bytes1,
       observed_result=@ev.EvidenceStatus::Passed,
       observed_level=@ev.EvidenceLevel::L0,
     )
@@ -579,21 +738,21 @@ test "q06_09_dbos_adapter_supports_independently_obtained_completed_run_from_run
   assert_true(
     @coord.close_unified_cell_with_verifier(
       cell,
-      @coord.AuditApproval::Approved(audit_receipt_sha256=appr_sha),
+      @coord.AuditApproval::Approved(audit_receipt_sha256=appr_sha1),
       adapter,
-      tree,
-      tc,
+      tree1,
+      tc1,
     )
     is Ok(_),
   )
   let claim : @rt.ReplayClaim = {
-    tree_oid: tree,
-    toolchain_digest: tc,
+    tree_oid: tree1,
+    toolchain_digest: tc1,
     subject: "Q06-09",
-    command: cmd,
+    command: cmd1,
     expected_result: @rt.EvidenceStatus::Passed,
     expected_level: "L0",
-    evidence_receipt_sha256: ev_sha,
+    evidence_receipt_sha256: ev_sha1,
   }
   assert_true(@rt.verify_replay_via_interface(adapter, claim) is Ok(_))
 }
