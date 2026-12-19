@@ -45,6 +45,10 @@ pub const Q07_CONTRACT_ROW_IR_SCHEMA_V1 : String = "silverfire-contract-ir/1"
 
 pub const Q07_PROVER_GOAL_SCHEMA_V1 : String = "silverfire-prover-goal/1"
 
+pub const Q11_DISCHARGE_KIND_FOREIGN : String = "foreign-contract-discharge"
+
+pub const Q11_EVIDENCE_KIND_ROW_PROOF : String = "row-proof-evidence"
+
 pub const Q11_LINK_GRAPH_SCHEMA_V1 : String = "silverfire-release-link-graph/1"
 
 pub const Q11_WITNESS_KIND_ITEM : String = "item-witness"
@@ -136,6 +140,10 @@ pub fn compute_verified_case_evidence_sha256(VerifiedCaseProofEvidence) -> Strin
 pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
+
+pub fn create_q11_evidence_receipt_v2(row_id~ : String, result? : EvidenceVerdict, evidence_level~ : EvidenceLevel, symbol_name? : String, contract_digest? : String, tree_oid~ : String, dirty_count? : Int32, backend? : String, method_name? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
+
+pub fn create_q11_foreign_discharge_receipt_v2(row_id~ : String, foreign_contract_ref? : String, evidence_level? : EvidenceLevel, symbol_name? : String, contract_digest? : String, tree_oid~ : String, dirty_count? : Int32, backend? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn create_q11_witness_receipt_v2(row_id~ : String, witness_kind~ : String, provenance~ : WitnessProvenance, concrete_value~ : String, covered_premises? : Array[String], item_kind? : WitnessItemKind?, proposition? : String, premise_propositions? : Array[(String, String)], tree_oid~ : String, dirty_count? : Int32, backend? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
 
@@ -1747,6 +1755,10 @@ pub(all) struct ReleaseLinkRequest {
   expected_contract_digests : Array[ExpectedContractDigest]
   prior_soundness_ledger : @agentic_evidence.SoundnessRecordLedger?
   soundness_ledger : @agentic_evidence.SoundnessRecordLedger?
+  trusted_issuers : Array[String]
+  expected_receipt_envelopes : Array[(String, String)]
+  trusted_receipt_jsons : Array[String]
+  graph_source_sha256 : String
   tree_oid : String
   dirty_count : Int32
   toolchain_digest : String
@@ -1769,6 +1781,7 @@ pub(all) struct ReleaseLinkResult {
   contract_digest_gate : ContractDigestGateResult
   soundness_gate_ok : Bool
   blocking_soundness_faults : Array[String]
+  verified_input_receipt_digests : Array[String]
   error_codes : Array[String]
   link_receipt : @agentic_evidence.ReceiptV2?
 }
@@ -1781,6 +1794,10 @@ pub(all) struct ReleaseLinkRow {
   foreign_discharged : Bool
   is_named_assumption : Bool
   assumption_authorized : Bool
+  is_proof_axiomatized : Bool
+  states_program_value_prop : Bool
+  is_exempt_assumption : Bool
+  proposition : String
   closure : ClosureStatus
   receipt_verdict : EvidenceVerdict?
   evidence_level : EvidenceLevel
@@ -1790,8 +1807,14 @@ pub(all) struct ReleaseLinkRow {
   backend : String
   symbol_name : String
   contract_digest : String
+  evidence_receipt_json : String?
+  foreign_discharge_receipt_json : String?
+  item_witness_receipt_json : String?
+  joint_given_witness_receipt_json : String?
 }
 pub fn ReleaseLinkRow::satisfied_formal(String, EvidenceLevel, backend? : String) -> Self
+pub fn ReleaseLinkRow::verified_foreign_discharged(String, EvidenceLevel, tree_oid~ : String, proposition~ : String, concrete_value~ : String, backend? : String, symbol_name? : String, contract_digest? : String, issuer_id? : String, checker_digest? : String, toolchain_digest? : String) -> Self
+pub fn ReleaseLinkRow::verified_formal(String, EvidenceLevel, tree_oid~ : String, backend? : String, symbol_name? : String, contract_digest? : String, issuer_id? : String, checker_digest? : String, toolchain_digest? : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ReleasePathRecord {

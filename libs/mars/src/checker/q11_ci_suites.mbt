@@ -46,11 +46,15 @@ pub fn q11_fixture_e4_failed_given_precedence(
   tree_oid : String,
 ) -> ReleaseLinkRequest {
   let target : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid~,
+      symbol_name="sym_target",
+      contract_digest=q11_ci_digest_a,
+    ),
     plain_uses: ["R_owed_sibling"],
     given: ["G_failed_premise"],
-    symbol_name: "sym_target",
-    contract_digest: q11_ci_digest_a,
   }
   let owed_sib : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("R_owed_sibling", L0),
@@ -71,6 +75,7 @@ pub fn q11_fixture_e4_failed_given_precedence(
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   }
 }
 
@@ -81,14 +86,37 @@ pub fn q11_fixture_e4_failed_given_precedence(
 pub fn q11_fixture_e4_owed_given_unknown(
   tree_oid : String,
 ) -> ReleaseLinkRequest {
+  let jw_json : String? = match
+    create_q11_witness_receipt_v2(
+      row_id="R_target",
+      witness_kind=Q11_WITNESS_KIND_JOINT_GIVEN,
+      provenance=FormalInhabitation,
+      concrete_value="x = 5",
+      covered_premises=["G_owed_premise"],
+      premise_propositions=[("G_owed_premise", "x > 0")],
+      tree_oid~,
+      checker_digest=q11_ci_digest_checker,
+      toolchain_digest=q11_ci_toolchain,
+      issuer=q11_ci_default_issuer(),
+      receipt_provenance=q11_ci_default_prov("joint-witness"),
+    ) {
+    Ok(r) => Some(r.to_canonical_json())
+    Err(_) => None
+  }
   let target : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid~,
+      symbol_name="sym_target",
+      contract_digest=q11_ci_digest_a,
+    ),
     given: ["G_owed_premise"],
-    symbol_name: "sym_target",
-    contract_digest: q11_ci_digest_a,
+    joint_given_witness_receipt_json: jw_json,
   }
   let owed_given : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("G_owed_premise", L0),
+    proposition: "x > 0",
     closure: Owed,
     receipt_verdict: None,
   }
@@ -101,6 +129,7 @@ pub fn q11_fixture_e4_owed_given_unknown(
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   }
 }
 
@@ -112,16 +141,21 @@ pub fn q11_fixture_e4_authorized_assumption_pass(
   tree_oid : String,
 ) -> ReleaseLinkRequest {
   let target : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid~,
+      symbol_name="sym_target",
+      contract_digest=q11_ci_digest_a,
+    ),
     plain_uses: ["R_dep_ok"],
     given: ["A_discrete_log_hardness"],
-    symbol_name: "sym_target",
-    contract_digest: q11_ci_digest_a,
   }
-  let dep_ok = ReleaseLinkRow::satisfied_formal("R_dep_ok", L3)
+  let dep_ok = ReleaseLinkRow::verified_formal("R_dep_ok", L3, tree_oid~)
   let auth_assump : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("A_discrete_log_hardness", L0),
     is_named_assumption: true,
+    is_exempt_assumption: true,
     assumption_authorized: true,
     closure: Assumed,
     receipt_verdict: None,
@@ -136,6 +170,7 @@ pub fn q11_fixture_e4_authorized_assumption_pass(
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   }
 }
 
@@ -147,11 +182,15 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
   tree_oid : String,
 ) -> ReleaseLinkRequest {
   let target : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid~,
+      symbol_name="sym_target",
+      contract_digest=q11_ci_digest_a,
+    ),
     plain_uses: ["R_dep_owed"],
     given: ["A_discrete_log_hardness"],
-    symbol_name: "sym_target",
-    contract_digest: q11_ci_digest_a,
   }
   let dep_owed : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("R_dep_owed", L0),
@@ -161,6 +200,7 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
   let auth_assump : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("A_discrete_log_hardness", L0),
     is_named_assumption: true,
+    is_exempt_assumption: true,
     assumption_authorized: true,
     closure: Assumed,
     receipt_verdict: None,
@@ -175,6 +215,7 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   }
 }
 
@@ -496,10 +537,14 @@ fn q11_execute_single_planted_fault(
     }
     AllUndischargedUsesAnyFailed => {
       let target : ReleaseLinkRow = {
-        ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+        ..ReleaseLinkRow::verified_formal(
+          "R_target",
+          L3,
+          tree_oid~,
+          symbol_name="sym_t",
+          contract_digest=q11_ci_digest_a,
+        ),
         uses_any: [{ members: ["M1", "M2"], selected_member: None }],
-        symbol_name: "sym_t",
-        contract_digest: q11_ci_digest_a,
       }
       let m1 : ReleaseLinkRow = {
         ..ReleaseLinkRow::satisfied_formal("M1", L0),
@@ -520,6 +565,7 @@ fn q11_execute_single_planted_fault(
         ],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
+        trusted_issuers: ["mars-ci-backend"],
       }
       let res = link_release_target(req)
       (
@@ -529,11 +575,13 @@ fn q11_execute_single_planted_fault(
       )
     }
     ContractDigestMutated => {
-      let target : ReleaseLinkRow = {
-        ..ReleaseLinkRow::satisfied_formal("R_target", L3),
-        symbol_name: "sym_t",
-        contract_digest: q11_ci_digest_b,
-      }
+      let target = ReleaseLinkRow::verified_formal(
+        "R_target",
+        L3,
+        tree_oid~,
+        symbol_name="sym_t",
+        contract_digest=q11_ci_digest_b,
+      )
       let l0 = @ev.SoundnessRecordLedger::empty()
       let req : ReleaseLinkRequest = {
         ..ReleaseLinkRequest::empty("R_target", tree_oid),
@@ -543,6 +591,7 @@ fn q11_execute_single_planted_fault(
         ],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
+        trusted_issuers: ["mars-ci-backend"],
       }
       let res = link_release_target(req)
       (
@@ -552,15 +601,21 @@ fn q11_execute_single_planted_fault(
       )
     }
     EmptyExpectedContractDigestList => {
-      let target : ReleaseLinkRow = {
-        ..ReleaseLinkRow::satisfied_formal("R_target", L3),
-        symbol_name: "sym_t",
-        contract_digest: q11_ci_digest_a,
-      }
+      let target = ReleaseLinkRow::verified_formal(
+        "R_target",
+        L3,
+        tree_oid~,
+        symbol_name="sym_t",
+        contract_digest=q11_ci_digest_a,
+      )
+      let l0 = @ev.SoundnessRecordLedger::empty()
       let req : ReleaseLinkRequest = {
         ..ReleaseLinkRequest::empty("R_target", tree_oid),
         rows: [target],
         expected_contract_digests: [],
+        prior_soundness_ledger: Some(l0),
+        soundness_ledger: Some(l0),
+        trusted_issuers: ["mars-ci-backend"],
       }
       let res = link_release_target(req)
       (
@@ -635,11 +690,14 @@ fn q11_execute_single_planted_fault(
         Ok(l) => l
         Err(_) => return (false, "setup-error", "tool-error")
       }
-      let target : ReleaseLinkRow = {
-        ..ReleaseLinkRow::satisfied_formal("R_target", L3, backend="lean"),
-        symbol_name: "sym_t",
-        contract_digest: q11_ci_digest_a,
-      }
+      let target = ReleaseLinkRow::verified_formal(
+        "R_target",
+        L3,
+        tree_oid~,
+        backend="lean",
+        symbol_name="sym_t",
+        contract_digest=q11_ci_digest_a,
+      )
       let req : ReleaseLinkRequest = {
         ..ReleaseLinkRequest::empty("R_target", tree_oid),
         rows: [target],
@@ -648,6 +706,7 @@ fn q11_execute_single_planted_fault(
         ],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l1),
+        trusted_issuers: ["mars-ci-backend"],
       }
       let res = link_release_target(req)
       (
@@ -1018,16 +1077,23 @@ pub fn run_forged_and_honest_verifier_suite(
 
   // Boundary 3: Link ReceiptV2 (honest complete link receipt vs forged level-inflated receipt)
   let fc_target : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_caller", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_caller",
+      L3,
+      tree_oid~,
+      symbol_name="sym_caller",
+      contract_digest=q11_ci_digest_a,
+    ),
     plain_uses: ["FC_discharged"],
-    symbol_name: "sym_caller",
-    contract_digest: q11_ci_digest_a,
   }
-  let fc_row : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("FC_discharged", L2, backend="easycrypt"),
-    is_foreign_contract: true,
-    foreign_discharged: true,
-  }
+  let fc_row = ReleaseLinkRow::verified_foreign_discharged(
+    "FC_discharged",
+    L2,
+    tree_oid~,
+    proposition="limbs < 2^29",
+    concrete_value="limbs = 10",
+    backend="easycrypt",
+  )
   let l0_link = @ev.SoundnessRecordLedger::empty()
   let link_req : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_caller", tree_oid),
@@ -1037,6 +1103,7 @@ pub fn run_forged_and_honest_verifier_suite(
     ],
     prior_soundness_ledger: Some(l0_link),
     soundness_ledger: Some(l0_link),
+    trusted_issuers: ["mars-ci-backend"],
   }
   let link_res = link_release_target(link_req)
   let honest_link_json = match link_res.link_receipt {

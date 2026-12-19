@@ -20,6 +20,12 @@ pub const Q11_WITNESS_KIND_ITEM : String = "item-witness"
 pub const Q11_WITNESS_KIND_JOINT_GIVEN : String = "joint-given-witness"
 
 ///|
+pub const Q11_EVIDENCE_KIND_ROW_PROOF : String = "row-proof-evidence"
+
+///|
+pub const Q11_DISCHARGE_KIND_FOREIGN : String = "foreign-contract-discharge"
+
+///|
 fn q11_trim(s : String) -> String {
   s.trim().to_owned()
 }
@@ -36,6 +42,32 @@ fn q11_to_ev_level(lvl : EvidenceLevel) -> @ev.EvidenceLevel {
     L1 => @ev.L1
     L2 => @ev.L2
     L3 => @ev.L3
+  }
+}
+
+///|
+fn q11_ev_level_to_local(lvl : @ev.EvidenceLevel) -> EvidenceLevel {
+  match lvl {
+    @ev.L0 => L0
+    @ev.L1 => L1
+    @ev.L2 => L2
+    @ev.L3 => L3
+  }
+}
+
+///|
+fn q11_ev_status_to_local(v : @ev.EvidenceStatus) -> EvidenceVerdict {
+  match v {
+    @ev.Proved => Proved
+    @ev.Passed => Passed
+    @ev.Failed => Failed
+    @ev.Disproved => Disproved
+    @ev.Counterexample => Counterexample
+    @ev.Timeout => Timeout
+    @ev.Unknown => Unknown
+    @ev.Unsupported => Unsupported
+    @ev.Cancelled => Cancelled
+    @ev.ToolError => ToolError
   }
 }
 
@@ -1849,7 +1881,141 @@ pub(all) struct ReleaseUsesAnyGroup {
 }
 
 ///|
-/// One row in the E4/E5 release path linker graph (`Q11-07`..`Q11-18`, `Q11-25`..`Q11-28`).
+/// Create a canonical `silverfire-evidence/2` row proof evidence `ReceiptV2`
+/// bound to `row_id`, `contract_digest`, `symbol_name`, `evidence_level`, and
+/// live git `tree_oid` (`W3-01`).
+pub fn create_q11_evidence_receipt_v2(
+  row_id~ : String,
+  result? : EvidenceVerdict = Proved,
+  evidence_level~ : EvidenceLevel,
+  symbol_name? : String = "",
+  contract_digest? : String = "",
+  tree_oid~ : String,
+  dirty_count? : Int = 0,
+  backend? : String = "lean",
+  method_name? : String = "formal-proof-audit",
+  checker_digest~ : String,
+  toolchain_digest~ : String,
+  issuer~ : @ev.ReceiptIssuer,
+  receipt_provenance~ : @ev.ReceiptProvenance,
+) -> Result[@ev.ReceiptV2, String] {
+  if !@ev.is_valid_nonzero_tree_sha(tree_oid) {
+    return Err("invalid-tree-oid: evidence receipt requires non-zero tree OID")
+  }
+  if q11_trim(row_id) == "" {
+    return Err("missing-row-id: evidence receipt requires non-empty row_id")
+  }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-evidence.kind", value: @ev.ExtString(Q11_EVIDENCE_KIND_ROW_PROOF) },
+    { key: "x-evidence.target-row", value: @ev.ExtString(row_id) },
+  ]
+  let sym_t = q11_trim(symbol_name)
+  if sym_t != "" {
+    exts.push({ key: "x-evidence.symbol", value: @ev.ExtString(sym_t) })
+  }
+  let dig_t = q11_trim(contract_digest)
+  if dig_t != "" {
+    exts.push({ key: "x-evidence.contract-digest", value: @ev.ExtString(dig_t) })
+  }
+  match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=q11_to_ev_status(result),
+      evidence_level=q11_to_ev_level(evidence_level),
+      tree=tree_oid,
+      dirty_count~,
+      row=row_id,
+      method_name~,
+      backend~,
+      checker_digest~,
+      toolchain_digest~,
+      limits={ timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(1) },
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer~,
+      provenance=receipt_provenance,
+      extensions=exts,
+    ) {
+    Ok(r) => Ok(r)
+    Err(e) => Err("evidence-receipt-create-error: " + @debug.to_string(e))
+  }
+}
+
+///|
+/// Create a canonical `silverfire-evidence/2` foreign-contract discharge
+/// `ReceiptV2` (e.g. EasyCrypt discharge) bound to `row_id`, `contract_digest`,
+/// and live git `tree_oid` (`W3-01`).
+pub fn create_q11_foreign_discharge_receipt_v2(
+  row_id~ : String,
+  foreign_contract_ref? : String = "",
+  evidence_level? : EvidenceLevel = L2,
+  symbol_name? : String = "",
+  contract_digest? : String = "",
+  tree_oid~ : String,
+  dirty_count? : Int = 0,
+  backend? : String = "easycrypt",
+  checker_digest~ : String,
+  toolchain_digest~ : String,
+  issuer~ : @ev.ReceiptIssuer,
+  receipt_provenance~ : @ev.ReceiptProvenance,
+) -> Result[@ev.ReceiptV2, String] {
+  if !@ev.is_valid_nonzero_tree_sha(tree_oid) {
+    return Err("invalid-tree-oid: discharge receipt requires non-zero tree OID")
+  }
+  if q11_trim(row_id) == "" {
+    return Err("missing-row-id: discharge receipt requires non-empty row_id")
+  }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-discharge.kind", value: @ev.ExtString(Q11_DISCHARGE_KIND_FOREIGN) },
+    { key: "x-discharge.target-row", value: @ev.ExtString(row_id) },
+  ]
+  if q11_trim(foreign_contract_ref) != "" {
+    exts.push({
+      key: "x-discharge.foreign-contract-ref",
+      value: @ev.ExtString(q11_trim(foreign_contract_ref)),
+    })
+  }
+  let sym_t = q11_trim(symbol_name)
+  if sym_t != "" {
+    exts.push({ key: "x-discharge.symbol", value: @ev.ExtString(sym_t) })
+  }
+  let dig_t = q11_trim(contract_digest)
+  if dig_t != "" {
+    exts.push({
+      key: "x-discharge.contract-digest",
+      value: @ev.ExtString(dig_t),
+    })
+  }
+  match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Proved,
+      evidence_level=q11_to_ev_level(evidence_level),
+      tree=tree_oid,
+      dirty_count~,
+      row=row_id,
+      method_name="foreign-contract-discharge",
+      backend~,
+      checker_digest~,
+      toolchain_digest~,
+      limits={ timeout_s: 120, memory_mb: Some(2048), cpu_cores: Some(1) },
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer~,
+      provenance=receipt_provenance,
+      extensions=exts,
+    ) {
+    Ok(r) => Ok(r)
+    Err(e) => Err("discharge-receipt-create-error: " + @debug.to_string(e))
+  }
+}
+
+///|
+/// One row in the E4/E5 release path linker graph (`Q11-07`..`Q11-18`, `Q11-25`..`Q11-28`, `W3-01`).
 #derive(Eq, Debug)
 pub(all) struct ReleaseLinkRow {
   id : String
@@ -1858,6 +2024,10 @@ pub(all) struct ReleaseLinkRow {
   foreign_discharged : Bool
   is_named_assumption : Bool
   assumption_authorized : Bool
+  is_proof_axiomatized : Bool
+  states_program_value_prop : Bool
+  is_exempt_assumption : Bool
+  proposition : String
   closure : ClosureStatus
   receipt_verdict : EvidenceVerdict?
   evidence_level : EvidenceLevel
@@ -1867,9 +2037,16 @@ pub(all) struct ReleaseLinkRow {
   backend : String
   symbol_name : String
   contract_digest : String
+  evidence_receipt_json : String?
+  foreign_discharge_receipt_json : String?
+  item_witness_receipt_json : String?
+  joint_given_witness_receipt_json : String?
 }
 
 ///|
+/// Construct a row carrying an UNVERIFIED claim (no attached `ReceiptV2`).
+/// `link_release_target` will reject positive proof credit on such a row unless
+/// backed by a `GateVerifier`-verified out-of-band receipt (`W3-01`).
 pub fn ReleaseLinkRow::satisfied_formal(
   id : String,
   level : EvidenceLevel,
@@ -1882,6 +2059,10 @@ pub fn ReleaseLinkRow::satisfied_formal(
     foreign_discharged: false,
     is_named_assumption: false,
     assumption_authorized: false,
+    is_proof_axiomatized: false,
+    states_program_value_prop: false,
+    is_exempt_assumption: false,
+    proposition: "",
     closure: Proved,
     receipt_verdict: Some(Proved),
     evidence_level: level,
@@ -1891,6 +2072,129 @@ pub fn ReleaseLinkRow::satisfied_formal(
     backend,
     symbol_name: "",
     contract_digest: "",
+    evidence_receipt_json: None,
+    foreign_discharge_receipt_json: None,
+    item_witness_receipt_json: None,
+    joint_given_witness_receipt_json: None,
+  }
+}
+
+///|
+/// Construct a row backed by a real canonical `silverfire-evidence/2` proof
+/// `ReceiptV2` bound to `tree_oid`, `symbol_name`, `contract_digest`, and
+/// `issuer_id` (`W3-01`).
+pub fn ReleaseLinkRow::verified_formal(
+  id : String,
+  level : EvidenceLevel,
+  tree_oid~ : String,
+  backend? : String = "lean",
+  symbol_name? : String = "",
+  contract_digest? : String = "",
+  issuer_id? : String = "mars-ci-backend",
+  checker_digest? : String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  toolchain_digest? : String = "tc:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+) -> ReleaseLinkRow {
+  let rec_json : String? = match
+    create_q11_evidence_receipt_v2(
+      row_id=id,
+      result=Proved,
+      evidence_level=level,
+      symbol_name~,
+      contract_digest~,
+      tree_oid~,
+      backend~,
+      checker_digest~,
+      toolchain_digest~,
+      issuer={ id: issuer_id, role: @ev.BackendLane },
+      receipt_provenance={
+        started_at: "2026-12-19T12:00:00Z",
+        finished_at: "2026-12-19T12:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "audit", id],
+        host: "local",
+      },
+    ) {
+    Ok(r) => Some(r.to_canonical_json())
+    Err(_) => None
+  }
+  {
+    ..ReleaseLinkRow::satisfied_formal(id, level, backend~),
+    symbol_name,
+    contract_digest,
+    evidence_receipt_json: rec_json,
+  }
+}
+
+///|
+/// Construct a foreign-contract row backed by BOTH a real `ReceiptV2` discharge
+/// receipt AND a real `ReceiptV2` precondition witness (`W3-01`, `W3-02`, `Q11-02`).
+pub fn ReleaseLinkRow::verified_foreign_discharged(
+  id : String,
+  level : EvidenceLevel,
+  tree_oid~ : String,
+  proposition~ : String,
+  concrete_value~ : String,
+  backend? : String = "easycrypt",
+  symbol_name? : String = "",
+  contract_digest? : String = "",
+  issuer_id? : String = "mars-ci-backend",
+  checker_digest? : String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  toolchain_digest? : String = "tc:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+) -> ReleaseLinkRow {
+  let issuer : @ev.ReceiptIssuer = { id: issuer_id, role: @ev.BackendLane }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "discharge", id],
+    host: "local",
+  }
+  let dis_json : String? = match
+    create_q11_foreign_discharge_receipt_v2(
+      row_id=id,
+      foreign_contract_ref="fc." + id,
+      evidence_level=level,
+      symbol_name~,
+      contract_digest~,
+      tree_oid~,
+      backend~,
+      checker_digest~,
+      toolchain_digest~,
+      issuer~,
+      receipt_provenance=prov,
+    ) {
+    Ok(r) => Some(r.to_canonical_json())
+    Err(_) => None
+  }
+  let wit_json : String? = match
+    create_q11_witness_receipt_v2(
+      row_id=id,
+      witness_kind=Q11_WITNESS_KIND_ITEM,
+      provenance=FormalInhabitation,
+      concrete_value~,
+      item_kind=Some(ForeignContractItem),
+      proposition~,
+      tree_oid~,
+      backend~,
+      checker_digest~,
+      toolchain_digest~,
+      issuer~,
+      receipt_provenance=prov,
+    ) {
+    Ok(r) => Some(r.to_canonical_json())
+    Err(_) => None
+  }
+  {
+    ..ReleaseLinkRow::satisfied_formal(id, level, backend~),
+    is_foreign_contract: true,
+    foreign_discharged: true,
+    proposition,
+    symbol_name,
+    contract_digest,
+    foreign_discharge_receipt_json: dis_json,
+    item_witness_receipt_json: wit_json,
   }
 }
 
@@ -1903,7 +2207,7 @@ pub(all) struct ExpectedContractDigest {
 }
 
 ///|
-/// Full release-link evaluation input (`Q11-07`..`Q11-18`, `Q11-25`..`Q11-28`).
+/// Full release-link evaluation input (`Q11-07`..`Q11-18`, `Q11-25`..`Q11-28`, `W3-01`).
 #derive(Eq, Debug)
 pub(all) struct ReleaseLinkRequest {
   release_target : String
@@ -1912,6 +2216,10 @@ pub(all) struct ReleaseLinkRequest {
   expected_contract_digests : Array[ExpectedContractDigest]
   prior_soundness_ledger : @ev.SoundnessRecordLedger?
   soundness_ledger : @ev.SoundnessRecordLedger?
+  trusted_issuers : Array[String]
+  expected_receipt_envelopes : Array[(String, String)]
+  trusted_receipt_jsons : Array[String]
+  graph_source_sha256 : String
   tree_oid : String
   dirty_count : Int
   toolchain_digest : String
@@ -1930,6 +2238,10 @@ pub fn ReleaseLinkRequest::empty(
     expected_contract_digests: [],
     prior_soundness_ledger: None,
     soundness_ledger: None,
+    trusted_issuers: [],
+    expected_receipt_envelopes: [],
+    trusted_receipt_jsons: [],
+    graph_source_sha256: "",
     tree_oid,
     dirty_count: 0,
     toolchain_digest: "tc:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2091,6 +2403,7 @@ pub(all) struct ReleaseLinkResult {
   contract_digest_gate : ContractDigestGateResult
   soundness_gate_ok : Bool
   blocking_soundness_faults : Array[String]
+  verified_input_receipt_digests : Array[String]
   error_codes : Array[String]
   link_receipt : @ev.ReceiptV2?
 }
@@ -2139,6 +2452,13 @@ fn q11_row_is_authorized_listed_assumption(
 priv struct LinkWalkState {
   row_map : Map[String, ReleaseLinkRow]
   auth_set : Map[String, Bool]
+  tree_oid : String
+  verifier : @ev.GateVerifier
+  env_map : Map[String, String]
+  item_witness_map : Map[String, String]
+  joint_witness_map : Map[String, String]
+  verified_input_receipts_set : Map[String, Bool]
+  witness_checked_rows : Map[String, Bool]
   traversed_set : Map[String, Bool]
   skipped_unselected_set : Map[String, Bool]
   used_backends_set : Map[String, Bool]
@@ -2304,6 +2624,146 @@ fn q11_walk_node(
     st.invalid_input = true
     st.error_codes.push("refuted-given-premise:" + row_id)
     return { reaches_active_fail: true, reaches_unsatisfied: true }
+  }
+  // W3-01: Invoke BOTH item witness checks AND joint GIVEN witness checks inside
+  // the release linker for every traversed row!
+  if !st.witness_checked_rows.contains(row_id) {
+    st.witness_checked_rows[row_id] = true
+    let item_kind_opt : WitnessItemKind? = if row.is_foreign_contract {
+      Some(ForeignContractItem)
+    } else if row.is_proof_axiomatized {
+      Some(ProofAxiomatizedItem)
+    } else if row.states_program_value_prop {
+      Some(AssumedProgramValueProp)
+    } else if row.is_named_assumption && !row.is_exempt_assumption {
+      Some(AssumedProgramValueProp)
+    } else {
+      None
+    }
+    let item_wit_opt : String? = match row.item_witness_receipt_json {
+      Some(j) => Some(j)
+      None => st.item_witness_map.get(row.id)
+    }
+    match item_kind_opt {
+      Some(ik) => {
+        let exp_env = st.env_map.get("witness:" + row.id).unwrap_or("")
+        let wres = check_item_witness(
+          {
+            row_id: row.id,
+            item_kind: ik,
+            states_program_value_prop: row.states_program_value_prop,
+            proposition: row.proposition,
+            witness_receipt_json: item_wit_opt,
+          },
+          expected_tree=st.tree_oid,
+          verifier=Some(st.verifier),
+          expected_envelope_sha256=exp_env,
+        )
+        if !wres.ok {
+          st.invalid_input = true
+          st.error_codes.push(
+            "Q11[item-witness-failed]:" + row.id + ":" + wres.rejection_code,
+          )
+        } else {
+          match item_wit_opt {
+            Some(wj) =>
+              match @ev.parse_receipt_v2_json(wj) {
+                Ok(wr) => st.verified_input_receipts_set[wr.receipt_sha256()] = true
+                Err(_) => ()
+              }
+            None => ()
+          }
+        }
+      }
+      None =>
+        match item_wit_opt {
+          Some(wj) => {
+            let exp_env = st.env_map.get("witness:" + row.id).unwrap_or("")
+            let wres = check_item_witness(
+              {
+                row_id: row.id,
+                item_kind: HardnessOrHardwareAssumption,
+                states_program_value_prop: row.states_program_value_prop,
+                proposition: row.proposition,
+                witness_receipt_json: Some(wj),
+              },
+              expected_tree=st.tree_oid,
+              verifier=Some(st.verifier),
+              expected_envelope_sha256=exp_env,
+            )
+            if !wres.ok {
+              st.invalid_input = true
+              st.error_codes.push(
+                "Q11[item-witness-failed]:" + row.id + ":" + wres.rejection_code,
+              )
+            } else {
+              match @ev.parse_receipt_v2_json(wj) {
+                Ok(wr) =>
+                  st.verified_input_receipts_set[wr.receipt_sha256()] = true
+                Err(_) => ()
+              }
+            }
+          }
+          None => ()
+        }
+    }
+    // Joint GIVEN witness check for all non-exempt GIVEN premises of this row (Q11-06, W3-01)
+    let non_exempt_givens : Array[String] = []
+    let given_props : Array[(String, String)] = []
+    for g in row.given {
+      match st.row_map.get(g) {
+        Some(g_row) => {
+          if g_row.is_l0_required_observation {
+            continue
+          }
+          if g_row.is_named_assumption &&
+            g_row.is_exempt_assumption &&
+            !g_row.states_program_value_prop {
+            continue
+          }
+          if g_row.closure == Refuted || q11_row_is_failed(g_row) {
+            continue
+          }
+          non_exempt_givens.push(g)
+          given_props.push((g, g_row.proposition))
+        }
+        None => ()
+      }
+    }
+    if !non_exempt_givens.is_empty() {
+      let jw_opt : String? = match row.joint_given_witness_receipt_json {
+        Some(j) => Some(j)
+        None => st.joint_witness_map.get(row.id)
+      }
+      let exp_env = st.env_map.get("joint:" + row.id).unwrap_or("")
+      let jres = check_row_joint_given_witness(
+        row_id=row.id,
+        given_premises=non_exempt_givens,
+        premise_propositions=given_props,
+        joint_witness_receipt_json=jw_opt,
+        expected_tree=st.tree_oid,
+        verifier=Some(st.verifier),
+        expected_envelope_sha256=exp_env,
+      )
+      if !jres.ok {
+        st.invalid_input = true
+        st.error_codes.push(
+          "Q11[joint-given-witness-failed]:" +
+          row.id +
+          ":" +
+          jres.rejection_code,
+        )
+      } else {
+        match jw_opt {
+          Some(jw) =>
+            match @ev.parse_receipt_v2_json(jw) {
+              Ok(jr) => st.verified_input_receipts_set[jr.receipt_sha256()] = true
+              Err(_) => ()
+            }
+          None => ()
+        }
+      }
+    }
   }
   let cur_weakest_rank = if path.is_empty() {
     row.evidence_level.to_rank()
@@ -2524,21 +2984,395 @@ fn q11_walk_node(
 }
 
 ///|
+fn q11_verify_receipt_with_gate(
+  gv : @ev.GateVerifier,
+  raw_json : String,
+  expected_envelope_sha256 : String,
+) -> Result[@ev.VerifiedReceipt, String] {
+  let raw_bytes = @utf8.encode(raw_json)
+  let exp_env = if q11_trim(expected_envelope_sha256) != "" {
+    q11_trim(expected_envelope_sha256)
+  } else {
+    @ev.sha256_bytes_hex(raw_bytes)
+  }
+  match
+    gv.ingest_receipt_bytes(
+      raw_bytes,
+      attachment_store=@ev.AttachmentStore::new(),
+      expected_envelope_sha256=exp_env,
+    ) {
+    Ok(vr) => Ok(vr)
+    Err(e) => Err(@debug.to_string(e))
+  }
+}
+
+///|
+fn q11_receipt_matches_row_contract(
+  rec : @ev.ReceiptV2,
+  row : ReleaseLinkRow,
+  tree_oid : String,
+  contract_ext_key : String,
+  symbol_ext_key : String,
+) -> Bool {
+  if rec.kind() != @ev.Evidence {
+    return false
+  }
+  if rec.row() != row.id {
+    return false
+  }
+  if !@ev.is_valid_nonzero_tree_sha(rec.tree()) || rec.tree() != tree_oid {
+    return false
+  }
+  let exts = rec.extensions()
+  let sym = q11_trim(row.symbol_name)
+  let dig = q11_trim(row.contract_digest)
+  if sym != "" {
+    match q11_ext_string(exts, symbol_ext_key) {
+      Some(rsym) => if q11_trim(rsym) != sym { return false }
+      None => ()
+    }
+  }
+  if dig != "" {
+    match q11_ext_string(exts, contract_ext_key) {
+      Some(rdig) => if q11_trim(rdig) != dig { return false }
+      None => return false
+    }
+  }
+  true
+}
+
+///|
 /// Execute the full E4/E5 release path linker + contract-digest gate +
 /// SoundnessRecord gate + canonical `silverfire-evidence/2` link `ReceiptV2`
-/// emission (`Q11-07`..`Q11-18`, `Q11-25`..`Q11-28`).
+/// emission (`Q11-07`..`Q11-18`, `Q11-25`..`Q11-28`, `W3-01`..`W3-05`).
 pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
-  let row_map : Map[String, ReleaseLinkRow] = Map([])
-  for r in req.rows {
-    row_map[r.id] = r
+  let issuers = @ev.IssuerRegistry::new()
+  for issuer_id in req.trusted_issuers {
+    let tid = q11_trim(issuer_id)
+    if tid != "" {
+      issuers.register_backend_lane(tid)
+    }
   }
+  let catalog_sha = if q11_is_hex64(req.checker_digest) {
+    req.checker_digest
+  } else {
+    @ev.sha256_utf8_hex(req.checker_digest)
+  }
+  let catalog = @ev.TrustCatalog::new(
+    catalog_name="silverfire-release-link",
+    catalog_sha256=catalog_sha,
+  )
+  let gv = @ev.GateVerifier::new(issuers~, trust_catalog=catalog)
+  let env_map : Map[String, String] = Map([])
+  for pair in req.expected_receipt_envelopes {
+    let (k, v) = pair
+    if q11_trim(k) != "" && q11_trim(v) != "" {
+      env_map[q11_trim(k)] = q11_trim(v)
+    }
+  }
+
   let auth_set : Map[String, Bool] = Map([])
   for a in req.authorized_named_assumptions {
     auth_set[a] = true
   }
+
+  let error_codes : Array[String] = []
+  let mut invalid_input = false
+  if !@ev.is_valid_nonzero_tree_sha(req.tree_oid) {
+    invalid_input = true
+    error_codes.push("invalid-tree-oid")
+  }
+
+  // Verify and index out-of-band trusted receipts through libs/evidence GateVerifier (W3-01)
+  let verified_row_receipts : Map[String, @ev.VerifiedReceipt] = Map([])
+  let verified_discharge_receipts : Map[String, @ev.VerifiedReceipt] = Map([])
+  let item_witness_map : Map[String, String] = Map([])
+  let joint_witness_map : Map[String, String] = Map([])
+  let verified_input_receipts_set : Map[String, Bool] = Map([])
+
+  for raw_rec in req.trusted_receipt_jsons {
+    // Check if an explicit expected envelope exists for this receipt's row/kind
+    let prelim_env = match @ev.parse_receipt_v2_json(raw_rec) {
+      Ok(pr) => {
+        let exts = pr.extensions()
+        if q11_ext_string(exts, "x-discharge.kind") ==
+          Some(Q11_DISCHARGE_KIND_FOREIGN) {
+          env_map.get("discharge:" + pr.row()).unwrap_or(
+            env_map.get(pr.row()).unwrap_or(""),
+          )
+        } else if q11_ext_string(exts, "x-witness.kind") ==
+          Some(Q11_WITNESS_KIND_ITEM) {
+          env_map.get("witness:" + pr.row()).unwrap_or("")
+        } else if q11_ext_string(exts, "x-witness.kind") ==
+          Some(Q11_WITNESS_KIND_JOINT_GIVEN) {
+          env_map.get("joint:" + pr.row()).unwrap_or("")
+        } else {
+          env_map.get(pr.row()).unwrap_or("")
+        }
+      }
+      Err(_) => ""
+    }
+    match q11_verify_receipt_with_gate(gv, raw_rec, prelim_env) {
+      Err(err) => {
+        invalid_input = true
+        error_codes.push("Q11[unverified-trusted-receipt]:" + err)
+      }
+      Ok(vr) => {
+        let rec = vr.receipt()
+        let exts = rec.extensions()
+        let row_key = rec.row()
+        if q11_ext_string(exts, "x-discharge.kind") ==
+          Some(Q11_DISCHARGE_KIND_FOREIGN) {
+          if verified_discharge_receipts.contains(row_key) {
+            invalid_input = true
+            error_codes.push("Q11[duplicate-discharge-receipt]:" + row_key)
+          } else {
+            verified_discharge_receipts[row_key] = vr
+          }
+        } else if q11_ext_string(exts, "x-witness.kind") ==
+          Some(Q11_WITNESS_KIND_ITEM) {
+          item_witness_map[row_key] = raw_rec
+        } else if q11_ext_string(exts, "x-witness.kind") ==
+          Some(Q11_WITNESS_KIND_JOINT_GIVEN) {
+          joint_witness_map[row_key] = raw_rec
+        } else {
+          if verified_row_receipts.contains(row_key) {
+            invalid_input = true
+            error_codes.push("Q11[duplicate-evidence-receipt]:" + row_key)
+          } else {
+            verified_row_receipts[row_key] = vr
+          }
+        }
+      }
+    }
+  }
+
+  // W3-01: Reject duplicate row/item IDs and duplicate symbol bindings fail-closed
+  // (NEVER overwrite duplicate IDs in row_map!) and derive closure/levels/foreign_discharged
+  // strictly from GateVerifier-verified receipts!
+  let row_map : Map[String, ReleaseLinkRow] = Map([])
+  let seen_symbols : Map[String, String] = Map([])
+  for r in req.rows {
+    if row_map.contains(r.id) {
+      invalid_input = true
+      error_codes.push("Q11[duplicate-row-id]:" + r.id)
+      continue
+    }
+    let sym = q11_trim(r.symbol_name)
+    if sym != "" {
+      match seen_symbols.get(sym) {
+        Some(prev_id) =>
+          if prev_id != r.id {
+            invalid_input = true
+            error_codes.push("Q11[duplicate-symbol]:" + sym)
+          }
+        None => seen_symbols[sym] = r.id
+      }
+    }
+    let derived_auth = r.is_named_assumption && auth_set.contains(r.id)
+    if r.is_l0_required_observation {
+      row_map[r.id] = {
+        ..r,
+        assumption_authorized: false,
+        foreign_discharged: false,
+        evidence_level: L0,
+      }
+      continue
+    }
+    if r.is_foreign_contract {
+      let dis_vr_opt : @ev.VerifiedReceipt? = match
+        r.foreign_discharge_receipt_json {
+        Some(raw_dis) => {
+          let exp_env = env_map
+            .get("discharge:" + r.id)
+            .unwrap_or(env_map.get(r.id).unwrap_or(""))
+          match q11_verify_receipt_with_gate(gv, raw_dis, exp_env) {
+            Ok(vr) => Some(vr)
+            Err(err) => {
+              invalid_input = true
+              error_codes.push(
+                "Q11[unverified-foreign-discharge]:" + r.id + ":" + err,
+              )
+              None
+            }
+          }
+        }
+        None => verified_discharge_receipts.get(r.id)
+      }
+      let (dis_ok, dis_level, dis_backend) = match dis_vr_opt {
+        Some(vr) => {
+          let rec = vr.receipt()
+          let exts = rec.extensions()
+          let kind_ok = q11_ext_string(exts, "x-discharge.kind") ==
+            Some(Q11_DISCHARGE_KIND_FOREIGN) &&
+            q11_ext_string(exts, "x-discharge.target-row") == Some(r.id)
+          let bind_ok = q11_receipt_matches_row_contract(
+            rec, r, req.tree_oid, "x-discharge.contract-digest", "x-discharge.symbol",
+          )
+          if kind_ok && bind_ok && rec.result().is_passing() {
+            verified_input_receipts_set[rec.receipt_sha256()] = true
+            (true, q11_ev_level_to_local(rec.evidence_level()), rec.backend())
+          } else {
+            invalid_input = true
+            error_codes.push("Q11[unverified-foreign-discharge]:" + r.id)
+            (false, L0, r.backend)
+          }
+        }
+        None => {
+          if r.foreign_discharged {
+            invalid_input = true
+            error_codes.push("Q11[unverified-foreign-discharge]:" + r.id)
+          }
+          (false, L0, r.backend)
+        }
+      }
+      let derived_closure : ClosureStatus = if q11_row_is_failed(r) {
+        Failed
+      } else if dis_ok {
+        ImplementationProved
+      } else {
+        Owed
+      }
+      if dis_ok && r.evidence_level.to_rank() > dis_level.to_rank() {
+        invalid_input = true
+        error_codes.push("Q11[unverified-evidence-level]:" + r.id)
+      }
+      row_map[r.id] = {
+        ..r,
+        foreign_discharged: dis_ok,
+        assumption_authorized: derived_auth,
+        closure: derived_closure,
+        receipt_verdict: if q11_row_is_failed(r) {
+          r.receipt_verdict
+        } else if dis_ok {
+          Some(Proved)
+        } else {
+          None
+        },
+        evidence_level: dis_level,
+        backend: dis_backend,
+      }
+      continue
+    }
+    if r.is_named_assumption {
+      let derived_closure : ClosureStatus = if r.closure == Failed ||
+        r.closure == Refuted {
+        r.closure
+      } else {
+        Assumed
+      }
+      row_map[r.id] = {
+        ..r,
+        foreign_discharged: false,
+        assumption_authorized: derived_auth,
+        closure: derived_closure,
+        evidence_level: L0,
+      }
+      continue
+    }
+    // Ordinary obligation row: derive closure, verdict, level, backend strictly from verified ReceiptV2
+    let ev_vr_opt : @ev.VerifiedReceipt? = match r.evidence_receipt_json {
+      Some(raw_ev) => {
+        let exp_env = env_map.get(r.id).unwrap_or("")
+        match q11_verify_receipt_with_gate(gv, raw_ev, exp_env) {
+          Ok(vr) => Some(vr)
+          Err(err) => {
+            invalid_input = true
+            error_codes.push("Q11[unverified-proof-claim]:" + r.id + ":" + err)
+            None
+          }
+        }
+      }
+      None => verified_row_receipts.get(r.id)
+    }
+    match ev_vr_opt {
+      Some(vr) => {
+        let rec = vr.receipt()
+        let bind_ok = q11_receipt_matches_row_contract(
+          rec, r, req.tree_oid, "x-evidence.contract-digest", "x-evidence.symbol",
+        )
+        if !bind_ok {
+          invalid_input = true
+          error_codes.push("Q11[receipt-binding-mismatch]:" + r.id)
+          row_map[r.id] = {
+            ..r,
+            foreign_discharged: false,
+            assumption_authorized: false,
+            closure: Owed,
+            receipt_verdict: None,
+            evidence_level: L0,
+          }
+        } else {
+          verified_input_receipts_set[rec.receipt_sha256()] = true
+          let rv = q11_ev_status_to_local(rec.result())
+          let rlvl = q11_ev_level_to_local(rec.evidence_level())
+          if r.evidence_level.to_rank() > rlvl.to_rank() {
+            invalid_input = true
+            error_codes.push("Q11[unverified-evidence-level]:" + r.id)
+          }
+          let derived_closure : ClosureStatus = if r.closure == Refuted {
+            Refuted
+          } else if q11_row_is_failed(r) {
+            Failed
+          } else {
+            match rv {
+              Proved | Passed => Proved
+              Disproved => Failed
+              Failed | Counterexample => Failed
+              _ => Owed
+            }
+          }
+          row_map[r.id] = {
+            ..r,
+            foreign_discharged: false,
+            assumption_authorized: false,
+            closure: derived_closure,
+            receipt_verdict: Some(rv),
+            evidence_level: if derived_closure == Proved { rlvl } else { L0 },
+            backend: rec.backend(),
+          }
+        }
+      }
+      None => {
+        let claims_positive = match r.closure {
+          Proved | ModelProved | ImplementationProved => true
+          _ => false
+        }
+        if claims_positive || r.evidence_level != L0 {
+          invalid_input = true
+          error_codes.push("Q11[unverified-proof-claim]:" + r.id)
+        }
+        let safe_closure : ClosureStatus = match r.closure {
+          Failed | Refuted | Owed | Assumed => r.closure
+          _ => Owed
+        }
+        let safe_verdict : EvidenceVerdict? = match r.receipt_verdict {
+          Some(Failed) | Some(Disproved) | Some(Counterexample) =>
+            r.receipt_verdict
+          _ => None
+        }
+        row_map[r.id] = {
+          ..r,
+          foreign_discharged: false,
+          assumption_authorized: false,
+          closure: safe_closure,
+          receipt_verdict: safe_verdict,
+          evidence_level: L0,
+        }
+      }
+    }
+  }
+
   let st : LinkWalkState = {
     row_map,
     auth_set,
+    tree_oid: req.tree_oid,
+    verifier: gv,
+    env_map,
+    item_witness_map,
+    joint_witness_map,
+    verified_input_receipts_set,
+    witness_checked_rows: Map([]),
     traversed_set: Map([]),
     skipped_unselected_set: Map([]),
     used_backends_set: Map([]),
@@ -2548,15 +3382,11 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     all_paths: [],
     unsatisfied_paths_seen: Map([]),
     unsatisfied_obligation_paths: [],
-    error_codes: [],
-    invalid_input: false,
+    error_codes,
+    invalid_input,
     any_undischarged_group_all_failed: false,
     has_unsatisfied_release_obligation: false,
     has_unsatisfied_unlisted_given: false,
-  }
-  if !@ev.is_valid_nonzero_tree_sha(req.tree_oid) {
-    st.invalid_input = true
-    st.error_codes.push("invalid-tree-oid")
   }
   let root_outcome = match row_map.get(req.release_target) {
     None => {
@@ -2780,6 +3610,15 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     None
   }
 
+  let verified_receipts_raw : Array[String] = []
+  for k, _ in st.verified_input_receipts_set {
+    verified_receipts_raw.push(k)
+  }
+  let verified_input_receipt_digests = @ev.sort_strings_lex(
+    verified_receipts_raw,
+    dedup=true,
+  )
+
   {
     verdict,
     release_target: req.release_target,
@@ -2794,6 +3633,7 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     contract_digest_gate,
     soundness_gate_ok,
     blocking_soundness_faults,
+    verified_input_receipt_digests,
     error_codes: @ev.sort_strings_lex(st.error_codes, dedup=true),
     link_receipt,
   }
@@ -3114,46 +3954,9 @@ pub fn parse_release_link_request_json(
   if release_target == "" {
     return Err("invalid-field: release_target must be non-empty")
   }
-  let auth_assumptions : Array[String] = []
-  match obj.get("authorized_named_assumptions") {
-    Some(Array(xs)) =>
-      for x in xs {
-        match x {
-          String(s) => auth_assumptions.push(s)
-          _ =>
-            return Err(
-              "invalid-field: authorized_named_assumptions must contain strings",
-            )
-        }
-      }
-    None => ()
-    _ => return Err("invalid-field: authorized_named_assumptions must be array")
-  }
-  let expected_digests : Array[ExpectedContractDigest] = []
-  match obj.get("expected_contract_digests") {
-    Some(Array(xs)) =>
-      for x in xs {
-        match x {
-          Object(dm) => {
-            let sym = match dm.get("symbol_name") {
-              Some(String(s)) => s
-              _ => return Err("missing-field: expected_contract_digests.symbol_name")
-            }
-            let dig = match dm.get("expected_digest") {
-              Some(String(s)) => s
-              _ =>
-                return Err(
-                  "missing-field: expected_contract_digests.expected_digest",
-                )
-            }
-            expected_digests.push({ symbol_name: sym, expected_digest: dig })
-          }
-          _ => return Err("invalid-field: expected_contract_digests item")
-        }
-      }
-    None => ()
-    _ => return Err("invalid-field: expected_contract_digests must be array")
-  }
+  // W3-01: Untrusted graph JSON NEVER supplies trusted expected_contract_digests
+  // or authorized_named_assumptions; those MUST come from independent out-of-band
+  // sealed target / CLI flags (--expected-contracts, --authorized-assumptions, --sealed-target).
   let rows : Array[ReleaseLinkRow] = []
   let rows_arr = match obj.get("rows") {
     Some(Array(xs)) => xs
@@ -3188,14 +3991,30 @@ pub fn parse_release_link_request_json(
       Some(False) | None => false
       _ => return Err("invalid-field: is_named_assumption")
     }
-    let na_auth = match rm.get("assumption_authorized") {
+    let is_pax = match rm.get("is_proof_axiomatized") {
       Some(True) => true
       Some(False) | None => false
-      _ => return Err("invalid-field: assumption_authorized")
+      _ => return Err("invalid-field: is_proof_axiomatized")
     }
+    let states_pvp = match rm.get("states_program_value_prop") {
+      Some(True) => true
+      Some(False) | None => false
+      _ => return Err("invalid-field: states_program_value_prop")
+    }
+    let is_ex = match rm.get("is_exempt_assumption") {
+      Some(True) => true
+      Some(False) | None => false
+      _ => return Err("invalid-field: is_exempt_assumption")
+    }
+    let proposition = match rm.get("proposition") {
+      Some(String(s)) => s
+      None => ""
+      _ => return Err("invalid-field: proposition")
+    }
+    // W3-01: NEVER default closure to "proved"! Omitted closure defaults to "owed".
     let closure_s = match rm.get("closure") {
       Some(String(s)) => s
-      None => "proved"
+      None => "owed"
       _ => return Err("invalid-field: row.closure")
     }
     let closure = match parse_closure_status(closure_s) {
@@ -3295,7 +4114,11 @@ pub fn parse_release_link_request_json(
       is_foreign_contract: is_fc,
       foreign_discharged: fc_dis,
       is_named_assumption: is_na,
-      assumption_authorized: na_auth,
+      assumption_authorized: false,
+      is_proof_axiomatized: is_pax,
+      states_program_value_prop: states_pvp,
+      is_exempt_assumption: is_ex && is_na && !states_pvp,
+      proposition,
       closure,
       receipt_verdict,
       evidence_level,
@@ -3305,15 +4128,23 @@ pub fn parse_release_link_request_json(
       backend,
       symbol_name,
       contract_digest,
+      evidence_receipt_json: None,
+      foreign_discharge_receipt_json: None,
+      item_witness_receipt_json: None,
+      joint_given_witness_receipt_json: None,
     })
   }
   Ok({
     release_target,
     rows,
-    authorized_named_assumptions: auth_assumptions,
-    expected_contract_digests: expected_digests,
+    authorized_named_assumptions: [],
+    expected_contract_digests: [],
     prior_soundness_ledger: None,
     soundness_ledger: None,
+    trusted_issuers: [],
+    expected_receipt_envelopes: [],
+    trusted_receipt_jsons: [],
+    graph_source_sha256: @ev.sha256_utf8_hex(raw),
     tree_oid,
     dirty_count,
     toolchain_digest: "tc:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",

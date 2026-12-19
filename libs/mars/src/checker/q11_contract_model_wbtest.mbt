@@ -350,19 +350,55 @@ test "Q11-06: require one joint witness for GIVEN premises (reject contradictory
 ///|
 test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged USES ANY, 0-hop/active failed, unknown rules, refuted GIVEN, and L0 exclusion" {
   // Q11-07 acceptance + Q11-08 negative + Q11-09 negative:
-  // Plain USES, valid GIVEN, discharged USES ANY (selects S_ok, skips F_unselected),
+  // Plain USES, valid GIVEN (with verified joint witness), discharged USES ANY (selects S_ok, skips F_unselected),
   // and L0 required observation row excluded from Q11-09 path walk.
+  let jw_07 = match
+    create_q11_witness_receipt_v2(
+      row_id="R_target",
+      witness_kind=Q11_WITNESS_KIND_JOINT_GIVEN,
+      provenance=FormalInhabitation,
+      concrete_value="x = 7",
+      covered_premises=["G_ok"],
+      premise_propositions=[("G_ok", "x > 0")],
+      tree_oid=q11_t_tree,
+      checker_digest=q11_t_chk,
+      toolchain_digest=q11_t_tc,
+      issuer={ id: "mars-ci-backend", role: @ev.BackendLane },
+      receipt_provenance={
+        started_at: "2026-12-19T12:00:00Z",
+        finished_at: "2026-12-19T12:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "joint-witness"],
+        host: "tyr",
+      },
+    ) {
+    Ok(r) => Some(r.to_canonical_json())
+    Err(e) => fail(e)
+  }
   let target : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="sym_t",
+      contract_digest=q11_t_dig1,
+    ),
     plain_uses: ["R_plain", "L0_obs"],
     given: ["G_ok"],
     uses_any: [{ members: ["S_ok", "F_unselected"], selected_member: Some("S_ok") }],
-    symbol_name: "sym_t",
-    contract_digest: q11_t_dig1,
+    joint_given_witness_receipt_json: jw_07,
   }
-  let r_plain = ReleaseLinkRow::satisfied_formal("R_plain", L3)
-  let g_ok = ReleaseLinkRow::satisfied_formal("G_ok", L3)
-  let s_ok = ReleaseLinkRow::satisfied_formal("S_ok", L2)
+  let r_plain = ReleaseLinkRow::verified_formal(
+    "R_plain",
+    L3,
+    tree_oid=q11_t_tree,
+  )
+  let g_ok : ReleaseLinkRow = {
+    ..ReleaseLinkRow::verified_formal("G_ok", L3, tree_oid=q11_t_tree),
+    proposition: "x > 0",
+  }
+  let s_ok = ReleaseLinkRow::verified_formal("S_ok", L2, tree_oid=q11_t_tree)
   let f_unselected : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("F_unselected", L0),
     closure: Failed,
@@ -383,6 +419,7 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   }
   let res_07 = link_release_target(req_07)
   assert_eq(res_07.verdict, Passed)
@@ -400,10 +437,14 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     receipt_verdict: Some(Disproved),
   }
   let target_ref : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="sym_t",
+      contract_digest=q11_t_dig1,
+    ),
     given: ["G_refuted"],
-    symbol_name: "sym_t",
-    contract_digest: q11_t_dig1,
   }
   let res_ref = link_release_target({
     ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
@@ -413,6 +454,7 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(res_ref.verdict, Failed)
   assert_true(res_ref.error_codes.contains("refuted-given-premise:G_refuted"))
@@ -420,10 +462,14 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
   // Q11-08 acceptance + Q11-10 negative + Q11-11 acceptance:
   // Undischarged USES ANY group with 3 members (1 failed, 2 owed) -> traverses all 3, yields unknown (not failed!)
   let target_u : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="sym_t",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["U1_fail", "U2_owed", "U3_owed"], selected_member: None }],
-    symbol_name: "sym_t",
-    contract_digest: q11_t_dig1,
   }
   let u1 : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("U1_fail", L0),
@@ -448,6 +494,7 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(res_mixed.verdict, Unknown)
   assert_true(res_mixed.traversed_rows.contains("U1_fail"))
@@ -470,16 +517,21 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(res_0hop.verdict, Failed)
 
   // Q11-10 acceptance + Q11-11 negative: undischarged USES ANY group where ALL members fail -> failed!
   let target_allf : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_target",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="sym_t",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["AF1", "AF2"], selected_member: None }],
     plain_uses: ["U2_owed"],
-    symbol_name: "sym_t",
-    contract_digest: q11_t_dig1,
   }
   let af1 : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("AF1", L0),
@@ -499,6 +551,7 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(res_allf.verdict, Failed)
 }
@@ -506,19 +559,48 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
 ///|
 test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assumptions, weakest path level, caller level preservation across discharged L2 foreign contract, and contract-digest gate" {
   // Q11-13 & Q11-14: two distinct paths reaching unsatisfied obligations + named assumption + owed GIVEN
+  let jw_13 = match
+    create_q11_witness_receipt_v2(
+      row_id="R_root",
+      witness_kind=Q11_WITNESS_KIND_JOINT_GIVEN,
+      provenance=FormalInhabitation,
+      concrete_value="y = 4",
+      covered_premises=["G_owed"],
+      premise_propositions=[("G_owed", "y > 0")],
+      tree_oid=q11_t_tree,
+      checker_digest=q11_t_chk,
+      toolchain_digest=q11_t_tc,
+      issuer={ id: "mars-ci-backend", role: @ev.BackendLane },
+      receipt_provenance={
+        started_at: "2026-12-19T12:00:00Z",
+        finished_at: "2026-12-19T12:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "joint-witness"],
+        host: "tyr",
+      },
+    ) {
+    Ok(r) => Some(r.to_canonical_json())
+    Err(e) => fail(e)
+  }
   let t13 : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_root", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_root",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="sym_root",
+      contract_digest=q11_t_dig1,
+    ),
     plain_uses: ["B1", "B2"],
     given: ["A_named", "G_owed"],
-    symbol_name: "sym_root",
-    contract_digest: q11_t_dig1,
+    joint_given_witness_receipt_json: jw_13,
   }
   let b1 : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("B1", L3),
+    ..ReleaseLinkRow::verified_formal("B1", L3, tree_oid=q11_t_tree),
     plain_uses: ["U_left"],
   }
   let b2 : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("B2", L3),
+    ..ReleaseLinkRow::verified_formal("B2", L3, tree_oid=q11_t_tree),
     plain_uses: ["U_right"],
   }
   let u_left : ReleaseLinkRow = {
@@ -534,12 +616,14 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
   let a_named : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("A_named", L0),
     is_named_assumption: true,
+    is_exempt_assumption: true,
     assumption_authorized: true,
     closure: Assumed,
     receipt_verdict: None,
   }
   let g_owed : ReleaseLinkRow = {
     ..ReleaseLinkRow::satisfied_formal("G_owed", L0),
+    proposition: "y > 0",
     closure: Owed,
     receipt_verdict: None,
   }
@@ -553,6 +637,7 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   }
   let res13 = link_release_target(req13)
   assert_eq(res13.verdict, Unknown)
@@ -577,17 +662,28 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
   // Q11-15 & Q11-16: L3 caller has one all-L3 path and one path traversing a discharged L2 foreign contract.
   // Caller preserves L3 while link Receipt records L3 on path 1 and L2 as weakest level on path 2!
   let caller : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_caller", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "R_caller",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="sym_caller",
+      contract_digest=q11_t_dig1,
+    ),
     plain_uses: ["R_pure_l3", "FC_l2"],
-    symbol_name: "sym_caller",
-    contract_digest: q11_t_dig1,
   }
-  let pure_l3 = ReleaseLinkRow::satisfied_formal("R_pure_l3", L3)
-  let fc_l2 : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("FC_l2", L2, backend="easycrypt"),
-    is_foreign_contract: true,
-    foreign_discharged: true,
-  }
+  let pure_l3 = ReleaseLinkRow::verified_formal(
+    "R_pure_l3",
+    L3,
+    tree_oid=q11_t_tree,
+  )
+  let fc_l2 = ReleaseLinkRow::verified_foreign_discharged(
+    "FC_l2",
+    L2,
+    tree_oid=q11_t_tree,
+    proposition="limbs < 2^29",
+    concrete_value="limbs = 10",
+    backend="easycrypt",
+  )
   let req15 : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_caller", q11_t_tree),
     rows: [caller, pure_l3, fc_l2],
@@ -596,6 +692,7 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   }
   let res15 = link_release_target(req15)
   assert_eq(res15.verdict, Passed)
@@ -777,16 +874,22 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     Ok(l) => l
     Err(e) => fail("append failed: " + e.to_string())
   }
-  let target_lean : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L3, backend="lean"),
-    symbol_name: "sym_t",
-    contract_digest: q11_t_dig1,
-  }
-  let target_cbmc : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_target", L2, backend="cbmc"),
-    symbol_name: "sym_t",
-    contract_digest: q11_t_dig1,
-  }
+  let target_lean = ReleaseLinkRow::verified_formal(
+    "R_target",
+    L3,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    symbol_name="sym_t",
+    contract_digest=q11_t_dig1,
+  )
+  let target_cbmc = ReleaseLinkRow::verified_formal(
+    "R_target",
+    L2,
+    tree_oid=q11_t_tree,
+    backend="cbmc",
+    symbol_name="sym_t",
+    contract_digest=q11_t_dig1,
+  )
   // Used backend has open fault -> blocked (failed)
   let res25_block = link_release_target({
     ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
@@ -796,6 +899,7 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(res25_block.verdict, Failed)
   assert_false(res25_block.soundness_gate_ok)
@@ -809,6 +913,7 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(res25_allow.verdict, Passed)
   assert_true(res25_allow.soundness_gate_ok)
@@ -1005,10 +1110,14 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
   }
   // 1. failed + owed with selected_member pointing to failed -> rejected & BOTH traversed (neither skipped!)
   let t_sel_fail : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "T",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="x",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["M_fail", "M_owed"], selected_member: Some("M_fail") }],
-    symbol_name: "x",
-    contract_digest: q11_t_dig1,
   }
   let r_sf = link_release_target({
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
@@ -1016,6 +1125,7 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(r_sf.verdict, Failed)
   assert_true(
@@ -1027,10 +1137,14 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
 
   // 2. failed + owed with selected_member pointing to owed -> rejected & BOTH traversed (never skips M_fail!)
   let t_sel_owed : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "T",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="x",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["M_fail", "M_owed"], selected_member: Some("M_owed") }],
-    symbol_name: "x",
-    contract_digest: q11_t_dig1,
   }
   let r_so = link_release_target({
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
@@ -1038,6 +1152,7 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(r_so.verdict, Failed)
   assert_true(
@@ -1049,10 +1164,14 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
 
   // 3. unselected failed + owed -> unknown, BOTH traversed
   let t_unsel : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "T",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="x",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["M_fail", "M_owed"], selected_member: None }],
-    symbol_name: "x",
-    contract_digest: q11_t_dig1,
   }
   let r_unsel = link_release_target({
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
@@ -1060,6 +1179,7 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(r_unsel.verdict, Unknown)
   assert_true(r_unsel.traversed_rows.contains("M_fail"))
@@ -1072,10 +1192,14 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     receipt_verdict: Some(Failed),
   }
   let t_allf : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "T",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="x",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["M_fail", "M_fail2"], selected_member: None }],
-    symbol_name: "x",
-    contract_digest: q11_t_dig1,
   }
   let r_allf = link_release_target({
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
@@ -1083,16 +1207,21 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(r_allf.verdict, Failed)
 
   // 5. valid qualified selected_member alongside failing sibling -> passed, skips failing sibling
-  let m_ok = ReleaseLinkRow::satisfied_formal("M_ok", L2)
+  let m_ok = ReleaseLinkRow::verified_formal("M_ok", L2, tree_oid=q11_t_tree)
   let t_qual : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "T",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="x",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["M_ok", "M_fail"], selected_member: Some("M_ok") }],
-    symbol_name: "x",
-    contract_digest: q11_t_dig1,
   }
   let r_qual = link_release_target({
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
@@ -1100,6 +1229,7 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(r_qual.verdict, Passed)
   assert_true(r_qual.traversed_rows.contains("M_ok"))
@@ -1108,14 +1238,18 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
 
   // 6. transitively unqualified selected_member (self Proved but depends on Owed) -> rejected!
   let m_ind : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("M_ind", L3),
+    ..ReleaseLinkRow::verified_formal("M_ind", L3, tree_oid=q11_t_tree),
     plain_uses: ["M_owed"],
   }
   let t_ind : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    ..ReleaseLinkRow::verified_formal(
+      "T",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="x",
+      contract_digest=q11_t_dig1,
+    ),
     uses_any: [{ members: ["M_ind", "M_fail"], selected_member: Some("M_ind") }],
-    symbol_name: "x",
-    contract_digest: q11_t_dig1,
   }
   let r_ind = link_release_target({
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
@@ -1123,6 +1257,7 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
   })
   assert_eq(r_ind.verdict, Failed)
   assert_true(
@@ -1132,11 +1267,14 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
 
 ///|
 test "W3-05: mandatory SoundnessRecord history rejects omitted history, shorter rollback, and replacement chain, and accepts appended resolution" {
-  let t : ReleaseLinkRow = {
-    ..ReleaseLinkRow::satisfied_formal("R_t", L3, backend="lean"),
-    symbol_name: "sym_t",
-    contract_digest: q11_t_dig1,
-  }
+  let t = ReleaseLinkRow::verified_formal(
+    "R_t",
+    L3,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    symbol_name="sym_t",
+    contract_digest=q11_t_dig1,
+  )
   let l0 = @ev.SoundnessRecordLedger::empty()
   let l_open = match
     l0.append(
@@ -1187,6 +1325,7 @@ test "W3-05: mandatory SoundnessRecord history rejects omitted history, shorter 
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    trusted_issuers: ["mars-ci-backend"],
   }
   // (a) omitted history (neither ledger nor prior, or only one supplied) -> rejected!
   let r_omit_both = link_release_target(base)
@@ -1228,4 +1367,108 @@ test "W3-05: mandatory SoundnessRecord history rejects omitted history, shorter 
   })
   assert_eq(r_ok.verdict, Passed)
   assert_true(r_ok.soundness_gate_ok)
+}
+
+///|
+test "W3-01: linker rejects duplicate IDs, unverified proof claims, unbacked foreign_discharged, missing witnesses, and untrusted issuers" {
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  // 1. Unverified proof claim (no ReceiptV2) -> rejected
+  let unverified_t : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3),
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let r1 = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [unverified_t],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+  })
+  assert_eq(r1.verdict, Failed)
+  assert_true(r1.error_codes.contains("Q11[unverified-proof-claim]:T"))
+
+  // 2. Duplicate row ID T prepending failed row before verified row -> rejected with duplicate-row-id
+  let failed_t : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L0),
+    closure: Failed,
+    receipt_verdict: Some(Failed),
+    symbol_name: "x",
+    contract_digest: q11_t_dig1,
+  }
+  let verified_t = ReleaseLinkRow::verified_formal(
+    "T",
+    L3,
+    tree_oid=q11_t_tree,
+    symbol_name="x",
+    contract_digest=q11_t_dig1,
+  )
+  let r2 = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [failed_t, verified_t],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+  })
+  assert_eq(r2.verdict, Failed)
+  assert_true(r2.error_codes.contains("Q11[duplicate-row-id]:T"))
+
+  // 3. Unbacked foreign_discharged=true without EasyCrypt discharge receipt -> rejected
+  let t_fc : ReleaseLinkRow = {
+    ..verified_t,
+    plain_uses: ["U"],
+  }
+  let unbacked_u : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U", L2, backend="easycrypt"),
+    closure: Owed,
+    is_foreign_contract: true,
+    foreign_discharged: true,
+  }
+  let r3 = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_fc, unbacked_u],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+  })
+  assert_eq(r3.verdict, Failed)
+  assert_true(r3.error_codes.contains("Q11[unverified-foreign-discharge]:U"))
+
+  // 4. Non-exempt GIVEN without joint GIVEN witness -> rejected inside linker!
+  let g_non_exempt : ReleaseLinkRow = {
+    ..ReleaseLinkRow::verified_formal("G1", L3, tree_oid=q11_t_tree),
+    proposition: "x > 0",
+  }
+  let t_no_jw : ReleaseLinkRow = {
+    ..verified_t,
+    given: ["G1"],
+  }
+  let r4 = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [t_no_jw, g_non_exempt],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+  })
+  assert_eq(r4.verdict, Failed)
+  assert_true(
+    r4.error_codes.contains(
+      "Q11[joint-given-witness-failed]:T:missing-joint-given-witness",
+    ),
+  )
+
+  // 5. Untrusted issuer on receipt -> rejected by GateVerifier!
+  let r5 = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [verified_t],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["other-issuer-only"],
+  })
+  assert_eq(r5.verdict, Failed)
 }

@@ -148,11 +148,133 @@ fn q11_cli_format_link_result_json(
 }
 
 ///|
+fn q11_cli_parse_expected_contracts_json(
+  raw : String,
+) -> Result[
+  (Array[@checker.ExpectedContractDigest], Array[String], Array[String]),
+  String,
+] {
+  let j = @json.parse(raw, reject_duplicate_keys=true) catch {
+    e => return Err("invalid-expected-contracts-json: " + e.to_string())
+  }
+  let digests : Array[@checker.ExpectedContractDigest] = []
+  let auths : Array[String] = []
+  let issuers : Array[String] = []
+  let parse_digest_arr = fn(xs : Array[Json]) -> Result[Unit, String] {
+    for x in xs {
+      match x {
+        Object(dm) => {
+          let sym = match dm.get("symbol_name") {
+            Some(String(s)) => s
+            _ => return Err("missing-field: expected_contract_digests.symbol_name")
+          }
+          let dig = match dm.get("expected_digest") {
+            Some(String(s)) => s
+            _ =>
+              return Err(
+                "missing-field: expected_contract_digests.expected_digest",
+              )
+          }
+          digests.push({ symbol_name: sym, expected_digest: dig })
+        }
+        _ => return Err("invalid-field: expected_contract_digests item")
+      }
+    }
+    Ok(())
+  }
+  match j {
+    Array(xs) =>
+      match parse_digest_arr(xs) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    Object(m) => {
+      match m.get("expected_contract_digests") {
+        Some(Array(xs)) =>
+          match parse_digest_arr(xs) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        None => ()
+        _ => return Err("invalid-field: expected_contract_digests must be array")
+      }
+      match m.get("authorized_named_assumptions") {
+        Some(Array(xs)) =>
+          for x in xs {
+            match x {
+              String(s) => auths.push(s)
+              _ =>
+                return Err(
+                  "invalid-field: authorized_named_assumptions must be strings",
+                )
+            }
+          }
+        None => ()
+        _ => return Err("invalid-field: authorized_named_assumptions must be array")
+      }
+      match m.get("trusted_issuers") {
+        Some(Array(xs)) =>
+          for x in xs {
+            match x {
+              String(s) => issuers.push(s)
+              _ => return Err("invalid-field: trusted_issuers must be strings")
+            }
+          }
+        None => ()
+        _ => return Err("invalid-field: trusted_issuers must be array")
+      }
+    }
+    _ => return Err("invalid-expected-contracts-json: expected array or object")
+  }
+  Ok((digests, auths, issuers))
+}
+
+///|
+fn q11_cli_parse_string_list_json(
+  raw : String,
+  field_name : String,
+) -> Result[Array[String], String] {
+  let j = @json.parse(raw, reject_duplicate_keys=true) catch {
+    e => return Err("invalid-" + field_name + "-json: " + e.to_string())
+  }
+  let arr = match j {
+    Array(xs) => xs
+    Object(m) =>
+      match m.get(field_name) {
+        Some(Array(xs)) => xs
+        _ =>
+          return Err(
+            "invalid-" +
+            field_name +
+            "-json: expected array or {" +
+            field_name +
+            ":[...]}",
+          )
+      }
+    _ => return Err("invalid-" + field_name + "-json: expected array or object")
+  }
+  let out : Array[String] = []
+  for x in arr {
+    match x {
+      String(s) => out.push(s)
+      _ => return Err("invalid-" + field_name + "-json: items must be strings")
+    }
+  }
+  Ok(out)
+}
+
+///|
 fn exec_link_release(args : Array[String]) -> (Int32, String) {
   let mut input_path = ""
   let mut fixture_name = ""
   let mut soundness_path = ""
   let mut prior_soundness_path = ""
+  let mut expected_contracts_path = ""
+  let mut sealed_target_path = ""
+  let mut authorized_assumptions_path = ""
+  let trusted_receipt_paths : Array[String] = []
+  let trusted_issuers_cli : Array[String] = []
+  let expected_envelopes_cli : Array[(String, String)] = []
   let mut verify_receipt_path = ""
   let mut output_path = ""
   let mut repo_root_hint = ""
@@ -177,6 +299,32 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       a == "--prior") &&
       i + 1 < args.length() {
       prior_soundness_path = args[i + 1]
+      i = i + 2
+    } else if a == "--expected-contracts" && i + 1 < args.length() {
+      expected_contracts_path = args[i + 1]
+      i = i + 2
+    } else if a == "--sealed-target" && i + 1 < args.length() {
+      sealed_target_path = args[i + 1]
+      i = i + 2
+    } else if a == "--authorized-assumptions" && i + 1 < args.length() {
+      authorized_assumptions_path = args[i + 1]
+      i = i + 2
+    } else if a == "--trusted-receipt" && i + 1 < args.length() {
+      trusted_receipt_paths.push(args[i + 1])
+      i = i + 2
+    } else if a == "--trusted-issuer" && i + 1 < args.length() {
+      trusted_issuers_cli.push(args[i + 1])
+      i = i + 2
+    } else if a == "--expected-envelope" && i + 1 < args.length() {
+      match args[i + 1].split_once("=") {
+        Some((k, v)) =>
+          expected_envelopes_cli.push((trim_str(k.to_owned()), trim_str(v.to_owned())))
+        None =>
+          return (
+            2,
+            "error: --expected-envelope must be '<key>=<64-hex-sha256>'",
+          )
+      }
       i = i + 2
     } else if a == "--verify-receipt" && i + 1 < args.length() {
       verify_receipt_path = args[i + 1]
@@ -205,7 +353,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for link-release")
@@ -267,6 +415,92 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       Err(e) => return (2, "error: " + e)
     }
   }
+  let expected_contracts : Array[@checker.ExpectedContractDigest] = base_req.expected_contract_digests.copy()
+  let auth_assumptions : Array[String] = base_req.authorized_named_assumptions.copy()
+  let trusted_issuers : Array[String] = base_req.trusted_issuers.copy()
+  let trusted_receipts : Array[String] = base_req.trusted_receipt_jsons.copy()
+  let expected_envelopes : Array[(String, String)] = base_req.expected_receipt_envelopes.copy()
+
+  if sealed_target_path != "" {
+    let raw_st = @fs.read_file_to_string(sealed_target_path) catch {
+      _ =>
+        return (
+          2,
+          "error: cannot read --sealed-target '" + sealed_target_path + "'",
+        )
+    }
+    match q11_cli_parse_expected_contracts_json(raw_st) {
+      Ok((ds, aus, iss)) => {
+        for d in ds {
+          expected_contracts.push(d)
+        }
+        for au in aus {
+          auth_assumptions.push(au)
+        }
+        for is_id in iss {
+          trusted_issuers.push(is_id)
+        }
+      }
+      Err(e) => return (2, "error: " + e)
+    }
+  }
+  if expected_contracts_path != "" {
+    let raw_ec = @fs.read_file_to_string(expected_contracts_path) catch {
+      _ =>
+        return (
+          2,
+          "error: cannot read --expected-contracts '" +
+          expected_contracts_path +
+          "'",
+        )
+    }
+    match q11_cli_parse_expected_contracts_json(raw_ec) {
+      Ok((ds, aus, iss)) => {
+        for d in ds {
+          expected_contracts.push(d)
+        }
+        for au in aus {
+          auth_assumptions.push(au)
+        }
+        for is_id in iss {
+          trusted_issuers.push(is_id)
+        }
+      }
+      Err(e) => return (2, "error: " + e)
+    }
+  }
+  if authorized_assumptions_path != "" {
+    let raw_aa = @fs.read_file_to_string(authorized_assumptions_path) catch {
+      _ =>
+        return (
+          2,
+          "error: cannot read --authorized-assumptions '" +
+          authorized_assumptions_path +
+          "'",
+        )
+    }
+    match
+      q11_cli_parse_string_list_json(raw_aa, "authorized_named_assumptions") {
+      Ok(aus) =>
+        for au in aus {
+          auth_assumptions.push(au)
+        }
+      Err(e) => return (2, "error: " + e)
+    }
+  }
+  for rp in trusted_receipt_paths {
+    let raw_tr = @fs.read_file_to_string(rp) catch {
+      _ => return (2, "error: cannot read --trusted-receipt '" + rp + "'")
+    }
+    trusted_receipts.push(raw_tr)
+  }
+  for ti in trusted_issuers_cli {
+    trusted_issuers.push(ti)
+  }
+  for ee in expected_envelopes_cli {
+    expected_envelopes.push(ee)
+  }
+
   let resolved_prior_path = if prior_soundness_path != "" {
     prior_soundness_path
   } else if fixture_name == "" {
@@ -311,6 +545,11 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   }
   let req : @checker.ReleaseLinkRequest = {
     ..base_req,
+    authorized_named_assumptions: auth_assumptions,
+    expected_contract_digests: expected_contracts,
+    trusted_issuers,
+    expected_receipt_envelopes: expected_envelopes,
+    trusted_receipt_jsons: trusted_receipts,
     dirty_count: live_dirty,
     prior_soundness_ledger: prior_ledger_opt,
     soundness_ledger: current_ledger_opt,
