@@ -315,3 +315,45 @@ pub fn run_silverfire_dogfood_bundle(
     external_backend_probes: [],
   }
 }
+
+///|
+pub fn execute_quint_plugin_live(
+  _cfg : QuintPluginConfig,
+  _req : BackendRequest,
+) -> QuintPhaseOutcome {
+  {
+    typecheck_step: None,
+    invariant_steps: [],
+    witness_steps: [],
+    mutant_steps: [],
+    invariants_checked: 0,
+    invariants_passed: 0,
+    invariant_counterexample: None,
+    witnesses_checked: 0,
+    witnesses_reached: 0,
+    mutants_checked: 0,
+    mutants_killed: 0,
+    timed_out: false,
+    tool_error: Some("native Quint subprocess execution unavailable on non-native target"),
+    exit_code: 127,
+    started_at: "1970-01-01T00:00:00Z",
+    finished_at: "1970-01-01T00:00:00Z",
+    host: "nonnative",
+  }
+}
+
+///|
+pub fn QuintBackendPlugin::new_live(
+  tool_id~ : String,
+  config~ : QuintPluginConfig,
+  declared_max? : LatticeLevel = LatticeLevel::TierL1,
+  plugin_version? : String = "1.0.0",
+) -> QuintBackendPlugin {
+  QuintBackendPlugin::new(
+    tool_id~,
+    config~,
+    declared_max~,
+    plugin_version~,
+    executor=execute_quint_plugin_live,
+  )
+}

@@ -262,6 +262,8 @@ pub fn validate_staged_prefix_install(StagedPrefixInstallRecord) -> Result[Unit,
 
 pub fn verify_q04_clamped_plugin(Q04ClampedPlugin) -> Result[Unit, String]
 
+pub fn verify_q04_quint_execution(Q04QuintConfigSpec, Q04QuintStepRecord?, Array[Q04QuintStepRecord], Array[Q04QuintStepRecord], Array[Q04QuintStepRecord]) -> Result[EvidenceVerdict, String]
+
 pub fn verify_source_symbol(String, String) -> SymbolMatchResult
 
 pub fn verify_source_symbol_in_file(String, String, String) -> SymbolMatchResult
@@ -1062,6 +1064,15 @@ pub(all) struct Q04QuintConfigSpec {
   max_samples : Int32
   max_steps : Int32
   strict_mutants : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04QuintStepRecord {
+  target_name : String
+  exit_code : Int32
+  stdout : String
+  stderr : String
+  timed_out : Bool
 }
 
 #derive(Eq, @debug.Debug)

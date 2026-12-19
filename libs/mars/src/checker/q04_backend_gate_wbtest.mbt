@@ -570,3 +570,91 @@ test "W2-02 MARS pre-fix failing test: unique receipt binding and exact tool_id 
   assert_true(gate_ok.gate_passes)
   assert_eq(gate_ok.passed_count, 2)
 }
+
+///|
+test "W2-03 MARS: verify_q04_quint_execution rejects partial execution, omitted phases, and tool errors" {
+  let cfg : Q04QuintConfigSpec = {
+    model_path: "libs/formal_bridge/spec/backend_interface.qnt",
+    main_module: "backend_interface",
+    invariants: ["inv_all", "inv_cap"],
+    reachability_witnesses: ["not_wit_q04_lifecycle"],
+    mutant_paths: ["libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt"],
+    seed: 42,
+    max_samples: 1000,
+    max_steps: 20,
+    strict_mutants: true,
+  }
+  let ok_tc : Q04QuintStepRecord = {
+    target_name: cfg.model_path,
+    exit_code: 0,
+    stdout: "",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv1 : Q04QuintStepRecord = {
+    target_name: "inv_all",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv2 : Q04QuintStepRecord = {
+    target_name: "inv_cap",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_wit : Q04QuintStepRecord = {
+    target_name: "not_wit_q04_lifecycle",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  let ok_mut : Q04QuintStepRecord = {
+    target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  // Partial execution (only 1 invariant, 0 witnesses, 0 mutants) -> Err!
+  assert_true(
+    verify_q04_quint_execution(cfg, Some(ok_tc), [ok_inv1], [], []) is Err(_),
+  )
+  // Omitted typecheck phase -> Err!
+  assert_true(
+    verify_q04_quint_execution(cfg, None, [ok_inv1, ok_inv2], [ok_wit], [ok_mut])
+      is Err(_),
+  )
+  // Witness exit 1 with parse/tool error (no [violation]) -> ToolError!
+  let bad_wit : Q04QuintStepRecord = {
+    target_name: "not_wit_q04_lifecycle",
+    exit_code: 1,
+    stdout: "",
+    stderr: "error: [QNT404] Name not found",
+    timed_out: false,
+  }
+  assert_eq(
+    verify_q04_quint_execution(
+      cfg,
+      Some(ok_tc),
+      [ok_inv1, ok_inv2],
+      [bad_wit],
+      [ok_mut],
+    ),
+    Ok(EvidenceVerdict::ToolError),
+  )
+  // Full complete seeded run -> Passed!
+  assert_eq(
+    verify_q04_quint_execution(
+      cfg,
+      Some(ok_tc),
+      [ok_inv1, ok_inv2],
+      [ok_wit],
+      [ok_mut],
+    ),
+    Ok(EvidenceVerdict::Passed),
+  )
+}

@@ -744,3 +744,146 @@ pub fn validate_q04_quint_config(
   let eff = clamp_plugin_max_to_q02_cap(declared_max, Quint, Unspecified, None)
   Ok(eff)
 }
+
+///|
+/// Observed outcome of one Quint execution step audited in MARS (`W2-03` / `Q04-09`).
+#derive(Eq, @debug.Debug)
+pub(all) struct Q04QuintStepRecord {
+  target_name : String
+  exit_code : Int
+  stdout : String
+  stderr : String
+  timed_out : Bool
+}
+
+///|
+fn q04_quint_has_tool_error(combined : String) -> Bool {
+  combined.contains("error: [QNT") ||
+  combined.contains("Argument error") ||
+  combined.contains("Syntax error") ||
+  combined.contains("Type error") ||
+  combined.contains("does not exist") ||
+  combined.contains("Unknown argument") ||
+  combined.contains("Parse error") ||
+  combined.contains("not found (given with")
+}
+
+///|
+fn q04_quint_has_violation(combined : String) -> Bool {
+  combined.contains("[violation]") || combined.contains("Invariant violated")
+}
+
+///|
+fn q04_find_unique_quint_step(
+  steps : Array[Q04QuintStepRecord],
+  name : String,
+) -> Result[Q04QuintStepRecord, String] {
+  let mut found : Q04QuintStepRecord? = None
+  for s in steps {
+    if s.target_name == name {
+      match found {
+        Some(_) => return Err("W2-03: duplicate Quint step for " + name)
+        None => found = Some(s)
+      }
+    }
+  }
+  match found {
+    Some(s) => Ok(s)
+    None => Err("W2-03: missing required Quint step for " + name)
+  }
+}
+
+///|
+/// Audit complete Quint phase & named-item coverage + diagnostic text (`W2-03` / `Q04-09`).
+/// Binds `typecheck`, EVERY configured invariant, EVERY configured witness, and
+/// EVERY configured mutant to its actual step exit code and diagnostic output.
+/// Rejects partial execution, omitted phases, and unrelated non-zero tool/parse errors.
+pub fn verify_q04_quint_execution(
+  cfg : Q04QuintConfigSpec,
+  typecheck_step : Q04QuintStepRecord?,
+  invariant_steps : Array[Q04QuintStepRecord],
+  witness_steps : Array[Q04QuintStepRecord],
+  mutant_steps : Array[Q04QuintStepRecord],
+) -> Result[EvidenceVerdict, String] {
+  match validate_q04_quint_config(cfg, EvidenceLevel::L1) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match typecheck_step {
+    None => return Err("W2-03: required typecheck phase was omitted")
+    Some(tc) => {
+      if tc.timed_out {
+        return Ok(EvidenceVerdict::Timeout)
+      }
+      let comb = tc.stdout + "\n" + tc.stderr
+      if tc.target_name != cfg.model_path ||
+        tc.exit_code != 0 ||
+        q04_quint_has_tool_error(comb) ||
+        comb.contains("error:") {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    }
+  }
+  for inv in cfg.invariants {
+    let st = match q04_find_unique_quint_step(invariant_steps, inv) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    if st.timed_out {
+      return Ok(EvidenceVerdict::Timeout)
+    }
+    let comb = st.stdout + "\n" + st.stderr
+    if st.exit_code == 0 {
+      if !comb.contains("[ok]") ||
+        q04_quint_has_violation(comb) ||
+        q04_quint_has_tool_error(comb) {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    } else if q04_quint_has_violation(comb) && !q04_quint_has_tool_error(comb) {
+      return Ok(EvidenceVerdict::Counterexample)
+    } else {
+      return Ok(EvidenceVerdict::ToolError)
+    }
+  }
+  for wit in cfg.reachability_witnesses {
+    let st = match q04_find_unique_quint_step(witness_steps, wit) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    if st.timed_out {
+      return Ok(EvidenceVerdict::Timeout)
+    }
+    let comb = st.stdout + "\n" + st.stderr
+    if st.exit_code != 0 {
+      if !q04_quint_has_violation(comb) || q04_quint_has_tool_error(comb) {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    } else if comb.contains("[ok]") && !q04_quint_has_tool_error(comb) {
+      return Ok(EvidenceVerdict::Failed)
+    } else {
+      return Ok(EvidenceVerdict::ToolError)
+    }
+  }
+  for mp in cfg.mutant_paths {
+    let st = match q04_find_unique_quint_step(mutant_steps, mp) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    if st.timed_out {
+      return Ok(EvidenceVerdict::Timeout)
+    }
+    let comb = st.stdout + "\n" + st.stderr
+    if st.exit_code != 0 {
+      if !q04_quint_has_violation(comb) || q04_quint_has_tool_error(comb) {
+        return Ok(EvidenceVerdict::ToolError)
+      }
+    } else if comb.contains("[ok]") && !q04_quint_has_tool_error(comb) {
+      if cfg.strict_mutants {
+        return Ok(EvidenceVerdict::Failed)
+      }
+    } else {
+      return Ok(EvidenceVerdict::ToolError)
+    }
+  }
+  Ok(EvidenceVerdict::Passed)
+}

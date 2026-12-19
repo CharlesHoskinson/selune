@@ -2480,7 +2480,7 @@ fn exec_check(args : Array[String]) -> (Int32, String) {
   }
   if cli.exercise {
     match
-      run_quint_exercise(
+      run_unified_quint_exercise_checked(
         mod_dirs,
         res,
         cli.adapters,
@@ -3341,6 +3341,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "freeze" => exec_freeze(args)
     "migrate" => exec_migrate(args)
     "prove" => exec_prove(args)
+    "prove-all" => exec_prove_all(args)
     "derive-proof-policy" => exec_derive_proof_policy(args)
     "prove-receipt" => exec_prove_receipt(args)
     "verify-proof-receipt" => exec_verify_proof_receipt(args)
@@ -3821,6 +3822,496 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
 }
 
 ///|
+/// Locate the native `selune_formal` binary (`QuintBackendPlugin` + `run_prove_all`
+/// production entry point) cleanly via `--formal-bin`, `SELUNE_FORMAL_BIN`, or
+/// walking up to the repository root (`W2-03`).
+fn find_selune_formal_bin(explicit_bin : String, hint_path : String) -> String? {
+  if explicit_bin.length() > 0 {
+    let ok = @fs.is_file(explicit_bin) catch { _ => false }
+    if ok {
+      return Some(host_realpath(explicit_bin))
+    }
+    return None
+  }
+  let env_bin = host_getenv("SELUNE_FORMAL_BIN")
+  if env_bin.length() > 0 {
+    let ok = @fs.is_file(env_bin) catch { _ => false }
+    if ok {
+      return Some(host_realpath(env_bin))
+    }
+  }
+  let seeds : Array[String] = []
+  let argv = @env.args()
+  if argv.length() > 0 {
+    seeds.push(path_dirname(host_realpath(argv[0])))
+  }
+  seeds.push(host_realpath("."))
+  if hint_path.length() > 0 {
+    seeds.push(path_dirname(host_realpath(hint_path)))
+  }
+  let suffixes = [
+    "/libs/formal_bridge/_build/native/release/build/cmd/selune_formal/selune_formal.exe",
+    "/libs/formal_bridge/_build/native/debug/build/cmd/selune_formal/selune_formal.exe",
+  ]
+  for seed in seeds {
+    let mut cur = seed
+    for _ in 0..<10 {
+      let base = if cur == "/" { "" } else { cur }
+      for suf in suffixes {
+        let cand = base + suf
+        if (@fs.is_file(cand) catch { _ => false }) {
+          return Some(host_realpath(cand))
+        }
+      }
+      let parent = path_dirname(cur)
+      if parent == cur {
+        break
+      }
+      cur = parent
+    }
+  }
+  None
+}
+
+///|
+fn parse_nonneg_int_mars(s : String) -> Result[Int, String] {
+  if s.length() == 0 {
+    return Err("expected non-negative integer")
+  }
+  let mut acc = 0
+  for ch in s {
+    if ch < '0' || ch > '9' {
+      return Err("invalid non-negative integer: " + s)
+    }
+    acc = acc * 10 + (ch.to_int() - 48)
+  }
+  Ok(acc)
+}
+
+///|
+/// Unified Quint exercise wrapper for `mars1 check --exercise` (`W2-03` / `Q04-09`).
+/// Validates every declared Quint block against `validate_q04_quint_config`,
+/// executes `run_quint_exercise`, and audits complete block/invariant/mutant
+/// coverage in the returned matrix so partial execution can NEVER report success.
+fn run_unified_quint_exercise_checked(
+  mod_dirs : Map[String, String],
+  res : @checker.CheckResult,
+  adapter_opts : Array[String],
+  trace_dirs~ : Map[String, String] = Map([]),
+  strict_mutants~ : Bool = false,
+) -> Result[String, String] {
+  let expected_blocks : Array[(String, Array[String], Array[String])] = []
+  for rb in res.resolved_blocks {
+    if rb.block.kind != "quint" {
+      continue
+    }
+    let blk = rb.block
+    let checks = block_names_for(blk, "checks")
+    let model_file = match block_artifact_pin(blk, "file") {
+      Some((p, _)) => p
+      None => ""
+    }
+    let main_mod = block_one_scalar(blk, "module")
+    let witness = block_one_scalar(blk, "witness")
+    let wit_arr : Array[String] = if witness.length() > 0 { [witness] } else { [] }
+    let mut_labels : Array[String] = []
+    let mut_paths : Array[String] = []
+    for mtoks in block_field_toks(blk, "mutant") {
+      match parse_mutant_decl(mtoks) {
+        Ok((mlabel, mpath, _, _, _)) => {
+          mut_labels.push(mlabel)
+          mut_paths.push(mpath)
+        }
+        Err(_) => ()
+      }
+    }
+    if model_file.length() > 0 && main_mod.length() > 0 && checks.length() > 0 {
+      let cfg : @checker.Q04QuintConfigSpec = {
+        model_path: model_file,
+        main_module: main_mod,
+        invariants: checks,
+        reachability_witnesses: wit_arr,
+        mutant_paths: mut_paths,
+        seed: 42,
+        max_samples: 1000,
+        max_steps: 20,
+        strict_mutants: strict_mutants && mut_paths.length() > 0,
+      }
+      match @checker.validate_q04_quint_config(cfg, @checker.EvidenceLevel::L1) {
+        Ok(_) => ()
+        Err(e) => return Err("W2-03 unified Quint config invalid for " + rb.qualified_id + ": " + e)
+      }
+    }
+    expected_blocks.push((rb.qualified_id, checks, mut_labels))
+  }
+  let frag = match
+    run_quint_exercise(
+      mod_dirs,
+      res,
+      adapter_opts,
+      trace_dirs~,
+      strict_mutants~,
+    ) {
+    Ok(f) => f
+    Err(e) => return Err(e)
+  }
+  // Audit complete phase/item coverage of every declared Quint block, invariant, and mutant
+  let parsed = @json.parse("{" + frag + "}", reject_duplicate_keys=true) catch {
+    _ => return Err("W2-03: malformed exercise output JSON")
+  }
+  guard parsed is Object(root_m) else {
+    return Err("W2-03: exercise output root must be a JSON object")
+  }
+  guard root_m.get("exercise") is Some(Object(ex_m)) else {
+    return Err("W2-03: missing exercise object in output")
+  }
+  for blk_spec in expected_blocks {
+    let (qid, checks, mut_labels) = blk_spec
+    guard ex_m.get(qid) is Some(Object(bm)) else {
+      return Err("W2-03: omitted Quint block " + qid + " from exercise output")
+    }
+    guard bm.get("matrix") is Some(Array(mat)) else {
+      return Err("W2-03: missing matrix for Quint block " + qid)
+    }
+    for cname in checks {
+      let mut orig_seen = false
+      for entry in mat {
+        if entry is Object(em) &&
+          em.get("mutant") is Some(Null) &&
+          em.get("invariant") is Some(String(inv)) &&
+          inv == cname {
+          orig_seen = true
+          break
+        }
+      }
+      if !orig_seen {
+        return Err(
+          "W2-03: partial Quint execution omitted invariant " +
+          cname +
+          " for block " +
+          qid,
+        )
+      }
+      for mlabel in mut_labels {
+        let mut mut_seen = false
+        for entry in mat {
+          if entry is Object(em) &&
+            em.get("mutant") is Some(String(ml)) &&
+            ml == mlabel &&
+            em.get("invariant") is Some(String(inv)) &&
+            inv == cname {
+            mut_seen = true
+            break
+          }
+        }
+        if !mut_seen {
+          return Err(
+            "W2-03: partial Quint execution omitted mutant " +
+            mlabel +
+            " invariant " +
+            cname +
+            " for block " +
+            qid,
+          )
+        }
+      }
+    }
+  }
+  Ok(frag)
+}
+
+///|
+/// Production `mars1 prove-all` subcommand (`W2-03` / `Q04-04` / `Q04-09`).
+/// Validates the unified seeded `Q04QuintConfigSpec`, executes the unified
+/// `QuintBackendPlugin::new` + `run_prove_all` native bridge (`selune_formal prove-all`),
+/// and independently verifies the returned `silverfire-coordinator-report/1` and
+/// `silverfire-evidence/2` receipt via `@checker.evaluate_q04_gate`.
+fn exec_prove_all(args : Array[String]) -> (Int32, String) {
+  let mut model_path = ""
+  let mut main_module = ""
+  let invariants : Array[String] = []
+  let witnesses : Array[String] = []
+  let mutants : Array[String] = []
+  let mut seed_opt : Int? = None
+  let mut max_samples = 1000
+  let mut max_steps = 20
+  let mut strict_mutants = true
+  let mut quint_bin = "quint"
+  let mut formal_bin = ""
+  let mut tool_id = "quint-unified"
+  let mut row = "Q04-09"
+  let mut tree = "0000000000000000000000000000000000000000"
+  let mut dirty_count = 0
+  let dirty_paths : Array[String] = []
+  let mut is_release_gate = true
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--model" && i + 1 < args.length() {
+      model_path = args[i + 1]
+      i = i + 2
+    } else if a == "--main" && i + 1 < args.length() {
+      main_module = args[i + 1]
+      i = i + 2
+    } else if a == "--invariant" && i + 1 < args.length() {
+      invariants.push(args[i + 1])
+      i = i + 2
+    } else if a == "--witness" && i + 1 < args.length() {
+      witnesses.push(args[i + 1])
+      i = i + 2
+    } else if a == "--mutant" && i + 1 < args.length() {
+      mutants.push(args[i + 1])
+      i = i + 2
+    } else if a == "--seed" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => seed_opt = Some(v)
+        Err(e) => return (2, "error: --seed " + e)
+      }
+      i = i + 2
+    } else if a == "--max-samples" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => max_samples = v
+        Err(e) => return (2, "error: --max-samples " + e)
+      }
+      i = i + 2
+    } else if a == "--max-steps" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => max_steps = v
+        Err(e) => return (2, "error: --max-steps " + e)
+      }
+      i = i + 2
+    } else if a == "--strict-mutants" {
+      strict_mutants = true
+      i = i + 1
+    } else if a == "--no-strict-mutants" {
+      strict_mutants = false
+      i = i + 1
+    } else if a == "--quint-bin" && i + 1 < args.length() {
+      quint_bin = args[i + 1]
+      i = i + 2
+    } else if a == "--formal-bin" && i + 1 < args.length() {
+      formal_bin = args[i + 1]
+      i = i + 2
+    } else if a == "--tool-id" && i + 1 < args.length() {
+      tool_id = args[i + 1]
+      i = i + 2
+    } else if a == "--row" && i + 1 < args.length() {
+      row = args[i + 1]
+      i = i + 2
+    } else if a == "--tree" && i + 1 < args.length() {
+      tree = args[i + 1]
+      i = i + 2
+    } else if a == "--dirty-count" && i + 1 < args.length() {
+      match parse_nonneg_int_mars(args[i + 1]) {
+        Ok(v) => dirty_count = v
+        Err(e) => return (2, "error: --dirty-count " + e)
+      }
+      i = i + 2
+    } else if a == "--dirty-path" && i + 1 < args.length() {
+      dirty_paths.push(args[i + 1])
+      i = i + 2
+    } else if a == "--release-gate" {
+      is_release_gate = true
+      i = i + 1
+    } else if a == "--stage-gate" {
+      is_release_gate = false
+      i = i + 1
+    } else if a == "--format" && i + 1 < args.length() {
+      i = i + 2
+    } else if a == "--json" {
+      i = i + 1
+    } else {
+      return (2, "error: unsupported option '" + a + "' for subcommand 'prove-all'")
+    }
+  }
+  let seed = match seed_opt {
+    Some(s) => s
+    None =>
+      return (
+        2,
+        "error: W2-03 prove-all requires explicit deterministic --seed <N>",
+      )
+  }
+  let cfg : @checker.Q04QuintConfigSpec = {
+    model_path,
+    main_module,
+    invariants,
+    reachability_witnesses: witnesses,
+    mutant_paths: mutants,
+    seed,
+    max_samples,
+    max_steps,
+    strict_mutants,
+  }
+  match @checker.validate_q04_quint_config(cfg, @checker.EvidenceLevel::L1) {
+    Ok(_) => ()
+    Err(e) => return (2, "error: " + e)
+  }
+  let sf_bin = match find_selune_formal_bin(formal_bin, model_path) {
+    Some(p) => p
+    None =>
+      return (
+        1,
+        "error: selune_formal binary not found (build libs/formal_bridge cmd/selune_formal or pass --formal-bin)",
+      )
+  }
+  let argv : Array[String] = [
+    sf_bin,
+    "prove-all",
+    "--model",
+    model_path,
+    "--main",
+    main_module,
+    "--seed",
+    seed.to_string(),
+    "--max-samples",
+    max_samples.to_string(),
+    "--max-steps",
+    max_steps.to_string(),
+    "--quint-bin",
+    quint_bin,
+    "--tool-id",
+    tool_id,
+    "--row",
+    row,
+    "--tree",
+    tree,
+    "--dirty-count",
+    dirty_count.to_string(),
+  ]
+  for inv in invariants {
+    argv.push("--invariant")
+    argv.push(inv)
+  }
+  for wit in witnesses {
+    argv.push("--witness")
+    argv.push(wit)
+  }
+  for mp in mutants {
+    argv.push("--mutant")
+    argv.push(mp)
+  }
+  for dp in dirty_paths {
+    argv.push("--dirty-path")
+    argv.push(dp)
+  }
+  argv.push(if strict_mutants { "--strict-mutants" } else { "--no-strict-mutants" })
+  argv.push(if is_release_gate { "--release-gate" } else { "--stage-gate" })
+  let (rc, out_b, err_s) = run_capture(argv, "", [])
+  let stdout_str = bytes_to_string_lossy(out_b).trim().to_owned()
+  if stdout_str.length() == 0 {
+    return (1, "error: selune_formal prove-all produced empty output: " + err_s)
+  }
+  // Independently verify the returned silverfire-coordinator-report/1 via MARS Q04 Gate
+  let parsed = @json.parse(stdout_str, reject_duplicate_keys=true) catch {
+    _ =>
+      return (
+        1,
+        "error: selune_formal prove-all emitted non-JSON output: " + stdout_str,
+      )
+  }
+  guard parsed is Object(rep_m) else {
+    return (1, "error: prove-all output root must be a JSON object")
+  }
+  guard rep_m.get("schema") is Some(String(sch)) &&
+    sch == "silverfire-coordinator-report/1" else {
+    return (1, "error: unexpected prove-all report schema")
+  }
+  guard rep_m.get("entries") is Some(Array(ents)) && ents.length() == 1 else {
+    return (1, "error: prove-all report missing single bound entry")
+  }
+  guard ents[0] is Object(ent_m) else {
+    return (1, "error: prove-all entry must be a JSON object")
+  }
+  guard ent_m.get("receipt") is Some(Object(rec_m)) else {
+    return (1, stdout_str)
+  }
+  let rec_schema = match rec_m.get("schema") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_kind = match rec_m.get("kind") {
+    Some(String(s)) =>
+      @checker.parse_q04_receipt_kind(s).unwrap_or(@checker.Q04ReceiptKind::Gate)
+    _ => @checker.Q04ReceiptKind::Gate
+  }
+  let rec_res = match rec_m.get("result") {
+    Some(String(s)) => s
+    _ => "unknown"
+  }
+  let rec_lvl = match rec_m.get("evidence_level") {
+    Some(String("L0")) => @checker.EvidenceLevel::L0
+    Some(String("L1")) => @checker.EvidenceLevel::L1
+    Some(String("L2")) => @checker.EvidenceLevel::L2
+    Some(String("L3")) => @checker.EvidenceLevel::L3
+    _ => @checker.EvidenceLevel::L3
+  }
+  let rec_row = match rec_m.get("row") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_backend = match rec_m.get("backend") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_tree = match rec_m.get("tree") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_sha = match rec_m.get("receipt_sha256") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let rec_dirty = match rec_m.get("dirty_count") {
+    Some(Number(n, ..)) => n.to_int()
+    _ => 0
+  }
+  let issuer_ok = match rec_m.get("issuer") {
+    Some(Object(im)) => im.get("role") is Some(String("backend-lane"))
+    _ => false
+  }
+  let plugin_clamped = match
+    @checker.validate_and_clamp_q04_plugin({
+      tool_id,
+      backend: @checker.BackendKind::Quint,
+      declared_max_level: Some(@checker.EvidenceLevel::L1),
+      supports_exhaustive: false,
+      supported_modes: ["simulation", "witness-reachability", "mutant-refutation"],
+    }) {
+    Ok(p) => p
+    Err(e) => return (1, "error: " + e)
+  }
+  let rec_check = @checker.Q04BackendReceiptCheck::new(
+    schema=rec_schema,
+    kind=rec_kind,
+    issuer_is_backend_lane=issuer_ok,
+    row=rec_row,
+    tool_id=rec_backend,
+    receipt_id=rec_sha,
+    backend=@checker.BackendKind::Quint,
+    tree_sha=rec_tree,
+    dirty_count=rec_dirty,
+    dirty_paths~,
+    request_dirty_count=dirty_count,
+    request_dirty_paths=dirty_paths,
+    result_word_raw=rec_res,
+    claimed_level=rec_lvl,
+  )
+  let gate_verdict = @checker.evaluate_q04_gate(
+    tree,
+    [(row, tool_id)],
+    [(row, tool_id, @checker.Q04CoordinatorRowReport::HasReceipt(rec_check))],
+    Map([(tool_id, plugin_clamped)]),
+    is_release_gate,
+  )
+  if rc == 0 && gate_verdict.gate_passes {
+    (0, stdout_str)
+  } else {
+    (1, stdout_str)
+  }
+}
+
+///|
 fn print_usage() -> Unit {
   println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
   println("Usage:")
@@ -3833,6 +4324,9 @@ fn print_usage() -> Unit {
   println("  mars1 freeze <file> [--proof-module NAME]... -o <out.freeze.json>")
   println("  mars1 migrate --to 1.1 <file>...")
   println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
+  println(
+    "  mars1 prove-all --model <path> --main <mod> --invariant <inv>... [--witness <wit>...] [--mutant <path>...] --seed <N> [--max-samples <N>] [--max-steps <N>] [--row <id>] [--tree <sha>] [--quint-bin <bin>] [--formal-bin <bin>] [--strict-mutants|--no-strict-mutants] [--dirty-count <N>] [--stage-gate|--release-gate]",
+  )
   println(
     "  mars1 derive-proof-policy --package <pkg_dir> [--prelude default|machine-int] [--output <policy.json>]",
   )

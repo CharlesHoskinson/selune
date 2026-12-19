@@ -40,9 +40,13 @@ pub fn build_quint_mutant_argv(QuintPluginConfig, String, String, String) -> Arr
 
 pub fn build_quint_simulation_argv(QuintPluginConfig, String) -> Array[String]
 
+pub fn build_quint_typecheck_argv(QuintPluginConfig, target_path? : String) -> Array[String]
+
 pub fn build_quint_witness_argv(QuintPluginConfig, String) -> Array[String]
 
 pub fn classify_quint_phase_verdict(QuintPluginConfig, QuintPhaseOutcome) -> EvidenceVerdict
+
+pub fn classify_quint_step(QuintStepOutcome) -> QuintStepClass
 
 pub fn cleanup_empty_work_dir(String) -> Unit
 
@@ -77,6 +81,8 @@ pub fn eval_strict_lean_axiom_audit(BackendReceipt) -> Bool
 pub fn evaluate_release_gate(CoordinatorStatusReport, Array[(String, String)], BackendRegistry) -> GateEvaluationResult
 
 pub fn evaluate_stage_gate(CoordinatorStatusReport, Array[(String, String)], BackendRegistry) -> GateEvaluationResult
+
+pub fn execute_quint_plugin_live(QuintPluginConfig, BackendRequest) -> QuintPhaseOutcome
 
 pub fn exit_process(Int32) -> Unit
 
@@ -745,10 +751,15 @@ pub struct QuintBackendPlugin {
   executor : (QuintPluginConfig, BackendRequest) -> QuintPhaseOutcome
 }
 pub fn QuintBackendPlugin::new(tool_id~ : String, config~ : QuintPluginConfig, declared_max? : LatticeLevel, plugin_version? : String, executor~ : (QuintPluginConfig, BackendRequest) -> QuintPhaseOutcome) -> Self
+pub fn QuintBackendPlugin::new_live(tool_id~ : String, config~ : QuintPluginConfig, declared_max? : LatticeLevel, plugin_version? : String) -> Self
 pub impl Backend for QuintBackendPlugin
 
 #derive(Eq, @debug.Debug)
 pub(all) struct QuintPhaseOutcome {
+  typecheck_step : QuintStepOutcome?
+  invariant_steps : Array[QuintStepOutcome]
+  witness_steps : Array[QuintStepOutcome]
+  mutant_steps : Array[QuintStepOutcome]
   invariants_checked : Int32
   invariants_passed : Int32
   invariant_counterexample : String?
@@ -763,6 +774,7 @@ pub(all) struct QuintPhaseOutcome {
   finished_at : String
   host : String
 }
+pub fn QuintPhaseOutcome::from_steps(typecheck_step~ : QuintStepOutcome?, invariant_steps~ : Array[QuintStepOutcome], witness_steps~ : Array[QuintStepOutcome], mutant_steps~ : Array[QuintStepOutcome], started_at~ : String, finished_at~ : String, host~ : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct QuintPluginConfig {
@@ -791,6 +803,33 @@ pub(all) enum QuintRunMode {
   QuintUnifiedAll
 }
 pub fn QuintRunMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuintStepClass {
+  StepPassed
+  StepViolated
+  StepFailed(String)
+  StepTimeout
+  StepToolError(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuintStepOutcome {
+  phase : QuintStepPhase
+  target_name : String
+  exit_code : Int32
+  stdout : String
+  stderr : String
+  timed_out : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuintStepPhase {
+  PhaseTypecheck
+  PhaseInvariant
+  PhaseWitness
+  PhaseMutant
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RegisteredBackendPlugin {

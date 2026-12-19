@@ -681,3 +681,121 @@ test "live manifest pinning and --replay pass on real fixtures and reject forged
   cleanup_empty_work_dir(atk_root)
   cleanup_empty_work_dir(paths.work_dir)
 }
+
+///|
+test "W2-03 live native QuintBackendPlugin + run_prove_all against real Quint 0.35.0 (positive + tool-error negative control)" {
+  if !is_tool_available("quint") {
+    return
+  }
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let tc = sha256_utf8_hex("quint-0.35.0")
+  let chk = sha256_utf8_hex("q04-quint-checker")
+
+  // Positive control: live seeded unified Quint run (typecheck + invariant + witness + 2 strict mutants)
+  let cfg_ok = QuintPluginConfig::new(
+    model_path="spec/backend_interface.qnt",
+    main_module="backend_interface",
+    invariants=["inv_all"],
+    reachability_witnesses=["not_wit_q04_lifecycle"],
+    mutant_paths=[
+      "spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+      "spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+    ],
+    seed=42,
+    max_samples=5000,
+    max_steps=30,
+    strict_mutants=true,
+    mode=QuintUnifiedAll,
+  )
+  let plugin_ok = QuintBackendPlugin::new_live(
+    tool_id="quint-live-ok",
+    config=cfg_ok,
+    declared_max=TierL3,
+  )
+  let reg = BackendRegistry::new()
+  let registered = match reg.register(plugin_ok) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(registered.effective_max, TierL1)
+  let plan_ok : ProveAllPlan = {
+    tree,
+    dirty_count: 0,
+    dirty_paths: [],
+    toolchain_digest: tc,
+    items: [
+      {
+        row: "Q04-09",
+        backend_tool_id: "quint-live-ok",
+        method_name: "quint-unified-all",
+        mode: ModeSimulation,
+        target_path: "spec/backend_interface.qnt",
+        checker_digest: chk,
+        limits: { timeout_s: 60, memory_mb: None, cpu_cores: None },
+        reads: [],
+      },
+    ],
+  }
+  let rep_ok = match run_prove_all(reg, plan_ok) {
+    Ok(r) => r
+    Err(e) => fail("live Quint prove-all error: " + e.to_string())
+  }
+  assert_eq(rep_ok.entries.length(), 1)
+  assert_eq(rep_ok.entries[0].status.status_label(), "passed")
+  let gate_ok = evaluate_release_gate(
+    rep_ok,
+    [("Q04-09", "quint-live-ok")],
+    reg,
+  )
+  assert_true(gate_ok.gate_passes)
+
+  // Negative control: live witness referencing nonexistent symbol exits 1 with [QNT404] (NO [violation])
+  // MUST classify as tool-error (NEVER passed!) and fail Gate!
+  let cfg_bad_wit = QuintPluginConfig::new(
+    model_path="spec/backend_interface.qnt",
+    main_module="backend_interface",
+    invariants=["inv_all"],
+    reachability_witnesses=["nonexistent_witness_symbol_xyz"],
+    mutant_paths=[],
+    seed=42,
+    max_samples=100,
+    max_steps=10,
+    strict_mutants=false,
+    mode=QuintUnifiedAll,
+  )
+  let plugin_bad = QuintBackendPlugin::new_live(
+    tool_id="quint-live-bad-wit",
+    config=cfg_bad_wit,
+    declared_max=TierL1,
+  )
+  assert_true(reg.register(plugin_bad) is Ok(_))
+  let rep_bad = match
+    run_prove_all(reg, {
+      tree,
+      dirty_count: 0,
+      dirty_paths: [],
+      toolchain_digest: tc,
+      items: [
+        {
+          row: "Q04-09",
+          backend_tool_id: "quint-live-bad-wit",
+          method_name: "quint-unified-all",
+          mode: ModeSimulation,
+          target_path: "spec/backend_interface.qnt",
+          checker_digest: chk,
+          limits: { timeout_s: 60, memory_mb: None, cpu_cores: None },
+          reads: [],
+        },
+      ],
+    }) {
+    Ok(r) => r
+    Err(e) => fail("unexpected error: " + e.to_string())
+  }
+  assert_eq(rep_bad.entries[0].status.status_label(), "tool-error")
+  let gate_bad = evaluate_release_gate(
+    rep_bad,
+    [("Q04-09", "quint-live-bad-wit")],
+    reg,
+  )
+  assert_false(gate_bad.gate_passes)
+}

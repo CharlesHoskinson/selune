@@ -154,22 +154,58 @@ test "Q04 pre-fix failing test: uniform Backend interface, cap clamping, prove-a
     tool_id="quint-unified",
     config=quint_cfg,
     declared_max=LatticeLevel::TierL3,
-    executor=fn(_cfg, _req) {
-      {
-        invariants_checked: 1,
-        invariants_passed: 1,
-        invariant_counterexample: None,
-        witnesses_checked: 1,
-        witnesses_reached: 1,
-        mutants_checked: 2,
-        mutants_killed: 2,
-        timed_out: false,
-        tool_error: None,
-        exit_code: 0,
-        started_at: "2026-12-19T06:00:00Z",
-        finished_at: "2026-12-19T06:00:01Z",
-        host: "tyr",
-      }
+    executor=fn(cfg, _req) {
+      QuintPhaseOutcome::from_steps(
+        typecheck_step=Some({
+          phase: PhaseTypecheck,
+          target_name: cfg.model_path,
+          exit_code: 0,
+          stdout: "",
+          stderr: "",
+          timed_out: false,
+        }),
+        invariant_steps=[
+          {
+            phase: PhaseInvariant,
+            target_name: "inv_all",
+            exit_code: 0,
+            stdout: "[ok] No violation found",
+            stderr: "",
+            timed_out: false,
+          },
+        ],
+        witness_steps=[
+          {
+            phase: PhaseWitness,
+            target_name: "not_wit_q04_lifecycle",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        mutant_steps=[
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        started_at="2026-12-19T06:00:00Z",
+        finished_at="2026-12-19T06:00:01Z",
+        host="tyr",
+      )
     },
   )
   let registry = BackendRegistry::new()
@@ -928,22 +964,58 @@ test "Q04-09: unified Quint plugin config shares seed/bounds, caps at L1, enforc
     tool_id="quint-unified",
     config=cfg,
     declared_max=TierL3,
-    executor=fn(_c, _r) {
-      {
-        invariants_checked: 1,
-        invariants_passed: 1,
-        invariant_counterexample: None,
-        witnesses_checked: 1,
-        witnesses_reached: 1,
-        mutants_checked: 2,
-        mutants_killed: 2,
-        timed_out: false,
-        tool_error: None,
-        exit_code: 0,
-        started_at: "2026-12-19T06:00:00Z",
-        finished_at: "2026-12-19T06:00:02Z",
-        host: "tyr",
-      }
+    executor=fn(c, _r) {
+      QuintPhaseOutcome::from_steps(
+        typecheck_step=Some({
+          phase: PhaseTypecheck,
+          target_name: c.model_path,
+          exit_code: 0,
+          stdout: "",
+          stderr: "",
+          timed_out: false,
+        }),
+        invariant_steps=[
+          {
+            phase: PhaseInvariant,
+            target_name: "inv_all",
+            exit_code: 0,
+            stdout: "[ok] No violation found",
+            stderr: "",
+            timed_out: false,
+          },
+        ],
+        witness_steps=[
+          {
+            phase: PhaseWitness,
+            target_name: "not_wit_q04_lifecycle",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        mutant_steps=[
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+          {
+            phase: PhaseMutant,
+            target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+            exit_code: 1,
+            stdout: "[violation] Found an issue",
+            stderr: "error: Invariant violated",
+            timed_out: false,
+          },
+        ],
+        started_at="2026-12-19T06:00:00Z",
+        finished_at="2026-12-19T06:00:02Z",
+        host="tyr",
+      )
     },
   )
   let reg = match registry.register(q_ok) {
@@ -962,58 +1034,118 @@ test "Q04-09: unified Quint plugin config shares seed/bounds, caps at L1, enforc
     audit_quint_runner_output(cfg, inv.receipt.to_canonical_json()) is Ok(_),
   )
 
-  // Negative control 1: surviving mutant under strict_mutants => Failed
-  let v_surv = classify_quint_phase_verdict(cfg, {
-    invariants_checked: 1,
-    invariants_passed: 1,
-    invariant_counterexample: None,
-    witnesses_checked: 1,
-    witnesses_reached: 1,
-    mutants_checked: 2,
-    mutants_killed: 1,
-    timed_out: false,
-    tool_error: None,
+  let ok_tc : QuintStepOutcome = {
+    phase: PhaseTypecheck,
+    target_name: cfg.model_path,
     exit_code: 0,
-    started_at: "2026-12-19T06:00:00Z",
-    finished_at: "2026-12-19T06:00:02Z",
-    host: "tyr",
-  })
+    stdout: "",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv : QuintStepOutcome = {
+    phase: PhaseInvariant,
+    target_name: "inv_all",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_wit : QuintStepOutcome = {
+    phase: PhaseWitness,
+    target_name: "not_wit_q04_lifecycle",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  let mut1_killed : QuintStepOutcome = {
+    phase: PhaseMutant,
+    target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  let mut2_killed : QuintStepOutcome = {
+    phase: PhaseMutant,
+    target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+
+  // Negative control 1: surviving mutant under strict_mutants => Failed
+  let v_surv = classify_quint_phase_verdict(
+    cfg,
+    QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[ok_inv],
+      witness_steps=[ok_wit],
+      mutant_steps=[
+        mut1_killed,
+        {
+          phase: PhaseMutant,
+          target_name: "libs/formal_bridge/spec/mutants/mutant_q04_07_backend_emits_gate.qnt",
+          exit_code: 0,
+          stdout: "[ok] No violation found",
+          stderr: "",
+          timed_out: false,
+        },
+      ],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:02Z",
+      host="tyr",
+    ),
+  )
   assert_eq(v_surv, VerdictFailed)
 
   // Negative control 2: unreached witness => Failed
-  let v_unreached = classify_quint_phase_verdict(cfg, {
-    invariants_checked: 1,
-    invariants_passed: 1,
-    invariant_counterexample: None,
-    witnesses_checked: 1,
-    witnesses_reached: 0,
-    mutants_checked: 2,
-    mutants_killed: 2,
-    timed_out: false,
-    tool_error: None,
-    exit_code: 0,
-    started_at: "2026-12-19T06:00:00Z",
-    finished_at: "2026-12-19T06:00:02Z",
-    host: "tyr",
-  })
+  let v_unreached = classify_quint_phase_verdict(
+    cfg,
+    QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[ok_inv],
+      witness_steps=[
+        {
+          phase: PhaseWitness,
+          target_name: "not_wit_q04_lifecycle",
+          exit_code: 0,
+          stdout: "[ok] No violation found",
+          stderr: "",
+          timed_out: false,
+        },
+      ],
+      mutant_steps=[mut1_killed, mut2_killed],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:02Z",
+      host="tyr",
+    ),
+  )
   assert_eq(v_unreached, VerdictFailed)
 
   // Negative control 3: invariant counterexample => Counterexample
-  let v_cex = classify_quint_phase_verdict(cfg, {
-    invariants_checked: 1,
-    invariants_passed: 0,
-    invariant_counterexample: Some("inv_all violated at step 3"),
-    witnesses_checked: 1,
-    witnesses_reached: 1,
-    mutants_checked: 2,
-    mutants_killed: 2,
-    timed_out: false,
-    tool_error: None,
-    exit_code: 1,
-    started_at: "2026-12-19T06:00:00Z",
-    finished_at: "2026-12-19T06:00:02Z",
-    host: "tyr",
-  })
+  let v_cex = classify_quint_phase_verdict(
+    cfg,
+    QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[
+        {
+          phase: PhaseInvariant,
+          target_name: "inv_all",
+          exit_code: 1,
+          stdout: "[violation] Found an issue",
+          stderr: "error: Invariant violated",
+          timed_out: false,
+        },
+      ],
+      witness_steps=[ok_wit],
+      mutant_steps=[mut1_killed, mut2_killed],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:02Z",
+      host="tyr",
+    ),
+  )
   assert_eq(v_cex, VerdictCounterexample)
 
   // Negative control 4: legacy duplicate Quint runner with divergent seed rejected
@@ -1621,4 +1753,169 @@ test "W2-02 pre-fix failing test: exact tool_id binding, unique receipt consumpt
   )
   assert_false(dup_use_gate.gate_passes)
   assert_eq(dup_use_gate.passed_count, 1)
+}
+
+///|
+test "W2-03 pre-fix failing test: Quint partial execution, omitted phases, and non-zero tool errors MUST fail" {
+  let cfg = QuintPluginConfig::new(
+    model_path="libs/formal_bridge/spec/backend_interface.qnt",
+    main_module="backend_interface",
+    invariants=["inv_all", "inv_cap"],
+    reachability_witnesses=["not_wit_q04_lifecycle"],
+    mutant_paths=[
+      "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    ],
+    seed=42,
+    max_samples=1000,
+    max_steps=20,
+    strict_mutants=true,
+    mode=QuintUnifiedAll,
+  )
+  let ok_tc : QuintStepOutcome = {
+    phase: PhaseTypecheck,
+    target_name: cfg.model_path,
+    exit_code: 0,
+    stdout: "",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv1 : QuintStepOutcome = {
+    phase: PhaseInvariant,
+    target_name: "inv_all",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_inv2 : QuintStepOutcome = {
+    phase: PhaseInvariant,
+    target_name: "inv_cap",
+    exit_code: 0,
+    stdout: "[ok] No violation found",
+    stderr: "",
+    timed_out: false,
+  }
+  let ok_wit : QuintStepOutcome = {
+    phase: PhaseWitness,
+    target_name: "not_wit_q04_lifecycle",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+  let ok_mut : QuintStepOutcome = {
+    phase: PhaseMutant,
+    target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+    exit_code: 1,
+    stdout: "[violation] Found an issue",
+    stderr: "error: Invariant violated",
+    timed_out: false,
+  }
+
+  // Negative control 1: config requires 2 invariants + 1 witness + 1 mutant,
+  // but only 1 invariant checked and passed (0 witnesses, 0 mutants) -> MUST FAIL!
+  let partial_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1],
+    witness_steps=[],
+    mutant_steps=[],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, partial_outcome), VerdictFailed)
+
+  // Negative control 2a: witness exits 1 with parse/tool error (NO [violation] diagnostic) -> tool-error, NEVER passed!
+  let bad_wit_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[
+      {
+        phase: PhaseWitness,
+        target_name: "not_wit_q04_lifecycle",
+        exit_code: 1,
+        stdout: "",
+        stderr: "error: [QNT404] Name 'not_wit_q04_lifecycle' not found\nerror: Argument error",
+        timed_out: false,
+      },
+    ],
+    mutant_steps=[ok_mut],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, bad_wit_outcome), VerdictToolError)
+
+  // Negative control 2b: mutant exits 1 with parse/file error (NO [violation] diagnostic) -> tool-error, NEVER killed!
+  let bad_mut_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[
+      {
+        phase: PhaseMutant,
+        target_name: "libs/formal_bridge/spec/mutants/mutant_q04_03_unclamped_cap.qnt",
+        exit_code: 1,
+        stdout: "",
+        stderr: "error: file does not exist",
+        timed_out: false,
+      },
+    ],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, bad_mut_outcome), VerdictToolError)
+
+  // Negative control 3a: omitted typecheck phase -> MUST FAIL!
+  let no_tc_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=None,
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[ok_mut],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, no_tc_outcome), VerdictFailed)
+
+  // Negative control 3b: omitted mutant phase -> MUST FAIL!
+  let no_mut_outcome = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, no_mut_outcome), VerdictFailed)
+
+  // Negative control 3c: aggregate non-zero exit_code even with passing steps -> tool-error!
+  let nonzero_agg : QuintPhaseOutcome = {
+    ..QuintPhaseOutcome::from_steps(
+      typecheck_step=Some(ok_tc),
+      invariant_steps=[ok_inv1, ok_inv2],
+      witness_steps=[ok_wit],
+      mutant_steps=[ok_mut],
+      started_at="2026-12-19T06:00:00Z",
+      finished_at="2026-12-19T06:00:01Z",
+      host="tyr",
+    ),
+    exit_code: 1,
+  }
+  assert_eq(classify_quint_phase_verdict(cfg, nonzero_agg), VerdictToolError)
+
+  // Positive control: full seeded Quint run with all configured phases, invariants,
+  // witnesses, and strict mutants present and matching expected diagnostics -> VerdictPassed!
+  let full_ok = QuintPhaseOutcome::from_steps(
+    typecheck_step=Some(ok_tc),
+    invariant_steps=[ok_inv1, ok_inv2],
+    witness_steps=[ok_wit],
+    mutant_steps=[ok_mut],
+    started_at="2026-12-19T06:00:00Z",
+    finished_at="2026-12-19T06:00:01Z",
+    host="tyr",
+  )
+  assert_eq(classify_quint_phase_verdict(cfg, full_ok), VerdictPassed)
 }
