@@ -124,8 +124,22 @@ pub fn parse_toolchain_lock(
     let full_key = if section.is_empty() { key } else { section + "." + key }
     kv[full_key] = val
   }
+  let arch_val = match kv.get("moonbit.arch") {
+    Some(raw) => unquote_toml_string(raw)
+    None =>
+      match kv.get("moonbit.arches") {
+        Some(raw_arches) => {
+          let arches = parse_toml_string_array(raw_arches)
+          if arches.is_empty() {
+            raise InvalidLock(msg="missing required lock key: moonbit.arch")
+          }
+          arches.join(",")
+        }
+        None => raise InvalidLock(msg="missing required lock key: moonbit.arch")
+      }
+  }
   {
-    arch: unquote_toml_string(require_key(kv, "moonbit.arch")),
+    arch: arch_val,
     toolchain: unquote_toml_string(require_key(kv, "moonbit.toolchain")),
     core: unquote_toml_string(require_key(kv, "moonbit.core")),
     moon: unquote_toml_string(require_key(kv, "moonbit.moon")),

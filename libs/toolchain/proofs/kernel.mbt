@@ -64,6 +64,306 @@ pub fn clamp_sarif_severity(raw : Int) -> Int where {
 }
 
 ///|
+/// Q05-01: Canonical sorted length-prefixed `ToolchainDigest` framing guard.
+/// Requires at least one entry (the core lock), non-empty strictly-sorted
+/// distinct UTF-8 paths (order-independent across input permutations), valid
+/// 64-hex SHA-256 digests on every entry, and verified lane-lock bindings.
+pub fn q05_digest_framing_valid(
+  entry_count : Int,
+  has_core_lock : Bool,
+  all_paths_nonempty : Bool,
+  all_paths_strictly_sorted : Bool,
+  all_hashes_valid_sha256 : Bool,
+  all_lane_refs_verified : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(entry_count <= 0) || !res) &&
+    (has_core_lock || !res) &&
+    (all_paths_nonempty || !res) &&
+    (all_paths_strictly_sorted || !res) &&
+    (all_hashes_valid_sha256 || !res) &&
+    (all_lane_refs_verified || !res) &&
+    res ==
+    (entry_count >= 1 &&
+    has_core_lock &&
+    all_paths_nonempty &&
+    all_paths_strictly_sorted &&
+    all_hashes_valid_sha256 &&
+    all_lane_refs_verified),
+} {
+  entry_count >= 1 &&
+  has_core_lock &&
+  all_paths_nonempty &&
+  all_paths_strictly_sorted &&
+  all_hashes_valid_sha256 &&
+  all_lane_refs_verified
+}
+
+///|
+/// Q05-01: Length-prefix framing entry byte-length guard (injective framing,
+/// machine-int safe bounds preventing 32-bit overflow).
+/// Requires a non-empty bounded UTF-8 path (`1 <= path_byte_len <= 1048576`)
+/// and an exact 64-byte lowercase hex SHA-256 digest (`hash_byte_len == 64`).
+pub fn q05_length_prefix_entry_bounds(
+  path_byte_len : Int,
+  hash_byte_len : Int,
+) -> Bool where {
+  proof_ensure: res => (!(path_byte_len <= 0) || !res) &&
+    (!(path_byte_len > 1048576) || !res) &&
+    (!(hash_byte_len != 64) || !res) &&
+    (!res || path_byte_len + hash_byte_len == path_byte_len + 64) &&
+    (!res || path_byte_len + hash_byte_len > path_byte_len) &&
+    res == (1 <= path_byte_len && path_byte_len <= 1048576 && hash_byte_len == 64),
+} {
+  1 <= path_byte_len && path_byte_len <= 1048576 && hash_byte_len == 64
+}
+
+///|
+/// Q05-02: Core lock owns the canonical tool pin registry.
+/// - Any tool not registered in the core lock is strictly rejected.
+/// - Un-overridden shared tools resolve directly from the core registry.
+/// - A lane declaration for a tool requires both core registration AND an
+///   explicit scoped override recorded in the core lock.
+pub fn q05_core_owns_tool_pin(
+  tool_registered_in_core : Bool,
+  lane_declares_tool : Bool,
+  override_recorded_in_core : Bool,
+) -> Bool where {
+  proof_ensure: res => (tool_registered_in_core || !res) &&
+    (!(lane_declares_tool && !override_recorded_in_core) || !res) &&
+    (!(tool_registered_in_core && !lane_declares_tool) || res) &&
+    res ==
+    (tool_registered_in_core &&
+    (!lane_declares_tool || override_recorded_in_core)),
+} {
+  tool_registered_in_core && (!lane_declares_tool || override_recorded_in_core)
+}
+
+///|
+/// Q05-03: Scoped lane lock override isolation guard (zero cross-lane leakage).
+/// Permits a lane override iff:
+/// - the tool is registered in the core lock,
+/// - the core lock records a scoped override entry for that exact lane and tool,
+/// - the lane's requested pin matches the core-recorded scoped entry, and
+/// - the override pin state is valid (`ConcreteSha256` = 3 or `NeedsRun` = 1;
+///   never `Missing` = 0 or `InvalidFormat` = 2).
+pub fn q05_scoped_override_allowed(
+  tool_registered_in_core : Bool,
+  override_recorded_in_core : Bool,
+  requested_lane_id : Int,
+  recorded_lane_id : Int,
+  requested_tool_id : Int,
+  recorded_tool_id : Int,
+  override_matches_core_record : Bool,
+  override_pin_state : Int,
+) -> Bool where {
+  proof_ensure: res => (tool_registered_in_core || !res) &&
+    (override_recorded_in_core || !res) &&
+    (!(requested_lane_id < 0 || requested_tool_id < 0) || !res) &&
+    (!(requested_lane_id != recorded_lane_id) || !res) &&
+    (!(requested_tool_id != recorded_tool_id) || !res) &&
+    (override_matches_core_record || !res) &&
+    (!(override_pin_state != 1 && override_pin_state != 3) || !res) &&
+    res ==
+    (tool_registered_in_core &&
+    override_recorded_in_core &&
+    requested_lane_id >= 0 &&
+    requested_tool_id >= 0 &&
+    requested_lane_id == recorded_lane_id &&
+    requested_tool_id == recorded_tool_id &&
+    override_matches_core_record &&
+    (override_pin_state == 1 || override_pin_state == 3)),
+} {
+  tool_registered_in_core &&
+  override_recorded_in_core &&
+  requested_lane_id >= 0 &&
+  requested_tool_id >= 0 &&
+  requested_lane_id == recorded_lane_id &&
+  requested_tool_id == recorded_tool_id &&
+  override_matches_core_record &&
+  (override_pin_state == 1 || override_pin_state == 3)
+}
+
+///|
+/// Q05-04: Doctor per-architecture binary SHA-256 verification gate.
+/// Returns 1 (`passed`) iff the active architecture is supported, the pin is a
+/// concrete SHA-256 digest (`pin_state == 3`), the binary exists, and its live
+/// SHA-256 matches the pin. Returns 2 (`failed`) otherwise.
+/// Explicitly proves that a version-only match (`version_matches == true`)
+/// NEVER suffices when `sha256_matches == false`.
+pub fn q05_doctor_binary_gate(
+  arch_code : Int,
+  pin_state : Int,
+  binary_exists : Bool,
+  version_matches : Bool,
+  sha256_matches : Bool,
+) -> Int where {
+  proof_ensure: res => valid_lock_verdict_code(res) &&
+    (res == 1 || res == 2) &&
+    (valid_arch_code(arch_code) || res == 2) &&
+    (is_concrete_sha256_pin(pin_state) || res == 2) &&
+    (binary_exists || res == 2) &&
+    (sha256_matches || res == 2) &&
+    (!(version_matches && !sha256_matches) || res == 2) &&
+    (is_passing_lock_verdict(res) ==
+    (valid_arch_code(arch_code) &&
+    is_concrete_sha256_pin(pin_state) &&
+    binary_exists &&
+    sha256_matches)),
+} {
+  if (arch_code == 1 || arch_code == 2) &&
+    pin_state == 3 &&
+    binary_exists &&
+    sha256_matches {
+    1
+  } else {
+    let _ = version_matches
+    2
+  }
+}
+
+///|
+/// Q05-05: Backend pre-execution per-architecture binary SHA-256 gate.
+/// Returns 1 (`passed`, execution permitted) iff the active architecture is
+/// supported, the pin is a concrete SHA-256 digest (`pin_state == 3`), the
+/// binary exists, and its live SHA-256 matches the pin.
+/// Otherwise returns 9 (`tool-error`) and strictly blocks execution.
+pub fn q05_backend_preexec_gate(
+  arch_code : Int,
+  pin_state : Int,
+  binary_exists : Bool,
+  version_matches : Bool,
+  sha256_matches : Bool,
+) -> Int where {
+  proof_ensure: res => valid_lock_verdict_code(res) &&
+    (res == 1 || res == 9) &&
+    (valid_arch_code(arch_code) || res == 9) &&
+    (is_concrete_sha256_pin(pin_state) || res == 9) &&
+    (binary_exists || res == 9) &&
+    (sha256_matches || res == 9) &&
+    (!(version_matches && !sha256_matches) || res == 9) &&
+    (is_passing_lock_verdict(res) ==
+    (valid_arch_code(arch_code) &&
+    is_concrete_sha256_pin(pin_state) &&
+    binary_exists &&
+    sha256_matches)),
+} {
+  if (arch_code == 1 || arch_code == 2) &&
+    pin_state == 3 &&
+    binary_exists &&
+    sha256_matches {
+    1
+  } else {
+    let _ = version_matches
+    9
+  }
+}
+
+///|
+/// Q05-06: Release gate `NEEDS-RUN` admissibility rule.
+/// - Any tool executed by the active release gate MUST carry a concrete
+///   SHA-256 pin (`pin_state == 3`); `NEEDS-RUN` (`1`), `Missing` (`0`), or
+///   `InvalidFormat` (`2`) returns `2` (`failed`).
+/// - An unused tool (`!tool_executed_by_gate`) may carry `NEEDS-RUN` (`1`) or
+///   be unpinned (`0`) for that arch without blocking the gate, while malformed
+///   pins (`2`) or invalid architecture codes always return `2` (`failed`).
+pub fn q05_release_gate_pin_admissible(
+  tool_executed_by_gate : Bool,
+  arch_code : Int,
+  pin_state : Int,
+) -> Int where {
+  proof_ensure: res => valid_lock_verdict_code(res) &&
+    (res == 1 || res == 2) &&
+    (valid_arch_code(arch_code) || res == 2) &&
+    (valid_pin_state(pin_state) || res == 2) &&
+    (!(tool_executed_by_gate && pin_state == 1) || res == 2) &&
+    (!(tool_executed_by_gate && !is_concrete_sha256_pin(pin_state)) || res == 2) &&
+    (!(pin_state == 2) || res == 2) &&
+    (is_passing_lock_verdict(res) ==
+    (valid_arch_code(arch_code) &&
+    valid_pin_state(pin_state) &&
+    ((tool_executed_by_gate && is_concrete_sha256_pin(pin_state)) ||
+    (!tool_executed_by_gate && pin_state != 2)))),
+} {
+  if !(arch_code == 1 || arch_code == 2) {
+    2
+  } else if !(0 <= pin_state && pin_state <= 3) {
+    2
+  } else if tool_executed_by_gate {
+    if pin_state == 3 {
+      1
+    } else {
+      2
+    }
+  } else if pin_state == 2 {
+    2
+  } else {
+    1
+  }
+}
+
+///|
+/// Q05-07 / Q05-08 / Q05-09: CI workflow, container build, and installer
+/// fail-closed lock & checksum verification gate.
+/// Returns 1 (`passed`) iff the tool is pinned in the resolved lock with a
+/// concrete SHA-256 for the active architecture AND the fetched/installed
+/// artifact SHA-256 matches the lock pin. Otherwise returns 2 (`failed`).
+pub fn q05_install_checksum_gate(
+  tool_in_resolved_lock : Bool,
+  arch_code : Int,
+  pin_state : Int,
+  checksum_matches : Bool,
+) -> Int where {
+  proof_ensure: res => valid_lock_verdict_code(res) &&
+    (res == 1 || res == 2) &&
+    (tool_in_resolved_lock || res == 2) &&
+    (valid_arch_code(arch_code) || res == 2) &&
+    (is_concrete_sha256_pin(pin_state) || res == 2) &&
+    (checksum_matches || res == 2) &&
+    (is_passing_lock_verdict(res) ==
+    (tool_in_resolved_lock &&
+    valid_arch_code(arch_code) &&
+    is_concrete_sha256_pin(pin_state) &&
+    checksum_matches)),
+} {
+  if tool_in_resolved_lock &&
+    (arch_code == 1 || arch_code == 2) &&
+    pin_state == 3 &&
+    checksum_matches {
+    1
+  } else {
+    2
+  }
+}
+
+///|
+/// Q14-30: `moon prove` machine-integer prelude (`prelude_proof_machine_int`)
+/// SHA-256 pin verification gate.
+/// Returns 1 (`passed`) iff the lock pins a concrete SHA-256 (`pin_state == 3`),
+/// the prelude file exists, and its live SHA-256 matches the pin.
+/// Otherwise returns 2 (`failed`) and blocks `moon prove` execution.
+pub fn q14_prelude_pin_gate(
+  pin_state : Int,
+  prelude_file_exists : Bool,
+  sha256_matches : Bool,
+) -> Int where {
+  proof_ensure: res => valid_lock_verdict_code(res) &&
+    (res == 1 || res == 2) &&
+    (is_concrete_sha256_pin(pin_state) || res == 2) &&
+    (prelude_file_exists || res == 2) &&
+    (sha256_matches || res == 2) &&
+    (is_passing_lock_verdict(res) ==
+    (is_concrete_sha256_pin(pin_state) &&
+    prelude_file_exists &&
+    sha256_matches)),
+} {
+  if pin_state == 3 && prelude_file_exists && sha256_matches {
+    1
+  } else {
+    2
+  }
+}
+
+///|
 test "verified M0 transitivity and SARIF severity kernels match runtime behavior" {
   assert_true(m0_three_run_transitive(42, 42, 42))
   assert_true(m0_three_run_agree(7, 7, 7))

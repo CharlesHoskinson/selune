@@ -1,5 +1,7 @@
 import {
+  "hoskinson/agentic_toolchain/proofs" @proofs,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/x/crypto",
+  "moonbitlang/x/fs",
 }

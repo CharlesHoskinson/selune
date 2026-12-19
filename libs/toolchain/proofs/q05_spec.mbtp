@@ -1,0 +1,41 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 Q05
+/// Lock Model (ToolchainDigest, core pin registry ownership, scoped lane
+/// overrides, per-arch binary sha256 checks, NEEDS-RUN release gate,
+/// CI/container/installer checksum verification) and Q14-30 prelude pin.
+
+///|
+/// Supported architecture codes:
+/// 1 = linux-x86_64 (x86_64)
+/// 2 = linux-aarch64 (aarch64)
+predicate valid_arch_code(a : Int) {
+  a == 1 || a == 2
+}
+
+///|
+/// Tool binary or prelude pin state codes:
+/// 0 = Missing (absent for active arch / absent pin)
+/// 1 = NeedsRun ("NEEDS-RUN" placeholder)
+/// 2 = InvalidFormat (malformed hex or empty value)
+/// 3 = ConcreteSha256 (strict 64-char lowercase hex SHA-256)
+predicate valid_pin_state(s : Int) {
+  0 <= s && s <= 3
+}
+
+///|
+predicate is_concrete_sha256_pin(s : Int) {
+  s == 3
+}
+
+///|
+/// Closed 10-word Silverfire EvidenceVerdict codes:
+/// 0 = proved, 1 = passed, 2 = failed, 3 = disproved, 4 = counterexample,
+/// 5 = timeout, 6 = unknown, 7 = unsupported, 8 = cancelled, 9 = tool-error.
+predicate valid_lock_verdict_code(v : Int) {
+  0 <= v && v <= 9
+}
+
+///|
+predicate is_passing_lock_verdict(v : Int) {
+  v == 0 || v == 1
+}

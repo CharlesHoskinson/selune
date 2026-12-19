@@ -1,0 +1,316 @@
+// Single-fault mutant for Q05-04 (`doctor_check_tool` bypass):
+// Fault: `doctor` trusts a matching version label (`installed_ver_ok.get(t)`)
+// instead of verifying the installed binary SHA-256 for `active_arch`.
+// Expected outcome: VIOLATES `inv_q05_04_doctor_sha256` and `inv_all` (`[violation]`).
+module mutant_q05_04_doctor_bypass {
+  pure val ARCHES = Set("x86_64", "aarch64")
+  pure val TOOLS = Set("z3", "cvc5", "easycrypt")
+  pure val LANES = Set("core", "lean", "easycrypt")
+
+  pure val PIN_MISSING = 0
+  pure val PIN_NEEDS_RUN = 1
+  pure val HASH_Z3_CORE_X86 = 101
+  pure val HASH_Z3_CORE_ARM = 102
+  pure val HASH_Z3_EC_X86 = 103
+  pure val HASH_CVC5_CORE_X86 = 201
+  pure val HASH_TAMPERED = 999
+
+  pure val PRELUDE_PINNED = 701
+  pure val PRELUDE_TAMPERED = 799
+
+  pure val RECORDED_OVERRIDE_LANE = "easycrypt"
+  pure val RECORDED_OVERRIDE_TOOL = "z3"
+
+  var active_arch: str
+  var active_lane: str
+  var resolved_pins: str -> (str -> int)
+  var installed_ver_ok: str -> bool
+  var installed_hash: str -> (str -> int)
+  var doctor_passed_tools: Set[str]
+  var backend_executed_tools: Set[str]
+  var backend_aborted_tool_error: bool
+  var release_gate_passed: bool
+  var release_gate_executed: Set[str]
+  var prelude_disk_hash: int
+  var moon_prove_allowed: bool
+
+  var unauthorized_override_applied: bool
+  var doctor_accepted_unverified: bool
+  var backend_executed_unverified: bool
+  var release_gate_accepted_needs_run: bool
+  var moon_prove_ran_tampered_prelude: bool
+
+  pure def corePin(t: str, a: str): int =
+    if (t == "z3" and a == "x86_64") HASH_Z3_CORE_X86
+    else if (t == "z3" and a == "aarch64") HASH_Z3_CORE_ARM
+    else if (t == "cvc5" and a == "x86_64") HASH_CVC5_CORE_X86
+    else if (t == "cvc5" and a == "aarch64") PIN_NEEDS_RUN
+    else PIN_NEEDS_RUN
+
+  pure def resolvedPinFor(lane: str, t: str, a: str): int =
+    if (lane == RECORDED_OVERRIDE_LANE and t == RECORDED_OVERRIDE_TOOL and a == "x86_64")
+      HASH_Z3_EC_X86
+    else if (lane == RECORDED_OVERRIDE_LANE and t == RECORDED_OVERRIDE_TOOL and a == "aarch64")
+      PIN_MISSING
+    else
+      corePin(t, a)
+
+  pure def buildResolvedPins(lane: str): str -> (str -> int) =
+    TOOLS.mapBy(t => ARCHES.mapBy(a => resolvedPinFor(lane, t, a)))
+
+  pure def isConcretePin(p: int): bool = p >= 100
+
+  action init = all {
+    active_arch' = "x86_64",
+    active_lane' = "core",
+    resolved_pins' = buildResolvedPins("core"),
+    installed_ver_ok' = TOOLS.mapBy(_ => true),
+    installed_hash' = buildResolvedPins("core"),
+    doctor_passed_tools' = Set(),
+    backend_executed_tools' = Set(),
+    backend_aborted_tool_error' = false,
+    release_gate_passed' = false,
+    release_gate_executed' = Set(),
+    prelude_disk_hash' = PRELUDE_PINNED,
+    moon_prove_allowed' = false,
+    unauthorized_override_applied' = false,
+    doctor_accepted_unverified' = false,
+    backend_executed_unverified' = false,
+    release_gate_accepted_needs_run' = false,
+    moon_prove_ran_tampered_prelude' = false,
+  }
+
+  action select_lane_and_arch = {
+    nondet lane = LANES.oneOf()
+    nondet arch = ARCHES.oneOf()
+    val next_pins = buildResolvedPins(lane)
+    all {
+      active_lane' = lane,
+      active_arch' = arch,
+      resolved_pins' = next_pins,
+      installed_ver_ok' = installed_ver_ok,
+      installed_hash' = installed_hash,
+      doctor_passed_tools' = Set(),
+      backend_executed_tools' = Set(),
+      backend_aborted_tool_error' = backend_aborted_tool_error,
+      release_gate_passed' = false,
+      release_gate_executed' = Set(),
+      prelude_disk_hash' = prelude_disk_hash,
+      moon_prove_allowed' = moon_prove_allowed,
+      unauthorized_override_applied' = unauthorized_override_applied,
+      doctor_accepted_unverified' = doctor_accepted_unverified,
+      backend_executed_unverified' = backend_executed_unverified,
+      release_gate_accepted_needs_run' = release_gate_accepted_needs_run,
+      moon_prove_ran_tampered_prelude' = moon_prove_ran_tampered_prelude,
+    }
+  }
+
+  action tamper_installed_binary = {
+    nondet t = TOOLS.oneOf()
+    val cur_tool_map = installed_hash.get(t)
+    val next_tool_map = cur_tool_map.set(active_arch, HASH_TAMPERED)
+    all {
+      active_arch' = active_arch,
+      active_lane' = active_lane,
+      resolved_pins' = resolved_pins,
+      installed_ver_ok' = installed_ver_ok.set(t, true),
+      installed_hash' = installed_hash.set(t, next_tool_map),
+      doctor_passed_tools' = doctor_passed_tools.exclude(Set(t)),
+      backend_executed_tools' = backend_executed_tools,
+      backend_aborted_tool_error' = backend_aborted_tool_error,
+      release_gate_passed' = release_gate_passed,
+      release_gate_executed' = release_gate_executed,
+      prelude_disk_hash' = prelude_disk_hash,
+      moon_prove_allowed' = moon_prove_allowed,
+      unauthorized_override_applied' = unauthorized_override_applied,
+      doctor_accepted_unverified' = doctor_accepted_unverified,
+      backend_executed_unverified' = backend_executed_unverified,
+      release_gate_accepted_needs_run' = release_gate_accepted_needs_run,
+      moon_prove_ran_tampered_prelude' = moon_prove_ran_tampered_prelude,
+    }
+  }
+
+  action install_authentic_binary = {
+    nondet t = TOOLS.oneOf()
+    val expected = resolved_pins.get(t).get(active_arch)
+    val cur_tool_map = installed_hash.get(t)
+    val next_tool_map =
+      if (isConcretePin(expected)) cur_tool_map.set(active_arch, expected)
+      else cur_tool_map
+    all {
+      active_arch' = active_arch,
+      active_lane' = active_lane,
+      resolved_pins' = resolved_pins,
+      installed_ver_ok' = installed_ver_ok.set(t, true),
+      installed_hash' = installed_hash.set(t, next_tool_map),
+      doctor_passed_tools' = doctor_passed_tools,
+      backend_executed_tools' = backend_executed_tools,
+      backend_aborted_tool_error' = backend_aborted_tool_error,
+      release_gate_passed' = release_gate_passed,
+      release_gate_executed' = release_gate_executed,
+      prelude_disk_hash' = prelude_disk_hash,
+      moon_prove_allowed' = moon_prove_allowed,
+      unauthorized_override_applied' = unauthorized_override_applied,
+      doctor_accepted_unverified' = doctor_accepted_unverified,
+      backend_executed_unverified' = backend_executed_unverified,
+      release_gate_accepted_needs_run' = release_gate_accepted_needs_run,
+      moon_prove_ran_tampered_prelude' = moon_prove_ran_tampered_prelude,
+    }
+  }
+
+  // SINGLE FAULT (Q05-04 bypass): accepts binary on version label match without SHA-256 check!
+  action doctor_check_tool = {
+    nondet t = TOOLS.oneOf()
+    val expected = resolved_pins.get(t).get(active_arch)
+    val actual = installed_hash.get(t).get(active_arch)
+    val faulty_accept = installed_ver_ok.get(t)
+    val next_passed =
+      if (faulty_accept) doctor_passed_tools.union(Set(t))
+      else doctor_passed_tools.exclude(Set(t))
+    val next_doc_unverified =
+      doctor_accepted_unverified or (faulty_accept and not(isConcretePin(expected) and actual == expected))
+    all {
+      active_arch' = active_arch,
+      active_lane' = active_lane,
+      resolved_pins' = resolved_pins,
+      installed_ver_ok' = installed_ver_ok,
+      installed_hash' = installed_hash,
+      doctor_passed_tools' = next_passed,
+      backend_executed_tools' = backend_executed_tools,
+      backend_aborted_tool_error' = backend_aborted_tool_error,
+      release_gate_passed' = release_gate_passed,
+      release_gate_executed' = release_gate_executed,
+      prelude_disk_hash' = prelude_disk_hash,
+      moon_prove_allowed' = moon_prove_allowed,
+      unauthorized_override_applied' = unauthorized_override_applied,
+      doctor_accepted_unverified' = next_doc_unverified,
+      backend_executed_unverified' = backend_executed_unverified,
+      release_gate_accepted_needs_run' = release_gate_accepted_needs_run,
+      moon_prove_ran_tampered_prelude' = moon_prove_ran_tampered_prelude,
+    }
+  }
+
+  action backend_invoke_tool = {
+    nondet t = TOOLS.oneOf()
+    val expected = resolved_pins.get(t).get(active_arch)
+    val actual = installed_hash.get(t).get(active_arch)
+    val sha_ok = isConcretePin(expected) and actual == expected
+    val next_exec =
+      if (sha_ok) backend_executed_tools.union(Set(t))
+      else backend_executed_tools
+    val next_aborted = backend_aborted_tool_error or not(sha_ok)
+    val next_backend_unverified =
+      backend_executed_unverified or (sha_ok and not(isConcretePin(expected) and actual == expected))
+    all {
+      active_arch' = active_arch,
+      active_lane' = active_lane,
+      resolved_pins' = resolved_pins,
+      installed_ver_ok' = installed_ver_ok,
+      installed_hash' = installed_hash,
+      doctor_passed_tools' = doctor_passed_tools,
+      backend_executed_tools' = next_exec,
+      backend_aborted_tool_error' = next_aborted,
+      release_gate_passed' = release_gate_passed,
+      release_gate_executed' = release_gate_executed,
+      prelude_disk_hash' = prelude_disk_hash,
+      moon_prove_allowed' = moon_prove_allowed,
+      unauthorized_override_applied' = unauthorized_override_applied,
+      doctor_accepted_unverified' = doctor_accepted_unverified,
+      backend_executed_unverified' = next_backend_unverified,
+      release_gate_accepted_needs_run' = release_gate_accepted_needs_run,
+      moon_prove_ran_tampered_prelude' = moon_prove_ran_tampered_prelude,
+    }
+  }
+
+  action evaluate_release_gate = {
+    nondet exec_set = Set(Set("z3"), Set("z3", "cvc5"), Set("z3", "easycrypt")).oneOf()
+    val all_concrete = exec_set.forall(t => isConcretePin(resolved_pins.get(t).get(active_arch)))
+    val next_rg_needs_run =
+      release_gate_accepted_needs_run or
+      (all_concrete and not(exec_set.forall(t => isConcretePin(resolved_pins.get(t).get(active_arch)))))
+    all {
+      active_arch' = active_arch,
+      active_lane' = active_lane,
+      resolved_pins' = resolved_pins,
+      installed_ver_ok' = installed_ver_ok,
+      installed_hash' = installed_hash,
+      doctor_passed_tools' = doctor_passed_tools,
+      backend_executed_tools' = backend_executed_tools,
+      backend_aborted_tool_error' = backend_aborted_tool_error,
+      release_gate_passed' = all_concrete,
+      release_gate_executed' = exec_set,
+      prelude_disk_hash' = prelude_disk_hash,
+      moon_prove_allowed' = moon_prove_allowed,
+      unauthorized_override_applied' = unauthorized_override_applied,
+      doctor_accepted_unverified' = doctor_accepted_unverified,
+      backend_executed_unverified' = backend_executed_unverified,
+      release_gate_accepted_needs_run' = next_rg_needs_run,
+      moon_prove_ran_tampered_prelude' = moon_prove_ran_tampered_prelude,
+    }
+  }
+
+  action verify_prelude_pin = {
+    nondet next_disk = Set(PRELUDE_PINNED, PRELUDE_TAMPERED).oneOf()
+    val ok = next_disk == PRELUDE_PINNED
+    val next_tampered_prelude =
+      moon_prove_ran_tampered_prelude or (ok and next_disk != PRELUDE_PINNED)
+    all {
+      active_arch' = active_arch,
+      active_lane' = active_lane,
+      resolved_pins' = resolved_pins,
+      installed_ver_ok' = installed_ver_ok,
+      installed_hash' = installed_hash,
+      doctor_passed_tools' = doctor_passed_tools,
+      backend_executed_tools' = backend_executed_tools,
+      backend_aborted_tool_error' = backend_aborted_tool_error,
+      release_gate_passed' = release_gate_passed,
+      release_gate_executed' = release_gate_executed,
+      prelude_disk_hash' = next_disk,
+      moon_prove_allowed' = ok,
+      unauthorized_override_applied' = unauthorized_override_applied,
+      doctor_accepted_unverified' = doctor_accepted_unverified,
+      backend_executed_unverified' = backend_executed_unverified,
+      release_gate_accepted_needs_run' = release_gate_accepted_needs_run,
+      moon_prove_ran_tampered_prelude' = next_tampered_prelude,
+    }
+  }
+
+  action step = any {
+    select_lane_and_arch,
+    tamper_installed_binary,
+    install_authentic_binary,
+    doctor_check_tool,
+    backend_invoke_tool,
+    evaluate_release_gate,
+    verify_prelude_pin,
+  }
+
+  val inv_q05_02_core_ownership: bool =
+    resolved_pins.keys() == TOOLS and not(unauthorized_override_applied)
+
+  val inv_q05_03_scoped_override_isolation: bool =
+    (active_lane != RECORDED_OVERRIDE_LANE) implies
+      (resolved_pins.get("z3").get("x86_64") == HASH_Z3_CORE_X86)
+
+  val inv_q05_04_doctor_sha256: bool =
+    not(doctor_accepted_unverified)
+
+  val inv_q05_05_backend_preexec_sha256: bool =
+    not(backend_executed_unverified)
+
+  val inv_q05_06_release_gate_no_needs_run: bool =
+    not(release_gate_accepted_needs_run) and
+    (release_gate_passed implies
+      release_gate_executed.forall(t => isConcretePin(resolved_pins.get(t).get(active_arch))))
+
+  val inv_q14_30_prelude_pin: bool =
+    not(moon_prove_ran_tampered_prelude)
+
+  val inv_all: bool =
+    inv_q05_02_core_ownership and
+    inv_q05_03_scoped_override_isolation and
+    inv_q05_04_doctor_sha256 and
+    inv_q05_05_backend_preexec_sha256 and
+    inv_q05_06_release_gate_no_needs_run and
+    inv_q14_30_prelude_pin
+}

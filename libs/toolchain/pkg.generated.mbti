@@ -6,9 +6,19 @@ import {
 }
 
 // Values
+pub fn backend_invoke_verified(ResolvedLock, LockArch, BackendExecRequest, Bytes?, (CommandSpec) -> LockVerdict) -> BackendPreExecResult
+
+pub fn backend_invoke_verified_file(ResolvedLock, LockArch, BackendExecRequest, (CommandSpec) -> LockVerdict) -> BackendPreExecResult
+
+pub fn backend_preexec_verify_bytes(ResolvedLock, LockArch, BackendExecRequest, Bytes?, reported_version? : String) -> BackendPreExecResult
+
+pub fn backend_preexec_verify_file(ResolvedLock, LockArch, BackendExecRequest) -> BackendPreExecResult
+
 pub fn canonical_toolchain_digest(String) -> String
 
 pub fn canonicalize_text_lf(String) -> String
+
+pub fn classify_pin_digest(String?) -> PinDigestState
 
 pub fn cmd_check(cwd? : String, target_dir? : String, frozen? : Bool, deny_warn? : Bool, output_json? : Bool, target? : String, path? : String) -> CommandSpec
 
@@ -36,9 +46,45 @@ pub fn cmd_info(cwd? : String, target_dir? : String, frozen? : Bool, target? : S
 
 pub fn cmd_prove(cwd? : String, target_dir? : String, frozen? : Bool, output_json? : Bool, why3_config? : String, path? : String) -> CommandSpec
 
+pub fn cmd_prove_machine_int_verified(ResolvedLock, String, String, cwd? : String, target_dir? : String, frozen? : Bool, output_json? : Bool, why3_config? : String, path? : String) -> Result[CommandSpec, PreludePinCheckResult]
+
 pub fn cmd_test(cwd? : String, target_dir? : String, frozen? : Bool, test_failure_json? : Bool, outline? : Bool, filter? : String, target? : String, path? : String) -> CommandSpec
 
+pub fn compare_utf8_lex(String, String) -> Int32
+
+pub fn compute_toolchain_digest(LockFileEntry, Array[LockFileEntry]) -> String raise LockModelError
+
+pub fn constant_time_hex_eq(String, String) -> Bool
+
+pub fn doctor_verify_environment(ResolvedLock, LockArch, Array[InstalledBinaryProbe]) -> DoctorReport
+
+pub fn doctor_verify_tool_bytes(ResolvedLock, LockArch, String, String, Bytes?) -> DoctorToolCheck
+
+pub fn doctor_verify_tool_file(ResolvedLock, LockArch, String, String, String) -> DoctorToolCheck
+
+pub fn encode_length_prefixed_lock_entries(Array[LockFileEntry]) -> Bytes raise LockModelError
+
+pub fn evaluate_release_gate_lock(ResolvedLock, LockArch, Array[String]) -> ReleaseGateReport
+
+pub fn installer_prepare_binary_file(ResolvedLock, LockArch, String, String, Bytes) -> InstallerPrepResult
+
+pub fn installer_verify_artifact_bytes(ResolvedLock, LockArch, String, String, Bytes) -> InstallerPrepResult
+
+pub fn is_needs_run_pin(String) -> Bool
+
+pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn is_valid_toolchain_digest(String) -> Bool
+
+pub fn lock_file_entry_from_bytes(String, Bytes) -> LockFileEntry
+
+pub fn lock_file_entry_from_text(String, String) -> LockFileEntry
+
+pub fn lock_verdict_from_code(Int32) -> LockVerdict
+
 pub fn mbti_digest(String) -> String
+
+pub let needs_run_sentinel : String
 
 pub fn normalize_mbti(String) -> String
 
@@ -48,6 +94,8 @@ pub fn parse_check_json(String) -> CheckResult raise ToolchainParseError
 
 pub fn parse_codelens_json(String) -> Array[CodeLensEntry] raise ToolchainParseError
 
+pub fn parse_core_lock_toml(String, String) -> CoreLockRegistry raise LockModelError
+
 pub fn parse_doc_text(String) -> DocSummary
 
 pub fn parse_find_references_json(String) -> Array[ReferenceLocation] raise ToolchainParseError
@@ -55,6 +103,10 @@ pub fn parse_find_references_json(String) -> Array[ReferenceLocation] raise Tool
 pub fn parse_hover_batch_json(String) -> Array[BatchHoverEntry] raise ToolchainParseError
 
 pub fn parse_hover_json(String) -> HoverResult raise ToolchainParseError
+
+pub fn parse_lane_lock_toml(String, String) -> LaneLockFile raise LockModelError
+
+pub fn parse_lock_arch(String) -> LockArch
 
 pub fn parse_mbti(String) -> MbtiSummary
 
@@ -74,13 +126,53 @@ pub fn parse_toolchain_lock(String) -> ToolchainLock raise ToolchainParseError
 
 pub fn parse_workspace_symbols_json(String) -> Array[WorkspaceSymbol] raise ToolchainParseError
 
+pub let pinned_machine_int_prelude_sha256 : String
+
 pub let pinned_toolchain_digest : String
 
 pub fn reproducible_env(moon_bin_path? : String) -> Array[(String, String)]
 
+pub fn resolve_core_and_lane_locks(CoreLockRegistry, Array[LaneLockFile], target_lane? : String) -> ResolvedLock raise LockModelError
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
 pub fn sha256_utf8_hex(String) -> String
 
+pub let toolchain_digest_domain : String
+
+pub fn verify_ci_install_plan(ResolvedLock, LockArch, Array[InstallPlanStep]) -> InstallComplianceReport
+
+pub fn verify_container_install_plan(ResolvedLock, LockArch, Array[InstallPlanStep]) -> InstallComplianceReport
+
+pub fn verify_machine_int_prelude_bytes(String?, String, Bytes?) -> PreludePinCheckResult
+
+pub fn verify_machine_int_prelude_file(String?, String) -> PreludePinCheckResult
+
+pub fn verify_resolved_lock_prelude_file(ResolvedLock, String) -> PreludePinCheckResult
+
+pub fn verify_toolchain_digest(LockFileEntry, Array[LockFileEntry], String) -> Bool
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LockModelError {
+  InvalidDigestFraming(msg~ : String)
+  UnregisteredTool(lane~ : String, tool~ : String)
+  UnauthorizedOverride(lane~ : String, tool~ : String, detail~ : String)
+  CrossLaneLeakage(requested_lane~ : String, recorded_lane~ : String, tool~ : String)
+  LaneBindingMismatch(lane~ : String, path~ : String, expected_sha256~ : String, actual_sha256~ : String)
+  UnknownLaneLock(lane~ : String, path~ : String)
+  DuplicateLockPath(path~ : String)
+  DuplicateToolPin(tool~ : String)
+  InvalidPinFormat(tool~ : String, arch~ : String, value~ : String)
+  NeedsRunRejected(tool~ : String, arch~ : String)
+  BinaryHashMismatch(tool~ : String, arch~ : String, expected_sha256~ : String, actual_sha256~ : String)
+  BinaryMissing(tool~ : String, path~ : String)
+  UnpinnedInstall(context~ : String, tool~ : String, detail~ : String)
+  PreludePinMismatch(expected_sha256~ : String, actual_sha256~ : String)
+  PreludeMissing(path~ : String)
+  IoFailure(path~ : String, detail~ : String)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror ToolchainParseError {
   InvalidLock(msg~ : String)
@@ -97,6 +189,33 @@ pub(all) struct AnalyzeItem {
   total_usages : Int32?
   test_usages : Int32?
   note : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArchBinaryPins {
+  x86_64 : String?
+  aarch64 : String?
+}
+pub fn ArchBinaryPins::pin_for_arch(Self, LockArch) -> String?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendExecRequest {
+  tool : String
+  binary_path : String
+  args : Array[String]
+  cwd : String?
+  env : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendPreExecResult {
+  tool : String
+  arch : LockArch
+  verdict : LockVerdict
+  verified_sha256 : String?
+  command : CommandSpec?
+  executed : Bool
+  detail : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -133,6 +252,17 @@ pub(all) struct CommandSpec {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CoreLockRegistry {
+  lock_path : String
+  lock_sha256 : String
+  supported_arches : Array[LockArch]
+  tools : Array[ToolPinEntry]
+  lane_bindings : Array[LaneLockBinding]
+  scoped_overrides : Array[ScopedOverrideRecord]
+  machine_int_prelude_sha256 : String?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DefLocation {
   path : String
   range : SourceRange
@@ -156,10 +286,127 @@ pub(all) struct DocSummary {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DoctorReport {
+  arch : LockArch
+  toolchain_digest : String
+  verdict : LockVerdict
+  checks : Array[DoctorToolCheck]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DoctorToolCheck {
+  tool : String
+  arch : LockArch
+  verdict : LockVerdict
+  expected_sha256 : String?
+  actual_sha256 : String?
+  version_matched : Bool
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct HoverResult {
   range : SourceRange
   contents : Array[String]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstallComplianceFinding {
+  tool : String
+  verdict : LockVerdict
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstallComplianceReport {
+  context : String
+  arch : LockArch
+  toolchain_digest : String
+  verdict : LockVerdict
+  findings : Array[InstallComplianceFinding]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstallPlanStep {
+  tool : String
+  source : String
+  declared_sha256 : String?
+  pinned_from_lock : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstalledBinaryProbe {
+  tool : String
+  reported_version : String
+  binary_bytes : Bytes?
+  binary_path : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstallerPrepResult {
+  tool : String
+  arch : LockArch
+  target_path : String
+  verdict : LockVerdict
+  expected_sha256 : String?
+  actual_sha256 : String
+  wrote_target : Bool
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LaneLockBinding {
+  lane : String
+  path : String
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LaneLockFile {
+  lane : String
+  path : String
+  sha256 : String
+  referenced_tools : Array[String]
+  overrides : Array[LaneToolOverrideRequest]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LaneToolOverrideRequest {
+  tool : String
+  version : String
+  pins : ArchBinaryPins
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LockArch {
+  LinuxX86_64
+  LinuxAarch64
+  Unsupported(String)
+}
+pub fn LockArch::canonical_name(Self) -> String
+pub fn LockArch::to_code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LockFileEntry {
+  path : String
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LockVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn LockVerdict::as_word(Self) -> String
+pub fn LockVerdict::to_code(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MbtiSummary {
@@ -177,6 +424,25 @@ pub(all) struct OutlineItem {
   file : String
   line : Int32
   signature : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PinDigestState {
+  Missing
+  NeedsRun
+  InvalidFormat(String)
+  ConcreteSha256(String)
+}
+pub fn PinDigestState::to_code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreludePinCheckResult {
+  prelude_path : String
+  verdict : LockVerdict
+  expected_sha256 : String?
+  actual_sha256 : String?
+  moon_prove_allowed : Bool
+  detail : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -202,6 +468,23 @@ pub(all) struct ReferenceLocation {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ReleaseGateFinding {
+  tool : String
+  arch : LockArch
+  verdict : LockVerdict
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseGateReport {
+  arch : LockArch
+  toolchain_digest : String
+  verdict : LockVerdict
+  executed_tools : Array[String]
+  findings : Array[ReleaseGateFinding]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RenameFilePatch {
   path : String
   hunks : Array[RenameHunk]
@@ -211,6 +494,34 @@ pub(all) struct RenameFilePatch {
 pub(all) struct RenameHunk {
   removed : Array[String]
   added : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedLock {
+  lane : String?
+  toolchain_digest : String
+  lock_entries : Array[LockFileEntry]
+  tools : Array[ResolvedToolPin]
+  machine_int_prelude_sha256 : String?
+}
+pub fn ResolvedLock::find_tool(Self, String) -> ResolvedToolPin?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedToolPin {
+  tool : String
+  version : String
+  pins : ArchBinaryPins
+  source_lane : String?
+  overridden : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopedOverrideRecord {
+  lane : String
+  tool : String
+  version : String
+  pins : ArchBinaryPins
+  reason : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -241,6 +552,14 @@ pub(all) struct TestResult {
   failed : Int32
   unsupported : Int32
   failures : Array[TestFailure]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolPinEntry {
+  tool : String
+  version : String
+  pins : ArchBinaryPins
+  artifact_url : String?
 }
 
 #derive(Eq, @debug.Debug)
