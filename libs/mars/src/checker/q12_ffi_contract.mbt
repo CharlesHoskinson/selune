@@ -207,50 +207,6 @@ fn q12_req_json_str(
 }
 
 ///|
-fn q12_req_json_nonneg_int(
-  m : Map[String, Json],
-  ctx : String,
-  key : String,
-) -> Result[Int, String] {
-  match m.get(key) {
-    Some(Number(n, ..)) => {
-      if n.floor() != n {
-        return Err(ctx + ": field '" + key + "' must be an integer")
-      }
-      let iv = n.to_int()
-      if iv < 0 {
-        return Err(ctx + ": field '" + key + "' must be non-negative")
-      }
-      Ok(iv)
-    }
-    Some(_) => Err(ctx + ": field '" + key + "' must be a non-negative integer")
-    None => Err(ctx + ": missing required field '" + key + "'")
-  }
-}
-
-///|
-fn q12_req_json_str_array(
-  m : Map[String, Json],
-  ctx : String,
-  key : String,
-) -> Result[Array[String], String] {
-  match m.get(key) {
-    Some(Array(arr)) => {
-      let out : Array[String] = []
-      for item in arr {
-        match item {
-          String(s) => out.push(s)
-          _ => return Err(ctx + ": array '" + key + "' entries must be strings")
-        }
-      }
-      Ok(out)
-    }
-    Some(_) => Err(ctx + ": field '" + key + "' must be an array of strings")
-    None => Err(ctx + ": missing required field '" + key + "'")
-  }
-}
-
-///|
 fn q12_encode_contract_spec_json(
   sb : StringBuilder,
   spec : ForeignContractSpec,
@@ -2205,111 +2161,213 @@ fn q12_canonicalize_receipt_v2_body_from_root(
 }
 
 ///|
-fn q12_serialize_receipt_v2_json(
+fn q12_verdict_to_ev(v : EvidenceVerdict) -> @ev.EvidenceStatus {
+  match v {
+    Proved => @ev.EvidenceStatus::Proved
+    Passed => @ev.EvidenceStatus::Passed
+    Failed => @ev.EvidenceStatus::Failed
+    Disproved => @ev.EvidenceStatus::Disproved
+    Counterexample => @ev.EvidenceStatus::Counterexample
+    Timeout => @ev.EvidenceStatus::Timeout
+    Unknown => @ev.EvidenceStatus::Unknown
+    Unsupported => @ev.EvidenceStatus::Unsupported
+    Cancelled => @ev.EvidenceStatus::Cancelled
+    ToolError => @ev.EvidenceStatus::ToolError
+  }
+}
+
+///|
+fn q12_ev_to_verdict(v : @ev.EvidenceStatus) -> EvidenceVerdict {
+  match v {
+    @ev.EvidenceStatus::Proved => Proved
+    @ev.EvidenceStatus::Passed => Passed
+    @ev.EvidenceStatus::Failed => Failed
+    @ev.EvidenceStatus::Disproved => Disproved
+    @ev.EvidenceStatus::Counterexample => Counterexample
+    @ev.EvidenceStatus::Timeout => Timeout
+    @ev.EvidenceStatus::Unknown => Unknown
+    @ev.EvidenceStatus::Unsupported => Unsupported
+    @ev.EvidenceStatus::Cancelled => Cancelled
+    @ev.EvidenceStatus::ToolError => ToolError
+  }
+}
+
+///|
+fn q12_level_to_ev(l : EvidenceLevel) -> @ev.EvidenceLevel {
+  match l {
+    L0 => @ev.EvidenceLevel::L0
+    L1 => @ev.EvidenceLevel::L1
+    L2 => @ev.EvidenceLevel::L2
+    L3 => @ev.EvidenceLevel::L3
+  }
+}
+
+///|
+fn q12_ev_to_level(l : @ev.EvidenceLevel) -> EvidenceLevel {
+  match l {
+    @ev.EvidenceLevel::L0 => L0
+    @ev.EvidenceLevel::L1 => L1
+    @ev.EvidenceLevel::L2 => L2
+    @ev.EvidenceLevel::L3 => L3
+  }
+}
+
+///|
+/// Build a canonical shared `libs/evidence` `ReceiptV2` for an
+/// `EasyCryptDischargeReceipt` using ONLY typed `x-*` Q01-05 extension slots (`W2-14`).
+pub fn to_evidence_receipt_v2(
   r : EasyCryptDischargeReceipt,
-  receipt_sha256_opt : String?,
-) -> String {
+) -> Result[@ev.ReceiptV2, String] {
   let checker_digest = t08_sha256_utf8_hex(
     "silverfire-mars-q12-foreign-discharge-v2",
   )
-  // Exact alphabetical top-level key order matching libs/evidence ReceiptV2:
-  // attachments, backend, checker_digest, dirty_count, evidence_level, extensions,
-  // issuer, kind, limits, method, named_assumptions, parent_digests,
-  // per_goal_axioms, provenance, reads, receipt_sha256 (opt), result, row,
-  // schema, toolchain_digest, tree
-  let sb = StringBuilder(capacity=1536)
-  sb.write_string("{\"attachments\":[],\"backend\":")
-  sb.write_string(t08_json_escape(r.backend_raw))
-  sb.write_string(",\"checker_digest\":")
-  sb.write_string(t08_json_escape(checker_digest))
-  sb.write_string(",\"dirty_count\":")
-  sb.write_string(r.dirty_count.to_string())
-  sb.write_string(",\"evidence_level\":")
-  sb.write_string(t08_json_escape(r.claimed_level.to_wire_string()))
-  // Extensions in strict UTF-8 alphabetical key order
-  sb.write_string(",\"extensions\":{\"foreign_contract.abi_calling_convention\":")
-  sb.write_string(t08_json_escape(r.contract.abi_calling_convention))
-  sb.write_string(",\"foreign_contract.alias_discipline\":")
-  sb.write_string(t08_json_escape(r.contract.alias_discipline))
-  sb.write_string(",\"foreign_contract.contract_digest\":")
-  sb.write_string(t08_json_escape(r.contract_digest))
-  sb.write_string(",\"foreign_contract.contract_name\":")
-  sb.write_string(t08_json_escape(r.contract_name))
-  sb.write_string(",\"foreign_contract.dirty_paths\":[")
-  for i = 0; i < r.dirty_paths.length(); i = i + 1 {
-    if i > 0 {
-      sb.write_char(',')
-    }
-    sb.write_string(t08_json_escape(r.dirty_paths[i]))
+  let kind = match @ev.ReceiptKind::parse(r.receipt_kind) {
+    Ok(k) => k
+    Err(_) =>
+      return Err(
+        "W2-14[malformed-receipt]: invalid ReceiptV2 kind '" +
+        r.receipt_kind +
+        "'",
+      )
   }
-  sb.write_string("],\"foreign_contract.easycrypt_proof_file\":")
-  sb.write_string(t08_json_escape(r.easycrypt_proof_file))
-  sb.write_string(",\"foreign_contract.easycrypt_theorem\":")
-  sb.write_string(t08_json_escape(r.easycrypt_theorem))
-  sb.write_string(",\"foreign_contract.jasminc_binary_sha256\":")
-  sb.write_string(t08_json_escape(r.jasminc_binary_sha256))
-  sb.write_string(",\"foreign_contract.jasminc_version\":")
-  sb.write_string(t08_json_escape(r.jasminc_version))
-  sb.write_string(",\"foreign_contract.memory_footprint\":")
-  sb.write_string(t08_json_escape(r.contract.memory_footprint))
-  sb.write_string(",\"foreign_contract.representation_layout\":")
-  sb.write_string(t08_json_escape(r.contract.representation_layout))
-  sb.write_string(",\"foreign_contract.result_contract\":")
-  sb.write_string(t08_json_escape(r.contract.result_contract))
-  sb.write_string(",\"foreign_contract.source_digest\":")
-  sb.write_string(t08_json_escape(r.source_digest))
-  sb.write_string(",\"foreign_contract.symbol_name\":")
-  sb.write_string(t08_json_escape(r.symbol_name))
-  sb.write_string(",\"foreign_contract.target_arch\":")
-  sb.write_string(t08_json_escape(r.target_arch))
-  sb.write_string("},\"issuer\":{\"id\":\"backend-lane:easycrypt\",\"role\":\"backend-lane\"}")
-  sb.write_string(",\"kind\":")
-  sb.write_string(t08_json_escape(r.receipt_kind))
-  sb.write_string(",\"limits\":{\"timeout_s\":300}")
-  sb.write_string(",\"method\":\"easycrypt-foreign-discharge\"")
-  sb.write_string(",\"named_assumptions\":[],\"parent_digests\":[],\"per_goal_axioms\":[]")
-  sb.write_string(",\"provenance\":{\"command\":[\"easycrypt\",")
-  sb.write_string(t08_json_escape(r.easycrypt_proof_file))
-  sb.write_string("],\"exit_code\":0,\"finished_at\":\"1970-01-01T00:00:00Z\",\"host\":\"silverfire-lane\",\"started_at\":\"1970-01-01T00:00:00Z\",\"tool\":\"easycrypt\"}")
-  sb.write_string(",\"reads\":[{\"path\":")
-  sb.write_string(t08_json_escape(r.easycrypt_proof_file))
-  sb.write_string(",\"sha256\":")
-  sb.write_string(t08_json_escape(r.source_digest))
-  sb.write_string("}]")
-  match receipt_sha256_opt {
-    Some(d) => {
-      sb.write_string(",\"receipt_sha256\":")
-      sb.write_string(t08_json_escape(d))
-    }
-    None => ()
+  let extensions : Array[@ev.ExtensionSlot] = [
+    { key: "x-foreign-contract-abi", value: @ev.ExtString(r.contract.abi_calling_convention) },
+    { key: "x-foreign-contract-alias", value: @ev.ExtString(r.contract.alias_discipline) },
+    { key: "x-foreign-contract-digest", value: @ev.ExtString(r.contract_digest) },
+    { key: "x-foreign-contract-dirty-paths", value: @ev.ExtStringArray(r.dirty_paths) },
+    { key: "x-foreign-contract-id", value: @ev.ExtString(r.contract_name) },
+    { key: "x-foreign-contract-jasminc-sha256", value: @ev.ExtString(r.jasminc_binary_sha256) },
+    { key: "x-foreign-contract-jasminc-version", value: @ev.ExtString(r.jasminc_version) },
+    { key: "x-foreign-contract-layout", value: @ev.ExtString(r.contract.representation_layout) },
+    { key: "x-foreign-contract-memory", value: @ev.ExtString(r.contract.memory_footprint) },
+    { key: "x-foreign-contract-proof-file", value: @ev.ExtString(r.easycrypt_proof_file) },
+    { key: "x-foreign-contract-result", value: @ev.ExtString(r.contract.result_contract) },
+    { key: "x-foreign-contract-source-digest", value: @ev.ExtString(r.source_digest) },
+    { key: "x-foreign-contract-symbol", value: @ev.ExtString(r.symbol_name) },
+    { key: "x-foreign-contract-target-arch", value: @ev.ExtString(r.target_arch) },
+    { key: "x-foreign-contract-theorem", value: @ev.ExtString(r.easycrypt_theorem) },
+  ]
+  let reads : Array[@ev.ReadEntry] = [
+    { path: r.easycrypt_proof_file, sha256: r.source_digest },
+  ]
+  match
+    @ev.ReceiptV2::create(
+      kind~,
+      result=q12_verdict_to_ev(r.verdict),
+      evidence_level=q12_level_to_ev(r.claimed_level),
+      tree=r.tree_sha,
+      dirty_count=r.dirty_count,
+      row=r.contract_name,
+      method_name="easycrypt-foreign-discharge",
+      backend=r.backend_raw,
+      checker_digest~,
+      toolchain_digest=r.toolchain_digest,
+      limits={ timeout_s: 300, memory_mb: None, cpu_cores: None },
+      reads~,
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "backend-lane:easycrypt", role: @ev.IssuerRole::BackendLane },
+      provenance={
+        started_at: "1970-01-01T00:00:00Z",
+        finished_at: "1970-01-01T00:00:00Z",
+        exit_code: 0,
+        tool: "easycrypt",
+        command: ["easycrypt", r.easycrypt_proof_file],
+        host: "silverfire-lane",
+      },
+      extensions~,
+    ) {
+    Ok(ev_rec) => Ok(ev_rec)
+    Err(err) =>
+      Err("W2-14[malformed-receipt]: ReceiptV2::create failed: " + q12_ev_err_summary(err))
   }
-  sb.write_string(",\"result\":")
-  sb.write_string(t08_json_escape(r.verdict.to_wire_string()))
-  sb.write_string(",\"row\":")
-  sb.write_string(t08_json_escape(r.contract_name))
-  sb.write_string(",\"schema\":")
-  sb.write_string(t08_json_escape(r.schema))
-  sb.write_string(",\"toolchain_digest\":")
-  sb.write_string(t08_json_escape(r.toolchain_digest))
-  sb.write_string(",\"tree\":")
-  sb.write_string(t08_json_escape(r.tree_sha))
-  sb.write_char('}')
-  sb.to_string()
+}
+
+///|
+fn q12_ev_err_summary(err : @ev.ReceiptError) -> String {
+  match err {
+    @ev.ReceiptSelfDigestMismatch(expected~, actual~) =>
+      "ReceiptV2 SHA-256 seal mismatch (claimed='" +
+      actual +
+      "', computed='" +
+      expected +
+      "')"
+    @ev.UntypedExtensionSlot(key~, detail~) =>
+      "Q01-05 untyped or non-x-* extension slot '" + key + "': " + detail
+    @ev.DuplicateExtensionKey(k) => "duplicate extension slot '" + k + "'"
+    @ev.InvalidReceiptSchema(s) => "invalid schema '" + s + "'"
+    @ev.InvalidReceiptKind(k) => "invalid kind '" + k + "'"
+    @ev.InvalidVerdictWord(w) => "invalid verdict word '" + w + "'"
+    @ev.InvalidEvidenceLevel(l) => "invalid evidence_level '" + l + "'"
+    @ev.InvalidIssuerRole(r) => "invalid issuer role '" + r + "'"
+    @ev.MissingRequiredField(f) => "missing required field '" + f + "'"
+    @ev.InvalidFieldValue(field~, detail~) =>
+      "invalid field '" + field + "': " + detail
+    @ev.InvalidJson(msg) => "invalid JSON: " + msg
+    _ => "shared ReceiptV2 validation rejected receipt"
+  }
+}
+
+///|
+fn q12_req_ext_string(
+  exts : Array[@ev.ExtensionSlot],
+  mal : String,
+  key : String,
+) -> Result[String, String] {
+  for slot in exts {
+    if slot.key == key {
+      match slot.value {
+        @ev.ExtString(s) => return Ok(s)
+        _ =>
+          return Err(
+            mal + ": extension slot '" + key + "' must have type 'string'",
+          )
+      }
+    }
+  }
+  Err(mal + ": missing required typed extension slot '" + key + "'")
+}
+
+///|
+fn q12_req_ext_string_array(
+  exts : Array[@ev.ExtensionSlot],
+  mal : String,
+  key : String,
+) -> Result[Array[String], String] {
+  for slot in exts {
+    if slot.key == key {
+      match slot.value {
+        @ev.ExtStringArray(arr) => return Ok(arr)
+        _ =>
+          return Err(
+            mal +
+            ": extension slot '" +
+            key +
+            "' must have type 'string_array'",
+          )
+      }
+    }
+  }
+  Err(mal + ": missing required typed extension slot '" + key + "'")
 }
 
 ///|
 /// Compute the canonical `silverfire-evidence/2` (`ReceiptV2`) self-digest SHA-256
-/// over the canonical JSON body (UTF-8 sorted keys, excluding `receipt_sha256`).
+/// through the shared `libs/evidence` `ReceiptV2` encoder (`W2-14`).
 pub fn compute_easycrypt_discharge_receipt_sha256(
   r : EasyCryptDischargeReceipt,
 ) -> String {
-  t08_sha256_utf8_hex(q12_serialize_receipt_v2_json(r, None))
+  match to_evidence_receipt_v2(r) {
+    Ok(ev_rec) => ev_rec.receipt_sha256()
+    Err(_) => ""
+  }
 }
 
 ///|
 /// Re-seal a canonical `ReceiptV2` JSON document after modifying a payload field
-/// (such as `tree` in a stale-tree negative control) so the outer envelope and
-/// `receipt_sha256` seal remain 100% valid (`W2-14`).
+/// (such as `tree` in a stale-tree negative control) and verify the resulting
+/// bytes through the shared `libs/evidence` `ReceiptV2` decoder (`W2-14`).
 pub fn reseal_receipt_v2_json(raw : String) -> Result[String, String] {
   let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
     _ => return Err("W2-14[malformed-receipt]: invalid JSON")
@@ -2326,12 +2384,17 @@ pub fn reseal_receipt_v2_json(raw : String) -> Result[String, String] {
   updated["receipt_sha256"] = Json::string(seal)
   let sb = StringBuilder(capacity=raw.length() + 96)
   q12_write_canonical_json_value(sb, Json::object(updated))
-  Ok(sb.to_string())
+  let candidate = sb.to_string()
+  match @ev.parse_receipt_v2_json(candidate) {
+    Ok(ev_rec) => Ok(ev_rec.to_canonical_json())
+    Err(err) =>
+      Err("W2-14[malformed-receipt]: re-sealed JSON failed shared ReceiptV2 decode: " + q12_ev_err_summary(err))
+  }
 }
 
 ///|
 /// Construct an `EasyCryptDischargeReceipt` with its canonical `contract_digest`
-/// and canonical `ReceiptV2` `receipt_sha256` seal populated.
+/// and canonical shared `libs/evidence` `ReceiptV2` `receipt_sha256` seal populated.
 pub fn make_easycrypt_discharge_receipt(
   backend : BackendKind,
   verdict : EvidenceVerdict,
@@ -2382,281 +2445,172 @@ pub fn make_easycrypt_discharge_receipt(
 
 ///|
 /// Serialize an `EasyCryptDischargeReceipt` to the canonical sealed `ReceiptV2`
-/// JSON envelope (`silverfire-evidence/2`, `Q01-01`, `Q12-02`, `W2-14`).
+/// JSON envelope via the shared `libs/evidence` `ReceiptV2` encoder (`Q01-01`,
+/// `Q01-05`, `Q12-02`, `W2-14`) using ONLY typed `x-*` extension slots.
 pub fn encode_easycrypt_discharge_receipt_json(
   r : EasyCryptDischargeReceipt,
 ) -> String {
-  q12_serialize_receipt_v2_json(r, Some(r.receipt_sha256))
+  match to_evidence_receipt_v2(r) {
+    Ok(ev_rec) => ev_rec.to_canonical_json()
+    Err(_) => "{}"
+  }
 }
 
 ///|
 /// Decode and cryptographically verify a canonical sealed `ReceiptV2` JSON
-/// envelope (`silverfire-evidence/2`, `Q01-01`/`Q01-03`, `Q12-02`/`Q12-03`,
-/// `W2-14`) with bound `foreign_contract.*` extension fields under the seal.
+/// envelope through the SHARED `libs/evidence` `@ev.parse_receipt_v2_json`
+/// decoder (`silverfire-evidence/2`, `Q01-01`/`Q01-05`, `Q12-02`/`Q12-03`,
+/// `W2-14`) using ONLY typed `x-foreign-contract-*` extension slots.
 ///
-/// Distinguishes `[malformed-receipt]` (missing/invalid canonical `ReceiptV2`
-/// structure) from `[invalid-seal]` (cryptographic `receipt_sha256` mismatch),
-/// so a valid re-sealed stale-tree `ReceiptV2` decodes cleanly and fails
-/// specifically at `tree-oid-mismatch`.
+/// Rejects legacy untyped `foreign_contract.*` keys fail-closed via `Q01-05`.
+/// Distinguishes `[malformed-receipt]` from `[invalid-seal]` so a valid
+/// re-sealed stale-tree `ReceiptV2` decodes cleanly at both `@ev` and MARS
+/// and fails specifically at `tree-oid-mismatch`.
 pub fn decode_easycrypt_discharge_receipt_json(
   raw : String,
 ) -> Result[EasyCryptDischargeReceipt, String] {
   let mal = "W2-14[malformed-receipt]"
-  let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
-    _ => return Err(mal + ": invalid JSON in ReceiptV2 envelope")
+  let ev_rec = match @ev.parse_receipt_v2_json(raw) {
+    Ok(r) => r
+    Err(@ev.ReceiptSelfDigestMismatch(expected~, actual~)) =>
+      return Err(
+        "W2-14[invalid-seal]: ReceiptV2 SHA-256 seal mismatch (claimed='" +
+        actual +
+        "', computed='" +
+        expected +
+        "')",
+      )
+    Err(err) => return Err(mal + ": " + q12_ev_err_summary(err))
   }
-  guard parsed is Object(m) else {
-    return Err(mal + ": ReceiptV2 root must be a JSON object")
+  match ev_rec.verify_self_digest() {
+    Ok(_) => ()
+    Err(@ev.ReceiptSelfDigestMismatch(expected~, actual~)) =>
+      return Err(
+        "W2-14[invalid-seal]: ReceiptV2 SHA-256 seal mismatch (claimed='" +
+        actual +
+        "', computed='" +
+        expected +
+        "')",
+      )
+    Err(err) => return Err(mal + ": " + q12_ev_err_summary(err))
   }
-  let schema = match q12_req_json_str(m, mal, "schema") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let receipt_kind = match q12_req_json_str(m, mal, "kind") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let receipt_sha256 = match q12_req_json_str(m, mal, "receipt_sha256") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  if !dp_is_lower_hex_64(receipt_sha256) {
-    return Err(
-      "W2-14[invalid-seal]: ReceiptV2 receipt_sha256 must be 64 lower-hex chars (got '" +
-      receipt_sha256 +
-      "')",
-    )
-  }
-  // Verify canonical ReceiptV2 seal BEFORE interpreting payload fields (Q01-08, W2-14)
-  let canonical_body = q12_canonicalize_receipt_v2_body_from_root(m)
-  let computed_sha = t08_sha256_utf8_hex(canonical_body)
-  if receipt_sha256 != computed_sha {
-    return Err(
-      "W2-14[invalid-seal]: ReceiptV2 SHA-256 seal mismatch (claimed='" +
-      receipt_sha256 +
-      "', computed='" +
-      computed_sha +
-      "')",
-    )
-  }
-  // Validate canonical ReceiptV2 outer structure (issuer, reads, limits, provenance)
-  match m.get("issuer") {
-    Some(Object(iss)) => {
-      let iss_id = match q12_req_json_str(iss, mal, "id") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      let iss_role = match q12_req_json_str(iss, mal, "role") {
-        Ok(v) => v
-        Err(e) => return Err(e)
-      }
-      if dp_is_blank(iss_id) || iss_role != "backend-lane" {
-        return Err(
-          mal +
-          ": ReceiptV2 evidence issuer must have non-empty id and role='backend-lane'",
-        )
-      }
-    }
-    _ => return Err(mal + ": ReceiptV2 missing required object 'issuer'")
-  }
-  match m.get("limits") {
-    Some(Object(_)) => ()
-    _ => return Err(mal + ": ReceiptV2 missing required object 'limits'")
-  }
-  match m.get("provenance") {
-    Some(Object(_)) => ()
-    _ => return Err(mal + ": ReceiptV2 missing required object 'provenance'")
-  }
-  let reads_ok = match m.get("reads") {
-    Some(Array(arr)) => {
-      if arr.is_empty() {
-        return Err(mal + ": ReceiptV2 'reads' array must be non-empty")
-      }
-      let mut all_valid = true
-      for item in arr {
-        match item {
-          Object(rm) => {
-            let rp = match q12_req_json_str(rm, mal, "path") {
-              Ok(v) => v
-              Err(e) => return Err(e)
-            }
-            let rs = match q12_req_json_str(rm, mal, "sha256") {
-              Ok(v) => v
-              Err(e) => return Err(e)
-            }
-            if dp_is_blank(rp) || !dp_is_lower_hex_64(rs) {
-              all_valid = false
-            }
-          }
-          _ => return Err(mal + ": ReceiptV2 'reads' entries must be objects")
-        }
-      }
-      all_valid
-    }
-    _ => return Err(mal + ": ReceiptV2 missing required array 'reads'")
-  }
-  if !reads_ok {
-    return Err(mal + ": ReceiptV2 'reads' entries must have non-empty path and 64-hex sha256")
-  }
-  let backend_raw = match q12_req_json_str(m, mal, "backend") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let backend = parse_backend_kind(backend_raw)
-  let verdict_raw = match q12_req_json_str(m, mal, "result") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  if verdict_raw == Q04_NEEDS_RUN_STATUS {
+  if dp_is_blank(ev_rec.issuer().id) ||
+    ev_rec.issuer().role != @ev.IssuerRole::BackendLane {
     return Err(
       mal +
-      ": NEEDS-RUN is a coordinator report status and is forbidden as a ReceiptV2 result",
+      ": ReceiptV2 evidence issuer must have non-empty id and role='backend-lane'",
     )
   }
-  let verdict = match parse_evidence_verdict(verdict_raw) {
-    Some(v) => v
-    None =>
+  let reads = ev_rec.reads()
+  if reads.is_empty() {
+    return Err(mal + ": ReceiptV2 'reads' array must be non-empty")
+  }
+  for rd in reads {
+    if dp_is_blank(rd.path) || !dp_is_lower_hex_64(rd.sha256) {
       return Err(
         mal +
-        ": ReceiptV2 result '" +
-        verdict_raw +
-        "' is outside the 10-word EvidenceVerdict vocabulary",
+        ": ReceiptV2 'reads' entries must have non-empty path and 64-hex sha256",
       )
+    }
   }
-  let level_raw = match q12_req_json_str(m, mal, "evidence_level") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let claimed_level = match parse_evidence_level(level_raw) {
-    Some(l) => l
-    None =>
-      return Err(
-        mal +
-        ": ReceiptV2 evidence_level '" +
-        level_raw +
-        "' is outside L0..L3",
-      )
-  }
-  let tree_sha = match q12_req_json_str(m, mal, "tree") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let dirty_count = match q12_req_json_nonneg_int(m, mal, "dirty_count") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let toolchain_digest = match q12_req_json_str(m, mal, "toolchain_digest") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let row_field = match q12_req_json_str(m, mal, "row") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let ext_map = match m.get("extensions") {
-    Some(Object(em)) => em
-    _ =>
-      return Err(
-        mal +
-        ": ReceiptV2 missing required 'extensions' object carrying foreign_contract.* bindings",
-      )
-  }
+  let exts = ev_rec.extensions()
   let dirty_paths = match
-    q12_req_json_str_array(ext_map, mal, "foreign_contract.dirty_paths") {
+    q12_req_ext_string_array(exts, mal, "x-foreign-contract-dirty-paths") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let target_arch = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.target_arch") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-target-arch") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let jasminc_version = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.jasminc_version") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-jasminc-version") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let jasminc_binary_sha256 = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.jasminc_binary_sha256") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-jasminc-sha256") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let easycrypt_proof_file = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.easycrypt_proof_file") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-proof-file") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let easycrypt_theorem = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.easycrypt_theorem") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-theorem") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let contract_name = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.contract_name") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-id") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  if row_field != contract_name {
+  if ev_rec.row() != contract_name {
     return Err(
       mal +
       ": ReceiptV2 row ('" +
-      row_field +
-      "') disagrees with extensions foreign_contract.contract_name ('" +
+      ev_rec.row() +
+      "') disagrees with extension x-foreign-contract-id ('" +
       contract_name +
       "')",
     )
   }
   let symbol_name = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.symbol_name") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-symbol") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let abi_calling_convention = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.abi_calling_convention") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-abi") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let representation_layout = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.representation_layout") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-layout") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let alias_discipline = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.alias_discipline") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-alias") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let memory_footprint = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.memory_footprint") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-memory") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let result_contract = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.result_contract") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-result") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let contract_digest = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.contract_digest") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-digest") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   let source_digest = match
-    q12_req_json_str(ext_map, mal, "foreign_contract.source_digest") {
+    q12_req_ext_string(exts, mal, "x-foreign-contract-source-digest") {
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let backend_raw = ev_rec.backend()
   Ok({
-    schema,
-    receipt_kind,
-    backend,
+    schema: ev_rec.schema(),
+    receipt_kind: ev_rec.kind().as_str(),
+    backend: parse_backend_kind(backend_raw),
     backend_raw,
-    verdict,
-    claimed_level,
-    tree_sha,
-    dirty_count,
+    verdict: q12_ev_to_verdict(ev_rec.result()),
+    claimed_level: q12_ev_to_level(ev_rec.evidence_level()),
+    tree_sha: ev_rec.tree(),
+    dirty_count: ev_rec.dirty_count(),
     dirty_paths,
-    toolchain_digest,
+    toolchain_digest: ev_rec.toolchain_digest(),
     target_arch,
     jasminc_version,
     jasminc_binary_sha256,
@@ -2673,7 +2627,7 @@ pub fn decode_easycrypt_discharge_receipt_json(
     },
     contract_digest,
     source_digest,
-    receipt_sha256,
+    receipt_sha256: ev_rec.receipt_sha256(),
   })
 }
 

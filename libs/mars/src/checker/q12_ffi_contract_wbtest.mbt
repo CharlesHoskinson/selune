@@ -490,8 +490,8 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
 
   // Tampered JSON bytes (fails canonical ReceiptV2 seal verification before discharge) -> REJECTED
   let tampered_json = raw_json.replace(
-    old="\"foreign_contract.easycrypt_theorem\":\"sfj_k1_fp_mul_correct\"",
-    new="\"foreign_contract.easycrypt_theorem\":\"forged_thm\"",
+    old="\"x-foreign-contract-theorem\":{\"type\":\"string\",\"value\":\"sfj_k1_fp_mul_correct\"}",
+    new="\"x-foreign-contract-theorem\":{\"type\":\"string\",\"value\":\"forged_thm\"}",
   )
   let r_tamp = discharge_foreign_contract_from_json(b, tampered_json, ctx)
   assert_false(r_tamp.ok)
@@ -499,7 +499,11 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
   assert_true(r_tamp.rejection_codes.contains(InvalidSeal))
   assert_true(r_tamp.rejection_codes.contains(InvalidReceiptDigest))
 
-  // W2-14: Mutate ONLY tree in the exact valid ReceiptV2 JSON and re-seal cleanly -> fails specifically with TreeOidMismatch!
+  // W2-14: Verify identical bytes decode cleanly through shared @ev.parse_receipt_v2_json
+  assert_true(@ev.parse_receipt_v2_json(raw_json) is Ok(_))
+  assert_false(raw_json.contains("foreign_contract."))
+
+  // W2-14: Mutate ONLY tree in the exact valid ReceiptV2 JSON and re-seal cleanly -> passes @ev decode/seal AND fails specifically with TreeOidMismatch!
   let resealed_stale_json = match
     reseal_receipt_v2_json(
       raw_json.replace(old=q12_test_tree(), new=q12_test_other_tree()),
@@ -507,6 +511,7 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
     Ok(s) => s
     Err(e) => fail("reseal_receipt_v2_json failed: " + e)
   }
+  assert_true(@ev.parse_receipt_v2_json(resealed_stale_json) is Ok(_))
   let r_resealed_stale = discharge_foreign_contract_from_json(
     b, resealed_stale_json, ctx,
   )
@@ -514,6 +519,30 @@ test "Q12-02: Same-tree clean EasyCrypt proved Receipt discharges to L2; stale/d
   assert_eq(r_resealed_stale.status, ProvisionalGiven)
   assert_eq(r_resealed_stale.evidence_level, L0)
   assert_eq(r_resealed_stale.rejection_codes, [TreeOidMismatch])
+
+  // W2-14: Legacy untyped foreign_contract.* key receipt MUST be rejected by BOTH @ev AND discharge!
+  let legacy_body = "{\"attachments\":[],\"backend\":\"easycrypt\",\"checker_digest\":\"" +
+    t08_sha256_utf8_hex("silverfire-mars-q12-foreign-discharge-v2") +
+    "\",\"dirty_count\":0,\"evidence_level\":\"L2\",\"extensions\":{\"foreign_contract.contract_name\":\"fc.sfj_k1_fp_mul\",\"foreign_contract.easycrypt_theorem\":\"sfj_k1_fp_mul_correct\"},\"issuer\":{\"id\":\"backend-lane:easycrypt\",\"role\":\"backend-lane\"},\"kind\":\"evidence\",\"limits\":{\"timeout_s\":300},\"method\":\"easycrypt-foreign-discharge\",\"named_assumptions\":[],\"parent_digests\":[],\"per_goal_axioms\":[],\"provenance\":{\"command\":[\"easycrypt\"],\"exit_code\":0,\"finished_at\":\"1970-01-01T00:00:00Z\",\"host\":\"silverfire-lane\",\"started_at\":\"1970-01-01T00:00:00Z\",\"tool\":\"easycrypt\"},\"reads\":[{\"path\":\"proofs/ec/secp256k1_fp_mul.ec\",\"sha256\":\"" +
+    q12_test_source_digest() +
+    "\"}],\"result\":\"proved\",\"row\":\"fc.sfj_k1_fp_mul\",\"schema\":\"silverfire-evidence/2\",\"toolchain_digest\":\"" +
+    q12_test_tc_digest() +
+    "\",\"tree\":\"" +
+    q12_test_tree() +
+    "\"}"
+  let legacy_sha = t08_sha256_utf8_hex(legacy_body)
+  let legacy_sealed = legacy_body.replace(
+    old="\"result\":\"proved\"",
+    new="\"receipt_sha256\":\"" + legacy_sha + "\",\"result\":\"proved\"",
+  )
+  assert_true(
+    @ev.parse_receipt_v2_json(legacy_sealed)
+      is Err(@ev.UntypedExtensionSlot(..)),
+  )
+  let r_legacy = discharge_foreign_contract_from_json(b, legacy_sealed, ctx)
+  assert_false(r_legacy.ok)
+  assert_eq(r_legacy.evidence_level, L0)
+  assert_true(r_legacy.rejection_codes.contains(MalformedReceipt))
 }
 
 ///|

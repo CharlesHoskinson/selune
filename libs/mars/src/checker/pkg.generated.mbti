@@ -2,6 +2,7 @@
 package "hoskinson/agentic_mars/src/checker"
 
 import {
+  "hoskinson/agentic_evidence",
   "hoskinson/agentic_mars/src/syntax",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -275,6 +276,8 @@ pub fn reseal_receipt_v2_json(String) -> Result[String, String]
 pub fn select_uses_any_member(Int32, Array[String], Array[String], Map[String, ClosureStatus], Map[String, EvidenceLevel], Map[String, Array[String]]) -> UsesAnySelection?
 
 pub fn source_contains_symbol(String, String) -> Bool
+
+pub fn to_evidence_receipt_v2(EasyCryptDischargeReceipt) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
 

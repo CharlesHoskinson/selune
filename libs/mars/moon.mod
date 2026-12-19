@@ -4,5 +4,6 @@ description = "Native MoonBit 1.0 RC1 compiler, checker, and emitter for MARS 1.
 license = "Apache-2.0"
 
 import {
+  "hoskinson/agentic_evidence@0.1.0",
   "moonbitlang/x@0.5.9",
 }

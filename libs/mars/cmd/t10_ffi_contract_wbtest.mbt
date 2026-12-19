@@ -449,8 +449,14 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   )
   let valid_json = @checker.encode_easycrypt_discharge_receipt_json(valid_rec)
 
-  // Assert canonical ReceiptV2 envelope keys (NOT legacy custom receipt_kind/verdict/claimed_level/tree_sha!)
+  // Assert canonical ReceiptV2 envelope keys AND shared @ev.parse_receipt_v2_json acceptance (W2-14 r3!)
   assert_true(valid_json.contains("\"schema\":\"silverfire-evidence/2\""))
+  match @ev.parse_receipt_v2_json(valid_json) {
+    Ok(ev_rec) => assert_true(ev_rec.verify_self_digest() is Ok(_))
+    Err(_) => fail("W2-14 r3 failure: shared @ev.parse_receipt_v2_json rejected valid_json")
+  }
+  assert_true(valid_json.contains("\"x-foreign-contract-id\":{\"type\":\"string\",\"value\":\"fc.sfj_k1_fp_mul\"}"))
+  assert_false(valid_json.contains("foreign_contract."))
   assert_true(valid_json.contains("\"kind\":\"evidence\""))
   assert_true(valid_json.contains("\"result\":\"proved\""))
   assert_true(valid_json.contains("\"evidence_level\":\"L2\""))
@@ -495,7 +501,8 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   assert_true(out_ok.contains("\"discharged\":true"))
   assert_true(out_ok.contains("\"level\":\"L2\""))
 
-  // Negative 1: take the EXACT valid sealed ReceiptV2 JSON, change ONLY tree, and re-seal cleanly -> MUST fail specifically with tree-oid-mismatch!
+  // Negative 1: take the EXACT valid sealed ReceiptV2 JSON, change ONLY tree, and re-seal cleanly ->
+  // passes shared @ev.parse_receipt_v2_json decode/seal check AND fails specifically with tree-oid-mismatch!
   let resealed_stale_json = match
     @checker.reseal_receipt_v2_json(
       valid_json.replace(old=tree_oid, new=other_tree),
@@ -504,6 +511,13 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
     Err(e) => {
       host_rm_rf(tmp)
       fail("reseal_receipt_v2_json failed: " + e)
+    }
+  }
+  match @ev.parse_receipt_v2_json(resealed_stale_json) {
+    Ok(ev_stale) => assert_true(ev_stale.verify_self_digest() is Ok(_))
+    Err(_) => {
+      host_rm_rf(tmp)
+      fail("expected re-sealed stale ReceiptV2 to pass shared @ev decode/seal check")
     }
   }
   let stale_p = tmp + "/stale_v2.json"
@@ -624,6 +638,44 @@ test "W2-14: Canonical sealed ReceiptV2 envelope discharges at L2, stale re-seal
   assert_true(out_pass.contains("\"discharged\":false"))
   assert_true(out_pass.contains("\"level\":\"L0\""))
   assert_true(out_pass.contains("non-proved-verdict"))
+
+  // Negative 4 (W2-14 r3): legacy untyped foreign_contract.* key receipt MUST be rejected by BOTH @ev AND discharge-foreign-contract!
+  let legacy_body = "{\"attachments\":[],\"backend\":\"easycrypt\",\"checker_digest\":\"" +
+    @ev.sha256_utf8_hex("silverfire-mars-q12-foreign-discharge-v2") +
+    "\",\"dirty_count\":0,\"evidence_level\":\"L2\",\"extensions\":{\"foreign_contract.contract_name\":\"fc.sfj_k1_fp_mul\",\"foreign_contract.easycrypt_theorem\":\"sfj_k1_fp_mul_spec_eq\"},\"issuer\":{\"id\":\"backend-lane:easycrypt\",\"role\":\"backend-lane\"},\"kind\":\"evidence\",\"limits\":{\"timeout_s\":300},\"method\":\"easycrypt-foreign-discharge\",\"named_assumptions\":[],\"parent_digests\":[],\"per_goal_axioms\":[],\"provenance\":{\"command\":[\"easycrypt\"],\"exit_code\":0,\"finished_at\":\"1970-01-01T00:00:00Z\",\"host\":\"silverfire-lane\",\"started_at\":\"1970-01-01T00:00:00Z\",\"tool\":\"easycrypt\"},\"reads\":[{\"path\":\"libs/crypto_jasmin/proofs/ec/secp256k1_fp_mul.ec\",\"sha256\":\"" +
+    boundary.contract_digest +
+    "\"}],\"result\":\"proved\",\"row\":\"fc.sfj_k1_fp_mul\",\"schema\":\"silverfire-evidence/2\",\"toolchain_digest\":\"" +
+    tc_digest +
+    "\",\"tree\":\"" +
+    tree_oid +
+    "\"}"
+  let legacy_sha = @ev.sha256_utf8_hex(legacy_body)
+  let legacy_json = legacy_body.replace(
+    old="\"result\":\"proved\"",
+    new="\"receipt_sha256\":\"" + legacy_sha + "\",\"result\":\"proved\"",
+  )
+  assert_true(
+    @ev.parse_receipt_v2_json(legacy_json)
+      is Err(@ev.UntypedExtensionSlot(..)),
+  )
+  let legacy_p = tmp + "/legacy_untyped_v2.json"
+  @fs.write_string_to_file(legacy_p, legacy_json) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write legacy_untyped_v2.json failed")
+    }
+  }
+  let (rc_leg, out_leg) = exec_mars_inproc([
+    "mars1", "discharge-foreign-contract", "--manifest", manifest_path, "--contract",
+    "fc.sfj_k1_fp_mul", "--source", linked_mbt, "--repo-root", "../..", "--receipt",
+    legacy_p, "--expected-theorem", "sfj_k1_fp_mul_spec_eq", "--toolchain-lock",
+    lock_path, "--tree", tree_oid, "--jasminc-sha256", pinned_jasminc_sha,
+    "--format", "json",
+  ])
+  assert_true(rc_leg != 0)
+  assert_true(out_leg.contains("\"discharged\":false"))
+  assert_true(out_leg.contains("\"level\":\"L0\""))
+  assert_true(out_leg.contains("malformed-receipt"))
 
   host_rm_rf(tmp)
 }

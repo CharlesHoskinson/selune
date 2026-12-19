@@ -1,4 +1,5 @@
 import {
+  "hoskinson/agentic_evidence" @ev,
   "hoskinson/agentic_mars/src/syntax",
   "hoskinson/agentic_mars/src/checker/proofs",
   "moonbitlang/core/debug",
