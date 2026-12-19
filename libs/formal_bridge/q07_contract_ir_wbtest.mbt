@@ -441,6 +441,10 @@ test "Q07-04 & Q07-05: ContractRowIR identity & semantic fields, canonical JSON 
       "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
       "sfj_k1_fp_mul",
       "export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp)",
+      memory_footprint="read:ap[0..32],bp[0..32];write:rp[0..32]",
+      alias_discipline="out_may_alias_inputs",
+      representation_layout="u64[4]_le_canonical",
+      foreign_contract_ref="fc.sfj_k1_fp_mul",
     ),
     source_digest=sha256_utf8_hex("body v1"),
     tree_oid=q07_test_tree(),
@@ -1101,5 +1105,198 @@ test "W3-07 (formal_bridge): qualified MoonBit Foo::a/Foo::b identity, validated
       ffi_contracts_json=dup_manifest,
     )
     is Err(_),
+  )
+}
+
+///|
+test "W3-08 (formal_bridge): rejects body digest relabeled as interface with refreshed hashes and weakened goals hiding required strings in comments, while retaining genuine body-only edit and WhyML controls" {
+  let reg = try_default_release_language_adapter_registry().unwrap()
+  let callee_v1_src =
+    #|/// @contract-id row.w308.callee
+    #|/// @requires x >= 0
+    #|/// @ensures res >= x
+    #|pub fn inc(x : Int) -> Int { x + 1 }
+  let callee_v2_src =
+    #|/// @contract-id row.w308.callee
+    #|/// @requires x >= 0
+    #|/// @ensures res >= x
+    #|pub fn inc(x : Int) -> Int { let y = x + 2; y - 1 }
+  let callee_v1 = reg.parse_contract_rows(
+    "moonbit",
+    "libs/demo/w308_callee.mbt",
+    callee_v1_src,
+    q07_test_tree(),
+  ).unwrap()[0]
+  let callee_v2 = reg.parse_contract_rows(
+    "moonbit",
+    "libs/demo/w308_callee.mbt",
+    callee_v2_src,
+    q07_test_tree(),
+  ).unwrap()[0]
+  assert_eq(callee_v1.interface_digest, callee_v2.interface_digest)
+  assert_eq(callee_v1.contract_digest, callee_v2.contract_digest)
+
+  // Attack A: Relabel body digest as interface_digest + refresh contract_digest & caller dep
+  let fake_body_digest = sha256_utf8_hex("{ x + 1 }")
+  let relabeled_callee = make_contract_row_ir(
+    id=callee_v1.id,
+    target=callee_v1.target,
+    module_path=callee_v1.module_path,
+    symbol=callee_v1.symbol,
+    stable_goal_alias=callee_v1.stable_goal_alias,
+    interface_digest=fake_body_digest,
+    source_digest=callee_v1.source_digest,
+    tree_oid=callee_v1.tree_oid,
+    scope=callee_v1.scope,
+    signature=callee_v1.signature,
+    semantic_profile=callee_v1.semantic_profile,
+    preconditions=callee_v1.preconditions,
+    postconditions=callee_v1.postconditions,
+    effects=callee_v1.effects,
+    memory_footprint=callee_v1.memory_footprint,
+    alias_discipline=callee_v1.alias_discipline,
+    representation_layout=callee_v1.representation_layout,
+    foreign_contract_ref=callee_v1.foreign_contract_ref,
+  )
+  assert_true(validate_contract_row_ir(relabeled_callee) is Err(_))
+  let refreshed_caller = make_contract_row_ir(
+    id="row.w308.caller",
+    target="moonbit",
+    module_path="libs/demo/w308_caller.mbt",
+    symbol="call_inc",
+    stable_goal_alias="sf.goal.moonbit.call_inc",
+    interface_digest=compute_interface_digest_canonical(
+      "moonbit", "libs/demo/w308_caller.mbt", "call_inc", "pub fn call_inc(x : Int) -> Int",
+    ),
+    source_digest=sha256_utf8_hex("pub fn call_inc(x : Int) -> Int { inc(x) }"),
+    tree_oid=q07_test_tree(),
+    scope="implementation",
+    signature="pub fn call_inc(x : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["x >= 0"],
+    postconditions=["res >= x"],
+    effects=["pure"],
+    dependencies=[
+      {
+        callee_row_id: relabeled_callee.id,
+        digest_kind: CALLER_BINDING_KIND_INTERFACE_DIGEST,
+        callee_interface_digest: relabeled_callee.interface_digest,
+        callee_contract_digest: relabeled_callee.contract_digest,
+      },
+    ],
+    uses=[relabeled_callee.id],
+  )
+  assert_true(
+    bind_caller_to_interface_digest(refreshed_caller, [relabeled_callee]).verdict ==
+    VerdictFailed,
+  )
+
+  // Honest caller stays valid across genuine body-only edit callee_v2
+  let honest_caller = make_contract_row_ir(
+    id="row.w308.caller_ok",
+    target="moonbit",
+    module_path="libs/demo/w308_caller.mbt",
+    symbol="call_inc_ok",
+    stable_goal_alias="sf.goal.moonbit.call_inc_ok",
+    interface_digest=compute_interface_digest_canonical(
+      "moonbit", "libs/demo/w308_caller.mbt", "call_inc_ok", "pub fn call_inc_ok(x : Int) -> Int",
+    ),
+    source_digest=sha256_utf8_hex("pub fn call_inc_ok(x : Int) -> Int { inc(x) }"),
+    tree_oid=q07_test_tree(),
+    scope="implementation",
+    signature="pub fn call_inc_ok(x : Int) -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=["x >= 0"],
+    postconditions=["res >= x"],
+    effects=["pure"],
+    dependencies=[
+      {
+        callee_row_id: callee_v1.id,
+        digest_kind: CALLER_BINDING_KIND_INTERFACE_DIGEST,
+        callee_interface_digest: callee_v1.interface_digest,
+        callee_contract_digest: callee_v1.contract_digest,
+      },
+    ],
+    uses=[callee_v1.id],
+  )
+  assert_true(
+    bind_caller_to_interface_digest(honest_caller, [callee_v2]).verdict ==
+    VerdictPassed,
+  )
+
+  // Attack B: Weakened Lean4 goal hiding required strings ONLY in comments, with refreshed translation_check digests
+  let honest_lean = project_contract_row_to_prover_goal(
+    callee_v1,
+    ProverLean4,
+  ).unwrap()
+  assert_true(
+    verify_definition_translation(callee_v1, honest_lean).verdict ==
+    VerdictPassed,
+  )
+  let weakened_lean_syntax = "-- " +
+    callee_v1.stable_goal_alias +
+    " x >= 0 res >= x\n/- res >= x -/\ntheorem " +
+    callee_v1.stable_goal_alias +
+    " : True := trivial"
+  let orig_chk = honest_lean.translation_check.unwrap()
+  let forged_chk_draft : DefinitionTranslationCheck = {
+    ..orig_chk,
+    projected_goal_digest: sha256_utf8_hex(weakened_lean_syntax),
+    check_digest: "",
+  }
+  let forged_chk : DefinitionTranslationCheck = {
+    ..forged_chk_draft,
+    check_digest: compute_translation_check_digest(forged_chk_draft),
+  }
+  let weakened_lean : ProjectedProverGoal = {
+    ..honest_lean,
+    native_goal_syntax: weakened_lean_syntax,
+    translation_check: Some(forged_chk),
+  }
+  assert_true(
+    verify_definition_translation(callee_v1, weakened_lean).verdict ==
+    VerdictFailed,
+  )
+
+  // Also reject EasyCrypt weakened goal hiding preconditions/postconditions inside (* ... *) comments
+  let honest_ec = project_contract_row_to_prover_goal(
+    callee_v1,
+    ProverEasyCrypt,
+  ).unwrap()
+  assert_true(
+    verify_definition_translation(callee_v1, honest_ec).verdict ==
+    VerdictPassed,
+  )
+  let weak_ec_syn = "(* " +
+    callee_v1.stable_goal_alias +
+    " x >= 0 res >= x *)\nlemma " +
+    callee_v1.stable_goal_alias +
+    " : hoare [ M.inc : true ==> true ]."
+  let ec_orig_chk = honest_ec.translation_check.unwrap()
+  let ec_forged_draft : DefinitionTranslationCheck = {
+    ..ec_orig_chk,
+    projected_goal_digest: sha256_utf8_hex(weak_ec_syn),
+    check_digest: "",
+  }
+  let ec_forged : DefinitionTranslationCheck = {
+    ..ec_forged_draft,
+    check_digest: compute_translation_check_digest(ec_forged_draft),
+  }
+  assert_true(
+    verify_definition_translation(
+      callee_v1,
+      {
+        ..honest_ec,
+        native_goal_syntax: weak_ec_syn,
+        translation_check: Some(ec_forged),
+      },
+    ).verdict ==
+    VerdictFailed,
+  )
+
+  // Retain WhyML rejection control
+  assert_true(
+    parse_contract_row_ir_json("theory Bad\n  use int.Int\nend")
+    is Err(WhymlContractRowForbidden(_)),
   )
 }

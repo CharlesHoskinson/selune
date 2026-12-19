@@ -420,7 +420,7 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
   }
 
   // Mode 3: Parse real source file through LanguageAdapterRegistry (Q07-02/03/04/05/09)
-  if source_path != "" {
+  if source_path != "" && row_path == "" {
     if language == "" {
       return (2, "error: --source requires --language <moonbit|jasmin>")
     }
@@ -550,18 +550,20 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
     return (0, out)
   }
 
-  // Mode 4: Validate ContractRowIR JSON (+ optional translation check & caller binding)
+  // Mode 4: Validate ContractRowIR JSON (+ git tree binding, optional --source declaration cross-check, translation check & caller binding)
   if row_path == "" {
     return (2, usage)
   }
-  if repo_root_arg != "" || tree_override != "" || !(dirty_override is None) ||
+  let resolved_git : (String, String, Int)? = if repo_root_arg != "" ||
+    tree_override != "" ||
+    !(dirty_override is None) ||
     require_clean {
     let hint_dir = if repo_root_arg != "" { repo_root_arg } else { row_path }
     match
       q07_cli_resolve_and_verify_git(
         hint_dir, tree_override, dirty_override, require_clean,
       ) {
-      Ok(_) => ()
+      Ok(v) => Some(v)
       Err(e) =>
         return (
           2,
@@ -572,6 +574,8 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
           },
         )
     }
+  } else {
+    None
   }
   let raw_row = @fs.read_file_to_string(row_path) catch {
     _ =>
@@ -618,6 +622,95 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
 
   let reasons : Array[String] = []
   let mut all_ok = true
+  // W3-08: Bind row.tree_oid strictly to the resolved live git HEAD^{tree}
+  match resolved_git {
+    Some((live_root, live_tree, _)) => {
+      if row.tree_oid != live_tree {
+        all_ok = false
+        reasons.push(
+          "Q07[tree-oid-mismatch]: row '" +
+          row.id +
+          "' tree_oid '" +
+          row.tree_oid +
+          "' does not match resolved git HEAD^{tree} '" +
+          live_tree +
+          "'",
+        )
+      }
+      if source_path != "" {
+        let lang = if language != "" { language } else { row.target }
+        let canon_src = q07_cli_canonical_source_path(live_root, source_path)
+        let src_text = @fs.read_file_to_string(source_path) catch {
+          _ => {
+            all_ok = false
+            reasons.push("cannot read --source '" + source_path + "'")
+            ""
+          }
+        }
+        if src_text != "" {
+          let ffi_json = if ffi_contracts_path != "" {
+            @fs.read_file_to_string(ffi_contracts_path) catch { _ => "" }
+          } else {
+            ""
+          }
+          match
+            @checker.q07_default_release_language_adapter_registry(
+              ffi_contracts_json=ffi_json,
+            ) {
+            Err(e) => {
+              all_ok = false
+              reasons.push("source-adapter-error: " + e.to_string())
+            }
+            Ok(reg) =>
+              match reg.parse_contract_rows(lang, canon_src, src_text, live_tree) {
+                Err(e) => {
+                  all_ok = false
+                  reasons.push("source-parse-error: " + e.to_string())
+                }
+                Ok(parsed_rows) => {
+                  let mut found_match : @checker.Q07ContractRowIR? = None
+                  for pr in parsed_rows {
+                    if pr.id == row.id || pr.symbol == row.symbol {
+                      found_match = Some(pr)
+                      break
+                    }
+                  }
+                  match found_match {
+                    None => {
+                      all_ok = false
+                      reasons.push(
+                        "Q07[source-declaration-missing]: row '" +
+                        row.id +
+                        "' symbol '" +
+                        row.symbol +
+                        "' not found in --source '" +
+                        source_path +
+                        "'",
+                      )
+                    }
+                    Some(pr) =>
+                      if pr.interface_digest != row.interface_digest ||
+                        pr.contract_digest != row.contract_digest ||
+                        pr.source_digest != row.source_digest ||
+                        pr.signature != row.signature {
+                        all_ok = false
+                        reasons.push(
+                          "Q07[source-declaration-mismatch]: row '" +
+                          row.id +
+                          "' contradicts independently parsed declaration from '" +
+                          source_path +
+                          "'",
+                        )
+                      }
+                  }
+                }
+              }
+          }
+        }
+      }
+    }
+    None => ()
+  }
   let mut translation_checked = false
   if projected_path != "" {
     let raw_proj = @fs.read_file_to_string(projected_path) catch {
@@ -649,6 +742,20 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
     }
     let tr = @checker.q07_verify_definition_translation(row, goal)
     translation_checked = true
+    match resolved_git {
+      Some((_, live_tree, _)) =>
+        if goal.tree_oid != live_tree {
+          all_ok = false
+          reasons.push(
+            "Q07[tree-oid-mismatch]: projected goal tree_oid '" +
+            goal.tree_oid +
+            "' does not match resolved git HEAD^{tree} '" +
+            live_tree +
+            "'",
+          )
+        }
+      None => ()
+    }
     if tr.verdict != @checker.Passed {
       all_ok = false
       for r in tr.reasons {
@@ -681,7 +788,25 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
           )
       }
       match @checker.q07_parse_contract_row_ir_json(craw) {
-        Ok(c) => callees.push(c)
+        Ok(c) => {
+          match resolved_git {
+            Some((_, live_tree, _)) =>
+              if c.tree_oid != live_tree {
+                all_ok = false
+                reasons.push(
+                  "Q07[tree-oid-mismatch]: callee '" +
+                  c.id +
+                  "' tree_oid '" +
+                  c.tree_oid +
+                  "' does not match resolved git HEAD^{tree} '" +
+                  live_tree +
+                  "'",
+                )
+              }
+            None => ()
+          }
+          callees.push(c)
+        }
         Err(e) =>
           return (
             1,
@@ -863,14 +988,16 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
   }
 
   let row : @checker.Q07ContractRowIR = if row_path != "" {
-    if repo_root_arg != "" || tree_override != "" || !(dirty_override is None) ||
+    let resolved_row_tree : String? = if repo_root_arg != "" ||
+      tree_override != "" ||
+      !(dirty_override is None) ||
       require_clean {
       let hint_dir = if repo_root_arg != "" { repo_root_arg } else { row_path }
       match
         q07_cli_resolve_and_verify_git(
           hint_dir, tree_override, dirty_override, require_clean,
         ) {
-        Ok(_) => ()
+        Ok((_, live_tree, _)) => Some(live_tree)
         Err(e) =>
           return (
             2,
@@ -883,6 +1010,8 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
             },
           )
       }
+    } else {
+      None
     }
     let raw_row = @fs.read_file_to_string(row_path) catch {
       _ =>
@@ -900,7 +1029,32 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
         )
     }
     match @checker.q07_parse_contract_row_ir_json(raw_row) {
-      Ok(r) => r
+      Ok(r) => {
+        match resolved_row_tree {
+          Some(live_tree) =>
+            if r.tree_oid != live_tree {
+              let msg = "Q07[tree-oid-mismatch]: row '" +
+                r.id +
+                "' tree_oid '" +
+                r.tree_oid +
+                "' does not match resolved git HEAD^{tree} '" +
+                live_tree +
+                "'"
+              return (
+                1,
+                if json_mode {
+                  q07_cli_error_json(
+                    "project-contract-goal", "tree-oid-mismatch", msg,
+                  )
+                } else {
+                  "verdict: failed\n" + msg
+                },
+              )
+            }
+          None => ()
+        }
+        r
+      }
       Err(e) =>
         return (
           1,

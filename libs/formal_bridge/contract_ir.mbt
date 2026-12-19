@@ -859,8 +859,20 @@ pub fn validate_contract_row_ir(
     !is_blank_string(row.representation_layout) &&
     !is_blank_string(row.foreign_contract_ref)
 
+  let expected_iface = compute_interface_digest_canonical(
+    row.target,
+    row.module_path,
+    row.symbol,
+    row.signature,
+    memory_footprint=row.memory_footprint,
+    alias_discipline=row.alias_discipline,
+    representation_layout=row.representation_layout,
+    foreign_contract_ref=row.foreign_contract_ref,
+  )
+  let iface_digest_matches = row.interface_digest == expected_iface
   let expected_digest = compute_contract_row_digest(row)
-  let contract_digest_matches = row.contract_digest == expected_digest
+  let contract_digest_matches = row.contract_digest == expected_digest &&
+    iface_digest_matches
 
   // Proved kernel directly governs admission!
   if !@proofs.contract_row_ir_admissible(
@@ -919,6 +931,17 @@ pub fn validate_contract_row_ir(
       } else {
         return Err(MissingSemanticField("blank entry inside semantic array field"))
       }
+    }
+    if !iface_digest_matches {
+      return Err(
+        InvalidDigestFormat(
+          "Q07[interface-digest-mismatch]: interface_digest '" +
+          row.interface_digest +
+          "' does not match canonical declaration interface digest '" +
+          expected_iface +
+          "'",
+        ),
+      )
     }
     return Err(
       ContractDigestMismatch(expected=expected_digest, actual=row.contract_digest),
@@ -2357,12 +2380,136 @@ pub(all) struct TranslationCheckResult {
 }
 
 ///|
+/// Strip all line and (possibly nested) block comments for `backend` while
+/// preserving string literals (`"..."`) and MARS backtick spans (`` `...` ``).
+/// Fails closed on unclosed block comments (`W3-08`).
+fn q07_strip_backend_comments(
+  src : String,
+  backend : ProverBackendKind,
+) -> Result[String, String] {
+  let use_dash_comment = backend == ProverLean4 ||
+    backend == ProverVeil ||
+    backend == ProverMars
+  let use_slash_comment = backend == ProverMoonProve ||
+    backend == ProverQuint ||
+    backend == ProverCbmc
+  let use_ec_comment = backend == ProverEasyCrypt
+  let use_backtick = backend == ProverMars
+  let sb = StringBuilder(capacity=src.length())
+  let n = src.length()
+  let mut i = 0
+  let mut in_str = false
+  let mut in_bt = false
+  let mut block_depth = 0
+  while i < n {
+    let cu = src.code_unit_at(i).to_int()
+    let next = if i + 1 < n { src.code_unit_at(i + 1).to_int() } else { -1 }
+    if block_depth > 0 {
+      if use_dash_comment && cu == 0x2F && next == 0x2D {
+        block_depth = block_depth + 1
+        i = i + 2
+      } else if use_dash_comment && cu == 0x2D && next == 0x2F {
+        block_depth = block_depth - 1
+        if block_depth == 0 {
+          sb.write_char(' ')
+        }
+        i = i + 2
+      } else if use_slash_comment && cu == 0x2A && next == 0x2F {
+        block_depth = 0
+        sb.write_char(' ')
+        i = i + 2
+      } else if use_ec_comment && cu == 0x28 && next == 0x2A {
+        block_depth = block_depth + 1
+        i = i + 2
+      } else if use_ec_comment && cu == 0x2A && next == 0x29 {
+        block_depth = block_depth - 1
+        if block_depth == 0 {
+          sb.write_char(' ')
+        }
+        i = i + 2
+      } else {
+        i = i + 1
+      }
+      continue
+    }
+    if in_str {
+      sb.write_char(Int::unsafe_to_char(cu))
+      if cu == 0x5C && i + 1 < n {
+        sb.write_char(Int::unsafe_to_char(next))
+        i = i + 2
+      } else {
+        if cu == 0x22 {
+          in_str = false
+        }
+        i = i + 1
+      }
+      continue
+    }
+    if in_bt {
+      sb.write_char(Int::unsafe_to_char(cu))
+      if cu == 0x60 {
+        in_bt = false
+      }
+      i = i + 1
+      continue
+    }
+    if cu == 0x22 {
+      in_str = true
+      sb.write_char('"')
+      i = i + 1
+      continue
+    }
+    if use_backtick && cu == 0x60 {
+      in_bt = true
+      sb.write_char('`')
+      i = i + 1
+      continue
+    }
+    if use_dash_comment && cu == 0x2D && next == 0x2D {
+      i = i + 2
+      while i < n && src.code_unit_at(i).to_int() != 0x0A {
+        i = i + 1
+      }
+      sb.write_char(' ')
+      continue
+    }
+    if use_dash_comment && cu == 0x2F && next == 0x2D {
+      block_depth = 1
+      i = i + 2
+      continue
+    }
+    if use_slash_comment && cu == 0x2F && next == 0x2F {
+      i = i + 2
+      while i < n && src.code_unit_at(i).to_int() != 0x0A {
+        i = i + 1
+      }
+      sb.write_char(' ')
+      continue
+    }
+    if use_slash_comment && cu == 0x2F && next == 0x2A {
+      block_depth = 1
+      i = i + 2
+      continue
+    }
+    if use_ec_comment && cu == 0x28 && next == 0x2A {
+      block_depth = 1
+      i = i + 2
+      continue
+    }
+    sb.write_char(Int::unsafe_to_char(cu))
+    i = i + 1
+  }
+  if block_depth != 0 {
+    return Err("unclosed-block-comment-in-projected-goal")
+  }
+  Ok(sb.to_string())
+}
+
+///|
 /// Verify a per-definition translation from `ContractRowIR` to a `ProjectedProverGoal`
-/// (`Q07-07`): checks translation-check presence, identity, signature, canonical
-/// `interface_digest`, `contract_digest`, `projected_goal_digest`, `check_digest`,
-/// exact preconditions/postconditions arrays, and syntactic presence of every
-/// precondition and postcondition inside `native_goal_syntax` (catching silently
-/// dropped clauses!).
+/// (`Q07-07`, `W3-08`): reconstructs the expected canonical backend goal, strips
+/// comments from both actual and expected native syntax, and enforces exact
+/// proposition agreement alongside translation-check digests.
 /// Governed directly by `@proofs.definition_translation_admissible`.
 pub fn verify_definition_translation(
   row : ContractRowIR,
@@ -2391,6 +2538,36 @@ pub fn verify_definition_translation(
     }
   }
 
+  let expected_syntax = render_native_goal_syntax(row, projected.backend)
+  let (actual_code, expected_code, prop_structure_ok) = match
+    (
+      q07_strip_backend_comments(projected.native_goal_syntax, projected.backend),
+      q07_strip_backend_comments(expected_syntax, projected.backend),
+    ) {
+    (Ok(act), Ok(exp)) => {
+      let norm_act = q07_normalize_ws(act)
+      let norm_exp = q07_normalize_ws(exp)
+      let matched = norm_act == norm_exp && norm_act != ""
+      if !matched {
+        reasons.push(
+          "Q07[goal-proposition-mismatch]: comment-stripped backend goal does not match canonical proposition for '" +
+          row.id +
+          "'",
+        )
+      }
+      (norm_act, norm_exp, matched)
+    }
+    (Err(e), _) => {
+      reasons.push("Q07[goal-comment-error]: " + e)
+      ("", "", false)
+    }
+    (_, Err(e)) => {
+      reasons.push("Q07[expected-goal-comment-error]: " + e)
+      ("", "", false)
+    }
+  }
+  let _ = expected_code
+
   let (has_chk, chk_row_ok, chk_alias_ok, chk_sig_ok, chk_iface_ok, chk_contract_ok, chk_goal_ok, chk_digest_ok, pre_src, pre_proj, post_src, post_proj) = match
     projected.translation_check {
     None => {
@@ -2417,9 +2594,14 @@ pub fn verify_definition_translation(
       if !r_ok {
         reasons.push("row-id-mismatch")
       }
+      let alias_in_syntax = if projected.backend == ProverMoonProve {
+        projected.native_goal_syntax.contains(row.stable_goal_alias)
+      } else {
+        actual_code.contains(row.stable_goal_alias)
+      }
       let a_ok = chk.stable_goal_alias == row.stable_goal_alias &&
         projected.stable_goal_alias == row.stable_goal_alias &&
-        projected.native_goal_syntax.contains(row.stable_goal_alias)
+        alias_in_syntax
       if !a_ok {
         reasons.push("stable-goal-alias-mismatch")
       }
@@ -2447,8 +2629,10 @@ pub fn verify_definition_translation(
         reasons.push("contract-digest-mismatch")
       }
       let g_ok = chk.projected_goal_digest == actual_goal_sha &&
-        chk.backend == projected.backend.as_str()
-      if !g_ok {
+        chk.backend == projected.backend.as_str() &&
+        prop_structure_ok
+      if chk.projected_goal_digest != actual_goal_sha ||
+        chk.backend != projected.backend.as_str() {
         reasons.push("projected-goal-digest-mismatch")
       }
       let d_ok = chk.check_digest == expected_chk_sha
@@ -2481,9 +2665,10 @@ pub fn verify_definition_translation(
 
   let mut pre_exact = q07_str_array_eq(row.preconditions, projected.preconditions) &&
     pre_src == row.preconditions.length() &&
-    pre_proj == projected.preconditions.length()
+    pre_proj == projected.preconditions.length() &&
+    prop_structure_ok
   for pre in row.preconditions {
-    if !projected.native_goal_syntax.contains(pre) {
+    if !actual_code.contains(q07_normalize_ws(pre)) {
       pre_exact = false
     }
   }
@@ -2497,9 +2682,10 @@ pub fn verify_definition_translation(
     ) &&
     q07_str_array_eq(row.guarantees, projected.guarantees) &&
     post_src == row.postconditions.length() &&
-    post_proj == projected.postconditions.length()
+    post_proj == projected.postconditions.length() &&
+    prop_structure_ok
   for post in row.postconditions {
-    if !projected.native_goal_syntax.contains(post) {
+    if !actual_code.contains(q07_normalize_ws(post)) {
       post_exact = false
     }
   }
@@ -2634,21 +2820,28 @@ pub fn bind_caller_to_interface_digest(
       match callee_map.get(dep.callee_row_id) {
         None => (false, false, false, body_hit_external)
         Some(callee) => {
-          let im = dep.callee_interface_digest == callee.interface_digest
+          let expected_callee_iface = compute_interface_digest_canonical(
+            callee.target,
+            callee.module_path,
+            callee.symbol,
+            callee.signature,
+            memory_footprint=callee.memory_footprint,
+            alias_discipline=callee.alias_discipline,
+            representation_layout=callee.representation_layout,
+            foreign_contract_ref=callee.foreign_contract_ref,
+          )
+          let im = callee.interface_digest == expected_callee_iface &&
+            dep.callee_interface_digest == expected_callee_iface
           let cm = dep.callee_contract_digest == callee.contract_digest
           let body_hit_known = match known_body_digests.get(callee.id) {
             Some(bd) =>
               bd != "" &&
-              bd != callee.interface_digest &&
-              bd != callee.contract_digest &&
               (dep.callee_interface_digest == bd ||
               dep.callee_contract_digest == bd)
             None => false
           }
-          let body_hit_src = (callee.source_digest != callee.interface_digest &&
-            dep.callee_interface_digest == callee.source_digest) ||
-            (callee.source_digest != callee.contract_digest &&
-            dep.callee_contract_digest == callee.source_digest)
+          let body_hit_src = dep.callee_interface_digest == callee.source_digest ||
+            dep.callee_contract_digest == callee.source_digest
           (true, im, cm, body_hit_known || body_hit_src)
         }
       }

@@ -408,3 +408,105 @@ test "W3-07 CLI: qualified MoonBit Foo::a/Foo::b, @dep populated, and spoofed Ja
 
   host_rm_rf(tmp)
 }
+
+///|
+test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects relabeled body digest, and rejects comment-weakened goal" {
+  let tmp = match host_mkdtemp("mars-w308-cli-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let p_src = tmp + "/sample.mbt"
+  let p_row = tmp + "/row.json"
+  let p_bad_tree_row = tmp + "/bad_tree_row.json"
+  let p_goal = tmp + "/goal.json"
+  let p_weak_goal = tmp + "/weak_goal.json"
+  @fs.write_string_to_file(
+    p_src,
+    "/// @requires x >= 0\n/// @ensures res == x + 1\npub fn bump(x : Int) -> Int { x + 1 }\n",
+  ) catch {
+    _ => fail("write sample.mbt failed")
+  }
+
+  // Emit live-tree row from real source
+  let (rc_emit, out_emit) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", p_src, "--language", "moonbit",
+    "--repo-root", "../..", "--emit-out", p_row, "--format", "json",
+  ])
+  if rc_emit != 0 {
+    host_rm_rf(tmp)
+    fail("emit row failed: " + out_emit)
+  }
+
+  // Live-tree row validates cleanly against --repo-root ../..
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_row, "--repo-root", "../..",
+    "--format", "json",
+  ])
+  if rc_ok != 0 {
+    host_rm_rf(tmp)
+    fail("honest live-tree row failed: " + out_ok)
+  }
+  assert_true(out_ok.contains("\"ok\":true"))
+
+  // Astra W3-08 repro: replace ONLY tree_oid with 40*'b' -> MUST fail with tree-oid-mismatch
+  let raw_row = @fs.read_file_to_string(p_row) catch {
+    _ => fail("read row failed")
+  }
+  let parsed_row = @checker.q07_parse_contract_row_ir_json(raw_row).unwrap()
+  let bad_tree = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let bad_tree_json = raw_row.replace(old=parsed_row.tree_oid, new=bad_tree)
+  @fs.write_string_to_file(p_bad_tree_row, bad_tree_json) catch {
+    _ => fail("write bad_tree_row failed")
+  }
+  let (rc_bt, out_bt) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_bad_tree_row, "--repo-root",
+    "../..", "--format", "json",
+  ])
+  assert_eq(rc_bt, 1)
+  assert_true(out_bt.contains("\"verdict\":\"failed\""))
+  assert_true(out_bt.contains("tree-oid-mismatch"))
+
+  // Project live goal and tamper to weakened goal keeping strings only in comments with refreshed check digests
+  let (rc_pg, out_pg) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--row", p_row, "--backend", "lean4",
+    "--repo-root", "../..", "--output", p_goal, "--format", "json",
+  ])
+  if rc_pg != 0 {
+    host_rm_rf(tmp)
+    fail("project-contract-goal failed: " + out_pg)
+  }
+  let orig_goal = @checker.q07_parse_projected_prover_goal_json(
+    @fs.read_file_to_string(p_goal) catch { _ => "" },
+  ).unwrap()
+  let weak_syn = "-- " +
+    parsed_row.stable_goal_alias +
+    " x >= 0 res == x + 1\ntheorem " +
+    parsed_row.stable_goal_alias +
+    " : True := trivial"
+  let orig_chk = orig_goal.translation_check.unwrap()
+  let weak_chk_draft : @checker.Q07DefinitionTranslationCheck = {
+    ..orig_chk,
+    projected_goal_digest: @ev.sha256_utf8_hex(weak_syn),
+    check_digest: "",
+  }
+  let weak_chk : @checker.Q07DefinitionTranslationCheck = {
+    ..weak_chk_draft,
+    check_digest: @checker.q07_compute_translation_check_digest(weak_chk_draft),
+  }
+  let weak_goal : @checker.Q07ProjectedProverGoal = {
+    ..orig_goal,
+    native_goal_syntax: weak_syn,
+    translation_check: Some(weak_chk),
+  }
+  @fs.write_string_to_file(p_weak_goal, weak_goal.to_canonical_json()) catch {
+    _ => fail("write weak_goal failed")
+  }
+  let (rc_wg, out_wg) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_row, "--projected", p_weak_goal,
+    "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_wg, 1)
+  assert_true(out_wg.contains("\"verdict\":\"failed\""))
+
+  host_rm_rf(tmp)
+}
