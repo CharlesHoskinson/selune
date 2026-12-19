@@ -193,6 +193,8 @@ members = [
   "$REPO_ROOT/libs/cardano_cek",
   "$REPO_ROOT/libs/cardano_ledger",
   "$REPO_ROOT/libs/silverfire_mt",
+  "$REPO_ROOT/libs/silverfire_mt_crypto",
+  "$REPO_ROOT/vendor/moonbitlang_x",
 ]
 EOF
       printf '[tribble] building %s -> %s\n' "$target" "$out_bin"

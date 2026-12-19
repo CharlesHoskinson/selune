@@ -750,6 +750,16 @@
       }
     },
     {
+      "id": "pkg:libs/silverfire_mt_crypto",
+      "class_id": "Package",
+      "label": "libs/silverfire_mt_crypto",
+      "props": {
+        "file_path": "libs/silverfire_mt_crypto/moon.mod",
+        "package_dir": "libs/silverfire_mt_crypto",
+        "moon_module": "hoskinson/silverfire_mt_crypto"
+      }
+    },
+    {
       "id": "pkg:libs/silverfire_mt_web",
       "class_id": "Package",
       "label": "libs/silverfire_mt_web",
