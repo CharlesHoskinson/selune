@@ -1,0 +1,76 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_curve/bls12381"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn final_verify(MlResult, MlResult) -> Bool
+
+pub fn g1_add(G1, G1) -> G1
+
+pub fn g1_compress(G1) -> Bytes
+
+pub fn g1_equal(G1, G1) -> Bool
+
+pub fn g1_generator() -> G1
+
+pub fn g1_hash_to_group(Bytes, Bytes) -> Result[G1, String]
+
+pub fn g1_multi_scalar_mul(Array[@bigint.BigInt], Array[G1]) -> G1
+
+pub fn g1_neg(G1) -> G1
+
+pub fn g1_scalar_mul(@bigint.BigInt, G1) -> G1
+
+pub fn g1_uncompress(Bytes) -> Result[G1, String]
+
+pub fn g1_zero() -> G1
+
+pub fn g2_add(G2, G2) -> G2
+
+pub fn g2_compress(G2) -> Bytes
+
+pub fn g2_equal(G2, G2) -> Bool
+
+pub fn g2_generator() -> G2
+
+pub fn g2_hash_to_group(Bytes, Bytes) -> Result[G2, String]
+
+pub fn g2_multi_scalar_mul(Array[@bigint.BigInt], Array[G2]) -> G2
+
+pub fn g2_neg(G2) -> G2
+
+pub fn g2_scalar_mul(@bigint.BigInt, G2) -> G2
+
+pub fn g2_uncompress(Bytes) -> Result[G2, String]
+
+pub fn g2_zero() -> G2
+
+pub fn miller_loop(G1, G2) -> MlResult
+
+pub fn ml_mul(MlResult, MlResult) -> MlResult
+
+// Errors
+
+// Types and methods
+type G1
+pub impl Eq for G1
+pub impl Show for G1
+pub impl @debug.Debug for G1
+
+type G2
+pub impl Eq for G2
+pub impl Show for G2
+pub impl @debug.Debug for G2
+
+type MlResult
+pub impl Eq for MlResult
+pub impl Show for MlResult
+pub impl @debug.Debug for MlResult
+
+// Type aliases
+
+// Traits

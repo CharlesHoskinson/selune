@@ -1,0 +1,7 @@
+import {
+  "hoskinson/agentic_crypto_curve/bls12381" @bls,
+  "moonbitlang/core/bench",
+  "moonbitlang/core/bigint",
+}
+
+pkgtype(kind: "executable")
