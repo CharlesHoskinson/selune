@@ -1,6 +1,6 @@
 ///|
 /// Portable Silverfire CT configuration, workload specification, honest target-support
-/// classification, `@core.ConstantTimeEvidenceReceipt` construction & admission gate,
+/// classification, `ConstantTimeEvidenceReceipt` construction & admission gate,
 /// and canonical JSON serialization (builds on all 4 targets).
 
 ///|
@@ -142,57 +142,57 @@ pub fn infer_ct_receipt_profile(primitive_id : String) -> CtReceiptProfile {
 }
 
 ///|
-/// Non-timing binary/source audit inputs bound into `@core.ConstantTimeEvidenceReceipt`.
+/// Non-timing binary/source audit inputs bound into `ConstantTimeEvidenceReceipt`.
 /// `objdump_scan` MUST represent a real executed `objdump -d` scan bound to the
 /// target binary's live SHA-256 — unexecuted scans never promote to `TargetVerified`.
 #derive(Eq, Debug)
 pub(all) struct CtAuditMetadata {
   suite_name : String
-  tuple : @core.ConstantTimeTuple
-  leakage_model : @core.LeakageModel
+  tuple : ConstantTimeTuple
+  leakage_model : LeakageModel
   objdump_scan : ObjdumpScanResult
   tool_limitations : Array[String]
 }
 
 ///|
 /// Complete Silverfire CT suite output including baseline, leaky positive control,
-/// candidate workloads, `@core.ConstantTimeEvidenceReceipt`, and strict gate verdict.
+/// candidate workloads, `ConstantTimeEvidenceReceipt`, and strict gate verdict.
 #derive(Eq, Debug)
 pub(all) struct CtSuiteReport {
   suite_name : String
   config : CtBatchConfig
   hardware : CtHardwareMetadata
   objdump_scan : ObjdumpScanResult
-  expected_tuple : @core.ConstantTimeTuple
+  expected_tuple : ConstantTimeTuple
   clean_baseline : CtMeasurementReport
   leaky_control : CtMeasurementReport
   workloads : Array[CtMeasurementReport]
   max_workload_name : String
   max_workload_abs_t_milli : Int64
   min_workload_cropped_samples : Int64
-  receipt : @core.ConstantTimeEvidenceReceipt
-  policy : @core.ConstantTimeGatePolicy
-  verdict : @core.ConstantTimeGateVerdict
+  receipt : ConstantTimeEvidenceReceipt
+  policy : ConstantTimeGatePolicy
+  verdict : ConstantTimeGateVerdict
 }
 
 ///|
 /// Honest target-level constant-time support posture (`SCR-002`, `CRYPTO-Q2`).
 /// Admits ONLY `TargetArch::Native`; rejects `Wasm`, `WasmGc`, and `Js` as `Unsupported`.
 pub fn check_target_ct_supported(
-  target : @crypto_types.TargetArch,
-) -> @core.EvidenceCheckStatus {
+  target : TargetArch,
+) -> EvidenceCheckStatus {
   match target {
-    @crypto_types.TargetArch::Native => @core.EvidenceCheckStatus::Passed
-    @crypto_types.TargetArch::Wasm => @core.EvidenceCheckStatus::Unsupported
-    @crypto_types.TargetArch::WasmGc => @core.EvidenceCheckStatus::Unsupported
-    @crypto_types.TargetArch::Js => @core.EvidenceCheckStatus::Unsupported
+    TargetArch::Native => EvidenceCheckStatus::Passed
+    TargetArch::Wasm => EvidenceCheckStatus::Unsupported
+    TargetArch::WasmGc => EvidenceCheckStatus::Unsupported
+    TargetArch::Js => EvidenceCheckStatus::Unsupported
   }
 }
 
 ///|
 /// Boolean convenience helper for `check_target_ct_supported`.
-pub fn is_target_ct_supported(target : @crypto_types.TargetArch) -> Bool {
-  check_target_ct_supported(target) == @core.EvidenceCheckStatus::Passed
+pub fn is_target_ct_supported(target : TargetArch) -> Bool {
+  check_target_ct_supported(target) == EvidenceCheckStatus::Passed
 }
 
 ///|
@@ -268,8 +268,8 @@ fn is_outcome_unknown(o : CtTimingOutcome) -> Bool {
 }
 
 ///|
-/// Construct a `@core.ConstantTimeEvidenceReceipt` from real empirical reports
-/// and validate it strictly through `@core.validate_constant_time_receipt`
+/// Construct a `ConstantTimeEvidenceReceipt` from real empirical reports
+/// and validate it strictly through `validate_constant_time_receipt`
 /// against an INDEPENDENT caller-supplied `expected_tuple` (never comparing a
 /// tuple variable with itself!).
 ///
@@ -282,16 +282,16 @@ fn is_outcome_unknown(o : CtTimingOutcome) -> Bool {
 ///   binary SHA-256 mismatch, or >= 1 forbidden branch/div finding) refuses to
 ///   promote to `TargetVerified` (`branch_trace.status = NotRun`/`Failed`).
 /// - Any field difference between `audit.tuple` (observed) and `expected_tuple`
-///   is caught by `@core.validate_constant_time_receipt` (`TupleMismatch`).
+///   is caught by `validate_constant_time_receipt` (`TupleMismatch`).
 pub fn build_ct_receipt(
   cfg : CtBatchConfig,
   hardware : CtHardwareMetadata,
   audit : CtAuditMetadata,
-  expected_tuple : @core.ConstantTimeTuple,
+  expected_tuple : ConstantTimeTuple,
   clean_baseline : CtMeasurementReport,
   leaky_control : CtMeasurementReport,
   workloads : Array[CtMeasurementReport],
-  policy? : @core.ConstantTimeGatePolicy = @core.ConstantTimeGatePolicy::default_v030(),
+  policy? : ConstantTimeGatePolicy = ConstantTimeGatePolicy::default_v030(),
   profile? : CtReceiptProfile? = None,
   required_symbol_families? : Array[(String, Array[String])] = [],
 ) -> CtSuiteReport {
@@ -441,18 +441,18 @@ pub fn build_ct_receipt(
   let scan_ran = audit.objdump_scan.scan_executed &&
     audit.objdump_scan.scanned_symbol_count > 0
   let branch_status = if !scan_ran {
-    @core.EvidenceCheckStatus::NotRun
+    EvidenceCheckStatus::NotRun
   } else if objdump_gate_ok {
-    @core.EvidenceCheckStatus::Passed
+    EvidenceCheckStatus::Passed
   } else {
-    @core.EvidenceCheckStatus::Failed
+    EvidenceCheckStatus::Failed
   }
   let operand_status = if !scan_ran {
-    @core.EvidenceCheckStatus::NotRun
+    EvidenceCheckStatus::NotRun
   } else if objdump_gate_ok {
-    @core.EvidenceCheckStatus::Passed
+    EvidenceCheckStatus::Passed
   } else {
-    @core.EvidenceCheckStatus::Failed
+    EvidenceCheckStatus::Failed
   }
   let branch_notes = if objdump_gate_error.length() > 0 {
     audit.objdump_scan.notes + " | gate_error: " + objdump_gate_error
@@ -463,23 +463,23 @@ pub fn build_ct_receipt(
   let all_passed = target_supported && timing_passed && objdump_gate_ok
 
   let timing_status = if !target_supported {
-    @core.EvidenceCheckStatus::Unsupported
+    EvidenceCheckStatus::Unsupported
   } else if timing_passed {
-    @core.EvidenceCheckStatus::Passed
+    EvidenceCheckStatus::Passed
   } else if is_outcome_unknown(clean_outcome) || is_outcome_unknown(leaky_outcome) {
-    @core.EvidenceCheckStatus::Failed
+    EvidenceCheckStatus::Failed
   } else {
-    @core.EvidenceCheckStatus::Failed
+    EvidenceCheckStatus::Failed
   }
 
-  let receipt : @core.ConstantTimeEvidenceReceipt = {
-    schema_version: @core.CT_EVIDENCE_SCHEMA_VERSION,
+  let receipt : ConstantTimeEvidenceReceipt = {
+    schema_version: CT_EVIDENCE_SCHEMA_VERSION,
     tuple: audit.tuple,
     leakage_model: audit.leakage_model,
     evidence_tier: if all_passed {
-      @core.ConstantTimeEvidenceTier::TargetVerified
+      ConstantTimeEvidenceTier::TargetVerified
     } else {
-      @core.ConstantTimeEvidenceTier::StaticSourceOnly
+      ConstantTimeEvidenceTier::StaticSourceOnly
     },
     branch_trace: {
       status: branch_status,
@@ -509,7 +509,7 @@ pub fn build_ct_receipt(
 
   // Non-tautological validation: compares observed `receipt.tuple` against
   // caller-supplied independent `expected_tuple`.
-  let verdict = @core.validate_constant_time_receipt(
+  let verdict = validate_constant_time_receipt(
     receipt,
     expected_tuple,
     policy,
@@ -600,36 +600,36 @@ fn outcome_label(o : CtTimingOutcome) -> String {
 }
 
 ///|
-fn target_label(t : @crypto_types.TargetArch) -> String {
+fn target_label(t : TargetArch) -> String {
   match t {
-    @crypto_types.TargetArch::Native => "native"
-    @crypto_types.TargetArch::Wasm => "wasm"
-    @crypto_types.TargetArch::WasmGc => "wasm-gc"
-    @crypto_types.TargetArch::Js => "js"
+    TargetArch::Native => "native"
+    TargetArch::Wasm => "wasm"
+    TargetArch::WasmGc => "wasm-gc"
+    TargetArch::Js => "js"
   }
 }
 
 ///|
-fn status_label(s : @core.EvidenceCheckStatus) -> String {
+fn status_label(s : EvidenceCheckStatus) -> String {
   match s {
-    @core.EvidenceCheckStatus::NotRun => "NotRun"
-    @core.EvidenceCheckStatus::Passed => "Passed"
-    @core.EvidenceCheckStatus::Failed => "Failed"
-    @core.EvidenceCheckStatus::Unsupported => "Unsupported"
+    EvidenceCheckStatus::NotRun => "NotRun"
+    EvidenceCheckStatus::Passed => "Passed"
+    EvidenceCheckStatus::Failed => "Failed"
+    EvidenceCheckStatus::Unsupported => "Unsupported"
   }
 }
 
 ///|
-fn tier_label(t : @core.ConstantTimeEvidenceTier) -> String {
+fn tier_label(t : ConstantTimeEvidenceTier) -> String {
   match t {
-    @core.ConstantTimeEvidenceTier::NotClaimed => "NotClaimed"
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly => "StaticSourceOnly"
-    @core.ConstantTimeEvidenceTier::TargetVerified => "TargetVerified"
+    ConstantTimeEvidenceTier::NotClaimed => "NotClaimed"
+    ConstantTimeEvidenceTier::StaticSourceOnly => "StaticSourceOnly"
+    ConstantTimeEvidenceTier::TargetVerified => "TargetVerified"
   }
 }
 
 ///|
-fn rejection_reason_label(r : @core.ConstantTimeRejectionReason) -> String {
+fn rejection_reason_label(r : ConstantTimeRejectionReason) -> String {
   match r {
     UnsupportedSchemaVersion => "UnsupportedSchemaVersion"
     InvalidGatePolicy => "InvalidGatePolicy"
@@ -751,10 +751,10 @@ pub fn suite_report_to_json(report : CtSuiteReport) -> String {
   sb.write_string(report.receipt.schema_version.to_string())
   sb.write_string(",\"verdict\":")
   match report.verdict {
-    @core.ConstantTimeGateVerdict::Admitted => {
+    ConstantTimeGateVerdict::Admitted => {
       sb.write_string("\"Admitted\",\"verdict_code\":0,\"rejection_reasons\":[]")
     }
-    @core.ConstantTimeGateVerdict::Rejected(code, reasons) => {
+    ConstantTimeGateVerdict::Rejected(code, reasons) => {
       sb.write_string("\"Rejected\",\"verdict_code\":")
       sb.write_string(code.code().to_string())
       sb.write_string(",\"rejection_reasons\":")

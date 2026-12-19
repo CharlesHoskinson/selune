@@ -1,6 +1,6 @@
 ///|
-fn random_heap_u256(rng : @sfct.SplitMix64) -> @core.U256 {
-  @native_runner.heap_u256(
+fn random_heap_word4(rng : @sfct.SplitMix64) -> @sfct.CtWord4 {
+  @native_runner.heap_word4(
     rng.next_u64(),
     rng.next_u64(),
     rng.next_u64(),
@@ -11,27 +11,46 @@ fn random_heap_u256(rng : @sfct.SplitMix64) -> @core.U256 {
 ///|
 fn live_audit_and_expected(
   primitive_id : String,
-) -> (@sfct.CtAuditMetadata, @core.ConstantTimeTuple) {
+) -> (@sfct.CtAuditMetadata, @sfct.ConstantTimeTuple) {
   let self_path = @native_runner.resolve_self_binary_path()
-  let scan = @native_runner.run_objdump_scan_binary(self_path)
+  let scan = @native_runner.run_objdump_scan_binary(
+    self_path,
+    symbol_substrings=[
+      "ct__select__word4",
+      "ct__eq__word4",
+      "ct__lookup__word4",
+      "ct__is__zero__u64",
+    ],
+    excluded_substrings=[
+      "__public",
+      "ConstantTime",
+      "EvidenceCheck",
+      "FixedArray",
+      "Array4push",
+      "Array7realloc",
+      "PB2Eq",
+      "Debug",
+      "Show",
+    ],
+  )
   let live_sha = match @native_runner.sha256_file_hex(self_path) {
     Some(h) => h
     None => ""
   }
-  let observed_tuple : @core.ConstantTimeTuple = {
+  let observed_tuple : @sfct.ConstantTimeTuple = {
     primitive_id,
-    suite: @crypto_types.CryptoSuite::Sha256,
-    target: @crypto_types.TargetArch::Native,
+    suite: @sfct.CtSuite::Generic,
+    target: @sfct.TargetArch::Native,
     source_digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001",
     build_flags: ["--target", "native"],
     toolchain_version: "moonc-v1.0.0-rc1+3c0520448",
     binary_digest: "sha256:" + scan.target_binary_sha256,
   }
   // Independent expected tuple constructed from separate SHA-256 read of self_path
-  let expected_tuple : @core.ConstantTimeTuple = {
+  let expected_tuple : @sfct.ConstantTimeTuple = {
     primitive_id,
-    suite: @crypto_types.CryptoSuite::Sha256,
-    target: @crypto_types.TargetArch::Native,
+    suite: @sfct.CtSuite::Generic,
+    target: @sfct.TargetArch::Native,
     source_digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001",
     build_flags: ["--target", "native"],
     toolchain_version: "moonc-v1.0.0-rc1+3c0520448",
@@ -40,7 +59,7 @@ fn live_audit_and_expected(
   let audit : @sfct.CtAuditMetadata = {
     suite_name: @sfct.DEFAULT_ECDSA_SUITE_NAME,
     tuple: observed_tuple,
-    leakage_model: @core.LeakageModel::BranchMemoryAndOperandTiming,
+    leakage_model: @sfct.LeakageModel::BranchMemoryAndOperandTiming,
     objdump_scan: scan,
     tool_limitations: [
       "Live single-host native dudect + real objdump -d verification; non-native targets (wasm, wasm-gc, js) are explicitly unsupported.",
@@ -138,16 +157,16 @@ test "from_shared_pool_3_entry_pool_visits_all_three_slots_in_both_classes" {
 }
 
 ///|
-test "live_native_dudect_suite_on_crypto_core_primitives_admitted" {
+test "live_native_dudect_suite_on_ct_word4_primitives_admitted" {
   let rng = @sfct.SplitMix64::new(0x5346_2026_CAFE_F00DUL)
   let pool_len = 64
 
   // Shared heap-allocated operands so timing measures ONLY secret-value dependence
   // in the CT primitive, with zero heap-pointer cache-set layout asymmetry.
-  let op_a = random_heap_u256(rng)
-  let op_b = random_heap_u256(rng)
+  let op_a = random_heap_word4(rng)
+  let op_b = random_heap_word4(rng)
 
-  // Workload 1: @core.ct_select_u256 (class 0: Choice bit 0 vs class 1: Choice bit 1)
+  // Workload 1: @sfct.ct_select_word4 (class 0: CtChoice bit 0 vs class 1: CtChoice bit 1)
   let sel_p0 = FixedArray::make(pool_len, 0UL)
   let sel_p1 = FixedArray::make(pool_len, 1UL)
   for i = 0; i < pool_len; i = i + 1 {
@@ -155,19 +174,19 @@ test "live_native_dudect_suite_on_crypto_core_primitives_admitted" {
     sel_p1[i] = @native_runner.black_box_u64(1UL)
   }
   let w_select = @native_runner.CtRunnerWorkload::from_shared_pool(
-    "ct_select_u256",
-    "@core.ct_select_u256 secret Choice::false vs Choice::true",
+    "ct_select_word4",
+    "@sfct.ct_select_word4 secret CtChoice::false vs CtChoice::true",
     sel_p0,
     sel_p1,
     fn(bit : UInt64) -> UInt64 {
-      let ch = @core.Choice::from_bit(bit)
-      let r = @core.ct_select_u256(ch, op_a, op_b)
+      let ch = @sfct.CtChoice::from_bit(bit)
+      let r = @sfct.ct_select_word4(ch, op_a, op_b)
       r.l0 ^ r.l1 ^ r.l2 ^ r.l3
     },
     inner_reps=128,
   )
 
-  // Workload 2: @core.ct_eq_u256 (class 0: zero diff mask -> equal vs class 1: non-zero MSB/LSB diff -> unequal)
+  // Workload 2: @sfct.ct_eq_word4 (class 0: zero diff mask -> equal vs class 1: non-zero MSB/LSB diff -> unequal)
   let eq_p0 = FixedArray::make(pool_len, 0UL)
   let eq_p1 = FixedArray::make(pool_len, 1UL)
   for i = 0; i < pool_len; i = i + 1 {
@@ -179,26 +198,26 @@ test "live_native_dudect_suite_on_crypto_core_primitives_admitted" {
     }
   }
   let w_eq = @native_runner.CtRunnerWorkload::from_shared_pool(
-    "ct_eq_u256",
-    "@core.ct_eq_u256 equal pairs vs MSB/LSB-mismatched pairs",
+    "ct_eq_word4",
+    "@sfct.ct_eq_word4 equal pairs vs MSB/LSB-mismatched pairs",
     eq_p0,
     eq_p1,
     fn(diff_mask : UInt64) -> UInt64 {
-      let rhs = @core.U256::from_limbs(
+      let rhs = @sfct.CtWord4::from_limbs(
         op_a.l0 ^ diff_mask,
         op_a.l1,
         op_a.l2,
         op_a.l3 ^ (diff_mask >> 63),
       )
-      @core.ct_eq_u256(op_a, rhs).to_u64()
+      @sfct.ct_eq_word4(op_a, rhs).to_u64()
     },
     inner_reps=128,
   )
 
-  // Workload 3: @core.ct_lookup_u256 (index 0 vs random 1..15 over 16-entry U256 table)
-  let table = FixedArray::make(16, @native_runner.heap_u256(0UL, 0UL, 0UL, 0UL))
+  // Workload 3: @sfct.ct_lookup_word4 (index 0 vs random 1..15 over 16-entry CtWord4 table)
+  let table = FixedArray::make(16, @native_runner.heap_word4(0UL, 0UL, 0UL, 0UL))
   for j = 0; j < 16; j = j + 1 {
-    table[j] = random_heap_u256(rng)
+    table[j] = random_heap_word4(rng)
   }
   let lut_p0 = FixedArray::make(pool_len, 0U)
   let lut_p1 = FixedArray::make(pool_len, 15U)
@@ -207,12 +226,12 @@ test "live_native_dudect_suite_on_crypto_core_primitives_admitted" {
     lut_p1[i] = (1 + (i % 15)).reinterpret_as_uint()
   }
   let w_lookup = @native_runner.CtRunnerWorkload::from_shared_pool(
-    "ct_lookup_u256",
-    "@core.ct_lookup_u256 index 0 vs indices 1..15 over 16-entry U256 table",
+    "ct_lookup_word4",
+    "@sfct.ct_lookup_word4 index 0 vs indices 1..15 over 16-entry CtWord4 table",
     lut_p0,
     lut_p1,
     fn(idx : UInt) -> UInt64 {
-      let v = @core.ct_lookup_u256(table, idx)
+      let v = @sfct.ct_lookup_word4(table, idx)
       v.l0 ^ v.l1 ^ v.l2 ^ v.l3
     },
     inner_reps=32,
@@ -225,7 +244,7 @@ test "live_native_dudect_suite_on_crypto_core_primitives_admitted" {
     inner_reps: 128,
   }
   let (audit, expected) = live_audit_and_expected(
-    "crypto_core.{ct_select_u256,ct_eq_u256,ct_lookup_u256}",
+    "silverfire_ct.{ct_select_word4,ct_eq_word4,ct_lookup_word4}",
   )
   assert_true(audit.objdump_scan.scan_executed)
   assert_true(audit.objdump_scan.scanned_symbol_count > 0)
@@ -290,7 +309,7 @@ test "live_native_dudect_suite_on_crypto_core_primitives_admitted" {
   assert_true(report.verdict.is_admitted())
   assert_eq(
     report.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::TargetVerified,
+    @sfct.ConstantTimeEvidenceTier::TargetVerified,
   )
 
   let json = @native_runner.suite_report_to_json(report)
@@ -298,9 +317,9 @@ test "live_native_dudect_suite_on_crypto_core_primitives_admitted" {
   assert_true(json.contains("\"suite\":\"SilverfireEcdsa\""))
   assert_false(json.contains("Ed25519Pure"))
   assert_true(json.contains("\"scan_executed\":true"))
-  assert_true(json.contains("\"ct_select_u256\""))
-  assert_true(json.contains("\"ct_eq_u256\""))
-  assert_true(json.contains("\"ct_lookup_u256\""))
+  assert_true(json.contains("\"ct_select_word4\""))
+  assert_true(json.contains("\"ct_eq_word4\""))
+  assert_true(json.contains("\"ct_lookup_word4\""))
 }
 
 ///|
@@ -340,7 +359,7 @@ test "live_native_dudect_suite_rejects_leaky_candidate_fail_closed" {
   assert_false(report.verdict.is_admitted())
   assert_eq(
     report.receipt.evidence_tier,
-    @core.ConstantTimeEvidenceTier::StaticSourceOnly,
+    @sfct.ConstantTimeEvidenceTier::StaticSourceOnly,
   )
   let json = @native_runner.suite_report_to_json(report)
   assert_true(json.contains("\"verdict\":\"Rejected\""))

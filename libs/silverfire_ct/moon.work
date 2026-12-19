@@ -1,5 +1,3 @@
 members = [
   ".",
-  "../crypto_types",
-  "../crypto_core",
 ]

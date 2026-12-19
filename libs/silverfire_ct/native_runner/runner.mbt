@@ -4,7 +4,7 @@
 /// with honest timer-resolution probing, real `objdump -d` binary disassembly
 /// scanning, power-of-two checkerboard pool enforcement, mandatory clean baseline,
 /// built-in leaky positive control, and non-tautological
-/// `@core.validate_constant_time_receipt` gate verification.
+/// `@sfct.validate_constant_time_receipt` gate verification.
 
 ///|
 extern "c" fn ffi_now_ns() -> UInt64 = "sf_ct_now_ns"
@@ -116,12 +116,17 @@ pub fn black_box_u64(v : UInt64) -> UInt64 {
 }
 
 ///|
-/// Construct a genuine runtime heap-allocated `U256` via `black_box_u64` so its
+/// Construct a genuine runtime heap-allocated `CtWord4` via `black_box_u64` so its
 /// MoonBit object header uses normal mutable heap refcounting (preventing compile-time
 /// constant folding into immortal `.rodata` singletons whose RC fast-path would bias
 /// fixed-vs-random timing tests).
-pub fn heap_u256(l0 : UInt64, l1 : UInt64, l2 : UInt64, l3 : UInt64) -> @core.U256 {
-  @core.U256::from_limbs(
+pub fn heap_word4(
+  l0 : UInt64,
+  l1 : UInt64,
+  l2 : UInt64,
+  l3 : UInt64,
+) -> @sfct.CtWord4 {
+  @sfct.CtWord4::from_limbs(
     black_box_u64(l0),
     black_box_u64(l1),
     black_box_u64(l2),
@@ -130,10 +135,10 @@ pub fn heap_u256(l0 : UInt64, l1 : UInt64, l2 : UInt64, l3 : UInt64) -> @core.U2
 }
 
 ///|
-/// Construct a runtime `Choice` via `black_box_u64` (no constant folding).
-pub fn heap_choice(flag : Bool) -> @core.Choice {
+/// Construct a runtime `CtChoice` via `black_box_u64` (no constant folding).
+pub fn heap_choice(flag : Bool) -> @sfct.CtChoice {
   let raw = black_box_u64(if flag { 1UL } else { 0UL })
-  @core.Choice::from_bit(raw)
+  @sfct.CtChoice::from_bit(raw)
 }
 
 ///|
@@ -628,7 +633,7 @@ pub fn run_dudect_workload(
   description? : String = "",
   inner_reps? : Int = 0,
   seed_offset? : UInt64 = 0UL,
-  min_samples? : Int64 = @core.ConstantTimeGatePolicy::default_v030().min_samples,
+  min_samples? : Int64 = @sfct.ConstantTimeGatePolicy::default_v030().min_samples,
   timer_step_ticks? : UInt64 = 0UL,
 ) -> @sfct.CtMeasurementReport {
   let reps = if inner_reps > 0 {
@@ -710,7 +715,7 @@ pub fn run_dudect_workload(
 /// zero harness timing bias.
 pub fn run_clean_baseline_control(
   cfg : @sfct.CtBatchConfig,
-  min_samples? : Int64 = @core.ConstantTimeGatePolicy::default_v030().min_samples,
+  min_samples? : Int64 = @sfct.ConstantTimeGatePolicy::default_v030().min_samples,
   timer_step_ticks? : UInt64 = 0UL,
 ) -> @sfct.CtMeasurementReport {
   let n = 64
@@ -721,13 +726,13 @@ pub fn run_clean_baseline_control(
     pool0[i] = v
     pool1[i] = v
   }
-  let base_a = heap_u256(
+  let base_a = heap_word4(
     0x0123_4567_89AB_CDEFUL,
     0xFEDC_BA98_7654_3210UL,
     0x0F1E_2D3C_4B5A_6978UL,
     0x8796_A5B4_C3D2_E1F0UL,
   )
-  let base_b = heap_u256(
+  let base_b = heap_word4(
     0xA5A5_5A5A_1111_2222UL,
     0x3333_4444_5555_6666UL,
     0x7777_8888_9999_AAAAUL,
@@ -739,8 +744,8 @@ pub fn run_clean_baseline_control(
     pool0,
     pool1,
     fn(v : UInt64) -> UInt64 {
-      let ch = @core.Choice::from_bit(v & 1UL)
-      let res = @core.ct_select_u256(ch, base_a, base_b)
+      let ch = @sfct.CtChoice::from_bit(v & 1UL)
+      let res = @sfct.ct_select_word4(ch, base_a, base_b)
       res.l0 ^ res.l1 ^ res.l2 ^ res.l3
     },
     inner_reps=cfg.inner_reps,
@@ -755,7 +760,7 @@ pub fn run_clean_baseline_control(
 /// MUST yield `|t| >= 10.000`, proving the timer & Welch harness catch real timing leaks.
 pub fn run_leaky_positive_control(
   cfg : @sfct.CtBatchConfig,
-  min_samples? : Int64 = @core.ConstantTimeGatePolicy::default_v030().min_samples,
+  min_samples? : Int64 = @sfct.ConstantTimeGatePolicy::default_v030().min_samples,
   timer_step_ticks? : UInt64 = 0UL,
 ) -> @sfct.CtMeasurementReport {
   let pool0 = FixedArray::make(64, (1, 0x1234_5678_9ABC_DEF0UL))
@@ -786,14 +791,14 @@ pub fn run_leaky_positive_control(
 /// 3. Automatically runs Built-in Clean Baseline Control (`|t| < 4.500`),
 /// 4. Automatically runs Built-in Leaky Positive Control (`|t| >= 10.000`),
 /// 5. Runs every caller-supplied constant-time candidate workload,
-/// 6. Builds `@core.ConstantTimeEvidenceReceipt` with real `objdump` gate and runs
-///    non-tautological `@core.validate_constant_time_receipt` against `expected_tuple`.
+/// 6. Builds `@sfct.ConstantTimeEvidenceReceipt` with real `objdump` gate and runs
+///    non-tautological `@sfct.validate_constant_time_receipt` against `expected_tuple`.
 pub fn run_dudect_suite(
   cfg : @sfct.CtBatchConfig,
   audit : @sfct.CtAuditMetadata,
-  expected_tuple : @core.ConstantTimeTuple,
+  expected_tuple : @sfct.ConstantTimeTuple,
   workloads : Array[CtRunnerWorkload],
-  policy? : @core.ConstantTimeGatePolicy = @core.ConstantTimeGatePolicy::default_v030(),
+  policy? : @sfct.ConstantTimeGatePolicy = @sfct.ConstantTimeGatePolicy::default_v030(),
   profile? : @sfct.CtReceiptProfile? = None,
   required_symbol_families? : Array[(String, Array[String])] = [],
 ) -> @sfct.CtSuiteReport {
