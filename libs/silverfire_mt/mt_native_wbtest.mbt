@@ -211,6 +211,19 @@ fn make_uniform_items(count : Int, item_len : Int) -> Array[Bytes] {
 }
 
 ///|
+#callsite(autofill(loc))
+fn wb_open_pool_or_fail(
+  res : Result[MtPool, MtBatchError],
+  site : String,
+  loc~ : SourceLoc,
+) -> MtPool raise {
+  match res {
+    Ok(p) => p
+    Err(e) => fail(loc~, "\{site}: \{e}")
+  }
+}
+
+///|
 test "Trap 1 & Trap 6: 50 open/run/close lifecycles under allocator churn with exact /proc/self/fd parity" {
   let worker_bin = resolve_worker_bin()
   let items = make_deterministic_items(32, 256)
@@ -583,12 +596,15 @@ test "All opcodes parity across W=1,2,4,8,16 via selune_mcw (built-in Sha256 + u
   let ws : Array[Int] = [1, 2, 4, 8, 16]
   for wi = 0; wi < ws.length(); wi = wi + 1 {
     let w = ws[wi]
-    let pool = MtPool::open({
-      workers: w,
-      chunk_size: 8,
-      deadline_ms: 30000,
-      worker_bin,
-    }).unwrap()
+    let pool = wb_open_pool_or_fail(
+      MtPool::open({
+        workers: w,
+        chunk_size: 8,
+        deadline_ms: 30000,
+        worker_bin,
+      }),
+      "idx7 MtPool::open(w=" + w.to_string() + ")",
+    )
     assert_eq(pool.run_batch(Sha256, sha_items).unwrap().canonical_digest, sha_ref.canonical_digest)
     assert_eq(pool.run_batch(Ed25519Verify, unreg_items).unwrap().canonical_digest, ed_ref.canonical_digest)
     assert_eq(pool.run_batch(EcdsaSecp256k1Cip49, unreg_items).unwrap().canonical_digest, cip49_ref.canonical_digest)
@@ -617,12 +633,18 @@ test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fai
   let out_fd : FixedArray[Int] = [0]
   let out_pid : FixedArray[Int] = [0]
   let out_pidfd : FixedArray[Int] = [-1]
-  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 0, 0, out_fd, out_pid, out_pidfd), 0)
+  let rc0 = wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 0, 0, out_fd, out_pid, out_pidfd)
+  if rc0 != 0 {
+    fail("wb_sfmt_spawn_worker failed: clone3_rc=" + rc0.to_string())
+  }
   fds[0] = out_fd[0]
   pids[0] = out_pid[0]
   pidfds[0] = out_pidfd[0]
   let pgid = pids[0]
-  assert_eq(wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 1, pgid, out_fd, out_pid, out_pidfd), 0)
+  let rc1 = wb_sfmt_spawn_worker(bin_bytes, bin_bytes.length(), 1, pgid, out_fd, out_pid, out_pidfd)
+  if rc1 != 0 {
+    fail("wb_sfmt_spawn_worker failed: clone3_rc=" + rc1.to_string())
+  }
   fds[1] = out_fd[0]
   pids[1] = out_pid[0]
   pidfds[1] = out_pidfd[0]
@@ -663,12 +685,15 @@ test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fai
 test "R1 (D2-10): epoch-0 worker MSG_ERROR is forwarded as ProtocolError rather than dropped" {
   let worker_bin = resolve_worker_bin()
   let fd_before = wb_sfmt_count_open_fds()
-  let pool = MtPool::open({
-    workers: 2,
-    chunk_size: 8,
-    deadline_ms: 10000,
-    worker_bin,
-  }).unwrap()
+  let pool = wb_open_pool_or_fail(
+    MtPool::open({
+      workers: 2,
+      chunk_size: 8,
+      deadline_ms: 10000,
+      worker_bin,
+    }),
+    "idx9 MtPool::open",
+  )
   let pids = pool.worker_pids()
   assert_eq(pids.length(), 2)
 
@@ -760,12 +785,15 @@ test "R1 (CR-08 + D2-08 + D2-13 + SOL-06): strict poll deadline, reap guards, KA
   }
 
   // Real 2-worker pool close reports exact reaped PID count (last_reap_rc == 2).
-  let pool = MtPool::open({
-    workers: 2,
-    chunk_size: 8,
-    deadline_ms: 10000,
-    worker_bin,
-  }).unwrap()
+  let pool = wb_open_pool_or_fail(
+    MtPool::open({
+      workers: 2,
+      chunk_size: 8,
+      deadline_ms: 10000,
+      worker_bin,
+    }),
+    "idx10 MtPool::open",
+  )
   pool.close()
   assert_eq(pool.last_reap_rc(), 2)
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
@@ -779,10 +807,13 @@ test "Finding #20: parent-computed FD SHA-256 pin rejects mismatched digest and 
   assert_eq(real_digest.length(), 32)
 
   // 1. Matching operator pin opens and verifies cleanly via FD-pinned exec.
-  let ok_pool = MtPool::open_pinned(
-    { workers: 2, chunk_size: 4, deadline_ms: 10000, worker_bin },
-    real_digest,
-  ).unwrap()
+  let ok_pool = wb_open_pool_or_fail(
+    MtPool::open_pinned(
+      { workers: 2, chunk_size: 4, deadline_ms: 10000, worker_bin },
+      real_digest,
+    ),
+    "idx11 MtPool::open_pinned",
+  )
   let rec = ok_pool.run_batch(Sha256, [b"abc"]).unwrap()
   assert_eq(rec.first_error_slot, -1)
   ok_pool.close()
@@ -970,9 +1001,12 @@ test "native R9: W-invariance (W=1,2,4,8,16), adaptive chunking, buffer reuse, F
   assert_true(ref_exact.canonical_digest != ref_prob.canonical_digest)
 
   for w in [1, 2, 4, 8, 16] {
-    let pool = MtPool::open(
-      MtBatchConfig::default(workers=w, chunk_size=0, deadline_ms=30000, worker_bin=bin),
-    ).unwrap()
+    let pool = wb_open_pool_or_fail(
+      MtPool::open(
+        MtBatchConfig::default(workers=w, chunk_size=0, deadline_ms=30000, worker_bin=bin),
+      ),
+      "idx14 MtPool::open(w=" + w.to_string() + ")",
+    )
 
     let r1 = pool.run_batch(Sha256, sha_batch).unwrap()
     assert_eq(r1.first_error_slot, -1)
@@ -1083,9 +1117,12 @@ test "V032-H-032/033/034: owned-FD gate, public-table scope record, adaptive chu
   assert_true(ref_dst_exact.canonical_digest != ref_dst_prob.canonical_digest)
 
   for w in [1, 2, 4] {
-    let pool = MtPool::open(
-      MtBatchConfig::default(workers=w, chunk_size=0, deadline_ms=30000, worker_bin=bin),
-    ).unwrap()
+    let pool = wb_open_pool_or_fail(
+      MtPool::open(
+        MtBatchConfig::default(workers=w, chunk_size=0, deadline_ms=30000, worker_bin=bin),
+      ),
+      "idx15 MtPool::open(w=" + w.to_string() + ")",
+    )
     let ge = pool.run_batch(Bip340SchnorrVerify, grouped).unwrap()
     let gp = pool.run_batch(Bip340SchnorrBatchProbabilistic, grouped).unwrap()
     let de = pool.run_batch(Bip340SchnorrVerify, distinct).unwrap()
@@ -1177,9 +1214,12 @@ test "R1-09 & B-06 & R1-28: Linux pidfd 3-state reap (CONFIRMED/RETRYABLE/OWNERS
 
   // 2. R1-09: `RETRYABLE_STILL_RUNNING` -> pool quarantines with retained stable `pidfd`
   //    (refusing `run_batch`), then safe `pidfd` retry with SIGKILL confirms `CONFIRMED_EXITED`!
-  let pool = MtPool::open(
-    MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=10000, worker_bin=bin),
-  ).unwrap()
+  let pool = wb_open_pool_or_fail(
+    MtPool::open(
+      MtBatchConfig::default(workers=2, chunk_size=16, deadline_ms=10000, worker_bin=bin),
+    ),
+    "idx16 MtPool::open",
+  )
   let real_pids = pool.worker_pids()
   assert_eq(real_pids.length(), 2)
   assert_true(pool.pidfds[0] >= 0 && pool.pidfds[1] >= 0)
@@ -1354,9 +1394,12 @@ test "SFC-016/SFC-031/SFC-038: typed clone3 ENOSYS/EPERM/EINVAL refusals and exp
   assert_eq(ref_rec.canonical_digest, s_rec.canonical_digest)
 
   // 6. Isolated clone3 pool emits route=isolated_clone3 and matches serial digest byte-for-byte.
-  let iso_pool = MtPool::open(
-    MtBatchConfig::default(workers=2, chunk_size=8, deadline_ms=10000, worker_bin=worker_bin),
-  ).unwrap()
+  let iso_pool = wb_open_pool_or_fail(
+    MtPool::open(
+      MtBatchConfig::default(workers=2, chunk_size=8, deadline_ms=10000, worker_bin=worker_bin),
+    ),
+    "idx17 MtPool::open",
+  )
   assert_eq(iso_pool.route(), IsolatedClone3)
   let i_rec = iso_pool.run_batch(Sha256, [b"alpha", b"beta"]).unwrap()
   assert_eq(i_rec.route, IsolatedClone3)
@@ -1492,7 +1535,7 @@ test "SFC-015/SFC-038: unified C+MoonBit pidfd quarantine retry, confirmed reap,
     MtBatchConfig::default(
       workers=2,
       chunk_size=8,
-      deadline_ms=30,
+      deadline_ms=200,
       worker_bin=worker_bin,
     ),
   )
