@@ -498,7 +498,7 @@ fn rm_load_q02_receipt_from_disk(
 /// inside a Git repository with a valid committed `HEAD`.
 fn rm_resolve_git_tree_oid(dir : String) -> Result[String, String] {
   let (rc, out_b, err_s) = run_capture(
-    ["git", "-C", dir, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"],
+    ["git", "rev-parse", "--verify", "--quiet", "HEAD^{tree}"],
     dir,
     [],
   )

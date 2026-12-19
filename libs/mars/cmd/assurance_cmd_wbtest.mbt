@@ -1994,3 +1994,41 @@ test "W1-03 fu2 CLI (Q02-11): reject mismatched declaration, empty consumer_row,
   }
   host_rm_rf(scratch)
 }
+
+///|
+test "W1-03 fu3 CLI (Q02-11): rm_resolve_git_tree_oid handles nested relative directories without doubling cwd" {
+  // From libs/mars cwd, "src/checker" and "src/checker/proofs" are nested relative paths
+  // whose doubled form ("src/checker/src/checker") does NOT exist.
+  let root_tree = match rm_resolve_git_tree_oid(".") {
+    Ok(t) => t
+    Err(e) => fail("rm_resolve_git_tree_oid(\".\") failed: " + e)
+  }
+  let nested_1 = match rm_resolve_git_tree_oid("src/checker") {
+    Ok(t) => t
+    Err(e) => fail("rm_resolve_git_tree_oid(\"src/checker\") failed: " + e)
+  }
+  let nested_2 = match rm_resolve_git_tree_oid("src/checker/proofs") {
+    Ok(t) => t
+    Err(e) =>
+      fail("rm_resolve_git_tree_oid(\"src/checker/proofs\") failed: " + e)
+  }
+  if nested_1 != root_tree || nested_2 != root_tree {
+    fail(
+      "nested relative git tree mismatch: root=" +
+      root_tree +
+      " nested_1=" +
+      nested_1 +
+      " nested_2=" +
+      nested_2,
+    )
+  }
+  // A non-existent nested relative path MUST still fail closed.
+  match rm_resolve_git_tree_oid("src/nonexistent_nested_dir_w103_fu3") {
+    Ok(t) =>
+      fail(
+        "expected non-existent nested relative directory to fail closed, got " +
+        t,
+      )
+    Err(_) => ()
+  }
+}
