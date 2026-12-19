@@ -1464,6 +1464,8 @@ pub fn checker_handled_core_ext_fields() -> Array[String] {
     "x-moonprove.receipt",
     "x-consumer.receipt",
     "x-consumer.receipt-sha256",
+    "x-consumer.base-receipt",
+    "x-consumer.base-receipt-sha256",
     "x-evidence.lane",
     "x-lane",
     "x-evidence.upgradable",

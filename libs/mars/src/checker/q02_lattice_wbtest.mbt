@@ -2073,3 +2073,153 @@ test "W1-03 (Q02-11): consumer USES ANY receipt round-trip persistence and rejec
     is Err(_),
   )
 }
+
+///|
+test "W1-03 fu (Q02-11): issue_consumer_uses_any_receipt rejects unaudited/non-passing consumers and evaluate_q02_graph enforces consumer_row" {
+  let tree = "tree-w103-fu"
+  let dig = "dig-w103-fu"
+  let m_alpha : Q02RowInput = {
+    ..Q02RowInput::formal("Alpha", ModelScope, Lean),
+    external_premises: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(q02_strict_lean_receipt(tree, dig, Proved)),
+  }
+  let m_beta : Q02RowInput = {
+    ..Q02RowInput::formal("Beta", ModelScope, Lean),
+    external_premises: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(q02_strict_lean_receipt(tree, dig, Proved)),
+  }
+
+  // 1. Formal row with NO USES ANY groups and an unaudited / failed / timeout base receipt -> MUST refuse!
+  let plain_formal : Q02RowInput = {
+    ..Q02RowInput::formal("PlainFormal", ModelScope, Lean),
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: None,
+  }
+  let unaudited_lean = Q02EvidenceReceipt::default(Lean, Proved, tree, dig)
+  let failed_lean : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Failed),
+  }
+  let timeout_lean : Q02EvidenceReceipt = {
+    ..q02_strict_lean_receipt(tree, dig, Timeout),
+  }
+  assert_true(
+    issue_consumer_uses_any_receipt([plain_formal], "PlainFormal", unaudited_lean)
+    is Err(_),
+  )
+  assert_true(
+    issue_consumer_uses_any_receipt([plain_formal], "PlainFormal", failed_lean)
+    is Err(_),
+  )
+  assert_true(
+    issue_consumer_uses_any_receipt([plain_formal], "PlainFormal", timeout_lean)
+    is Err(_),
+  )
+
+  // 2. Unaudited / failed / timeout consumer row EVEN WITH valid USES ANY members -> MUST refuse!
+  let cons_a_base : Q02RowInput = {
+    ..Q02RowInput::formal("ConsA", ModelScope, Lean),
+    uses_any: [["Beta", "Alpha"]],
+    given: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: None,
+  }
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha, m_beta, cons_a_base],
+      "ConsA",
+      unaudited_lean,
+    )
+    is Err(_),
+  )
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha, m_beta, cons_a_base],
+      "ConsA",
+      failed_lean,
+    )
+    is Err(_),
+  )
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha, m_beta, cons_a_base],
+      "ConsA",
+      timeout_lean,
+    )
+    is Err(_),
+  )
+  let quint_cons : Q02RowInput = {
+    ..Q02RowInput::formal("ConsQuint", ModelScope, Quint),
+    uses_any: [["Beta", "Alpha"]],
+    given: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: None,
+  }
+  let quint_unkilled = Q02EvidenceReceipt::default(Quint, Passed, tree, dig)
+  assert_true(
+    issue_consumer_uses_any_receipt(
+      [m_alpha, m_beta, quint_cons],
+      "ConsQuint",
+      quint_unkilled,
+    )
+    is Err(_),
+  )
+
+  // 3. Valid verified passing consumer base receipt succeeds and preserves exact axioms/tree/source/declaration!
+  let real_base : Q02EvidenceReceipt = {
+    ..Q02EvidenceReceipt::default(Lean, Proved, tree, dig),
+    declaration_name: "M.cons_a",
+    axioms_audit: Some(["propext", "Quot.sound"]),
+  }
+  let issued_a = match
+    issue_consumer_uses_any_receipt(
+      [m_alpha, m_beta, cons_a_base],
+      "ConsA",
+      real_base,
+    ) {
+    Ok(r) => r
+    Err(e) => fail("expected verified ConsA receipt issuance to succeed: " + e)
+  }
+  assert_eq(issued_a.consumer_row, "ConsA")
+  assert_eq(issued_a.declaration_name, "M.cons_a")
+  assert_eq(issued_a.axioms_audit, Some(["propext", "Quot.sound"]))
+  assert_eq(issued_a.tree_sha, tree)
+  assert_eq(issued_a.source_digest, dig)
+  assert_eq(issued_a.uses_any_bindings.length(), 1)
+  assert_eq(issued_a.uses_any_bindings[0].selected_member, "Alpha")
+
+  // 4. Another consumer (`ConsB`) with identical USES ANY + GIVEN using ConsA's receipt -> REJECTED on evaluate_q02_graph!
+  let cons_b_stolen : Q02RowInput = {
+    ..Q02RowInput::formal("ConsB", ModelScope, Lean),
+    uses_any: [["Beta", "Alpha"]],
+    given: ["P1"],
+    current_tree_sha: tree,
+    current_source_digest: dig,
+    receipt: Some(issued_a),
+  }
+  let g_stolen = evaluate_q02_graph([m_alpha, m_beta, cons_b_stolen], ["ConsB"])
+  let rb_stolen = q02_find_row(g_stolen, "ConsB")
+  assert_eq(rb_stolen.closure, Failed)
+  assert_eq(rb_stolen.evidence_level, L0)
+  assert_false(rb_stolen.satisfied)
+  assert_true(g_stolen.release_blocked)
+
+  // 5. Empty consumer_row ("") with otherwise identical valid uses_any_bindings -> REJECTED on evaluate_q02_graph!
+  let empty_row_rec : Q02EvidenceReceipt = { ..issued_a, consumer_row: "" }
+  let cons_a_empty : Q02RowInput = {
+    ..cons_a_base,
+    receipt: Some(empty_row_rec),
+  }
+  let g_empty = evaluate_q02_graph([m_alpha, m_beta, cons_a_empty], ["ConsA"])
+  let ra_empty = q02_find_row(g_empty, "ConsA")
+  assert_eq(ra_empty.closure, Failed)
+  assert_eq(ra_empty.evidence_level, L0)
+  assert_false(ra_empty.satisfied)
+  assert_true(g_empty.release_blocked)
+}

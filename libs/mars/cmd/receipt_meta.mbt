@@ -144,6 +144,7 @@ fn record_receipt_evidence_info(
         consumer_row: "",
         uses_any_bindings: [],
         uses_any_bindings_errors: [],
+        q02_receipt: None,
       })
       return
     }
@@ -166,6 +167,7 @@ fn record_receipt_evidence_info(
         consumer_row: "",
         uses_any_bindings: [],
         uses_any_bindings_errors: [],
+        q02_receipt: None,
       })
       return
     }
@@ -188,6 +190,7 @@ fn record_receipt_evidence_info(
         consumer_row: "",
         uses_any_bindings: [],
         uses_any_bindings_errors: [],
+        q02_receipt: None,
       })
       return
     }
@@ -424,6 +427,12 @@ fn record_receipt_evidence_info(
       uses_any_bindings_errors.push("uses_any_bindings must be a JSON array")
   }
 
+  let q02_receipt : @checker.Q02EvidenceReceipt? = match
+    @checker.decode_q02_evidence_receipt_json(raw) {
+    Ok(q) => Some(q)
+    Err(_) => None
+  }
+
   out.push({
     path: key,
     exists: true,
@@ -439,35 +448,217 @@ fn record_receipt_evidence_info(
     consumer_row,
     uses_any_bindings,
     uses_any_bindings_errors,
+    q02_receipt,
   })
 }
 
 ///|
-/// Build `Array[@checker.Q02RowInput]` from a checked MARS document and issue a
-/// persisted JSON consumer evidence receipt (`Q02-11`) via
-/// `@checker.issue_consumer_uses_any_receipt` and
+fn rm_unquote(s : String) -> String {
+  let t = s.trim().to_owned()
+  if t.length() >= 2 &&
+    ((t.has_prefix("\"") && t.has_suffix("\"")) ||
+      (t.has_prefix("`") && t.has_suffix("`"))) {
+    t[1:t.length() - 1].to_owned()
+  } else {
+    t
+  }
+}
+
+///|
+fn rm_extract_ids(raw_args : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for a in raw_args {
+    for part in a.split(",") {
+      let id = rm_unquote(part.to_owned())
+      if id != "" && id != "," {
+        out.push(id)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn rm_load_q02_receipt_from_disk(
+  path : String,
+) -> Result[@checker.Q02EvidenceReceipt, String] {
+  let raw = @fs.read_file_to_string(path) catch {
+    _ => return Err("cannot read backend receipt file '" + path + "'")
+  }
+  match @checker.decode_q02_evidence_receipt_json(raw) {
+    Ok(rec) => Ok(rec)
+    Err(e) =>
+      Err("invalid Q02EvidenceReceipt JSON in '" + path + "': " + e)
+  }
+}
+
+///|
+/// Build `Array[@checker.Q02RowInput]` from a checked MARS document and verified
+/// on-disk backend receipts, then issue a persisted JSON consumer evidence
+/// receipt (`Q02-11`) via `@checker.issue_consumer_uses_any_receipt` and
 /// `@checker.encode_q02_evidence_receipt_json`, validating round-trip decoding
 /// before writing to disk.
+///
+/// Soundness invariant (W1-03): NEVER fabricate `Proved`, backend kinds,
+/// `tree_sha`, `source_digest`, `axioms_audit`, or `quint_mutants_killed`.
+/// Require `res.ok == true` and real verified backend receipts for the consumer
+/// and its discharging dependencies.
 fn write_consumer_evidence_receipt(
+  mars_file : String,
   doc : @syntax.MarsDocument,
   res : @checker.CheckResult,
+  mod_dirs : Map[String, String],
   row_id : String,
   output_path : String,
   tree_sha : String,
-  audited_rows : Array[String],
+  source_digest : String,
+  base_receipt_path : String,
+  dep_receipt_paths : Map[String, String],
 ) -> Result[String, String] {
-  let audited_set : Map[String, Bool] = Map([])
-  for aid in audited_rows {
-    audited_set[aid] = true
+  if !res.ok {
+    let mut first_err = "document has check errors"
+    for d in res.diagnostics {
+      if d.severity == "error" {
+        first_err = d.code + ": " + d.message
+        break
+      }
+    }
+    return Err("cannot emit consumer receipt: MARS check failed (" + first_err + ")")
   }
-  let eff_tree = if tree_sha != "" { tree_sha } else { "tree-current" }
-  let eff_src_dig = if doc.source_sha256 != "" {
-    doc.source_sha256
+
+  let root_dir = path_dirname(mars_file)
+  let block_base_receipt : Map[String, String] = Map([])
+  let block_cons_receipt : Map[String, String] = Map([])
+  let block_proof_receipt : Map[String, String] = Map([])
+  // Per backed row ID: array of (backing_row_count, resolved_receipt_path)
+  let backed_ev_receipts : Map[String, Array[(Int, String)]] = Map([])
+
+  for rb in res.resolved_blocks {
+    let blk = rb.block
+    let qid = rb.qualified_id
+    let bdir = mod_dirs.get(rb.prefix).unwrap_or(root_dir)
+    if blk.kind == "evidence" {
+      let backed_ids : Array[String] = []
+      for f in blk.fields {
+        if f.key == "backs" {
+          for bid in rm_extract_ids(f.raw_args) {
+            backed_ids.push(rb.prefix + bid)
+          }
+        }
+      }
+      let ev_paths = @checker.extract_evidence_receipt_paths(blk)
+      for bid in backed_ids {
+        let arr = match backed_ev_receipts.get(bid) {
+          Some(xs) => xs
+          None => {
+            let xs : Array[(Int, String)] = []
+            backed_ev_receipts[bid] = xs
+            xs
+          }
+        }
+        for ep in ev_paths {
+          arr.push((backed_ids.length(), resolve_rel_path(bdir, ep)))
+        }
+      }
+      continue
+    }
+    for f in blk.fields {
+      if f.key == "x-consumer.base-receipt" && !f.raw_args.is_empty() {
+        let rp = rm_unquote(f.raw_args[0])
+        if rp != "" {
+          block_base_receipt[qid] = resolve_rel_path(bdir, rp)
+        }
+      } else if f.key == "x-consumer.receipt" && !f.raw_args.is_empty() {
+        let rp = rm_unquote(f.raw_args[0])
+        if rp != "" {
+          block_cons_receipt[qid] = resolve_rel_path(bdir, rp)
+        }
+      } else if f.key == "proof" &&
+        f.raw_args.length() >= 6 &&
+        @checker.is_impl_proof_lane(rm_unquote(f.raw_args[0])) &&
+        rm_unquote(f.raw_args[2]) == "artifact" &&
+        rm_unquote(f.raw_args[4]) == "sha256" {
+        let rp = rm_unquote(f.raw_args[3])
+        if rp != "" {
+          block_proof_receipt[qid] = resolve_rel_path(bdir, rp)
+        }
+      }
+    }
+  }
+
+  let mut target_row_opt : @checker.RowStatus? = None
+  for r in res.rows {
+    if r.id == row_id && (r.kind == "requirement" || r.kind == "statement") {
+      target_row_opt = Some(r)
+      break
+    }
+  }
+  let target_row = match target_row_opt {
+    Some(r) => r
+    None =>
+      return Err(
+        "unknown formal row '" + row_id + "' in module '" + doc.name + "'",
+      )
+  }
+  if target_row.proof_kind == "" {
+    return Err(
+      "consumer row '" +
+      row_id +
+      "' has no declared proof backend (refusing to synthesize backend)",
+    )
+  }
+
+  // Locate and decode the REAL consumer backend receipt from disk.
+  let cons_rec_path = if base_receipt_path != "" {
+    base_receipt_path
   } else {
-    "source-current"
+    match block_base_receipt.get(row_id) {
+      Some(p) => p
+      None =>
+        match block_proof_receipt.get(row_id) {
+          Some(p) => p
+          None =>
+            match block_cons_receipt.get(row_id) {
+              Some(p) => p
+              None => ""
+            }
+        }
+    }
   }
+  if cons_rec_path == "" {
+    return Err(
+      "consumer row '" +
+      row_id +
+      "' has no verified backend receipt (provide --base-receipt <path> or pin proof ... receipt / x-consumer.base-receipt)",
+    )
+  }
+  let base_cons = match rm_load_q02_receipt_from_disk(cons_rec_path) {
+    Ok(rec) => rec
+    Err(e) => return Err(e)
+  }
+
+  let eff_tree = if tree_sha != "" { tree_sha } else { base_cons.tree_sha }
+  if eff_tree == "" {
+    return Err(
+      "consumer base receipt '" +
+      cons_rec_path +
+      "' is missing non-empty tree_sha (and --tree was not provided)",
+    )
+  }
+  let eff_src_dig = if source_digest != "" {
+    source_digest
+  } else {
+    base_cons.source_digest
+  }
+  if eff_src_dig == "" {
+    return Err(
+      "consumer base receipt '" +
+      cons_rec_path +
+      "' is missing non-empty source_digest (and --source-digest was not provided)",
+    )
+  }
+
   let q02_rows : Array[@checker.Q02RowInput] = []
-  let mut target_backend : @checker.BackendKind? = None
   for r in res.rows {
     if r.kind != "requirement" && r.kind != "statement" {
       continue
@@ -479,11 +670,11 @@ fn write_consumer_evidence_receipt(
     } else {
       @checker.ImplementationScope
     }
-    let backend = @checker.parse_backend_kind(
-      if r.proof_kind != "" { r.proof_kind } else { "lean" },
-    )
-    if r.id == row_id {
-      target_backend = Some(backend)
+    let has_proof = r.proof_kind != ""
+    let backend : @checker.BackendKind = if has_proof {
+      @checker.parse_backend_kind(r.proof_kind)
+    } else {
+      @checker.EmpiricalOther("none")
     }
     let any_member_set : Map[String, Bool] = Map([])
     for grp in r.uses_any {
@@ -504,60 +695,93 @@ fn write_consumer_evidence_receipt(
     } else {
       @checker.Prove
     }
-    let is_closed = r.closure == "model-proved" ||
-      r.closure == "implementation-proved" ||
-      r.closure == "proved" ||
-      r.closure == "refuted"
-    let has_receipt = (is_closed || audited_set.contains(r.id)) &&
-      r.proof_kind != ""
-    let rec_opt : @checker.Q02EvidenceReceipt? = if has_receipt {
-      let word : @checker.EvidenceVerdict = if is_refute {
-        @checker.Disproved
-      } else if backend == @checker.Quint {
-        @checker.Passed
-      } else {
-        @checker.Proved
+
+    let mut rec_opt : @checker.Q02EvidenceReceipt? = None
+    let mut row_src_dig = eff_src_dig
+    if r.id == row_id {
+      rec_opt = Some(base_cons)
+      row_src_dig = eff_src_dig
+    } else if has_proof {
+      match dep_receipt_paths.get(r.id) {
+        Some(dp) =>
+          match rm_load_q02_receipt_from_disk(dp) {
+            Ok(dep_rec) => {
+              rec_opt = Some(dep_rec)
+              row_src_dig = if source_digest != "" {
+                source_digest
+              } else {
+                dep_rec.source_digest
+              }
+            }
+            Err(e) =>
+              return Err(
+                "invalid --dep-receipt for '" + r.id + "': " + e,
+              )
+          }
+        None => {
+          let row_own_path = match block_cons_receipt.get(r.id) {
+            Some(p) => p
+            None =>
+              match block_base_receipt.get(r.id) {
+                Some(p) => p
+                None => block_proof_receipt.get(r.id).unwrap_or("")
+              }
+          }
+          if row_own_path != "" {
+            match rm_load_q02_receipt_from_disk(row_own_path) {
+              Ok(dep_rec) => {
+                rec_opt = Some(dep_rec)
+                row_src_dig = if source_digest != "" {
+                  source_digest
+                } else {
+                  dep_rec.source_digest
+                }
+              }
+              Err(_) => ()
+            }
+          }
+          if rec_opt is None {
+            match backed_ev_receipts.get(r.id) {
+              Some(cands) =>
+                for cand in cands {
+                  let backed_cnt = cand.0
+                  let ep = cand.1
+                  match rm_load_q02_receipt_from_disk(ep) {
+                    Ok(dep_rec) =>
+                      if dep_rec.backend == backend &&
+                        (
+                          dep_rec.consumer_row == r.id ||
+                          (backed_cnt == 1 && dep_rec.consumer_row == "")
+                        ) {
+                        rec_opt = Some(dep_rec)
+                        row_src_dig = if source_digest != "" {
+                          source_digest
+                        } else {
+                          dep_rec.source_digest
+                        }
+                        break
+                      }
+                    Err(_) => ()
+                  }
+                }
+              None => ()
+            }
+          }
+        }
       }
-      let base = @checker.Q02EvidenceReceipt::default(
-        backend, word, eff_tree, eff_src_dig,
-      )
-      Some(
-        if backend == @checker.Lean || backend == @checker.Veil {
-          {
-            ..base,
-            axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
-          }
-        } else if backend == @checker.LeanBvDecide {
-          {
-            ..base,
-            declaration_name: r.proof_target,
-            axioms_audit: Some([
-              "propext",
-              "Classical.choice",
-              "Quot.sound",
-              "Lean.ofReduceBool",
-              "Lean.trustCompiler",
-            ]),
-          }
-        } else if backend == @checker.Quint {
-          { ..base, quint_mutants_killed: true }
-        } else {
-          base
-        },
-      )
-    } else {
-      None
     }
+
     q02_rows.push({
       ..@checker.Q02RowInput::formal(r.id, scope_kind, backend),
       binding_direction: dir,
       written_status: r.status,
-      has_any_binding: r.proof_kind != "" || r.status == "signature",
-      missing_required_binding: r.closure == "owed" && r.uses.is_empty() && r.uses_any.is_empty(),
+      assumption_authorized: r.status == "assumed",
+      has_any_binding: has_proof || r.status == "signature",
+      missing_required_binding: !has_proof || r.status == "signature",
       source_stale: r.stale_source,
       receipt: rec_opt,
       current_tree_sha: eff_tree,
-      current_source_digest: eff_src_dig,
+      current_source_digest: row_src_dig,
       plain_uses,
       uses_any: r.uses_any,
       given: r.given,
@@ -565,25 +789,7 @@ fn write_consumer_evidence_receipt(
       required_polarity: dir,
     })
   }
-  let cons_backend = match target_backend {
-    Some(b) => b
-    None => return Err("unknown formal row '" + row_id + "' in module '" + doc.name + "'")
-  }
-  let base_cons_raw = @checker.Q02EvidenceReceipt::default(
-    cons_backend,
-    @checker.Proved,
-    eff_tree,
-    eff_src_dig,
-  )
-  let base_cons : @checker.Q02EvidenceReceipt = if cons_backend == @checker.Lean ||
-    cons_backend == @checker.Veil {
-    {
-      ..base_cons_raw,
-      axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
-    }
-  } else {
-    base_cons_raw
-  }
+
   let issued = match
     @checker.issue_consumer_uses_any_receipt(q02_rows, row_id, base_cons) {
     Ok(r) => r
@@ -592,8 +798,7 @@ fn write_consumer_evidence_receipt(
   let encoded = @checker.encode_q02_evidence_receipt_json(issued)
   match @checker.decode_q02_evidence_receipt_json(encoded) {
     Ok(decoded) =>
-      if decoded.uses_any_bindings != issued.uses_any_bindings ||
-        decoded.consumer_row != row_id {
+      if decoded != issued || decoded.consumer_row != row_id {
         return Err("consumer receipt JSON round-trip integrity mismatch")
       }
     Err(e) => return Err("consumer receipt JSON round-trip failed: " + e)

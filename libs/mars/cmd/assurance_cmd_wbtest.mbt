@@ -503,15 +503,59 @@ test "W1-02 CLI (Q02-03/05/49/57/58): mars1 emit-graph and status enforce ordere
 }
 
 ///|
-test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer persists USES ANY + external premise and validates on disk" {
+test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer preserves verified backend receipt, persists USES ANY + external premise, and validates on disk" {
   let scratch = match host_mkdtemp("mars-w103-cli-") {
     Some(d) => d
     None => fail("mkdtemp failed")
   }
   let rec_path = resolve_rel_path(scratch, "cons_receipt.json")
   let mars_path = resolve_rel_path(scratch, "obligations.mars")
-  let placeholder_sha = "0000000000000000000000000000000000000000000000000000000000000000"
-  let mars_template =
+  let alpha_rec_path = resolve_rel_path(scratch, "alpha_backend.json")
+  let beta_rec_path = resolve_rel_path(scratch, "beta_backend.json")
+  let cons_base_path = resolve_rel_path(scratch, "cons_backend.json")
+  let tree_live = "tree-fu-real-01"
+  let src_dig_live = "1111111111111111111111111111111111111111111111111111111111111111"
+
+  let alpha_base_json = @checker.encode_q02_evidence_receipt_json({
+    ..@checker.Q02EvidenceReceipt::default(
+      @checker.Lean,
+      @checker.Proved,
+      tree_live,
+      src_dig_live,
+    ),
+    declaration_name: "M.a",
+    axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+  })
+  let beta_base_json = @checker.encode_q02_evidence_receipt_json({
+    ..@checker.Q02EvidenceReceipt::default(
+      @checker.Lean,
+      @checker.Proved,
+      tree_live,
+      src_dig_live,
+    ),
+    declaration_name: "M.b",
+    axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+  })
+  // Deliberately use 2-axiom subset ["propext", "Quot.sound"] to PROVE the writer
+  // preserves the real base receipt's axioms_audit instead of fabricating a 3-element list!
+  let cons_base_json = @checker.encode_q02_evidence_receipt_json({
+    ..@checker.Q02EvidenceReceipt::default(
+      @checker.Lean,
+      @checker.Proved,
+      tree_live,
+      src_dig_live,
+    ),
+    declaration_name: "M.c",
+    axioms_audit: Some(["propext", "Quot.sound"]),
+  })
+  ignore(write_text_checked(alpha_rec_path, alpha_base_json + "\n"))
+  ignore(write_text_checked(beta_rec_path, beta_base_json + "\n"))
+  ignore(write_text_checked(cons_base_path, cons_base_json + "\n"))
+  let (_, sha_alpha) = hash_file_on_disk(alpha_rec_path)
+  let (_, sha_beta) = hash_file_on_disk(beta_rec_path)
+  let (_, sha_cons_base) = hash_file_on_disk(cons_base_path)
+
+  let mars_pre_emit =
     $|mars 1.1
     $|module W103Cli version 1.0.0
     $|
@@ -533,6 +577,8 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer persists USES ANY + 
     $|  THE `a` SHALL PROVE `a n = n`
     $|  proof lean `M.a`
     $|  witness `M.w_a`
+    $|  x-consumer.base-receipt "alpha_backend.json"
+    $|  x-consumer.base-receipt-sha256 "\{sha_alpha}"
     $|end
     $|
     $|requirement Beta:
@@ -544,6 +590,8 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer persists USES ANY + 
     $|  THE `b` SHALL PROVE `b n = n`
     $|  proof lean `M.b`
     $|  witness `M.w_b`
+    $|  x-consumer.base-receipt "beta_backend.json"
+    $|  x-consumer.base-receipt-sha256 "\{sha_beta}"
     $|end
     $|
     $|requirement Cons:
@@ -556,31 +604,33 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer persists USES ANY + 
     $|  THE `c` SHALL PROVE `c n = n`
     $|  proof lean `M.c`
     $|  witness `M.w_c`
-    $|  x-consumer.receipt "cons_receipt.json"
-    $|  x-consumer.receipt-sha256 "__REC_SHA__"
+    $|  x-consumer.base-receipt "cons_backend.json"
+    $|  x-consumer.base-receipt-sha256 "\{sha_cons_base}"
     $|end
     $|
-  ignore(
-    write_text_checked(
-      mars_path,
-      mars_template.replace_all(old="__REC_SHA__", new=placeholder_sha),
-    ),
-  )
+  ignore(write_text_checked(mars_path, mars_pre_emit))
 
-  // 1. Issue consumer receipt through REAL non-test CLI writer (`mars1 emit-consumer-receipt`)!
+  // 1. Issue consumer receipt through REAL non-test CLI writer (`mars1 emit-consumer-receipt`)
+  //    backed ONLY by real verified backend receipts pinned on disk (zero --audited synthesis)!
   let (emit_rc, emit_out) = exec_mars_inproc([
     "mars1", "emit-consumer-receipt", mars_path, "--row", "Cons", "--output",
-    rec_path, "--tree", "tree-r3-live", "--audited", "Alpha,Beta,Cons",
+    rec_path, "--tree", tree_live, "--fresh",
   ])
   if emit_rc != 0 {
     host_rm_rf(scratch)
     fail("emit-consumer-receipt failed: rc=" + emit_rc.to_string() + " out=" + emit_out)
   }
-  // Confirm the written file on disk decodes cleanly and carries Alpha + external premise P1 + consumer_row=Cons
+  // Confirm the written file on disk decodes cleanly and preserves exact verdict/tree/source/axioms/declaration + Alpha + P1 + consumer_row=Cons
   let written_raw = @fs.read_file_to_string(rec_path) catch { _ => "" }
   match @checker.decode_q02_evidence_receipt_json(written_raw) {
     Ok(dec) => {
       if dec.consumer_row != "Cons" ||
+        dec.backend != @checker.Lean ||
+        dec.result_word != @checker.Proved ||
+        dec.tree_sha != tree_live ||
+        dec.source_digest != src_dig_live ||
+        dec.declaration_name != "M.c" ||
+        dec.axioms_audit != Some(["propext", "Quot.sound"]) ||
         dec.uses_any_bindings.length() != 1 ||
         dec.uses_any_bindings[0].selected_member != "Alpha" ||
         dec.uses_any_bindings[0].selected_premises != ["P1"] {
@@ -596,6 +646,12 @@ test "W1-03 CLI (Q02-11): real emit-consumer-receipt writer persists USES ANY + 
 
   // 2. Pin the emitted receipt SHA-256 and validate THAT SAME written file through check_document!
   let (_, rec_sha) = hash_file_on_disk(rec_path)
+  let mars_template = mars_pre_emit.replace(
+    old="  x-consumer.base-receipt-sha256 \"" + sha_cons_base + "\"\nend",
+    new="  x-consumer.base-receipt-sha256 \"" +
+      sha_cons_base +
+      "\"\n  x-consumer.receipt \"cons_receipt.json\"\n  x-consumer.receipt-sha256 \"__REC_SHA__\"\nend",
+  )
   let mars_pinned = mars_template.replace_all(old="__REC_SHA__", new=rec_sha)
   ignore(write_text_checked(mars_path, mars_pinned))
   let doc = @syntax.parse_mars(mars_path, mars_pinned)
@@ -929,6 +985,443 @@ test "W1-03 r3 (Q02-11): zero backing-file fallback (1 or 2 files) and strict re
         saw_e087.to_string() +
         " closure=" +
         cl +
+        " level=" +
+        lvl,
+      )
+    }
+  }
+}
+
+///|
+test "W1-03 fu CLI (Q02-11): refuse unverified/unaudited/failed consumer emission and enforce consumer_row and receipt-sha256 pin" {
+  let scratch = match host_mkdtemp("mars-w103-fu-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  let mars_no_groups_path = resolve_rel_path(scratch, "no_groups.mars")
+  let no_groups_out = resolve_rel_path(scratch, "no_groups_out.json")
+  let mars_no_groups =
+    #|mars 1.1
+    #|module W103NoGroups version 1.0.0
+    #|
+    #|requirement PlainFormal:
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `p` SHALL PROVE `p n = n`
+    #|  proof lean `M.p`
+    #|  witness `M.w_p`
+    #|end
+    #|
+  ignore(write_text_checked(mars_no_groups_path, mars_no_groups))
+
+  // 1. Formal row with NO USES ANY groups and NO verified backend run -> MUST refuse!
+  let (ng_rc, _ng_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_no_groups_path, "--row",
+    "PlainFormal", "--output", no_groups_out,
+  ])
+  let ng_exists = @fs.is_file(no_groups_out) catch { _ => false }
+  if ng_rc == 0 || ng_exists {
+    host_rm_rf(scratch)
+    fail(
+      "formal row with no USES ANY groups and no backend run MUST NOT emit Proved receipt (rc=" +
+      ng_rc.to_string() +
+      " exists=" +
+      ng_exists.to_string() +
+      ")",
+    )
+  }
+
+  // 2. Unaudited consumer row WITH valid USES ANY members -> MUST NOT emit Proved receipt!
+  let mars_cons_path = resolve_rel_path(scratch, "cons_unverified.mars")
+  let cons_out = resolve_rel_path(scratch, "cons_unverified_out.json")
+  let base_src =
+    #|mars 1.1
+    #|module W103Fu version 1.0.0
+    #|
+    #|trust T_P1:
+    #|  admits P1
+    #|end
+    #|
+    #|statement P1:
+    #|  status assumed
+    #|  lean `True`
+    #|end
+    #|
+    #|requirement Alpha:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `a` SHALL PROVE `a n = n`
+    #|  proof lean `M.a`
+    #|  witness `M.w_a`
+    #|end
+    #|
+    #|requirement Beta:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  subject n : `Nat`
+    #|  THE `b` SHALL PROVE `b n = n`
+    #|  proof lean `M.b`
+    #|  witness `M.w_b`
+    #|end
+    #|
+    #|requirement Cons:
+    #|  trust T_P1
+    #|  GIVEN P1
+    #|  status stubbed
+    #|  scope model
+    #|  USES ANY Beta, Alpha
+    #|  subject n : `Nat`
+    #|  THE `c` SHALL PROVE `c n = n`
+    #|  proof lean `M.c`
+    #|  witness `M.w_c`
+    #|end
+    #|
+  ignore(write_text_checked(mars_cons_path, base_src))
+  let tree_fu = "tree-fu-neg"
+  let src_fu = "2222222222222222222222222222222222222222222222222222222222222222"
+  let p_dep_alpha = resolve_rel_path(scratch, "dep_alpha.json")
+  let p_dep_beta = resolve_rel_path(scratch, "dep_beta.json")
+  let dep_ok_json = @checker.encode_q02_evidence_receipt_json({
+    ..@checker.Q02EvidenceReceipt::default(
+      @checker.Lean,
+      @checker.Proved,
+      tree_fu,
+      src_fu,
+    ),
+    axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+  })
+  ignore(write_text_checked(p_dep_alpha, dep_ok_json + "\n"))
+  ignore(write_text_checked(p_dep_beta, dep_ok_json + "\n"))
+
+  // 2a. Forbidden --audited synthesis attempt -> rejected!
+  let (aud_rc, _aud_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_cons_path, "--row", "Cons",
+    "--output", cons_out, "--audited", "Alpha,Beta,Cons",
+  ])
+  let aud_exists = @fs.is_file(cons_out) catch { _ => false }
+  if aud_rc == 0 || aud_exists {
+    host_rm_rf(scratch)
+    fail("emit-consumer-receipt MUST reject --audited row-name synthesis")
+  }
+
+  // 2b. Unaudited consumer row (valid dep receipts, NO consumer base receipt) -> rejected!
+  let (un_rc, _un_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_cons_path, "--row", "Cons",
+    "--dep-receipt", "Alpha=" + p_dep_alpha,
+    "--dep-receipt", "Beta=" + p_dep_beta,
+    "--output", cons_out,
+  ])
+  let un_exists = @fs.is_file(cons_out) catch { _ => false }
+  if un_rc == 0 || un_exists {
+    host_rm_rf(scratch)
+    fail(
+      "unaudited consumer row without base receipt MUST NOT emit Proved receipt (rc=" +
+      un_rc.to_string() +
+      " exists=" +
+      un_exists.to_string() +
+      ")",
+    )
+  }
+
+  // 2c. Consumer with Lean base receipt MISSING axioms_audit (unaudited!) -> rejected!
+  let p_cons_unaud = resolve_rel_path(scratch, "cons_unaudited.json")
+  ignore(
+    write_text_checked(
+      p_cons_unaud,
+      @checker.encode_q02_evidence_receipt_json(
+        @checker.Q02EvidenceReceipt::default(
+          @checker.Lean,
+          @checker.Proved,
+          tree_fu,
+          src_fu,
+        ),
+      ) +
+      "\n",
+    ),
+  )
+  let (ua_rc, _ua_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_cons_path, "--row", "Cons",
+    "--base-receipt", p_cons_unaud,
+    "--dep-receipt", "Alpha=" + p_dep_alpha,
+    "--dep-receipt", "Beta=" + p_dep_beta,
+    "--output", cons_out,
+  ])
+  if ua_rc == 0 || (@fs.is_file(cons_out) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("consumer base receipt missing axioms_audit MUST NOT emit Proved receipt")
+  }
+
+  // 2d. Consumer whose backend FAILED or TIMED OUT -> MUST NOT emit Proved receipt!
+  for pair in [
+    ("failed", @checker.EvidenceVerdict::Failed),
+    ("timeout", @checker.EvidenceVerdict::Timeout),
+  ] {
+    let p_bad = resolve_rel_path(scratch, "cons_" + pair.0 + ".json")
+    ignore(
+      write_text_checked(
+        p_bad,
+        @checker.encode_q02_evidence_receipt_json({
+          ..@checker.Q02EvidenceReceipt::default(
+            @checker.Lean,
+            pair.1,
+            tree_fu,
+            src_fu,
+          ),
+          axioms_audit: Some(["propext", "Classical.choice", "Quot.sound"]),
+        }) +
+        "\n",
+      ),
+    )
+    let (bad_rc, _bad_out) = exec_mars_inproc([
+      "mars1", "emit-consumer-receipt", mars_cons_path, "--row", "Cons",
+      "--base-receipt", p_bad,
+      "--dep-receipt", "Alpha=" + p_dep_alpha,
+      "--dep-receipt", "Beta=" + p_dep_beta,
+      "--output", cons_out,
+    ])
+    if bad_rc == 0 || (@fs.is_file(cons_out) catch { _ => false }) {
+      host_rm_rf(scratch)
+      fail(
+        "consumer with non-passing backend verdict '" +
+        pair.0 +
+        "' MUST NOT emit Proved receipt",
+      )
+    }
+  }
+
+  // 2e. Positive --base-receipt + --dep-receipt emission succeeds and preserves exact real fields!
+  let p_cons_ok = resolve_rel_path(scratch, "cons_ok_base.json")
+  ignore(
+    write_text_checked(
+      p_cons_ok,
+      @checker.encode_q02_evidence_receipt_json({
+        ..@checker.Q02EvidenceReceipt::default(
+          @checker.Lean,
+          @checker.Proved,
+          tree_fu,
+          src_fu,
+        ),
+        declaration_name: "M.c_verified",
+        axioms_audit: Some(["propext"]),
+      }) +
+      "\n",
+    ),
+  )
+  let p_cons_emitted = resolve_rel_path(scratch, "cons_ok_emitted.json")
+  let (ok_emit_rc, ok_emit_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", mars_cons_path, "--row", "Cons",
+    "--base-receipt", p_cons_ok,
+    "--dep-receipt", "Alpha=" + p_dep_alpha,
+    "--dep-receipt", "Beta=" + p_dep_beta,
+    "--tree", tree_fu,
+    "--output", p_cons_emitted,
+  ])
+  if ok_emit_rc != 0 {
+    host_rm_rf(scratch)
+    fail("valid --base-receipt/--dep-receipt emission failed: " + ok_emit_out)
+  }
+  let ok_raw = @fs.read_file_to_string(p_cons_emitted) catch { _ => "" }
+  match @checker.decode_q02_evidence_receipt_json(ok_raw) {
+    Ok(dec) =>
+      if dec.consumer_row != "Cons" ||
+        dec.result_word != @checker.Proved ||
+        dec.tree_sha != tree_fu ||
+        dec.source_digest != src_fu ||
+        dec.declaration_name != "M.c_verified" ||
+        dec.axioms_audit != Some(["propext"]) ||
+        dec.uses_any_bindings.length() != 1 ||
+        dec.uses_any_bindings[0].selected_member != "Alpha" ||
+        dec.uses_any_bindings[0].selected_premises != ["P1"] {
+        host_rm_rf(scratch)
+        fail("positive --base-receipt emission lost real receipt fields: " + ok_raw)
+      }
+    Err(e) => {
+      host_rm_rf(scratch)
+      fail("positive emitted receipt failed decode: " + e)
+    }
+  }
+
+  // 3. Intake checks on check_document:
+  // (a) Empty consumer_row ("") with valid uses_any_bindings -> MUST reject with MARS-E087 + failed/L0!
+  let valid_rec_json = @checker.encode_q02_evidence_receipt_json({
+    ..@checker.Q02EvidenceReceipt::default(
+      @checker.Lean,
+      @checker.Proved,
+      "tree-fu-pin",
+      "src-fu-pin",
+    ),
+    declaration_name: "M.c",
+    axioms_audit: Some(["propext", "Quot.sound"]),
+    consumer_row: "Cons",
+    uses_any_bindings: [
+      {
+        group_index: 0,
+        group_members: ["Beta", "Alpha"],
+        selected_member: "Alpha",
+        selected_level: @checker.L3,
+        selected_premises: ["P1"],
+      },
+    ],
+  })
+  let empty_row_json = valid_rec_json.replace(
+    old="\"consumer_row\":\"Cons\",",
+    new="",
+  )
+  let p_empty_rec = resolve_rel_path(scratch, "empty_row.json")
+  ignore(write_text_checked(p_empty_rec, empty_row_json + "\n"))
+  let (_, sha_empty_rec) = hash_file_on_disk(p_empty_rec)
+  let mars_empty_row =
+    $|\{base_src}
+  let mars_empty_pinned = mars_empty_row.replace(
+    old="  witness `M.w_c`\nend",
+    new="  witness `M.w_c`\n  x-consumer.receipt \"empty_row.json\"\n  x-consumer.receipt-sha256 \"" +
+      sha_empty_rec +
+      "\"\nend",
+  )
+  let p_mars_empty = resolve_rel_path(scratch, "empty_row.mars")
+  ignore(write_text_checked(p_mars_empty, mars_empty_pinned))
+  let doc_er = @syntax.parse_mars(p_mars_empty, mars_empty_pinned)
+  let (ctx_er, _) = build_check_context_full(p_mars_empty, doc_er, true, None)
+  let res_er = @checker.check_document(doc_er, {
+    ..ctx_er,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // (b) Pin test: modify x-consumer.receipt bytes on disk WITHOUT changing x-consumer.receipt-sha256 -> fail closed (MARS-E087, failed, L0)!
+  let p_pin_rec = resolve_rel_path(scratch, "pinned_cons.json")
+  ignore(write_text_checked(p_pin_rec, valid_rec_json + "\n"))
+  let (_, sha_orig) = hash_file_on_disk(p_pin_rec)
+  let mars_pinned = base_src.replace(
+    old="  witness `M.w_c`\nend",
+    new="  witness `M.w_c`\n  x-consumer.receipt \"pinned_cons.json\"\n  x-consumer.receipt-sha256 \"" +
+      sha_orig +
+      "\"\nend",
+  )
+  let p_mars_pin = resolve_rel_path(scratch, "pin_test.mars")
+  ignore(write_text_checked(p_mars_pin, mars_pinned))
+  // Mutate file bytes (trailing space + newline) WITHOUT updating x-consumer.receipt-sha256!
+  ignore(write_text_checked(p_pin_rec, valid_rec_json + " \n"))
+  let doc_pin = @syntax.parse_mars(p_mars_pin, mars_pinned)
+  let (ctx_pin, _) = build_check_context_full(p_mars_pin, doc_pin, false, None)
+  let res_pin = @checker.check_document(doc_pin, {
+    ..ctx_pin,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // (c) Missing x-consumer.receipt-sha256 when x-consumer.receipt is used -> fail closed (MARS-E087, failed, L0)!
+  let mars_no_pin = base_src.replace(
+    old="  witness `M.w_c`\nend",
+    new="  witness `M.w_c`\n  x-consumer.receipt \"pinned_cons.json\"\nend",
+  )
+  let p_mars_nopin = resolve_rel_path(scratch, "no_pin.mars")
+  ignore(write_text_checked(p_mars_nopin, mars_no_pin))
+  let doc_np = @syntax.parse_mars(p_mars_nopin, mars_no_pin)
+  let (ctx_np, _) = build_check_context_full(p_mars_nopin, doc_np, true, None)
+  let res_np = @checker.check_document(doc_np, {
+    ..ctx_np,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // (d) Malformed x-consumer.receipt-sha256 -> fail closed (MARS-E087, failed, L0)!
+  let mars_mal_pin = base_src.replace(
+    old="  witness `M.w_c`\nend",
+    new="  witness `M.w_c`\n  x-consumer.receipt \"pinned_cons.json\"\n  x-consumer.receipt-sha256 \"not-a-hex\"\nend",
+  )
+  let p_mars_malpin = resolve_rel_path(scratch, "mal_pin.mars")
+  ignore(write_text_checked(p_mars_malpin, mars_mal_pin))
+  let doc_mp = @syntax.parse_mars(p_mars_malpin, mars_mal_pin)
+  let (ctx_mp, _) = build_check_context_full(p_mars_malpin, doc_mp, true, None)
+  let res_mp = @checker.check_document(doc_mp, {
+    ..ctx_mp,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // (e) Pinned x-consumer.receipt carrying non-passing Q02 result_word ("failed") -> fail closed (MARS-E087, failed, L0)!
+  let failed_rec_json = valid_rec_json.replace(
+    old="\"result_word\":\"proved\"",
+    new="\"result_word\":\"failed\"",
+  )
+  let p_failed_rec = resolve_rel_path(scratch, "failed_cons_intake.json")
+  ignore(write_text_checked(p_failed_rec, failed_rec_json + "\n"))
+  let (_, sha_failed_rec) = hash_file_on_disk(p_failed_rec)
+  let mars_failed_intake = base_src.replace(
+    old="  witness `M.w_c`\nend",
+    new="  witness `M.w_c`\n  x-consumer.receipt \"failed_cons_intake.json\"\n  x-consumer.receipt-sha256 \"" +
+      sha_failed_rec +
+      "\"\nend",
+  )
+  let p_mars_fi = resolve_rel_path(scratch, "failed_intake.mars")
+  ignore(write_text_checked(p_mars_fi, mars_failed_intake))
+  let doc_fi = @syntax.parse_mars(p_mars_fi, mars_failed_intake)
+  let (ctx_fi, _) = build_check_context_full(p_mars_fi, doc_fi, true, None)
+  let res_fi = @checker.check_document(doc_fi, {
+    ..ctx_fi,
+    audited_rows: ["Alpha", "Beta", "Cons"],
+  })
+
+  // (f) Document with failing check (mismatched x-consumer.base-receipt-sha256) -> emit-consumer-receipt MUST refuse!
+  let mars_bad_doc = base_src.replace(
+    old="  witness `M.w_c`\nend",
+    new="  witness `M.w_c`\n  x-consumer.base-receipt \"cons_ok_base.json\"\n  x-consumer.base-receipt-sha256 \"0000000000000000000000000000000000000000000000000000000000000000\"\nend",
+  )
+  let p_mars_baddoc = resolve_rel_path(scratch, "bad_doc.mars")
+  let p_baddoc_out = resolve_rel_path(scratch, "bad_doc_out.json")
+  ignore(write_text_checked(p_mars_baddoc, mars_bad_doc))
+  let (bd_rc, _bd_out) = exec_mars_inproc([
+    "mars1", "emit-consumer-receipt", p_mars_baddoc, "--row", "Cons",
+    "--base-receipt", p_cons_ok,
+    "--dep-receipt", "Alpha=" + p_dep_alpha,
+    "--dep-receipt", "Beta=" + p_dep_beta,
+    "--output", p_baddoc_out,
+  ])
+  if bd_rc == 0 || (@fs.is_file(p_baddoc_out) catch { _ => false }) {
+    host_rm_rf(scratch)
+    fail("emit-consumer-receipt MUST refuse when check_document fails (res.ok == false)")
+  }
+  host_rm_rf(scratch)
+
+  for item in [
+    ("empty-consumer-row", res_er, "failed"),
+    ("modified-bytes-stale-pin", res_pin, "stale-source"),
+    ("missing-receipt-sha256", res_np, "failed"),
+    ("malformed-receipt-sha256", res_mp, "failed"),
+    ("failed-q02-receipt-intake", res_fi, "failed"),
+  ] {
+    let lbl = item.0
+    let rdoc = item.1
+    let want_cl = item.2
+    let mut saw_e087 = false
+    for d in rdoc.diagnostics {
+      if d.code == "MARS-E087" {
+        saw_e087 = true
+      }
+    }
+    let mut cl = ""
+    let mut lvl = ""
+    for r in rdoc.rows {
+      if r.id == "Cons" {
+        cl = r.closure
+        lvl = r.evidence_level
+      }
+    }
+    if rdoc.ok || !saw_e087 || cl != want_cl || lvl != "L0" {
+      fail(
+        "W1-03 fu intake case '" +
+        lbl +
+        "' failed check: ok=" +
+        rdoc.ok.to_string() +
+        " saw_e087=" +
+        saw_e087.to_string() +
+        " closure=" +
+        cl +
+        " want=" +
+        want_cl +
         " level=" +
         lvl,
       )

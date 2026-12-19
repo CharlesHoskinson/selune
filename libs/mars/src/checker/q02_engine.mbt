@@ -1613,7 +1613,7 @@ pub fn encode_q02_evidence_receipt_json(rec : Q02EvidenceReceipt) -> String {
 pub fn decode_q02_evidence_receipt_json(
   raw : String,
 ) -> Result[Q02EvidenceReceipt, String] {
-  let parsed = @json.parse(raw) catch {
+  let parsed = @json.parse(raw, reject_duplicate_keys=true) catch {
     e => return Err("invalid Q02EvidenceReceipt JSON: " + e.to_string())
   }
   match parsed {
@@ -1775,12 +1775,27 @@ pub fn decode_q02_evidence_receipt_json(
 /// Issue a consumer evidence Receipt with freshly computed `USES ANY` group
 /// selections (groups, selected members, levels, and external premises) persisted
 /// onto the receipt (`Q02-11`).
+///
+/// Requires a verified, current, backend-accepted `base_receipt` for the actual
+/// consumer row and verified closed dependencies; NEVER fabricates `Proved`,
+/// axiom audits, or `quint_mutants_killed`, and preserves `base_receipt`'s
+/// original verdict, tree, source digest, audit fields, and prior group bindings.
 pub fn issue_consumer_uses_any_receipt(
   rows : Array[Q02RowInput],
   consumer_id : String,
   base_receipt : Q02EvidenceReceipt,
 ) -> Result[Q02EvidenceReceipt, String] {
-  let g = evaluate_q02_graph(rows, [])
+  match detect_q02_dependency_cycle(rows) {
+    Some(cyc) =>
+      return Err(
+        "cannot issue consumer Receipt for '" +
+        consumer_id +
+        "': dependency cycle detected (" +
+        cyc +
+        ")",
+      )
+    None => ()
+  }
   let mut target_row : Q02RowInput? = None
   for r in rows {
     if r.id == consumer_id {
@@ -1792,15 +1807,123 @@ pub fn issue_consumer_uses_any_receipt(
     Some(r) => r
     None => return Err("unknown consumer row '" + consumer_id + "'")
   }
+  if consumer.is_l0_required_observation {
+    return Err(
+      "cannot issue formal consumer Receipt for L0 observation row '" +
+      consumer_id +
+      "'",
+    )
+  }
+  if base_receipt.consumer_row != "" && base_receipt.consumer_row != consumer_id {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': base receipt is bound to consumer_row '" +
+      base_receipt.consumer_row +
+      "'",
+    )
+  }
+  if consumer.written_status == "open" ||
+    consumer.written_status == "blocked" ||
+    consumer.written_status == "assumed" {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': non-provable written status '" +
+      consumer.written_status +
+      "'",
+    )
+  }
+  if !consumer.has_any_binding || consumer.missing_required_binding {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': formal row has no complete proof binding",
+    )
+  }
+  if consumer.source_stale || base_receipt.read_changed {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': consumer source or base receipt is stale",
+    )
+  }
+  if base_receipt.backend != consumer.declared_backend {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': base receipt backend '" +
+      base_receipt.backend.canonical_name() +
+      "' does not match declared backend '" +
+      consumer.declared_backend.canonical_name() +
+      "'",
+    )
+  }
+  if !receipt_is_current(
+      base_receipt,
+      consumer.current_tree_sha,
+      consumer.current_source_digest,
+    ) {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': base receipt is not current for tree/source digest",
+    )
+  }
+  let (backend_ok, backend_msg) = check_backend_accepts_receipt(
+    consumer.declared_backend,
+    consumer.binding_direction,
+    base_receipt,
+  )
+  if !backend_ok {
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': consumer backend receipt rejected (" +
+      backend_msg +
+      ")",
+    )
+  }
+
+  let g = evaluate_q02_graph(rows, [])
   let closures : Map[String, ClosureStatus] = Map([])
   let levels : Map[String, EvidenceLevel] = Map([])
   let ext_premises : Map[String, Array[String]] = Map([])
   for r in rows {
-    ext_premises[r.id] = r.external_premises
+    let ep = if !r.external_premises.is_empty() {
+      r.external_premises
+    } else {
+      r.given
+    }
+    ext_premises[r.id] = ep
   }
   for rr in g.rows {
     closures[rr.id] = rr.closure
     levels[rr.id] = rr.evidence_level
+  }
+  for u in consumer.plain_uses {
+    match closures.get(u) {
+      Some(dc) =>
+        if !@proofs.plain_uses_edge_closed_kernel(dc.to_code()) {
+          return Err(
+            "cannot issue consumer Receipt for '" +
+            consumer_id +
+            "': plain USES dependency '" +
+            u +
+            "' is not closed (" +
+            dc.to_wire_string() +
+            ")",
+          )
+        }
+      None =>
+        return Err(
+          "cannot issue consumer Receipt for '" +
+          consumer_id +
+          "': plain USES dependency '" +
+          u +
+          "' is missing",
+        )
+    }
   }
   let selected : Array[UsesAnySelection] = []
   for gi = 0; gi < consumer.uses_any.length(); gi = gi + 1 {
@@ -1825,10 +1948,29 @@ pub fn issue_consumer_uses_any_receipt(
         )
     }
   }
-  Ok({
-    ..attach_uses_any_selections_to_receipt(base_receipt, selected),
-    consumer_row: consumer_id,
-  })
+  let (raw_closure, raw_cur_acc, raw_audit_err) = compute_closure(
+    { ..consumer, receipt: Some(base_receipt) },
+    false,
+  )
+  if !raw_cur_acc || @proofs.closure_eligibility_rank(raw_closure.to_code()) != 3 {
+    let detail = if raw_audit_err != "" { ": " + raw_audit_err } else { "" }
+    return Err(
+      "cannot issue consumer Receipt for '" +
+      consumer_id +
+      "': consumer did not reach verified closed backend status (" +
+      raw_closure.to_wire_string() +
+      detail +
+      ")",
+    )
+  }
+  if selected.is_empty() {
+    Ok({ ..base_receipt, consumer_row: consumer_id })
+  } else {
+    Ok({
+      ..attach_uses_any_selections_to_receipt(base_receipt, selected),
+      consumer_row: consumer_id,
+    })
+  }
 }
 
 ///|
@@ -2140,17 +2282,37 @@ pub fn evaluate_q02_graph(
       Some(rec) => {
         let is_cur_rec = rec.backend == r.declared_backend &&
           receipt_is_current(rec, r.current_tree_sha, r.current_source_digest)
+        let wrong_consumer_row = rec.consumer_row != "" &&
+          rec.consumer_row != r.id
         if is_cur_rec &&
           (
             (!r.uses_any.is_empty() && !dep_unclosed) ||
-            (r.uses_any.is_empty() && !rec.uses_any_bindings.is_empty())
+            (r.uses_any.is_empty() &&
+              (!rec.uses_any_bindings.is_empty() || wrong_consumer_row))
           ) {
-          match
+          let bind_res : Result[Unit, String] = if !r.uses_any.is_empty() &&
+            rec.consumer_row == "" {
+            Err(
+              "consumer Receipt USES ANY binding for '" +
+              r.id +
+              "' is missing required non-empty consumer_row",
+            )
+          } else if wrong_consumer_row {
+            Err(
+              "consumer Receipt USES ANY binding is bound to consumer_row '" +
+              rec.consumer_row +
+              "', not '" +
+              r.id +
+              "'",
+            )
+          } else {
             validate_consumer_uses_any_receipt(
               selected,
               rec.uses_any_bindings,
               closures,
-            ) {
+            )
+          }
+          match bind_res {
             Ok(_) => ()
             Err(bind_err) =>
               if @proofs.closure_eligibility_rank(raw_closure.to_code()) == 3 ||
@@ -2167,14 +2329,30 @@ pub fn evaluate_q02_graph(
         } else if is_cur_rec &&
           !r.uses_any.is_empty() &&
           dep_unclosed &&
-          !rec.uses_any_bindings.is_empty() &&
+          (!rec.uses_any_bindings.is_empty() || wrong_consumer_row) &&
           raw_closure == Owed {
-          match
+          let bind_res : Result[Unit, String] = if rec.consumer_row == "" {
+            Err(
+              "consumer Receipt USES ANY binding for '" +
+              r.id +
+              "' is missing required non-empty consumer_row",
+            )
+          } else if wrong_consumer_row {
+            Err(
+              "consumer Receipt USES ANY binding is bound to consumer_row '" +
+              rec.consumer_row +
+              "', not '" +
+              r.id +
+              "'",
+            )
+          } else {
             validate_consumer_uses_any_receipt(
               selected,
               rec.uses_any_bindings,
               closures,
-            ) {
+            )
+          }
+          match bind_res {
             Ok(_) => ()
             Err(bind_err) => {
               closure = ClosureStatus::from_code(

@@ -401,6 +401,20 @@ pub fn core_mars_ext_grammar() -> Array[CoreExtFieldDef] {
       description: "SHA-256 digest of consumer evidence receipt",
     },
     {
+      name: "x-consumer.base-receipt",
+      value_type: FilePathVal,
+      checking_effect: ConsumerReceipt,
+      allowed_blocks: ["requirement", "statement"],
+      description: "Consumer verified backend base receipt file path",
+    },
+    {
+      name: "x-consumer.base-receipt-sha256",
+      value_type: Sha256Hex,
+      checking_effect: PinDigest,
+      allowed_blocks: ["requirement", "statement"],
+      description: "SHA-256 digest of consumer verified backend base receipt",
+    },
+    {
       name: "x-evidence.lane",
       value_type: EvidenceLaneVal,
       checking_effect: EvidenceLane,

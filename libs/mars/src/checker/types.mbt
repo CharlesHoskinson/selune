@@ -90,6 +90,7 @@ pub(all) struct ReceiptEvidenceInfo {
   consumer_row : String
   uses_any_bindings : Array[UsesAnySelection]
   uses_any_bindings_errors : Array[String]
+  q02_receipt : Q02EvidenceReceipt?
 }
 
 ///|

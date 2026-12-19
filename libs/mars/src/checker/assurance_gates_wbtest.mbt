@@ -187,6 +187,7 @@ test "B5: checker rejects comment symbol, ambiguous inv_ct, and stale receipt re
         consumer_row: "",
         uses_any_bindings: [],
         uses_any_bindings_errors: [],
+        q02_receipt: None,
       },
     ],
   }
@@ -406,6 +407,7 @@ test "C7: all 6 ledger mutations and bogus witness/drop IDs fail closed; clean l
         consumer_row: "",
         uses_any_bindings: [],
         uses_any_bindings_errors: [],
+        q02_receipt: None,
       },
     ],
   }

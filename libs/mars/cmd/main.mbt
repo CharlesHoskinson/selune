@@ -1018,7 +1018,8 @@ fn collect_module_artifacts(
             base_dir, prefix, rp, check_fresh, seen_receipt_infos, receipt_infos,
           )
         }
-      } else if f.key == "x-consumer.receipt" {
+      } else if f.key == "x-consumer.receipt" ||
+        f.key == "x-consumer.base-receipt" {
         if f.raw_args.length() > 0 {
           let rp = f.raw_args[0]
           record_file_digest_prefixed(
@@ -3350,8 +3351,10 @@ fn exec_emit_consumer_receipt(args : Array[String]) -> (Int, String) {
   let mut row_id = ""
   let mut output_path = ""
   let mut tree_sha = ""
+  let mut source_digest = ""
+  let mut base_receipt_path = ""
   let mut check_fresh = false
-  let audited_rows : Array[String] = []
+  let dep_receipt_paths : Map[String, String] = Map([])
   let mut i = 2
   while i < args.length() {
     let a = args[i]
@@ -3364,14 +3367,38 @@ fn exec_emit_consumer_receipt(args : Array[String]) -> (Int, String) {
     } else if a == "--tree" && i + 1 < args.length() {
       tree_sha = args[i + 1]
       i = i + 2
-    } else if a == "--audited" && i + 1 < args.length() {
-      for tok in args[i + 1].split(",") {
-        let t = tok.trim().to_owned()
-        if t.length() > 0 {
-          audited_rows.push(t)
+    } else if a == "--source-digest" && i + 1 < args.length() {
+      source_digest = args[i + 1]
+      i = i + 2
+    } else if a == "--base-receipt" && i + 1 < args.length() {
+      base_receipt_path = args[i + 1]
+      i = i + 2
+    } else if a == "--dep-receipt" && i + 1 < args.length() {
+      let spec = args[i + 1]
+      match spec.split_once("=") {
+        Some((dep_id_v, dep_path_v)) => {
+          let dep_id = dep_id_v.trim().to_owned()
+          let dep_path = dep_path_v.trim().to_owned()
+          if dep_id == "" || dep_path == "" {
+            return (
+              2,
+              "error: --dep-receipt requires ROW_ID=PATH (got '" + spec + "')",
+            )
+          }
+          dep_receipt_paths[dep_id] = dep_path
         }
+        None =>
+          return (
+            2,
+            "error: --dep-receipt requires ROW_ID=PATH (got '" + spec + "')",
+          )
       }
       i = i + 2
+    } else if a == "--audited" {
+      return (
+        2,
+        "error: --audited cannot synthesize proof receipts from row names; provide verified backend receipts via --base-receipt / --dep-receipt or pinned row/evidence receipts",
+      )
     } else if a == "--fresh" {
       check_fresh = true
       i = i + 1
@@ -3387,20 +3414,21 @@ fn exec_emit_consumer_receipt(args : Array[String]) -> (Int, String) {
   if mars_file == "" || row_id == "" {
     return (
       2,
-      "Usage: mars1 emit-consumer-receipt <file.mars> --row <ROW_ID> [--output <path>] [--tree <sha>] [--audited <r1,r2,...>] [--fresh]",
+      "Usage: mars1 emit-consumer-receipt <file.mars> --row <ROW_ID> [--base-receipt <path>] [--dep-receipt <ROW_ID>=<path>]... [--output <path>] [--tree <sha>] [--source-digest <hex>] [--fresh]",
     )
   }
   let doc = match parse_mars_file_res(mars_file) {
     Ok(d) => d
     Err(e) => return (1, e)
   }
-  let (base_ctx, _) = build_check_context_full(
+  let (base_ctx, mod_dirs) = build_check_context_full(
     mars_file, doc, check_fresh, None,
   )
   let res = @checker.check_document(doc, base_ctx)
   match
     write_consumer_evidence_receipt(
-      doc, res, row_id, output_path, tree_sha, audited_rows,
+      mars_file, doc, res, mod_dirs, row_id, output_path, tree_sha, source_digest,
+      base_receipt_path, dep_receipt_paths,
     ) {
     Ok(json_str) => (0, json_str)
     Err(e) => (1, "error: " + e)
@@ -3788,7 +3816,7 @@ fn print_usage() -> Unit {
     "  mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--package <pkg_dir>] [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]",
   )
   println(
-    "  mars1 emit-consumer-receipt <file.mars> --row <ROW_ID> [--output <path>] [--tree <sha>] [--audited <r1,r2,...>] [--fresh]",
+    "  mars1 emit-consumer-receipt <file.mars> --row <ROW_ID> [--base-receipt <path>] [--dep-receipt <ROW_ID>=<path>]... [--output <path>] [--tree <sha>] [--source-digest <hex>] [--fresh]",
   )
   println("  mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")

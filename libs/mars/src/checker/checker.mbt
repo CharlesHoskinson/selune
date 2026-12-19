@@ -1544,6 +1544,8 @@ pub fn check_document(
   // Second pass: validate every resolved block's semantic rules and build RowStatus entries.
   let rows : Array[RowStatus] = []
   let row_receipt_path_map : Map[String, String] = Map([])
+  let row_has_x_consumer_receipt : Map[String, Bool] = Map([])
+  let row_consumer_receipt_pin_err : Map[String, String] = Map([])
   let row_span_map : Map[String, @syntax.Span] = Map([])
 
   for rb in resolved_blocks {
@@ -1617,6 +1619,13 @@ pub fn check_document(
     let mut x_mp_target = ""
     let mut x_mp_span = blk.span
     let mut x_consumer_receipt_path = ""
+    let mut x_consumer_receipt_sha256 = ""
+    let mut x_consumer_receipt_span = blk.span
+    let mut x_consumer_receipt_sha_span = blk.span
+    let mut x_consumer_base_receipt_path = ""
+    let mut x_consumer_base_receipt_sha256 = ""
+    let mut x_consumer_base_receipt_span = blk.span
+    let mut x_consumer_base_receipt_sha_span = blk.span
     let mut row_lane = ""
     let mut row_lane_span = blk.span
     let mut row_has_gap_waiver = false
@@ -2499,6 +2508,22 @@ pub fn check_document(
         "x-consumer.receipt" =>
           if !args.is_empty() {
             x_consumer_receipt_path = strip_delims(args[0])
+            x_consumer_receipt_span = f.span
+          }
+        "x-consumer.receipt-sha256" =>
+          if !args.is_empty() {
+            x_consumer_receipt_sha256 = strip_delims(args[0])
+            x_consumer_receipt_sha_span = f.span
+          }
+        "x-consumer.base-receipt" =>
+          if !args.is_empty() {
+            x_consumer_base_receipt_path = strip_delims(args[0])
+            x_consumer_base_receipt_span = f.span
+          }
+        "x-consumer.base-receipt-sha256" =>
+          if !args.is_empty() {
+            x_consumer_base_receipt_sha256 = strip_delims(args[0])
+            x_consumer_base_receipt_sha_span = f.span
           }
         _ => ()
       }
@@ -4339,6 +4364,142 @@ pub fn check_document(
       }
     }
 
+    // 6d-2. W1-03 (Q02-11): Strictly enforce `x-consumer.receipt-sha256` against
+    // actual on-disk SHA-256 of `x-consumer.receipt` (fail closed on missing,
+    // malformed, unreadable, or stale digest even without `--fresh`), and enforce
+    // `x-consumer.base-receipt-sha256` when `x-consumer.base-receipt` is declared.
+    if x_consumer_receipt_path != "" {
+      row_has_x_consumer_receipt[qid] = true
+      let mut pin_err_msg = ""
+      let mut pin_err_span = x_consumer_receipt_span
+      if x_consumer_receipt_sha256 == "" {
+        pin_err_msg = "x-consumer.receipt '" +
+          x_consumer_receipt_path +
+          "' requires a matching 64-hex x-consumer.receipt-sha256 pin"
+      } else if !is_lower_hex(x_consumer_receipt_sha256, 64) {
+        pin_err_msg = "x-consumer.receipt-sha256 for '" +
+          x_consumer_receipt_path +
+          "' is not a valid 64-char lowercase hex SHA-256 digest"
+        pin_err_span = x_consumer_receipt_sha_span
+      } else {
+        match lookup_file_digest_prefixed(ctx, pref, x_consumer_receipt_path) {
+          None => {
+            pin_err_msg = "x-consumer.receipt '" +
+              x_consumer_receipt_path +
+              "' could not be hashed to verify x-consumer.receipt-sha256"
+            pin_err_span = x_consumer_receipt_sha_span
+          }
+          Some(fd) =>
+            if !fd.exists {
+              pin_err_msg = "pinned x-consumer.receipt '" +
+                x_consumer_receipt_path +
+                "' is missing on disk"
+              pin_err_span = x_consumer_receipt_span
+            } else if fd.actual_sha256 != x_consumer_receipt_sha256 {
+              pin_err_msg = "x-consumer.receipt-sha256 mismatch for '" +
+                x_consumer_receipt_path +
+                "': declared " +
+                x_consumer_receipt_sha256 +
+                " != actual " +
+                fd.actual_sha256
+              pin_err_span = x_consumer_receipt_sha_span
+            }
+        }
+      }
+      if pin_err_msg != "" {
+        row_consumer_receipt_pin_err[qid] = pin_err_msg
+        diags.push(
+          err_diag(
+            "MARS-E087",
+            "Q02-11 consumer receipt pin invalid on '" +
+            qid +
+            "': " +
+            pin_err_msg,
+            pin_err_span,
+            qid,
+            "pin x-consumer.receipt with its exact on-disk 64-hex x-consumer.receipt-sha256 digest",
+          ),
+        )
+      }
+    } else if x_consumer_receipt_sha256 != "" {
+      let msg = "x-consumer.receipt-sha256 declared without companion x-consumer.receipt"
+      row_consumer_receipt_pin_err[qid] = msg
+      diags.push(
+        err_diag(
+          "MARS-E087",
+          "Q02-11 consumer receipt pin invalid on '" + qid + "': " + msg,
+          x_consumer_receipt_sha_span,
+          qid,
+          "declare x-consumer.receipt alongside x-consumer.receipt-sha256",
+        ),
+      )
+    }
+    if x_consumer_base_receipt_path != "" {
+      let mut bpin_err = ""
+      let mut bpin_span = x_consumer_base_receipt_span
+      if x_consumer_base_receipt_sha256 == "" {
+        bpin_err = "x-consumer.base-receipt '" +
+          x_consumer_base_receipt_path +
+          "' requires a matching 64-hex x-consumer.base-receipt-sha256 pin"
+      } else if !is_lower_hex(x_consumer_base_receipt_sha256, 64) {
+        bpin_err = "x-consumer.base-receipt-sha256 for '" +
+          x_consumer_base_receipt_path +
+          "' is not a valid 64-char lowercase hex SHA-256 digest"
+        bpin_span = x_consumer_base_receipt_sha_span
+      } else {
+        match
+          lookup_file_digest_prefixed(ctx, pref, x_consumer_base_receipt_path) {
+          None => {
+            bpin_err = "x-consumer.base-receipt '" +
+              x_consumer_base_receipt_path +
+              "' could not be hashed to verify x-consumer.base-receipt-sha256"
+            bpin_span = x_consumer_base_receipt_sha_span
+          }
+          Some(fd) =>
+            if !fd.exists {
+              bpin_err = "pinned x-consumer.base-receipt '" +
+                x_consumer_base_receipt_path +
+                "' is missing on disk"
+              bpin_span = x_consumer_base_receipt_span
+            } else if fd.actual_sha256 != x_consumer_base_receipt_sha256 {
+              bpin_err = "x-consumer.base-receipt-sha256 mismatch for '" +
+                x_consumer_base_receipt_path +
+                "': declared " +
+                x_consumer_base_receipt_sha256 +
+                " != actual " +
+                fd.actual_sha256
+              bpin_span = x_consumer_base_receipt_sha_span
+            }
+        }
+      }
+      if bpin_err != "" {
+        diags.push(
+          err_diag(
+            "MARS-E087",
+            "Q02-11 consumer base receipt pin invalid on '" +
+            qid +
+            "': " +
+            bpin_err,
+            bpin_span,
+            qid,
+            "pin x-consumer.base-receipt with its exact on-disk 64-hex x-consumer.base-receipt-sha256 digest",
+          ),
+        )
+      }
+    } else if x_consumer_base_receipt_sha256 != "" {
+      diags.push(
+        err_diag(
+          "MARS-E087",
+          "Q02-11 consumer base receipt pin invalid on '" +
+          qid +
+          "': x-consumer.base-receipt-sha256 declared without companion x-consumer.base-receipt",
+          x_consumer_base_receipt_sha_span,
+          qid,
+          "declare x-consumer.base-receipt alongside x-consumer.base-receipt-sha256",
+        ),
+      )
+    }
+
     // 6e. C7 #6: Resolve witness & drop control IDs against cited receipt / proof policy / Lean files
     if is_impl_proof_lane(proof_kind) && proof_receipt_path != "" {
       match lookup_receipt_info(ctx, pref, proof_receipt_path) {
@@ -4948,12 +5109,16 @@ pub fn check_document(
       }
     }
 
-    // Q02-11: Validate persisted consumer Receipt USES ANY bindings against
-    // fresh selection BEFORE granting proof credit on any closed USES ANY consumer.
+    // Q02-11: Validate persisted consumer Receipt USES ANY bindings, consumer_row
+    // identity, digest pin, and backend verdict BEFORE granting proof credit.
     for i = 0; i < rows.length(); i = i + 1 {
       let r = rows[i]
-      if (r.kind != "requirement" && r.kind != "statement") ||
-        r.uses_any.is_empty() {
+      if r.kind != "requirement" && r.kind != "statement" {
+        continue
+      }
+      let has_x_cons_rec = row_has_x_consumer_receipt.contains(r.id)
+      let has_pin_err = row_consumer_receipt_pin_err.contains(r.id)
+      if r.uses_any.is_empty() && !has_x_cons_rec && !has_pin_err {
         continue
       }
       let r_code = match parse_closure_status(r.closure) {
@@ -4963,52 +5128,150 @@ pub fn check_document(
       if @proofs.closure_eligibility_rank(r_code) != 3 {
         continue
       }
-      let mut receipt_err : String? = None
-      let recorded_bindings : Array[UsesAnySelection] = match
-        consumer_receipt_bindings_map.get(r.id) {
-        Some(bs) => bs
-        None => {
-          let rpath = row_receipt_path_map.get(r.id).unwrap_or("")
-          if rpath == "" {
-            // Q02-11 (strict zero-fallback): the consumer row itself MUST bind its own
-            // consumer receipt (`proof ... receipt` or `x-consumer.receipt`); NEVER borrow
-            // `uses_any_bindings` from any backing evidence file (even a single one).
-            receipt_err = Some(
-              "consumer row '" +
-              r.id +
-              "' declares USES ANY without its own bound consumer receipt (borrowing from backing evidence files is forbidden)",
-            )
-            []
-          } else {
-            match lookup_receipt_info(ctx, r.prefix, rpath) {
-              Some(ri) if ri.exists =>
-                if !ri.uses_any_bindings_errors.is_empty() {
+      let mut receipt_err : String? = match row_consumer_receipt_pin_err.get(r.id) {
+        Some(pe) => {
+          reported_uses_any_receipt_err[r.id] = true
+          Some(pe)
+        }
+        None => None
+      }
+      let recorded_bindings : Array[UsesAnySelection] = if receipt_err is Some(_) {
+        []
+      } else {
+        match consumer_receipt_bindings_map.get(r.id) {
+          Some(bs) => bs
+          None => {
+            let rpath = row_receipt_path_map.get(r.id).unwrap_or("")
+            if rpath == "" {
+              // Q02-11 (strict zero-fallback): the consumer row itself MUST bind its own
+              // consumer receipt (`proof ... receipt` or `x-consumer.receipt`); NEVER borrow
+              // `uses_any_bindings` from any backing evidence file (even a single one).
+              receipt_err = Some(
+                "consumer row '" +
+                r.id +
+                "' declares USES ANY without its own bound consumer receipt (borrowing from backing evidence files is forbidden)",
+              )
+              []
+            } else {
+              match lookup_receipt_info(ctx, r.prefix, rpath) {
+                Some(ri) if ri.exists =>
+                  if !ri.uses_any_bindings_errors.is_empty() {
+                    receipt_err = Some(
+                      "malformed uses_any_bindings in consumer receipt '" +
+                      rpath +
+                      "': " +
+                      ri.uses_any_bindings_errors[0],
+                    )
+                    []
+                  } else if ri.consumer_row == "" {
+                    receipt_err = Some(
+                      "consumer receipt '" +
+                      rpath +
+                      "' is missing required non-empty consumer_row binding for '" +
+                      r.id +
+                      "'",
+                    )
+                    []
+                  } else if ri.consumer_row != r.id {
+                    receipt_err = Some(
+                      "consumer receipt '" +
+                      rpath +
+                      "' is bound to consumer_row '" +
+                      ri.consumer_row +
+                      "', not '" +
+                      r.id +
+                      "'",
+                    )
+                    []
+                  } else {
+                    match ri.q02_receipt {
+                      Some(qrec) => {
+                        if r.proof_kind == "" {
+                          receipt_err = Some(
+                            "consumer row '" +
+                            r.id +
+                            "' has no declared proof backend for consumer receipt '" +
+                            rpath +
+                            "'",
+                          )
+                          []
+                        } else if qrec.read_changed {
+                          receipt_err = Some(
+                            "consumer receipt '" +
+                            rpath +
+                            "' is marked read_changed/stale",
+                          )
+                          []
+                        } else {
+                          let decl_backend = parse_backend_kind(r.proof_kind)
+                          let dir : ProofPolarity = if r.kind == "statement" &&
+                            (r.proof_direction == "REFUTE" ||
+                              r.closure == "refuted") {
+                            Refute
+                          } else {
+                            Prove
+                          }
+                          let (acc_ok, acc_msg) = check_backend_accepts_receipt(
+                            decl_backend, dir, qrec,
+                          )
+                          if !acc_ok {
+                            receipt_err = Some(
+                              "consumer receipt '" +
+                              rpath +
+                              "' rejected by backend '" +
+                              decl_backend.canonical_name() +
+                              "': " +
+                              acc_msg,
+                            )
+                            []
+                          } else {
+                            ri.uses_any_bindings
+                          }
+                        }
+                      }
+                      None => {
+                        let mut bad_st = ""
+                        for p in ri.positive_ids {
+                          if p.1 != "" &&
+                            p.1 != "proved" &&
+                            p.1 != "passed" &&
+                            p.1 != "disproved" {
+                            bad_st = p.1
+                            break
+                          }
+                        }
+                        if bad_st == "" {
+                          for n in ri.negative_ids {
+                            if n.1 != "" &&
+                              n.1 != "proved" &&
+                              n.1 != "passed" &&
+                              n.1 != "disproved" {
+                              bad_st = n.1
+                              break
+                            }
+                          }
+                        }
+                        if bad_st != "" {
+                          receipt_err = Some(
+                            "consumer receipt '" +
+                            rpath +
+                            "' carries non-passing verdict '" +
+                            bad_st +
+                            "'",
+                          )
+                          []
+                        } else {
+                          ri.uses_any_bindings
+                        }
+                      }
+                    }
+                  }
+                _ => {
                   receipt_err = Some(
-                    "malformed uses_any_bindings in consumer receipt '" +
-                    rpath +
-                    "': " +
-                    ri.uses_any_bindings_errors[0],
+                    "consumer receipt '" + rpath + "' missing or unreadable",
                   )
                   []
-                } else if ri.consumer_row != "" && ri.consumer_row != r.id {
-                  receipt_err = Some(
-                    "consumer receipt '" +
-                    rpath +
-                    "' is bound to consumer_row '" +
-                    ri.consumer_row +
-                    "', not '" +
-                    r.id +
-                    "'",
-                  )
-                  []
-                } else {
-                  ri.uses_any_bindings
                 }
-              _ => {
-                receipt_err = Some(
-                  "consumer receipt '" + rpath + "' missing or unreadable",
-                )
-                []
               }
             }
           }
