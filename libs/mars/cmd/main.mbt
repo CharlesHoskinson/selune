@@ -1888,7 +1888,8 @@ fn audit_buckets(
     } else if r.closure == "owed" ||
       r.closure == "open" ||
       r.closure == "blocked" ||
-      r.closure == "stale-source" {
+      r.closure == "stale-source" ||
+      r.closure == "not-audited" {
       if r.kind == "requirement" || r.kind == "statement" {
         owed.push(r.id)
       }

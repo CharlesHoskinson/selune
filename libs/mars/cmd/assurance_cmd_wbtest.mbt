@@ -373,3 +373,130 @@ test "Q02-42 & Q02-43 CLI: emit-lattice-tables and check-lattice-drift pass on m
   }
   host_rm_rf(scratch)
 }
+
+///|
+test "W1-02 CLI (Q02-03/05/49/57/58): mars1 emit-graph and status enforce ordered 9-test closure" {
+  let scratch = match host_mkdtemp("mars-w102-cli-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  let uid_stale = "11111111-1111-4111-8111-111111111111"
+  let uid_curr = "22222222-2222-4222-8222-222222222222"
+  let stmt_stale_live = "The checker shall keep stale digests detected."
+  let stmt_curr_live = "The checker shall classify bound unaudited rows as not-audited."
+  let dig_stale_live = compute_drwatt_statement_digest(stmt_stale_live)
+  let dig_stale_old = compute_drwatt_statement_digest("The checker shall use an older sentence.")
+  let dig_curr_live = compute_drwatt_statement_digest(stmt_curr_live)
+  let manifest =
+    $|{
+    $|  "version": 1,
+    $|  "requirements": [
+    $|    {
+    $|      "id": "REQ-STALE",
+    $|      "uid": "\{uid_stale}",
+    $|      "statement": "\{stmt_stale_live}",
+    $|      "statement_digest": "\{dig_stale_live}",
+    $|      "specification": "spec.md#req-stale"
+    $|    },
+    $|    {
+    $|      "id": "REQ-CURR",
+    $|      "uid": "\{uid_curr}",
+    $|      "statement": "\{stmt_curr_live}",
+    $|      "statement_digest": "\{dig_curr_live}",
+    $|      "specification": "spec.md#req-curr"
+    $|    }
+    $|  ]
+    $|}
+    $|
+  let mars_src =
+    $|mars 1.0
+    $|module W102Cli version 1.0.0
+    $|source drwatt "requirements.json"
+    $|
+    $|requirement R_OpenStale:
+    $|  status open
+    $|  intent "Unbound open row with stale source"
+    $|  covers "\{uid_stale}" digest "\{dig_stale_old}"
+    $|end
+    $|
+    $|requirement R_PartialStale:
+    $|  status signature
+    $|  subject n : `Nat`
+    $|  THE `f` SHALL PROVE `f n < n + 1`
+    $|  conclusion `f n < n + 1`
+    $|  covers "\{uid_stale}" digest "\{dig_stale_old}"
+    $|end
+    $|
+    $|requirement R_BoundStale:
+    $|  status stubbed
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `g` SHALL PROVE `g n < n`
+    $|  proof lean `M.g`
+    $|  witness `M.w_g`
+    $|  drop p `M.d_g`
+    $|  covers "\{uid_stale}" digest "\{dig_stale_old}"
+    $|end
+    $|
+    $|requirement R_BoundCurrent:
+    $|  status stubbed
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `h` SHALL PROVE `h n < n`
+    $|  proof lean `M.h`
+    $|  witness `M.w_h`
+    $|  drop p `M.d_h`
+    $|  covers "\{uid_curr}" digest "\{dig_curr_live}"
+    $|end
+    $|
+  let req_path = resolve_rel_path(scratch, "requirements.json")
+  let mars_path = resolve_rel_path(scratch, "obligations.mars")
+  ignore(write_text_checked(req_path, manifest))
+  ignore(write_text_checked(mars_path, mars_src))
+
+  let (_, graph_out) = exec_emit_graph(["mars1", "emit-graph", mars_path, "--fresh"])
+  let schema_errs = @emit.validate_graph_schema(graph_out)
+  let row_status : Map[String, String] = Map([])
+  match (@json.parse(graph_out) catch { _ => Json::null() }) {
+    Object(root) =>
+      match root.get("rows") {
+        Some(Array(rs)) =>
+          for r in rs {
+            match r {
+              Object(rm) => row_status[json_str_field(rm, "id")] = json_str_field(rm, "status")
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+  let (_, status_out) = exec_status(["mars1", "status", mars_path, "--fresh"])
+  host_rm_rf(scratch)
+
+  let errs : Array[String] = []
+  if !schema_errs.is_empty() {
+    errs.push("schema_errs=" + join_sep(schema_errs, "; "))
+  }
+  if row_status.get("R_OpenStale") != Some("open") {
+    errs.push("R_OpenStale: got=" + row_status.get("R_OpenStale").unwrap_or("none") + " want=open")
+  }
+  if row_status.get("R_PartialStale") != Some("owed") {
+    errs.push("R_PartialStale: got=" + row_status.get("R_PartialStale").unwrap_or("none") + " want=owed")
+  }
+  if row_status.get("R_BoundStale") != Some("stale-source") {
+    errs.push("R_BoundStale: got=" + row_status.get("R_BoundStale").unwrap_or("none") + " want=stale-source")
+  }
+  if row_status.get("R_BoundCurrent") != Some("not-audited") {
+    errs.push("R_BoundCurrent: got=" + row_status.get("R_BoundCurrent").unwrap_or("none") + " want=not-audited")
+  }
+  if !status_out.contains("R_OpenStale [requirement] priority=MUST scope=implementation status=open closure=open") ||
+    !status_out.contains("R_PartialStale [requirement] priority=MUST scope=implementation status=signature closure=owed") ||
+    !status_out.contains("R_BoundStale [requirement] priority=MUST scope=implementation status=stubbed closure=stale-source") ||
+    !status_out.contains("R_BoundCurrent [requirement] priority=MUST scope=implementation status=stubbed closure=not-audited") {
+    errs.push("status_out mismatch:\n" + status_out)
+  }
+  if !errs.is_empty() {
+    fail("W1-02 CLI mismatches: " + join_sep(errs, " | "))
+  }
+}

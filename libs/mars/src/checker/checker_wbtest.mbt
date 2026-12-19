@@ -130,6 +130,17 @@ test "stale DrWatt digest (live or manifest_digest mismatch) marks stale_source=
     #|  covers "96e708c6-1190-4f00-b2f9-90f1dcf85f96" digest "sha256-ears-utf8-v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     #|end
     #|
+    #|requirement R2:
+    #|  status stubbed
+    #|  subject n : `Nat`
+    #|  WHERE p : `0 < n`
+    #|  THE `f` SHALL PROVE `f n < n`
+    #|  proof lean `Core.f`
+    #|  witness `Core.w_f`
+    #|  drop p `Core.d_f`
+    #|  covers "96e708c6-1190-4f00-b2f9-90f1dcf85f96" digest "sha256-ears-utf8-v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    #|end
+    #|
   let doc = @syntax.parse_mars("fresh.mars", src)
   let base_ctx = CheckContext::empty()
   let ctx : CheckContext = {
@@ -150,8 +161,12 @@ test "stale DrWatt digest (live or manifest_digest mismatch) marks stale_source=
   assert_eq(res.ok, false)
   assert_true(has_code(res.diagnostics, "MARS-E053"))
   assert_eq(res.stale_sources, ["96e708c6-1190-4f00-b2f9-90f1dcf85f96"])
+  // Q02-03: unbound open row keeps closure "open" (Test 3 preempts Test 5) while stale_source=true;
+  // fully bound stubbed row R2 classifies as "stale-source" (Test 5).
   assert_eq(res.rows[0].stale_source, true)
-  assert_eq(res.rows[0].closure, "stale-source")
+  assert_eq(res.rows[0].closure, "open")
+  assert_eq(res.rows[1].stale_source, true)
+  assert_eq(res.rows[1].closure, "stale-source")
 
   // M8: Sentence & row match, but manifest_digest is stale zeros -> MUST flag stale-source!
   let ctx_m8 : CheckContext = {
@@ -171,7 +186,10 @@ test "stale DrWatt digest (live or manifest_digest mismatch) marks stale_source=
   let res_m8 = check_document(doc, ctx_m8)
   assert_eq(res_m8.ok, false)
   assert_true(has_code(res_m8.diagnostics, "MARS-E053"))
-  assert_eq(res_m8.rows[0].closure, "stale-source")
+  assert_eq(res_m8.rows[0].stale_source, true)
+  assert_eq(res_m8.rows[0].closure, "open")
+  assert_eq(res_m8.rows[1].stale_source, true)
+  assert_eq(res_m8.rows[1].closure, "stale-source")
 }
 
 ///|

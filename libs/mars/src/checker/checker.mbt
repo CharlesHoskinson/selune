@@ -1522,6 +1522,7 @@ pub fn check_document(
     let qid = rb.qualified_id
     let pref = rb.prefix
     let err_count_before = count_errors(diags)
+    let diags_len_before = diags.length()
     let seen_singletons : Map[String, Bool] = Map([])
     let seen_subjects : Map[String, String] = Map([])
     let seen_for_binders : Map[String, String] = Map([])
@@ -4442,88 +4443,146 @@ pub fn check_document(
       }
     }
 
-    // 7. Compute initial row closure label (M1: NEVER grant proof credit without audit!)
+    // 7. Compute initial row closure label via the ordered 9-test formal classifier
+    // (`@proofs.classify_formal_closure_code`, Q02-03/04/05/49/57/58, Erratum E1).
+    // M1: NEVER grant proof credit without a current accepted audit receipt!
     let row_had_errors = count_errors(diags) > err_count_before
-    let is_audited = audited_set.contains(qid) &&
-      !row_had_errors &&
-      !row_stale_source &&
-      decl_fidelity != "weakened"
-    let closure = if decl_status == "blocked" {
-      "blocked"
-    } else if blk.kind == "assumption" || decl_status == "assumed" {
-      "assumed"
-    } else if row_stale_source {
-      "stale-source"
-    } else if failed_set.contains(qid) {
-      "failed"
-    } else if blk.kind == "requirement" {
-      if decl_status == "open" {
-        "open"
-      } else if decl_status == "blocked" {
-        "blocked"
-      } else if decl_status == "signature" {
-        "owed"
-      } else if decl_status == "stubbed" {
-        if is_audited && proof_kind == "veil" {
-          "model-proved"
-        } else if is_audited &&
-          (proof_kind == "lean" || is_impl_proof_lane(proof_kind)) {
-          if strict_transfer &&
-            decl_scope != "model" &&
-            (
-              decl_scope != "implementation" ||
-              proof_kind != "lean" ||
-              production_binding(docs_by_prefix[pref], blk) is None
-            ) {
-            "owed"
-          } else if decl_scope == "model" {
-            "model-proved"
+    let mut row_read_stale = false
+    for di = diags_len_before; di < diags.length(); di = di + 1 {
+      let d = diags[di]
+      if d.code == "MARS-E052" &&
+        (d.message.contains("stale") || d.message.contains("does not match")) {
+        row_read_stale = true
+        break
+      }
+    }
+    let source_or_read_stale = row_stale_source || row_read_stale
+    let closure = if blk.kind == "requirement" {
+      let is_written_blocked = decl_status == "blocked"
+      let is_written_assumed = decl_status == "assumed"
+      let has_proof = proof_kind != ""
+      let veil_has_witness = proof_kind == "veil" &&
+        (match quint_by_id.get(proof_quint) {
+          Some(qi) => qi.has_witness
+          None => false
+        })
+      let has_effective_witness = has_witness || veil_has_witness
+      let has_any_drop = !seen_drops.is_empty()
+      let has_conclusion = decl_conclusion is Some(_)
+      let mut has_sanity_binding = false
+      let mut missing_sanity_binding = false
+      for f in blk.fields {
+        if f.key == "sanity" && f.raw_args.length() >= 2 {
+          if f.raw_args.length() >= 4 {
+            has_sanity_binding = true
           } else {
-            "implementation-proved"
+            missing_sanity_binding = true
           }
-        } else {
-          "owed"
         }
+      }
+      let has_any_binding = has_proof ||
+        has_effective_witness ||
+        has_any_drop ||
+        has_conclusion ||
+        has_sanity_binding ||
+        decl_status == "signature"
+      let is_define = match the_clause {
+        Some(tc) => tc.verb == "DEFINE"
+        None => false
+      }
+      let requires_controls = !has_trivial && !is_define
+      let missing_witness = requires_controls && !has_effective_witness
+      let mut missing_where_drop = false
+      if requires_controls {
+        seen_wheres.each(fn(wname, _) {
+          if !seen_drops.contains(wname) {
+            missing_where_drop = true
+          }
+        })
+      }
+      let missing_strict_prod = strict_transfer &&
+        decl_scope != "model" &&
+        (
+          decl_scope != "implementation" ||
+          proof_kind != "lean" ||
+          production_binding(docs_by_prefix[pref], blk) is None
+        )
+      let missing_required_binding = decl_status != "stubbed" ||
+        !has_proof ||
+        missing_witness ||
+        missing_where_drop ||
+        missing_sanity_binding ||
+        missing_strict_prod ||
+        decl_fidelity == "weakened"
+      let has_current_receipt = audited_set.contains(qid) ||
+        failed_set.contains(qid)
+      let formal_proof_backend = proof_kind == "veil" ||
+        proof_kind == "lean" ||
+        is_impl_proof_lane(proof_kind)
+      let receipt_in_accept_set = audited_set.contains(qid) &&
+        !failed_set.contains(qid) &&
+        !row_had_errors &&
+        formal_proof_backend
+      let closed_target_code = if proof_kind == "veil" ||
+        decl_scope == "model" {
+        2
       } else {
-        "open"
+        3
       }
+      let code = @proofs.classify_formal_closure_code(
+        is_written_blocked,
+        is_written_assumed,
+        has_any_binding,
+        missing_required_binding,
+        source_or_read_stale,
+        has_current_receipt,
+        receipt_in_accept_set,
+        false,
+        closed_target_code,
+      )
+      ClosureStatus::from_code(code).to_wire_string()
     } else if blk.kind == "statement" {
-      match decl_status {
-        "assumed" => "assumed"
-        "open" =>
-          if docs_by_prefix[pref].lang_version == "1.1" && proof_kind != "" {
-            if is_audited && proof_direction == "PROVE" {
-              "proved"
-            } else if is_audited && proof_direction == "REFUTE" {
-              "refuted"
-            } else if !ctx.audited_rows.is_empty() {
-              "failed"
-            } else {
-              "owed"
-            }
-          } else {
-            "open"
-          }
-        "refuted" =>
-          if is_audited && proof_kind != "" {
-            "refuted"
-          } else {
-            "owed"
-          }
-        "proved" =>
-          if is_audited && proof_kind != "" && strict_transfer {
-            if decl_scope == "model" {
-              "model-proved"
-            } else {
-              "owed"
-            }
-          } else if is_audited && proof_kind != "" {
-            "implementation-proved"
-          } else {
-            "owed"
-          }
-        _ => "open"
+      let is_written_blocked = decl_status == "blocked"
+      let is_written_assumed = decl_status == "assumed"
+      let mod11 = docs_by_prefix[pref].lang_version == "1.1"
+      let has_proof = proof_kind != ""
+      let has_any_binding = has_proof
+      let missing_required_binding = !has_proof ||
+        (mod11 && proof_direction == "") ||
+        (!mod11 &&
+          decl_status == "proved" &&
+          strict_transfer &&
+          decl_scope != "model")
+      let has_current_receipt = audited_set.contains(qid) ||
+        failed_set.contains(qid)
+      let receipt_in_accept_set = audited_set.contains(qid) &&
+        !failed_set.contains(qid) &&
+        !row_had_errors
+      let closed_target_code = if mod11 || proof_direction != "" {
+        if proof_direction == "REFUTE" {
+          1
+        } else {
+          0
+        }
+      } else if decl_status == "refuted" {
+        1
+      } else if decl_scope == "model" {
+        2
+      } else {
+        3
       }
+      let code = @proofs.classify_formal_closure_code(
+        is_written_blocked,
+        is_written_assumed,
+        has_any_binding,
+        missing_required_binding,
+        source_or_read_stale,
+        has_current_receipt,
+        receipt_in_accept_set,
+        false,
+        closed_target_code,
+      )
+      ClosureStatus::from_code(code).to_wire_string()
     } else if blk.kind == "assumption" {
       "assumed"
     } else if blk.kind == "evidence" {
@@ -4674,7 +4733,11 @@ pub fn check_document(
           }
         }
         if dep_unclosed {
-          let new_closure = "owed"
+          let new_closure = ClosureStatus::from_code(
+            @proofs.classify_formal_closure_code(
+              false, false, true, false, false, true, true, true, 0,
+            ),
+          ).to_wire_string()
           let new_level = compute_row_evidence_level(
             r.kind,
             r.status,

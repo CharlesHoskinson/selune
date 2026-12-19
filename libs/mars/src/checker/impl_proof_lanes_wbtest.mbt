@@ -111,7 +111,7 @@ test "impl proof lanes: all 6 lanes parse, validate with fresh pins, and respect
     { path: "receipts/saw_ecdsa.json", actual_sha256: sha6, exists: true },
   ]
 
-  // Without audit: all 6 rows are valid (0 diagnostics) but MUST stay "owed" (M1 non-upgradability!)
+  // Without audit: all 6 fully bound rows are valid (0 diagnostics) and MUST stay "not-audited" / "L0" (Q02-05, M1 non-upgradability!)
   let ctx_unaudited : CheckContext = {
     ..CheckContext::empty(),
     check_fresh: true,
@@ -122,7 +122,8 @@ test "impl proof lanes: all 6 lanes parse, validate with fresh pins, and respect
   assert_eq(res_unaudited.diagnostics.length(), 0)
   for r in res_unaudited.rows {
     if r.kind == "requirement" {
-      assert_eq(r.closure, "owed")
+      assert_eq(r.closure, "not-audited")
+      assert_eq(r.evidence_level, "L0")
       assert_true(is_impl_proof_lane(r.proof_kind))
     }
   }

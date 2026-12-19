@@ -1579,3 +1579,158 @@ test "Q02 edge cases: source-digest mismatch, refuted GIVEN rejection, receipt a
   assert_false(ref_doc_res.ok)
   assert_true(has_code(ref_doc_res.diagnostics, "MARS-E023"))
 }
+
+///|
+test "W1-02 (Q02-03/05/49/57/58): check_document routes formal rows through ordered 9-test classifier" {
+  let uid_stale = "11111111-1111-4111-8111-111111111111"
+  let uid_curr = "22222222-2222-4222-8222-222222222222"
+  let dig_old = "sha256-ears-utf8-v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let dig_new = "sha256-ears-utf8-v1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let dig_curr = "sha256-ears-utf8-v1:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+
+  let src =
+    $|mars 1.0
+    $|module W102Ordered version 1.0.0
+    $|source drwatt "requirements.json"
+    $|
+    $|requirement R_BlockedStale:
+    $|  status blocked "waiting on upstream"
+    $|  owner "team"
+    $|  due 2026-12-31
+    $|  intent "Blocked row even with stale source"
+    $|  covers "\{uid_stale}" digest "\{dig_old}"
+    $|end
+    $|
+    $|requirement R_OpenStale:
+    $|  status open
+    $|  intent "Unbound open row with stale source must classify as open (Test 3 preempts Test 5)"
+    $|  covers "\{uid_stale}" digest "\{dig_old}"
+    $|end
+    $|
+    $|requirement R_PartialSigStale:
+    $|  status signature
+    $|  subject n : `Nat`
+    $|  THE `f` SHALL PROVE `f n < n + 1`
+    $|  conclusion `f n < n + 1`
+    $|  covers "\{uid_stale}" digest "\{dig_old}"
+    $|end
+    $|
+    $|requirement R_PartialStubStale:
+    $|  status stubbed
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `g` SHALL PROVE `g n < n`
+    $|  proof lean `M.g`
+    $|  witness `M.w_g`
+    $|  covers "\{uid_stale}" digest "\{dig_old}"
+    $|end
+    $|
+    $|requirement R_BoundStaleNoReceipt:
+    $|  status stubbed
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `h` SHALL PROVE `h n < n`
+    $|  proof lean `M.h`
+    $|  witness `M.w_h`
+    $|  drop p `M.d_h`
+    $|  covers "\{uid_stale}" digest "\{dig_old}"
+    $|end
+    $|
+    $|requirement R_BoundCurrNoReceipt:
+    $|  status stubbed
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `k` SHALL PROVE `k n < n`
+    $|  proof lean `M.k`
+    $|  witness `M.w_k`
+    $|  drop p `M.d_k`
+    $|  covers "\{uid_curr}" digest "\{dig_curr}"
+    $|end
+    $|
+    $|requirement R_BoundCurrFailed:
+    $|  status stubbed
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `m` SHALL PROVE `m n < n`
+    $|  proof lean `M.m`
+    $|  witness `M.w_m`
+    $|  drop p `M.d_m`
+    $|  covers "\{uid_curr}" digest "\{dig_curr}"
+    $|end
+    $|
+    $|requirement R_DepConsumer:
+    $|  status stubbed
+    $|  USES R_BoundCurrNoReceipt
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `c` SHALL PROVE `c n < n`
+    $|  proof lean `M.c`
+    $|  witness `M.w_c`
+    $|  drop p `M.d_c`
+    $|  covers "\{uid_curr}" digest "\{dig_curr}"
+    $|end
+    $|
+    $|requirement R_BoundCurrClosed:
+    $|  status stubbed
+    $|  subject n : `Nat`
+    $|  WHERE p : `0 < n`
+    $|  THE `ok` SHALL PROVE `ok n < n`
+    $|  proof lean `M.ok`
+    $|  witness `M.w_ok`
+    $|  drop p `M.d_ok`
+    $|  covers "\{uid_curr}" digest "\{dig_curr}"
+    $|end
+    $|
+  let doc = @syntax.parse_mars("w102.mars", src)
+  let ctx : CheckContext = {
+    ..CheckContext::empty(),
+    check_fresh: true,
+    drwatt_entries: [
+      {
+        id: "REQ-STALE",
+        uid: uid_stale,
+        statement_digest: dig_new,
+        manifest_digest: dig_new,
+        source_path: "requirements.json",
+        module_prefix: "",
+      },
+      {
+        id: "REQ-CURR",
+        uid: uid_curr,
+        statement_digest: dig_curr,
+        manifest_digest: dig_curr,
+        source_path: "requirements.json",
+        module_prefix: "",
+      },
+    ],
+    audited_rows: ["R_DepConsumer", "R_BoundCurrClosed"],
+    failed_rows: ["R_OpenStale", "R_PartialSigStale", "R_BoundCurrFailed"],
+  }
+  let res = check_document(doc, ctx)
+  let by_id : Map[String, RowStatus] = Map([])
+  for r in res.rows {
+    by_id[r.id] = r
+  }
+  // Test 1: blocked preempts stale
+  assert_eq(by_id["R_BlockedStale"].closure, "blocked")
+  assert_eq(by_id["R_BlockedStale"].evidence_level, "L0")
+  // (a) Test 3: open + stale + failed_rows -> open (preempts stale-source and failed)
+  assert_eq(by_id["R_OpenStale"].closure, "open")
+  assert_eq(by_id["R_OpenStale"].evidence_level, "L0")
+  // (b) Test 4: partial bindings + stale -> owed (preempts stale-source and failed)
+  assert_eq(by_id["R_PartialSigStale"].closure, "owed")
+  assert_eq(by_id["R_PartialStubStale"].closure, "owed")
+  // (d) Test 5: stale bound without replacement receipt -> stale-source (preempts not-audited)
+  assert_eq(by_id["R_BoundStaleNoReceipt"].closure, "stale-source")
+  // (c) Test 6: current bound stubbed requirement without current receipt -> not-audited (NOT owed)
+  assert_eq(by_id["R_BoundCurrNoReceipt"].closure, "not-audited")
+  assert_eq(by_id["R_BoundCurrNoReceipt"].evidence_level, "L0")
+  // Test 7: current bound with failed receipt -> failed
+  assert_eq(by_id["R_BoundCurrFailed"].closure, "failed")
+  // Test 8: audited consumer whose plain USES is not-audited -> owed
+  assert_eq(by_id["R_DepConsumer"].closure, "owed")
+  assert_eq(by_id["R_DepConsumer"].evidence_level, "L0")
+  // Test 9: current bound audited with no unclosed deps -> implementation-proved (L3)
+  assert_eq(by_id["R_BoundCurrClosed"].closure, "implementation-proved")
+  assert_eq(by_id["R_BoundCurrClosed"].evidence_level, "L3")
+}

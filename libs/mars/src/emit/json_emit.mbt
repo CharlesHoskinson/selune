@@ -441,6 +441,7 @@ fn is_graph_status_enum(s : String) -> Bool {
     | "owed"
     | "blocked"
     | "stale-source"
+    | "not-audited"
     | "model-proved"
     | "implementation-proved"
     | "evidence"
@@ -461,13 +462,11 @@ fn compute_graph_status(
 ) -> String {
   match rs {
     Some(r) => {
-      if r.stale_source ||
-        r.closure == "stale-source" ||
-        r.status == "stale-source" {
-        return "stale-source"
-      }
       if is_graph_status_enum(r.closure) {
         return r.closure
+      }
+      if r.stale_source || r.status == "stale-source" {
+        return "stale-source"
       }
       if r.closure == "closed" || r.closure == "proved" {
         return if scope == "model" {
@@ -1260,11 +1259,22 @@ priv struct BucketCounts {
   mut open : Int32
   mut blocked : Int32
   mut stale_source : Int32
+  mut not_audited : Int32
+  mut failed : Int32
 }
 
 ///|
 fn BucketCounts::new() -> BucketCounts {
-  { total: 0, proved: 0, owed: 0, open: 0, blocked: 0, stale_source: 0, }
+  {
+    total: 0,
+    proved: 0,
+    owed: 0,
+    open: 0,
+    blocked: 0,
+    stale_source: 0,
+    not_audited: 0,
+    failed: 0,
+  }
 }
 
 ///|
@@ -1276,6 +1286,8 @@ fn BucketCounts::record(self : BucketCounts, status : String) -> Unit {
     "open" => self.open = self.open + 1
     "blocked" => self.blocked = self.blocked + 1
     "stale-source" => self.stale_source = self.stale_source + 1
+    "not-audited" => self.not_audited = self.not_audited + 1
+    "failed" => self.failed = self.failed + 1
     _ => self.open = self.open + 1
   }
 }
@@ -1294,6 +1306,10 @@ fn write_bucket_json(sb : StringBuilder, b : BucketCounts) -> Unit {
   sb.write_string(b.blocked.to_string())
   sb.write_string(",\"stale_source\":")
   sb.write_string(b.stale_source.to_string())
+  sb.write_string(",\"not_audited\":")
+  sb.write_string(b.not_audited.to_string())
+  sb.write_string(",\"failed\":")
+  sb.write_string(b.failed.to_string())
   sb.write_char('}')
 }
 
@@ -1335,6 +1351,8 @@ pub fn emit_status_json(
   let open_rows : Array[String] = []
   let blocked_rows : Array[String] = []
   let stale_rows : Array[String] = []
+  let not_audited_rows : Array[String] = []
+  let failed_rows : Array[String] = []
   let l0_rows : Array[String] = []
   let l1_rows : Array[String] = []
   let l2_rows : Array[String] = []
@@ -1355,6 +1373,8 @@ pub fn emit_status_json(
       "open" => open_rows.push(qid)
       "blocked" => blocked_rows.push(qid)
       "stale-source" => stale_rows.push(qid)
+      "not-audited" => not_audited_rows.push(qid)
+      "failed" => failed_rows.push(qid)
       _ => ()
     }
     if b.kind == "requirement" ||
@@ -1516,6 +1536,10 @@ pub fn emit_status_json(
   write_json_string_array(sb, blocked_rows)
   sb.write_string(",\"stale_source\":")
   write_json_string_array(sb, stale_rows)
+  sb.write_string(",\"not_audited\":")
+  write_json_string_array(sb, not_audited_rows)
+  sb.write_string(",\"failed\":")
+  write_json_string_array(sb, failed_rows)
   sb.write_string(",\"L0\":")
   write_json_string_array(sb, l0_rows)
   sb.write_string(",\"L1\":")

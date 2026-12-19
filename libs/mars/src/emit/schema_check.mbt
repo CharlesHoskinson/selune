@@ -421,8 +421,9 @@ pub fn validate_graph_json(val : Json) -> Array[String] {
   let prio_enum = ["MUST", "SHOULD", "MAY"]
   let scope_enum = ["model", "implementation"]
   let status_enum = [
-    "open", "owed", "blocked", "stale-source", "model-proved", "implementation-proved",
-    "evidence", "assumed", "refuted", "recorded", "proved", "failed",
+    "open", "owed", "blocked", "stale-source", "not-audited", "model-proved",
+    "implementation-proved", "evidence", "assumed", "refuted", "recorded",
+    "proved", "failed",
   ]
   match root.get("rows") {
     Some(Array(rows)) =>
