@@ -992,10 +992,14 @@ pub(all) struct Q04BackendReceiptCheck {
   kind : Q04ReceiptKind
   issuer_is_backend_lane : Bool
   row : String
+  tool_id : String
+  receipt_id : String
   backend : BackendKind
   tree_sha : String
   dirty_count : Int32
   dirty_paths : Array[String]
+  request_dirty_count : Int32
+  request_dirty_paths : Array[String]
   result_word_raw : String
   claimed_level : EvidenceLevel
   plan_mode : SmtMode
@@ -1006,7 +1010,7 @@ pub(all) struct Q04BackendReceiptCheck {
   axioms_audit : Array[String]?
   declaration_name : String
 }
-pub fn Q04BackendReceiptCheck::new(schema? : String, kind? : Q04ReceiptKind, issuer_is_backend_lane? : Bool, row~ : String, backend~ : BackendKind, tree_sha~ : String, dirty_count? : Int32, dirty_paths? : Array[String], result_word_raw~ : String, claimed_level~ : EvidenceLevel, plan_mode? : SmtMode, recorded_mode? : SmtMode, smt_fields? : SmtExhaustiveFields, strict_axiom_audit_passed? : Bool, audited_goals? : Array[String], axioms_audit? : Array[String]?, declaration_name? : String) -> Self
+pub fn Q04BackendReceiptCheck::new(schema? : String, kind? : Q04ReceiptKind, issuer_is_backend_lane? : Bool, row~ : String, tool_id? : String, receipt_id? : String, backend~ : BackendKind, tree_sha~ : String, dirty_count? : Int32, dirty_paths? : Array[String], request_dirty_count? : Int32, request_dirty_paths? : Array[String], result_word_raw~ : String, claimed_level~ : EvidenceLevel, plan_mode? : SmtMode, recorded_mode? : SmtMode, smt_fields? : SmtExhaustiveFields, strict_axiom_audit_passed? : Bool, audited_goals? : Array[String], axioms_audit? : Array[String]?, declaration_name? : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Q04ClampedPlugin {

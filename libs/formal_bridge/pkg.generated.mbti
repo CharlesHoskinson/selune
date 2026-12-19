@@ -32,6 +32,8 @@ pub fn audit_quint_runner_output(QuintPluginConfig, String) -> Result[BackendRec
 
 pub fn build_coordinator_status_report(String, Array[(String, String)], Array[BackendReceipt], BackendRegistry, planned_modes? : Map[String, BackendMode]) -> Result[CoordinatorStatusReport, BackendError]
 
+pub fn build_coordinator_status_report_for_plan(ProveAllPlan, Array[BackendReceipt], BackendRegistry) -> Result[CoordinatorStatusReport, BackendError]
+
 pub fn build_external_command(ImplProofBackend, String, String, Array[String]) -> Array[String]
 
 pub fn build_quint_mutant_argv(QuintPluginConfig, String, String, String) -> Array[String]
@@ -490,6 +492,7 @@ pub(all) struct CoordinatorCheckEntry {
   status : CoordinatorRowStatus
   effective_cap : LatticeLevel?
   planned_mode : BackendMode
+  planned_request : BackendRequest?
 }
 
 #derive(Eq, @debug.Debug)

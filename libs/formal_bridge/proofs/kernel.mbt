@@ -330,6 +330,30 @@ pub fn release_gate_clean_tree_kernel(
 }
 
 ///|
+/// Dedicated W2-02 / Q04-08 theorem: release Gate requires BOTH the planned
+/// request tree state AND the recorded receipt tree state to be clean (`0`).
+/// A dirty request paired with clean receipt metadata is ALWAYS rejected.
+pub fn release_gate_request_and_receipt_clean_kernel(
+  req_dirty_count : Int,
+  req_dirty_path_count : Int,
+  rec_dirty_count : Int,
+  rec_dirty_path_count : Int,
+) -> Bool where {
+  proof_ensure: res => res ==
+    (req_dirty_count == 0 &&
+      req_dirty_path_count == 0 &&
+      rec_dirty_count == 0 &&
+      rec_dirty_path_count == 0) &&
+    (!(req_dirty_count > 0 || req_dirty_count < 0 || req_dirty_path_count > 0) ||
+      !res) &&
+    (!(rec_dirty_count > 0 || rec_dirty_count < 0 || rec_dirty_path_count > 0) ||
+      !res),
+} {
+  release_gate_clean_tree_kernel(req_dirty_count, req_dirty_path_count) &&
+  release_gate_clean_tree_kernel(rec_dirty_count, rec_dirty_path_count)
+}
+
+///|
 /// Single-check Gate evaluation kernel (Q04-03, Q04-05, Q04-06, Q04-07, Q04-08):
 /// Enforces fail-closed rejection on:
 /// - `NEEDS-RUN` status (`is_needs_run == true`)

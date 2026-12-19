@@ -1264,3 +1264,361 @@ test "W2-01 pre-fix failing test: per-run evidence cap rejects bounded CBMC L2, 
   assert_false(imp_gate.gate_passes)
   assert_eq(imp_gate.cap_rejected_rows, ["Q04-IMP-1", "Q04-IMP-2"])
 }
+
+///|
+test "W2-02 pre-fix failing test: exact tool_id binding, unique receipt consumption, live registration, no dirty/input mismatch, no ambiguous duplicates" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let chk = sha256_utf8_hex("checker-v1")
+  let tc = sha256_utf8_hex("toolchain-v1")
+  let reads : Array[BackendReadEntry] = [
+    { path: "src/kernel.c", sha256: sha256_utf8_hex("kernel-c-v1") },
+  ]
+  let registry = BackendRegistry::new()
+  let cbmc_a = q04_make_stub(
+    "cbmc-a",
+    FamilyCbmc,
+    Some(TierL1),
+    [ModeBounded],
+    emit_verdict=VerdictProved,
+    emit_level=TierL1,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+    ],
+  )
+  let cbmc_b = q04_make_stub(
+    "cbmc-b",
+    FamilyCbmc,
+    Some(TierL1),
+    [ModeBounded],
+    emit_verdict=VerdictProved,
+    emit_level=TierL1,
+    emit_extensions=[
+      { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+    ],
+  )
+  let reg_a = match registry.register(cbmc_a) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(registry.register(cbmc_b) is Ok(_))
+
+  // Negative control 1: ONE family-named receipt ("cbmc") MUST NOT satisfy cbmc-a or cbmc-b!
+  let family_rec = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL1,
+      tree~,
+      dirty_count=0,
+      row="Q04-W2-02",
+      method_name="cbmc-bounded",
+      backend="cbmc",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+      reads~,
+      issuer={ id: "cbmc", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "cbmc",
+        command: ["cbmc", "src/kernel.c"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let fam_report = match
+    build_coordinator_status_report(
+      tree,
+      [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+      [family_rec],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(fam_report.entries[0].status.is_needs_run())
+  assert_true(fam_report.entries[1].status.is_needs_run())
+  let fam_gate = evaluate_release_gate(
+    fam_report,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    registry,
+  )
+  assert_false(fam_gate.gate_passes)
+  assert_eq(fam_gate.passed_count, 0)
+  assert_eq(fam_gate.needs_run_rows.length(), 2)
+
+  // Family alias also rejected directly at request validation
+  let req_a : BackendRequest = {
+    row: "Q04-W2-02",
+    backend_tool_id: "cbmc-a",
+    tree,
+    dirty_count: 0,
+    dirty_paths: [],
+    method_name: "cbmc-bounded",
+    mode: ModeBounded,
+    checker_digest: chk,
+    toolchain_digest: tc,
+    target_path: "src/kernel.c",
+    limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+    reads,
+  }
+  assert_true(
+    validate_backend_receipt_for_request(req_a, reg_a, family_rec)
+      is Err(RequestReceiptMismatch(field="backend", ..)),
+  )
+
+  // Negative control 2: unregistered tool with entry-supplied cap MUST BE REJECTED at Gate!
+  let unreg_rec = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL2,
+      tree~,
+      dirty_count=0,
+      row="Q04-UNREG",
+      method_name="moon-prove",
+      backend="unregistered-tool",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: None, cpu_cores: None },
+      issuer={ id: "unregistered-tool", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:00Z",
+        finished_at: "2026-12-19T06:00:01Z",
+        exit_code: 0,
+        tool: "unregistered-tool",
+        command: ["unregistered-tool"],
+        host: "tyr",
+      },
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let unreg_report : CoordinatorStatusReport = {
+    tree,
+    entries: [
+      {
+        row: "Q04-UNREG",
+        backend_tool_id: "unregistered-tool",
+        tree,
+        status: Recorded(unreg_rec),
+        effective_cap: Some(TierL2),
+        planned_mode: ModeExhaustive,
+        planned_request: None,
+      },
+    ],
+    invoked_via_uniform_interface: true,
+  }
+  let unreg_gate = evaluate_stage_gate(
+    unreg_report,
+    [("Q04-UNREG", "unregistered-tool")],
+    registry,
+  )
+  assert_false(unreg_gate.gate_passes)
+
+  // Negative control 3: ambiguous duplicate receipts matching ONE planned invocation MUST REJECT!
+  let rec_a_1 = match registry.invoke(req_a) {
+    Ok(v) => v.receipt
+    Err(e) => fail(e.to_string())
+  }
+  let rec_a_2 = match
+    BackendReceipt::create(
+      kind=Evidence,
+      result=VerdictProved,
+      evidence_level=TierL1,
+      tree~,
+      dirty_count=0,
+      row="Q04-W2-02",
+      method_name="cbmc-bounded",
+      backend="cbmc-a",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+      reads~,
+      issuer={ id: "cbmc-a", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T06:00:02Z",
+        finished_at: "2026-12-19T06:00:03Z",
+        exit_code: 0,
+        tool: "cbmc-a",
+        command: ["cbmc-a", "src/kernel.c"],
+        host: "tyr",
+      },
+      extensions=[
+        { key: "x-q04.recorded_mode", value: ExtString("bounded") },
+      ],
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  assert_true(
+    build_coordinator_status_report(
+      tree,
+      [("Q04-W2-02", "cbmc-a")],
+      [rec_a_1, rec_a_2],
+      registry,
+    )
+      is Err(CoordinatorAuditFailed(_)),
+  )
+
+  // Negative control 4: dirty request paired with clean receipt metadata MUST REJECT!
+  let dirty_req : BackendRequest = {
+    ..req_a,
+    dirty_count: 1,
+    dirty_paths: ["src/kernel.c"],
+  }
+  assert_true(
+    validate_backend_receipt_for_request(dirty_req, reg_a, rec_a_1)
+      is Err(RequestReceiptMismatch(field="dirty_state", ..)),
+  )
+
+  // Negative control 5: mismatched checker, method, toolchain, or reads MUST REJECT!
+  assert_true(
+    validate_backend_receipt_for_request(
+      { ..req_a, checker_digest: sha256_utf8_hex("checker-v2") },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="checker_digest", ..)),
+  )
+  assert_true(
+    validate_backend_receipt_for_request(
+      { ..req_a, method_name: "other-method" },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="method", ..)),
+  )
+  assert_true(
+    validate_backend_receipt_for_request(
+      { ..req_a, toolchain_digest: sha256_utf8_hex("toolchain-v2") },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="toolchain_digest", ..)),
+  )
+  assert_true(
+    validate_backend_receipt_for_request(
+      {
+        ..req_a,
+        reads: [
+          { path: "src/kernel.c", sha256: sha256_utf8_hex("kernel-c-v2") },
+        ],
+      },
+      reg_a,
+      rec_a_1,
+    )
+      is Err(RequestReceiptMismatch(field="reads", ..)),
+  )
+
+  // Positive control: two distinct tools in the same family with two distinct uniquely bound clean receipts -> BOTH credited cleanly!
+  let req_b : BackendRequest = { ..req_a, backend_tool_id: "cbmc-b" }
+  let rec_b = match registry.invoke(req_b) {
+    Ok(v) => v.receipt
+    Err(e) => fail(e.to_string())
+  }
+  let ok_rep = match
+    build_coordinator_status_report(
+      tree,
+      [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+      [rec_a_1, rec_b],
+      registry,
+    ) {
+    Ok(r) => r
+    Err(e) => fail(e.to_string())
+  }
+  let ok_gate = evaluate_release_gate(
+    ok_rep,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    registry,
+  )
+  assert_true(ok_gate.gate_passes)
+  assert_eq(ok_gate.passed_count, 2)
+
+  // Negative control 6: dirty plan paired with clean receipt rejected at import AND release Gate!
+  let dirty_plan : ProveAllPlan = {
+    tree,
+    dirty_count: 1,
+    dirty_paths: ["src/kernel.c"],
+    toolchain_digest: tc,
+    items: [
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-a",
+        method_name: "cbmc-bounded",
+        mode: ModeBounded,
+        target_path: "src/kernel.c",
+        checker_digest: chk,
+        limits: { timeout_s: 60, memory_mb: Some(4096), cpu_cores: Some(2) },
+        reads,
+      },
+    ],
+  }
+  assert_true(
+    build_coordinator_status_report_for_plan(dirty_plan, [rec_a_1], registry)
+      is Err(RequestReceiptMismatch(field="dirty_state", ..)),
+  )
+  // Also direct Gate evaluation with dirty planned_request paired with clean receipt MUST reject!
+  let forged_dirty_req_report : CoordinatorStatusReport = {
+    tree,
+    entries: [
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-a",
+        tree,
+        status: Recorded(rec_a_1),
+        effective_cap: Some(TierL1),
+        planned_mode: ModeBounded,
+        planned_request: Some(dirty_req),
+      },
+    ],
+    invoked_via_uniform_interface: true,
+  }
+  let forged_dirty_gate = evaluate_release_gate(
+    forged_dirty_req_report,
+    [("Q04-W2-02", "cbmc-a")],
+    registry,
+  )
+  assert_false(forged_dirty_gate.gate_passes)
+  assert_eq(forged_dirty_gate.dirty_rejected_rows, ["Q04-W2-02"])
+
+  // Negative control 7: ONE receipt reused across two report entries MUST NOT credit both at Gate!
+  let dup_use_report : CoordinatorStatusReport = {
+    tree,
+    entries: [
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-a",
+        tree,
+        status: Recorded(rec_a_1),
+        effective_cap: Some(TierL1),
+        planned_mode: ModeBounded,
+        planned_request: None,
+      },
+      {
+        row: "Q04-W2-02",
+        backend_tool_id: "cbmc-b",
+        tree,
+        status: Recorded(rec_a_1),
+        effective_cap: Some(TierL1),
+        planned_mode: ModeBounded,
+        planned_request: None,
+      },
+    ],
+    invoked_via_uniform_interface: true,
+  }
+  let dup_use_gate = evaluate_release_gate(
+    dup_use_report,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    registry,
+  )
+  assert_false(dup_use_gate.gate_passes)
+  assert_eq(dup_use_gate.passed_count, 1)
+}

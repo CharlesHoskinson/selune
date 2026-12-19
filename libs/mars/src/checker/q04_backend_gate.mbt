@@ -199,10 +199,14 @@ pub(all) struct Q04BackendReceiptCheck {
   kind : Q04ReceiptKind
   issuer_is_backend_lane : Bool
   row : String
+  tool_id : String
+  receipt_id : String
   backend : BackendKind
   tree_sha : String
   dirty_count : Int
   dirty_paths : Array[String]
+  request_dirty_count : Int
+  request_dirty_paths : Array[String]
   result_word_raw : String
   claimed_level : EvidenceLevel
   plan_mode : SmtMode
@@ -216,18 +220,21 @@ pub(all) struct Q04BackendReceiptCheck {
 
 ///|
 /// Construct a fail-closed `Q04BackendReceiptCheck` with explicit per-run evidence
-/// fields (`plan_mode`, `recorded_mode`, `smt_fields`, `strict_axiom_audit_passed`,
-/// `audited_goals`, `axioms_audit`). All exhaustive/audit fields default to fail-closed
-/// (`Bounded` / `Unspecified` / empty / `false` / `None`).
+/// fields (`tool_id`, `receipt_id`, `plan_mode`, `recorded_mode`, `smt_fields`,
+/// `strict_axiom_audit_passed`, `audited_goals`, `axioms_audit`, `request_dirty_*`).
 pub fn Q04BackendReceiptCheck::new(
   schema? : String = Q04_EVIDENCE_SCHEMA_V2,
   kind? : Q04ReceiptKind = Q04ReceiptKind::Evidence,
   issuer_is_backend_lane? : Bool = true,
   row~ : String,
+  tool_id? : String = "",
+  receipt_id? : String = "",
   backend~ : BackendKind,
   tree_sha~ : String,
   dirty_count? : Int = 0,
   dirty_paths? : Array[String] = [],
+  request_dirty_count? : Int = -1,
+  request_dirty_paths? : Array[String] = [],
   result_word_raw~ : String,
   claimed_level~ : EvidenceLevel,
   plan_mode? : SmtMode = SmtMode::Bounded,
@@ -238,15 +245,30 @@ pub fn Q04BackendReceiptCheck::new(
   axioms_audit? : Array[String]? = None,
   declaration_name? : String = "",
 ) -> Q04BackendReceiptCheck {
+  let eff_req_dirty_c = if request_dirty_count < 0 {
+    dirty_count
+  } else {
+    request_dirty_count
+  }
+  let eff_req_dirty_p = if request_dirty_count < 0 &&
+    request_dirty_paths.length() == 0 {
+    dirty_paths
+  } else {
+    request_dirty_paths
+  }
   {
     schema,
     kind,
     issuer_is_backend_lane,
     row,
+    tool_id,
+    receipt_id,
     backend,
     tree_sha,
     dirty_count,
     dirty_paths,
+    request_dirty_count: eff_req_dirty_c,
+    request_dirty_paths: eff_req_dirty_p,
     result_word_raw,
     claimed_level,
     plan_mode,
@@ -371,6 +393,15 @@ pub fn validate_q04_backend_receipt(
       ")",
     )
   }
+  if q04_is_blank(rec.tool_id) || rec.tool_id != plugin.tool_id {
+    return Err(
+      "Q04-01/W2-02: receipt tool_id mismatch (expected exact " +
+      plugin.tool_id +
+      ", got " +
+      rec.tool_id +
+      ")",
+    )
+  }
   if rec.backend != plugin.backend {
     return Err(
       "Q04-01: receipt backend mismatch (expected " +
@@ -389,8 +420,18 @@ pub fn validate_q04_backend_receipt(
       run_cap.to_wire_string(),
     )
   }
-  if rec.dirty_count < 0 {
+  if rec.dirty_count < 0 || rec.request_dirty_count < 0 {
     return Err("Q04-08: dirty_count must be >= 0")
+  }
+  let rec_is_dirty = rec.dirty_count != 0 || rec.dirty_paths.length() > 0
+  let req_is_dirty = rec.request_dirty_count != 0 ||
+    rec.request_dirty_paths.length() > 0
+  if req_is_dirty != rec_is_dirty ||
+    rec.request_dirty_count != rec.dirty_count ||
+    rec.request_dirty_paths != rec.dirty_paths {
+    return Err(
+      "Q04-08/W2-02: request dirty-tree state does not match receipt metadata",
+    )
   }
   Ok(verdict)
 }
@@ -466,15 +507,37 @@ pub fn evaluate_q04_gate(
     }
   }
 
+  let seen_req_keys : Map[String, Bool] = Map([])
+  let consumed_receipt_keys : Map[String, String] = Map([])
   for req in required_rows {
     let (row, tool_id) = req
-    let mut found_entry : Q04CoordinatorRowReport? = None
+    let req_key = row + "\u0000" + tool_id
+    if seen_req_keys.contains(req_key) {
+      failed_rows.push(row)
+      reasons.push(
+        "W2-02: duplicate required check (" + row + ", " + tool_id + ")",
+      )
+      continue
+    }
+    seen_req_keys[req_key] = true
+    let matched_entries : Array[Q04CoordinatorRowReport] = []
     for e in entries {
       let (er, et, rep) = e
       if er == row && et == tool_id {
-        found_entry = Some(rep)
-        break
+        matched_entries.push(rep)
       }
+    }
+    if matched_entries.length() > 1 {
+      failed_rows.push(row)
+      reasons.push(
+        "W2-02: ambiguous duplicate entries for (" + row + ", " + tool_id + ")",
+      )
+      continue
+    }
+    let found_entry : Q04CoordinatorRowReport? = if matched_entries.length() == 1 {
+      Some(matched_entries[0])
+    } else {
+      None
     }
     match found_entry {
       None => {
@@ -512,6 +575,35 @@ pub fn evaluate_q04_gate(
             continue
           }
         }
+        let rec_unique_key = if !q04_is_blank(rec.receipt_id) {
+          "id:" + rec.receipt_id
+        } else {
+          "anon:" +
+          rec.row +
+          "|" +
+          rec.tool_id +
+          "|" +
+          rec.backend.canonical_name() +
+          "|" +
+          rec.tree_sha +
+          "|" +
+          rec.result_word_raw +
+          "|" +
+          rec.claimed_level.to_wire_string()
+        }
+        match consumed_receipt_keys.get(rec_unique_key) {
+          Some(prev_owner) => {
+            failed_rows.push(row)
+            reasons.push(
+              "W2-02: receipt " +
+              rec_unique_key +
+              " already consumed by " +
+              prev_owner,
+            )
+            continue
+          }
+          None => consumed_receipt_keys[rec_unique_key] = row + ":" + tool_id
+        }
         let mut rejected = false
         match rec.kind {
           Evidence =>
@@ -546,16 +638,19 @@ pub fn evaluate_q04_gate(
           )
           rejected = true
         }
-        let is_dirty = rec.dirty_count != 0 || rec.dirty_paths.length() > 0
+        let is_dirty = rec.dirty_count != 0 ||
+          rec.dirty_paths.length() > 0 ||
+          rec.request_dirty_count != 0 ||
+          rec.request_dirty_paths.length() > 0
         if is_release_gate && is_dirty {
           dirty_rejected_rows.push(row)
           reasons.push(
-            "Q04-08: release Gate rejected dirty receipt on row " +
+            "Q04-08: release Gate rejected dirty receipt/request on row " +
             row +
             " (dirty_count=" +
             rec.dirty_count.to_string() +
-            ", dirty_paths=" +
-            rec.dirty_paths.length().to_string() +
+            ", req_dirty_count=" +
+            rec.request_dirty_count.to_string() +
             ")",
           )
           rejected = true

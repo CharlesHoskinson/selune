@@ -38,6 +38,8 @@ test "Q04 MARS pre-fix failing test: manifest cap clamping to Q02, NEEDS-RUN gat
   // Q04-08: Dirty receipt blocks Release Gate
   let dirty_rec = Q04BackendReceiptCheck::new(
     row="Q04-09",
+    tool_id="quint-unified",
+    receipt_id="rcpt-dirty-1",
     backend=BackendKind::Quint,
     tree_sha=tree,
     dirty_count=1,
@@ -153,6 +155,8 @@ test "Q04-01, Q04-04..Q04-08 MARS: uniform receipt validation, NEEDS-RUN forbidd
   // Clean passing receipt passes release Gate
   let ok_rec = Q04BackendReceiptCheck::new(
     row="Q04-01",
+    tool_id="moon-prove",
+    receipt_id="rcpt-mp-1",
     backend=BackendKind::MoonProve,
     tree_sha=tree,
     result_word_raw="proved",
@@ -410,6 +414,8 @@ test "W2-01 MARS pre-fix failing test: per-run cap rejects bounded CBMC L2 and u
   // Positive control 1: CBMC exhaustive run with all exhaustive fields -> L2 accepted!
   let cbmc_exh_ok = Q04BackendReceiptCheck::new(
     row="Q04-03",
+    tool_id="cbmc-dual",
+    receipt_id="rcpt-cbmc-exh-1",
     backend=BackendKind::Cbmc,
     tree_sha=tree,
     result_word_raw="proved",
@@ -426,6 +432,8 @@ test "W2-01 MARS pre-fix failing test: per-run cap rejects bounded CBMC L2 and u
   // Positive control 2: Lean strict run with strict axiom audit & non-empty audited goals -> L3 accepted!
   let lean_ok = Q04BackendReceiptCheck::new(
     row="Q04-03",
+    tool_id="lean-strict",
+    receipt_id="rcpt-lean-ok-1",
     backend=BackendKind::Lean,
     tree_sha=tree,
     result_word_raw="proved",
@@ -438,4 +446,127 @@ test "W2-01 MARS pre-fix failing test: per-run cap rejects bounded CBMC L2 and u
     validate_q04_backend_receipt(lean_ok, "Q04-03", tree, lean),
     Ok(EvidenceVerdict::Proved),
   )
+}
+
+///|
+test "W2-02 MARS pre-fix failing test: unique receipt binding and exact tool_id match reject reused receipt across two same-family plugins" {
+  let tree = "11376c352d6cd61039acbb25cefbb80403c0ff12"
+  let cbmc_a = match
+    validate_and_clamp_q04_plugin({
+      tool_id: "cbmc-a",
+      backend: BackendKind::Cbmc,
+      declared_max_level: Some(EvidenceLevel::L1),
+      supports_exhaustive: false,
+      supported_modes: ["bounded"],
+    }) {
+    Ok(c) => c
+    Err(e) => fail(e)
+  }
+  let cbmc_b = match
+    validate_and_clamp_q04_plugin({
+      tool_id: "cbmc-b",
+      backend: BackendKind::Cbmc,
+      declared_max_level: Some(EvidenceLevel::L1),
+      supports_exhaustive: false,
+      supported_modes: ["bounded"],
+    }) {
+    Ok(c) => c
+    Err(e) => fail(e)
+  }
+  let plugins : Map[String, Q04ClampedPlugin] = Map([
+    ("cbmc-a", cbmc_a),
+    ("cbmc-b", cbmc_b),
+  ])
+  let shared_rec = Q04BackendReceiptCheck::new(
+    row="Q04-W2-02",
+    tool_id="cbmc",
+    receipt_id="rcpt-shared-1",
+    backend=BackendKind::Cbmc,
+    tree_sha=tree,
+    result_word_raw="proved",
+    claimed_level=EvidenceLevel::L1,
+    plan_mode=SmtMode::Bounded,
+    recorded_mode=SmtMode::Bounded,
+  )
+  // Reusing one family-named receipt across both cbmc-a and cbmc-b MUST NOT pass gate!
+  let gate_dup = evaluate_q04_gate(
+    tree,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    [
+      ("Q04-W2-02", "cbmc-a", Q04CoordinatorRowReport::HasReceipt(shared_rec)),
+      ("Q04-W2-02", "cbmc-b", Q04CoordinatorRowReport::HasReceipt(shared_rec)),
+    ],
+    plugins,
+    true,
+  )
+  assert_false(gate_dup.gate_passes)
+  assert_eq(gate_dup.passed_count, 0)
+
+  // Dirty request paired with clean receipt metadata MUST be rejected at release Gate!
+  let dirty_req_clean_rec = Q04BackendReceiptCheck::new(
+    row="Q04-W2-02",
+    tool_id="cbmc-a",
+    receipt_id="rcpt-dirty-req-1",
+    backend=BackendKind::Cbmc,
+    tree_sha=tree,
+    dirty_count=0,
+    dirty_paths=[],
+    request_dirty_count=1,
+    request_dirty_paths=["dirty.c"],
+    result_word_raw="proved",
+    claimed_level=EvidenceLevel::L1,
+    plan_mode=SmtMode::Bounded,
+    recorded_mode=SmtMode::Bounded,
+  )
+  let gate_dirty_req = evaluate_q04_gate(
+    tree,
+    [("Q04-W2-02", "cbmc-a")],
+    [
+      (
+        "Q04-W2-02",
+        "cbmc-a",
+        Q04CoordinatorRowReport::HasReceipt(dirty_req_clean_rec),
+      ),
+    ],
+    plugins,
+    true,
+  )
+  assert_false(gate_dirty_req.gate_passes)
+  assert_eq(gate_dirty_req.dirty_rejected_rows, ["Q04-W2-02"])
+
+  // Positive control: two distinct uniquely bound clean receipts -> BOTH pass!
+  let rec_a = Q04BackendReceiptCheck::new(
+    row="Q04-W2-02",
+    tool_id="cbmc-a",
+    receipt_id="rcpt-cbmc-a-1",
+    backend=BackendKind::Cbmc,
+    tree_sha=tree,
+    result_word_raw="proved",
+    claimed_level=EvidenceLevel::L1,
+    plan_mode=SmtMode::Bounded,
+    recorded_mode=SmtMode::Bounded,
+  )
+  let rec_b = Q04BackendReceiptCheck::new(
+    row="Q04-W2-02",
+    tool_id="cbmc-b",
+    receipt_id="rcpt-cbmc-b-1",
+    backend=BackendKind::Cbmc,
+    tree_sha=tree,
+    result_word_raw="proved",
+    claimed_level=EvidenceLevel::L1,
+    plan_mode=SmtMode::Bounded,
+    recorded_mode=SmtMode::Bounded,
+  )
+  let gate_ok = evaluate_q04_gate(
+    tree,
+    [("Q04-W2-02", "cbmc-a"), ("Q04-W2-02", "cbmc-b")],
+    [
+      ("Q04-W2-02", "cbmc-a", Q04CoordinatorRowReport::HasReceipt(rec_a)),
+      ("Q04-W2-02", "cbmc-b", Q04CoordinatorRowReport::HasReceipt(rec_b)),
+    ],
+    plugins,
+    true,
+  )
+  assert_true(gate_ok.gate_passes)
+  assert_eq(gate_ok.passed_count, 2)
 }

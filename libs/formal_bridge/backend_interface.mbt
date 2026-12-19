@@ -2080,13 +2080,22 @@ pub fn validate_backend_receipt_for_request(
       ),
     )
   }
-  // 3. Enforce single-row, Backend, and tree keying (Q04-01)
+  // 3. Enforce single-row, exact tool_id, tree, and ALL request inputs (Q04-01, W2-02)
+  if req.backend_tool_id != reg.manifest.tool_id {
+    return Err(
+      RequestReceiptMismatch(
+        field="backend_tool_id",
+        expected=reg.manifest.tool_id,
+        actual=req.backend_tool_id,
+      ),
+    )
+  }
   if !is_valid_row_key(receipt.row) || receipt.row != req.row {
     return Err(
       RequestReceiptMismatch(field="row", expected=req.row, actual=receipt.row),
     )
   }
-  if receipt.tree != req.tree {
+  if !is_valid_git_tree_sha(req.tree) || receipt.tree != req.tree {
     return Err(
       RequestReceiptMismatch(
         field="tree",
@@ -2095,14 +2104,86 @@ pub fn validate_backend_receipt_for_request(
       ),
     )
   }
-  let expected_backend_ok = receipt.backend == reg.manifest.tool_id ||
-    receipt.backend == reg.manifest.backend_family.canonical_name()
-  if !expected_backend_ok {
+  // Exact tool_id match ONLY — NEVER allow family-name alias matching (W2-02)
+  if receipt.backend != reg.manifest.tool_id {
     return Err(
       RequestReceiptMismatch(
         field="backend",
         expected=reg.manifest.tool_id,
         actual=receipt.backend,
+      ),
+    )
+  }
+  if receipt.method_name != req.method_name {
+    return Err(
+      RequestReceiptMismatch(
+        field="method",
+        expected=req.method_name,
+        actual=receipt.method_name,
+      ),
+    )
+  }
+  if receipt.checker_digest != req.checker_digest {
+    return Err(
+      RequestReceiptMismatch(
+        field="checker_digest",
+        expected=req.checker_digest,
+        actual=receipt.checker_digest,
+      ),
+    )
+  }
+  if receipt.toolchain_digest != req.toolchain_digest {
+    return Err(
+      RequestReceiptMismatch(
+        field="toolchain_digest",
+        expected=req.toolchain_digest,
+        actual=receipt.toolchain_digest,
+      ),
+    )
+  }
+  let canon_req_reads = sort_reads_canonical_fb(req.reads)
+  let canon_rec_reads = sort_reads_canonical_fb(receipt.reads)
+  if canon_req_reads != canon_rec_reads {
+    return Err(
+      RequestReceiptMismatch(
+        field="reads",
+        expected=canon_req_reads.length().to_string() + " reads",
+        actual=canon_rec_reads.length().to_string() + " reads",
+      ),
+    )
+  }
+  // Reject malformed negative dirty_count and dirty-state mismatch (W2-02, Q04-08)
+  if req.dirty_count < 0 || receipt.dirty_count < 0 {
+    return Err(
+      InvalidField(field="dirty_count", detail="dirty_count must be >= 0"),
+    )
+  }
+  let canon_req_dirty = sort_strings_utf8_fb(req.dirty_paths, dedup=true)
+  let canon_rec_dirty = sort_strings_utf8_fb(receipt.dirty_paths, dedup=true)
+  let eff_req_dirty = if canon_req_dirty.length() > req.dirty_count {
+    canon_req_dirty.length()
+  } else {
+    req.dirty_count
+  }
+  let eff_rec_dirty = if canon_rec_dirty.length() > receipt.dirty_count {
+    canon_rec_dirty.length()
+  } else {
+    receipt.dirty_count
+  }
+  if eff_req_dirty != eff_rec_dirty ||
+    receipt.dirty_count != eff_rec_dirty ||
+    canon_req_dirty != canon_rec_dirty {
+    return Err(
+      RequestReceiptMismatch(
+        field="dirty_state",
+        expected="dirty_count=" +
+          eff_req_dirty.to_string() +
+          ",paths=" +
+          canon_req_dirty.length().to_string(),
+        actual="dirty_count=" +
+          receipt.dirty_count.to_string() +
+          ",paths=" +
+          canon_rec_dirty.length().to_string(),
       ),
     )
   }
@@ -2117,12 +2198,6 @@ pub fn validate_backend_receipt_for_request(
         claimed=receipt.evidence_level,
         effective_cap=run_cap,
       ),
-    )
-  }
-  // 5. Reject malformed negative dirty_count
-  if receipt.dirty_count < 0 {
-    return Err(
-      InvalidField(field="dirty_count", detail="dirty_count must be >= 0"),
     )
   }
   Ok({

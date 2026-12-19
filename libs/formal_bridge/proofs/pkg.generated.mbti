@@ -26,6 +26,8 @@ pub fn receipt_level_within_cap(Int32, Int32) -> Bool
 
 pub fn release_gate_clean_tree_kernel(Int32, Int32) -> Bool
 
+pub fn release_gate_request_and_receipt_clean_kernel(Int32, Int32, Int32, Int32) -> Bool
+
 pub fn stage_gate_aggregate_passes_kernel(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
 
 // Errors

@@ -112,4 +112,11 @@ test "W2-01 kernel: per-run effective cap recomputes from plan mode, recorded mo
   assert_eq(effective_run_cap_rank(4, 3, 3, false, false, false, true, 3, 2), 0)
   assert_eq(effective_run_cap_rank(4, 3, 3, false, false, true, false, 3, 2), 0)
   assert_eq(effective_run_cap_rank(4, 3, 3, false, false, true, true, 3, 2), 2)
+
+  // W2-02 / Q04-08: dirty request paired with clean receipt rejected at release gate
+  assert_true(release_gate_request_and_receipt_clean_kernel(0, 0, 0, 0))
+  assert_false(release_gate_request_and_receipt_clean_kernel(1, 0, 0, 0))
+  assert_false(release_gate_request_and_receipt_clean_kernel(0, 1, 0, 0))
+  assert_false(release_gate_request_and_receipt_clean_kernel(0, 0, 1, 0))
+  assert_false(release_gate_request_and_receipt_clean_kernel(0, 0, 0, 1))
 }
