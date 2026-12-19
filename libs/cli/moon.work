@@ -8,4 +8,6 @@ members = [
   "../queue",
   "../policy",
   "../mars",
+  "../evidence",
+  "../../vendor/moonbitlang_x",
 ]
