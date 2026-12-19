@@ -16,6 +16,8 @@ pub const EARS_DIGEST_PREFIX : String = "sha256-ears-utf8-v1:"
 
 pub const MAX_NEW_REQUIREMENT_TEXT_CHARS : Int32 = 500
 
+pub const VALIDATOR_RECEIPT_SCHEMA : String = "silverfire-validator-receipt/1"
+
 pub fn all_identifier_types() -> Array[String]
 
 pub fn build_canonical_body_payload(String, BodyContext) -> String
@@ -68,9 +70,15 @@ pub fn compute_scc_closure_digests(Map[LogicalDefId, SymbolHandle], Map[LogicalD
 
 pub fn compute_toolchain_digest(String) -> ToolchainDigest
 
+pub fn compute_validator_receipt_sha256(Bytes) -> String
+
 pub fn detect_launcher_script_bytes(Bytes) -> Bool
 
 pub fn encode_conformance_vectors_json(Array[EarsConformanceVector]) -> String
+
+pub fn encode_validator_receipt_bytes(ValidatorReceiptPayload) -> Bytes
+
+pub fn encode_validator_receipt_json(ValidatorReceiptPayload) -> String
 
 pub fn evaluate_reader_conformance(String, String, Array[EarsConformanceVector], String, Array[ReaderVectorObservation]) -> ReaderConformanceReceipt
 
@@ -145,6 +153,8 @@ pub fn verify_priority_paragraph(String, RequirementPriority, String?) -> Result
 pub fn verify_reader_pin_gate(ReaderConformanceReceipt?, String, String, expected_reader_name? : String?, published_corpus_bytes? : Bytes?, reader_binary_bytes? : Bytes?) -> Result[Unit, SentenceError]
 
 pub fn verify_validator_binary_pin(ValidatorPinEntry, target_bytes? : Bytes?) -> Result[Unit, SentenceError]
+
+pub fn verify_validator_receipt_bytes(Bytes, String) -> Result[VerifiedValidatorReceipt, SentenceError]
 
 // Errors
 
@@ -487,10 +497,13 @@ pub(all) struct SpecGateFinding {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SpecGateInput {
+  active_tree_sha : String
   manifest_records : Array[RequirementRecord]
   markdown_files : Map[String, String]
   openspec_strict : OpenSpecStrictResult
   validator_receipt : ValidatorReceiptStatus?
+  validator_receipt_bytes : Bytes?
+  validator_receipt_sha256 : String?
   validator_pin : ValidatorPinEntry
   validator_binary_bytes : Bytes?
   enforce_priority_paragraphs : Bool
@@ -563,6 +576,17 @@ pub(all) struct ValidatorPinEntry {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ValidatorReceiptPayload {
+  schema : String
+  validator_name : String
+  validator_binary_sha256 : String
+  tree : String
+  vetted : Bool
+  result : String
+  fallback_python_requested : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ValidatorReceiptStatus {
   validator_name : String
   validator_binary_sha256 : String
@@ -573,6 +597,20 @@ pub(all) struct ValidatorReceiptStatus {
   active_tree_sha : String
   fallback_python_requested : Bool
 }
+pub fn ValidatorReceiptStatus::from_verified_receipt(VerifiedValidatorReceipt) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct VerifiedValidatorReceipt {
+  // private fields
+}
+pub fn VerifiedValidatorReceipt::fallback_python_requested(Self) -> Bool
+pub fn VerifiedValidatorReceipt::payload(Self) -> ValidatorReceiptPayload
+pub fn VerifiedValidatorReceipt::receipt_sha256(Self) -> String
+pub fn VerifiedValidatorReceipt::result(Self) -> String
+pub fn VerifiedValidatorReceipt::tree(Self) -> String
+pub fn VerifiedValidatorReceipt::validator_binary_sha256(Self) -> String
+pub fn VerifiedValidatorReceipt::validator_name(Self) -> String
+pub fn VerifiedValidatorReceipt::vetted(Self) -> Bool
 
 // Type aliases
 

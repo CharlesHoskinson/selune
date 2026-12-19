@@ -44,15 +44,58 @@ fn sample_launcher_script_bytes() -> Bytes {
 }
 
 ///|
+fn make_verified_receipt_bundle(
+  validator_name : String,
+  validator_binary_sha256 : String,
+  tree : String,
+  vetted : Bool,
+  result : String,
+  fallback_python_requested : Bool,
+) -> (ValidatorReceiptStatus, Bytes, String) {
+  let payload : ValidatorReceiptPayload = {
+    schema: VALIDATOR_RECEIPT_SCHEMA,
+    validator_name,
+    validator_binary_sha256,
+    tree,
+    vetted,
+    result,
+    fallback_python_requested,
+  }
+  let bytes = encode_validator_receipt_bytes(payload)
+  let sha = compute_validator_receipt_sha256(bytes)
+  let status : ValidatorReceiptStatus = {
+    validator_name,
+    validator_binary_sha256,
+    vetted,
+    receipt_present: true,
+    verdict: result,
+    receipt_tree_sha: tree,
+    active_tree_sha: tree,
+    fallback_python_requested,
+  }
+  (status, bytes, sha)
+}
+
+///|
 fn sample_valid_gate_input(
   records : Array[RequirementRecord],
   spec_md : String,
 ) -> SpecGateInput {
   let bin_bytes = sample_elf_binary_bytes()
   let bin_sha = sha256_bytes_hex(bin_bytes)
+  let tree = "e579913cd67beee756e9001ec0dac698e810d732"
+  let (vr_status, vr_bytes, vr_sha) = make_verified_receipt_bundle(
+    "dw",
+    bin_sha,
+    tree,
+    true,
+    "passed",
+    false,
+  )
   let files : Map[String, String] = Map([])
   files.set("specs/sentence-layer/spec.md", spec_md)
   {
+    active_tree_sha: tree,
     manifest_records: records,
     markdown_files: files,
     openspec_strict: {
@@ -60,16 +103,9 @@ fn sample_valid_gate_input(
       defect_count: 0,
       checked_requirement_count: records.length(),
     },
-    validator_receipt: Some({
-      validator_name: "dw",
-      validator_binary_sha256: bin_sha,
-      vetted: true,
-      receipt_present: true,
-      verdict: "passed",
-      receipt_tree_sha: "e579913cd67beee756e9001ec0dac698e810d732",
-      active_tree_sha: "e579913cd67beee756e9001ec0dac698e810d732",
-      fallback_python_requested: false,
-    }),
+    validator_receipt: Some(vr_status),
+    validator_receipt_bytes: Some(vr_bytes),
+    validator_receipt_sha256: Some(vr_sha),
     validator_pin: {
       tool_name: "dw",
       target_path: "/usr/local/bin/dw",
@@ -782,18 +818,32 @@ test "Q03-11..Q03-15: fail-closed Spec Gate positive pass and every negative fau
     }),
   )
 
-  // Q03-14 Negative: NEEDS-RUN, failed, unvetted, stale tree, and Python fallback ALL fail closed
+  // Q03-14 Negative: NEEDS-RUN, failed, timeout, unvetted, stale tree, and Python fallback ALL fail closed
   let base_vr = base_input.validator_receipt.unwrap()
-  for bad_vr in [
-    { ..base_vr, verdict: "NEEDS-RUN" },
-    { ..base_vr, verdict: "failed" },
-    { ..base_vr, verdict: "timeout" },
-    { ..base_vr, vetted: false },
-    { ..base_vr, receipt_present: false },
-    { ..base_vr, receipt_tree_sha: "0000000000000000000000000000000000000000" },
-    { ..base_vr, fallback_python_requested: true },
+  let bin_sha = base_input.validator_pin.pinned_sha256
+  let active_tree = base_input.active_tree_sha
+  for bad_case in [
+    make_verified_receipt_bundle("dw", bin_sha, active_tree, true, "NEEDS-RUN", false),
+    make_verified_receipt_bundle("dw", bin_sha, active_tree, true, "failed", false),
+    make_verified_receipt_bundle("dw", bin_sha, active_tree, true, "timeout", false),
+    make_verified_receipt_bundle("dw", bin_sha, active_tree, false, "passed", false),
+    make_verified_receipt_bundle(
+      "dw",
+      bin_sha,
+      "0000000000000000000000000000000000000000",
+      true,
+      "passed",
+      false,
+    ),
+    make_verified_receipt_bundle("dw", bin_sha, active_tree, true, "passed", true),
   ] {
-    let r = evaluate_spec_gate({ ..base_input, validator_receipt: Some(bad_vr) })
+    let (bad_vr, bad_bytes, bad_sha) = bad_case
+    let r = evaluate_spec_gate({
+      ..base_input,
+      validator_receipt: Some(bad_vr),
+      validator_receipt_bytes: Some(bad_bytes),
+      validator_receipt_sha256: Some(bad_sha),
+    })
     assert_eq(r.verdict, "failed")
     assert_false(r.passed)
     assert_true(
@@ -802,6 +852,17 @@ test "Q03-11..Q03-15: fail-closed Spec Gate positive pass and every negative fau
       }),
     )
   }
+  let absent_flag_r = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: Some({ ..base_vr, receipt_present: false }),
+  })
+  assert_eq(absent_flag_r.verdict, "failed")
+  assert_false(absent_flag_r.passed)
+  assert_true(
+    absent_flag_r.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
 
   // Q03-15 Negative: wrapper/launcher script pinned instead of compiled engine binary is REJECTED
   let script_bytes = sample_launcher_script_bytes()
@@ -1029,6 +1090,8 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
     "\n"
   let base_input = sample_valid_gate_input([rec], spec_md)
   let base_vr = base_input.validator_receipt.unwrap()
+  let bin_sha = base_input.validator_pin.pinned_sha256
+  let active_tree = base_input.active_tree_sha
 
   // Positive: matching pinned validator engine name, exact verified compiled binary SHA-256, and active tree passes
   let ok_report = evaluate_spec_gate(base_input)
@@ -1036,10 +1099,20 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
   assert_true(ok_report.passed)
   assert_eq(ok_report.findings.length(), 0)
 
-  // Negative 1: current passing receipt from a DIFFERENT validator name is REJECTED
+  // Negative 1: current passing verified receipt from a DIFFERENT validator name is REJECTED
+  let (wn_status, wn_bytes, wn_sha) = make_verified_receipt_bundle(
+    "unpinned-other-validator",
+    bin_sha,
+    active_tree,
+    true,
+    "passed",
+    false,
+  )
   let wrong_name_report = evaluate_spec_gate({
     ..base_input,
-    validator_receipt: Some({ ..base_vr, validator_name: "unpinned-other-validator" }),
+    validator_receipt: Some(wn_status),
+    validator_receipt_bytes: Some(wn_bytes),
+    validator_receipt_sha256: Some(wn_sha),
   })
   assert_eq(wrong_name_report.verdict, "failed")
   assert_false(wrong_name_report.passed)
@@ -1049,14 +1122,24 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
     }),
   )
 
-  // Negative 2: current passing receipt with DIFFERENT executed engine binary SHA-256 is REJECTED
+  // Negative 2: current passing verified receipt with DIFFERENT executed engine binary SHA-256 is REJECTED
   let other_elf = Bytes::from_array([
     b'\x7f', b'E', b'L', b'F', b'\x02', b'\x01', b'\x01', b'\x09',
   ])
   let other_sha = sha256_bytes_hex(other_elf)
+  let (wd_status, wd_bytes, wd_sha) = make_verified_receipt_bundle(
+    "dw",
+    other_sha,
+    active_tree,
+    true,
+    "passed",
+    false,
+  )
   let wrong_digest_report = evaluate_spec_gate({
     ..base_input,
-    validator_receipt: Some({ ..base_vr, validator_binary_sha256: other_sha }),
+    validator_receipt: Some(wd_status),
+    validator_receipt_bytes: Some(wd_bytes),
+    validator_receipt_sha256: Some(wd_sha),
   })
   assert_eq(wrong_digest_report.verdict, "failed")
   assert_false(wrong_digest_report.passed)
@@ -1067,15 +1150,25 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
   )
 
   // Negative 3: empty/malformed validator_binary_sha256 on receipt is REJECTED
+  let (ed_status, ed_bytes, ed_sha) = make_verified_receipt_bundle(
+    "dw",
+    "",
+    active_tree,
+    true,
+    "passed",
+    false,
+  )
   let empty_digest_report = evaluate_spec_gate({
     ..base_input,
-    validator_receipt: Some({ ..base_vr, validator_binary_sha256: "" }),
+    validator_receipt: Some(ed_status),
+    validator_receipt_bytes: Some(ed_bytes),
+    validator_receipt_sha256: Some(ed_sha),
   })
   assert_eq(empty_digest_report.verdict, "failed")
   assert_false(empty_digest_report.passed)
   assert_true(
     empty_digest_report.findings.iter().any(fn(f) {
-      f.code == "Q03-14-VALIDATOR-IDENTITY-MISMATCH"
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
     }),
   )
 
@@ -1119,9 +1212,19 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
   // Negative 6: launcher script bytes even if receipt/pin hash the script is REJECTED
   let script_bytes = sample_launcher_script_bytes()
   let script_sha = sha256_bytes_hex(script_bytes)
+  let (sc_status, sc_bytes, sc_sha) = make_verified_receipt_bundle(
+    "dw",
+    script_sha,
+    active_tree,
+    true,
+    "passed",
+    false,
+  )
   let script_report = evaluate_spec_gate({
     ..base_input,
-    validator_receipt: Some({ ..base_vr, validator_binary_sha256: script_sha }),
+    validator_receipt: Some(sc_status),
+    validator_receipt_bytes: Some(sc_bytes),
+    validator_receipt_sha256: Some(sc_sha),
     validator_pin: {
       ..base_input.validator_pin,
       pinned_sha256: script_sha,
@@ -1137,14 +1240,21 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
     }),
   )
 
-  // Negative 7: malformed/non-hex tree OID is REJECTED even when receipt_tree_sha == active_tree_sha
+  // Negative 7: malformed/non-hex tree OID is REJECTED even when all tree fields agree
+  let (bt_status, bt_bytes, bt_sha) = make_verified_receipt_bundle(
+    "dw",
+    bin_sha,
+    "not-a-git-oid",
+    true,
+    "passed",
+    false,
+  )
   let bad_tree_report = evaluate_spec_gate({
     ..base_input,
-    validator_receipt: Some({
-      ..base_vr,
-      receipt_tree_sha: "not-a-git-oid",
-      active_tree_sha: "not-a-git-oid",
-    }),
+    active_tree_sha: "not-a-git-oid",
+    validator_receipt: Some(bt_status),
+    validator_receipt_bytes: Some(bt_bytes),
+    validator_receipt_sha256: Some(bt_sha),
   })
   assert_eq(bad_tree_report.verdict, "failed")
   assert_false(bad_tree_report.passed)
@@ -1158,11 +1268,27 @@ test "W1-07 (Q03-14/Q03-15): validator receipt bound to exact pinned engine name
   let t_own_04_report = evaluate_spec_gate({
     ..base_input,
     validator_receipt: None,
+    validator_receipt_bytes: None,
+    validator_receipt_sha256: None,
   })
   assert_eq(t_own_04_report.verdict, "failed")
   assert_false(t_own_04_report.passed)
   assert_true(
     t_own_04_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+  // Also fail closed when status is present without verified receipt bytes
+  let status_only_report = evaluate_spec_gate({
+    ..base_input,
+    validator_receipt: Some(base_vr),
+    validator_receipt_bytes: None,
+    validator_receipt_sha256: None,
+  })
+  assert_eq(status_only_report.verdict, "failed")
+  assert_false(status_only_report.passed)
+  assert_true(
+    status_only_report.findings.iter().any(fn(f) {
       f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
     }),
   )
@@ -1253,4 +1379,279 @@ test "W1-08 (Q03-07/Q03-10): shared digest-input projection is independent of pr
   let (_, alt_dig) = compute_record_identity(rec_stmt)
   assert_not_eq(alt_dig, base_dig)
   assert_false(records_have_same_identity_digest(base_rec, rec_stmt))
+}
+
+///|
+test "W1-07 r3 (Q03-14/Q03-15): bind verified validator receipt to independent gate-context active tree and decoded receipt data" {
+  let rec = make_test_record(
+    "Q03-14",
+    "Spec Gate Enforces Pinned Validator Receipt",
+    "838d166a-664a-4cf8-8a05-8bd786fc6868",
+    "When the pinned validator fails or lacks a passing current Receipt, the spec gate shall fail closed.",
+    "specs/sentence-layer/spec.md",
+    Must,
+    ["./bin/selune", "test", "identity"],
+    30,
+    Some("L0"),
+  )
+  let scen = "#### Scenario: Acceptance\n\n- **GIVEN** a valid input\n- **WHEN** checked\n- **THEN** it passes"
+  let spec_md = "# Sentence layer\n\n## ADDED Requirements\n\n" +
+    render_requirement_block(rec, scen).unwrap() +
+    "\n"
+  let tree_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let tree_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  assert_not_eq(tree_a, tree_b)
+  let base_input = sample_valid_gate_input([rec], spec_md)
+  let bin_sha = base_input.validator_pin.pinned_sha256
+
+  // Build an unchanged passing verified receipt and status from tree A
+  // (both status.receipt_tree_sha and status.active_tree_sha equal tree_a).
+  let (tree_a_status, tree_a_bytes, tree_a_sha) = make_verified_receipt_bundle(
+    "dw",
+    bin_sha,
+    tree_a,
+    true,
+    "passed",
+    false,
+  )
+  assert_eq(tree_a_status.receipt_tree_sha, tree_a)
+  assert_eq(tree_a_status.active_tree_sha, tree_a)
+  // Sanity: at gate-context tree A, the tree-A verified receipt passes.
+  let at_tree_a = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_a,
+    validator_receipt: Some(tree_a_status),
+    validator_receipt_bytes: Some(tree_a_bytes),
+    validator_receipt_sha256: Some(tree_a_sha),
+  })
+  assert_eq(at_tree_a.verdict, "passed")
+  assert_true(at_tree_a.passed)
+
+  // 1. Unchanged passing receipt/status from tree A evaluated at gate-context tree B -> REJECTED!
+  let stale_at_tree_b = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some(tree_a_status),
+    validator_receipt_bytes: Some(tree_a_bytes),
+    validator_receipt_sha256: Some(tree_a_sha),
+  })
+  assert_eq(stale_at_tree_b.verdict, "failed")
+  assert_false(stale_at_tree_b.passed)
+  assert_true(
+    stale_at_tree_b.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+  // Even if caller updates status.active_tree_sha to tree_b while keeping tree_a receipt bytes -> REJECTED!
+  let spoofed_status_tree_b = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some({ ..tree_a_status, active_tree_sha: tree_b }),
+    validator_receipt_bytes: Some(tree_a_bytes),
+    validator_receipt_sha256: Some(tree_a_sha),
+  })
+  assert_eq(spoofed_status_tree_b.verdict, "failed")
+  assert_false(spoofed_status_tree_b.passed)
+  assert_true(
+    spoofed_status_tree_b.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+
+  // 2. Valid verified receipt bound to pinned engine bytes and matching gate-context tree B -> ACCEPTED!
+  let (tree_b_status, tree_b_bytes, tree_b_sha) = make_verified_receipt_bundle(
+    "dw",
+    bin_sha,
+    tree_b,
+    true,
+    "passed",
+    false,
+  )
+  let verified_b = verify_validator_receipt_bytes(tree_b_bytes, tree_b_sha).unwrap()
+  assert_eq(
+    ValidatorReceiptStatus::from_verified_receipt(verified_b),
+    tree_b_status,
+  )
+  let at_tree_b = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some(tree_b_status),
+    validator_receipt_bytes: Some(tree_b_bytes),
+    validator_receipt_sha256: Some(tree_b_sha),
+  })
+  assert_eq(at_tree_b.verdict, "passed")
+  assert_true(at_tree_b.passed)
+  assert_eq(at_tree_b.findings.length(), 0)
+
+  // 3. Tampered receipt bytes / mismatched validator_receipt_sha256 -> REJECTED!
+  let tampered_bytes = @utf8.encode(
+    encode_validator_receipt_json({
+      schema: VALIDATOR_RECEIPT_SCHEMA,
+      validator_name: "dw",
+      validator_binary_sha256: bin_sha,
+      tree: tree_b,
+      vetted: true,
+      result: "passed",
+      fallback_python_requested: false,
+    }) +
+    " ",
+  )
+  assert_true(
+    verify_validator_receipt_bytes(tampered_bytes, tree_b_sha)
+    is Err(ValidatorReceiptRejected(_)),
+  )
+  // Digest mismatch is rejected BEFORE decoding malformed/invalid-verdict payload
+  let bad_payload_bytes = @utf8.encode("{\"result\":\"NOT_A_VERDICT\",")
+  match verify_validator_receipt_bytes(bad_payload_bytes, tree_b_sha) {
+    Err(ValidatorReceiptRejected(msg)) =>
+      assert_true(msg.contains("sha256 mismatch"))
+    _ => fail("expected sha256 mismatch before JSON decode")
+  }
+  // Duplicate keys in receipt JSON are rejected even when digest matches
+  let dup_key_bytes = @utf8.encode(
+    "{\"schema\":\"" +
+    VALIDATOR_RECEIPT_SCHEMA +
+    "\",\"validator_name\":\"dw\",\"validator_binary_sha256\":\"" +
+    bin_sha +
+    "\",\"tree\":\"" +
+    tree_b +
+    "\",\"vetted\":true,\"result\":\"failed\",\"result\":\"passed\",\"fallback_python_requested\":false}",
+  )
+  let dup_key_sha = compute_validator_receipt_sha256(dup_key_bytes)
+  assert_true(
+    verify_validator_receipt_bytes(dup_key_bytes, dup_key_sha)
+    is Err(ValidatorReceiptRejected(_)),
+  )
+  let tampered_receipt_report = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some(tree_b_status),
+    validator_receipt_bytes: Some(tampered_bytes),
+    validator_receipt_sha256: Some(tree_b_sha),
+  })
+  assert_eq(tampered_receipt_report.verdict, "failed")
+  assert_false(tampered_receipt_report.passed)
+  assert_true(
+    tampered_receipt_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+  let wrong_sha_report = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some(tree_b_status),
+    validator_receipt_bytes: Some(tree_b_bytes),
+    validator_receipt_sha256: Some(
+      "1111111111111111111111111111111111111111111111111111111111111111",
+    ),
+  })
+  assert_eq(wrong_sha_report.verdict, "failed")
+  assert_false(wrong_sha_report.passed)
+  assert_true(
+    wrong_sha_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+
+  // 4. Contradictory caller ValidatorReceiptStatus vs decoded receipt bytes -> REJECTED!
+  // (a) Receipt bytes say result="failed", while caller status falsely claims verdict="passed"
+  let (_, fail_bytes, fail_sha) = make_verified_receipt_bundle(
+    "dw",
+    bin_sha,
+    tree_b,
+    true,
+    "failed",
+    false,
+  )
+  let contradict_verdict = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some(tree_b_status),
+    validator_receipt_bytes: Some(fail_bytes),
+    validator_receipt_sha256: Some(fail_sha),
+  })
+  assert_eq(contradict_verdict.verdict, "failed")
+  assert_false(contradict_verdict.passed)
+  assert_true(
+    contradict_verdict.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+  assert_true(
+    contradict_verdict.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-RECEIPT-MISMATCH"
+    }),
+  )
+  // (b) Receipt bytes say validator_name="other-validator", while caller status falsely claims "dw"
+  let (_, other_eng_bytes, other_eng_sha) = make_verified_receipt_bundle(
+    "other-validator",
+    bin_sha,
+    tree_b,
+    true,
+    "passed",
+    false,
+  )
+  let contradict_engine = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some(tree_b_status),
+    validator_receipt_bytes: Some(other_eng_bytes),
+    validator_receipt_sha256: Some(other_eng_sha),
+  })
+  assert_eq(contradict_engine.verdict, "failed")
+  assert_false(contradict_engine.passed)
+  assert_true(
+    contradict_engine.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-IDENTITY-MISMATCH"
+    }),
+  )
+  assert_true(
+    contradict_engine.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-RECEIPT-MISMATCH"
+    }),
+  )
+  // (c) Receipt bytes say vetted=false, while caller status falsely claims vetted=true
+  let (_, unvetted_bytes, unvetted_sha) = make_verified_receipt_bundle(
+    "dw",
+    bin_sha,
+    tree_b,
+    false,
+    "passed",
+    false,
+  )
+  let contradict_vetted = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: Some(tree_b_status),
+    validator_receipt_bytes: Some(unvetted_bytes),
+    validator_receipt_sha256: Some(unvetted_sha),
+  })
+  assert_eq(contradict_vetted.verdict, "failed")
+  assert_false(contradict_vetted.passed)
+  assert_true(
+    contradict_vetted.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
+  assert_true(
+    contradict_vetted.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-RECEIPT-MISMATCH"
+    }),
+  )
+
+  // 5. Absent receipt (T-OWN-04 open) -> REJECTED!
+  let absent_report = evaluate_spec_gate({
+    ..base_input,
+    active_tree_sha: tree_b,
+    validator_receipt: None,
+    validator_receipt_bytes: None,
+    validator_receipt_sha256: None,
+  })
+  assert_eq(absent_report.verdict, "failed")
+  assert_false(absent_report.passed)
+  assert_true(
+    absent_report.findings.iter().any(fn(f) {
+      f.code == "Q03-14-VALIDATOR-FAIL-CLOSED"
+    }),
+  )
 }

@@ -131,10 +131,23 @@ test "Q03-01..Q03-15: real frozen Silverfire requirements.json and sentence-laye
     b'\x7f', b'E', b'L', b'F', b'\x02', b'\x01', b'\x01', b'\x00',
   ])
   let bin_sha = @id.sha256_bytes_hex(bin_bytes)
+  let tree_sha = "e579913cd67beee756e9001ec0dac698e810d732"
+  let rc_bytes = @id.encode_validator_receipt_bytes({
+    schema: @id.VALIDATOR_RECEIPT_SCHEMA,
+    validator_name: "dw",
+    validator_binary_sha256: bin_sha,
+    tree: tree_sha,
+    vetted: true,
+    result: "passed",
+    fallback_python_requested: false,
+  })
+  let rc_sha = @id.compute_validator_receipt_sha256(rc_bytes)
+  let verified_rc = @id.verify_validator_receipt_bytes(rc_bytes, rc_sha).unwrap()
   let md_files : Map[String, String] = Map([])
   md_files.set("specs/sentence-layer/spec.md", spec_raw)
 
   let ok_report = @id.evaluate_spec_gate({
+    active_tree_sha: tree_sha,
     manifest_records: q03_records,
     markdown_files: md_files,
     openspec_strict: {
@@ -142,16 +155,11 @@ test "Q03-01..Q03-15: real frozen Silverfire requirements.json and sentence-laye
       defect_count: 0,
       checked_requirement_count: 15,
     },
-    validator_receipt: Some({
-      validator_name: "dw",
-      validator_binary_sha256: bin_sha,
-      vetted: true,
-      receipt_present: true,
-      verdict: "passed",
-      receipt_tree_sha: "e579913cd67beee756e9001ec0dac698e810d732",
-      active_tree_sha: "e579913cd67beee756e9001ec0dac698e810d732",
-      fallback_python_requested: false,
-    }),
+    validator_receipt: Some(
+      @id.ValidatorReceiptStatus::from_verified_receipt(verified_rc),
+    ),
+    validator_receipt_bytes: Some(rc_bytes),
+    validator_receipt_sha256: Some(rc_sha),
     validator_pin: {
       tool_name: "dw",
       target_path: "/usr/local/bin/dw",
@@ -172,6 +180,7 @@ test "Q03-01..Q03-15: real frozen Silverfire requirements.json and sentence-laye
 
   // With missing validator Receipt (honoring owner-open T-OWN-04), gate MUST fail closed
   let closed_report = @id.evaluate_spec_gate({
+    active_tree_sha: tree_sha,
     manifest_records: q03_records,
     markdown_files: md_files,
     openspec_strict: {
@@ -180,6 +189,8 @@ test "Q03-01..Q03-15: real frozen Silverfire requirements.json and sentence-laye
       checked_requirement_count: 15,
     },
     validator_receipt: None,
+    validator_receipt_bytes: None,
+    validator_receipt_sha256: None,
     validator_pin: {
       tool_name: "dw",
       target_path: "/usr/local/bin/dw",

@@ -60,9 +60,20 @@ test "blackbox Q03: public API end-to-end identity, vectors, rendering, and ambi
   }
   let bin = Bytes::from_array([b'\x7f', b'E', b'L', b'F', b'\x02'])
   let sha = @agentic_identity.sha256_bytes_hex(bin)
+  let rc_bytes = @agentic_identity.encode_validator_receipt_bytes({
+    schema: @agentic_identity.VALIDATOR_RECEIPT_SCHEMA,
+    validator_name: "dw",
+    validator_binary_sha256: sha,
+    tree: "abc1234",
+    vetted: true,
+    result: "passed",
+    fallback_python_requested: false,
+  })
+  let rc_sha = @agentic_identity.compute_validator_receipt_sha256(rc_bytes)
   let files : Map[String, String] = Map([])
   files.set("spec.md", md_with_dups)
   let report = @agentic_identity.evaluate_spec_gate({
+    active_tree_sha: "abc1234",
     manifest_records: [rec],
     markdown_files: files,
     openspec_strict: { exit_code: 0, defect_count: 0, checked_requirement_count: 1 },
@@ -76,6 +87,8 @@ test "blackbox Q03: public API end-to-end identity, vectors, rendering, and ambi
       active_tree_sha: "abc1234",
       fallback_python_requested: false,
     }),
+    validator_receipt_bytes: Some(rc_bytes),
+    validator_receipt_sha256: Some(rc_sha),
     validator_pin: {
       tool_name: "dw",
       target_path: "/usr/local/bin/dw",
@@ -116,6 +129,7 @@ test "blackbox Q03: public API end-to-end identity, vectors, rendering, and ambi
   let files2 : Map[String, String] = Map([])
   files2.set("spec.md", single_md)
   let dup_report = @agentic_identity.evaluate_spec_gate({
+    active_tree_sha: "abc1234",
     manifest_records: [rec, rec],
     markdown_files: files2,
     openspec_strict: { exit_code: 0, defect_count: 0, checked_requirement_count: 2 },
@@ -129,6 +143,8 @@ test "blackbox Q03: public API end-to-end identity, vectors, rendering, and ambi
       active_tree_sha: "abc1234",
       fallback_python_requested: false,
     }),
+    validator_receipt_bytes: Some(rc_bytes),
+    validator_receipt_sha256: Some(rc_sha),
     validator_pin: {
       tool_name: "dw",
       target_path: "/usr/local/bin/dw",
@@ -264,4 +280,117 @@ test "blackbox W1-08: public project_record_digest_input excludes priority, chec
   assert_not_eq(@agentic_identity.project_record_digest_input(diff_stmt), base_proj)
   assert_not_eq(@agentic_identity.compute_record_identity(diff_stmt).1, base_dig)
   assert_false(@agentic_identity.records_have_same_identity_digest(base, diff_stmt))
+}
+
+///|
+test "blackbox W1-07 r3: public API rejects tree-A validator receipt at gate-context tree B and tampered receipt bytes" {
+  let uid = @agentic_identity.RequirementUid::parse(
+    "838d166a-664a-4cf8-8a05-8bd786fc6868",
+  ).unwrap()
+  let stmt = "When the pinned validator fails or lacks a passing current Receipt, the spec gate shall fail closed."
+  let rec : @agentic_identity.RequirementRecord = {
+    id: "Q03-14",
+    title: "Spec Gate Enforces Pinned Validator Receipt",
+    uid,
+    statement: stmt,
+    statement_digest: @agentic_identity.compute_ears_statement_digest(stmt),
+    specification: "specs/sentence-layer/spec.md#requirement-q03-14-spec-gate-enforces-pinned-validator-receipt",
+    priority: Must,
+    runner: { check: ["./bin/selune", "test", "identity"], timeout: 30, evidence_ceiling: Some("L0") },
+  }
+  let scen = "#### Scenario: Acceptance\n\n- **GIVEN** a valid input\n- **WHEN** checked\n- **THEN** it passes"
+  let spec_md = "# Sentence layer\n\n## ADDED Requirements\n\n" +
+    @agentic_identity.render_requirement_block(rec, scen).unwrap() +
+    "\n"
+  let files : Map[String, String] = Map([])
+  files.set("specs/sentence-layer/spec.md", spec_md)
+
+  let bin = Bytes::from_array([b'\x7f', b'E', b'L', b'F', b'\x02', b'\x01'])
+  let bin_sha = @agentic_identity.sha256_bytes_hex(bin)
+  let tree_a = "1111111111111111111111111111111111111111"
+  let tree_b = "2222222222222222222222222222222222222222"
+
+  let rc_a_bytes = @agentic_identity.encode_validator_receipt_bytes({
+    schema: @agentic_identity.VALIDATOR_RECEIPT_SCHEMA,
+    validator_name: "dw",
+    validator_binary_sha256: bin_sha,
+    tree: tree_a,
+    vetted: true,
+    result: "passed",
+    fallback_python_requested: false,
+  })
+  let rc_a_sha = @agentic_identity.compute_validator_receipt_sha256(rc_a_bytes)
+  let verified_a = @agentic_identity.verify_validator_receipt_bytes(
+    rc_a_bytes,
+    rc_a_sha,
+  ).unwrap()
+  let status_a = @agentic_identity.ValidatorReceiptStatus::from_verified_receipt(
+    verified_a,
+  )
+
+  let stale_report = @agentic_identity.evaluate_spec_gate({
+    active_tree_sha: tree_b,
+    manifest_records: [rec],
+    markdown_files: files,
+    openspec_strict: { exit_code: 0, defect_count: 0, checked_requirement_count: 1 },
+    validator_receipt: Some(status_a),
+    validator_receipt_bytes: Some(rc_a_bytes),
+    validator_receipt_sha256: Some(rc_a_sha),
+    validator_pin: {
+      tool_name: "dw",
+      target_path: "/usr/local/bin/dw",
+      target_kind: CompiledEngineBinary,
+      pinned_sha256: bin_sha,
+      observed_engine_sha256: bin_sha,
+      observed_is_script: false,
+    },
+    validator_binary_bytes: Some(bin),
+    enforce_priority_paragraphs: true,
+    enforce_500_char_cap: true,
+    enforce_strict_markdown_structure: true,
+  })
+  assert_eq(stale_report.verdict, "failed")
+  assert_false(stale_report.passed)
+
+  // Verified receipt minted for tree B passes at gate-context tree B
+  let rc_b_bytes = @agentic_identity.encode_validator_receipt_bytes({
+    schema: @agentic_identity.VALIDATOR_RECEIPT_SCHEMA,
+    validator_name: "dw",
+    validator_binary_sha256: bin_sha,
+    tree: tree_b,
+    vetted: true,
+    result: "passed",
+    fallback_python_requested: false,
+  })
+  let rc_b_sha = @agentic_identity.compute_validator_receipt_sha256(rc_b_bytes)
+  let verified_b = @agentic_identity.verify_validator_receipt_bytes(
+    rc_b_bytes,
+    rc_b_sha,
+  ).unwrap()
+  let status_b = @agentic_identity.ValidatorReceiptStatus::from_verified_receipt(
+    verified_b,
+  )
+  let ok_b_report = @agentic_identity.evaluate_spec_gate({
+    active_tree_sha: tree_b,
+    manifest_records: [rec],
+    markdown_files: files,
+    openspec_strict: { exit_code: 0, defect_count: 0, checked_requirement_count: 1 },
+    validator_receipt: Some(status_b),
+    validator_receipt_bytes: Some(rc_b_bytes),
+    validator_receipt_sha256: Some(rc_b_sha),
+    validator_pin: {
+      tool_name: "dw",
+      target_path: "/usr/local/bin/dw",
+      target_kind: CompiledEngineBinary,
+      pinned_sha256: bin_sha,
+      observed_engine_sha256: bin_sha,
+      observed_is_script: false,
+    },
+    validator_binary_bytes: Some(bin),
+    enforce_priority_paragraphs: true,
+    enforce_500_char_cap: true,
+    enforce_strict_markdown_structure: true,
+  })
+  assert_eq(ok_b_report.verdict, "passed")
+  assert_true(ok_b_report.passed)
 }

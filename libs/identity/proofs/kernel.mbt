@@ -464,48 +464,61 @@ pub fn q03_validator_binary_pin_valid(
 }
 
 ///|
-/// Q03-14 / Q03-15: Validator receipt identity binding guard.
-/// Requires a vetted, present, current Receipt with a passing verdict (`0` or `1`),
-/// no Python prototype fallback (`T-OWN-04`), verified engine binary bytes and pin,
-/// AND exact binding of BOTH validator engine name and verified compiled binary
-/// SHA-256 digest between the Receipt and the pinned engine.
+/// Q03-14 / Q03-15: Validator receipt identity and independent gate-tree binding guard.
+/// Requires:
+/// - SHA-256-verified and strictly decoded validator Receipt bytes (`receipt_bytes_verified`)
+/// - caller `ValidatorReceiptStatus` strictly matching decoded Receipt data and gate tree (`status_matches_receipt`)
+/// - decoded Receipt vetting flag (`validator_vetted`) and present Receipt (`receipt_present`)
+/// - decoded Receipt passing 10-word verdict (`proved` = 0 or `passed` = 1)
+/// - decoded Receipt tree matching the independent gate-context active tree (`receipt_matches_gate_tree`)
+/// - no Python prototype fallback (`!python_fallback`, honoring `T-OWN-04`)
+/// - verified compiled engine binary bytes and pin (`binary_bytes_present`, `pin_valid`)
+/// - exact binding of BOTH decoded Receipt engine name and verified compiled binary SHA-256 to the pinned engine
 pub fn q03_validator_receipt_bound_to_pin(
+  receipt_bytes_verified : Bool,
+  status_matches_receipt : Bool,
   validator_vetted : Bool,
   receipt_present : Bool,
   verdict_code : Int,
-  tree_current : Bool,
+  receipt_matches_gate_tree : Bool,
   python_fallback : Bool,
   binary_bytes_present : Bool,
   pin_valid : Bool,
   validator_name_matches : Bool,
   validator_binary_sha_matches : Bool,
 ) -> Bool where {
-  proof_ensure: res => (validator_vetted || !res) &&
+  proof_ensure: res => (receipt_bytes_verified || !res) &&
+    (status_matches_receipt || !res) &&
+    (validator_vetted || !res) &&
     (receipt_present || !res) &&
     (valid_q03_verdict_code(verdict_code) || !res) &&
     (is_q03_passing_verdict(verdict_code) || !res) &&
     (!is_q03_inconclusive_verdict(verdict_code) || !res) &&
-    (tree_current || !res) &&
+    (receipt_matches_gate_tree || !res) &&
     (!python_fallback || !res) &&
     (binary_bytes_present || !res) &&
     (pin_valid || !res) &&
     (validator_name_matches || !res) &&
     (validator_binary_sha_matches || !res) &&
     res ==
-    (validator_vetted &&
+    (receipt_bytes_verified &&
+    status_matches_receipt &&
+    validator_vetted &&
     receipt_present &&
     is_q03_passing_verdict(verdict_code) &&
-    tree_current &&
+    receipt_matches_gate_tree &&
     !python_fallback &&
     binary_bytes_present &&
     pin_valid &&
     validator_name_matches &&
     validator_binary_sha_matches),
 } {
+  receipt_bytes_verified &&
+  status_matches_receipt &&
   validator_vetted &&
   receipt_present &&
   (verdict_code == 0 || verdict_code == 1) &&
-  tree_current &&
+  receipt_matches_gate_tree &&
   !python_fallback &&
   binary_bytes_present &&
   pin_valid &&

@@ -195,66 +195,76 @@ test "q03 kernel: validator binary pin, receipt identity binding, and fail-close
     q03_validator_binary_pin_valid(true, true, false, true, true, false),
   )
 
-  // Validator receipt identity binding (Q03-14 + Q03-15)
+  // Validator receipt identity and gate-tree binding (Q03-14 + Q03-15)
   assert_true(
     q03_validator_receipt_bound_to_pin(
-      true, true, 1, true, false, true, true, true, true,
+      true, true, true, true, 1, true, false, true, true, true, true,
     ),
   )
   assert_true(
     q03_validator_receipt_bound_to_pin(
-      true, true, 0, true, false, true, true, true, true,
+      true, true, true, true, 0, true, false, true, true, true, true,
     ),
   )
   // Single fault in each binding dimension fails closed
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      false, true, 1, true, false, true, true, true, true,
+      false, true, true, true, 1, true, false, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, false, 1, true, false, true, true, true, true,
+      true, false, true, true, 1, true, false, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, -1, true, false, true, true, true, true,
+      true, true, false, true, 1, true, false, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, 5, true, false, true, true, true, true,
+      true, true, true, false, 1, true, false, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, 1, false, false, true, true, true, true,
+      true, true, true, true, -1, true, false, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, 1, true, true, true, true, true, true,
+      true, true, true, true, 5, true, false, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, 1, true, false, false, true, true, true,
+      true, true, true, true, 1, false, false, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, 1, true, false, true, false, true, true,
+      true, true, true, true, 1, true, true, true, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, 1, true, false, true, true, false, true,
+      true, true, true, true, 1, true, false, false, true, true, true,
     ),
   )
   assert_false(
     q03_validator_receipt_bound_to_pin(
-      true, true, 1, true, false, true, true, true, false,
+      true, true, true, true, 1, true, false, true, false, true, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, true, true, 1, true, false, true, true, false, true,
+    ),
+  )
+  assert_false(
+    q03_validator_receipt_bound_to_pin(
+      true, true, true, true, 1, true, false, true, true, true, false,
     ),
   )
 

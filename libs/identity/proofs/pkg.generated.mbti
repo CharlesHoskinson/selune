@@ -26,7 +26,7 @@ pub fn q03_spec_gate_passes(Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int3
 
 pub fn q03_validator_binary_pin_valid(Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
-pub fn q03_validator_receipt_bound_to_pin(Bool, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+pub fn q03_validator_receipt_bound_to_pin(Bool, Bool, Bool, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 // Errors
 

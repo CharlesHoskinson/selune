@@ -986,12 +986,317 @@ pub fn verify_validator_binary_pin(
 }
 
 ///|
-/// Status of the pinned validator's current Receipt (`Q03-14`, `Q03-15`,
+/// Schema identifier for canonical serialized validator Receipts (`Q03-14`, `Q03-15`).
+pub const VALIDATOR_RECEIPT_SCHEMA : String = "silverfire-validator-receipt/1"
+
+///|
+/// Canonical decoded payload of a validator Receipt (`Q03-14`, `Q03-15`).
+/// Authoritative source of validator identity (`validator_name`,
+/// `validator_binary_sha256`), execution tree OID (`tree`), vetting status
+/// (`vetted`), 10-word EvidenceVerdict (`result`), and Python fallback flag.
+#derive(Debug, Eq)
+pub(all) struct ValidatorReceiptPayload {
+  schema : String
+  validator_name : String
+  validator_binary_sha256 : String
+  tree : String
+  vetted : Bool
+  result : String
+  fallback_python_requested : Bool
+}
+
+///|
+/// Cryptographically SHA-256-verified and strictly decoded validator Receipt
+/// (`Q03-14`, `Q03-15`). Opaque outside this package: constructible ONLY via
+/// `verify_validator_receipt_bytes`.
+#derive(Debug, Eq)
+pub struct VerifiedValidatorReceipt {
+  priv payload : ValidatorReceiptPayload
+  priv receipt_sha256 : String
+}
+
+///|
+pub fn VerifiedValidatorReceipt::payload(
+  self : VerifiedValidatorReceipt,
+) -> ValidatorReceiptPayload {
+  self.payload
+}
+
+///|
+pub fn VerifiedValidatorReceipt::receipt_sha256(
+  self : VerifiedValidatorReceipt,
+) -> String {
+  self.receipt_sha256
+}
+
+///|
+pub fn VerifiedValidatorReceipt::validator_name(
+  self : VerifiedValidatorReceipt,
+) -> String {
+  self.payload.validator_name
+}
+
+///|
+pub fn VerifiedValidatorReceipt::validator_binary_sha256(
+  self : VerifiedValidatorReceipt,
+) -> String {
+  self.payload.validator_binary_sha256
+}
+
+///|
+pub fn VerifiedValidatorReceipt::tree(self : VerifiedValidatorReceipt) -> String {
+  self.payload.tree
+}
+
+///|
+pub fn VerifiedValidatorReceipt::vetted(self : VerifiedValidatorReceipt) -> Bool {
+  self.payload.vetted
+}
+
+///|
+pub fn VerifiedValidatorReceipt::result(
+  self : VerifiedValidatorReceipt,
+) -> String {
+  self.payload.result
+}
+
+///|
+pub fn VerifiedValidatorReceipt::fallback_python_requested(
+  self : VerifiedValidatorReceipt,
+) -> Bool {
+  self.payload.fallback_python_requested
+}
+
+///|
+/// Encode a `ValidatorReceiptPayload` into deterministic canonical JSON (`Q03-14`).
+pub fn encode_validator_receipt_json(
+  payload : ValidatorReceiptPayload,
+) -> String {
+  let buf = StringBuilder()
+  buf.write_string("{\"schema\":")
+  write_json_escaped(buf, payload.schema)
+  buf.write_string(",\"validator_name\":")
+  write_json_escaped(buf, payload.validator_name)
+  buf.write_string(",\"validator_binary_sha256\":")
+  write_json_escaped(buf, payload.validator_binary_sha256)
+  buf.write_string(",\"tree\":")
+  write_json_escaped(buf, payload.tree)
+  buf.write_string(",\"vetted\":")
+  buf.write_string(if payload.vetted { "true" } else { "false" })
+  buf.write_string(",\"result\":")
+  write_json_escaped(buf, payload.result)
+  buf.write_string(",\"fallback_python_requested\":")
+  buf.write_string(
+    if payload.fallback_python_requested { "true" } else { "false" },
+  )
+  buf.write_string("}\n")
+  buf.to_string()
+}
+
+///|
+/// Encode a `ValidatorReceiptPayload` into canonical UTF-8 bytes (`Q03-14`).
+pub fn encode_validator_receipt_bytes(
+  payload : ValidatorReceiptPayload,
+) -> Bytes {
+  @utf8.encode(encode_validator_receipt_json(payload))
+}
+
+///|
+/// Compute the canonical SHA-256 hex digest over raw validator Receipt bytes.
+pub fn compute_validator_receipt_sha256(receipt_bytes : Bytes) -> String {
+  sha256_bytes_hex(receipt_bytes)
+}
+
+///|
+fn j_receipt_req_str(
+  m : Map[String, Json],
+  key : String,
+) -> Result[String, SentenceError] {
+  match m.get(key) {
+    Some(String(s)) =>
+      if s.trim().to_owned().is_empty() {
+        Err(ValidatorReceiptRejected("empty string field '" + key + "'"))
+      } else {
+        Ok(s)
+      }
+    _ => Err(ValidatorReceiptRejected("missing string field '" + key + "'"))
+  }
+}
+
+///|
+fn j_receipt_req_bool(
+  m : Map[String, Json],
+  key : String,
+) -> Result[Bool, SentenceError] {
+  match m.get(key) {
+    Some(True) => Ok(true)
+    Some(False) => Ok(false)
+    _ => Err(ValidatorReceiptRejected("missing boolean field '" + key + "'"))
+  }
+}
+
+///|
+/// Verify raw validator Receipt bytes against `expected_receipt_sha256` BEFORE
+/// decoding any payload field, then strictly decode and validate schema,
+/// validator name, compiled engine binary SHA-256, Git tree OID, vetting flag,
+/// and 10-word EvidenceVerdict (`Q03-14`, `Q03-15`).
+pub fn verify_validator_receipt_bytes(
+  receipt_bytes : Bytes,
+  expected_receipt_sha256 : String,
+) -> Result[VerifiedValidatorReceipt, SentenceError] {
+  if receipt_bytes.length() == 0 {
+    return Err(ValidatorReceiptRejected("validator receipt bytes are empty"))
+  }
+  if !is_valid_sha256_hex(expected_receipt_sha256) {
+    return Err(
+      ValidatorReceiptRejected(
+        "invalid expected validator receipt sha256 '" +
+        expected_receipt_sha256 +
+        "'",
+      ),
+    )
+  }
+  // Verify cryptographic digest over raw bytes BEFORE interpreting any field.
+  let actual_sha = sha256_bytes_hex(receipt_bytes)
+  if actual_sha != expected_receipt_sha256 {
+    return Err(
+      ValidatorReceiptRejected(
+        "validator receipt sha256 mismatch: expected='" +
+        expected_receipt_sha256 +
+        "' actual='" +
+        actual_sha +
+        "'",
+      ),
+    )
+  }
+  let raw_json = @utf8.decode(receipt_bytes) catch {
+    _ =>
+      return Err(
+        ValidatorReceiptRejected("validator receipt bytes are not valid UTF-8"),
+      )
+  }
+  let parsed = @json.parse(raw_json, reject_duplicate_keys=true) catch {
+    err =>
+      return Err(
+        ValidatorReceiptRejected(
+          "validator receipt JSON parse error: " + err.to_string(),
+        ),
+      )
+  }
+  let root = match parsed {
+    Object(m) => m
+    _ =>
+      return Err(
+        ValidatorReceiptRejected("validator receipt root must be a JSON object"),
+      )
+  }
+  // Reject unknown keys to prevent shadowed or unexpected receipt fields.
+  let mut bad_key : String? = None
+  root.each(fn(k, _v) {
+    let allowed_key = k == "schema" ||
+      k == "validator_name" ||
+      k == "validator_binary_sha256" ||
+      k == "tree" ||
+      k == "vetted" ||
+      k == "result" ||
+      k == "fallback_python_requested"
+    if !allowed_key && bad_key is None {
+      bad_key = Some(k)
+    }
+  })
+  match bad_key {
+    Some(k) =>
+      return Err(
+        ValidatorReceiptRejected("unexpected validator receipt field '" + k + "'"),
+      )
+    None => ()
+  }
+  let schema = match j_receipt_req_str(root, "schema") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if schema != VALIDATOR_RECEIPT_SCHEMA {
+    return Err(
+      ValidatorReceiptRejected(
+        "unexpected validator receipt schema '" +
+        schema +
+        "', expected '" +
+        VALIDATOR_RECEIPT_SCHEMA +
+        "'",
+      ),
+    )
+  }
+  let validator_name = match j_receipt_req_str(root, "validator_name") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let validator_binary_sha256 = match
+    j_receipt_req_str(root, "validator_binary_sha256") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if !is_valid_sha256_hex(validator_binary_sha256) {
+    return Err(
+      ValidatorReceiptRejected(
+        "invalid validator_binary_sha256 in receipt: '" +
+        validator_binary_sha256 +
+        "'",
+      ),
+    )
+  }
+  let tree = match j_receipt_req_str(root, "tree") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if !is_valid_git_oid_hex(tree) {
+    return Err(
+      ValidatorReceiptRejected("invalid tree OID in receipt: '" + tree + "'"),
+    )
+  }
+  let vetted = match j_receipt_req_bool(root, "vetted") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let result = match j_receipt_req_str(root, "result") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  // Enforce strictly closed 10-word EvidenceVerdict vocabulary on receipt payload.
+  if q03_verdict_to_code(result) < 0 {
+    return Err(
+      ValidatorReceiptRejected(
+        "invalid validator receipt result outside 10-word EvidenceVerdict set: '" +
+        result +
+        "'",
+      ),
+    )
+  }
+  let fallback_python_requested = match
+    j_receipt_req_bool(root, "fallback_python_requested") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  Ok({
+    payload: {
+      schema,
+      validator_name,
+      validator_binary_sha256,
+      tree,
+      vetted,
+      result,
+      fallback_python_requested,
+    },
+    receipt_sha256: actual_sha,
+  })
+}
+
+///|
+/// Status summary of the pinned validator's Receipt (`Q03-14`, `Q03-15`,
 /// honoring owner-open `T-OWN-04`).
-/// Explicitly binds the Receipt to BOTH the executed validator engine name
-/// (`validator_name`) and its executed compiled binary SHA-256 digest
-/// (`validator_binary_sha256`), plus the active tree OID (`receipt_tree_sha`
-/// vs `active_tree_sha`).
+/// Never trusted on its own: `evaluate_spec_gate` verifies raw receipt bytes
+/// via `verify_validator_receipt_bytes`, derives authoritative verdict/vetting/
+/// identity/tree from the decoded receipt, binds `tree` to the gate context's
+/// independent `SpecGateInput.active_tree_sha`, and rejects any discrepancy.
 #derive(Debug, Eq)
 pub(all) struct ValidatorReceiptStatus {
   validator_name : String
@@ -1005,6 +1310,24 @@ pub(all) struct ValidatorReceiptStatus {
 }
 
 ///|
+/// Construct a `ValidatorReceiptStatus` directly from a SHA-256-verified
+/// decoded `VerifiedValidatorReceipt`.
+pub fn ValidatorReceiptStatus::from_verified_receipt(
+  verified : VerifiedValidatorReceipt,
+) -> ValidatorReceiptStatus {
+  {
+    validator_name: verified.validator_name(),
+    validator_binary_sha256: verified.validator_binary_sha256(),
+    vetted: verified.vetted(),
+    receipt_present: true,
+    verdict: verified.result(),
+    receipt_tree_sha: verified.tree(),
+    active_tree_sha: verified.tree(),
+    fallback_python_requested: verified.fallback_python_requested(),
+  }
+}
+
+///|
 /// Result of strict OpenSpec validation (`Q03-13`).
 #derive(Debug, Eq)
 pub(all) struct OpenSpecStrictResult {
@@ -1015,12 +1338,20 @@ pub(all) struct OpenSpecStrictResult {
 
 ///|
 /// Input bundle evaluated by the fail-closed Q03 Spec Gate (`Q03-11`..`Q03-15`).
+/// `active_tree_sha` is the independent current repository tree OID supplied
+/// by the gate context (never taken solely from `ValidatorReceiptStatus`).
+/// `validator_receipt_bytes` and `validator_receipt_sha256` carry the raw
+/// validator Receipt JSON bytes and expected SHA-256 digest verified before
+/// decoding any validator verdict or engine identity.
 #derive(Debug, Eq)
 pub(all) struct SpecGateInput {
+  active_tree_sha : String
   manifest_records : Array[RequirementRecord]
   markdown_files : Map[String, String]
   openspec_strict : OpenSpecStrictResult
   validator_receipt : ValidatorReceiptStatus?
+  validator_receipt_bytes : Bytes?
+  validator_receipt_sha256 : String?
   validator_pin : ValidatorPinEntry
   validator_binary_bytes : Bytes?
   enforce_priority_paragraphs : Bool
@@ -1350,10 +1681,24 @@ pub fn evaluate_spec_gate(input : SpecGateInput) -> SpecGateReport {
     }
   }
 
-  // Q03-14 + Q03-15: Pinned validator Receipt bound to EXACT pinned engine name,
-  // EXACT verified compiled engine binary SHA-256, and EXACT active tree OID
+  // Q03-14 + Q03-15: Independent gate-context active tree + SHA-256-verified
+  // decoded validator Receipt bound to EXACT pinned engine name, EXACT verified
+  // compiled engine binary SHA-256, and EXACT gate-context `active_tree_sha`
   // (fail-closed, honoring owner-open T-OWN-04).
+  let gate_tree_valid = is_valid_git_oid_hex(input.active_tree_sha)
+  if !gate_tree_valid {
+    findings.push({
+      code: "Q03-14-VALIDATOR-FAIL-CLOSED",
+      requirement_id: "<validator>",
+      message: "gate context active_tree_sha '" +
+      input.active_tree_sha +
+      "' is missing or not a valid Git OID",
+    })
+  }
+
   let (
+    val_receipt_bytes_verified,
+    val_status_matches_receipt,
     val_vetted,
     val_present,
     val_verdict_code,
@@ -1361,85 +1706,149 @@ pub fn evaluate_spec_gate(input : SpecGateInput) -> SpecGateReport {
     val_py_fallback,
     val_name_matches,
     val_digest_matches,
-  ) = match input.validator_receipt {
-    None => {
+  ) = match
+    (
+      input.validator_receipt,
+      input.validator_receipt_bytes,
+      input.validator_receipt_sha256,
+    ) {
+    (None, _, _) | (_, None, _) | (_, _, None) => {
       findings.push({
         code: "Q03-14-VALIDATOR-FAIL-CLOSED",
         requirement_id: "<validator>",
-        message: "missing pinned validator Receipt (fail-closed; T-OWN-04 open)",
+        message: "missing verified pinned validator Receipt bytes or digest (fail-closed; T-OWN-04 open)",
       })
-      (false, false, -1, false, false, false, false)
+      (false, false, false, false, -1, false, false, false, false)
     }
-    Some(vr) => {
-      let vc = q03_verdict_to_code(vr.verdict)
-      let tree_ok = is_valid_git_oid_hex(vr.active_tree_sha) &&
-        is_valid_git_oid_hex(vr.receipt_tree_sha) &&
-        vr.receipt_tree_sha == vr.active_tree_sha
-      let name_ok = !input.validator_pin.tool_name.trim().to_owned().is_empty() &&
-        !vr.validator_name.trim().to_owned().is_empty() &&
-        vr.validator_name == input.validator_pin.tool_name
-      let digest_ok = match verified_engine_sha_opt {
-        Some(verified_sha) =>
-          is_valid_sha256_hex(vr.validator_binary_sha256) &&
-          vr.validator_binary_sha256 == verified_sha &&
-          vr.validator_binary_sha256 == input.validator_pin.pinned_sha256
-        None => false
+    (Some(vr_status), Some(raw_receipt_bytes), Some(expected_receipt_sha)) =>
+      match verify_validator_receipt_bytes(raw_receipt_bytes, expected_receipt_sha) {
+        Err(e) => {
+          findings.push({
+            code: "Q03-14-VALIDATOR-FAIL-CLOSED",
+            requirement_id: "<validator>",
+            message: "validator Receipt verification failed: " + e.to_string(),
+          })
+          (false, false, false, false, -1, false, false, false, false)
+        }
+        Ok(verified) => {
+          // Authoritative verdict, vetting, identity, and tree come STRICTLY
+          // from the SHA-256-verified decoded receipt bytes.
+          let decoded_name = verified.validator_name()
+          let decoded_bin_sha = verified.validator_binary_sha256()
+          let decoded_tree = verified.tree()
+          let decoded_vetted = verified.vetted()
+          let decoded_result = verified.result()
+          let decoded_py_fallback = verified.fallback_python_requested()
+          let vc = q03_verdict_to_code(decoded_result)
+          let py_fallback = decoded_py_fallback ||
+            vr_status.fallback_python_requested
+          let tree_ok = gate_tree_valid &&
+            is_valid_git_oid_hex(decoded_tree) &&
+            decoded_tree == input.active_tree_sha
+          let name_ok = !input.validator_pin.tool_name.trim().to_owned().is_empty() &&
+            decoded_name == input.validator_pin.tool_name
+          let digest_ok = match verified_engine_sha_opt {
+            Some(verified_sha) =>
+              is_valid_sha256_hex(decoded_bin_sha) &&
+              decoded_bin_sha == verified_sha &&
+              decoded_bin_sha == input.validator_pin.pinned_sha256
+            None => false
+          }
+          let status_ok = vr_status.receipt_present &&
+            vr_status.validator_name == decoded_name &&
+            vr_status.validator_binary_sha256 == decoded_bin_sha &&
+            vr_status.vetted == decoded_vetted &&
+            vr_status.verdict == decoded_result &&
+            vr_status.receipt_tree_sha == decoded_tree &&
+            vr_status.active_tree_sha == input.active_tree_sha &&
+            vr_status.fallback_python_requested == decoded_py_fallback
+          if !decoded_vetted ||
+            !vr_status.receipt_present ||
+            !(vc == 0 || vc == 1) ||
+            !tree_ok ||
+            py_fallback {
+            findings.push({
+              code: "Q03-14-VALIDATOR-FAIL-CLOSED",
+              requirement_id: "<validator>",
+              message: "pinned validator '" +
+              decoded_name +
+              "' failed closed (vetted=" +
+              decoded_vetted.to_string() +
+              ", receipt_present=" +
+              vr_status.receipt_present.to_string() +
+              ", result=" +
+              decoded_result +
+              ", receipt_tree=" +
+              decoded_tree +
+              ", gate_active_tree=" +
+              input.active_tree_sha +
+              ", tree_current=" +
+              tree_ok.to_string() +
+              ", python_fallback=" +
+              py_fallback.to_string() +
+              ")",
+            })
+          }
+          if !status_ok {
+            findings.push({
+              code: "Q03-14-VALIDATOR-RECEIPT-MISMATCH",
+              requirement_id: "<validator>",
+              message: "caller ValidatorReceiptStatus contradicts verified decoded receipt or gate active tree (status_name='" +
+              vr_status.validator_name +
+              "', receipt_name='" +
+              decoded_name +
+              "', status_verdict='" +
+              vr_status.verdict +
+              "', receipt_result='" +
+              decoded_result +
+              "', status_tree='" +
+              vr_status.receipt_tree_sha +
+              "', status_active_tree='" +
+              vr_status.active_tree_sha +
+              "', receipt_tree='" +
+              decoded_tree +
+              "', gate_active_tree='" +
+              input.active_tree_sha +
+              "')",
+            })
+          }
+          if !name_ok || !digest_ok {
+            findings.push({
+              code: "Q03-14-VALIDATOR-IDENTITY-MISMATCH",
+              requirement_id: "<validator>",
+              message: "verified validator Receipt identity does not match pinned engine (receipt_name='" +
+              decoded_name +
+              "', pinned_name='" +
+              input.validator_pin.tool_name +
+              "', receipt_binary_sha256='" +
+              decoded_bin_sha +
+              "', pinned_sha256='" +
+              input.validator_pin.pinned_sha256 +
+              "', name_matches=" +
+              name_ok.to_string() +
+              ", digest_matches=" +
+              digest_ok.to_string() +
+              ")",
+            })
+          }
+          (
+            true,
+            status_ok,
+            decoded_vetted,
+            vr_status.receipt_present,
+            vc,
+            tree_ok,
+            py_fallback,
+            name_ok,
+            digest_ok,
+          )
+        }
       }
-      if !vr.vetted ||
-        !vr.receipt_present ||
-        !(vc == 0 || vc == 1) ||
-        !tree_ok ||
-        vr.fallback_python_requested {
-        findings.push({
-          code: "Q03-14-VALIDATOR-FAIL-CLOSED",
-          requirement_id: "<validator>",
-          message: "pinned validator '" +
-          vr.validator_name +
-          "' failed closed (vetted=" +
-          vr.vetted.to_string() +
-          ", receipt_present=" +
-          vr.receipt_present.to_string() +
-          ", verdict=" +
-          vr.verdict +
-          ", tree_current=" +
-          tree_ok.to_string() +
-          ", python_fallback=" +
-          vr.fallback_python_requested.to_string() +
-          ")",
-        })
-      }
-      if !name_ok || !digest_ok {
-        findings.push({
-          code: "Q03-14-VALIDATOR-IDENTITY-MISMATCH",
-          requirement_id: "<validator>",
-          message: "validator Receipt identity does not match pinned engine (receipt_name='" +
-          vr.validator_name +
-          "', pinned_name='" +
-          input.validator_pin.tool_name +
-          "', receipt_binary_sha256='" +
-          vr.validator_binary_sha256 +
-          "', pinned_sha256='" +
-          input.validator_pin.pinned_sha256 +
-          "', name_matches=" +
-          name_ok.to_string() +
-          ", digest_matches=" +
-          digest_ok.to_string() +
-          ")",
-        })
-      }
-      (
-        vr.vetted,
-        vr.receipt_present,
-        vc,
-        tree_ok,
-        vr.fallback_python_requested,
-        name_ok,
-        digest_ok,
-      )
-    }
   }
 
   let val_identity_bound = @proofs.q03_validator_receipt_bound_to_pin(
+    val_receipt_bytes_verified,
+    val_status_matches_receipt,
     val_vetted,
     val_present,
     val_verdict_code,
