@@ -962,7 +962,7 @@ requirement Ecdsa014FourTargetDeterminism:
   owner "ecdsa library"
   role gap
   code_pin "../../../libs/crypto_ecdsa/verify.mbt" sha256 "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca" symbol "verify_profile_hex_json"
-  code_pin "../../../libs/silverfire_cat/vocab_bridge.mbt" sha256 "abf422753f08b2a5bcfcb59666da0f2bd23ee0248bdcc69758ac0a06625e246e" symbol "string_diagram_from_checked"
+  code_pin "../../../libs/silverfire_cat/vocab_bridge.mbt" sha256 "7f427a3fa446e042ae4ad1a6451ecb4fd6180f1d7e229c30fc618f4568e6bf08" symbol "string_diagram_from_checked"
   x-evidence.lane "oracle-replay"
   x-cag.gate "CAG-30"
   x-evidence.control "Canonical SHA-256 verdict digests across native, wasm, wasm-gc, and js must match byte-for-byte over the frozen 16-vector + 1,938-vector corpus"
@@ -1036,7 +1036,7 @@ requirement Ecdsa004FermatInversionCt:
   owner "cryptographic assurance"
   role gap
   code_pin "../../../libs/crypto_field/secp256k1.mbt" sha256 "b5e5066094070682fc3000e571ec1abd1a8f7dce71e1fa50630e815a6ff6a8b9" symbol "FpSecp256k1::inv_ct"
-  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "80a51b86da58e624f9f7bccde5a72ce00b4a1847523630f297ab58fb2b4b4353" symbol "build_ct_receipt"
+  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "e32b277e49e4f9188fa45dbe140b5b976262d7e72bc7395f927103fecd22bec5" symbol "build_ct_receipt"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-18"
   x-evidence.control "Native ConstantTimeEvidenceReceipt on muninn aarch64 paired with deliberately leaky branch positive control triggering |t| > 4.5"
@@ -1110,7 +1110,7 @@ requirement Ecdsa019NativeSigningCtPosture:
   owner "cryptographic assurance"
   role gap
   code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "e3ca646ec76826adc26dd5a1435c055e1f82776b600d455e1e9e31e84da90058" symbol "target_ecdsa_capability"
-  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "80a51b86da58e624f9f7bccde5a72ce00b4a1847523630f297ab58fb2b4b4353" symbol "check_target_ct_supported"
+  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "e32b277e49e4f9188fa45dbe140b5b976262d7e72bc7395f927103fecd22bec5" symbol "check_target_ct_supported"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-21"
   x-evidence.control "Target capability manifest gates native signing on TargetVerified ConstantTimeEvidenceReceipt with leaky positive control"
@@ -1144,7 +1144,7 @@ requirement Ecdsa024NativeCtReceipt:
   priority MUST
   owner "cryptographic assurance"
   role gap
-  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "80a51b86da58e624f9f7bccde5a72ce00b4a1847523630f297ab58fb2b4b4353" symbol "build_ct_receipt"
+  code_pin "../../../libs/silverfire_ct/receipt.mbt" sha256 "e32b277e49e4f9188fa45dbe140b5b976262d7e72bc7395f927103fecd22bec5" symbol "build_ct_receipt"
   x-evidence.lane "ct-receipt"
   x-cag.gate "CAG-20"
   x-evidence.control "crypto_core ConstantTimeEvidenceReceipt on muninn aarch64 covers ct_lookup_u256, Fermat inv, normalize_s, k<n compare, and U512 reductions + leaky branch control with |t| > 4.5"
