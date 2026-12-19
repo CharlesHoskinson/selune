@@ -1582,3 +1582,106 @@ test "W3-03: release link receipt binds canonical graph, expected/observed contr
   )
   assert_false(extra_chk.ok)
 }
+
+///|
+test "W3-06: CI suites execute real MARS fresh checking, measure hits/invalidations, use fault-specific TSV guards, separate witnesses, reissued controls, and MARS loader module isolation" {
+  // 1. Expected TSV has zero generic "failed" guards and covers all 14 faults including PF-JOINT-UNSAT
+  let mat = default_q11_planted_fault_matrix()
+  assert_eq(mat.length(), 14)
+  let tsv = default_q11_expected_tsv()
+  let guards = match parse_expected_tsv(tsv) {
+    Ok(gs) => gs
+    Err(e) => fail(e)
+  }
+  assert_eq(guards.length(), 14)
+  for g in guards {
+    assert_true(g.expected_guard != "failed")
+  }
+  let pf_rep = run_planted_fault_matrix(mat, tsv, q11_t_tree)
+  assert_true(pf_rep.ok)
+  assert_eq(pf_rep.fault_count, 14)
+  assert_eq(pf_rep.unguarded_count, 0)
+  assert_eq(pf_rep.escaped_fault_count, 0)
+
+  // 2. Cached-vs-fresh runs real MARS obligations, measures hits & invalidations, and catches poisoned cache store
+  let cf_honest = run_cache_agreement_suite(q11_t_tree)
+  assert_true(cf_honest.ok)
+  assert_eq(cf_honest.divergence_count, 0)
+  assert_eq(cf_honest.cache_hits, 1)
+  assert_eq(cf_honest.cache_invalidations, 1)
+  assert_eq(cf_honest.entries[0].cached_verdict, Passed)
+  assert_eq(cf_honest.entries[0].fresh_verdict, Passed)
+  assert_eq(cf_honest.entries[1].cached_verdict, Failed)
+  assert_eq(cf_honest.entries[1].fresh_verdict, Failed)
+
+  let cf_poison = run_cache_agreement_suite(
+    q11_t_tree,
+    inject_stale_cache_poisoning=true,
+  )
+  assert_false(cf_poison.ok)
+  assert_eq(cf_poison.divergence_count, 1)
+  assert_eq(cf_poison.cache_hits, 2)
+  assert_eq(cf_poison.cache_invalidations, 0)
+  assert_eq(cf_poison.entries[1].cached_verdict, Passed)
+  assert_eq(cf_poison.entries[1].fresh_verdict, Failed)
+
+  // 3. Forged-and-honest verifier suite passes all 5 boundaries with validly reissued semantic controls
+  let fh_rep = run_forged_and_honest_verifier_suite(q11_t_tree)
+  assert_true(fh_rep.ok)
+  assert_eq(fh_rep.honest_count, 5)
+  assert_eq(fh_rep.forged_count, 5)
+  assert_eq(fh_rep.honest_rejected_count, 0)
+  assert_eq(fh_rep.forged_accepted_count, 0)
+
+  // 4. Real MARS parser + imported-module loader module isolation (honest proof->statement vs bad statement->proof)
+  let stmt_src =
+    #|mars 1.0
+    #|module StmtReal version 1.0.0
+    #|requirement S_REAL:
+    #|  status open
+    #|  intent "Real MARS statement"
+    #|end
+    #|
+  let stmt_doc = @syntax.parse_mars("stmt_real.mars", stmt_src)
+  let proof_src = "mars 1.0\nmodule ProofReal version 1.0.0\nimport s from \"stmt_real.mars\" sha256 \"" +
+    stmt_doc.source_sha256 +
+    "\"\nevidence P_REAL:\n  kind test\n  label design\nend\n"
+  let proof_doc = @syntax.parse_mars("proof_real.mars", proof_src)
+  let imp_stmt : ImportedModule = {
+    alias_name: "s",
+    prefix: "s.",
+    module_name: stmt_doc.name,
+    declared_path: "stmt_real.mars",
+    sha256: stmt_doc.source_sha256,
+    doc: stmt_doc,
+  }
+  let ok_iso = check_mars_document_module_isolation(proof_doc, [imp_stmt])
+  assert_true(ok_iso.ok)
+
+  let bad_stmt_src = "mars 1.0\nmodule BadStmtReal version 1.0.0\nimport p from \"proof_real.mars\" sha256 \"" +
+    proof_doc.source_sha256 +
+    "\"\nrequirement S_BAD:\n  status open\n  intent \"Bad MARS statement importing proof\"\nend\n"
+  let bad_stmt_doc = @syntax.parse_mars("bad_stmt_real.mars", bad_stmt_src)
+  let imp_proof : ImportedModule = {
+    alias_name: "p",
+    prefix: "p.",
+    module_name: proof_doc.name,
+    declared_path: "proof_real.mars",
+    sha256: proof_doc.source_sha256,
+    doc: proof_doc,
+  }
+  let imp_stmt_nested : ImportedModule = {
+    alias_name: "s",
+    prefix: "p.s.",
+    module_name: stmt_doc.name,
+    declared_path: "stmt_real.mars",
+    sha256: stmt_doc.source_sha256,
+    doc: stmt_doc,
+  }
+  let bad_iso = check_mars_document_module_isolation(
+    bad_stmt_doc,
+    [imp_proof, imp_stmt_nested],
+  )
+  assert_false(bad_iso.ok)
+  assert_eq(bad_iso.error_code, "module-isolation-error")
+}

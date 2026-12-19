@@ -95,6 +95,8 @@ pub fn check_item_witness(WitnessItemSpec, expected_tree~ : String, verifier? : 
 
 pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
 
+pub fn check_mars_document_module_isolation(@syntax.MarsDocument, Array[ImportedModule]) -> ModuleIsolationReport
+
 pub fn check_mars_ffi_contract_rows(CheckResult, FFIBoundaryManifest) -> FFISourceCheckReport
 
 pub fn check_module_import_isolation(Array[ModuleImportSpec]) -> ModuleIsolationReport
@@ -237,6 +239,8 @@ pub fn generate_lattice_tables_json() -> String
 
 pub fn generate_skill_lattice_table_markdown() -> String
 
+pub fn infer_mars_document_module_role(@syntax.MarsDocument) -> MarsModuleRole
+
 pub fn inspect_q11_witness_receipt_json(String, expected_row~ : String, expected_tree~ : String, verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> WitnessReceiptCheck
 
 pub fn is_closed_proposition(String, Array[String], Bool) -> String?
@@ -378,6 +382,8 @@ pub fn receipt_is_current(Q02EvidenceReceipt, String, String) -> Bool
 pub fn release_blocker_count(CheckResult) -> Int32
 
 pub fn reseal_receipt_v2_json(String) -> Result[String, String]
+
+pub fn run_cache_agreement_suite(String, inject_stale_cache_poisoning? : Bool) -> CiCachedVsFreshReport
 
 pub fn run_cached_against_fresh_oracle(String, inject_stale_cache_poisoning? : Bool) -> CiCachedVsFreshReport
 
@@ -545,6 +551,8 @@ pub(all) struct CiCachedVsFreshReport {
   verdict : EvidenceVerdict
   obligation_count : Int32
   divergence_count : Int32
+  cache_hits : Int32
+  cache_invalidations : Int32
   entries : Array[CachedVsFreshEntry]
   violations : Array[String]
 }
@@ -1285,6 +1293,7 @@ pub(all) enum PlantedFaultKind {
   MissingAxiomatizedWitness
   InvalidWitnessProvenance
   SeparatePerPremiseGivenWitnesses
+  JointUnsatSeparateWitnesses
   FailedGivenPremisePrecedence
   AllUndischargedUsesAnyFailed
   ContractDigestMutated

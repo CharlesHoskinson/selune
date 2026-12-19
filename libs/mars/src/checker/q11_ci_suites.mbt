@@ -239,6 +239,7 @@ pub(all) enum PlantedFaultKind {
   MissingAxiomatizedWitness
   InvalidWitnessProvenance
   SeparatePerPremiseGivenWitnesses
+  JointUnsatSeparateWitnesses
   FailedGivenPremisePrecedence
   AllUndischargedUsesAnyFailed
   ContractDigestMutated
@@ -330,7 +331,7 @@ pub fn parse_expected_tsv(
 }
 
 ///|
-/// Default 13-entry executable planted-fault matrix covering all Q11 boundaries.
+/// Default 14-entry executable planted-fault matrix covering all Q11 boundaries.
 pub fn default_q11_planted_fault_matrix() -> Array[PlantedFaultEntry] {
   [
     {
@@ -355,8 +356,13 @@ pub fn default_q11_planted_fault_matrix() -> Array[PlantedFaultEntry] {
     },
     {
       fault_id: "PF-Q11-06",
-      description: "Multiple GIVEN premises without one joint witness Receipt",
+      description: "Two separate per-premise witnesses supplied instead of one joint GIVEN witness",
       kind: SeparatePerPremiseGivenWitnesses,
+    },
+    {
+      fault_id: "PF-JOINT-UNSAT",
+      description: "Mutually unsatisfiable GIVEN premises with valid separate witnesses and reissued joint witness",
+      kind: JointUnsatSeparateWitnesses,
     },
     {
       fault_id: "PF-Q11-09-E4",
@@ -380,7 +386,7 @@ pub fn default_q11_planted_fault_matrix() -> Array[PlantedFaultEntry] {
     },
     {
       fault_id: "PF-Q11-23",
-      description: "Statement module imports proof module",
+      description: "Statement .mars module imports proof .mars module via MARS loader",
       kind: StatementImportsProofModule,
     },
     {
@@ -404,15 +410,16 @@ pub fn default_q11_planted_fault_matrix() -> Array[PlantedFaultEntry] {
 ///|
 /// Default `expected.tsv` matching every entry in `default_q11_planted_fault_matrix()`.
 pub fn default_q11_expected_tsv() -> String {
-  let sb = StringBuilder(capacity=512)
+  let sb = StringBuilder(capacity=640)
   sb.write_string("fault_id\texpected_guard\texpected_verdict\n")
   sb.write_string("PF-Q11-01\tmissing-witness-receipt\tfailed\n")
   sb.write_string("PF-Q11-02\tmissing-witness-receipt\tfailed\n")
   sb.write_string("PF-Q11-03\tmissing-witness-receipt\tfailed\n")
   sb.write_string("PF-Q11-05\twitness-invalid-or-missing-provenance\tfailed\n")
-  sb.write_string("PF-Q11-06\tmissing-joint-given-witness\tfailed\n")
-  sb.write_string("PF-Q11-09-E4\tfailed\tfailed\n")
-  sb.write_string("PF-Q11-10\tfailed\tfailed\n")
+  sb.write_string("PF-Q11-06\twitness-kind-mismatch\tfailed\n")
+  sb.write_string("PF-JOINT-UNSAT\tjoint-witness-inconsistent\tfailed\n")
+  sb.write_string("PF-Q11-09-E4\tfailed-given-premise-precedence\tfailed\n")
+  sb.write_string("PF-Q11-10\tall-undischarged-uses-any-failed\tfailed\n")
   sb.write_string("PF-Q11-17\tContractDigestMismatch\tfailed\n")
   sb.write_string("PF-Q11-18\tContractDigestMismatch\tfailed\n")
   sb.write_string("PF-Q11-23\tmodule-isolation-error\tfailed\n")
@@ -518,10 +525,159 @@ fn q11_execute_single_planted_fault(
       (!res.ok, res.rejection_code, res.verdict.to_wire_string())
     }
     SeparatePerPremiseGivenWitnesses => {
+      // W3-06: Construct BOTH actual separate valid-digest witnesses (x=7 for G1: x>5,
+      // x=1 for G2: x<3), verify both pass individual check_item_witness, and assert
+      // supplying a per-premise item witness as a joint GIVEN witness fails specifically
+      // with witness-kind-mismatch.
+      let w_a_json = match
+        create_q11_witness_receipt_v2(
+          row_id="G1",
+          witness_kind=Q11_WITNESS_KIND_ITEM,
+          provenance=FormalInhabitation,
+          concrete_value="x = 7",
+          item_kind=Some(AssumedProgramValueProp),
+          proposition="x > 5",
+          tree_oid~,
+          checker_digest=q11_ci_digest_checker,
+          toolchain_digest=q11_ci_toolchain,
+          issuer=q11_ci_default_issuer(),
+          receipt_provenance=q11_ci_default_prov("witness"),
+        ) {
+        Ok(r) => r.to_canonical_json()
+        Err(_) => return (false, "setup-error-wa", "tool-error")
+      }
+      let w_b_json = match
+        create_q11_witness_receipt_v2(
+          row_id="G2",
+          witness_kind=Q11_WITNESS_KIND_ITEM,
+          provenance=FormalInhabitation,
+          concrete_value="x = 1",
+          item_kind=Some(AssumedProgramValueProp),
+          proposition="x < 3",
+          tree_oid~,
+          checker_digest=q11_ci_digest_checker,
+          toolchain_digest=q11_ci_toolchain,
+          issuer=q11_ci_default_issuer(),
+          receipt_provenance=q11_ci_default_prov("witness"),
+        ) {
+        Ok(r) => r.to_canonical_json()
+        Err(_) => return (false, "setup-error-wb", "tool-error")
+      }
+      let r_wa = check_item_witness(
+        {
+          row_id: "G1",
+          item_kind: AssumedProgramValueProp,
+          states_program_value_prop: true,
+          proposition: "x > 5",
+          witness_receipt_json: Some(w_a_json),
+        },
+        expected_tree=tree_oid,
+      )
+      let r_wb = check_item_witness(
+        {
+          row_id: "G2",
+          item_kind: AssumedProgramValueProp,
+          states_program_value_prop: true,
+          proposition: "x < 3",
+          witness_receipt_json: Some(w_b_json),
+        },
+        expected_tree=tree_oid,
+      )
+      if !r_wa.ok || !r_wb.ok {
+        return (false, "separate-witnesses-setup-failed", "tool-error")
+      }
       let res = check_row_joint_given_witness(
         row_id="R_given_pair",
         given_premises=["G1", "G2"],
-        joint_witness_receipt_json=None,
+        premise_propositions=[("G1", "x > 5"), ("G2", "x < 3")],
+        joint_witness_receipt_json=Some(w_a_json),
+        expected_tree=tree_oid,
+      )
+      (!res.ok, res.rejection_code, res.verdict.to_wire_string())
+    }
+    JointUnsatSeparateWitnesses => {
+      // W3-06: Both separate witnesses (x=7 for x>5, x=1 for x<3) individually pass,
+      // yet a validly reissued joint-given-witness covering both with x=7 fails
+      // semantically with joint-witness-inconsistent.
+      let w_a_json = match
+        create_q11_witness_receipt_v2(
+          row_id="G1",
+          witness_kind=Q11_WITNESS_KIND_ITEM,
+          provenance=FormalInhabitation,
+          concrete_value="x = 7",
+          item_kind=Some(AssumedProgramValueProp),
+          proposition="x > 5",
+          tree_oid~,
+          checker_digest=q11_ci_digest_checker,
+          toolchain_digest=q11_ci_toolchain,
+          issuer=q11_ci_default_issuer(),
+          receipt_provenance=q11_ci_default_prov("witness"),
+        ) {
+        Ok(r) => r.to_canonical_json()
+        Err(_) => return (false, "setup-error-wa", "tool-error")
+      }
+      let w_b_json = match
+        create_q11_witness_receipt_v2(
+          row_id="G2",
+          witness_kind=Q11_WITNESS_KIND_ITEM,
+          provenance=FormalInhabitation,
+          concrete_value="x = 1",
+          item_kind=Some(AssumedProgramValueProp),
+          proposition="x < 3",
+          tree_oid~,
+          checker_digest=q11_ci_digest_checker,
+          toolchain_digest=q11_ci_toolchain,
+          issuer=q11_ci_default_issuer(),
+          receipt_provenance=q11_ci_default_prov("witness"),
+        ) {
+        Ok(r) => r.to_canonical_json()
+        Err(_) => return (false, "setup-error-wb", "tool-error")
+      }
+      let r_wa = check_item_witness(
+        {
+          row_id: "G1",
+          item_kind: AssumedProgramValueProp,
+          states_program_value_prop: true,
+          proposition: "x > 5",
+          witness_receipt_json: Some(w_a_json),
+        },
+        expected_tree=tree_oid,
+      )
+      let r_wb = check_item_witness(
+        {
+          row_id: "G2",
+          item_kind: AssumedProgramValueProp,
+          states_program_value_prop: true,
+          proposition: "x < 3",
+          witness_receipt_json: Some(w_b_json),
+        },
+        expected_tree=tree_oid,
+      )
+      if !r_wa.ok || !r_wb.ok {
+        return (false, "separate-witnesses-setup-failed", "tool-error")
+      }
+      let jw_unsat = match
+        create_q11_witness_receipt_v2(
+          row_id="R_given_unsat",
+          witness_kind=Q11_WITNESS_KIND_JOINT_GIVEN,
+          provenance=FormalInhabitation,
+          concrete_value="x = 7",
+          covered_premises=["G1", "G2"],
+          premise_propositions=[("G1", "x > 5"), ("G2", "x < 3")],
+          tree_oid~,
+          checker_digest=q11_ci_digest_checker,
+          toolchain_digest=q11_ci_toolchain,
+          issuer=q11_ci_default_issuer(),
+          receipt_provenance=q11_ci_default_prov("joint-witness"),
+        ) {
+        Ok(r) => r.to_canonical_json()
+        Err(_) => return (false, "setup-error-jw", "tool-error")
+      }
+      let res = check_row_joint_given_witness(
+        row_id="R_given_unsat",
+        given_premises=["G1", "G2"],
+        premise_propositions=[("G1", "x > 5"), ("G2", "x < 3")],
+        joint_witness_receipt_json=Some(jw_unsat),
         expected_tree=tree_oid,
       )
       (!res.ok, res.rejection_code, res.verdict.to_wire_string())
@@ -529,9 +685,14 @@ fn q11_execute_single_planted_fault(
     FailedGivenPremisePrecedence => {
       let req = q11_fixture_e4_failed_given_precedence(tree_oid)
       let res = link_release_target(req)
+      let has_code = res.error_codes.contains("failed-given-premise-precedence")
       (
-        res.verdict == Failed,
-        res.verdict.to_wire_string(),
+        res.verdict == Failed && has_code,
+        if has_code {
+          "failed-given-premise-precedence"
+        } else {
+          res.verdict.to_wire_string()
+        },
         res.verdict.to_wire_string(),
       )
     }
@@ -568,9 +729,16 @@ fn q11_execute_single_planted_fault(
         trusted_issuers: ["mars-ci-backend"],
       }
       let res = link_release_target(req)
+      let has_code = res.error_codes.contains(
+        "all-undischarged-uses-any-failed",
+      )
       (
-        res.verdict == Failed,
-        res.verdict.to_wire_string(),
+        res.verdict == Failed && has_code,
+        if has_code {
+          "all-undischarged-uses-any-failed"
+        } else {
+          res.verdict.to_wire_string()
+        },
         res.verdict.to_wire_string(),
       )
     }
@@ -625,18 +793,36 @@ fn q11_execute_single_planted_fault(
       )
     }
     StatementImportsProofModule => {
-      let rep = check_module_import_isolation([
-        {
-          module_name: "ContractStatements",
-          role: StatementModule,
-          imports: ["ContractProofs"],
-        },
-        {
-          module_name: "ContractProofs",
-          role: ProofModule,
-          imports: [],
-        },
-      ])
+      // W3-06: Exercise real MARS parser + imported-module loader isolation check
+      let proof_src =
+        #|mars 1.0
+        #|module ContractProofs version 1.0.0
+        #|evidence P1:
+        #|  kind test
+        #|  label design
+        #|end
+        #|
+      let proof_doc = @syntax.parse_mars("contract_proofs.mars", proof_src)
+      let stmt_src = "mars 1.0\nmodule ContractStatements version 1.0.0\nimport pf from \"contract_proofs.mars\" sha256 \"" +
+        proof_doc.source_sha256 +
+        "\"\nrequirement S1:\n  status open\n  intent \"Statement module obligation\"\nend\n"
+      let stmt_doc = @syntax.parse_mars("contract_statements.mars", stmt_src)
+      let imp : ImportedModule = {
+        alias_name: "pf",
+        prefix: "pf.",
+        module_name: proof_doc.name,
+        declared_path: "contract_proofs.mars",
+        sha256: proof_doc.source_sha256,
+        doc: proof_doc,
+      }
+      let check_res = check_document(
+        stmt_doc,
+        { ..CheckContext::empty(), imported_modules: [imp] },
+      )
+      if !check_res.ok {
+        return (false, "mars-check-setup-failed", "tool-error")
+      }
+      let rep = check_mars_document_module_isolation(stmt_doc, [imp])
       (!rep.ok, rep.error_code, rep.verdict.to_wire_string())
     }
     TamperedSoundnessRecordHistory => {
@@ -1075,7 +1261,9 @@ pub fn run_forged_and_honest_verifier_suite(
     detail: "joint GIVEN witness ReceiptV2 (reissued partial + inconsistent-joint semantic controls)",
   })
 
-  // Boundary 3: Link ReceiptV2 (honest complete link receipt vs forged level-inflated receipt)
+  // Boundary 3: Link ReceiptV2 (honest complete link receipt vs VALIDLY REISSUED
+  // level-inflated receipt with fresh receipt_sha256 passing decode, rejected
+  // semantically on path-weakest-levels-mismatch, W3-06)
   let fc_target : ReleaseLinkRow = {
     ..ReleaseLinkRow::verified_formal(
       "R_caller",
@@ -1106,28 +1294,84 @@ pub fn run_forged_and_honest_verifier_suite(
     trusted_issuers: ["mars-ci-backend"],
   }
   let link_res = link_release_target(link_req)
-  let honest_link_json = match link_res.link_receipt {
+  let honest_link_rec = link_res.link_receipt
+  let honest_link_json = match honest_link_rec {
     Some(r) => r.to_canonical_json()
     None => ""
   }
   let b3_honest = validate_link_receipt_json(honest_link_json, link_req).ok
-  let forged_link_json = honest_link_json.replace(
-    old="R_caller->FC_discharged=L2",
-    new="R_caller->FC_discharged=L3",
-  )
+  let forged_link_json = match honest_link_rec {
+    Some(orig) => {
+      let inflated_exts : Array[@ev.ExtensionSlot] = []
+      for ext in orig.extensions() {
+        if ext.key == "x-link.path-weakest-levels" {
+          match ext.value {
+            @ev.ExtStringArray(arr) => {
+              let mutated : Array[String] = []
+              for s in arr {
+                mutated.push(
+                  s.replace(
+                    old="R_caller->FC_discharged=L2",
+                    new="R_caller->FC_discharged=L3",
+                  ),
+                )
+              }
+              inflated_exts.push({
+                key: ext.key,
+                value: @ev.ExtStringArray(mutated),
+              })
+            }
+            _ => inflated_exts.push(ext)
+          }
+        } else {
+          inflated_exts.push(ext)
+        }
+      }
+      match
+        @ev.ReceiptV2::create(
+          kind=orig.kind(),
+          result=orig.result(),
+          evidence_level=orig.evidence_level(),
+          tree=orig.tree(),
+          dirty_count=orig.dirty_count(),
+          row=orig.row(),
+          method_name=orig.method_name(),
+          backend=orig.backend(),
+          checker_digest=orig.checker_digest(),
+          toolchain_digest=orig.toolchain_digest(),
+          limits=orig.limits(),
+          reads=orig.reads(),
+          attachments=orig.attachments(),
+          per_goal_axioms=orig.per_goal_axioms(),
+          named_assumptions=orig.named_assumptions(),
+          issuer=orig.issuer(),
+          provenance=orig.provenance(),
+          extensions=inflated_exts,
+        ) {
+        Ok(r) => r.to_canonical_json()
+        Err(_) => ""
+      }
+    }
+    None => ""
+  }
   let b3_forged_rej = if simulate_forged_pass_boundary == Some("link-receipt") {
     false
   } else {
-    !validate_link_receipt_json(forged_link_json, link_req).ok
+    let parses_clean = @ev.parse_receipt_v2_json(forged_link_json) is Ok(_)
+    let vres = validate_link_receipt_json(forged_link_json, link_req)
+    parses_clean &&
+    !vres.ok &&
+    vres.violations.contains("path-weakest-levels-mismatch")
   }
   cases.push({
     boundary: "link-receipt",
     honest_accepted: b3_honest,
     forged_rejected: b3_forged_rej,
-    detail: "E4/E5 link ReceiptV2",
+    detail: "E4/E5 link ReceiptV2 (validly reissued level-inflated semantic control)",
   })
 
-  // Boundary 4: SoundnessRecord ledger (honest chain vs forged summary edit)
+  // Boundary 4: SoundnessRecord ledger (honest chain vs BOTH byte-tamper AND
+  // VALIDLY REISSUED replacement chain passing decode, rejected by history continuity, W3-06)
   let l0 = @ev.SoundnessRecordLedger::empty()
   let l1 = match
     l0.append(
@@ -1143,23 +1387,39 @@ pub fn run_forged_and_honest_verifier_suite(
     Ok(l) => l
     Err(_) => l0
   }
+  let reissued_forged_l1 = match
+    l0.append(
+      entry_id="SR-FH-1",
+      kind=@ev.S,
+      backend="quint",
+      status=@ev.Open,
+      reviewer_model_family="google-gemini",
+      summary="Reissued forged ledger finding",
+      tree_oid~,
+      created_at="2026-12-19T12:00:00Z",
+    ) {
+    Ok(l) => l
+    Err(_) => l0
+  }
   let honest_sr_json = l1.to_canonical_json()
-  let forged_sr_json = honest_sr_json.replace(
-    old="Honest ledger finding",
-    new="Forged ledger finding",
-  )
+  let reissued_forged_sr_json = reissued_forged_l1.to_canonical_json()
   let b4_honest = @ev.parse_soundness_record_json(honest_sr_json) is Ok(_)
   let b4_forged_rej = if simulate_forged_pass_boundary ==
     Some("soundness-record") {
     false
   } else {
-    @ev.parse_soundness_record_json(forged_sr_json) is Err(_)
+    match @ev.parse_soundness_record_json(reissued_forged_sr_json) {
+      Ok(parsed_forged) =>
+        @ev.verify_soundness_history_append_only(l1, parsed_forged)
+        is Err(@ev.HistoryMutated(..))
+      Err(_) => false
+    }
   }
   cases.push({
     boundary: "soundness-record",
     honest_accepted: b4_honest,
     forged_rejected: b4_forged_rej,
-    detail: "append-only SoundnessRecord ledger",
+    detail: "append-only SoundnessRecord ledger (validly reissued replacement chain control)",
   })
 
   // Boundary 5: @ev.GateVerifier receipt ingestion (registered backend-lane vs forged unauthorized issuer)
@@ -1263,20 +1523,71 @@ pub(all) struct CiCachedVsFreshReport {
   verdict : EvidenceVerdict
   obligation_count : Int
   divergence_count : Int
+  cache_hits : Int
+  cache_invalidations : Int
   entries : Array[CachedVsFreshEntry]
   violations : Array[String]
 }
 
 ///|
-/// Execute the CI cached-against-fresh oracle comparator (`Q11-21`) using the
-/// real `@ev.ReceiptCacheV2`, `@ev.ReadStore`, and `@ev.GateVerifier`.
-/// - When `inject_stale_cache_poisoning == false` (honest cache): warm cache hits
-///   on unchanged inputs and invalidates modified inputs so fresh replay agrees
-///   identically across all obligations (`divergence_count == 0`, `passed`).
-/// - When `inject_stale_cache_poisoning == true` (negative control): a poisoned
-///   warm cache serves a stale `passed` verdict for a modified proof target that
-///   fails under clean-cache fresh replay -> comparator detects divergence and
-///   reports `failed`.
+/// Independently execute a real MARS 1.0 obligation document from source through
+/// `@syntax.parse_mars` and `check_document` (zero cached state, W3-06).
+fn q11_eval_mars_obligation_fresh(
+  path : String,
+  src : String,
+) -> EvidenceVerdict {
+  let doc = @syntax.parse_mars(path, src)
+  if !doc.diagnostics.is_empty() {
+    return Failed
+  }
+  let res = check_document(doc, CheckContext::empty())
+  if res.ok {
+    Passed
+  } else {
+    Failed
+  }
+}
+
+///|
+fn q11_evidence_verdict_to_ev_result(
+  v : EvidenceVerdict,
+) -> @ev.EvidenceStatus {
+  match v {
+    Proved => @ev.Proved
+    Passed => @ev.Passed
+    Failed => @ev.Failed
+    Disproved => @ev.Disproved
+    Counterexample => @ev.Counterexample
+    Unknown => @ev.Unknown
+    Timeout => @ev.Timeout
+    Unsupported => @ev.Unsupported
+    Cancelled => @ev.Cancelled
+    ToolError => @ev.ToolError
+  }
+}
+
+///|
+/// Alias for `run_cached_against_fresh_oracle` (`W3-06`).
+pub fn run_cache_agreement_suite(
+  tree_oid : String,
+  inject_stale_cache_poisoning? : Bool = false,
+) -> CiCachedVsFreshReport {
+  run_cached_against_fresh_oracle(tree_oid, inject_stale_cache_poisoning~)
+}
+
+///|
+/// Execute the CI cached-against-fresh oracle comparator (`Q11-21`, `W3-06`) by
+/// running real MARS obligations through BOTH `@ev.ReceiptCacheV2` (warm path)
+/// and independent clean `@syntax.parse_mars` + `check_document` execution
+/// (fresh path), measuring `cache_hits` and `cache_invalidations`.
+/// - Honest cache (`inject_stale_cache_poisoning == false`): `OB_1` hits the
+///   warm cache (`cache_hits == 1`), `OB_2` invalidates on modified `.mars`
+///   source (`cache_invalidations == 1`) and re-executes fresh independently;
+///   both paths agree (`divergence_count == 0`, `passed`).
+/// - Poisoned cache (`inject_stale_cache_poisoning == true`): injects the stale
+///   verified entry directly into `ReceiptCacheV2` via `put_poisoned`; lookup
+///   serves stale `Passed` while fresh MARS checking returns `Failed` ->
+///   comparator catches divergence (`divergence_count == 1`, `failed`).
 pub fn run_cached_against_fresh_oracle(
   tree_oid : String,
   inject_stale_cache_poisoning? : Bool = false,
@@ -1291,22 +1602,29 @@ pub fn run_cached_against_fresh_oracle(
   let att_store = @ev.AttachmentStore::new()
   let cache = @ev.ReceiptCacheV2::new()
 
-  // Obligation 1: unchanged source -> both warm cache and fresh replay return Proved
+  // Obligation 1: real valid MARS obligation unchanged between warm & fresh checks
+  let ob1_path = "proofs/ob1.mars"
+  let ob1_src =
+    #|mars 1.0
+    #|module CacheOb1 version 1.0.0
+    #|requirement OB_1:
+    #|  status open
+    #|  intent "Unchanged MARS obligation for warm cache hit check"
+    #|end
+    #|
+  let ob1_seed_verdict = q11_eval_mars_obligation_fresh(ob1_path, ob1_src)
   let read_store_1 = @ev.ReadStore::new()
-  let r1_entry = read_store_1.store_utf8(
-    path="proofs/ob1.lean",
-    "theorem ob1 : True := trivial",
-  )
+  let r1_entry = read_store_1.store_utf8(path=ob1_path, ob1_src)
   let rec1 = match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
-      result=@ev.Proved,
-      evidence_level=@ev.L3,
+      result=q11_evidence_verdict_to_ev_result(ob1_seed_verdict),
+      evidence_level=@ev.L2,
       tree=tree_oid,
       dirty_count=0,
       row="OB_1",
-      method_name="lean-audit",
-      backend="lean",
+      method_name="mars-check",
+      backend="mars1",
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
       limits={ timeout_s: 30, memory_mb: Some(512), cpu_cores: Some(1) },
@@ -1315,7 +1633,7 @@ pub fn run_cached_against_fresh_oracle(
       per_goal_axioms=[],
       named_assumptions=[],
       issuer=q11_ci_default_issuer(),
-      provenance=q11_ci_default_prov("audit"),
+      provenance=q11_ci_default_prov("check"),
     ) {
     Ok(r) => r
     Err(_) =>
@@ -1324,6 +1642,8 @@ pub fn run_cached_against_fresh_oracle(
         verdict: Failed,
         obligation_count: 0,
         divergence_count: 1,
+        cache_hits: 0,
+        cache_invalidations: 0,
         entries: [],
         violations: ["setup-error-rec1"],
       }
@@ -1343,6 +1663,8 @@ pub fn run_cached_against_fresh_oracle(
         verdict: Failed,
         obligation_count: 0,
         divergence_count: 1,
+        cache_hits: 0,
+        cache_invalidations: 0,
         entries: [],
         violations: ["ingest-error-vr1"],
       }
@@ -1355,27 +1677,36 @@ pub fn run_cached_against_fresh_oracle(
         verdict: Failed,
         obligation_count: 0,
         divergence_count: 1,
+        cache_hits: 0,
+        cache_invalidations: 0,
         entries: [],
         violations: ["cache-store-error-vr1"],
       }
   }
 
-  // Obligation 2: source modified after caching (original passed -> modified fails fresh replay)
+  // Obligation 2: real MARS obligation originally valid, then mutated to invalid MARS
+  let ob2_path = "proofs/ob2.mars"
+  let ob2_orig_src =
+    #|mars 1.0
+    #|module CacheOb2 version 1.0.0
+    #|requirement OB_2:
+    #|  status open
+    #|  intent "Original valid MARS obligation before mutation"
+    #|end
+    #|
+  let ob2_seed_verdict = q11_eval_mars_obligation_fresh(ob2_path, ob2_orig_src)
   let read_store_2_orig = @ev.ReadStore::new()
-  let r2_orig = read_store_2_orig.store_utf8(
-    path="proofs/ob2.lean",
-    "theorem ob2 : 1 = 1 := rfl",
-  )
+  let r2_orig = read_store_2_orig.store_utf8(path=ob2_path, ob2_orig_src)
   let rec2_orig = match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
-      result=@ev.Passed,
+      result=q11_evidence_verdict_to_ev_result(ob2_seed_verdict),
       evidence_level=@ev.L2,
       tree=tree_oid,
       dirty_count=0,
       row="OB_2",
-      method_name="moon-prove",
-      backend="moon_prove",
+      method_name="mars-check",
+      backend="mars1",
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
       limits={ timeout_s: 30, memory_mb: Some(512), cpu_cores: Some(1) },
@@ -1384,7 +1715,7 @@ pub fn run_cached_against_fresh_oracle(
       per_goal_axioms=[],
       named_assumptions=[],
       issuer=q11_ci_default_issuer(),
-      provenance=q11_ci_default_prov("prove"),
+      provenance=q11_ci_default_prov("check"),
     ) {
     Ok(r) => r
     Err(_) =>
@@ -1393,6 +1724,8 @@ pub fn run_cached_against_fresh_oracle(
         verdict: Failed,
         obligation_count: 0,
         divergence_count: 1,
+        cache_hits: 0,
+        cache_invalidations: 0,
         entries: [],
         violations: ["setup-error-rec2"],
       }
@@ -1412,6 +1745,8 @@ pub fn run_cached_against_fresh_oracle(
         verdict: Failed,
         obligation_count: 0,
         divergence_count: 1,
+        cache_hits: 0,
+        cache_invalidations: 0,
         entries: [],
         violations: ["ingest-error-vr2"],
       }
@@ -1424,54 +1759,86 @@ pub fn run_cached_against_fresh_oracle(
         verdict: Failed,
         obligation_count: 0,
         divergence_count: 1,
+        cache_hits: 0,
+        cache_invalidations: 0,
         entries: [],
         violations: ["cache-store-error-vr2"],
       }
   }
+  // When negative-control poisoning is requested, poison the ReceiptCacheV2 store entry itself!
+  if inject_stale_cache_poisoning {
+    cache.put_poisoned("OB_2", vr2)
+  }
 
-  // Modified read for OB_2 (broken proof target -> fresh oracle returns Failed)
+  // Modified read for OB_2: broken MARS document (duplicate requirement ID -> MARS check_document error)
+  let ob2_mod_src =
+    #|mars 1.0
+    #|module CacheOb2 version 1.0.0
+    #|requirement OB_2:
+    #|  status open
+    #|  intent "First OB_2 block"
+    #|end
+    #|requirement OB_2:
+    #|  status open
+    #|  intent "Duplicate OB_2 block causing real MARS checker failure"
+    #|end
+    #|
   let read_store_2_mod = @ev.ReadStore::new()
-  let r2_mod = read_store_2_mod.store_utf8(
-    path="proofs/ob2.lean",
-    "theorem ob2 : 1 = 2 := sorry",
-  )
+  let r2_mod = read_store_2_mod.store_utf8(path=ob2_path, ob2_mod_src)
 
-  // Evaluate OB_1: warm cache hit vs fresh clean replay
+  let mut cache_hits = 0
+  let mut cache_invalidations = 0
+  let violations : Array[String] = []
+
+  // Evaluate OB_1: warm cache MUST hit (no hardcoded fallback) vs independent fresh MARS check
   let ob1_cached : EvidenceVerdict = match
     cache.lookup(
       "OB_1",
       current_reads=[r1_entry],
-      required_inputs=["proofs/ob1.lean"],
+      required_inputs=[ob1_path],
     ) {
-    @ev.CacheHit(hit) =>
+    @ev.CacheHit(hit) => {
+      cache_hits = cache_hits + 1
       parse_evidence_verdict(hit.receipt().result().as_str()).unwrap_or(
         ToolError,
       )
-    _ => Proved
-  }
-  let ob1_fresh : EvidenceVerdict = Proved
-
-  // Evaluate OB_2: warm cache lookup with modified read vs clean fresh oracle replay
-  let ob2_fresh : EvidenceVerdict = Failed
-  let ob2_cached : EvidenceVerdict = if inject_stale_cache_poisoning {
-    // Poisoned cache ignores read-set change and serves stale Passed
-    Passed
-  } else {
-    match
-      cache.lookup(
-        "OB_2",
-        current_reads=[r2_mod],
-        required_inputs=["proofs/ob2.lean"],
-      ) {
-      @ev.CacheHit(hit) =>
-        parse_evidence_verdict(hit.receipt().result().as_str()).unwrap_or(
-          ToolError,
-        )
-      @ev.CacheInvalidated(_) | @ev.CacheMiss(_) =>
-        // Honest cache invalidated modified target -> falls back to clean fresh oracle
-        ob2_fresh
+    }
+    @ev.CacheInvalidated(_) => {
+      cache_invalidations = cache_invalidations + 1
+      violations.push("unexpected-cache-invalidation:OB_1")
+      ToolError
+    }
+    @ev.CacheMiss(_) => {
+      violations.push("unexpected-cache-miss:OB_1")
+      ToolError
     }
   }
+  let ob1_fresh = q11_eval_mars_obligation_fresh(ob1_path, ob1_src)
+
+  // Evaluate OB_2: warm cache lookup (re-executing MARS independently on invalidation,
+  // never copying ob2_fresh) vs independent clean fresh MARS check
+  let ob2_cached : EvidenceVerdict = match
+    cache.lookup(
+      "OB_2",
+      current_reads=[r2_mod],
+      required_inputs=[ob2_path],
+    ) {
+    @ev.CacheHit(hit) => {
+      cache_hits = cache_hits + 1
+      parse_evidence_verdict(hit.receipt().result().as_str()).unwrap_or(
+        ToolError,
+      )
+    }
+    @ev.CacheInvalidated(_) => {
+      cache_invalidations = cache_invalidations + 1
+      q11_eval_mars_obligation_fresh(ob2_path, ob2_mod_src)
+    }
+    @ev.CacheMiss(_) => {
+      violations.push("unexpected-cache-miss:OB_2")
+      q11_eval_mars_obligation_fresh(ob2_path, ob2_mod_src)
+    }
+  }
+  let ob2_fresh = q11_eval_mars_obligation_fresh(ob2_path, ob2_mod_src)
 
   let entries : Array[CachedVsFreshEntry] = [
     {
@@ -1487,7 +1854,6 @@ pub fn run_cached_against_fresh_oracle(
       matched: ob2_cached == ob2_fresh,
     },
   ]
-  let violations : Array[String] = []
   let mut div = 0
   for e in entries {
     if !e.matched {
@@ -1502,7 +1868,11 @@ pub fn run_cached_against_fresh_oracle(
       )
     }
   }
-  let ok = @proofs.q11_ci_cached_vs_fresh_admissible(entries.length(), div)
+  if cache_hits < 1 {
+    violations.push("cache-never-hit")
+  }
+  let ok = @proofs.q11_ci_cached_vs_fresh_admissible(entries.length(), div) &&
+    violations.is_empty()
   {
     ok,
     verdict: if ok {
@@ -1512,6 +1882,8 @@ pub fn run_cached_against_fresh_oracle(
     },
     obligation_count: entries.length(),
     divergence_count: div,
+    cache_hits,
+    cache_invalidations,
     entries,
     violations,
   }

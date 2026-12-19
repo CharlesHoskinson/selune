@@ -935,6 +935,7 @@ fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
   let mut suite = "all"
   let mut expected_tsv_path = ""
   let mut modules_path = ""
+  let mut mars_file_path = ""
   let mut inject_unguarded = ""
   let mut inject_poisoned_cache = false
   let mut repo_root_hint = ""
@@ -953,6 +954,9 @@ fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--modules" && i + 1 < args.length() {
       modules_path = args[i + 1]
+      i = i + 2
+    } else if a == "--mars-file" && i + 1 < args.length() {
+      mars_file_path = args[i + 1]
       i = i + 2
     } else if a == "--inject-unguarded" && i + 1 < args.length() {
       inject_unguarded = trim_str(args[i + 1])
@@ -981,7 +985,7 @@ fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 run-ci-fault-suite [--suite all|planted-faults|forged-honest|cached-vs-fresh|module-isolation] [--expected-tsv <path>] [--modules <modules.json>] [--inject-unguarded <fault_id>] [--inject-poisoned-cache] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 run-ci-fault-suite [--suite all|planted-faults|forged-honest|cached-vs-fresh|module-isolation] [--expected-tsv <path>] [--mars-file <path.mars>] [--modules <modules.json>] [--inject-unguarded <fault_id>] [--inject-poisoned-cache] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for run-ci-fault-suite")
@@ -1064,6 +1068,8 @@ fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
 
   let mut cf_ok = true
   let mut cf_obligations = 0
+  let mut cf_cache_hits = 0
+  let mut cf_cache_invalidations = 0
   if run_cf {
     let rep = @checker.run_cached_against_fresh_oracle(
       live_tree,
@@ -1071,6 +1077,8 @@ fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
     )
     cf_ok = rep.ok
     cf_obligations = rep.obligation_count
+    cf_cache_hits = rep.cache_hits
+    cf_cache_invalidations = rep.cache_invalidations
     if !rep.ok {
       overall_ok = false
       for v in rep.violations {
@@ -1081,40 +1089,155 @@ fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
 
   let mut mi_ok = true
   if run_mi {
-    let mods : Array[@checker.ModuleImportSpec] = if modules_path != "" {
+    if mars_file_path != "" {
+      // W3-06: Exercise real MARS module loader + checker + isolation on disk
+      match parse_mars_file_res(mars_file_path) {
+        Err(e) => {
+          mi_ok = false
+          overall_ok = false
+          all_violations.push("mars-load-error: " + e)
+        }
+        Ok(doc) => {
+          let (ctx, _) = build_check_context_full(
+            mars_file_path, doc, true, None,
+          )
+          let check_res = @checker.check_document(doc, ctx)
+          if !check_res.ok {
+            mi_ok = false
+            overall_ok = false
+            all_violations.push(
+              "mars-check-error: diagnostics=" +
+              check_res.diagnostics.length().to_string(),
+            )
+          }
+          let rep = @checker.check_mars_document_module_isolation(
+            doc,
+            ctx.imported_modules,
+          )
+          if !rep.ok {
+            mi_ok = false
+            overall_ok = false
+            for v in rep.violations {
+              all_violations.push(v)
+            }
+          }
+        }
+      }
+    } else if modules_path != "" {
       let raw_m = @fs.read_file_to_string(modules_path) catch {
         _ =>
           return (2, "error: cannot read --modules '" + modules_path + "'")
       }
-      match q11_cli_parse_modules_json(raw_m) {
+      let mods = match q11_cli_parse_modules_json(raw_m) {
         Ok(ms) => ms
         Err(e) => return (2, "error: " + e)
       }
+      let rep = @checker.check_module_import_isolation(mods)
+      mi_ok = rep.ok
+      if !rep.ok {
+        overall_ok = false
+        for v in rep.violations {
+          all_violations.push(v)
+        }
+      }
     } else {
-      [
-        {
-          module_name: "CoreStatements",
-          role: @checker.StatementModule,
-          imports: [],
-        },
-        {
-          module_name: "ContractStatements",
-          role: @checker.StatementModule,
-          imports: ["CoreStatements"],
-        },
-        {
-          module_name: "ContractProofs",
-          role: @checker.ProofModule,
-          imports: ["CoreStatements", "ContractStatements"],
-        },
-      ]
-    }
-    let rep = @checker.check_module_import_isolation(mods)
-    mi_ok = rep.ok
-    if !rep.ok {
-      overall_ok = false
-      for v in rep.violations {
-        all_violations.push(v)
+      // W3-06: Default module-isolation suite exercises the REAL on-disk MARS
+      // loader (`parse_mars_file_res` + `build_check_context_full` + `check_document`
+      // + `check_mars_document_module_isolation`) on BOTH:
+      //   1. Honest proof module importing statement module -> MUST pass
+      //   2. Forbidden statement module importing proof module -> MUST fail with module-isolation-error
+      match host_mkdtemp("mars-q11-mi-") {
+        None => {
+          mi_ok = false
+          overall_ok = false
+          all_violations.push("module-isolation-tempdir-failed")
+        }
+        Some(tmp_dir) => {
+          let stmt_path = tmp_dir + "/core_statements.mars"
+          let proof_path = tmp_dir + "/contract_proofs.mars"
+          let bad_stmt_path = tmp_dir + "/bad_statements.mars"
+          let stmt_src =
+            #|mars 1.0
+            #|module CoreStatements version 1.0.0
+            #|requirement R_CORE:
+            #|  status open
+            #|  intent "Core contract statement"
+            #|end
+            #|
+          let stmt_sha = @syntax.parse_mars(stmt_path, stmt_src).source_sha256
+          let proof_src = "mars 1.0\nmodule ContractProofs version 1.0.0\nimport st from \"core_statements.mars\" sha256 \"" +
+            stmt_sha +
+            "\"\nevidence P_CORE:\n  kind test\n  label design\nend\n"
+          let proof_sha = @syntax.parse_mars(proof_path, proof_src).source_sha256
+          let bad_stmt_src = "mars 1.0\nmodule BadStatements version 1.0.0\nimport pf from \"contract_proofs.mars\" sha256 \"" +
+            proof_sha +
+            "\"\nrequirement S_BAD:\n  status open\n  intent \"Statement illegally importing proof module\"\nend\n"
+          let wrote_ok = try {
+            @fs.write_string_to_file(stmt_path, stmt_src)
+            @fs.write_string_to_file(proof_path, proof_src)
+            @fs.write_string_to_file(bad_stmt_path, bad_stmt_src)
+            true
+          } catch {
+            _ => false
+          }
+          if !wrote_ok {
+            mi_ok = false
+            overall_ok = false
+            all_violations.push("module-isolation-fixture-write-failed")
+          } else {
+            // Case 1: Honest proof -> statement MUST pass
+            match parse_mars_file_res(proof_path) {
+              Err(e) => {
+                mi_ok = false
+                overall_ok = false
+                all_violations.push("honest-mars-load-failed: " + e)
+              }
+              Ok(pdoc) => {
+                let (pctx, _) = build_check_context_full(
+                  proof_path, pdoc, true, None,
+                )
+                let pres = @checker.check_document(pdoc, pctx)
+                let piso = @checker.check_mars_document_module_isolation(
+                  pdoc,
+                  pctx.imported_modules,
+                )
+                if !pres.ok || !piso.ok {
+                  mi_ok = false
+                  overall_ok = false
+                  all_violations.push(
+                    "honest-proof-to-statement-mars-rejected",
+                  )
+                }
+              }
+            }
+            // Case 2: Forbidden statement -> proof MUST fail with module-isolation-error
+            match parse_mars_file_res(bad_stmt_path) {
+              Err(e) => {
+                mi_ok = false
+                overall_ok = false
+                all_violations.push("bad-mars-load-failed: " + e)
+              }
+              Ok(bdoc) => {
+                let (bctx, _) = build_check_context_full(
+                  bad_stmt_path, bdoc, true, None,
+                )
+                let bres = @checker.check_document(bdoc, bctx)
+                let biso = @checker.check_mars_document_module_isolation(
+                  bdoc,
+                  bctx.imported_modules,
+                )
+                if !bres.ok || biso.ok || biso.error_code != "module-isolation-error" {
+                  mi_ok = false
+                  overall_ok = false
+                  all_violations.push(
+                    "statement-to-proof-mars-not-rejected",
+                  )
+                }
+              }
+            }
+          }
+          host_rm_rf(tmp_dir)
+        }
       }
     }
   }
@@ -1151,6 +1274,10 @@ fn exec_run_ci_fault_suite(args : Array[String]) -> (Int32, String) {
     sb.write_string(if cf_ok { "true" } else { "false" })
     sb.write_string(",\"obligations\":")
     sb.write_string(cf_obligations.to_string())
+    sb.write_string(",\"cache_hits\":")
+    sb.write_string(cf_cache_hits.to_string())
+    sb.write_string(",\"cache_invalidations\":")
+    sb.write_string(cf_cache_invalidations.to_string())
     sb.write_string("},\"module_isolation\":{\"ran\":")
     sb.write_string(if run_mi { "true" } else { "false" })
     sb.write_string(",\"ok\":")

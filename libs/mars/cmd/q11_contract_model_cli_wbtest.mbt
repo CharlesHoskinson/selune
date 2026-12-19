@@ -226,7 +226,9 @@ test "T12 CLI: run-ci-fault-suite all suites pass and negative controls reject u
   }
   assert_true(out_all.contains("\"ok\":true"))
   assert_true(out_all.contains("\"verdict\":\"passed\""))
-  assert_true(out_all.contains("\"fault_count\":13"))
+  assert_true(out_all.contains("\"fault_count\":14"))
+  assert_true(out_all.contains("\"cache_hits\":1"))
+  assert_true(out_all.contains("\"cache_invalidations\":1"))
 
   // Q11-22 negative: injected unguarded fault rejected (rc=1)
   let (rc_ung, out_ung) = exec_mars_inproc([
@@ -252,6 +254,51 @@ test "T12 CLI: run-ci-fault-suite all suites pass and negative controls reject u
   ])
   assert_eq(rc_iso, 1)
   assert_true(out_iso.contains("module-isolation-error"))
+
+  // W3-06: Real on-disk .mars loader module isolation via --mars-file (honest proof->statement passes, statement->proof fails)
+  let p_stmt_mars = tmp + "/core_stmt.mars"
+  let p_proof_mars = tmp + "/core_proof.mars"
+  let p_bad_stmt_mars = tmp + "/bad_stmt.mars"
+  let stmt_src =
+    #|mars 1.0
+    #|module CliStmt version 1.0.0
+    #|requirement R_CLI:
+    #|  status open
+    #|  intent "CLI statement"
+    #|end
+    #|
+  let stmt_sha = @syntax.parse_mars(p_stmt_mars, stmt_src).source_sha256
+  let proof_src = "mars 1.0\nmodule CliProof version 1.0.0\nimport st from \"core_stmt.mars\" sha256 \"" +
+    stmt_sha +
+    "\"\nevidence P_CLI:\n  kind test\n  label design\nend\n"
+  let proof_sha = @syntax.parse_mars(p_proof_mars, proof_src).source_sha256
+  let bad_stmt_src = "mars 1.0\nmodule CliBadStmt version 1.0.0\nimport pf from \"core_proof.mars\" sha256 \"" +
+    proof_sha +
+    "\"\nrequirement S_CLI_BAD:\n  status open\n  intent \"CLI bad statement importing proof\"\nend\n"
+  @fs.write_string_to_file(p_stmt_mars, stmt_src) catch {
+    _ => fail("write stmt mars failed")
+  }
+  @fs.write_string_to_file(p_proof_mars, proof_src) catch {
+    _ => fail("write proof mars failed")
+  }
+  @fs.write_string_to_file(p_bad_stmt_mars, bad_stmt_src) catch {
+    _ => fail("write bad stmt mars failed")
+  }
+  let (rc_mi_ok, out_mi_ok) = exec_mars_inproc([
+    "mars1", "run-ci-fault-suite", "--suite", "module-isolation", "--mars-file",
+    p_proof_mars, "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_mi_ok != 0 {
+    host_rm_rf(tmp)
+    fail("expected --mars-file honest proof->statement to pass: " + out_mi_ok)
+  }
+  assert_true(out_mi_ok.contains("\"ok\":true"))
+  let (rc_mi_bad, out_mi_bad) = exec_mars_inproc([
+    "mars1", "run-ci-fault-suite", "--suite", "module-isolation", "--mars-file",
+    p_bad_stmt_mars, "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_mi_bad, 1)
+  assert_true(out_mi_bad.contains("module-isolation-error"))
   host_rm_rf(tmp)
 }
 

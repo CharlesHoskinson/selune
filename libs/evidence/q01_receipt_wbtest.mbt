@@ -2454,3 +2454,77 @@ test "W1-06b: unrelated subject and changed tree_oid rejected; exact matching Au
     ),
   )
 }
+
+///|
+test "W3-06: ReceiptCacheV2::put_poisoned serves stale verified entry despite changed read set" {
+  let issuers = IssuerRegistry::new()
+  issuers.register_backend_lane("mars-ci-backend")
+  let catalog = TrustCatalog::new(
+    catalog_name="default",
+    catalog_sha256="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  )
+  let gate = GateVerifier::new(issuers~, trust_catalog=catalog)
+  let store = AttachmentStore::new()
+  let rs_orig = ReadStore::new()
+  let r_orig = rs_orig.store_utf8(path="ob2.mars", "mars 1.0\nmodule Ob2 version 1.0.0\n")
+  let rec = match
+    ReceiptV2::create(
+      kind=Evidence,
+      result=Passed,
+      evidence_level=L2,
+      tree=q01_test_tree(),
+      dirty_count=0,
+      row="OB_2",
+      method_name="mars-check",
+      backend="mars1",
+      checker_digest="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      toolchain_digest="tc:sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      limits={ timeout_s: 30, memory_mb: Some(256), cpu_cores: Some(1) },
+      reads=[r_orig],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "mars-ci-backend", role: BackendLane },
+      provenance={
+        started_at: "2026-12-19T12:00:00Z",
+        finished_at: "2026-12-19T12:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "check", "ob2.mars"],
+        host: "local",
+      },
+    ) {
+    Ok(r) => r
+    Err(e) => fail("create failed: " + @debug.to_string(e))
+  }
+  let raw = rec.to_canonical_bytes()
+  let vr = match
+    gate.ingest_receipt_bytes(
+      raw,
+      attachment_store=store,
+      expected_envelope_sha256=sha256_bytes_hex(raw),
+      read_store=Some(rs_orig),
+    ) {
+    Ok(v) => v
+    Err(e) => fail("ingest failed: " + @debug.to_string(e))
+  }
+  let rs_mod = ReadStore::new()
+  let r_mod = rs_mod.store_utf8(path="ob2.mars", "BROKEN")
+  let cache = ReceiptCacheV2::new()
+  match cache.store("OB_2", vr) {
+    Ok(_) => ()
+    Err(e) => fail("store failed: " + @debug.to_string(e))
+  }
+  // Honest cache invalidates on modified read
+  assert_true(
+    cache.lookup("OB_2", current_reads=[r_mod], required_inputs=["ob2.mars"])
+    is CacheInvalidated(_),
+  )
+  // Poisoned cache serves stale Passed entry directly from the cache store
+  cache.put_poisoned("OB_2", vr)
+  match
+    cache.lookup("OB_2", current_reads=[r_mod], required_inputs=["ob2.mars"]) {
+    CacheHit(hit) => assert_eq(hit.receipt().result(), Passed)
+    other => fail("expected poisoned CacheHit, got: " + @debug.to_string(other))
+  }
+}

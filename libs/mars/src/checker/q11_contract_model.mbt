@@ -1888,10 +1888,10 @@ pub fn check_row_joint_given_witness(
           }
         }
       }
-      let err = if chk.error_reason != "" {
-        chk.error_reason
-      } else if !kind_is_joint {
+      let err = if chk.decoded_ok && !kind_is_joint {
         "witness-kind-mismatch"
+      } else if chk.error_reason != "" {
+        chk.error_reason
       } else if !missing.is_empty() {
         "joint-witness-incomplete-given-coverage"
       } else if !consistent {
@@ -2852,6 +2852,9 @@ fn q11_walk_node(
   let self_failed = q11_row_is_failed(row)
   let mut self_unsatisfied = false
   if reached_via_given {
+    if self_failed {
+      st.error_codes.push("failed-given-premise-precedence")
+    }
     if row.is_named_assumption {
       if q11_row_is_authorized_listed_assumption(row, st.auth_set) {
         st.active_assumptions_set[row.id] = true
@@ -3032,6 +3035,7 @@ fn q11_walk_node(
           if all_members_failed {
             // Q11-10: Every member of undischarged USES ANY group reached a failed row
             st.any_undischarged_group_all_failed = true
+            st.error_codes.push("all-undischarged-uses-any-failed")
             child_active_failed = true
           } else {
             // Mixed undischarged group (e.g. one failed + one owed) does NOT trigger Q11-09 or Q11-10!
@@ -4192,6 +4196,151 @@ pub fn check_module_import_isolation(
       "module-isolation-error"
     },
     violations,
+  }
+}
+
+///|
+/// Infer a MARS module's isolation role (`StatementModule`, `ProofModule`, or
+/// `OrdinaryModule`) directly from a parsed `@syntax.MarsDocument` (`Q11-23`, `W3-06`).
+/// Explicit `x-module.role` takes precedence; otherwise any `lean-import` directive,
+/// `evidence` block, or block field `proof`/`witness`/`drop` marks `ProofModule`,
+/// while pure `requirement`/`assumption` modules classify as `StatementModule`.
+pub fn infer_mars_document_module_role(
+  doc : @syntax.MarsDocument,
+) -> MarsModuleRole {
+  for blk in doc.blocks {
+    for f in blk.fields {
+      if f.key == "x-module.role" && !f.raw_args.is_empty() {
+        let role_raw = q11_trim(f.raw_args[0]).replace(old="\"", new="")
+        if role_raw == "proof" {
+          return ProofModule
+        } else if role_raw == "statement" {
+          return StatementModule
+        } else if role_raw == "ordinary" {
+          return OrdinaryModule
+        }
+      }
+    }
+  }
+  for d in doc.directives {
+    if d.kind == "lean-import" {
+      return ProofModule
+    }
+  }
+  let mut has_stmt_block = false
+  for blk in doc.blocks {
+    if blk.kind == "evidence" {
+      return ProofModule
+    }
+    if blk.kind == "requirement" || blk.kind == "assumption" {
+      has_stmt_block = true
+    }
+    for f in blk.fields {
+      if f.key == "proof" || f.key == "witness" || f.key == "drop" {
+        return ProofModule
+      }
+    }
+  }
+  if has_stmt_block {
+    StatementModule
+  } else {
+    OrdinaryModule
+  }
+}
+
+///|
+/// Q11-23 / W3-06: Exercise module-import isolation directly on real parsed
+/// `@syntax.MarsDocument` and recursively loaded `ImportedModule` artifacts from
+/// the MARS loader. Fails closed on parse diagnostics or unresolved `import` directives.
+pub fn check_mars_document_module_isolation(
+  root_doc : @syntax.MarsDocument,
+  imported_modules : Array[ImportedModule],
+) -> ModuleIsolationReport {
+  let pre_violations : Array[String] = []
+  if !root_doc.diagnostics.is_empty() {
+    pre_violations.push(
+      "mars-parse-error: root module '" + root_doc.name + "' has parse diagnostics",
+    )
+  }
+  for im in imported_modules {
+    if !im.doc.diagnostics.is_empty() {
+      pre_violations.push(
+        "mars-parse-error: imported module '" +
+        im.module_name +
+        "' has parse diagnostics",
+      )
+    }
+  }
+  let by_prefix : Map[String, ImportedModule] = Map([])
+  for im in imported_modules {
+    by_prefix[im.prefix] = im
+  }
+  let specs : Array[ModuleImportSpec] = []
+  let root_name = if root_doc.name != "" { root_doc.name } else { "<root>" }
+  let root_imports : Array[String] = []
+  for d in root_doc.directives {
+    if d.kind == "import" {
+      let expected_prefix = d.alias_name + "."
+      match by_prefix.get(expected_prefix) {
+        Some(im) => root_imports.push(im.module_name)
+        None =>
+          pre_violations.push(
+            "unresolved-mars-import: module '" +
+            root_name +
+            "' import alias '" +
+            d.alias_name +
+            "' was not loaded",
+          )
+      }
+    }
+  }
+  specs.push({
+    module_name: root_name,
+    role: infer_mars_document_module_role(root_doc),
+    imports: root_imports,
+  })
+  for im in imported_modules {
+    let im_imports : Array[String] = []
+    for d in im.doc.directives {
+      if d.kind == "import" {
+        let expected_prefix = im.prefix + d.alias_name + "."
+        match by_prefix.get(expected_prefix) {
+          Some(child) => im_imports.push(child.module_name)
+          None =>
+            pre_violations.push(
+              "unresolved-mars-import: module '" +
+              im.module_name +
+              "' import alias '" +
+              d.alias_name +
+              "' was not loaded",
+            )
+        }
+      }
+    }
+    specs.push({
+      module_name: im.module_name,
+      role: infer_mars_document_module_role(im.doc),
+      imports: im_imports,
+    })
+  }
+  let iso_rep = check_module_import_isolation(specs)
+  if pre_violations.is_empty() {
+    iso_rep
+  } else {
+    let all_v = pre_violations.copy()
+    for v in iso_rep.violations {
+      all_v.push(v)
+    }
+    {
+      ok: false,
+      verdict: Failed,
+      error_code: if !iso_rep.ok {
+        iso_rep.error_code
+      } else {
+        "module-isolation-error"
+      },
+      violations: all_v,
+    }
   }
 }
 

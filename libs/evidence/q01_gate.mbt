@@ -1313,16 +1313,30 @@ pub(all) enum CacheLookupResult {
 /// Fail-closed read-set aware Receipt cache for `silverfire-evidence/2` (Q01-15, Q01-16).
 pub struct ReceiptCacheV2 {
   priv entries : Map[String, VerifiedReceipt]
+  priv poisoned : Map[String, VerifiedReceipt]
 }
 
 ///|
 pub fn ReceiptCacheV2::new() -> ReceiptCacheV2 {
-  { entries: Map([]) }
+  { entries: Map([]), poisoned: Map([]) }
 }
 
 ///|
 pub fn ReceiptCacheV2::size(self : ReceiptCacheV2) -> Int {
   self.entries.length()
+}
+
+///|
+/// Inject a genuinely poisoned stale cache entry into the cache store itself
+/// for CI negative-control testing (`Q11-21`, `W3-06`). Subsequent `lookup` on
+/// `cache_key` returns `CacheHit(stale_verified)` bypassing freshness checks so
+/// the cached-vs-fresh comparator must catch the real cache-store divergence.
+pub fn ReceiptCacheV2::put_poisoned(
+  self : ReceiptCacheV2,
+  cache_key : String,
+  stale_verified : VerifiedReceipt,
+) -> Unit {
+  self.poisoned[cache_key] = stale_verified
 }
 
 ///|
@@ -1356,6 +1370,10 @@ pub fn ReceiptCacheV2::lookup(
   current_reads~ : Array[ReadEntry],
   required_inputs~ : Array[String],
 ) -> CacheLookupResult {
+  match self.poisoned.get(cache_key) {
+    Some(stale) => return CacheHit(stale)
+    None => ()
+  }
   let cached = match self.entries.get(cache_key) {
     None => return CacheMiss(cache_key)
     Some(v) => v
