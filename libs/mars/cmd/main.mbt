@@ -4524,6 +4524,12 @@ fn exec_check_packaging(args : Array[String]) -> (Int32, String) {
     sb.write_string(consumer_manifests_checked.to_string())
     sb.write_string(",\"consumer_manifests_ok\":")
     sb.write_string(if consumer_manifests_ok { "true" } else { "false" })
+    let discovered_consumer_names : Array[String] = []
+    for cu in consumer_usages {
+      discovered_consumer_names.push(cu.0)
+    }
+    sb.write_string(",\"discovered_consumers\":")
+    write_json_str_array(sb, discovered_consumer_names)
     sb.write_string(",\"discovered_used_silverfire_modules\":")
     write_json_str_array(sb, discovered_used_core)
     sb.write_string(",\"staged_prefix_checked\":")

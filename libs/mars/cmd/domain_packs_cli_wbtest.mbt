@@ -671,11 +671,16 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   assert_true(empty_out.contains("hoskinson/agentic_mars"))
   assert_true(empty_out.contains("hoskinson/selune_coordinator"))
 
+  let all_consumers_json = "[\"hoskinson/agentic_cache\",\"hoskinson/agentic_cli\",\"hoskinson/agentic_mcp\",\"hoskinson/agentic_validate\",\"hoskinson/selune_warden\",\"hoskinson/silverfire_dbos_adapter\"]"
+  let other_consumers_no_cli_json = "[\"hoskinson/agentic_cache\",\"hoskinson/agentic_mcp\",\"hoskinson/agentic_validate\",\"hoskinson/selune_warden\",\"hoskinson/silverfire_dbos_adapter\"]"
+
   // 2. NEGATIVE: drop ONE real pin (hoskinson/agentic_evidence) -> MUST fail closed with missing-consumer-pin!
   let drop_ev_p = tmp + "/drop_evidence.json"
   @fs.write_string_to_file(
     drop_ev_p,
-    "{\"consumer_name\":\"selune-consumers\",\"pins\":[" +
+    "{\"consumer_name\":\"selune-consumers\",\"covered_consumers\":" +
+    all_consumers_json +
+    ",\"pins\":[" +
     pin_mars +
     "," +
     pin_id +
@@ -703,7 +708,9 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   let drop_coord_p = tmp + "/drop_coordinator.json"
   @fs.write_string_to_file(
     drop_coord_p,
-    "{\"consumer_name\":\"selune-consumers\",\"pins\":[" +
+    "{\"consumer_name\":\"selune-consumers\",\"covered_consumers\":" +
+    all_consumers_json +
+    ",\"pins\":[" +
     pin_mars +
     "," +
     pin_ev +
@@ -727,9 +734,9 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   assert_true(dc_out.contains("hoskinson/selune_coordinator"))
 
   // 4. NEGATIVE: per-consumer manifest for hoskinson/agentic_cli omitting hoskinson/agentic_toolchain
-  // even when another manifest pins toolchain -> per-consumer completeness MUST reject!
+  // even when another manifest pins ALL 5 modules for the other consumers -> per-consumer completeness MUST reject!
   let partial_cli_p = tmp + "/partial_cli.json"
-  let rest_p = tmp + "/rest_pins.json"
+  let rest_bound_p = tmp + "/rest_bound_pins.json"
   @fs.write_string_to_file(
     partial_cli_p,
     "{\"consumer_name\":\"hoskinson/agentic_cli\",\"pins\":[" +
@@ -744,9 +751,15 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
     }
   }
   @fs.write_string_to_file(
-    rest_p,
-    "{\"consumer_name\":\"other-consumers\",\"pins\":[" +
+    rest_bound_p,
+    "{\"consumer_name\":\"other-consumers\",\"covered_consumers\":" +
+    other_consumers_no_cli_json +
+    ",\"pins\":[" +
+    pin_mars +
+    "," +
     pin_ev +
+    "," +
+    pin_id +
     "," +
     pin_tc +
     "," +
@@ -755,24 +768,142 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   ) catch {
     _ => {
       cleanup()
-      fail("write rest_pins.json failed")
+      fail("write rest_bound_pins.json failed")
     }
   }
   let (pcli_rc, pcli_out) = exec_mars_inproc([
     "mars1", "check-packaging", "--repo", "../..", "--engines",
     "--static-only", "--consumer-manifest", partial_cli_p,
-    "--consumer-manifest", rest_p, "--format", "json",
+    "--consumer-manifest", rest_bound_p, "--format", "json",
   ])
   assert_true(pcli_rc != 0)
   assert_true(pcli_out.contains("missing-consumer-pin"))
   assert_true(pcli_out.contains("hoskinson/agentic_toolchain"))
 
-  // 5. POSITIVE on REAL repository layout: complete consumer pin manifest covering ALL discovered
-  // used Silverfire core modules AND default real `--frozen` builds of all 7 core modules PASS!
+  // 5. NEGATIVE (W2-13 fu — Astra's exact rename attack): rename the incomplete hoskinson/agentic_cli
+  // manifest to "unrelated-consumer" while keeping the second manifest covering overlapping pins -> MUST fail closed!
+  let renamed_cli_p = tmp + "/renamed_unrelated.json"
+  @fs.write_string_to_file(
+    renamed_cli_p,
+    "{\"consumer_name\":\"unrelated-consumer\",\"pins\":[" +
+    pin_mars +
+    "," +
+    pin_id +
+    "]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write renamed_unrelated.json failed")
+    }
+  }
+  let (ren_rc, ren_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--static-only", "--consumer-manifest", renamed_cli_p,
+    "--consumer-manifest", rest_bound_p, "--format", "json",
+  ])
+  assert_true(ren_rc != 0)
+  assert_true(ren_out.contains("\"consumer_manifests_ok\":false"))
+  assert_true(ren_out.contains("unrecognized-consumer-manifest"))
+
+  // 6. NEGATIVE (W2-13 fu — missing consumer with overlapping pins): omit ONE discovered consumer
+  // (hoskinson/agentic_cli) from covered_consumers while pinning ALL 5 core modules -> MUST fail closed with uncovered-consumer!
+  let (miss_c_rc, miss_c_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--static-only", "--consumer-manifest", rest_bound_p, "--format", "json",
+  ])
+  assert_true(miss_c_rc != 0)
+  assert_true(miss_c_out.contains("\"consumer_manifests_ok\":false"))
+  assert_true(miss_c_out.contains("uncovered-consumer"))
+  assert_true(miss_c_out.contains("hoskinson/agentic_cli"))
+
+  // 7. NEGATIVE (W2-13 fu — unbound aggregate name): old {"consumer_name":"selune-consumers"} WITHOUT
+  // explicit covered_consumers MUST fail closed even with all 5 pins!
+  let unbound_p = tmp + "/unbound_aggregate.json"
+  @fs.write_string_to_file(
+    unbound_p,
+    "{\"consumer_name\":\"selune-consumers\",\"pins\":[" +
+    pin_mars +
+    "," +
+    pin_ev +
+    "," +
+    pin_id +
+    "," +
+    pin_tc +
+    "," +
+    pin_coord +
+    "]}",
+  ) catch {
+    _ => {
+      cleanup()
+      fail("write unbound_aggregate.json failed")
+    }
+  }
+  let (ub_rc, ub_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines",
+    "--static-only", "--consumer-manifest", unbound_p, "--format", "json",
+  ])
+  assert_true(ub_rc != 0)
+  assert_true(ub_out.contains("unrecognized-consumer-manifest"))
+
+  // 8. POSITIVE 1 (W2-13 fu): independently constructed PER-CONSUMER manifests (one per discovered
+  // consumer with exact on-disk pins) -> PASSES!
+  let m_cache = tmp + "/m_cache.json"
+  let m_cli = tmp + "/m_cli.json"
+  let m_mcp = tmp + "/m_mcp.json"
+  let m_val = tmp + "/m_validate.json"
+  let m_warden = tmp + "/m_warden.json"
+  let m_dbos = tmp + "/m_dbos.json"
+  @fs.write_string_to_file(
+    m_cache,
+    "{\"consumer_name\":\"hoskinson/agentic_cache\",\"pins\":[" + pin_ev + "]}",
+  ) catch { _ => fail("write m_cache failed") }
+  @fs.write_string_to_file(
+    m_cli,
+    "{\"consumer_name\":\"hoskinson/agentic_cli\",\"pins\":[" +
+    pin_mars + "," + pin_id + "," + pin_tc + "," + pin_ev + "]}",
+  ) catch { _ => fail("write m_cli failed") }
+  @fs.write_string_to_file(
+    m_mcp,
+    "{\"consumer_name\":\"hoskinson/agentic_mcp\",\"pins\":[" +
+    pin_mars + "," + pin_id + "," + pin_tc + "," + pin_ev + "]}",
+  ) catch { _ => fail("write m_mcp failed") }
+  @fs.write_string_to_file(
+    m_val,
+    "{\"consumer_name\":\"hoskinson/agentic_validate\",\"pins\":[" + pin_ev + "]}",
+  ) catch { _ => fail("write m_validate failed") }
+  @fs.write_string_to_file(
+    m_warden,
+    "{\"consumer_name\":\"hoskinson/selune_warden\",\"pins\":[" +
+    pin_ev + "," + pin_coord + "]}",
+  ) catch { _ => fail("write m_warden failed") }
+  @fs.write_string_to_file(
+    m_dbos,
+    "{\"consumer_name\":\"hoskinson/silverfire_dbos_adapter\",\"pins\":[" +
+    pin_ev + "," + pin_coord + "]}",
+  ) catch { _ => fail("write m_dbos failed") }
+  let (pc_rc, pc_out) = exec_mars_inproc([
+    "mars1", "check-packaging", "--repo", "../..", "--engines", "--static-only",
+    "--consumer-manifest", m_cache, "--consumer-manifest", m_cli,
+    "--consumer-manifest", m_mcp, "--consumer-manifest", m_val,
+    "--consumer-manifest", m_warden, "--consumer-manifest", m_dbos,
+    "--format", "json",
+  ])
+  if pc_rc != 0 {
+    cleanup()
+    fail("expected per-consumer manifests on real repo to pass, got: " + pc_out)
+  }
+  assert_true(pc_out.contains("\"ok\":true"))
+  assert_true(pc_out.contains("\"consumer_manifests_checked\":6"))
+  assert_true(pc_out.contains("\"consumer_manifests_ok\":true"))
+
+  // 9. POSITIVE 2 on REAL repository layout: explicitly bound aggregate consumer pin manifest
+  // covering EVERY discovered consumer AND default real `--frozen` builds of all 7 core modules PASS!
   let complete_p = tmp + "/complete_pins.json"
   @fs.write_string_to_file(
     complete_p,
-    "{\"consumer_name\":\"selune-consumers\",\"pins\":[" +
+    "{\"consumer_name\":\"selune-consumers\",\"covered_consumers\":" +
+    all_consumers_json +
+    ",\"pins\":[" +
     pin_mars +
     "," +
     pin_ev +

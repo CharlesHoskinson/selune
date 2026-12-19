@@ -456,6 +456,7 @@ pub(all) struct ConsumerModulePin {
 #derive(Eq, @debug.Debug)
 pub(all) struct ConsumerPinManifest {
   consumer_name : String
+  covered_consumers : Array[String]
   pins : Array[ConsumerModulePin]
 }
 

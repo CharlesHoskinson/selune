@@ -651,6 +651,7 @@ test "Q06-03, Q06-04, Q06-05, Q06-07: frozen build, exact consumer pins, staged 
     validate_consumer_module_pins(
       {
         consumer_name: "selune-cli",
+        covered_consumers: ["selune-cli"],
         pins: [
           {
             module_path: "libs/mars",
@@ -670,6 +671,7 @@ test "Q06-03, Q06-04, Q06-05, Q06-07: frozen build, exact consumer pins, staged 
     validate_consumer_module_pins(
       {
         consumer_name: "selune-cli",
+        covered_consumers: ["selune-cli"],
         pins: [
           {
             module_path: "libs/mars",
@@ -688,6 +690,7 @@ test "Q06-03, Q06-04, Q06-05, Q06-07: frozen build, exact consumer pins, staged 
     validate_consumer_module_pins(
       {
         consumer_name: "selune-cli",
+        covered_consumers: ["selune-cli"],
         pins: [
           {
             module_path: "libs/mars",
@@ -706,6 +709,7 @@ test "Q06-03, Q06-04, Q06-05, Q06-07: frozen build, exact consumer pins, staged 
     validate_consumer_module_pins(
       {
         consumer_name: "selune-cli",
+        covered_consumers: ["selune-cli"],
         pins: [
           {
             module_path: "libs/mars",
@@ -967,6 +971,7 @@ test "W2-13 r3: consumer pin completeness against discovered Silverfire core imp
   // Missing one used module (dropping hoskinson/agentic_evidence) -> MUST fail closed!
   let partial : ConsumerPinManifest = {
     consumer_name: "hoskinson/agentic_cli",
+    covered_consumers: ["hoskinson/agentic_cli"],
     pins: [
       {
         module_path: "libs/mars",
@@ -996,9 +1001,116 @@ test "W2-13 r3: consumer pin completeness against discovered Silverfire core imp
     }
   }
 
-  // Complete manifest covering every discovered used Silverfire module -> PASSES!
+  // W2-13 fu Negative control 1 (Astra rename attack): renaming incomplete CLI manifest to
+  // "unrelated-consumer" while keeping a second manifest covering overlapping pins MUST fail closed!
+  let renamed_unrelated : ConsumerPinManifest = {
+    consumer_name: "unrelated-consumer",
+    covered_consumers: ["unrelated-consumer"],
+    pins: [
+      {
+        module_path: "libs/mars",
+        module_name: "hoskinson/agentic_mars",
+        exact_version: "1.1.0",
+        digest_sha256: sha1,
+      },
+    ],
+  }
+  let cache_only : ConsumerPinManifest = {
+    consumer_name: "hoskinson/agentic_cache",
+    covered_consumers: ["hoskinson/agentic_cache"],
+    pins: [
+      {
+        module_path: "libs/mars",
+        module_name: "hoskinson/agentic_mars",
+        exact_version: "1.1.0",
+        digest_sha256: sha1,
+      },
+      {
+        module_path: "libs/evidence",
+        module_name: "hoskinson/agentic_evidence",
+        exact_version: "0.1.0",
+        digest_sha256: sha2,
+      },
+    ],
+  }
+  match
+    validate_consumer_pin_manifests_complete(
+      [renamed_unrelated, cache_only],
+      resolved,
+      usages,
+    ) {
+    Ok(_) => fail("renamed unrelated manifest must fail closed")
+    Err(e) => assert_true(e.contains("unrecognized-consumer-manifest"))
+  }
+
+  // W2-13 fu Negative control 2 (missing consumer with overlapping pins):
+  // cache_only pins BOTH mars and evidence, yet omits hoskinson/agentic_cli -> MUST fail closed with uncovered-consumer!
+  match validate_consumer_pin_manifests_complete([cache_only], resolved, usages) {
+    Ok(_) => fail("omitting a discovered consumer must fail closed even when pins overlap")
+    Err(e) => {
+      assert_true(e.contains("uncovered-consumer"))
+      assert_true(e.contains("hoskinson/agentic_cli"))
+    }
+  }
+
+  // W2-13 fu Negative control 3 (unbound aggregate name without covered_consumers):
+  // "selune-consumers" without explicit covered_consumers -> MUST fail closed!
+  let unbound_agg : ConsumerPinManifest = {
+    consumer_name: "selune-consumers",
+    covered_consumers: ["selune-consumers"],
+    pins: [
+      {
+        module_path: "libs/mars",
+        module_name: "hoskinson/agentic_mars",
+        exact_version: "1.1.0",
+        digest_sha256: sha1,
+      },
+      {
+        module_path: "libs/evidence",
+        module_name: "hoskinson/agentic_evidence",
+        exact_version: "0.1.0",
+        digest_sha256: sha2,
+      },
+    ],
+  }
+  match validate_consumer_pin_manifests_complete([unbound_agg], resolved, usages) {
+    Ok(_) => fail("unbound aggregate manifest without covered_consumers must fail closed")
+    Err(e) => assert_true(e.contains("unrecognized-consumer-manifest"))
+  }
+
+  // W2-13 fu Positive control 1: per-consumer manifests explicitly covering EVERY discovered consumer -> PASSES!
+  let cli_full : ConsumerPinManifest = {
+    consumer_name: "hoskinson/agentic_cli",
+    covered_consumers: ["hoskinson/agentic_cli"],
+    pins: [
+      {
+        module_path: "libs/mars",
+        module_name: "hoskinson/agentic_mars",
+        exact_version: "1.1.0",
+        digest_sha256: sha1,
+      },
+      {
+        module_path: "libs/evidence",
+        module_name: "hoskinson/agentic_evidence",
+        exact_version: "0.1.0",
+        digest_sha256: sha2,
+      },
+    ],
+  }
+  match
+    validate_consumer_pin_manifests_complete(
+      [cli_full, cache_only],
+      resolved,
+      usages,
+    ) {
+    Ok(_) => ()
+    Err(e) => fail("expected complete per-consumer manifests to pass: " + e)
+  }
+
+  // W2-13 fu Positive control 2: explicitly bound aggregate manifest listing EVERY discovered consumer -> PASSES!
   let complete : ConsumerPinManifest = {
     consumer_name: "selune-consumers",
+    covered_consumers: ["hoskinson/agentic_cache", "hoskinson/agentic_cli"],
     pins: [
       {
         module_path: "libs/mars",
@@ -1016,6 +1128,6 @@ test "W2-13 r3: consumer pin completeness against discovered Silverfire core imp
   }
   match validate_consumer_pin_manifests_complete([complete], resolved, usages) {
     Ok(_) => ()
-    Err(e) => fail("expected complete consumer manifest to pass: " + e)
+    Err(e) => fail("expected explicitly bound aggregate consumer manifest to pass: " + e)
   }
 }

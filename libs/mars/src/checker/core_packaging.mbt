@@ -997,6 +997,7 @@ pub(all) struct ConsumerModulePin {
 #derive(Eq, @debug.Debug)
 pub(all) struct ConsumerPinManifest {
   consumer_name : String
+  covered_consumers : Array[String]
   pins : Array[ConsumerModulePin]
 }
 
@@ -1235,15 +1236,18 @@ pub fn aggregate_used_silverfire_modules(
 }
 
 ///|
-/// Enforce fail-closed completeness across all supplied Selune consumer pin
-/// manifests (`Q06-04`, `W2-13`):
+/// Enforce fail-closed per-consumer pin completeness across all supplied Selune
+/// consumer pin manifests (`Q06-04`, `W2-13`):
 /// 1. Empty manifest list is ALWAYS rejected (`Q06-04[missing-consumer-manifest]`).
-/// 2. Every manifest is verified via `validate_consumer_module_pins`; when
-///    `manifest.consumer_name` matches a discovered consumer in `consumer_usages`,
-///    that consumer's exact imported Silverfire modules are enforced per-manifest.
-/// 3. Repository-wide completeness: EVERY discovered Silverfire core module used
-///    by any non-core consumer MUST be covered by a verified pin across the
-///    supplied manifests (`Q06-04[missing-consumer-pin]`).
+/// 2. Every manifest explicitly names the discovered consumer(s) it covers via
+///    `covered_consumers` (defaulting to `[consumer_name]`). Any manifest naming a
+///    consumer NOT present among discovered repo consumers is rejected fail-closed
+///    (`Q06-04[unrecognized-consumer-manifest]`)!
+/// 3. For EVERY consumer `C` named by a manifest, THAT manifest's OWN pins MUST
+///    cover ALL of `used_modules(C)` (NEVER borrowing pins from another manifest).
+/// 4. For EVERY discovered consumer `C` in `consumer_usages`, at least one manifest
+///    MUST explicitly name and cover `C` (`Q06-04[uncovered-consumer]`) — even if
+///    another manifest happens to pin overlapping Silverfire core modules!
 pub fn validate_consumer_pin_manifests_complete(
   manifests : Array[ConsumerPinManifest],
   resolved : Map[String, ResolvedCoreModulePin],
@@ -1262,24 +1266,88 @@ pub fn validate_consumer_pin_manifests_complete(
       "])",
     )
   }
+  if consumer_usages.is_empty() {
+    for manifest in manifests {
+      match
+        validate_consumer_module_pins(
+          manifest,
+          resolved,
+          used_silverfire_modules=[],
+        ) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+    return Ok(())
+  }
   let usage_by_consumer : Map[String, Array[String]] = Map([])
   for entry in consumer_usages {
     usage_by_consumer[entry.0] = entry.1
   }
+  let covered_consumers_map : Map[String, Bool] = Map([])
   let covered_core_mods : Map[String, Bool] = Map([])
   for manifest in manifests {
-    let per_consumer_used = usage_by_consumer.get(manifest.consumer_name).unwrap_or([])
-    match
-      validate_consumer_module_pins(
-        manifest,
-        resolved,
-        used_silverfire_modules=per_consumer_used,
-      ) {
-      Ok(_) =>
-        for pin in manifest.pins {
-          covered_core_mods[pin.module_name] = true
+    if dp_is_blank(manifest.consumer_name) {
+      return Err("Q06-04: consumer_name must be non-empty")
+    }
+    let targets : Array[String] = if manifest.covered_consumers.is_empty() {
+      [manifest.consumer_name]
+    } else {
+      manifest.covered_consumers
+    }
+    for target_c in targets {
+      let tc = target_c.trim().to_owned()
+      if dp_is_blank(tc) {
+        return Err(
+          "Q06-04[unrecognized-consumer-manifest]: manifest '" +
+          manifest.consumer_name +
+          "' contains blank entry in covered_consumers",
+        )
+      }
+      let per_consumer_used = match usage_by_consumer.get(tc) {
+        Some(u) => u
+        None =>
+          return Err(
+            "Q06-04[unrecognized-consumer-manifest]: manifest '" +
+            manifest.consumer_name +
+            "' names unrecognized consumer '" +
+            tc +
+            "' (not in discovered repo consumers)",
+          )
+      }
+      match
+        validate_consumer_module_pins(
+          manifest,
+          resolved,
+          used_silverfire_modules=per_consumer_used,
+        ) {
+        Ok(_) => {
+          covered_consumers_map[tc] = true
+          for pin in manifest.pins {
+            covered_core_mods[pin.module_name] = true
+          }
         }
-      Err(e) => return Err(e)
+        Err(e) =>
+          return Err(
+            if manifest.consumer_name == tc {
+              e
+            } else {
+              e + " (while covering consumer '" + tc + "')"
+            },
+          )
+      }
+    }
+  }
+  for entry in consumer_usages {
+    let consumer = entry.0
+    if !covered_consumers_map.contains(consumer) {
+      return Err(
+        "Q06-04[uncovered-consumer]: discovered consumer '" +
+        consumer +
+        "' (uses [" +
+        entry.1.join(", ") +
+        "]) is not explicitly covered by any supplied consumer manifest",
+      )
     }
   }
   for used_mod in all_used {
@@ -1358,6 +1426,42 @@ pub fn parse_consumer_pin_manifest_json(
     Ok(s) => s
     Err(e) => return Err(e)
   }
+  let covered_consumers : Array[String] = match root.get("covered_consumers") {
+    Some(Array(arr)) => {
+      if arr.is_empty() {
+        return Err(
+          "Q06-04: field 'covered_consumers' must be a non-empty JSON array of consumer names",
+        )
+      }
+      let out : Array[String] = []
+      for item in arr {
+        match item {
+          String(s) => {
+            let trimmed = s.trim().to_owned()
+            if dp_is_blank(trimmed) {
+              return Err(
+                "Q06-04: field 'covered_consumers' must contain non-empty strings",
+              )
+            }
+            if !out.contains(trimmed) {
+              out.push(trimmed)
+            }
+          }
+          _ =>
+            return Err("Q06-04: field 'covered_consumers' entries must be strings")
+        }
+      }
+      out
+    }
+    Some(_) =>
+      return Err("Q06-04: field 'covered_consumers' must be a JSON array")
+    None =>
+      if dp_is_blank(consumer_name) {
+        []
+      } else {
+        [consumer_name]
+      }
+  }
   let raw_pins = match root.get("pins") {
     Some(Array(arr)) => arr
     Some(_) => return Err("Q06-04: field 'pins' must be a JSON array")
@@ -1388,7 +1492,7 @@ pub fn parse_consumer_pin_manifest_json(
     }
     pins.push({ module_path, module_name, exact_version, digest_sha256 })
   }
-  Ok({ consumer_name, pins })
+  Ok({ consumer_name, covered_consumers, pins })
 }
 
 ///|
