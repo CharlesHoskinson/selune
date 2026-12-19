@@ -205,6 +205,7 @@ test "B6.3 + C4: canonical byte-lexicographic pr_sort_strings, why3.conf solver 
     solver_path: "/usr/local/bin/z3",
     solver_sha256: fake_sha,
     leaf_goal_count: 2,
+    failure_task_pretty_by_goal: Map([]),
   }
   let jtxt = pr_receipt_to_json(sample_out)
   assert_true(jtxt.contains("\"solver_path\":\"/usr/local/bin/z3\""))

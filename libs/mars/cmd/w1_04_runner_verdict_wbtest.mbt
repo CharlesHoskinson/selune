@@ -9,6 +9,7 @@ fn w104_mk_live_out(
   verdict : @receipts.ProofGoalVerdict,
   raw_log : String,
   prove_exit_code : Int,
+  failure_task_pretty_by_goal? : Map[String, String] = Map([]),
 ) -> (LiveProofReceiptOutput, @receipts.ProofGatePolicy) {
   let sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   let valid_cnt = if verdict == @receipts.Proved { 1 } else { 0 }
@@ -47,6 +48,7 @@ fn w104_mk_live_out(
     solver_path: "/usr/bin/z3",
     solver_sha256: sha,
     leaf_goal_count: 1,
+    failure_task_pretty_by_goal,
   }
   let pol : @receipts.ProofGatePolicy = {
     required_prelude: @receipts.MachineInt,
@@ -268,4 +270,117 @@ test "W1-04 (Q02-55 & Q02-56): moon-prove runner verdict conversion enforces wit
   assert_eq(v_ok.goals_proved, 1)
   assert_eq(v_ok.outcomes.length(), 1)
   assert_eq(v_ok.outcomes[0].verdict, @checker.Proved)
+}
+
+///|
+test "W1-04 proof.json failure task_pretty ingestion maps split leaf timeout to machine-int-in-bounds without cross-goal bleed" {
+  let proof_json =
+    #|{
+    #|  "result": "failure",
+    #|  "summary": { "valid": 2, "invalid": 0, "timeout": 1, "oom": 0, "step_limit": 0, "unknown": 0, "failure": 0 },
+    #|  "failures": [
+    #|    {
+    #|      "goal": "add_unbounded'vc",
+    #|      "full_name": "probe.w104_live.add_unbounded'vc",
+    #|      "result": "Timeout",
+    #|      "task_pretty": "theory VC\n  goal add_unbounded'vc : in_bounds (x + 1)\nend"
+    #|    }
+    #|  ]
+    #|}
+  let (ok, v_cnt, f_cnt, fail_verdicts, fail_tasks) = pr_parse_proof_json_report(
+    proof_json,
+  )
+  assert_false(ok)
+  assert_eq(v_cnt, 2)
+  assert_eq(f_cnt, 1)
+  assert_eq(fail_verdicts.get("add_unbounded'vc"), Some(@receipts.Timeout))
+  assert_true(
+    fail_tasks.get("add_unbounded'vc").unwrap_or("").contains("in_bounds"),
+  )
+
+  // Split leaf goal `add_unbounded'vc.0.1` with empty raw_log matches `.proof.json` `add_unbounded'vc`
+  let (out_split, pol_split) = w104_mk_live_out(
+    "add_unbounded",
+    "add_unbounded'vc.0.1",
+    @receipts.Timeout,
+    "",
+    1,
+    failure_task_pretty_by_goal=fail_tasks,
+  )
+  let v_split = convert_moon_prove_runner_outcome(
+    out_split, pol_split, "add_unbounded",
+  )
+  assert_eq(v_split.live_status, "timeout")
+  assert_eq(v_split.reason_code, "machine-int-in-bounds")
+  assert_eq(v_split.outcomes.length(), 1)
+  assert_eq(v_split.outcomes[0].verdict, @checker.Timeout)
+  assert_eq(v_split.outcomes[0].reason_code, "machine-int-in-bounds")
+  assert_true(v_split.detail.contains("reason_code=machine-int-in-bounds"))
+
+  // Negative check: unrelated timeout goal `other_fn'vc.0` MUST NOT inherit add_unbounded's task_pretty
+  let (out_other, pol_other) = w104_mk_live_out(
+    "other_fn",
+    "other_fn'vc.0",
+    @receipts.Timeout,
+    "",
+    1,
+    failure_task_pretty_by_goal=fail_tasks,
+  )
+  let v_other = convert_moon_prove_runner_outcome(
+    out_other, pol_other, "other_fn",
+  )
+  assert_eq(v_other.live_status, "timeout")
+  assert_eq(v_other.reason_code, "")
+}
+
+///|
+test "W1-04 live CLI (Q02-56): mars prove --format json ingests proof.json failures task_pretty for add_unbounded in_bounds timeout" {
+  if !host_is_native() {
+    return
+  }
+  let tmp = match host_mkdtemp("mars-w104-live-") {
+    Some(d) => d
+    None => fail("failed to create temp dir")
+  }
+  fn cleanup() -> Unit {
+    host_rm_rf(tmp)
+  }
+  ignore(
+    write_text_checked(
+      tmp + "/moon.mod",
+      "name = \"probe/w104_live\"\nversion = \"0.1.0\"\n",
+    ),
+  )
+  ignore(write_text_checked(tmp + "/moon.pkg", "proof_enabled = true\n"))
+  ignore(
+    write_text_checked(
+      tmp + "/probe.mbt",
+      "pub fn add_unbounded(x : Int) -> Int where {\n  proof_ensure: res => res == x + 1,\n} {\n  x + 1\n}\n",
+    ),
+  )
+  let mars_path = tmp + "/obligations.mars"
+  let mars_src =
+    #|mars 1.0
+    #|module W104LiveProbe version 1.0.0
+    #|
+    #|requirement AddUnbounded:
+    #|  status open
+    #|  scope implementation
+    #|  priority MUST
+    #|  intent "Machine-int in_bounds overflow probe for Q02-56"
+    #|  x-moonprove.status "timeout"
+    #|  x-moonprove.target "probe.mbt::add_unbounded"
+    #|  x-moonprove.prelude "machine-int"
+    #|end
+    #|
+  ignore(write_text_checked(mars_path, mars_src))
+  let (rc, out) = exec_prove(["mars1", "prove", mars_path, "--format", "json"])
+  cleanup()
+  if rc != 0 {
+    fail("expected mars prove --format json to exit 0 for matching timeout, got rc=" + rc.to_string() + " out=" + out)
+  }
+  if !out.contains("\"live\":\"timeout\"") ||
+    !out.contains("\"reason_code\":\"machine-int-in-bounds\"") {
+    fail("expected live=timeout and reason_code=machine-int-in-bounds in mars prove JSON, got: " + out)
+  }
 }

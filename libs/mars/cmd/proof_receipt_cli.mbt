@@ -12,6 +12,7 @@ struct LiveProofReceiptOutput {
   solver_path : String
   solver_sha256 : String
   leaf_goal_count : Int
+  failure_task_pretty_by_goal : Map[String, String]
 }
 
 ///|
@@ -962,12 +963,31 @@ fn pr_json_int_field(m : Map[String, Json], key : String) -> Int {
 }
 
 ///|
+fn pr_append_task_pretty(
+  m : Map[String, String],
+  key : String,
+  task_pretty : String,
+) -> Unit {
+  if key.length() == 0 || task_pretty.length() == 0 {
+    return
+  }
+  match m.get(key) {
+    Some(prev) =>
+      if !prev.contains(task_pretty) {
+        m[key] = prev + "\n" + task_pretty
+      }
+    None => m[key] = task_pretty
+  }
+}
+
+///|
 fn pr_parse_proof_json_report(
   text : String,
-) -> (Bool, Int, Int, Map[String, @receipts.ProofGoalVerdict]) {
+) -> (Bool, Int, Int, Map[String, @receipts.ProofGoalVerdict], Map[String, String]) {
   let failures : Map[String, @receipts.ProofGoalVerdict] = Map([])
+  let failure_tasks : Map[String, String] = Map([])
   let parsed = @json.parse(text) catch {
-    _ => return (false, 0, 1, failures)
+    _ => return (false, 0, 1, failures, failure_tasks)
   }
   match parsed {
     Object(root) => {
@@ -992,9 +1012,15 @@ fn pr_parse_proof_json_report(
             match item {
               Object(fm) => {
                 let gname = json_str_field(fm, "goal")
+                let fname = json_str_field(fm, "full_name")
                 let rstr = json_str_field(fm, "result")
+                let tp = json_str_field(fm, "task_pretty")
                 if gname.length() > 0 {
                   failures[gname] = pr_map_why3_result_verdict(rstr)
+                  pr_append_task_pretty(failure_tasks, gname, tp)
+                }
+                if fname.length() > 0 && fname != gname {
+                  pr_append_task_pretty(failure_tasks, fname, tp)
                 }
               }
               _ => ()
@@ -1003,9 +1029,9 @@ fn pr_parse_proof_json_report(
         _ => ()
       }
       let ok = result_str == "success" && failed_cnt == 0 && failures.is_empty()
-      (ok, valid_cnt, failed_cnt, failures)
+      (ok, valid_cnt, failed_cnt, failures, failure_tasks)
     }
-    _ => (false, 0, 1, failures)
+    _ => (false, 0, 1, failures, failure_tasks)
   }
 }
 
@@ -2363,14 +2389,18 @@ fn produce_live_proof_receipt(
   }
   let caller_mlw_txt = caller_mlw_buf.to_string()
 
-  // Parse prover aggregate summary from `.proof.json`
+  // Parse prover aggregate summary & failure `task_pretty` details from `.proof.json`
   let mut summary_valid = 0
   let mut summary_failed = 0
+  let failure_task_pretty_by_goal : Map[String, String] = Map([])
   for pf in proof_json_files {
     let ptxt = @fs.read_file_to_string(pf) catch { _ => "" }
-    let (_, v_cnt, f_cnt, _) = pr_parse_proof_json_report(ptxt)
+    let (_, v_cnt, f_cnt, _, ftasks) = pr_parse_proof_json_report(ptxt)
     summary_valid = summary_valid + v_cnt
     summary_failed = summary_failed + f_cnt
+    ftasks.each(fn(k, tp) {
+      pr_append_task_pretty(failure_task_pretty_by_goal, k, tp)
+    })
   }
   if proof_json_files.is_empty() && prove_rc != 0 {
     summary_failed = 1
@@ -2469,6 +2499,7 @@ fn produce_live_proof_receipt(
     solver_path: info.solver_path,
     solver_sha256: info.solver_sha256,
     leaf_goal_count: goals.length(),
+    failure_task_pretty_by_goal,
   })
 }
 

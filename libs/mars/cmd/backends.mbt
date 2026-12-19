@@ -6279,13 +6279,60 @@ fn mp_verdict_priority(v : @checker.EvidenceVerdict) -> Int {
 }
 
 ///|
+fn mp_lookup_failure_task_pretty(
+  failure_task_pretty_by_goal : Map[String, String],
+  goal_id : String,
+  symbol : String,
+) -> String {
+  match failure_task_pretty_by_goal.get(goal_id) {
+    Some(tp) if tp.length() > 0 => return tp
+    _ => ()
+  }
+  let parent_id = match goal_id.split_once(".") {
+    Some((p, _)) => p.to_owned()
+    None => goal_id
+  }
+  let mut best_len = -1
+  let mut best_tp = ""
+  failure_task_pretty_by_goal.each(fn(k, tp) {
+    if k.length() == 0 || tp.length() == 0 {
+      return
+    }
+    let matched = goal_id.has_prefix(k + ".") ||
+      k.has_suffix("." + goal_id) ||
+      (parent_id.length() > 0 &&
+        (k == parent_id || k.has_suffix("." + parent_id)))
+    if matched && k.length() > best_len {
+      best_len = k.length()
+      best_tp = tp
+    }
+  })
+  if best_tp.length() > 0 {
+    return best_tp
+  }
+  if symbol.length() > 0 {
+    match failure_task_pretty_by_goal.get(symbol + "'vc") {
+      Some(tp) if tp.length() > 0 => return tp
+      _ => ()
+    }
+  }
+  ""
+}
+
+///|
 fn mp_default_witness_replay(
   goal_id : String,
   symbol : String,
   raw_log : String,
+  failure_task_pretty_by_goal : Map[String, String],
   matching_goal_count : Int,
 ) -> MoonProveWitnessReplay {
-  let task_pretty = if goal_id.contains("in_bounds") {
+  let json_tp = mp_lookup_failure_task_pretty(
+    failure_task_pretty_by_goal, goal_id, symbol,
+  )
+  let task_pretty = if json_tp.length() > 0 {
+    json_tp
+  } else if goal_id.contains("in_bounds") {
     goal_id
   } else if raw_log.contains("in_bounds") &&
     (matching_goal_count == 1 ||
@@ -6309,6 +6356,7 @@ fn mp_find_witness_replay(
   goal_id : String,
   symbol : String,
   raw_log : String,
+  failure_task_pretty_by_goal : Map[String, String],
   matching_goal_count : Int,
 ) -> MoonProveWitnessReplay {
   for r in replays {
@@ -6316,7 +6364,9 @@ fn mp_find_witness_replay(
       return r
     }
   }
-  mp_default_witness_replay(goal_id, symbol, raw_log, matching_goal_count)
+  mp_default_witness_replay(
+    goal_id, symbol, raw_log, failure_task_pretty_by_goal, matching_goal_count,
+  )
 }
 
 ///|
@@ -6346,6 +6396,7 @@ fn convert_moon_prove_runner_outcome(
       g.goal_id,
       g.symbol,
       live_out.raw_log,
+      live_out.failure_task_pretty_by_goal,
       match_cnt,
     )
     let raw_outcome = @checker.classify_moon_prove_goal_output(

@@ -165,6 +165,7 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
           solver_path: "",
           solver_sha256: "",
           leaf_goal_count: fake_sum_rec.goals.length(),
+          failure_task_pretty_by_goal: Map([]),
         }),
       ),
     )
@@ -262,6 +263,7 @@ test "rb30_live_prove_receipt_proofs_crypto_both_preludes_with_independent_polic
         solver_path: "",
         solver_sha256: "",
         leaf_goal_count: fake_sum_rec.goals.length(),
+        failure_task_pretty_by_goal: Map([]),
       }),
     ),
   )
@@ -472,6 +474,7 @@ test "v030_02_live_libs_ramdisk_proofs_default_and_machine_int_positive_goals" {
         solver_path: "",
         solver_sha256: "",
         leaf_goal_count: cut_rec.goals.length(),
+        failure_task_pretty_by_goal: Map([]),
       }),
     ),
   )
@@ -509,6 +512,7 @@ test "v030_02_live_libs_ramdisk_proofs_default_and_machine_int_positive_goals" {
         solver_path: "",
         solver_sha256: "",
         leaf_goal_count: extra_rec.goals.length(),
+        failure_task_pretty_by_goal: Map([]),
       }),
     ),
   )
@@ -692,6 +696,7 @@ test "v030_02_end_to_end_real_imported_contract_and_negative_controls" {
         solver_path: "",
         solver_sha256: "",
         leaf_goal_count: mut_caller.goals.length(),
+        failure_task_pretty_by_goal: Map([]),
       }),
     ),
   )
@@ -1018,6 +1023,7 @@ test "cr06_d410_verify_proof_receipt_rejects_25_goal_receipt_against_30_goal_pac
         solver_path: "",
         solver_sha256: "",
         leaf_goal_count: rec25.goals.length(),
+        failure_task_pretty_by_goal: Map([]),
       }),
     ),
   )
@@ -1086,6 +1092,7 @@ test "cr06_d410_verify_proof_receipt_rejects_25_goal_receipt_against_30_goal_pac
         solver_path: "",
         solver_sha256: "",
         leaf_goal_count: rec30.goals.length(),
+        failure_task_pretty_by_goal: Map([]),
       }),
     ),
   )
