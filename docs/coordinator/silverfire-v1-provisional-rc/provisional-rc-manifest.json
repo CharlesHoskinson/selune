@@ -1,0 +1,336 @@
+{
+  "schema": "silverfire-provisional-rc-manifest/1",
+  "run_id": "sf-v1-SF-20",
+  "task_id": "T17-provisional-rc-integration",
+  "integration_owner_cell": "cell-platform",
+  "generated_utc": "2026-12-20T05:42:00Z",
+  "provisional_rc": true,
+  "release_credit_claimed": false,
+  "tag_created": false,
+  "git_push_performed": false,
+  "provisional_host_label": "host=tyr provisional",
+  "integration_verdict": "passed",
+  "release_credit_verdict": "unknown",
+  "base_integration_commit": "c4eacf6bbb03067c3ca891644802aeec9d828a81",
+  "base_integration_tree": "4ef69bd178c634686d7c99d24f7c072ac09aff6e",
+  "wave_refs": {
+    "refs/sf-v1/spec-freeze": {
+      "commit": "5fce11014e92d2cd8b20af2d8c8cbb4f295a335d",
+      "tree": "a0629f0cd8335558b0140281fa7801c6844c4f9b",
+      "description": "Spec freeze SF-04 (silverfire-v1-0-0, requirements.json, spec/SILVERFIRE.mars)"
+    },
+    "refs/sf-v1/gameplan": {
+      "commit": "1e8f52ada6deb7bbf4a7f06164ad087667e300b9",
+      "tree": "07bbb0030d41e43dcae7a2f43d95f4661256f7f4",
+      "description": "Coordinator gameplan and Tick-0 Warden baseline (SF-20/SF-21)"
+    },
+    "refs/sf-v1/wave1": {
+      "commit": "48f29a350e97422f970f8ea41545cc1a38c01d8a",
+      "tree": "b5f10ec886d15707169e7e2fdc0ae9d45add8738",
+      "description": "Wave 1 integration gate (T01..T05 + SF-30 follow-ups)"
+    },
+    "refs/sf-v1/wave2": {
+      "commit": "9486ca72db8a4d2e8effffd873fa29244abf9cb9",
+      "tree": "4e639a54b4ff0ceb3f0a316e52057269e1e41b6c",
+      "description": "Wave 2 integration gate (T06..T10)"
+    },
+    "refs/sf-v1/wave3": {
+      "commit": "900faab5b5a89560283ad8fdd0893909edf69d7f",
+      "tree": "d262eff5c7c8beb687c533f8ba081db5a001fcda",
+      "description": "Wave 3 integration gate (T11..T13 + follow-ups)"
+    }
+  },
+  "wave4_task_commits": {
+    "T14": {
+      "task_id": "T14-v1-scope-freeze-and-noncrypto",
+      "commit": "c9b5ec4563a8b3d4ad301bb4b8a378b3840c654f",
+      "tree": "1dc9c6353834ff8391260dd5143230d7a512adb0",
+      "verdict": "passed"
+    },
+    "T15": {
+      "task_id": "T15-jasmin-rewrite-lane",
+      "commit": "e414bff6e508972e476e01f5e5024541e0a4546e",
+      "tree": "fef22470a073f8e4ee5d454b403ee8151bc12727",
+      "verdict": "passed"
+    },
+    "T16": {
+      "task_id": "T16-formal-qa-suite",
+      "commit": "32b472217c4877ab6aacdd52d00210159a528ae9",
+      "tree": "76f2882aeb0b9136c02d193a683ed79729dcb914",
+      "verdict": "passed"
+    }
+  },
+  "frozen_paths": [
+    "spec/SILVERFIRE.mars",
+    "requirements.json",
+    "spec/minimum-requirement-set.txt",
+    "openspec/changes/silverfire-v1-0-0",
+    "held_out_tests",
+    "toolchain.lock",
+    "bin/selune",
+    ".github"
+  ],
+  "frozen_paths_baseline_commit": "5fce11014e92d2cd8b20af2d8c8cbb4f295a335d",
+  "frozen_paths_diff_verdict": "passed",
+  "pinned_artifacts": {
+    "toolchain.lock": {
+      "sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+      "frozen": true
+    },
+    "spec/minimum-requirement-set.txt": {
+      "sha256": "fbe51f99bec9f18df5ed910da30bd297090e8d738323c8ab89d327fe5d93c894",
+      "frozen": true
+    },
+    "requirements.json": {
+      "sha256": "2774c4f522edff692111e97965b6b687aacba129788631fb17b903c57a776a5a",
+      "frozen": true
+    },
+    "spec/SILVERFIRE.mars": {
+      "sha256": "bc80500f93d1253b70814b9bc4e8a01dd7bbb5d1c2cfe0b001de708a522bc8ed",
+      "frozen": true
+    },
+    "spec/SELUNE.mars": {
+      "sha256": "78f1ed3e24180d8fbfeb54db279565fb1abedb5802454e8e4e5faf87fbbe92e8",
+      "frozen": false
+    },
+    "coordinator/silverfire-v1/gameplan.json": {
+      "sha256": "9701df3189bba51cfe928526f9488aab3d337ce0a148652cc42f6e838a37d453",
+      "frozen": false
+    },
+    "coordinator/silverfire-v1/tick0-receipt.json": {
+      "sha256": "9e6d821be446af1078983947575b983e6eb327d7a9b7ada1996f7c3800b7add6",
+      "frozen": false
+    },
+    "coordinator/silverfire-v1/wd-sf-010-inventory.json": {
+      "sha256": "98d77ffd431a3c850aa958af7e292a3aa6982e884d304209c76eeb8614833dd7",
+      "frozen": false
+    }
+  },
+  "blocked_tasks": [
+    {
+      "id": "T15b-q14-09-noncrypto-jasmin-exec",
+      "status": "blocked",
+      "verdict": "unknown",
+      "release_credit_claimed": false,
+      "blocked_by": [
+        "T-OWN-02-jasmin-recheck-compute"
+      ],
+      "reason": "Requires jasminc 2026.09.x and EasyCrypt 2026.10 execution (not installed on host tyr; gated on owner compute ruling T-OWN-02)."
+    },
+    {
+      "id": "T18-release-credit-gate",
+      "status": "blocked",
+      "verdict": "unknown",
+      "release_credit_claimed": false,
+      "blocked_by": [
+        "T15b-q14-09-noncrypto-jasmin-exec",
+        "T-OWN-01-bench-hosts",
+        "T-OWN-02-jasmin-recheck-compute",
+        "T-OWN-03-mooncakes-publish",
+        "T-OWN-05-r4-vet-hold"
+      ],
+      "reason": "Final v1.0.0 release-credit gate requires owner rulings (T-OWN-01, T-OWN-02, T-OWN-03, T-OWN-05) and completed T15b execution."
+    }
+  ],
+  "owner_holds": [
+    {
+      "id": "T-OWN-01-bench-hosts",
+      "gameplan_task_id": "T-OWN-01-benchmark-hosts",
+      "status": "blocked-owner",
+      "verdict": "unknown",
+      "release_credit_claimed": false,
+      "summary": "Owner selection of pinned benchmark hosts of record for Stages 4b and 6 (provisional host=tyr runs only)."
+    },
+    {
+      "id": "T-OWN-02-jasmin-recheck-compute",
+      "gameplan_task_id": "T-OWN-02-jasmin-recheck-compute",
+      "status": "blocked-owner",
+      "verdict": "unknown",
+      "release_credit_claimed": false,
+      "summary": "Owner compute budget for re-checking 35 x86-64 EasyCrypt proofs on jasminc 2026.09.1 and non-crypto kernel Stages 5-6 (Q14-09)."
+    },
+    {
+      "id": "T-OWN-03-mooncakes-publish",
+      "gameplan_task_id": "T-OWN-03-mooncakes-publish",
+      "status": "blocked-owner",
+      "verdict": "unknown",
+      "release_credit_claimed": false,
+      "summary": "Owner decision on Mooncakes publication timing before or after MoonBit 1.0."
+    },
+    {
+      "id": "T-OWN-04-rust-dw-fallback",
+      "gameplan_task_id": "T-OWN-04-rust-dw-fallback",
+      "status": "blocked-owner",
+      "verdict": "unknown",
+      "release_credit_claimed": false,
+      "summary": "Conditional owner choice of validator fallback if Rust dw vetting fails (Q03-14 stays fail-closed)."
+    },
+    {
+      "id": "T-OWN-05-r4-vet-hold",
+      "gameplan_task_id": "T-OWN-05-r4-vet-hold",
+      "status": "blocked-owner",
+      "verdict": "unknown",
+      "release_credit_claimed": false,
+      "summary": "Owner ruling to publish public-safe R4 vet receipt artifact or waive a14-hold evidence."
+    }
+  ],
+  "owner_items_required": [
+    {
+      "id": "OWN-FROZEN-SPEC-01",
+      "category": "frozen-spec-thaw",
+      "status": "open-owner",
+      "verdict": "failed",
+      "path": "spec/SILVERFIRE.mars",
+      "diagnostic": "MARS-E091",
+      "summary": "Frozen spec/SILVERFIRE.mars (sha256 bc80500f93d1253b70814b9bc4e8a01dd7bbb5d1c2cfe0b001de708a522bc8ed) omits a versioned TrustCatalog import required by Q14-19 and therefore exits 1 with MARS-E091 under mars check --fresh. Zero edits permitted during provisional RC; requires owner ruling to thaw and pin a versioned TrustCatalog."
+    },
+    {
+      "id": "OWN-LEGACY-MARS-02",
+      "category": "legacy-mars-hygiene",
+      "status": "open-owner",
+      "verdict": "failed",
+      "failed_ledger_count": 20,
+      "breakdown": {
+        "MARS-E090_unregistered_extension": 16,
+        "source_identity_overlay": 3,
+        "MARS-E092_inline_trust_catalog": 1
+      },
+      "summary": "20 pre-existing non-Silverfire Selune .mars ledgers fail repo-wide ./bin/selune hygiene MARS sweep under the hardened Wave 2-4 Q10-10/Q14-20 checker rules (leaving repo-wide sweep at 13/34 passed). Requires owner decision on migrating legacy ledgers or scoping Silverfire hygiene checks."
+    },
+    {
+      "id": "OWN-STALE-BRANCHES-03",
+      "category": "git-branch-disposal",
+      "status": "open-owner",
+      "verdict": "unknown",
+      "branches": [
+        {
+          "branch": "sf-v1/cell-engine",
+          "commit": "af0e2d06f2582905226ee7e8cf59d07f1cd6748e",
+          "commits_ahead_of_head": 2,
+          "merged_into_head": false
+        },
+        {
+          "branch": "sf-v1/w3-t11-parked",
+          "commit": "1fd6a6f68b58271e028faa2079a887f4e19d0c90",
+          "commits_ahead_of_head": 1,
+          "merged_into_head": false
+        }
+      ],
+      "summary": "Unmerged local Silverfire branches sf-v1/cell-engine and sf-v1/w3-t11-parked are rejected by git branch -d (git branch -D is forbidden); requires owner disposal ruling. Note: Warden WD-GIT-001 also flags 4 unrelated non-Silverfire stale local branches outside active worktrees."
+    }
+  ],
+  "installed_tools_verified": [
+    {
+      "tool": "moon-prove",
+      "version": "moon 0.1.20261207 (454d7df 2026-12-07)",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221) + T17 wasm-gc/build runs"
+    },
+    {
+      "tool": "quint",
+      "version": "0.35.0",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221) + base commit c4eacf6b"
+    },
+    {
+      "tool": "lean4",
+      "version": "4.36.0",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+    },
+    {
+      "tool": "mars",
+      "version": "libs/mars native MoonBit 1.1 compiler (commit c4eacf6b)",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T17 live mars check --fresh (4/4 active ledgers passed; frozen spec/SILVERFIRE.mars failed with MARS-E091 as expected)"
+    },
+    {
+      "tool": "drwatt",
+      "version": "0.3.0 (rev 852be898b99f5d265ee967272c315d19572f2738)",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T17 live drwatt --root . validate (333 requirements)"
+    },
+    {
+      "tool": "openspec",
+      "version": "2.2.0",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T17 live openspec validate silverfire-v1-0-0 --strict --no-interactive"
+    },
+    {
+      "tool": "z3",
+      "version": "5.5.0",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+    },
+    {
+      "tool": "cvc5",
+      "version": "1.5.0",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+    },
+    {
+      "tool": "bitwuzla",
+      "version": "0.11.1",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+    },
+    {
+      "tool": "cbmc",
+      "version": "6.11.0",
+      "installed": true,
+      "verdict": "passed",
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+    }
+  ],
+  "uninstalled_tools_needs_run": [
+    {
+      "tool": "apalache",
+      "installed": false,
+      "status": "NEEDS-RUN",
+      "verdict": "unsupported",
+      "release_credit": false,
+      "reason": "Not installed on host tyr; bounded symbolic Quint model checking stays NEEDS-RUN."
+    },
+    {
+      "tool": "jasminc",
+      "installed": false,
+      "status": "NEEDS-RUN",
+      "verdict": "unsupported",
+      "release_credit": false,
+      "reason": "Not installed on host tyr; gated on T-OWN-02 and T15b."
+    },
+    {
+      "tool": "easycrypt",
+      "installed": false,
+      "status": "NEEDS-RUN",
+      "verdict": "unsupported",
+      "release_credit": false,
+      "reason": "Not installed on host tyr; gated on T-OWN-02 and T15b."
+    },
+    {
+      "tool": "binsec",
+      "installed": false,
+      "status": "NEEDS-RUN",
+      "verdict": "unsupported",
+      "release_credit": false,
+      "reason": "Not installed on host tyr; binary CT/Rel verification stays NEEDS-RUN."
+    },
+    {
+      "tool": "why3",
+      "installed": false,
+      "status": "NEEDS-RUN",
+      "verdict": "unsupported",
+      "release_credit": false,
+      "reason": "Not installed on host tyr; Why3 deductive backend stays NEEDS-RUN."
+    }
+  ]
+}

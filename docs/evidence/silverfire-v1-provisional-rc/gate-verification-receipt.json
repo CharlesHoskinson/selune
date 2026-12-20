@@ -1,0 +1,272 @@
+{
+  "schema": "silverfire-provisional-rc-gate-receipt/1",
+  "run_id": "sf-v1-SF-20",
+  "task_id": "T17-provisional-rc-integration",
+  "measured_utc": "2026-12-20T05:42:30Z",
+  "provisional_rc": true,
+  "release_credit_claimed": false,
+  "tag_created": false,
+  "provisional_host_label": "host=tyr provisional",
+  "base_integration_commit": "c4eacf6bbb03067c3ca891644802aeec9d828a81",
+  "base_integration_tree": "4ef69bd178c634686d7c99d24f7c072ac09aff6e",
+  "manifest_path": "docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json",
+  "manifest_sha256": "5127c124111cb68f4b7589eca8e90c31ef2f10ab3ec7f0c80f1bb95c93eb2729",
+  "mars_fresh_checks": [
+    {
+      "ledger": "libs/coordinator/obligations.mars",
+      "module": "SeluneCoordinator",
+      "rows": 16,
+      "diagnostics_count": 0,
+      "stale_sources": 0,
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_excerpt": "OK module=SeluneCoordinator rows=16 diagnostics=0 stale_sources=0"
+    },
+    {
+      "ledger": "spec/SELUNE.mars",
+      "module": "Selune",
+      "rows": 64,
+      "diagnostics_count": 0,
+      "stale_sources": 0,
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_excerpt": "OK module=Selune rows=64 diagnostics=0 stale_sources=0"
+    },
+    {
+      "ledger": "examples/silverfire-noncrypto/obligations.mars",
+      "module": "SilverfireNonCrypto",
+      "rows": 5,
+      "diagnostics_count": 0,
+      "stale_sources": 0,
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_excerpt": "OK module=SilverfireNonCrypto rows=5 diagnostics=0 stale_sources=0"
+    },
+    {
+      "ledger": "examples/silverfire-noncrypto/trust_catalog.mars",
+      "module": "NonCryptoTrustCatalog",
+      "rows": 1,
+      "diagnostics_count": 0,
+      "stale_sources": 0,
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_excerpt": "OK module=NonCryptoTrustCatalog rows=1 diagnostics=0 stale_sources=0"
+    },
+    {
+      "ledger": "spec/SILVERFIRE.mars",
+      "module": "SilverfireV1",
+      "exit_code": 1,
+      "verdict": "failed",
+      "expected_frozen_failure": true,
+      "diagnostic_code": "MARS-E091",
+      "diagnostics": [
+        "MARS-E091"
+      ],
+      "owner_item": "OWN-FROZEN-SPEC-01",
+      "output_excerpt": "<input>:1:1: error[MARS-E091]: Q14-19: obligation ledger 'SilverfireV1' must import a versioned TrustCatalog by name and sha256 digest"
+    }
+  ],
+  "drwatt_validate": {
+    "command": "drwatt --root . validate",
+    "version": "0.3.0 (rev 852be898b99f5d265ee967272c315d19572f2738)",
+    "requirements_count": 333,
+    "exit_code": 0,
+    "verdict": "passed",
+    "output_excerpt": "Validated 333 requirements."
+  },
+  "openspec_validate": {
+    "command": "openspec validate silverfire-v1-0-0 --strict --no-interactive",
+    "version": "2.2.0",
+    "change": "silverfire-v1-0-0",
+    "exit_code": 0,
+    "verdict": "passed",
+    "output_excerpt": "Change 'silverfire-v1-0-0' is valid"
+  },
+  "warden_gate": {
+    "command": "SELUNE_WARDEN_SCRATCH_DIR=/dev/shm ./bin/selune warden gate",
+    "ruling": "LEAD-2026-12-19-01",
+    "scratch_dir": "/dev/shm",
+    "scope": "all",
+    "strict": false,
+    "critical": 0,
+    "high": 0,
+    "medium": 2,
+    "improvement": 0,
+    "cag_ids": "36/36(id-only)",
+    "cag_receipts": "31/31",
+    "mars_pins": "885/885",
+    "mirrors": "4/4",
+    "medium_findings": [
+      {
+        "id": "WD-KG-001",
+        "severity": "MEDIUM",
+        "summary": "graphify-out/GRAPH_REPORT.md built at 722612e7 != latest structural commit 32b472217c48"
+      },
+      {
+        "id": "WD-GIT-001",
+        "severity": "MEDIUM",
+        "summary": "5 stale local branches outside active worktrees: gameengine, hearth-v060, odin/v071-item7, odin/v071-items1-5, sf-v1/w3-t11-parked"
+      }
+    ],
+    "exit_code": 0,
+    "verdict": "passed",
+    "output_excerpt": "WARDEN GATE PASS (strict=false, scope=all) — critical=0 high=0 medium=2 improvement=0 [cag_ids=36/36(id-only) cag_receipts=31/31 mars_pins=885/885 mirrors=4/4]"
+  },
+  "hygiene_breakdown": {
+    "command": "SELUNE_WARDEN_SCRATCH_DIR=/dev/shm ./bin/selune hygiene (subgates measured individually against worktree without polluting _build)",
+    "overall_verdict": "failed",
+    "overall_note": "Honest failure solely due to mars_repo_sweep (1 frozen Silverfire ledger under OWN-FROZEN-SPEC-01 + 20 pre-existing non-Silverfire Selune ledgers under OWN-LEGACY-MARS-02); all non-MARS subgates passed.",
+    "subgates": {
+      "warden_gate": {
+        "exit_code": 0,
+        "verdict": "passed",
+        "detail": "critical=0 high=0 medium=2 improvement=0 (SELUNE_WARDEN_SCRATCH_DIR=/dev/shm)"
+      },
+      "panic_wasm_gc": {
+        "exit_code": 0,
+        "verdict": "passed",
+        "crypto_codec_total": 44,
+        "crypto_codec_panic_tests": 7,
+        "crypto_field_total": 59,
+        "crypto_field_panic_tests": 3,
+        "detail": "wasm-gc tests passed: crypto_codec 44/44 (7 panic tests), crypto_field 59/59 (3 panic tests)"
+      },
+      "wiki_sim": {
+        "exit_code": 0,
+        "verdict": "passed",
+        "wiki_pages": 55,
+        "wiki_errors": 0,
+        "sim_entries": 28,
+        "sim_failures": 0,
+        "detail": "wiki lint 0 errors across 55 pages; SIM lint 28 entries, 0 failures -> PASS"
+      },
+      "b8_lint": {
+        "exit_code": 0,
+        "verdict": "passed",
+        "control_checked": 12,
+        "control_errors": 0,
+        "citations_checked": 57,
+        "citation_errors": 0,
+        "detail": "CONTROL_AND_CITATION_LINT: control_checked=12 control_errors=0 citations_checked=57 citation_errors=0"
+      },
+      "toolchain_freshness_nonstrict": {
+        "exit_code": 0,
+        "verdict": "unknown",
+        "detail": "Non-strict offline freshness returned result=unknown (exit 0); upstream lookup not performed offline."
+      },
+      "mars_repo_sweep": {
+        "exit_code": 1,
+        "verdict": "failed",
+        "total_ledgers": 34,
+        "passed_count": 13,
+        "failed_count": 21,
+        "frozen_silverfire_failed_count": 1,
+        "preexisting_non_silverfire_failed_count": 20,
+        "passed_ledgers": [
+          "examples/hello-selune/obligations.mars",
+          "examples/silverfire-noncrypto/obligations.mars",
+          "examples/silverfire-noncrypto/trust_catalog.mars",
+          "libs/coordinator/obligations.mars",
+          "libs/jenevelle/obligations.mars",
+          "libs/jenevelle/obligations_v2.mars",
+          "libs/ramdisk/obligations.mars",
+          "mars-next/examples/diffo-import/obligations.mars",
+          "mars-next/examples/production-link/obligations.mars",
+          "mars-next/examples/token_escrow/obligations.mars",
+          "mars-next/lib/LeanRuntime-v4.35.0.mars",
+          "mars-next/lib/LeanRuntime-v4.36.0.mars",
+          "spec/SELUNE.mars"
+        ],
+        "frozen_silverfire_failed_ledgers": [
+          {
+            "ledger": "spec/SILVERFIRE.mars",
+            "diagnostic": "MARS-E091",
+            "owner_item": "OWN-FROZEN-SPEC-01"
+          }
+        ],
+        "preexisting_non_silverfire_failed_ledgers": [
+          {
+            "ledger": "games/selunecraft/obligations.mars",
+            "diagnostic": "source"
+          },
+          {
+            "ledger": "libs/jenevelle/obligations_v3.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "mars-next/examples/queue-diffo/obligations.mars",
+            "diagnostic": "source"
+          },
+          {
+            "ledger": "mars-next/examples/selune_commit_queue/obligations.mars",
+            "diagnostic": "source"
+          },
+          {
+            "ledger": "openspec/changes/jenevelle-parallax-2d/obligations_parallax.mars",
+            "diagnostic": "MARS-E092"
+          },
+          {
+            "ledger": "openspec/changes/jenevelle-v4/obligations_v4.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/jenevelle-v5/obligations_v5.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/jenevelle-v6-threejs-parity/obligations_v6.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/queue-scheduler-trace/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-cardano-ledger-v040/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-cardano-ledger/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-ecdsa/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-jasmin-silverfire/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-v030/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-v030/verification/multicore/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-v032-hardening/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-v040-crypto-factory/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-v040-silverfire-closure/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selune-wasm-signing/obligations.mars",
+            "diagnostic": "MARS-E090"
+          },
+          {
+            "ledger": "openspec/changes/selunecraft-v3/obligations.mars",
+            "diagnostic": "MARS-E090"
+          }
+        ]
+      }
+    }
+  }
+}
