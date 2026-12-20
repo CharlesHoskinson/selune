@@ -3124,9 +3124,13 @@ pub fn compute_aa_noise_floor(
 
 ///|
 /// Q13-25, W3-11: Verify an A/A noise-floor `ReceiptV2` decodes cleanly, binds to
-/// the CURRENT benchmark configuration digest (and optional host/tree/toolchain),
-/// extracts `nf_ppm` STRICTLY from the verified Receipt's sealed `x-bench.nf-ppm`
-/// extension (NEVER trusting external `nf.nf_ppm`), and rejects any mismatch with
+/// the CURRENT benchmark configuration digest (and optional host/tree/toolchain/
+/// active incumbent baseline ID), requires ALL sealed A/A statistics
+/// (`x-bench.baseline-id`, `x-bench.nf-ppm`, `x-bench.median-ratio-ppm`,
+/// `x-bench.mad-ppm`), extracts `nf_ppm` STRICTLY from the verified Receipt
+/// (NEVER trusting external `nf.nf_ppm`), and rejects missing stats with
+/// `Q13[noise-floor-incomplete-stats]`, baseline mismatch with
+/// `Q13[noise-floor-baseline-mismatch]`, and value mismatch with
 /// `Q13[noise-floor-mismatch]`.
 pub fn verify_aa_noise_floor_binding(
   nf : BenchmarkNoiseFloor,
@@ -3134,6 +3138,7 @@ pub fn verify_aa_noise_floor_binding(
   expected_host_id? : String? = None,
   expected_tree_oid? : String? = None,
   expected_toolchain_digest? : String? = None,
+  expected_baseline_id? : String? = None,
 ) -> Result[Int64, String] {
   if nf.aa_receipt_bytes.length() == 0 {
     return Err("Q13-25 missing A/A noise-floor Receipt (hardcoded nf rejected)")
@@ -3186,6 +3191,26 @@ pub fn verify_aa_noise_floor_binding(
       }
     None => ()
   }
+  let sealed_baseline_id = match receipt_ext_string(r, "x-bench.baseline-id") {
+    Some(bid) if !bid.trim().is_empty() => bid
+    _ =>
+      return Err(
+        "Q13[noise-floor-incomplete-stats] A/A Receipt missing required sealed x-bench.baseline-id",
+      )
+  }
+  match expected_baseline_id {
+    Some(eb) =>
+      if sealed_baseline_id != eb {
+        return Err(
+          "Q13[noise-floor-baseline-mismatch] A/A Receipt x-bench.baseline-id='" +
+          sealed_baseline_id +
+          "' disagrees with active incumbent '" +
+          eb +
+          "'",
+        )
+      }
+    None => ()
+  }
   match receipt_ext_int(r, "x-bench.sample-count") {
     Some(sc) if sc == nf.sample_count_n && sc >= PIPELINE_MIN_SAMPLE_COUNT && sc % 2 == 1 => ()
     _ =>
@@ -3195,28 +3220,39 @@ pub fn verify_aa_noise_floor_binding(
   }
   let sealed_nf_i64 : Int64 = match receipt_ext_int(r, "x-bench.nf-ppm") {
     Some(v) if v >= 0 => v.to_int64()
-    _ =>
+    Some(_) =>
       return Err(
-        "Q13[noise-floor-mismatch] A/A Receipt missing non-negative sealed x-bench.nf-ppm",
+        "Q13[noise-floor-mismatch] A/A Receipt sealed x-bench.nf-ppm must be non-negative",
+      )
+    None =>
+      return Err(
+        "Q13[noise-floor-incomplete-stats] A/A Receipt missing required sealed x-bench.nf-ppm",
       )
   }
-  match
+  let (med, mad) = match
     (
       receipt_ext_int(r, "x-bench.median-ratio-ppm"),
       receipt_ext_int(r, "x-bench.mad-ppm"),
     ) {
-    (Some(med), Some(mad)) => {
-      let recomputed_nf = q13_abs_i64(PIPELINE_PPM_SCALE - med.to_int64()) +
-        mad.to_int64()
-      if recomputed_nf != sealed_nf_i64 ||
-        nf.median_ratio_ppm != med.to_int64() ||
-        nf.mad_ppm != mad.to_int64() {
-        return Err(
-          "Q13[noise-floor-mismatch] A/A median/MAD summary disagrees with sealed x-bench.nf-ppm",
-        )
-      }
-    }
-    _ => ()
+    (Some(med), Some(mad)) => (med, mad)
+    _ =>
+      return Err(
+        "Q13[noise-floor-incomplete-stats] A/A Receipt missing required sealed x-bench.median-ratio-ppm or x-bench.mad-ppm",
+      )
+  }
+  if med <= 0 || mad < 0 {
+    return Err(
+      "Q13[noise-floor-mismatch] A/A Receipt sealed median/MAD values out of range",
+    )
+  }
+  let recomputed_nf = q13_abs_i64(PIPELINE_PPM_SCALE - med.to_int64()) +
+    mad.to_int64()
+  if recomputed_nf != sealed_nf_i64 ||
+    nf.median_ratio_ppm != med.to_int64() ||
+    nf.mad_ppm != mad.to_int64() {
+    return Err(
+      "Q13[noise-floor-mismatch] A/A median/MAD summary disagrees with sealed x-bench.nf-ppm",
+    )
   }
   if nf.nf_ppm != sealed_nf_i64 {
     return Err(
@@ -3316,6 +3352,7 @@ pub fn select_abba_candidate(
       expected_host_id=Some(verified.host_id),
       expected_tree_oid=Some(state.tree_oid),
       expected_toolchain_digest=Some(state.toolchain_digest),
+      expected_baseline_id=Some(state.incumbent_id),
     ) {
     Ok(v) => v
     Err(e) => return Err(e)

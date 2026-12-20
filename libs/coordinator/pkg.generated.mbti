@@ -265,7 +265,7 @@ pub fn validate_stage_order_transition(PipelineStage, PipelineStage) -> Result[U
 
 pub fn validate_unified_cell(UnifiedCell) -> Result[Unit, String]
 
-pub fn verify_aa_noise_floor_binding(BenchmarkNoiseFloor, String, expected_host_id? : String?, expected_tree_oid? : String?, expected_toolchain_digest? : String?) -> Result[Int64, String]
+pub fn verify_aa_noise_floor_binding(BenchmarkNoiseFloor, String, expected_host_id? : String?, expected_tree_oid? : String?, expected_toolchain_digest? : String?, expected_baseline_id? : String?) -> Result[Int64, String]
 
 pub fn verify_abba_benchmark_session(AbbaBenchmarkSession) -> Result[Unit, String]
 

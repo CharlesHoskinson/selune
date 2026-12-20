@@ -971,7 +971,27 @@ test "Q13-21..Q13-31: benchmark config receipt, N>=21 odd, ABBA protocol, per-ca
     measure_candidate_run_ns=fn(_i, _w) { 450000L },
   ).unwrap()
   assert_true(select_abba_candidate(state0, wrong_base_sess, nf) is Err(_))
-  // Q13-26 positive: pairing against current incumbent ("inc-1") accepted when gain > 2*nf and p95 ok
+  // Q13-26 positive: pairing against current incumbent ("inc-1") with incumbent-bound A/A noise floor accepted
+  let aa_inc1 = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="inc-1",
+    candidate_id="inc-1",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(idx, _w) { 500000L + idx.to_int64() * 500L },
+    measure_candidate_run_ns=fn(idx, _w) { 505000L + idx.to_int64() * 500L },
+  ).unwrap()
+  let nf_inc1 = compute_aa_noise_floor(
+    aa_session=aa_inc1,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
   let good_sess = execute_abba_benchmark_session(
     config_receipt_bytes=cfg_raw,
     baseline_id="inc-1",
@@ -982,7 +1002,9 @@ test "Q13-21..Q13-31: benchmark config receipt, N>=21 odd, ABBA protocol, per-ca
     measure_baseline_run_ns=fn(_i, _w) { 500000L },
     measure_candidate_run_ns=fn(_i, _w) { 420000L },
   ).unwrap()
-  let sel_good = select_abba_candidate(state0, good_sess, nf).unwrap()
+  // Using "inc-0" A/A noise floor for incumbent "inc-1" MUST be rejected (`W3-11`)
+  assert_true(select_abba_candidate(state0, good_sess, nf) is Err(_))
+  let sel_good = select_abba_candidate(state0, good_sess, nf_inc1).unwrap()
   assert_true(sel_good.accepted)
   // Q13-28 positive: direct paired stage-start reference run seals G
   let direct_ref_sess = execute_abba_benchmark_session(
@@ -3752,4 +3774,233 @@ test "W3-09 r3: Stage-5 unauthorized issuer discharge and self-reported done wit
     expected_discharge_envelopes=[("FOREIGN-1", valid_ec_env)],
   ).unwrap()
   assert_eq(st6.current_stage, Stage6)
+}
+
+///|
+test "W3-11 r3: reject genuine B-vs-B A/A noise floor for incumbent A and reject receipts omitting sealed baseline-id/median/MAD stats" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let worker : @ev.ReceiptIssuer = { id: "bench-w311-r3", role: @ev.BackendLane }
+  let cfg = q13_wb_bench_cfg(n=21, w=3, c=5, min_ms=10, host="tyr-pinned-0")
+  let cfg_raw = create_benchmark_config_receipt(
+    cfg~,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  )
+  .unwrap()
+  .to_canonical_bytes()
+  let cfg_dig = cfg.canonical_digest()
+
+  let base_st : PipelineRunState = {
+    run_id: "r-w3-11-r3",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    current_stage: Stage4b,
+    run_open_receipt_sha256: q13_wb_sha("b"),
+    run_open_envelope_sha256: q13_wb_sha("b"),
+    last_gate_digest: q13_wb_sha("b"),
+    stage_gate_receipt_bytes: [],
+    stage4a_tree_oid: tree,
+    stage5_reference_sha256: "",
+    incumbent_id: "A",
+    incumbent_tree_oid: tree,
+    stage_start_reference_id: "A",
+    reference_gain_g_ppm: 0L,
+    consecutive_checker_tool_errors: 0,
+    recorded_checker_outcomes: [],
+    checker_error_streak_candidates: [],
+    soundness_ledger: @ev.SoundnessRecordLedger::empty(),
+    used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
+    sealed_contract_digests: [],
+    sealed_foreign_contracts: [],
+    stage2_sealed: true,
+    contract_epoch: 0,
+    invalidated_gate_digests: [],
+    benchmark_config_digest: "",
+    benchmark_host_id: "",
+    accepted_in_current_stage: 0,
+  }
+  let st = bind_benchmark_config_to_run(base_st, cfg_raw).unwrap()
+
+  // Genuine, UNMUTATED A/A noise-floor receipt for OTHER baseline "B" vs "B" under SAME config/host/tree/toolchain
+  let aa_b = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="B",
+    candidate_id="B",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 505000L },
+  ).unwrap()
+  let nf_b = compute_aa_noise_floor(
+    aa_session=aa_b,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+
+  // Genuine A/A noise-floor receipt for ACTIVE incumbent "A" vs "A"
+  let aa_a = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="A",
+    candidate_id="A",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 505000L },
+  ).unwrap()
+  let nf_a = compute_aa_noise_floor(
+    aa_session=aa_a,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    issuer=worker,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+
+  // Candidate session paired against active incumbent "A"
+  let cand_vs_a = execute_abba_benchmark_session(
+    config_receipt_bytes=cfg_raw,
+    baseline_id="A",
+    candidate_id="cand-1",
+    run_baseline_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    run_candidate_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    expected_output_for_call=fn(i) { @utf8.encode("v" + i.to_string()) },
+    measure_baseline_run_ns=fn(_i, _w) { 500000L },
+    measure_candidate_run_ns=fn(_i, _w) { 420000L },
+  ).unwrap()
+
+  // 1. Genuine unmutated B-vs-B A/A receipt MUST be rejected for incumbent "A"!
+  match select_abba_candidate(st, cand_vs_a, nf_b) {
+    Err(e) => assert_true(e.contains("Q13[noise-floor-baseline-mismatch]"))
+    Ok(_) => fail("expected Q13[noise-floor-baseline-mismatch] for B-vs-B A/A receipt on incumbent A")
+  }
+
+  // 2. Receipt omitting x-bench.median-ratio-ppm MUST be rejected!
+  let no_median_rcpt = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    row="Q13-25",
+    method_name="benchmark-aa-noise-floor",
+    backend="abba-benchmark-runner",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-bench.run-kind", value: @ev.ExtString("aa-noise-floor") },
+      { key: "x-bench.config-digest", value: @ev.ExtString(cfg_dig) },
+      { key: "x-bench.host-id", value: @ev.ExtString("tyr-pinned-0") },
+      { key: "x-bench.baseline-id", value: @ev.ExtString("A") },
+      { key: "x-bench.sample-count", value: @ev.ExtInt(21) },
+      { key: "x-bench.nf-ppm", value: @ev.ExtInt(nf_a.nf_ppm.to_int()) },
+      { key: "x-bench.mad-ppm", value: @ev.ExtInt(nf_a.mad_ppm.to_int()) },
+    ],
+  )
+  .unwrap()
+  .to_canonical_bytes()
+  match select_abba_candidate(st, cand_vs_a, { ..nf_a, aa_receipt_bytes: no_median_rcpt }) {
+    Err(e) => assert_true(e.contains("Q13[noise-floor-incomplete-stats]"))
+    Ok(_) => fail("expected Q13[noise-floor-incomplete-stats] when x-bench.median-ratio-ppm omitted")
+  }
+
+  // 3. Receipt omitting x-bench.mad-ppm MUST be rejected!
+  let no_mad_rcpt = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    row="Q13-25",
+    method_name="benchmark-aa-noise-floor",
+    backend="abba-benchmark-runner",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-bench.run-kind", value: @ev.ExtString("aa-noise-floor") },
+      { key: "x-bench.config-digest", value: @ev.ExtString(cfg_dig) },
+      { key: "x-bench.host-id", value: @ev.ExtString("tyr-pinned-0") },
+      { key: "x-bench.baseline-id", value: @ev.ExtString("A") },
+      { key: "x-bench.sample-count", value: @ev.ExtInt(21) },
+      { key: "x-bench.nf-ppm", value: @ev.ExtInt(nf_a.nf_ppm.to_int()) },
+      { key: "x-bench.median-ratio-ppm", value: @ev.ExtInt(nf_a.median_ratio_ppm.to_int()) },
+    ],
+  )
+  .unwrap()
+  .to_canonical_bytes()
+  match select_abba_candidate(st, cand_vs_a, { ..nf_a, aa_receipt_bytes: no_mad_rcpt }) {
+    Err(e) => assert_true(e.contains("Q13[noise-floor-incomplete-stats]"))
+    Ok(_) => fail("expected Q13[noise-floor-incomplete-stats] when x-bench.mad-ppm omitted")
+  }
+
+  // 4. Receipt omitting x-bench.baseline-id MUST be rejected!
+  let no_base_rcpt = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    row="Q13-25",
+    method_name="benchmark-aa-noise-floor",
+    backend="abba-benchmark-runner",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-bench.run-kind", value: @ev.ExtString("aa-noise-floor") },
+      { key: "x-bench.config-digest", value: @ev.ExtString(cfg_dig) },
+      { key: "x-bench.host-id", value: @ev.ExtString("tyr-pinned-0") },
+      { key: "x-bench.sample-count", value: @ev.ExtInt(21) },
+      { key: "x-bench.nf-ppm", value: @ev.ExtInt(nf_a.nf_ppm.to_int()) },
+      { key: "x-bench.median-ratio-ppm", value: @ev.ExtInt(nf_a.median_ratio_ppm.to_int()) },
+      { key: "x-bench.mad-ppm", value: @ev.ExtInt(nf_a.mad_ppm.to_int()) },
+    ],
+  )
+  .unwrap()
+  .to_canonical_bytes()
+  match select_abba_candidate(st, cand_vs_a, { ..nf_a, aa_receipt_bytes: no_base_rcpt }) {
+    Err(e) => assert_true(e.contains("Q13[noise-floor-incomplete-stats]"))
+    Ok(_) => fail("expected Q13[noise-floor-incomplete-stats] when x-bench.baseline-id omitted")
+  }
+
+  // 5. Positive: genuine A-vs-A A/A receipt with all sealed statistics is ACCEPTED!
+  let dec_ok = select_abba_candidate(st, cand_vs_a, nf_a).unwrap()
+  assert_true(dec_ok.accepted)
 }
