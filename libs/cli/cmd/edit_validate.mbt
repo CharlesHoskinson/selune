@@ -5032,16 +5032,76 @@ fn is_canonical_10_verdict(s : String) -> Bool {
 }
 
 ///|
-fn workspace_cmd_cache_dir(
+let workspace_cmd_built_bins : Map[String, (String, String)] = Map([])
+
+///|
+let workspace_cmd_owned_tmpdirs : Array[String] = []
+
+///|
+fn cleanup_workspace_cmd_built_bins() -> Unit {
+  for d in workspace_cmd_owned_tmpdirs {
+    ignore(rmtree(d))
+  }
+  workspace_cmd_owned_tmpdirs.clear()
+  workspace_cmd_built_bins.clear()
+}
+
+///|
+fn hash_workspace_module_tree(
+  base_dir : String,
+  rel_prefix : String,
+  sb : StringBuilder,
+) -> Unit {
+  let cur_dir = if rel_prefix.is_empty() {
+    base_dir
+  } else {
+    path_join(base_dir, rel_prefix)
+  }
+  let entries = list_dir_sorted(cur_dir)
+  for name in entries {
+    if name == "_build" ||
+      name == ".git" ||
+      name == ".mooncakes" ||
+      name == "target" ||
+      name == ".agentic" {
+      continue
+    }
+    let rel = if rel_prefix.is_empty() { name } else { "\{rel_prefix}/\{name}" }
+    let full = path_join(cur_dir, name)
+    let kind = lstat_kind(full)
+    if kind == 2 {
+      hash_workspace_module_tree(base_dir, rel, sb)
+    } else if kind == 1 {
+      let digest = match read_file_bytes(full) {
+        Ok(b) => sha256_bytes_hex(b)
+        Err(_) => "unreadable"
+      }
+      sb.write_string(rel)
+      sb.write_char('\u0000')
+      sb.write_string(digest)
+      sb.write_char('\n')
+    }
+  }
+}
+
+///|
+fn workspace_module_source_hash(mod_dir : String) -> String {
+  let sb = StringBuilder(capacity=512)
+  hash_workspace_module_tree(mod_dir, "", sb)
+  sha256_str_hex(sb.to_string())
+}
+
+///|
+fn workspace_cmd_scope_tag(
   cache_prefix : String,
   root : String,
-  scratch_root : String,
+  mod_dir : String,
 ) -> String {
-  let root_hash = substr(sha256_str_hex(realpath_or(root)), 0, 16)
-  path_join(
-    scratch_root,
-    "\{cache_prefix}-\{get_uid().to_string()}-\{root_hash}",
-  )
+  let scope_material = realpath_or(root) +
+    "\u0000" +
+    workspace_module_source_hash(mod_dir)
+  let scope_hash = substr(sha256_str_hex(scope_material), 0, 16)
+  "\{cache_prefix}-\{get_uid().to_string()}-\{scope_hash}"
 }
 
 ///|
@@ -5055,9 +5115,18 @@ fn resolve_workspace_cmd_bin(
   scratch_root : String,
 ) -> Result[String, String] {
   match env_bin {
-    Some(p) if !p.trim().is_empty() && is_file_follow(p.trim().to_owned()) =>
-      return Ok(realpath_or(p.trim().to_owned()))
-    _ => ()
+    Some(raw_p) => {
+      let p = raw_p.trim().to_owned()
+      if !p.is_empty() {
+        if is_executable_file(p) {
+          return Ok(realpath_or(p))
+        }
+        return Err(
+          "\{label} override '\{p}' is not an executable regular file",
+        )
+      }
+    }
+    None => ()
   }
   let rc2_rel_bin = path_join(
     root,
@@ -5075,33 +5144,35 @@ fn resolve_workspace_cmd_bin(
     root,
     "\{lib_rel}/_build/native/debug/build/cmd/cmd.exe",
   )
-  let scoped_cache = workspace_cmd_cache_dir(cache_prefix, root, scratch_root)
-  let shared_cache = path_join(scratch_root, cache_prefix)
-  let candidates = [
-    rc2_rel_bin,
-    rc2_dbg_bin,
-    legacy_rel_bin,
-    legacy_dbg_bin,
-    path_join(
-      scoped_cache,
-      "native/release/build/\{mod_name}/cmd/cmd.exe",
-    ),
-    path_join(scoped_cache, "native/release/build/cmd/cmd.exe"),
-    path_join(
-      shared_cache,
-      "native/release/build/\{mod_name}/cmd/cmd.exe",
-    ),
-    path_join(shared_cache, "native/release/build/cmd/cmd.exe"),
-  ]
+  let candidates = [rc2_rel_bin, rc2_dbg_bin, legacy_rel_bin, legacy_dbg_bin]
   for cand in candidates {
-    if is_file_follow(cand) {
+    if is_executable_file(cand) {
       return Ok(realpath_or(cand))
     }
   }
   let mod_dir = path_join(root, lib_rel)
   let mod_file = path_join(mod_dir, "moon.mod")
   if is_file_follow(mod_file) {
-    ignore(mkdir_p(scoped_cache))
+    let scope_tag = workspace_cmd_scope_tag(cache_prefix, root, mod_dir)
+    let cache_key = "\{scope_tag}|\{realpath_or(scratch_root)}"
+    match workspace_cmd_built_bins.get(cache_key) {
+      Some((cached_bin, expected_sha)) =>
+        if is_owned_exec_file(cached_bin) {
+          match read_file_bytes(cached_bin) {
+            Ok(b) if sha256_bytes_hex(b) == expected_sha =>
+              return Ok(cached_bin)
+            _ => ()
+          }
+        }
+      None => ()
+    }
+    let private_build_dir = match mkdtemp(scratch_root, "\{scope_tag}-") {
+      Ok(d) => d
+      Err(e) =>
+        return Err(
+          "\{label} failed to allocate private scratch build dir in \{scratch_root}: \{e}",
+        )
+    }
     let moon_exe = match resolved_moon_home() {
       Some(mh) => path_join(mh, "bin/moon")
       None =>
@@ -5122,7 +5193,7 @@ fn resolve_workspace_cmd_bin(
         "native",
         "--release",
         "--target-dir",
-        scoped_cache,
+        private_build_dir,
         "cmd",
       ],
       cwd=Some(mod_dir),
@@ -5133,26 +5204,42 @@ fn resolve_workspace_cmd_bin(
       Ok(r) if r.exit_code == 0 => {
         let built_bins = [
           path_join(
-            scoped_cache,
+            private_build_dir,
             "native/release/build/\{mod_name}/cmd/cmd.exe",
           ),
-          path_join(scoped_cache, "native/release/build/cmd/cmd.exe"),
+          path_join(private_build_dir, "native/release/build/cmd/cmd.exe"),
         ]
         for built in built_bins {
-          if is_file_follow(built) {
-            return Ok(realpath_or(built))
+          if is_owned_exec_file(built) {
+            match read_file_bytes(built) {
+              Ok(b) => {
+                let real_built = realpath_or(built)
+                workspace_cmd_owned_tmpdirs.push(private_build_dir)
+                workspace_cmd_built_bins[cache_key] = (
+                  real_built,
+                  sha256_bytes_hex(b),
+                )
+                return Ok(real_built)
+              }
+              Err(_) => ()
+            }
           }
         }
+        ignore(rmtree(private_build_dir))
         return Err(
-          "\{label} on-demand build succeeded but binary was not found under \{scoped_cache}",
+          "\{label} on-demand build succeeded but executable binary was not found under \{private_build_dir}",
         )
       }
-      Ok(r) =>
+      Ok(r) => {
+        ignore(rmtree(private_build_dir))
         return Err(
           "\{label} on-demand build failed (exit=\{r.exit_code}): stdout=\{r.stdout.trim().to_owned()} stderr=\{r.stderr.trim().to_owned()}",
         )
-      Err(e) =>
+      }
+      Err(e) => {
+        ignore(rmtree(private_build_dir))
         return Err("\{label} on-demand build exec failed: \{e}")
+      }
     }
   }
   Err(

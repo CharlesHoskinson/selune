@@ -45,6 +45,14 @@ extern "C" fn c_is_exec(path : Bytes) -> Int = "mbt_cli_is_exec"
 
 ///|
 #borrow(path)
+extern "C" fn c_is_exec_follow(path : Bytes) -> Int = "mbt_cli_is_exec_follow"
+
+///|
+#borrow(path)
+extern "C" fn c_is_owned_exec_file(path : Bytes) -> Int = "mbt_cli_is_owned_exec_file"
+
+///|
+#borrow(path)
 extern "C" fn c_is_writable_dir(path : Bytes) -> Int = "mbt_cli_is_writable_dir"
 
 ///|
@@ -304,6 +312,16 @@ pub fn is_dir_follow(path : String) -> Bool {
 ///|
 pub fn is_exec_file(path : String) -> Bool {
   c_is_exec(cstr(path)) != 0
+}
+
+///|
+fn is_executable_file(path : String) -> Bool {
+  !path.is_empty() && c_is_exec_follow(cstr(path)) != 0
+}
+
+///|
+fn is_owned_exec_file(path : String) -> Bool {
+  !path.is_empty() && c_is_owned_exec_file(cstr(path)) != 0
 }
 
 ///|

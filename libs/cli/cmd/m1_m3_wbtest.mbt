@@ -359,7 +359,10 @@ test "Gap V2-2 / O3: agentic validate --adapter runs manifest check & test in bw
     Ok(d) => d
     Err(e) => abort(e)
   }
-  defer ignore(rmtree(tmp))
+  defer {
+    cleanup_workspace_cmd_built_bins()
+    ignore(rmtree(tmp))
+  }
   ignore(write_file_str_atomic(path_join(tmp, "marker.txt"), "hello-adapter\n"))
 
   // 1. Passing manifest -> state=completed, result=passed, HMAC-signed evidence written on disk
@@ -428,7 +431,10 @@ test "Gap V2-1 / O2: agentic propose --cell-hub + validate + commit routes throu
     Ok(d) => d
     Err(e) => abort(e)
   }
-  defer ignore(rmtree(tmp))
+  defer {
+    cleanup_workspace_cmd_built_bins()
+    ignore(rmtree(tmp))
+  }
   let hub_dir = match mkdtemp(scratch_tmp_root(), "wb-v21-hub-") {
     Ok(d) => d
     Err(e) => abort(e)
@@ -576,48 +582,98 @@ test "SF90-13: scratch_tmp_root falls back to /tmp when TMPDIR or default scratc
 }
 
 ///|
-test "SF90-13: resolve_adapter_runner_bin_with checks SELUNE_ADAPTER_BIN, RC2/legacy _build, and scratch cache" {
+test "SF90-13 r3: resolve_workspace_cmd_bin rejects unscoped scratch cache and inert files, requiring executable workspace or override binary" {
   let tmp = match mkdtemp(scratch_tmp_root(), "wb-sf90-13-adapter-") {
     Ok(d) => d
     Err(e) => abort(e)
   }
-  defer ignore(rmtree(tmp))
+  defer {
+    cleanup_workspace_cmd_built_bins()
+    ignore(rmtree(tmp))
+  }
   let fake_root = path_join(tmp, "repo")
   let fake_scratch = path_join(tmp, "scratch")
   assert_true(mkdir_p(fake_root))
   assert_true(mkdir_p(fake_scratch))
 
   // No prebuilt binary and no libs/adapter/moon.mod -> Err.
-  assert_true(resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) is Err(_))
+  assert_true(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) is Err(_),
+  )
 
-  // Shared scratch cache fallback.
-  let shared_bin = path_join(
+  // Unscoped shared scratch cache paths (both inert regular files AND executable hijack scripts)
+  // MUST NEVER be selected for either adapter or cells!
+  let shared_adapter_rc2 = path_join(
     fake_scratch,
     "selune-adapter-bin-cache/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
   )
-  ignore(write_file_str_atomic(shared_bin, "shared"))
-  assert_eq(
-    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
-    Ok(realpath_or(shared_bin)),
+  let shared_adapter_legacy = path_join(
+    fake_scratch,
+    "selune-adapter-bin-cache/native/release/build/cmd/cmd.exe",
+  )
+  let shared_cells_rc2 = path_join(
+    fake_scratch,
+    "selune-cells-bin-cache/native/release/build/hoskinson/agentic_cells/cmd/cmd.exe",
+  )
+  let shared_cells_legacy = path_join(
+    fake_scratch,
+    "selune-cells-bin-cache/native/release/build/cmd/cmd.exe",
+  )
+  for p in [
+    shared_adapter_rc2, shared_adapter_legacy, shared_cells_rc2, shared_cells_legacy,
+  ] {
+    ignore(write_file_str_atomic(p, "#!/bin/sh\nexit 99\n"))
+    assert_true(chmod_path(p, 0o644))
+  }
+  assert_true(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) is Err(_),
+  )
+  assert_true(
+    resolve_workspace_cmd_bin(
+      "libs/cells controller",
+      "libs/cells",
+      "hoskinson/agentic_cells",
+      "selune-cells-bin-cache",
+      fake_root,
+      None,
+      fake_scratch,
+    )
+    is Err(_),
+  )
+  for p in [
+    shared_adapter_rc2, shared_adapter_legacy, shared_cells_rc2, shared_cells_legacy,
+  ] {
+    assert_true(chmod_path(p, 0o755))
+  }
+  assert_true(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) is Err(_),
+  )
+  assert_true(
+    resolve_workspace_cmd_bin(
+      "libs/cells controller",
+      "libs/cells",
+      "hoskinson/agentic_cells",
+      "selune-cells-bin-cache",
+      fake_root,
+      None,
+      fake_scratch,
+    )
+    is Err(_),
   )
 
-  // Scoped per-repo scratch cache takes precedence over shared cache.
-  let scoped_bin = path_join(
-    workspace_cmd_cache_dir("selune-adapter-bin-cache", fake_root, fake_scratch),
-    "native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
-  )
-  ignore(write_file_str_atomic(scoped_bin, "scoped"))
-  assert_eq(
-    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
-    Ok(realpath_or(scoped_bin)),
-  )
-
-  // Legacy _build debug/release paths beat scratch cache.
+  // Inert (non-executable) file inside workspace _build MUST NOT be selected.
   let legacy_dbg = path_join(
     fake_root,
     "libs/adapter/_build/native/debug/build/cmd/cmd.exe",
   )
-  ignore(write_file_str_atomic(legacy_dbg, "legacy-dbg"))
+  ignore(write_file_str_atomic(legacy_dbg, "inert"))
+  assert_true(chmod_path(legacy_dbg, 0o644))
+  assert_true(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) is Err(_),
+  )
+
+  // Making workspace-local binaries executable satisfies resolution in RC2/release precedence order.
+  assert_true(chmod_path(legacy_dbg, 0o755))
   assert_eq(
     resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
     Ok(realpath_or(legacy_dbg)),
@@ -626,18 +682,18 @@ test "SF90-13: resolve_adapter_runner_bin_with checks SELUNE_ADAPTER_BIN, RC2/le
     fake_root,
     "libs/adapter/_build/native/release/build/cmd/cmd.exe",
   )
-  ignore(write_file_str_atomic(legacy_rel, "legacy-rel"))
+  ignore(write_file_str_atomic(legacy_rel, "#!/bin/sh\nexit 0\n"))
+  assert_true(chmod_path(legacy_rel, 0o755))
   assert_eq(
     resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
     Ok(realpath_or(legacy_rel)),
   )
-
-  // MoonBit 1.0 RC2 workspace _build debug/release paths beat legacy paths.
   let rc2_dbg = path_join(
     fake_root,
     "libs/adapter/_build/native/debug/build/hoskinson/agentic_adapter/cmd/cmd.exe",
   )
-  ignore(write_file_str_atomic(rc2_dbg, "rc2-dbg"))
+  ignore(write_file_str_atomic(rc2_dbg, "#!/bin/sh\nexit 0\n"))
+  assert_true(chmod_path(rc2_dbg, 0o755))
   assert_eq(
     resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
     Ok(realpath_or(rc2_dbg)),
@@ -646,17 +702,122 @@ test "SF90-13: resolve_adapter_runner_bin_with checks SELUNE_ADAPTER_BIN, RC2/le
     fake_root,
     "libs/adapter/_build/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
   )
-  ignore(write_file_str_atomic(rc2_rel, "rc2-rel"))
+  ignore(write_file_str_atomic(rc2_rel, "#!/bin/sh\nexit 0\n"))
+  assert_true(chmod_path(rc2_rel, 0o755))
   assert_eq(
     resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
     Ok(realpath_or(rc2_rel)),
   )
 
-  // Explicit SELUNE_ADAPTER_BIN beats all other candidates.
+  // Explicit SELUNE_ADAPTER_BIN must be executable: inert file fails closed; executable beats workspace binaries.
   let env_override = path_join(tmp, "override-adapter.exe")
-  ignore(write_file_str_atomic(env_override, "override"))
+  ignore(write_file_str_atomic(env_override, "#!/bin/sh\nexit 0\n"))
+  assert_true(chmod_path(env_override, 0o644))
+  assert_true(
+    resolve_adapter_runner_bin_with(fake_root, Some(env_override), fake_scratch)
+    is Err(_),
+  )
+  assert_true(chmod_path(env_override, 0o755))
   assert_eq(
     resolve_adapter_runner_bin_with(fake_root, Some(env_override), fake_scratch),
     Ok(realpath_or(env_override)),
   )
+}
+
+///|
+test "SF90-13 r3: poisoned shared scratch cache (inert file and exit-99 script) cannot break or hijack agentic validate --adapter or libs/cells" {
+  let poison_tmp = match mkdtemp(scratch_tmp_root(), "wb-sf90-13-poison-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  let orig_tmpdir = get_env_opt("TMPDIR")
+  let orig_adapter_bin = get_env_opt("SELUNE_ADAPTER_BIN")
+  let orig_cells_bin = get_env_opt("SELUNE_CELLS_BIN")
+  defer {
+    cleanup_workspace_cmd_built_bins()
+    match orig_tmpdir {
+      Some(v) => ignore(c_test_setenv(cstr("TMPDIR"), cstr(v)))
+      None => ignore(c_test_unsetenv(cstr("TMPDIR")))
+    }
+    match orig_adapter_bin {
+      Some(v) => ignore(c_test_setenv(cstr("SELUNE_ADAPTER_BIN"), cstr(v)))
+      None => ignore(c_test_unsetenv(cstr("SELUNE_ADAPTER_BIN")))
+    }
+    match orig_cells_bin {
+      Some(v) => ignore(c_test_setenv(cstr("SELUNE_CELLS_BIN"), cstr(v)))
+      None => ignore(c_test_unsetenv(cstr("SELUNE_CELLS_BIN")))
+    }
+    ignore(rmtree(poison_tmp))
+  }
+  assert_eq(c_test_setenv(cstr("TMPDIR"), cstr(poison_tmp)), 0)
+  ignore(c_test_unsetenv(cstr("SELUNE_ADAPTER_BIN")))
+  ignore(c_test_unsetenv(cstr("SELUNE_CELLS_BIN")))
+
+  let poison_adapter = path_join(
+    poison_tmp,
+    "selune-adapter-bin-cache/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
+  )
+  let poison_cells = path_join(
+    poison_tmp,
+    "selune-cells-bin-cache/native/release/build/hoskinson/agentic_cells/cmd/cmd.exe",
+  )
+
+  let work_repo = path_join(poison_tmp, "adapter-work")
+  assert_true(mkdir_p(work_repo))
+  ignore(
+    write_file_str_atomic(path_join(work_repo, "marker.txt"), "sf90-13-ok\n"),
+  )
+  let pass_m = path_join(work_repo, "pass.adapter.json")
+  ignore(
+    write_file_str_atomic(
+      pass_m,
+      make_cli_adapter_manifest_json(
+        "[\"sh\",\"-c\",\"test -f marker.txt\"]",
+        "[\"sh\",\"-c\",\"grep -q sf90-13-ok marker.txt\"]",
+      ),
+    ),
+  )
+
+  // 1. Astra's exact probe: inert regular files at both unscoped shared cache paths.
+  cleanup_workspace_cmd_built_bins()
+  ignore(write_file_str_atomic(poison_adapter, "inert-adapter-poison"))
+  assert_true(chmod_path(poison_adapter, 0o644))
+  ignore(write_file_str_atomic(poison_cells, "inert-cells-poison"))
+  assert_true(chmod_path(poison_cells, 0o644))
+
+  let (c1, out1) = dispatch_cli([
+    "--repo", work_repo, "validate", "--adapter", pass_m, "--timeout-s", "20",
+  ])
+  assert_eq(c1, 0)
+  let j1 = parse_json_str(out1).unwrap()
+  assert_eq(jget_str(j1, "state"), Some("completed"))
+  assert_eq(jget_str(j1, "result"), Some("passed"))
+
+  let hub1 = path_join(poison_tmp, "hub-inert")
+  assert_true(mkdir_p(hub1))
+  let cells_res1 = run_cells_ctl(hub1, ["init-hub", "--allow-nonempty"])
+  assert_true(cells_res1 is Ok(_))
+  assert_true(is_dir_follow(path_join(hub1, "hub.git")))
+
+  // 2. Stronger hijack probe: executable `exit 99` scripts at both unscoped shared cache paths,
+  // with cold in-process cache forced by cleanup_workspace_cmd_built_bins().
+  cleanup_workspace_cmd_built_bins()
+  ignore(write_file_str_atomic(poison_adapter, "#!/bin/sh\nexit 99\n"))
+  assert_true(chmod_path(poison_adapter, 0o755))
+  ignore(write_file_str_atomic(poison_cells, "#!/bin/sh\nexit 99\n"))
+  assert_true(chmod_path(poison_cells, 0o755))
+
+  let (c2, out2) = dispatch_cli([
+    "--repo", work_repo, "validate", "--adapter", pass_m, "--timeout-s", "20",
+  ])
+  assert_eq(c2, 0)
+  let j2 = parse_json_str(out2).unwrap()
+  assert_eq(jget_str(j2, "state"), Some("completed"))
+  assert_eq(jget_str(j2, "result"), Some("passed"))
+
+  let hub2 = path_join(poison_tmp, "hub-exec99")
+  assert_true(mkdir_p(hub2))
+  let cells_res2 = run_cells_ctl(hub2, ["init-hub", "--allow-nonempty"])
+  assert_true(cells_res2 is Ok(_))
+  assert_true(is_dir_follow(path_join(hub2, "hub.git")))
 }

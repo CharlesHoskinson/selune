@@ -153,6 +153,26 @@ int32_t mbt_cli_is_exec(const uint8_t *path_cstr) {
   return (S_ISREG(st.st_mode) && (st.st_mode & S_IXUSR)) ? 1 : 0;
 }
 
+/* Returns: 1 if path follows to a regular file executable by current user (access X_OK), 0 otherwise */
+int32_t mbt_cli_is_exec_follow(const uint8_t *path_cstr) {
+  if (!path_cstr || !*path_cstr) return 0;
+  struct stat st;
+  if (stat((const char *)path_cstr, &st) != 0) return 0;
+  if (!S_ISREG(st.st_mode)) return 0;
+  return (access((const char *)path_cstr, X_OK) == 0) ? 1 : 0;
+}
+
+/* Returns: 1 if path is a non-symlink regular file owned by euid, not group/world-writable, and executable (X_OK) */
+int32_t mbt_cli_is_owned_exec_file(const uint8_t *path_cstr) {
+  if (!path_cstr || !*path_cstr) return 0;
+  struct stat st;
+  if (lstat((const char *)path_cstr, &st) != 0) return 0;
+  if (!S_ISREG(st.st_mode)) return 0;
+  if (st.st_uid != geteuid()) return 0;
+  if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0) return 0;
+  return (access((const char *)path_cstr, X_OK) == 0) ? 1 : 0;
+}
+
 /* Returns: 1 if path follows to an existing directory writable & searchable by current user, 0 otherwise */
 int32_t mbt_cli_is_writable_dir(const uint8_t *path_cstr) {
   if (!path_cstr || !*path_cstr) return 0;

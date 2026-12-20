@@ -1006,6 +1006,7 @@ fn main {
     raw_args.push(full_argv[i])
   }
   let (code, output) = dispatch_cli(raw_args)
+  cleanup_workspace_cmd_built_bins()
   write_stdout(output)
   if code != 0 {
     sys_exit(code)
