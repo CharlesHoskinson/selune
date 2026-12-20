@@ -2105,3 +2105,149 @@ test "W3-02 r3: exact BigInt arithmetic prevents Int64 overflow in item witness,
     assert_eq(jres.rejection_code, "joint-witness-inconsistent")
   }
 }
+
+///|
+test "W3-03 r3: MARS release link receipt emits and validates byte-exact stage2-graph-sha256, row-contract-digests, and stage2-release-link-graph read" {
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let row_t : ReleaseLinkRow = {
+    ..ReleaseLinkRow::verified_formal(
+      "T",
+      L3,
+      tree_oid=q11_t_tree,
+      symbol_name="x",
+      contract_digest=q11_t_dig1,
+    ),
+    plain_uses: ["B", "A"],
+    uses_any: [{ members: ["D", "C"], selected_member: Some("C") }],
+  }
+  let row_a = ReleaseLinkRow::verified_formal("A", L3, tree_oid=q11_t_tree)
+  let row_b = ReleaseLinkRow::verified_formal("B", L3, tree_oid=q11_t_tree)
+  let row_c = ReleaseLinkRow::verified_formal("C", L2, tree_oid=q11_t_tree)
+  let row_d : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("D", L0),
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let rows = [row_t, row_a, row_b, row_c, row_d]
+  let req : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows,
+    expected_contract_digests: [
+      { symbol_name: "x", expected_digest: q11_t_dig1 },
+    ],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows),
+  }
+  let res = link_release_target(req)
+  assert_eq(res.verdict, Passed)
+  let rec = res.link_receipt.unwrap()
+  let exts = rec.extensions()
+
+  // Verify byte-exact canonical domain string hash independently
+  let expected_domain =
+    "domain=silverfire-stage2-release-link-graph/1\n" +
+    "target=T\n" +
+    "node=A||fc0|na0|[]|[]\n" +
+    "node=B||fc0|na0|[]|[]\n" +
+    "node=C||fc0|na0|[]|[]\n" +
+    "node=D||fc0|na0|[]|[]\n" +
+    "node=T|" + q11_t_dig1 + "|fc0|na0|[\"A\",\"B\"]|[\"[\\\"C\\\",\\\"D\\\"]\"]\n"
+  let expected_s2_sha = @ev.sha256_utf8_hex(expected_domain)
+  assert_eq(
+    q11_ext_string(exts, "x-release.stage2-graph-sha256"),
+    Some(expected_s2_sha),
+  )
+  assert_eq(
+    q11_ext_string_array(exts, "x-release.row-contract-digests"),
+    Some(["T=" + q11_t_dig1]),
+  )
+  // Legacy extensions stay intact
+  assert_true(q11_ext_string(exts, "x-release.graph-sha256") is Some(_))
+  assert_true(q11_ext_string_array(exts, "x-release.expected-contracts") is Some(_))
+  assert_true(q11_ext_string_array(exts, "x-release.observed-contracts") is Some(_))
+  assert_eq(q11_ext_string(exts, "x-link.target"), Some("T"))
+  assert_eq(q11_ext_string(exts, "x-release.target"), Some("T"))
+  // stage2-release-link-graph is in reads[] with exact sha256
+  let mut found_s2_read = false
+  for rd in rec.reads() {
+    if rd.path == "stage2-release-link-graph" && rd.sha256 == expected_s2_sha {
+      found_s2_read = true
+    }
+  }
+  assert_true(found_s2_read)
+  // Honest validation passes
+  assert_true(validate_link_receipt_json(rec.to_canonical_json(), req).ok)
+
+  // Negative 1: Reissued receipt missing x-release.stage2-graph-sha256 -> REJECTED!
+  let exts_no_s2 : Array[@ev.ExtensionSlot] = []
+  for e in exts {
+    if e.key != "x-release.stage2-graph-sha256" {
+      exts_no_s2.push(e)
+    }
+  }
+  let rec_no_s2 = @ev.ReceiptV2::create(
+    kind=rec.kind(),
+    result=rec.result(),
+    evidence_level=rec.evidence_level(),
+    tree=rec.tree(),
+    dirty_count=rec.dirty_count(),
+    row=rec.row(),
+    method_name=rec.method_name(),
+    backend=rec.backend(),
+    checker_digest=rec.checker_digest(),
+    toolchain_digest=rec.toolchain_digest(),
+    limits=rec.limits(),
+    reads=rec.reads(),
+    attachments=rec.attachments(),
+    per_goal_axioms=rec.per_goal_axioms(),
+    named_assumptions=rec.named_assumptions(),
+    issuer=rec.issuer(),
+    provenance=rec.provenance(),
+    extensions=exts_no_s2,
+    parent_digests=rec.parent_digests(),
+  ).unwrap()
+  let v_no_s2 = validate_link_receipt_json(rec_no_s2.to_canonical_json(), req)
+  assert_false(v_no_s2.ok)
+  assert_true(v_no_s2.violations.contains("missing-release-stage2-graph-sha256"))
+
+  // Negative 2: Reissued receipt with mutated x-release.row-contract-digests -> REJECTED!
+  let exts_bad_rcd : Array[@ev.ExtensionSlot] = []
+  for e in exts {
+    if e.key == "x-release.row-contract-digests" {
+      exts_bad_rcd.push({
+        key: e.key,
+        value: @ev.ExtStringArray(["T=" + q11_t_dig2]),
+      })
+    } else {
+      exts_bad_rcd.push(e)
+    }
+  }
+  let rec_bad_rcd = @ev.ReceiptV2::create(
+    kind=rec.kind(),
+    result=rec.result(),
+    evidence_level=rec.evidence_level(),
+    tree=rec.tree(),
+    dirty_count=rec.dirty_count(),
+    row=rec.row(),
+    method_name=rec.method_name(),
+    backend=rec.backend(),
+    checker_digest=rec.checker_digest(),
+    toolchain_digest=rec.toolchain_digest(),
+    limits=rec.limits(),
+    reads=rec.reads(),
+    attachments=rec.attachments(),
+    per_goal_axioms=rec.per_goal_axioms(),
+    named_assumptions=rec.named_assumptions(),
+    issuer=rec.issuer(),
+    provenance=rec.provenance(),
+    extensions=exts_bad_rcd,
+    parent_digests=rec.parent_digests(),
+  ).unwrap()
+  let v_bad_rcd = validate_link_receipt_json(rec_bad_rcd.to_canonical_json(), req)
+  assert_false(v_bad_rcd.ok)
+  assert_true(
+    v_bad_rcd.violations.contains("link-receipt-row-contract-digests-mismatch"),
+  )
+}

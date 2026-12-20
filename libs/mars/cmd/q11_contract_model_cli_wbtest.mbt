@@ -857,10 +857,15 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
     Err(e) => fail(@debug.to_string(e))
   }
   assert_true(parsed_a.receipt_sha256() != parsed_b.receipt_sha256())
-  // Measured non-dummy checker & toolchain digests!
+  // Measured non-dummy checker & toolchain digests + W3-03 Stage-2 canonical interop fields!
   assert_true(parsed_a.checker_digest() != chk_hex)
   assert_true(parsed_a.toolchain_digest() != tc_dig)
-  assert_true(parsed_a.reads().length() >= 4)
+  assert_true(parsed_a.reads().length() >= 5)
+  assert_true(raw_a.contains("\"x-release.stage2-graph-sha256\""))
+  assert_true(raw_a.contains("\"x-release.row-contract-digests\""))
+  assert_true(raw_a.contains("\"stage2-release-link-graph\""))
+  assert_true(raw_a.contains("T=" + a64))
+  assert_true(raw_b.contains("T=" + b64))
   // Reusing receipt a on graph b MUST FAIL --verify-receipt!
   let (rc_reuse, out_reuse) = exec_mars_inproc([
     "mars1", "link-release", "--input", gb, "--expected-contracts", eb,

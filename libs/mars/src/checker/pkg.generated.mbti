@@ -135,6 +135,10 @@ pub fn compute_module_pin_digest(Array[(String, String)]) -> String
 
 pub fn compute_q04_effective_run_cap(Q04ClampedPlugin, Q04BackendReceiptCheck) -> EvidenceLevel
 
+pub fn compute_q11_row_contract_digests(Array[ReleaseLinkRow]) -> Array[String]
+
+pub fn compute_q11_stage2_graph_sha256(ReleaseLinkRequest) -> String
+
 pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
 
 pub fn compute_verified_case_evidence_sha256(VerifiedCaseProofEvidence) -> String

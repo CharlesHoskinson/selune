@@ -220,6 +220,66 @@ fn q11_compute_canonical_graph_sha256(req : ReleaseLinkRequest) -> String {
 }
 
 ///|
+/// Compute the shared Stage-2 / MARS canonical release-link graph SHA-256
+/// (`W3-03`, raw 64-hex string, domain `silverfire-stage2-release-link-graph/1`).
+/// Byte-for-byte identical to the coordinator Stage-2 verifier formula.
+pub fn compute_q11_stage2_graph_sha256(req : ReleaseLinkRequest) -> String {
+  let node_lines : Array[String] = []
+  for r in req.rows {
+    let plain_sorted = @ev.sort_strings_lex(r.plain_uses, dedup=false)
+    let plain_json = @ev.json_string_array(plain_sorted)
+    let grp_encoded : Array[String] = []
+    for g in r.uses_any {
+      let g_sorted = @ev.sort_strings_lex(g.members, dedup=false)
+      grp_encoded.push(@ev.json_string_array(g_sorted))
+    }
+    let grp_sorted = @ev.sort_strings_lex(grp_encoded, dedup=false)
+    let grp_json = @ev.json_string_array(grp_sorted)
+    let nb = StringBuilder(capacity=160)
+    nb.write_string("node=")
+    nb.write_string(r.id)
+    nb.write_char('|')
+    nb.write_string(q11_trim(r.contract_digest))
+    nb.write_char('|')
+    nb.write_string(if r.is_foreign_contract { "fc1" } else { "fc0" })
+    nb.write_char('|')
+    nb.write_string(if r.is_named_assumption { "na1" } else { "na0" })
+    nb.write_char('|')
+    nb.write_string(plain_json)
+    nb.write_char('|')
+    nb.write_string(grp_json)
+    node_lines.push(nb.to_string())
+  }
+  let sorted_nodes = @ev.sort_strings_lex(node_lines, dedup=false)
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("domain=silverfire-stage2-release-link-graph/1\n")
+  sb.write_string("target=")
+  sb.write_string(req.release_target)
+  sb.write_char('\n')
+  for ln in sorted_nodes {
+    sb.write_string(ln)
+    sb.write_char('\n')
+  }
+  @ev.sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Compute canonical sorted `<row_id>=<contract_digest>` entries for every row
+/// with a non-empty `contract_digest` (`W3-03`, shared with Stage-2 coordinator).
+pub fn compute_q11_row_contract_digests(
+  rows : Array[ReleaseLinkRow],
+) -> Array[String] {
+  let pairs : Array[String] = []
+  for r in rows {
+    let d = q11_trim(r.contract_digest)
+    if d != "" {
+      pairs.push(r.id + "=" + d)
+    }
+  }
+  @ev.sort_strings_lex(pairs, dedup=false)
+}
+
+///|
 fn q11_join_path_nodes(nodes : Array[String]) -> String {
   let sb = StringBuilder(capacity=64)
   for i = 0; i < nodes.length(); i = i + 1 {
@@ -4063,6 +4123,8 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
   )
 
   let canonical_graph_sha256 = q11_compute_canonical_graph_sha256(req)
+  let stage2_graph_sha256 = compute_q11_stage2_graph_sha256(req)
+  let row_contract_digests = compute_q11_row_contract_digests(req.rows)
   let exp_contract_raw : Array[String] = []
   for e in req.expected_contract_digests {
     exp_contract_raw.push(
@@ -4119,6 +4181,7 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
   }
   let link_reads : Array[@ev.ReadEntry] = [
     { path: "release-link-graph", sha256: canonical_graph_sha256 },
+    { path: "stage2-release-link-graph", sha256: stage2_graph_sha256 },
     {
       path: "expected-contract-digests",
       sha256: @ev.sha256_utf8_hex(
@@ -4186,6 +4249,14 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     {
       key: "x-release.graph-sha256",
       value: @ev.ExtString(canonical_graph_sha256),
+    },
+    {
+      key: "x-release.stage2-graph-sha256",
+      value: @ev.ExtString(stage2_graph_sha256),
+    },
+    {
+      key: "x-release.row-contract-digests",
+      value: @ev.ExtStringArray(row_contract_digests),
     },
     {
       key: "x-release.expected-contracts",
@@ -4374,10 +4445,28 @@ pub fn validate_link_receipt_json(
     violations.push("link-receipt-parent-digests-mismatch")
   }
 
-  // W3-03: Exact agreement on graph digest, expected & observed contracts, input receipts, soundness heads
+  // W3-03: Exact agreement on graph digest, Stage-2 canonical graph digest,
+  // row contract digests, expected & observed contracts, input receipts, soundness heads
   if q11_ext_string(exts, "x-release.graph-sha256") !=
     q11_ext_string(exp_exts, "x-release.graph-sha256") {
     violations.push("link-receipt-graph-digest-mismatch")
+  }
+  match q11_ext_string(exts, "x-release.stage2-graph-sha256") {
+    Some(act_s2) =>
+      if Some(act_s2) != q11_ext_string(exp_exts, "x-release.stage2-graph-sha256") {
+        violations.push("link-receipt-stage2-graph-digest-mismatch")
+      }
+    None => violations.push("missing-release-stage2-graph-sha256")
+  }
+  let exp_rcd = q11_ext_string_array(exp_exts, "x-release.row-contract-digests").unwrap_or(
+    [],
+  )
+  match q11_ext_string_array(exts, "x-release.row-contract-digests") {
+    Some(act_rcd) =>
+      if !q11_str_array_exact_eq(act_rcd, exp_rcd) {
+        violations.push("link-receipt-row-contract-digests-mismatch")
+      }
+    None => violations.push("missing-release-row-contract-digests")
   }
   let exp_ec = q11_ext_string_array(exp_exts, "x-release.expected-contracts").unwrap_or(
     [],
