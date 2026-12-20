@@ -1407,6 +1407,39 @@ pub fn encode_stage2_contract_digests(
 }
 
 ///|
+/// Canonical sorted deduplicated encoding of `(symbol_name, contract_digest)`
+/// pairs for independent symbol-to-digest binding in Stage 2 link receipts (`W3-03`).
+/// Rejects empty symbol/digest entries and conflicting digests for the same symbol.
+/// Matches `libs/mars/src/checker/q11_contract_model.mbt` `x-release.expected-contracts`
+/// and `x-release.observed-contracts`.
+pub fn encode_stage2_symbol_contracts(
+  pairs : Array[(String, String)],
+) -> Result[Array[String], String] {
+  let by_sym : Map[String, String] = Map([])
+  let raw : Array[String] = []
+  for pair in pairs {
+    let sym = pair.0.trim().to_owned()
+    let dig = pair.1.trim().to_owned()
+    if sym.is_empty() || dig.is_empty() {
+      return Err(
+        "Q13-08/W3-03 malformed empty symbol_name or contract_digest in Stage-2 symbol contracts",
+      )
+    }
+    match by_sym.get(sym) {
+      Some(prev) if prev != dig =>
+        return Err(
+          "Q13-08/W3-03 conflicting contract_digest for sealed symbol '" +
+          sym +
+          "'",
+        )
+      _ => by_sym[sym] = dig
+    }
+    raw.push(sym + "=" + dig)
+  }
+  Ok(@ev.sort_strings_lex(raw, dedup=true))
+}
+
+///|
 /// Compute canonical SHA-256 digest (raw 64-hex) of the Stage 2 obligation graph
 /// and release target, byte-for-byte identical to `x-release.stage2-graph-sha256`
 /// emitted by `mars1 link-release` (`W3-03`):
@@ -1583,14 +1616,47 @@ pub fn verify_stage2_link_receipt_bytes(
   }
   let declared_assumps : Map[String, Bool] = Map([])
   let node_digests : Array[(String, String)] = []
+  let node_sym_pairs_raw : Array[(String, String)] = []
   for n in nodes {
     if n.is_named_assumption {
       declared_assumps[n.row_id] = true
     }
     let cd = n.contract_digest.trim().to_owned()
+    let sym = n.symbol_name.trim().to_owned()
     if !cd.is_empty() {
+      if sym.is_empty() {
+        return Err(
+          "Q13-08/W3-03 sealed node '" +
+          n.row_id +
+          "' with contract_digest missing independent symbol_name",
+        )
+      }
       node_digests.push((n.row_id, cd))
+      node_sym_pairs_raw.push((sym, cd))
+    } else if !sym.is_empty() {
+      return Err(
+        "Q13-08/W3-03 sealed node '" +
+        n.row_id +
+        "' with symbol_name '" +
+        sym +
+        "' missing contract_digest",
+      )
     }
+  }
+  let expected_sym_pairs = match
+    encode_stage2_symbol_contracts(node_sym_pairs_raw) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let exp_sym_pairs = match
+    encode_stage2_symbol_contracts(exp.expected_symbol_contracts) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if !q13_exact_string_set_eq(expected_sym_pairs, exp_sym_pairs) {
+    return Err(
+      "Q13-08/W3-03 stage-2 node symbol contracts do not match Stage2LinkExpectation",
+    )
   }
   for a in rec_assumps {
     if !declared_assumps.contains(a) {
@@ -1675,6 +1741,16 @@ pub fn verify_stage2_link_receipt_bytes(
   if !q13_exact_string_set_eq(rec_exp_contracts, rec_obs_contracts) {
     return Err(
       "Q13-08/W3-03 stage-2 link Receipt x-release.expected-contracts and x-release.observed-contracts mismatch",
+    )
+  }
+  if !q13_exact_string_set_eq(rec_exp_contracts, expected_sym_pairs) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt x-release.expected-contracts does not match independent sealed symbol-to-row contract digests",
+    )
+  }
+  if !q13_exact_string_set_eq(rec_obs_contracts, expected_sym_pairs) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt x-release.observed-contracts does not match independent sealed symbol-to-row contract digests",
     )
   }
   if !exp_digests_enc.is_empty() && rec_exp_contracts.is_empty() {
@@ -4709,8 +4785,17 @@ pub fn parse_stage2_nodes_json(
           "W3-03 Stage 2 node '" + row_id + "' invalid string contract_digest",
         )
     }
+    let symbol_name = match obj.get("symbol_name") {
+      Some(String(s)) => s.trim().to_owned()
+      None => ""
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" + row_id + "' invalid string symbol_name",
+        )
+    }
     nodes.push({
       row_id,
+      symbol_name,
       backend,
       backend_cap,
       pack_floor,
@@ -4798,10 +4883,28 @@ pub fn verify_stage2_link_cli(
     Err(e) => return Err(e)
   }
   let expected_contract_digests : Array[(String, String)] = []
+  let expected_symbol_contracts : Array[(String, String)] = []
   for n in nodes {
     let cd = n.contract_digest.trim().to_owned()
+    let sym = n.symbol_name.trim().to_owned()
     if !cd.is_empty() {
+      if sym.is_empty() {
+        return Err(
+          "Q13-08/W3-03 sealed node '" +
+          n.row_id +
+          "' with contract_digest missing independent symbol_name",
+        )
+      }
       expected_contract_digests.push((n.row_id, cd))
+      expected_symbol_contracts.push((sym, cd))
+    } else if !sym.is_empty() {
+      return Err(
+        "Q13-08/W3-03 sealed node '" +
+        n.row_id +
+        "' with symbol_name '" +
+        sym +
+        "' missing contract_digest",
+      )
     }
   }
   let expected_named_assumptions = parse_stage2_assumptions_csv(assumptions_csv)
@@ -4814,6 +4917,7 @@ pub fn verify_stage2_link_cli(
     expected_unsatisfied_paths: [],
     expected_leftover_premises: [],
     expected_contract_digests,
+    expected_symbol_contracts,
     expected_method_name,
     expected_backend,
     expected_tool,
@@ -5023,6 +5127,7 @@ pub fn run_fixture_q13_09_assumed_given_premise(
   let nodes : Array[PipelineObligationNode] = [
     {
       row_id: "GIVEN-ASSUMED-1",
+      symbol_name: "given::assumed_1",
       backend: "lean",
       backend_cap: @ev.L3,
       pack_floor: @ev.L1,
@@ -5038,6 +5143,7 @@ pub fn run_fixture_q13_09_assumed_given_premise(
     },
     {
       row_id: "OBL-CORE-1",
+      symbol_name: "core::obl_1",
       backend: "lean",
       backend_cap: @ev.L3,
       pack_floor: @ev.L2,
@@ -5056,6 +5162,11 @@ pub fn run_fixture_q13_09_assumed_given_premise(
     ("GIVEN-ASSUMED-1", "sha256:" + q13_fixture_sha("1")),
     ("OBL-CORE-1", "sha256:" + q13_fixture_sha("2")),
   ]
+  let link_symbol_contracts : Array[(String, String)] = [
+    ("given::assumed_1", "sha256:" + q13_fixture_sha("1")),
+    ("core::obl_1", "sha256:" + q13_fixture_sha("2")),
+  ]
+  let link_sym_enc = encode_stage2_symbol_contracts(link_symbol_contracts).unwrap()
   let link_exp : Stage2LinkExpectation = {
     release_target: "Q13-09",
     tree_oid: tree,
@@ -5065,6 +5176,7 @@ pub fn run_fixture_q13_09_assumed_given_premise(
     expected_unsatisfied_paths: [],
     expected_leftover_premises: [],
     expected_contract_digests: link_contract_digests,
+    expected_symbol_contracts: link_symbol_contracts,
     expected_method_name: "release-path-link",
     expected_backend: "mars-release-linker",
     expected_tool: "mars1",
@@ -5124,15 +5236,11 @@ pub fn run_fixture_q13_09_assumed_given_premise(
         },
         {
           key: "x-release.expected-contracts",
-          value: @ev.ExtStringArray(
-            encode_stage2_contract_digests(link_contract_digests),
-          ),
+          value: @ev.ExtStringArray(link_sym_enc),
         },
         {
           key: "x-release.observed-contracts",
-          value: @ev.ExtStringArray(
-            encode_stage2_contract_digests(link_contract_digests),
-          ),
+          value: @ev.ExtStringArray(link_sym_enc),
         },
         {
           key: "x-release.assumptions",
@@ -5776,6 +5884,7 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
   let nodes : Array[PipelineObligationNode] = [
     {
       row_id: "FOREIGN-JASMIN-1",
+      symbol_name: "foreign::jasmin_1",
       backend: "easycrypt",
       backend_cap: @ev.L2,
       pack_floor: @ev.L2,
@@ -5791,6 +5900,7 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
     },
     {
       row_id: "CALLER-L3-1",
+      symbol_name: "caller::l3_1",
       backend: "lean",
       backend_cap: @ev.L3,
       pack_floor: @ev.L2,

@@ -226,9 +226,9 @@ test "W3-03 r3: agentic pipeline-check Stage 2 verifies unmodified MARS link-rel
   let d1 = make_hex('1')
   let d2 = make_hex('2')
   let gsha = make_hex('9')
-  let nodes_json = "[{\"row_id\":\"GIVEN-ASSUMED-1\",\"backend\":\"lean\",\"backend_cap\":\"L0\",\"pack_floor\":\"L1\",\"plain_uses\":[],\"uses_any_groups\":[],\"is_named_assumption\":true,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"unknown\",\"observed_level\":\"L0\",\"polarity_matches\":true,\"contract_digest\":\"" +
+  let nodes_json = "[{\"row_id\":\"GIVEN-ASSUMED-1\",\"symbol_name\":\"given::assumed\",\"backend\":\"lean\",\"backend_cap\":\"L0\",\"pack_floor\":\"L1\",\"plain_uses\":[],\"uses_any_groups\":[],\"is_named_assumption\":true,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"unknown\",\"observed_level\":\"L0\",\"polarity_matches\":true,\"contract_digest\":\"" +
     d1 +
-    "\"},{\"row_id\":\"OBL-CORE-1\",\"backend\":\"lean\",\"backend_cap\":\"L3\",\"pack_floor\":\"L2\",\"plain_uses\":[\"GIVEN-ASSUMED-1\"],\"uses_any_groups\":[],\"is_named_assumption\":false,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"proved\",\"observed_level\":\"L3\",\"polarity_matches\":true,\"contract_digest\":\"" +
+    "\"},{\"row_id\":\"OBL-CORE-1\",\"symbol_name\":\"core::obl\",\"backend\":\"lean\",\"backend_cap\":\"L3\",\"pack_floor\":\"L2\",\"plain_uses\":[\"GIVEN-ASSUMED-1\"],\"uses_any_groups\":[],\"is_named_assumption\":false,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"proved\",\"observed_level\":\"L3\",\"polarity_matches\":true,\"contract_digest\":\"" +
     d2 +
     "\"}]"
   let nodes = @coord.parse_stage2_nodes_json(nodes_json).unwrap()
@@ -237,7 +237,10 @@ test "W3-03 r3: agentic pipeline-check Stage 2 verifies unmodified MARS link-rel
     ("GIVEN-ASSUMED-1", d1),
     ("OBL-CORE-1", d2),
   ])
-  let sym_contracts = ["core::obl=" + d2]
+  let sym_contracts = @coord.encode_stage2_symbol_contracts([
+    ("given::assumed", d1),
+    ("core::obl", d2),
+  ]).unwrap()
   let mars_rcpt = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result=@ev.Passed,
@@ -382,6 +385,163 @@ test "W3-03 r3: agentic pipeline-check Stage 2 verifies unmodified MARS link-rel
     "GIVEN-ASSUMED-1",
   ])
   assert_eq(rc_bad_g, 1)
+}
+
+///|
+test "W3-03 fu: agentic pipeline-check Stage 2 rejects Astra paired expected/observed-contracts substitution, forged symbol, and missing symbol_name" {
+  let live_tree = @coord.resolve_repo_tree_oid("..").unwrap()
+  let make_hex = fn(ch : Char) -> String {
+    let sb = StringBuilder()
+    for _ in 0..<64 {
+      sb.write_char(ch)
+    }
+    sb.to_string()
+  }
+  let tc = "tc:sha256:" + make_hex('c')
+  let chk = "sha256:" + make_hex('d')
+  let dig_a = make_hex('a')
+  let dig_b = make_hex('b')
+  let gsha = make_hex('9')
+  let nodes_json = "[{\"row_id\":\"T\",\"symbol_name\":\"x\",\"backend\":\"lean\",\"backend_cap\":\"L3\",\"pack_floor\":\"L2\",\"plain_uses\":[],\"uses_any_groups\":[],\"is_named_assumption\":false,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"proved\",\"observed_level\":\"L3\",\"polarity_matches\":true,\"contract_digest\":\"" +
+    dig_a +
+    "\"}]"
+  let nodes = @coord.parse_stage2_nodes_json(nodes_json).unwrap()
+  let s2_sha = @coord.compute_stage2_contract_graph_digest(nodes, "T")
+  let row_digs = @coord.encode_stage2_contract_digests([("T", dig_a)])
+  let make_rcpt_json = fn(exp_c : Array[String], obs_c : Array[String]) -> String {
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L3,
+      tree=live_tree,
+      dirty_count=0,
+      row="T",
+      method_name="release-path-link",
+      backend="mars-release-linker",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits={ timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(1) },
+      reads=[
+        { path: "release-link-graph", sha256: gsha },
+        { path: "stage2-release-link-graph", sha256: s2_sha },
+      ],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "mars-release-linker", role: @ev.BackendLane },
+      provenance={
+        started_at: "2026-12-19T00:00:00Z",
+        finished_at: "2026-12-19T00:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "link-release", "T"],
+        host: "local",
+      },
+      extensions=[
+        { key: "x-link.target", value: @ev.ExtString("T") },
+        { key: "x-link.verdict", value: @ev.ExtString("passed") },
+        { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray([]) },
+        { key: "x-link.leftover-premises", value: @ev.ExtStringArray([]) },
+        { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
+        { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+        { key: "x-release.target", value: @ev.ExtString("T") },
+        { key: "x-release.evidence-level", value: @ev.ExtString("L3") },
+        { key: "x-release.graph-sha256", value: @ev.ExtString(gsha) },
+        { key: "x-release.stage2-graph-sha256", value: @ev.ExtString(s2_sha) },
+        { key: "x-release.row-contract-digests", value: @ev.ExtStringArray(row_digs) },
+        { key: "x-release.expected-contracts", value: @ev.ExtStringArray(exp_c) },
+        { key: "x-release.observed-contracts", value: @ev.ExtStringArray(obs_c) },
+        { key: "x-release.assumptions", value: @ev.ExtStringArray([]) },
+      ],
+    )
+    .unwrap()
+    .to_canonical_json()
+  }
+
+  // Positive: matching x=a*64 passes
+  let good_json = make_rcpt_json(["x=" + dig_a], ["x=" + dig_a])
+  let (rc_ok, out_ok) = dispatch_cli([
+    "--read-only",
+    "pipeline-check",
+    "--repo-root",
+    "..",
+    "--stage2-link-receipt-json",
+    good_json,
+    "--stage2-nodes-json",
+    nodes_json,
+    "--stage2-target",
+    "T",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+  ])
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"execution_mode\": \"stage2-link-verification\""))
+
+  // Negative #1 (Astra exact bypass): paired substitution BOTH x=b*64 while T=a*64 -> REJECTED!
+  let paired_json = make_rcpt_json(["x=" + dig_b], ["x=" + dig_b])
+  let (rc_paired, out_paired) = dispatch_cli([
+    "--read-only",
+    "pipeline-check",
+    "--repo-root",
+    "..",
+    "--stage2-link-receipt-json",
+    paired_json,
+    "--stage2-nodes-json",
+    nodes_json,
+    "--stage2-target",
+    "T",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+  ])
+  assert_eq(rc_paired, 1)
+  assert_true(out_paired.contains("error"))
+
+  // Negative #2: forged symbol name wrong_sym=a*64 -> REJECTED!
+  let forged_json = make_rcpt_json(["wrong_sym=" + dig_a], ["wrong_sym=" + dig_a])
+  let (rc_forged, _) = dispatch_cli([
+    "--read-only",
+    "pipeline-check",
+    "--repo-root",
+    "..",
+    "--stage2-link-receipt-json",
+    forged_json,
+    "--stage2-nodes-json",
+    nodes_json,
+    "--stage2-target",
+    "T",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+  ])
+  assert_eq(rc_forged, 1)
+
+  // Negative #3: node with contract_digest omitting symbol_name -> REJECTED fail-closed!
+  let missing_sym_nodes = "[{\"row_id\":\"T\",\"backend\":\"lean\",\"backend_cap\":\"L3\",\"pack_floor\":\"L2\",\"plain_uses\":[],\"uses_any_groups\":[],\"is_named_assumption\":false,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"proved\",\"observed_level\":\"L3\",\"polarity_matches\":true,\"contract_digest\":\"" +
+    dig_a +
+    "\"}]"
+  let (rc_ms, out_ms) = dispatch_cli([
+    "--read-only",
+    "pipeline-check",
+    "--repo-root",
+    "..",
+    "--stage2-link-receipt-json",
+    good_json,
+    "--stage2-nodes-json",
+    missing_sym_nodes,
+    "--stage2-target",
+    "T",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+  ])
+  assert_eq(rc_ms, 1)
+  assert_true(out_ms.contains("symbol_name"))
 }
 
 ///|

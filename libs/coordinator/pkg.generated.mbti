@@ -81,6 +81,8 @@ pub fn emit_warden_finding(CheckRegistry, String, String, Array[String], Array[S
 
 pub fn encode_stage2_contract_digests(Array[(String, String)]) -> Array[String]
 
+pub fn encode_stage2_symbol_contracts(Array[(String, String)]) -> Result[Array[String], String]
+
 pub fn evaluate_abba_selector_ppm(Int64, Int64, Int64, Int64) -> AbbaSelectorDecision
 
 pub fn evaluate_and_seal_stage2(PipelineRunState, Array[PipelineObligationNode], Bytes?, link_expectation? : Stage2LinkExpectation?) -> Result[(PipelineRunState, Stage2GateReport), String]
@@ -701,6 +703,7 @@ pub(all) struct PipelineGateCheckResult {
 #derive(Eq, @debug.Debug)
 pub(all) struct PipelineObligationNode {
   row_id : String
+  symbol_name : String
   backend : String
   backend_cap : @agentic_evidence.EvidenceLevel
   pack_floor : @agentic_evidence.EvidenceLevel
@@ -838,6 +841,7 @@ pub(all) struct Stage2LinkExpectation {
   expected_unsatisfied_paths : Array[String]
   expected_leftover_premises : Array[String]
   expected_contract_digests : Array[(String, String)]
+  expected_symbol_contracts : Array[(String, String)]
   expected_method_name : String
   expected_backend : String
   expected_tool : String

@@ -46,9 +46,11 @@ fn q13_wb_node(
   verdict? : @ev.EvidenceStatus = @ev.Proved,
   obs_level? : @ev.EvidenceLevel = @ev.L3,
   polarity_matches? : Bool = true,
+  symbol_name? : String = "",
 ) -> PipelineObligationNode {
   {
     row_id,
+    symbol_name,
     backend: "lean",
     backend_cap: cap,
     pack_floor: floor,
@@ -1303,17 +1305,28 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
         is_named_assumption=true,
         verdict=@ev.Unknown,
         obs_level=@ev.L0,
+        symbol_name="given::assumed",
       ),
       contract_digest: d1,
     },
     {
-      ..q13_wb_node("OBL-CORE-1", @ev.L3, @ev.L2, plain_uses=["GIVEN-ASSUMED-1"]),
+      ..q13_wb_node(
+        "OBL-CORE-1",
+        @ev.L3,
+        @ev.L2,
+        plain_uses=["GIVEN-ASSUMED-1"],
+        symbol_name="core::obl",
+      ),
       contract_digest: d2,
     },
   ]
   let cdigs : Array[(String, String)] = [
     ("GIVEN-ASSUMED-1", d1),
     ("OBL-CORE-1", d2),
+  ]
+  let sym_cdigs : Array[(String, String)] = [
+    ("given::assumed", d1),
+    ("core::obl", d2),
   ]
   let exp : Stage2LinkExpectation = {
     release_target: "REL-TARGET-1",
@@ -1324,6 +1337,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     expected_unsatisfied_paths: [],
     expected_leftover_premises: [],
     expected_contract_digests: cdigs,
+    expected_symbol_contracts: sym_cdigs,
     expected_method_name: "release-path-link",
     expected_backend: "mars-release-linker",
     expected_tool: "mars1",
@@ -1336,9 +1350,11 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     unsat : Array[String],
     leftover : Array[String],
     digs : Array[(String, String)],
+    sym_digs : Array[(String, String)],
     graph_dig : String,
     tool : String,
   ) -> Bytes {
+    let sym_enc = encode_stage2_symbol_contracts(sym_digs).unwrap()
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
       result=@ev.Passed,
@@ -1384,11 +1400,11 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
         },
         {
           key: "x-release.expected-contracts",
-          value: @ev.ExtStringArray(encode_stage2_contract_digests(digs)),
+          value: @ev.ExtStringArray(sym_enc),
         },
         {
           key: "x-release.observed-contracts",
-          value: @ev.ExtStringArray(encode_stage2_contract_digests(digs)),
+          value: @ev.ExtStringArray(sym_enc),
         },
         { key: "x-release.assumptions", value: @ev.ExtStringArray(assumps) },
       ],
@@ -1405,6 +1421,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     [],
     [],
     cdigs,
+    sym_cdigs,
     gdig,
     "mars1",
   )
@@ -1448,6 +1465,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     [],
     [],
     cdigs,
+    sym_cdigs,
     gdig,
     "mars1",
   )
@@ -1464,6 +1482,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     [],
     [],
     cdigs,
+    sym_cdigs,
     gdig,
     "mars1",
   )
@@ -1480,6 +1499,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     [],
     [],
     cdigs,
+    sym_cdigs,
     gdig,
     "mars1",
   )
@@ -1496,6 +1516,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     [],
     [],
     cdigs,
+    sym_cdigs,
     gdig,
     "forged-tool",
   )
@@ -1512,6 +1533,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     ["OBL-CORE-1->UNSAT"],
     [],
     cdigs,
+    sym_cdigs,
     gdig,
     "mars1",
   )
@@ -1528,6 +1550,7 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
     [],
     [],
     [("GIVEN-ASSUMED-1", d1), ("OBL-CORE-1", "sha256:" + q13_wb_sha("f"))],
+    [("given::assumed", d1), ("core::obl", "sha256:" + q13_wb_sha("f"))],
     gdig,
     "mars1",
   )
@@ -2995,11 +3018,11 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
   let d4 = q13_wb_sha("4")
   let nodes : Array[PipelineObligationNode] = [
     {
-      ..q13_wb_node("ALT-A", @ev.L3, @ev.L2),
+      ..q13_wb_node("ALT-A", @ev.L3, @ev.L2, symbol_name="core::alt_a"),
       contract_digest: d3,
     },
     {
-      ..q13_wb_node("ALT-B", @ev.L3, @ev.L2),
+      ..q13_wb_node("ALT-B", @ev.L3, @ev.L2, symbol_name="core::alt_b"),
       contract_digest: d4,
     },
     {
@@ -3010,6 +3033,7 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
         is_named_assumption=true,
         verdict=@ev.Unknown,
         obs_level=@ev.L0,
+        symbol_name="given::assumed",
       ),
       contract_digest: d1,
     },
@@ -3020,6 +3044,7 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
         @ev.L2,
         plain_uses=["GIVEN-ASSUMED-1"],
         uses_any_groups=[["ALT-B", "ALT-A"]],
+        symbol_name="core::obl",
       ),
       contract_digest: d2,
     },
@@ -3030,6 +3055,12 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
     ("GIVEN-ASSUMED-1", d1),
     ("OBL-CORE-1", d2),
   ]
+  let sym_cdigs : Array[(String, String)] = [
+    ("core::alt_a", d3),
+    ("core::alt_b", d4),
+    ("given::assumed", d1),
+    ("core::obl", d2),
+  ]
   let exp : Stage2LinkExpectation = {
     release_target: "REL-MARS-1",
     tree_oid: tree,
@@ -3039,6 +3070,7 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
     expected_unsatisfied_paths: [],
     expected_leftover_premises: [],
     expected_contract_digests: cdigs,
+    expected_symbol_contracts: sym_cdigs,
     expected_method_name: "release-path-link",
     expected_backend: "mars-release-linker",
     expected_tool: "mars1",
@@ -3120,7 +3152,7 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
   }
 
   let row_digs = encode_stage2_contract_digests(cdigs)
-  let sym_contracts = ["core::obl=" + d2]
+  let sym_contracts = encode_stage2_symbol_contracts(sym_cdigs).unwrap()
   let genuine_raw = make_mars_receipt(
     "REL-MARS-1",
     "REL-MARS-1",
@@ -3234,6 +3266,125 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
     "mars1",
   )
   assert_true(verify_stage2_link_receipt_bytes(bad_rel_level, nodes, exp) is Err(_))
+}
+
+///|
+test "W3-03 fu: Stage-2 link verifier rejects paired expected/observed-contracts substitution and forged symbol" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let dig_a = q13_wb_sha("a")
+  let dig_b = q13_wb_sha("b")
+  let nodes : Array[PipelineObligationNode] = [
+    {
+      ..q13_wb_node("T", @ev.L3, @ev.L2, symbol_name="x"),
+      contract_digest: dig_a,
+    },
+  ]
+  let cdigs : Array[(String, String)] = [("T", dig_a)]
+  let sym_cdigs : Array[(String, String)] = [("x", dig_a)]
+  let exp : Stage2LinkExpectation = {
+    release_target: "T",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    expected_evidence_level: @ev.L3,
+    expected_named_assumptions: [],
+    expected_unsatisfied_paths: [],
+    expected_leftover_premises: [],
+    expected_contract_digests: cdigs,
+    expected_symbol_contracts: sym_cdigs,
+    expected_method_name: "release-path-link",
+    expected_backend: "mars-release-linker",
+    expected_tool: "mars1",
+  }
+  let s2_sha = compute_stage2_contract_graph_digest(nodes, "T")
+  let row_digs = encode_stage2_contract_digests(cdigs)
+  let make_rcpt = fn(exp_c : Array[String], obs_c : Array[String]) -> Bytes {
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L3,
+      tree~,
+      dirty_count=0,
+      row="T",
+      method_name="release-path-link",
+      backend="mars-release-linker",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_wb_limits(),
+      reads=[
+        { path: "release-link-graph", sha256: q13_wb_sha("9") },
+        { path: "stage2-release-link-graph", sha256: s2_sha },
+      ],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "mars-release-linker", role: @ev.BackendLane },
+      provenance={
+        started_at: "2026-12-19T00:00:00Z",
+        finished_at: "2026-12-19T00:00:01Z",
+        exit_code: 0,
+        tool: "mars1",
+        command: ["mars1", "link-release", "T"],
+        host: "local",
+      },
+      extensions=[
+        { key: "x-link.target", value: @ev.ExtString("T") },
+        { key: "x-link.verdict", value: @ev.ExtString("passed") },
+        { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray([]) },
+        { key: "x-link.leftover-premises", value: @ev.ExtStringArray([]) },
+        { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
+        { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+        { key: "x-release.target", value: @ev.ExtString("T") },
+        { key: "x-release.evidence-level", value: @ev.ExtString("L3") },
+        { key: "x-release.graph-sha256", value: @ev.ExtString(q13_wb_sha("9")) },
+        { key: "x-release.stage2-graph-sha256", value: @ev.ExtString(s2_sha) },
+        { key: "x-release.row-contract-digests", value: @ev.ExtStringArray(row_digs) },
+        { key: "x-release.expected-contracts", value: @ev.ExtStringArray(exp_c) },
+        { key: "x-release.observed-contracts", value: @ev.ExtStringArray(obs_c) },
+        { key: "x-release.assumptions", value: @ev.ExtStringArray([]) },
+      ],
+    )
+    .unwrap()
+    .to_canonical_bytes()
+  }
+  // Positive: matching independent symbol-to-row digest passes
+  let good_raw = make_rcpt(["x=" + dig_a], ["x=" + dig_a])
+  assert_eq(verify_stage2_link_receipt_bytes(good_raw, nodes, exp).unwrap(), [])
+
+  // Astra exact paired substitution: BOTH expected-contracts AND observed-contracts = ["x=" + b*64]
+  // while sealed node and row-contract-digests still say T = a*64 -> MUST FAIL!
+  let paired_sub = make_rcpt(["x=" + dig_b], ["x=" + dig_b])
+  match verify_stage2_link_receipt_bytes(paired_sub, nodes, exp) {
+    Err(e) => assert_true(e.contains("independent sealed symbol-to-row"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Forged symbol name with matching digest: BOTH = ["wrong_sym=" + a*64] -> MUST FAIL!
+  let forged_sym = make_rcpt(["wrong_sym=" + dig_a], ["wrong_sym=" + dig_a])
+  match verify_stage2_link_receipt_bytes(forged_sym, nodes, exp) {
+    Err(e) => assert_true(e.contains("independent sealed symbol-to-row"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Missing independent symbol_name on node with contract_digest -> MUST FAIL fail-closed!
+  let no_sym_nodes : Array[PipelineObligationNode] = [
+    { ..nodes[0], symbol_name: "" },
+  ]
+  match verify_stage2_link_receipt_bytes(good_raw, no_sym_nodes, exp) {
+    Err(e) => assert_true(e.contains("missing independent symbol_name"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Stage2LinkExpectation expected_symbol_contracts mismatch against sealed nodes -> MUST FAIL!
+  let bad_exp : Stage2LinkExpectation = {
+    ..exp,
+    expected_symbol_contracts: [("x", dig_b)],
+  }
+  match verify_stage2_link_receipt_bytes(good_raw, nodes, bad_exp) {
+    Err(e) => assert_true(e.contains("node symbol contracts do not match Stage2LinkExpectation"))
+    Ok(_) => assert_true(false)
+  }
 }
 
 ///|

@@ -163,6 +163,7 @@ pub fn StopTrigger::from_tag(tag : String) -> StopTrigger? {
 #derive(Eq, Debug)
 pub(all) struct PipelineObligationNode {
   row_id : String
+  symbol_name : String
   backend : String
   backend_cap : @ev.EvidenceLevel
   pack_floor : @ev.EvidenceLevel
@@ -216,6 +217,7 @@ pub(all) struct Stage2LinkExpectation {
   expected_unsatisfied_paths : Array[String]
   expected_leftover_premises : Array[String]
   expected_contract_digests : Array[(String, String)]
+  expected_symbol_contracts : Array[(String, String)]
   expected_method_name : String
   expected_backend : String
   expected_tool : String
