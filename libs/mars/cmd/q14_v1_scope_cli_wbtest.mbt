@@ -163,6 +163,7 @@ fn q14_cli_wb_write_stage_evidence(
   result : @ev.EvidenceStatus,
   extra_reads? : Array[@ev.ReadEntry] = [],
   command? : Array[String] = [],
+  equiv_goal? : String? = None,
 ) -> String {
   let reads : Array[@ev.ReadEntry] = [
     { path: read_path, sha256: subject_sha256 },
@@ -171,6 +172,16 @@ fn q14_cli_wb_write_stage_evidence(
     reads.push(er)
   }
   let cmd = if command.is_empty() { [tool, "verify", stage_id] } else { command }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
+    { key: "x-stage.subject-id", value: @ev.ExtString(subject_id) },
+    { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
+    { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
+  ]
+  match equiv_goal {
+    Some(g) => exts.push({ key: "x-stage.equiv-goal", value: @ev.ExtString(g) })
+    None => ()
+  }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result~,
@@ -189,12 +200,7 @@ fn q14_cli_wb_write_stage_evidence(
     named_assumptions=[],
     issuer={ id: "lane-v1", role: @ev.BackendLane },
     provenance={ ..q14_cli_wb_prov(tool), command: cmd },
-    extensions=[
-      { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
-      { key: "x-stage.subject-id", value: @ev.ExtString(subject_id) },
-      { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
-      { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
-    ],
+    extensions=exts,
   ).unwrap()
   let raw = r.to_canonical_bytes()
   let ev_sha = @ev.sha256_bytes_hex(raw)
@@ -739,24 +745,29 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
   let att_dir = tmp + "/atts"
   ignore(
     run_capture(
-      ["mkdir", "-p", repo_dir + "/stage5", stages_dir, att_dir],
+      [
+        "mkdir", "-p", repo_dir + "/proofs/jasmin/proofs", stages_dir, att_dir,
+      ],
       ".",
       [],
     ),
   )
-  let stage5_ec_src = "require import AllCore.\nmodule M = { proc f(x : int) : int = { return x; } }.\nlemma f_equiv : true.\nproof.\n  trivial.\nqed.\n"
-  @fs.write_string_to_file(
-    repo_dir + "/stage5/crypto_equiv.ec",
-    stage5_ec_src,
-  ) catch {
+  let stage5_ec_rel = "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"
+  let stage5_ec_bytes = @fs.read_file_to_bytes("../../" + stage5_ec_rel) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read committed Secp256k1_fp_proof.ec")
+    }
+  }
+  @fs.write_bytes_to_file(repo_dir + "/" + stage5_ec_rel, stage5_ec_bytes) catch {
     _ => ()
   }
-  let stage5_ec_sha = @ev.sha256_utf8_hex(stage5_ec_src)
+  let stage5_ec_sha = @ev.sha256_bytes_hex(stage5_ec_bytes)
   let (init_tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
     repo_dir, "../../toolchain.lock",
   )
   ignore(init_tree)
-  ignore(run_capture(["git", "add", "stage5/crypto_equiv.ec"], repo_dir, []))
+  ignore(run_capture(["git", "add", stage5_ec_rel], repo_dir, []))
   ignore(
     run_capture(["git", "commit", "-q", "-m", "add stage5 ec"], repo_dir, []),
   )
@@ -808,12 +819,12 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
     let (bk, tl) = q14_cli_wb_crypto_backend_tool(st)
     let (lvl, res_st) = q14_cli_wb_crypto_stage_floor(st)
     let ev_extra_reads : Array[@ev.ReadEntry] = if st == "stage-5" {
-      [{ path: "stage5/crypto_equiv.ec", sha256: stage5_ec_sha }]
+      [{ path: stage5_ec_rel, sha256: stage5_ec_sha }]
     } else {
       []
     }
     let ev_cmd : Array[String] = if st == "stage-5" {
-      ["easycrypt", "stage5/crypto_equiv.ec"]
+      ["easycrypt", stage5_ec_rel]
     } else {
       []
     }
@@ -832,6 +843,7 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
       res_st,
       extra_reads=ev_extra_reads,
       command=ev_cmd,
+      equiv_goal=if st == "stage-5" { Some("sfj_k1_fp_mul_spec") } else { None },
     )
     let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
       stages_dir,
@@ -2415,20 +2427,42 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
   let att_dir = tmp + "/att"
   ignore(
     run_capture(
-      ["mkdir", "-p", repo_dir + "/stage5", stages_dir, att_dir],
+      [
+        "mkdir", "-p", repo_dir + "/proofs/jasmin/proofs",
+        repo_dir + "/stage5", stages_dir, att_dir,
+      ],
       ".",
       [],
     ),
   )
-  let valid_ec = "require import AllCore.\nmodule M = { proc f(x : int) : int = { return x; } }.\nlemma f_equiv : true.\nproof.\n  trivial.\nqed.\n"
-  @fs.write_string_to_file(repo_dir + "/stage5/crypto_equiv.ec", valid_ec) catch {
+  let stage5_ec_rel = "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"
+  let real_ec_bytes = @fs.read_file_to_bytes("../../" + stage5_ec_rel) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read committed Secp256k1_fp_proof.ec")
+    }
+  }
+  @fs.write_bytes_to_file(repo_dir + "/" + stage5_ec_rel, real_ec_bytes) catch {
+    _ => ()
+  }
+  let unrelated_ec = "lemma unrelated_subject : true. proof. trivial. qed.\n"
+  @fs.write_string_to_file(
+    repo_dir + "/stage5/unrelated_subject.ec",
+    unrelated_ec,
+  ) catch {
     _ => ()
   }
   let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
     repo_dir, "../../toolchain.lock",
   )
-  // Commit stage5/crypto_equiv.ec cleanly and recompute tree
-  ignore(run_capture(["git", "add", "stage5/crypto_equiv.ec"], repo_dir, []))
+  // Commit both real Secp256k1_fp_proof.ec and Astra's stage5/unrelated_subject.ec cleanly
+  ignore(
+    run_capture(
+      ["git", "add", stage5_ec_rel, "stage5/unrelated_subject.ec"],
+      repo_dir,
+      [],
+    ),
+  )
   ignore(
     run_capture(["git", "commit", "-q", "-m", "add stage5 ec"], repo_dir, []),
   )
@@ -2439,7 +2473,8 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
   )
   let clean_tree = trim_str(@utf8.decode_lossy(tree_b))
   ignore(tree)
-  let ec_sha = @ev.sha256_utf8_hex(valid_ec)
+  let ec_sha = @ev.sha256_bytes_hex(real_ec_bytes)
+  let unrelated_ec_sha = @ev.sha256_utf8_hex(unrelated_ec)
 
   let issuers = @ev.IssuerRegistry::new()
   issuers.register_master_coordinator("coord-v1")
@@ -2471,7 +2506,8 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
     prefix : String,
     s5_row : String,
     s5_cmd : Array[String],
-    include_ec_read : Bool,
+    s5_extra_reads : Array[@ev.ReadEntry],
+    s5_goal : String?,
   ) -> (Int, String) {
     let triples : Array[String] = []
     let mut parent = ro.receipt_sha256()
@@ -2481,14 +2517,32 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
       let (lvl, res_st) = q14_cli_wb_crypto_stage_floor(st)
       let ev_row = if st == "stage-5" { s5_row } else { "STAGE-EV-" + st }
       let ev_cmd = if st == "stage-5" { s5_cmd } else { [tl, "verify", st] }
-      let ev_reads : Array[@ev.ReadEntry] = if st == "stage-5" &&
-        include_ec_read {
-        [
-          { path: "crypto-domain-pack.json", sha256: pack_sha },
-          { path: "stage5/crypto_equiv.ec", sha256: ec_sha },
-        ]
-      } else {
-        [{ path: "crypto-domain-pack.json", sha256: pack_sha }]
+      let ev_reads : Array[@ev.ReadEntry] = [
+        { path: "crypto-domain-pack.json", sha256: pack_sha },
+      ]
+      if st == "stage-5" {
+        for er in s5_extra_reads {
+          ev_reads.push(er)
+        }
+      }
+      let ev_exts : Array[@ev.ExtensionSlot] = [
+        { key: "x-pipeline.stage", value: @ev.ExtString(st) },
+        {
+          key: "x-stage.subject-id",
+          value: @ev.ExtString("selune-crypto-mt"),
+        },
+        { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+        { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+      ]
+      if st == "stage-5" {
+        match s5_goal {
+          Some(g) =>
+            ev_exts.push({
+              key: "x-stage.equiv-goal",
+              value: @ev.ExtString(g),
+            })
+          None => ()
+        }
       }
       let ev_r = @ev.ReceiptV2::create(
         kind=@ev.Evidence,
@@ -2508,15 +2562,7 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
         named_assumptions=[],
         issuer={ id: "lane-v1", role: @ev.BackendLane },
         provenance={ ..q14_cli_wb_prov(tl), command: ev_cmd },
-        extensions=[
-          { key: "x-pipeline.stage", value: @ev.ExtString(st) },
-          {
-            key: "x-stage.subject-id",
-            value: @ev.ExtString("selune-crypto-mt"),
-          },
-          { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
-          { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
-        ],
+        extensions=ev_exts,
       ).unwrap()
       let ev_raw = ev_r.to_canonical_bytes()
       let ev_sha = @ev.sha256_bytes_hex(ev_raw)
@@ -2559,12 +2605,19 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
     exec_mars_inproc(args)
   }
 
-  // Positive baseline passes
+  let real_ec_rd : @ev.ReadEntry = { path: stage5_ec_rel, sha256: ec_sha }
+  let unrelated_ec_rd : @ev.ReadEntry = {
+    path: "stage5/unrelated_subject.ec",
+    sha256: unrelated_ec_sha,
+  }
+
+  // Positive baseline passes on real committed Secp256k1_fp_proof.ec + sfj_k1_fp_mul_spec
   let (rc_ok, out_ok) = run_variant(
     "ok",
     "STAGE-EV-stage-5",
-    ["easycrypt", "stage5/crypto_equiv.ec"],
-    true,
+    ["easycrypt", stage5_ec_rel],
+    [real_ec_rd],
+    Some("sfj_k1_fp_mul_spec"),
   )
   assert_eq(rc_ok, 0)
   assert_true(out_ok.contains("\"ok\":true"))
@@ -2573,8 +2626,9 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
   let (rc_row, out_row) = run_variant(
     "badrow",
     "STAGE-EV-stage-2",
-    ["easycrypt", "stage5/crypto_equiv.ec"],
-    true,
+    ["easycrypt", stage5_ec_rel],
+    [real_ec_rd],
+    Some("sfj_k1_fp_mul_spec"),
   )
   assert_eq(rc_row, 1)
   assert_true(out_row.contains("Q14-07[stage-evidence-row-mismatch]"))
@@ -2584,9 +2638,32 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
     "badinp",
     "STAGE-EV-stage-5",
     ["easycrypt", "unrelated.ec"],
-    false,
+    [],
+    Some("sfj_k1_fp_mul_spec"),
   )
   assert_eq(rc_inp, 1)
   assert_true(out_inp.contains("Q14-07[stage-evidence-input-mismatch]"))
+
+  // Astra W4-04 fu2 EXACT probe: committed stage5/unrelated_subject.ec with valid digest in reads
+  let (rc_unrel, out_unrel) = run_variant(
+    "unrel",
+    "STAGE-EV-stage-5",
+    ["easycrypt", "stage5/unrelated_subject.ec"],
+    [unrelated_ec_rd],
+    Some("sfj_k1_fp_mul_spec"),
+  )
+  assert_eq(rc_unrel, 1)
+  assert_true(out_unrel.contains("Q14-07[stage-evidence-input-mismatch]"))
+
+  // Missing x-stage.equiv-goal on Stage 5 Evidence -> rejected
+  let (rc_nogoal, out_nogoal) = run_variant(
+    "nogoal",
+    "STAGE-EV-stage-5",
+    ["easycrypt", stage5_ec_rel],
+    [real_ec_rd],
+    None,
+  )
+  assert_eq(rc_nogoal, 1)
+  assert_true(out_nogoal.contains("Q14-07[stage-evidence-input-mismatch]"))
   host_rm_rf(tmp)
 }

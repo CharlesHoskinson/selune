@@ -937,7 +937,8 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
     q14_wb_sha64("min-set"),
   )
 
-  let pack_json =
+  let ec_sha = @ev.sha256_utf8_hex(q14_wb_nontrivial_stage5_ec)
+  let pack_prefix =
     #|{
     #|  "schema": "silverfire-domain-pack/1",
     #|  "pack_name": "selune-crypto-mt",
@@ -949,16 +950,19 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
     #|    { "stage_id": "stage-3", "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-2", "required": true },
     #|    { "stage_id": "stage-4a", "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-3", "required": true },
     #|    { "stage_id": "stage-4b", "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-4a", "required": true },
-    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true },
+    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true, "contract_path": "proofs/jasmin/proofs/Secp256k1_fp_proof.ec", "contract_sha256": "
+  let pack_suffix =
+    #|", "expected_goal": "sfj_k1_fp_mul_spec" },
     #|    { "stage_id": "stage-6", "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-5", "required": true }
     #|  ]
     #|}
+  let pack_json = pack_prefix + ec_sha + pack_suffix
 
   let rs = @ev.ReadStore::new()
   let pack_rd = rs.store_utf8(path="crypto-domain-pack.json", pack_json)
   let ec_rd = rs.store_utf8(
-    path="stage5/crypto_equiv.ec",
-    q14_wb_valid_stage5_ec,
+    path="proofs/jasmin/proofs/Secp256k1_fp_proof.ec",
+    q14_wb_nontrivial_stage5_ec,
   )
   let pack_sha = compute_v1_crypto_pack_subject_digest(pack_json)
   let subs : Array[V1StageReceiptSubmission] = []
@@ -969,7 +973,7 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
     let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
     let ev_reads = if st == "stage-5" { [pack_rd, ec_rd] } else { [pack_rd] }
     let ev_cmd = if st == "stage-5" {
-      ["easycrypt", "stage5/crypto_equiv.ec"]
+      ["easycrypt", "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"]
     } else {
       []
     }
@@ -987,6 +991,7 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
       lvl,
       res_st,
       command=ev_cmd,
+      equiv_goal=if st == "stage-5" { Some("sfj_k1_fp_mul_spec") } else { None },
     )
     let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
       st,
@@ -2142,8 +2147,19 @@ fn q14_wb_make_stage_evidence_receipt(
   evidence_level : @ev.EvidenceLevel,
   result : @ev.EvidenceStatus,
   command? : Array[String] = [],
+  equiv_goal? : String? = None,
 ) -> String {
   let cmd = if command.is_empty() { [tool, "verify", stage_id] } else { command }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
+    { key: "x-stage.subject-id", value: @ev.ExtString(subject_id) },
+    { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
+    { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
+  ]
+  match equiv_goal {
+    Some(g) => exts.push({ key: "x-stage.equiv-goal", value: @ev.ExtString(g) })
+    None => ()
+  }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result~,
@@ -2162,12 +2178,7 @@ fn q14_wb_make_stage_evidence_receipt(
     named_assumptions=[],
     issuer={ id: "lane-v1", role: @ev.BackendLane },
     provenance={ ..q14_wb_prov(tool), command: cmd },
-    extensions=[
-      { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
-      { key: "x-stage.subject-id", value: @ev.ExtString(subject_id) },
-      { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
-      { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
-    ],
+    extensions=exts,
   ).unwrap()
   let raw = r.to_canonical_bytes()
   let ev_sha = @ev.sha256_bytes_hex(raw)
@@ -3098,9 +3109,10 @@ let q14_wb_valid_stage5_ec : String =
   #|    return x;
   #|  }
   #|}.
-  #|lemma verify_step_equiv : true.
+  #|lemma verify_step_equiv (x0 : int) :
+  #|  phoare [ M.verify_step : x = x0 ==> res = x0 ] = 1%r.
   #|proof.
-  #|  trivial.
+  #|  proc; skip => />; done.
   #|qed.
   #|
 
@@ -3115,7 +3127,8 @@ test "W4-04 fu: reject Stage 5 row STAGE-EV-stage-2, unrelated.ec command, forei
     tc_dig,
     V1_CANONICAL_MIN_REQ_SET_SHA256,
   )
-  let pack_json =
+  let valid_ec_sha = @ev.sha256_utf8_hex(q14_wb_valid_stage5_ec)
+  let pack_prefix =
     #|{
     #|  "schema": "silverfire-domain-pack/1",
     #|  "pack_name": "selune-crypto-mt",
@@ -3143,10 +3156,13 @@ test "W4-04 fu: reject Stage 5 row STAGE-EV-stage-2, unrelated.ec command, forei
     #|    { "stage_id": "stage-3", "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-2", "required": true },
     #|    { "stage_id": "stage-4a", "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-3", "required": true },
     #|    { "stage_id": "stage-4b", "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-4a", "required": true },
-    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true },
+    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true, "contract_path": "stage5/crypto_equiv.ec", "contract_sha256": "
+  let pack_suffix =
+    #|", "expected_goal": "verify_step_equiv" },
     #|    { "stage_id": "stage-6", "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-5", "required": true }
     #|  ]
     #|}
+  let pack_json = pack_prefix + valid_ec_sha + pack_suffix
   let rs = @ev.ReadStore::new()
   let pack_rd = rs.store_utf8(path="crypto-domain-pack.json", pack_json)
   let ec_rd = rs.store_utf8(
@@ -3201,15 +3217,31 @@ test "W4-04 fu: reject Stage 5 row STAGE-EV-stage-2, unrelated.ec command, forei
         named_assumptions=[],
         issuer={ id: "lane-v1", role: @ev.BackendLane },
         provenance={ ..q14_wb_prov(tl), command: ev_cmd },
-        extensions=[
-          { key: "x-pipeline.stage", value: @ev.ExtString(st) },
-          {
-            key: "x-stage.subject-id",
-            value: @ev.ExtString("selune-crypto-mt"),
-          },
-          { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
-          { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
-        ],
+        extensions=if st == "stage-5" {
+          [
+            { key: "x-pipeline.stage", value: @ev.ExtString(st) },
+            {
+              key: "x-stage.subject-id",
+              value: @ev.ExtString("selune-crypto-mt"),
+            },
+            { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+            { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+            {
+              key: "x-stage.equiv-goal",
+              value: @ev.ExtString("verify_step_equiv"),
+            },
+          ]
+        } else {
+          [
+            { key: "x-pipeline.stage", value: @ev.ExtString(st) },
+            {
+              key: "x-stage.subject-id",
+              value: @ev.ExtString("selune-crypto-mt"),
+            },
+            { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+            { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+          ]
+        },
       ).unwrap()
       let ev_raw = ev_r.to_canonical_bytes()
       let ev_sha = @ev.sha256_bytes_hex(ev_raw)
@@ -3688,4 +3720,403 @@ test "W4-02 fu2: strict allow-list moon build parser rejects output-dir spoof, n
   )
   assert_true(res_web_ok.ok)
   assert_eq(res_web_ok.verified_passed_ids.length(), 121)
+}
+
+///|
+let q14_wb_nontrivial_stage5_ec : String =
+  #|require import AllCore IntDiv.
+  #|module M = {
+  #|  proc sfj_k1_fp_mul(x : int, y : int) : int = {
+  #|    return x * y;
+  #|  }
+  #|}.
+  #|lemma sfj_k1_fp_mul_spec (x0 y0 : int) :
+  #|  phoare [ M.sfj_k1_fp_mul : x = x0 /\ y = y0 ==> res = x0 * y0 ] = 1%r.
+  #|proof.
+  #|  proc; skip => />; done.
+  #|qed.
+  #|
+
+///|
+test "W4-04 fu2: Stage 5 binds contract_path, contract_sha256, and expected_goal to committed pack and rejects Astra unrelated_subject.ec" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("b")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-w404-fu2")
+  let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+  )
+  let contract_path = "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"
+  let contract_sha = @ev.sha256_utf8_hex(q14_wb_nontrivial_stage5_ec)
+  let expected_goal = "sfj_k1_fp_mul_spec"
+
+  let make_pack = fn(stage5_extra : String) -> String {
+    "{\n" +
+    "  \"schema\": \"silverfire-domain-pack/1\",\n" +
+    "  \"pack_name\": \"selune-crypto-mt\",\n" +
+    "  \"version\": \"1.0.0\",\n" +
+    "  \"license\": \"Apache-2.0\",\n" +
+    "  \"pipeline_stages\": [\n" +
+    "    { \"stage_id\": \"stage-1\", \"gate_id\": \"CAG-MT-01\", \"backend\": \"differential-test\", \"lattice_floor\": \"L0\", \"parent_stage\": \"run-open\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-2\", \"gate_id\": \"CAG-MT-02\", \"backend\": \"cbmc\", \"lattice_floor\": \"L1\", \"parent_stage\": \"stage-1\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-3\", \"gate_id\": \"CAG-MT-03\", \"backend\": \"moon_prove\", \"lattice_floor\": \"L2\", \"parent_stage\": \"stage-2\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-4a\", \"gate_id\": \"CAG-MT-04A\", \"backend\": \"moon_prove\", \"lattice_floor\": \"L2\", \"parent_stage\": \"stage-3\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-4b\", \"gate_id\": \"CAG-MT-04B\", \"backend\": \"benchmark\", \"lattice_floor\": \"L0\", \"parent_stage\": \"stage-4a\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-5\", \"gate_id\": \"CAG-MT-05\", \"backend\": \"easycrypt\", \"lattice_floor\": \"L2\", \"parent_stage\": \"stage-4b\", \"required\": true" +
+    stage5_extra +
+    " },\n" +
+    "    { \"stage_id\": \"stage-6\", \"gate_id\": \"CAG-MT-06\", \"backend\": \"benchmark\", \"lattice_floor\": \"L0\", \"parent_stage\": \"stage-5\", \"required\": true }\n" +
+    "  ]\n" +
+    "}\n"
+  }
+
+  let bound_pack = make_pack(
+    ", \"contract_path\": \"" +
+    contract_path +
+    "\", \"contract_sha256\": \"" +
+    contract_sha +
+    "\", \"expected_goal\": \"" +
+    expected_goal +
+    "\"",
+  )
+  let unbound_pack = make_pack("")
+
+  let rs = @ev.ReadStore::new()
+  let pack_rd = rs.store_utf8(path="crypto-domain-pack.json", bound_pack)
+  let unbound_pack_rd = rs.store_utf8(
+    path="unbound-crypto-domain-pack.json",
+    unbound_pack,
+  )
+  let real_ec_rd = rs.store_utf8(path=contract_path, q14_wb_nontrivial_stage5_ec)
+  // Astra's EXACT W4-04 probe file:
+  let unrelated_ec_src = "lemma unrelated_subject : true. proof. trivial. qed.\n"
+  let unrelated_ec_rd = rs.store_utf8(
+    path="stage5/unrelated_subject.ec",
+    unrelated_ec_src,
+  )
+  let trivial_goal_ec_src = "require import AllCore.\nlemma sfj_k1_fp_mul_spec : true.\nproof. trivial. qed.\n"
+  let trivial_ec_rd = rs.store_utf8(
+    path="stage5/trivial_goal.ec",
+    trivial_goal_ec_src,
+  )
+  let axiom_ec_src = "require import AllCore.\naxiom bad_ax : false.\nlemma sfj_k1_fp_mul_spec (x : int) : x = x + 0.\nproof. smt(). qed.\n"
+  let axiom_ec_rd = rs.store_utf8(path="stage5/axiom_goal.ec", axiom_ec_src)
+  let wrong_goal_ec_src = "require import AllCore.\nlemma other_lemma (x : int) : x + 0 = x.\nproof. smt(). qed.\n"
+  let wrong_goal_ec_rd = rs.store_utf8(
+    path="stage5/wrong_goal.ec",
+    wrong_goal_ec_src,
+  )
+
+  let build_chain = fn(
+    pack_str : String,
+    p_rd : @ev.ReadEntry,
+    s5_cmd : Array[String],
+    s5_reads : Array[@ev.ReadEntry],
+    s5_goal_ext : String?,
+  ) -> Array[V1StageReceiptSubmission] {
+    let pack_sha = compute_v1_crypto_pack_subject_digest(pack_str)
+    let subs : Array[V1StageReceiptSubmission] = []
+    let mut parent = ro_dig
+    let mut parent_env = ro_env
+    for st in v1_crypto_six_stage_ids() {
+      let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+      let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+      let ev_cmd = if st == "stage-5" { s5_cmd } else { [tl, "verify", st] }
+      let ev_reads = if st == "stage-5" { s5_reads } else { [p_rd] }
+      let exts : Array[@ev.ExtensionSlot] = [
+        { key: "x-pipeline.stage", value: @ev.ExtString(st) },
+        {
+          key: "x-stage.subject-id",
+          value: @ev.ExtString("selune-crypto-mt"),
+        },
+        { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+        { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+      ]
+      if st == "stage-5" {
+        match s5_goal_ext {
+          Some(g) =>
+            exts.push({ key: "x-stage.equiv-goal", value: @ev.ExtString(g) })
+          None => ()
+        }
+      }
+      let ev_r = @ev.ReceiptV2::create(
+        kind=@ev.Evidence,
+        result=res_st,
+        evidence_level=lvl,
+        tree~,
+        dirty_count=0,
+        row="STAGE-EV-" + st,
+        method_name=q14_wb_stage_method(st, bk),
+        backend=bk,
+        checker_digest=q14_wb_sha64("stage-checker-w404-fu2-" + st),
+        toolchain_digest=tc_dig,
+        limits=q14_wb_limits(),
+        reads=ev_reads,
+        attachments=[],
+        per_goal_axioms=[],
+        named_assumptions=[],
+        issuer={ id: "lane-v1", role: @ev.BackendLane },
+        provenance={ ..q14_wb_prov(tl), command: ev_cmd },
+        extensions=exts,
+      ).unwrap()
+      let ev_raw = ev_r.to_canonical_bytes()
+      let ev_sha = @ev.sha256_bytes_hex(ev_raw)
+      att.put_unverified_raw(ev_sha, ev_raw)
+      let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+        st,
+        parent,
+        ev_sha,
+        tree,
+        tc_dig,
+        att,
+        subject_id="selune-crypto-mt",
+        subject_sha256=pack_sha,
+        run_open_env=ro_env,
+        parent_env~,
+        backend=bk,
+        tool=tl,
+        reads=[p_rd],
+        evidence_level=lvl,
+        result=res_st,
+      )
+      subs.push({
+        stage_id: st,
+        receipt_bytes: raw,
+        expected_envelope_sha256: env,
+      })
+      parent = dig
+      parent_env = env
+    }
+    subs
+  }
+
+  // 1. Astra's EXACT W4-04 probe: stage5/unrelated_subject.ec with valid digest in reads
+  let res_unrelated = check_v1_crypto_pack_six_stages(
+    bound_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      bound_pack,
+      pack_rd,
+      ["easycrypt", "stage5/unrelated_subject.ec"],
+      [pack_rd, unrelated_ec_rd],
+      Some(expected_goal),
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_unrelated.ok)
+  assert_true(
+    res_unrelated.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // 2. Pack omitting contract_path/contract_sha256/expected_goal on stage-5 -> Q14-07[stage-contract-binding-missing]
+  let res_unbound = check_v1_crypto_pack_six_stages(
+    unbound_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      unbound_pack,
+      unbound_pack_rd,
+      ["easycrypt", contract_path],
+      [unbound_pack_rd, real_ec_rd],
+      Some(expected_goal),
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_unbound.ok)
+  assert_true(
+    res_unbound.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-contract-binding-missing]") }),
+  )
+
+  // 3. Missing or wrong x-stage.equiv-goal extension -> Q14-07[stage-evidence-input-mismatch]
+  let res_no_goal_ext = check_v1_crypto_pack_six_stages(
+    bound_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      bound_pack,
+      pack_rd,
+      ["easycrypt", contract_path],
+      [pack_rd, real_ec_rd],
+      None,
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_no_goal_ext.ok)
+  assert_true(
+    res_no_goal_ext.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // 4. Extra .ec file smuggled alongside pinned contract_path -> Q14-07[stage-evidence-input-mismatch]
+  let res_extra_ec = check_v1_crypto_pack_six_stages(
+    bound_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      bound_pack,
+      pack_rd,
+      ["easycrypt", contract_path, "stage5/unrelated_subject.ec"],
+      [pack_rd, real_ec_rd, unrelated_ec_rd],
+      Some(expected_goal),
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_extra_ec.ok)
+  assert_true(
+    res_extra_ec.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // 5. Pack pinning trivial `: true.` lemma -> Q14-07[stage-evidence-input-mismatch]
+  let trivial_pack = make_pack(
+    ", \"contract_path\": \"stage5/trivial_goal.ec\", \"contract_sha256\": \"" +
+    @ev.sha256_utf8_hex(trivial_goal_ec_src) +
+    "\", \"expected_goal\": \"sfj_k1_fp_mul_spec\"",
+  )
+  let trivial_pack_rd = rs.store_utf8(
+    path="trivial-pack.json",
+    trivial_pack,
+  )
+  let res_trivial = check_v1_crypto_pack_six_stages(
+    trivial_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      trivial_pack,
+      trivial_pack_rd,
+      ["easycrypt", "stage5/trivial_goal.ec"],
+      [trivial_pack_rd, trivial_ec_rd],
+      Some("sfj_k1_fp_mul_spec"),
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_trivial.ok)
+  assert_true(
+    res_trivial.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // 6. Pack pinning .ec with uncommented axiom -> Q14-07[stage-evidence-input-mismatch]
+  let axiom_pack = make_pack(
+    ", \"contract_path\": \"stage5/axiom_goal.ec\", \"contract_sha256\": \"" +
+    @ev.sha256_utf8_hex(axiom_ec_src) +
+    "\", \"expected_goal\": \"sfj_k1_fp_mul_spec\"",
+  )
+  let axiom_pack_rd = rs.store_utf8(path="axiom-pack.json", axiom_pack)
+  let res_axiom = check_v1_crypto_pack_six_stages(
+    axiom_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      axiom_pack,
+      axiom_pack_rd,
+      ["easycrypt", "stage5/axiom_goal.ec"],
+      [axiom_pack_rd, axiom_ec_rd],
+      Some("sfj_k1_fp_mul_spec"),
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_axiom.ok)
+  assert_true(
+    res_axiom.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // 7. Pack pinning .ec lacking the declared expected_goal -> Q14-07[stage-evidence-input-mismatch]
+  let wrong_goal_pack = make_pack(
+    ", \"contract_path\": \"stage5/wrong_goal.ec\", \"contract_sha256\": \"" +
+    @ev.sha256_utf8_hex(wrong_goal_ec_src) +
+    "\", \"expected_goal\": \"sfj_k1_fp_mul_spec\"",
+  )
+  let wrong_goal_pack_rd = rs.store_utf8(
+    path="wrong-goal-pack.json",
+    wrong_goal_pack,
+  )
+  let res_wrong_goal = check_v1_crypto_pack_six_stages(
+    wrong_goal_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      wrong_goal_pack,
+      wrong_goal_pack_rd,
+      ["easycrypt", "stage5/wrong_goal.ec"],
+      [wrong_goal_pack_rd, wrong_goal_ec_rd],
+      Some("sfj_k1_fp_mul_spec"),
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_wrong_goal.ok)
+  assert_true(
+    res_wrong_goal.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // 8. Positive: exact pack-bound contract_path, contract_sha256, expected_goal, non-trivial lemma -> PASS!
+  let res_pos = check_v1_crypto_pack_six_stages(
+    bound_pack,
+    Some(ro_raw),
+    ro_env,
+    build_chain(
+      bound_pack,
+      pack_rd,
+      ["easycrypt", "-check", contract_path],
+      [pack_rd, real_ec_rd],
+      Some(expected_goal),
+    ),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_true(res_pos.ok)
+  assert_eq(res_pos.verified_stages.length(), 7)
 }

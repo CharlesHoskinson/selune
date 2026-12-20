@@ -133,7 +133,10 @@
       "backend": "easycrypt",
       "lattice_floor": "L2",
       "parent_stage": "stage-4b",
-      "required": true
+      "required": true,
+      "contract_path": "proofs/jasmin/proofs/Secp256k1_fp_proof.ec",
+      "contract_sha256": "5138755127d17619854ce2480e83ade2b5dce8fa9af39d1e0c417bbf3c2d4d16",
+      "expected_goal": "sfj_k1_fp_mul_spec"
     },
     {
       "stage_id": "stage-6",

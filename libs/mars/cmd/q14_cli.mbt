@@ -89,6 +89,56 @@ fn q14_cli_populate_reads_from_receipt(
 }
 
 ///|
+fn q14_cli_populate_pack_contract_reads(
+  pack_json : String,
+  roots : Array[String],
+  rs : @ev.ReadStore,
+) -> Unit {
+  let parsed = @json.parse(pack_json) catch {
+    _ => return
+  }
+  match parsed {
+    Object(obj) =>
+      match obj.get("pipeline_stages") {
+        Some(Array(stages)) =>
+          for st in stages {
+            match st {
+              Object(so) =>
+                match so.get("contract_path") {
+                  Some(String(p)) =>
+                    if q14_cli_is_safe_rel_path(p) {
+                      match rs.get_raw(p) {
+                        Some(_) => ()
+                        None =>
+                          for root in roots {
+                            if root != "" {
+                              let full = root + "/" + p
+                              let ok_file = @fs.is_file(full) catch {
+                                _ => false
+                              }
+                              if ok_file {
+                                let bs = @fs.read_file_to_bytes(full) catch {
+                                  _ => b""
+                                }
+                                rs.put_unverified_raw(p, bs)
+                                break
+                              }
+                            }
+                          }
+                      }
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///|
 fn q14_cli_parse_issuer_spec(
   spec : String,
   registry : @ev.IssuerRegistry,
@@ -1587,6 +1637,7 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
           read_roots.push(reads_dir)
         }
         read_roots.push(resolved_root)
+        q14_cli_populate_pack_contract_reads(pack_json, read_roots, rs)
         match ro_bytes {
           Some(rb) => q14_cli_populate_reads_from_receipt(rb, read_roots, rs)
           None => ()

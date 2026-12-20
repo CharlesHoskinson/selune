@@ -2655,11 +2655,247 @@ fn q14_find_read_by_rel_path(
 }
 
 ///|
+priv struct Q14StageContractBinding {
+  contract_path : String
+  contract_sha256 : String
+  expected_goal : String
+}
+
+///|
+priv struct Q14ParsedPackStage {
+  stage_id : String
+  parent_stage : String
+  backend : String
+  floor : @ev.EvidenceLevel?
+  contract_binding : Q14StageContractBinding?
+}
+
+///|
+fn q14_is_valid_ec_goal_ident(raw : String) -> Bool {
+  let t = raw.trim().to_owned()
+  if t == "" || t != raw || !q14_ec_is_ident_token(t) {
+    return false
+  }
+  for i = 0; i < t.length(); i = i + 1 {
+    if !q14_ec_is_ident_char(t.code_unit_at(i).to_int()) {
+      return false
+    }
+  }
+  let low = t.to_lower()
+  low != "true" &&
+  low != "false" &&
+  low != "admit" &&
+  low != "sorry" &&
+  low != "axiom" &&
+  low != "abort" &&
+  low != "lemma" &&
+  low != "equiv" &&
+  low != "proof" &&
+  low != "qed"
+}
+
+///|
+fn q14_ec_statement_is_trivial(stmt_toks : Array[String]) -> Bool {
+  let mut lo = 0
+  let mut hi = stmt_toks.length()
+  while lo < hi && stmt_toks[lo] == "(" && stmt_toks[hi - 1] == ")" {
+    let mut depth = 0
+    let mut wraps_whole = true
+    for p = lo; p < hi; p = p + 1 {
+      if stmt_toks[p] == "(" {
+        depth = depth + 1
+      } else if stmt_toks[p] == ")" {
+        depth = depth - 1
+        if depth == 0 && p < hi - 1 {
+          wraps_whole = false
+          break
+        }
+      }
+    }
+    if wraps_whole && depth == 0 {
+      lo = lo + 1
+      hi = hi - 1
+    } else {
+      break
+    }
+  }
+  if lo >= hi {
+    return true
+  }
+  let mut has_nontrivial_tok = false
+  for p = lo; p < hi; p = p + 1 {
+    let low = stmt_toks[p].to_lower()
+    if low != "(" &&
+      low != ")" &&
+      low != "=" &&
+      low != ";" &&
+      low != "," &&
+      low != "true" &&
+      low != "false" &&
+      low != "trivial" &&
+      low != "done" {
+      has_nontrivial_tok = true
+      break
+    }
+  }
+  !has_nontrivial_tok
+}
+
+///|
+/// Verify comment-stripped EasyCrypt contract source (`W4-04` fu2):
+/// 1. Non-empty token stream.
+/// 2. Zero uncommented `admit`, `sorry`, `axiom`, or `abort` tokens.
+/// 3. Explicit top-level `lemma <expected_goal>` or `equiv <expected_goal>`
+///    declaration with non-trivial statement (rejects `: true.`) and completed
+///    proof (`by ... .` or `proof. ... qed.`).
+fn q14_verify_easycrypt_contract_goal(
+  stripped : String,
+  expected_goal : String,
+) -> Result[Unit, String] {
+  let toks = q14_tokenize_easycrypt(stripped)
+  if toks.is_empty() {
+    return Err("is empty or comment-only")
+  }
+  for t in toks {
+    let low = t.to_lower()
+    if low == "admit" || low == "sorry" || low == "axiom" || low == "abort" {
+      return Err("contains forbidden uncommented admit/sorry/axiom")
+    }
+  }
+  let n = toks.length()
+  let mut brace_depth = 0
+  let mut in_proof = false
+  let mut at_stmt_start = true
+  let mut found_valid_goal = false
+  let mut saw_trivial_goal = false
+  let mut idx = 0
+  while idx < n {
+    let t = toks[idx]
+    if in_proof {
+      if at_stmt_start && t == "qed" && idx + 1 < n && toks[idx + 1] == "." {
+        in_proof = false
+        at_stmt_start = true
+        idx = idx + 2
+        continue
+      }
+      at_stmt_start = t == "."
+      idx = idx + 1
+      continue
+    }
+    if brace_depth == 0 &&
+      at_stmt_start &&
+      t == "proof" &&
+      idx + 1 < n &&
+      toks[idx + 1] == "." {
+      in_proof = true
+      at_stmt_start = true
+      idx = idx + 2
+      continue
+    }
+    if brace_depth == 0 &&
+      at_stmt_start &&
+      (t == "lemma" || t == "equiv") &&
+      idx + 1 < n &&
+      toks[idx + 1] == expected_goal {
+      let mut j = idx + 2
+      let mut paren_depth = 0
+      let mut colon_idx = -1
+      while j < n && toks[j] != "." {
+        if toks[j] == "(" {
+          paren_depth = paren_depth + 1
+        } else if toks[j] == ")" && paren_depth > 0 {
+          paren_depth = paren_depth - 1
+        } else if toks[j] == ":" && paren_depth == 0 {
+          colon_idx = j
+          break
+        }
+        j = j + 1
+      }
+      if colon_idx >= 0 {
+        let stmt_toks : Array[String] = []
+        let mut k = colon_idx + 1
+        let mut k_paren = 0
+        let mut saw_inline_by = false
+        while k < n && toks[k] != "." {
+          if toks[k] == "(" {
+            k_paren = k_paren + 1
+          } else if toks[k] == ")" && k_paren > 0 {
+            k_paren = k_paren - 1
+          }
+          if !saw_inline_by && k_paren == 0 && toks[k] == "by" {
+            saw_inline_by = true
+          }
+          if !saw_inline_by {
+            stmt_toks.push(toks[k])
+          }
+          k = k + 1
+        }
+        if k < n && toks[k] == "." {
+          if q14_ec_statement_is_trivial(stmt_toks) {
+            saw_trivial_goal = true
+          } else if saw_inline_by {
+            found_valid_goal = true
+          } else if k + 2 < n && toks[k + 1] == "proof" && toks[k + 2] == "." {
+            let mut q = k + 3
+            let mut q_start = true
+            let mut has_qed = false
+            while q < n {
+              if q_start && toks[q] == "qed" && q + 1 < n && toks[q + 1] == "." {
+                has_qed = true
+                break
+              }
+              if q_start &&
+                (toks[q] == "lemma" ||
+                  toks[q] == "equiv" ||
+                  toks[q] == "module" ||
+                  toks[q] == "abort") {
+                break
+              }
+              q_start = toks[q] == "."
+              q = q + 1
+            }
+            if has_qed {
+              found_valid_goal = true
+            }
+          }
+        }
+      }
+    }
+    if t == "{" {
+      brace_depth = brace_depth + 1
+      at_stmt_start = false
+    } else if t == "}" {
+      if brace_depth > 0 {
+        brace_depth = brace_depth - 1
+      }
+      at_stmt_start = false
+    } else if t == "." && brace_depth == 0 {
+      at_stmt_start = true
+    } else {
+      at_stmt_start = false
+    }
+    idx = idx + 1
+  }
+  if found_valid_goal {
+    Ok(())
+  } else if saw_trivial_goal {
+    Err("expected_goal '" + expected_goal + "' has trivial ': true' statement")
+  } else {
+    Err(
+      "missing proved non-trivial top-level lemma/equiv '" +
+      expected_goal +
+      "'",
+    )
+  }
+}
+
+///|
 fn q14_verify_stage_evidence_command_and_inputs(
   ev_r : @ev.ReceiptV2,
   stage_id : String,
   req_backend : String,
   expected_subject_id : String,
+  expected_stage_contracts : Map[String, Q14StageContractBinding],
   read_store : @ev.ReadStore?,
   diag_code_id : String,
   reasons : Array[String],
@@ -2683,7 +2919,7 @@ fn q14_verify_stage_evidence_command_and_inputs(
   let mut ok = true
   let mut bound_to_verified_read = false
   let mut bound_to_stage_or_subject = false
-  let matched_ec_reads : Array[@ev.ReadEntry] = []
+  let cmd_ec_candidates : Array[String] = []
 
   for i in 1..<cmd.length() {
     let tok = cmd[i]
@@ -2705,6 +2941,9 @@ fn q14_verify_stage_evidence_command_and_inputs(
     let cand = q14_extract_token_path_candidate(tok)
     if cand == "" {
       continue
+    }
+    if cand.to_lower().has_suffix(".ec") {
+      cmd_ec_candidates.push(cand)
     }
     if cand == stage_id ||
       cand == expected_subject_id ||
@@ -2752,9 +2991,6 @@ fn q14_verify_stage_evidence_command_and_inputs(
           }
           if rd_ok {
             bound_to_verified_read = true
-            if cand.to_lower().has_suffix(".ec") {
-              matched_ec_reads.push(rd)
-            }
           }
         }
       }
@@ -2764,93 +3000,195 @@ fn q14_verify_stage_evidence_command_and_inputs(
   let is_stage5_ec = st_low == "stage-5" ||
     req_backend.trim().to_owned().to_lower() == "easycrypt"
   if is_stage5_ec {
-    if matched_ec_reads.is_empty() {
+    let binding = match expected_stage_contracts.get(stage_id) {
+      Some(b) => b
+      None => {
+        reasons.push(
+          diag_code_id +
+          "[stage-contract-binding-missing]: stage '" +
+          stage_id +
+          "' (easycrypt) lacks committed domain-pack contract_path/contract_sha256/expected_goal binding",
+        )
+        return false
+      }
+    }
+    // (a) Command MUST reference EXACTLY binding.contract_path as its .ec target (zero other .ec files!)
+    let mut matched_pinned_ec = 0
+    for ec_cand in cmd_ec_candidates {
+      match q14_normalize_rel_path(ec_cand) {
+        Some(norm) if norm == binding.contract_path =>
+          matched_pinned_ec = matched_pinned_ec + 1
+        _ => {
+          ok = false
+          reasons.push(
+            diag_code_id +
+            "[stage-evidence-input-mismatch]: stage '" +
+            stage_id +
+            "' Evidence command references unauthorized .ec path '" +
+            ec_cand +
+            "' (committed pack requires '" +
+            binding.contract_path +
+            "')",
+          )
+        }
+      }
+    }
+    if matched_pinned_ec == 0 {
       ok = false
       reasons.push(
         diag_code_id +
         "[stage-evidence-input-mismatch]: stage '" +
         stage_id +
-        "' (easycrypt) Evidence command must reference a ReadStore-verified .ec contract path present in reads",
+        "' Evidence command must reference committed pack contract_path '" +
+        binding.contract_path +
+        "'",
+      )
+    }
+    // (c) Extension x-stage.equiv-goal MUST match binding.expected_goal
+    let ev_goal = q14_ext_string(ev_r, "x-stage.equiv-goal")
+      .unwrap_or("")
+      .trim()
+      .to_owned()
+    if ev_goal != binding.expected_goal {
+      ok = false
+      reasons.push(
+        diag_code_id +
+        "[stage-evidence-input-mismatch]: stage '" +
+        stage_id +
+        "' Evidence receipt extension x-stage.equiv-goal '" +
+        ev_goal +
+        "' does not match committed pack expected_goal '" +
+        binding.expected_goal +
+        "'",
+      )
+    }
+    // (b) reads MUST contain binding.contract_path with sha256 == binding.contract_sha256 AND ReadStore MUST verify exact bytes
+    let mut pinned_rd : @ev.ReadEntry? = None
+    let mut pinned_digest_conflict = false
+    for rd in ev_r.reads() {
+      if q14_has_raw_traversal_or_backslash(rd.path) {
+        continue
+      }
+      match q14_normalize_rel_path(rd.path) {
+        Some(norm_rd) if norm_rd == binding.contract_path => {
+          let rd_sha = q14_normalize_sha256(rd.sha256)
+          if rd_sha == binding.contract_sha256 {
+            pinned_rd = Some(rd)
+          } else {
+            pinned_digest_conflict = true
+          }
+        }
+        _ => ()
+      }
+    }
+    if pinned_digest_conflict {
+      ok = false
+      reasons.push(
+        diag_code_id +
+        "[stage-evidence-input-mismatch]: stage '" +
+        stage_id +
+        "' Evidence reads digest for '" +
+        binding.contract_path +
+        "' does not match committed pack contract_sha256 '" +
+        binding.contract_sha256 +
+        "'",
       )
     } else {
-      for ec_rd in matched_ec_reads {
-        match read_store {
-          None => {
-            ok = false
-            reasons.push(
-              diag_code_id +
-              "[stage-evidence-input-mismatch]: stage '" +
-              stage_id +
-              "' requires ReadStore bytes to verify .ec contract '" +
-              ec_rd.path +
-              "'",
-            )
-          }
-          Some(rs) =>
-            match rs.verify_entry(ec_rd) {
-              Err(_) => {
-                ok = false
-                reasons.push(
-                  diag_code_id +
-                  "[stage-evidence-input-mismatch]: stage '" +
-                  stage_id +
-                  "' ReadStore digest verification failed for .ec contract '" +
-                  ec_rd.path +
-                  "'",
-                )
-              }
-              Ok(ec_bytes) => {
-                let ec_src = @utf8.decode_lossy(ec_bytes)
-                match q14_strip_easycrypt_comments(ec_src) {
-                  Err(msg) => {
+      match pinned_rd {
+        None => {
+          ok = false
+          reasons.push(
+            diag_code_id +
+            "[stage-evidence-input-mismatch]: stage '" +
+            stage_id +
+            "' Evidence reads missing committed pack contract_path '" +
+            binding.contract_path +
+            "' with sha256 '" +
+            binding.contract_sha256 +
+            "'",
+          )
+        }
+        Some(ec_rd) =>
+          match read_store {
+            None => {
+              ok = false
+              reasons.push(
+                diag_code_id +
+                "[stage-evidence-input-mismatch]: stage '" +
+                stage_id +
+                "' requires ReadStore bytes to verify committed .ec contract '" +
+                binding.contract_path +
+                "'",
+              )
+            }
+            Some(rs) =>
+              match rs.verify_entry(ec_rd) {
+                Err(_) => {
+                  ok = false
+                  reasons.push(
+                    diag_code_id +
+                    "[stage-evidence-input-mismatch]: stage '" +
+                    stage_id +
+                    "' ReadStore digest verification failed for committed .ec contract '" +
+                    binding.contract_path +
+                    "'",
+                  )
+                }
+                Ok(ec_bytes) => {
+                  let actual_sha = @ev.sha256_bytes_hex(ec_bytes)
+                  if actual_sha != binding.contract_sha256 {
                     ok = false
                     reasons.push(
                       diag_code_id +
                       "[stage-evidence-input-mismatch]: stage '" +
                       stage_id +
-                      "' .ec contract '" +
-                      ec_rd.path +
-                      "' has invalid comments: " +
-                      msg,
+                      "' ReadStore bytes sha256 '" +
+                      actual_sha +
+                      "' != committed pack contract_sha256 '" +
+                      binding.contract_sha256 +
+                      "'",
                     )
-                  }
-                  Ok(stripped) => {
-                    let toks = q14_tokenize_easycrypt(stripped)
-                    if toks.is_empty() {
-                      ok = false
-                      reasons.push(
-                        diag_code_id +
-                        "[stage-evidence-input-mismatch]: stage '" +
-                        stage_id +
-                        "' .ec contract '" +
-                        ec_rd.path +
-                        "' is empty or comment-only",
-                      )
-                    } else {
-                      let mut has_admit = false
-                      for t in toks {
-                        let low = t.to_lower()
-                        if low == "admit" || low == "sorry" {
-                          has_admit = true
-                        }
-                      }
-                      if has_admit {
+                  } else {
+                    // (d) Comment-stripped AST check: zero admit/sorry/axiom + non-trivial top-level lemma/equiv matching expected_goal
+                    let ec_src = @utf8.decode_lossy(ec_bytes)
+                    match q14_strip_easycrypt_comments(ec_src) {
+                      Err(msg) => {
                         ok = false
                         reasons.push(
                           diag_code_id +
                           "[stage-evidence-input-mismatch]: stage '" +
                           stage_id +
                           "' .ec contract '" +
-                          ec_rd.path +
-                          "' contains forbidden uncommented admit/sorry",
+                          binding.contract_path +
+                          "' has invalid comments: " +
+                          msg,
                         )
                       }
+                      Ok(stripped) =>
+                        match
+                          q14_verify_easycrypt_contract_goal(
+                            stripped,
+                            binding.expected_goal,
+                          ) {
+                          Ok(_) => ()
+                          Err(msg) => {
+                            ok = false
+                            reasons.push(
+                              diag_code_id +
+                              "[stage-evidence-input-mismatch]: stage '" +
+                              stage_id +
+                              "' .ec contract '" +
+                              binding.contract_path +
+                              "' " +
+                              msg,
+                            )
+                          }
+                        }
                     }
                   }
                 }
               }
-            }
-        }
+          }
       }
     }
   } else if !bound_to_verified_read && !bound_to_stage_or_subject {
@@ -2947,7 +3285,7 @@ fn q14_meets_stage_floor(
 ///|
 fn q14_parse_pack_pipeline_stages(
   pack_json : String,
-) -> Result[Array[(String, String, String, @ev.EvidenceLevel?)], String] {
+) -> Result[(Array[Q14ParsedPackStage], Array[String]), String] {
   let j = @json.parse(pack_json, reject_duplicate_keys=true) catch {
     e => return Err("Q14-07[incomplete-stage-chain]: invalid JSON: " + e.to_string())
   }
@@ -2991,7 +3329,8 @@ fn q14_parse_pack_pipeline_stages(
         "Q14-07[incomplete-stage-chain]: domain pack omits 'pipeline_stages' 6-stage wireup",
       )
   }
-  let out : Array[(String, String, String, @ev.EvidenceLevel?)] = []
+  let out : Array[Q14ParsedPackStage] = []
+  let binding_errors : Array[String] = []
   let seen_stage_ids : Map[String, Bool] = Map([])
   for item in arr {
     let obj = match item {
@@ -3080,15 +3419,74 @@ fn q14_parse_pack_pipeline_stages(
         None => ()
       }
     }
+    let is_stage5_ec = stage_id.to_lower() == "stage-5" ||
+      stage_backend.to_lower() == "easycrypt"
+    let mut contract_binding : Q14StageContractBinding? = None
+    if is_stage5_ec {
+      let c_path : String? = match obj.get("contract_path") {
+        Some(String(raw_p)) =>
+          if q14_has_raw_traversal_or_backslash(raw_p) {
+            None
+          } else {
+            match q14_normalize_rel_path(raw_p) {
+              Some(norm) if norm.to_lower().has_suffix(".ec") => Some(norm)
+              _ => None
+            }
+          }
+        _ => None
+      }
+      let c_sha : String? = match obj.get("contract_sha256") {
+        Some(String(raw_s)) => {
+          let norm_s = raw_s.trim().to_owned().to_lower()
+          if @ev.is_raw_sha256_hex(norm_s) {
+            Some(norm_s)
+          } else {
+            None
+          }
+        }
+        _ => None
+      }
+      let c_goal : String? = match obj.get("expected_goal") {
+        Some(String(raw_g)) => {
+          let g = raw_g.trim().to_owned()
+          if q14_is_valid_ec_goal_ident(g) {
+            Some(g)
+          } else {
+            None
+          }
+        }
+        _ => None
+      }
+      match (c_path, c_sha, c_goal) {
+        (Some(contract_path), Some(contract_sha256), Some(expected_goal)) =>
+          contract_binding = Some({
+            contract_path,
+            contract_sha256,
+            expected_goal,
+          })
+        _ =>
+          binding_errors.push(
+            "Q14-07[stage-contract-binding-missing]: stage '" +
+            stage_id +
+            "' in domain pack must declare valid contract_path (.ec), contract_sha256 (64-hex), and expected_goal (identifier)",
+          )
+      }
+    }
     let req = match obj.get("required") {
       Some(False) => false
       _ => true
     }
     if req {
-      out.push((stage_id, parent_stage, stage_backend, parsed_floor))
+      out.push({
+        stage_id,
+        parent_stage,
+        backend: stage_backend,
+        floor: parsed_floor,
+        contract_binding,
+      })
     }
   }
-  Ok(out)
+  Ok((out, binding_errors))
 }
 
 ///|
@@ -3100,6 +3498,7 @@ fn q14_verify_stage_receipt_chain(
   expected_subject_sha256 : String,
   expected_stage_backends : Map[String, String],
   expected_stage_floors : Map[String, @ev.EvidenceLevel],
+  expected_stage_contracts : Map[String, Q14StageContractBinding],
   run_open_receipt_bytes : Bytes?,
   expected_run_open_envelope_sha256 : String,
   stage_receipts : Array[V1StageReceiptSubmission],
@@ -3655,6 +4054,7 @@ fn q14_verify_stage_receipt_chain(
                       sub.stage_id,
                       req_backend,
                       expected_subject_id,
+                      expected_stage_contracts,
                       read_store,
                       diag_code_id,
                       reasons,
@@ -3813,24 +4213,33 @@ pub fn check_v1_crypto_pack_six_stages(
   let declared_parents : Map[String, String] = Map([])
   let declared_backends : Map[String, String] = Map([])
   let declared_floors : Map[String, @ev.EvidenceLevel] = Map([])
+  let declared_contracts : Map[String, Q14StageContractBinding] = Map([])
   for sid in v1_crypto_six_stage_ids() {
     declared_floors[sid] = q14_builtin_crypto_stage_floor(sid)
   }
   match q14_parse_pack_pipeline_stages(pack_json) {
-    Ok(entries) =>
-      for quad in entries {
-        let (sid, parent, bk, floor_opt) = quad
+    Ok((entries, binding_errors)) => {
+      for st_entry in entries {
+        let sid = st_entry.stage_id
         q14_push_unique(declared_stages, sid)
-        declared_parents[sid] = parent
-        if bk != "" {
-          declared_backends[sid] = bk
+        declared_parents[sid] = st_entry.parent_stage
+        if st_entry.backend != "" {
+          declared_backends[sid] = st_entry.backend
         }
         let base_floor = q14_builtin_crypto_stage_floor(sid)
-        declared_floors[sid] = match floor_opt {
+        declared_floors[sid] = match st_entry.floor {
           Some(fl) => q14_max_ev_level(base_floor, fl)
           None => base_floor
         }
+        match st_entry.contract_binding {
+          Some(cb) => declared_contracts[sid] = cb
+          None => ()
+        }
       }
+      for be in binding_errors {
+        q14_push_unique(reasons, be)
+      }
+    }
     Err(e) => reasons.push(e)
   }
 
@@ -3871,6 +4280,7 @@ pub fn check_v1_crypto_pack_six_stages(
     pack_subject_sha,
     declared_backends,
     declared_floors,
+    declared_contracts,
     run_open_receipt_bytes,
     expected_run_open_envelope_sha256,
     stage_receipts,
@@ -4013,6 +4423,7 @@ pub fn check_v1_noncrypto_stages_1_to_4(
     subject_sha,
     stage_backends,
     stage_floors,
+    Map([]),
     run_open_receipt_bytes,
     expected_run_open_envelope_sha256,
     stage_receipts,
