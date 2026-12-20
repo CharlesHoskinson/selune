@@ -58,6 +58,8 @@ pub fn q13_non_done_4a_return_stage(Int32, Bool) -> Int32
 
 pub fn q13_plateau_holds(Int32, Int32, Int32) -> Bool
 
+pub fn q13_receipt_outcome_admissible(Bool, Bool, Bool, Int32) -> Bool
+
 pub fn q13_resolve_stop_trigger_code(Bool, Bool, Bool, Bool, Bool, Bool) -> Int32
 
 pub fn q13_retry_decision(Int32, Bool) -> Int32

@@ -654,3 +654,34 @@ pub fn q13_stage6_fallback_decision(
     2
   }
 }
+
+///|
+/// Q13-02, Q13-05 (SF90-03): Proved outcome admissibility guard for run-open
+/// and stage gate receipts.
+/// - Run-open MUST have `result == passed` and `exit_code == 0`.
+/// - Stage gates MUST have `result in {passed, proved}` and `exit_code == 0`.
+pub fn q13_receipt_outcome_admissible(
+  is_run_open : Bool,
+  is_passed : Bool,
+  is_proved : Bool,
+  exit_code : Int32,
+) -> Bool where {
+  proof_ensure: res => {
+    (if exit_code != 0 { !res } else { true }) &&
+    (if is_run_open && !is_passed { !res } else { true }) &&
+    (if !is_run_open && !is_passed && !is_proved { !res } else { true }) &&
+    res ==
+    (
+      exit_code == 0 &&
+      (if is_run_open { is_passed } else { is_passed || is_proved })
+    )
+  },
+} {
+  if exit_code != 0 {
+    false
+  } else if is_run_open {
+    is_passed
+  } else {
+    is_passed || is_proved
+  }
+}

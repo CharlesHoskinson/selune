@@ -4445,3 +4445,376 @@ test "W3-11 r3: reject genuine B-vs-B A/A noise floor for incumbent A and reject
   let dec_ok = select_abba_candidate(st, cand_vs_a, nf_a).unwrap()
   assert_true(dec_ok.accepted)
 }
+
+///|
+test "SF90-03: inconclusive run-open (timeout/unknown/unsupported/cancelled) and nonzero-exit stage gate fail closed across issuance, advancement, chain, and pipeline-check" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("a")
+  let chk = q13_wb_sha("b")
+  let master : @ev.ReceiptIssuer = {
+    id: "master-coord-sf90-03",
+    role: @ev.MasterCoordinator,
+  }
+  let worker : @ev.ReceiptIssuer = {
+    id: "backend-worker-sf90-03",
+    role: @ev.BackendLane,
+  }
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator(master.id)
+  reg.register_backend_lane(worker.id)
+  let gv = @ev.GateVerifier::new(
+    issuers=reg,
+    trust_catalog=@ev.TrustCatalog::new(
+      catalog_name="sf90-03",
+      catalog_sha256=q13_wb_sha("c"),
+    ),
+  )
+  let att = @ev.AttachmentStore::new()
+  let ev_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q13-01",
+    method_name="sf90-03-ev",
+    backend="moon",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ev_raw = ev_r.to_canonical_bytes()
+  let ev_v = gv
+    .ingest_receipt_bytes(
+      ev_raw,
+      attachment_store=att,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_raw),
+    )
+    .unwrap()
+  let appr : @ev.AuditApprovalRecord = {
+    approval_id: "appr-sf90-03",
+    decision: @ev.Approved,
+    subject: "Q13-01",
+    tree_oid: tree,
+    auditor_id: "auditor-sf90-03",
+    round: 1,
+    report_sha256: q13_wb_sha("e"),
+  }
+  let appr_sha = att.store_audit_approval(appr).unwrap().sha256
+  let replay_bytes = @utf8.encode("sf90-03-replay-ok")
+  let replay_sha = att.store_bytes(
+    name="replay_log",
+    media_type="text/plain",
+    replay_bytes,
+  ).sha256
+  let rv : PipelineFixtureReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+  }
+
+  // 0. Run-open issuance with nonzero exit code MUST fail closed
+  let bad_prov : @ev.ReceiptProvenance = { ..q13_wb_prov(), exit_code: 9 }
+  assert_true(
+    open_pipeline_run(
+      run_id="run-sf90-03-nz",
+      issuer=master,
+      registry=reg,
+      tree~,
+      dirty_count=0,
+      toolchain_digest=tc,
+      checker_digest=chk,
+      target="T",
+      claim="C",
+      budget="B",
+      min_requirements_sha256=q13_wb_sha("d"),
+      limits=q13_wb_limits(),
+      provenance=bad_prov,
+    )
+    is Err(_),
+  )
+
+  // Valid baseline run-open + stage-1 gate
+  let (st0, ro_ok) = open_pipeline_run(
+    run_id="run-sf90-03",
+    issuer=master,
+    registry=reg,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    target="T",
+    claim="C",
+    budget="B",
+    min_requirements_sha256=q13_wb_sha("d"),
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ro_ok_raw = ro_ok.to_canonical_bytes()
+  let ro_ok_v = gv
+    .ingest_receipt_bytes(
+      ro_ok_raw,
+      attachment_store=att,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ro_ok_raw),
+    )
+    .unwrap()
+
+  // 1. All 4 inconclusive outcomes on run-open (`timeout`, `unknown`, `unsupported`, `cancelled`)
+  //    MUST fail closed in: issuance, advancement, chain verification, and pipeline-check!
+  for bad_status in [
+    @ev.Timeout,
+    @ev.Unknown,
+    @ev.Unsupported,
+    @ev.Cancelled,
+  ] {
+    let bad_ro = @ev.ReceiptV2::create(
+      kind=@ev.RunOpen,
+      result=bad_status,
+      evidence_level=@ev.L0,
+      tree~,
+      dirty_count=0,
+      row="Q13-05",
+      method_name="run-open",
+      backend="master-coordinator",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer=master,
+      provenance=q13_wb_prov(),
+      run_open_binding=Some({
+        target: "T",
+        claim: "C",
+        budget: "B",
+        min_requirements_sha256: q13_wb_sha("d"),
+      }),
+      extensions=[
+        { key: "x-pipeline.run-id", value: @ev.ExtString("run-sf90-03-bad") },
+        { key: "x-pipeline.stage", value: @ev.ExtString("run-open") },
+      ],
+    ).unwrap()
+    let bad_ro_raw = bad_ro.to_canonical_bytes()
+    let bad_ro_env = @ev.sha256_bytes_hex(bad_ro_raw)
+    let bad_ro_v = gv
+      .ingest_receipt_bytes(
+        bad_ro_raw,
+        attachment_store=att,
+        expected_envelope_sha256=bad_ro_env,
+      )
+      .unwrap()
+    // 1a. Issuance using inconclusive run-open as parent MUST fail closed
+    assert_true(
+      issue_pipeline_stage_gate_receipt(
+        verifier=rv,
+        stage=Stage1,
+        issuer=master,
+        registry=reg,
+        evidence_receipts=[ev_v],
+        parent_receipt=bad_ro_v,
+        audit_approval_sha256=appr_sha,
+        row="Q13-01",
+        checker_digest=chk,
+        limits=q13_wb_limits(),
+        provenance=q13_wb_prov(),
+        attachment_store=att,
+        run_id="run-sf90-03-bad",
+      )
+      is Err(_),
+    )
+    // 1b. Advancement with inconclusive run-open MUST fail closed
+    let st_bad_ro : PipelineRunState = {
+      ..st0,
+      run_id: "run-sf90-03-bad",
+      run_open_receipt_sha256: bad_ro.receipt_sha256(),
+      run_open_envelope_sha256: bad_ro_env,
+      last_gate_digest: bad_ro.receipt_sha256(),
+      stage_gate_receipt_bytes: [bad_ro_raw],
+    }
+    assert_true(
+      advance_pipeline_stage(
+        st_bad_ro,
+        Stage1,
+        bad_ro_raw,
+        gv,
+        att,
+        expected_envelope_sha256=bad_ro_env,
+      )
+      is Err(_),
+    )
+    // 1c. Synthesize stage-1 gate anchored on bad_ro and test chain + pipeline-check!
+    let g1_bad_anchor = @ev.ReceiptV2::create(
+      kind=@ev.Gate,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree~,
+      dirty_count=0,
+      row="Q13-01",
+      method_name="pipeline-stage-gate",
+      backend="master-coordinator",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer=master,
+      provenance=q13_wb_prov(),
+      parent_digests=[bad_ro.receipt_sha256()],
+      gate_binding=Some({
+        evidence_digests: [ev_r.receipt_sha256()],
+        replay_log_sha256: replay_sha,
+        audit_approval_sha256: appr_sha,
+        audit_approval: appr,
+      }),
+      extensions=[
+        { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+        { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+        { key: "x-pipeline.run-id", value: @ev.ExtString("run-sf90-03-bad") },
+      ],
+    ).unwrap()
+    assert_true(
+      verify_pipeline_gate_chain_bytes([
+        bad_ro_raw,
+        g1_bad_anchor.to_canonical_bytes(),
+      ])
+      is Err(_),
+    )
+    assert_true(
+      verify_pipeline_check_gate_receipt(
+        raw_json=g1_bad_anchor.to_canonical_json(),
+        live_tree=Some(tree),
+        dirty_count=Some(0),
+        require_clean=true,
+        expected_stage=Some(Stage1),
+        chain_receipt_bytes=[bad_ro_raw, g1_bad_anchor.to_canonical_bytes()],
+        independent_stop_state=None,
+      )
+      is Err(_),
+    )
+  }
+
+  // 2. Nonzero exit code (`exit_code: 9`) with `result == Passed` on Stage 1 gate
+  //    MUST fail closed in: issuance, advancement, chain verification, and pipeline-check!
+  assert_true(
+    issue_pipeline_stage_gate_receipt(
+      verifier=rv,
+      stage=Stage1,
+      issuer=master,
+      registry=reg,
+      evidence_receipts=[ev_v],
+      parent_receipt=ro_ok_v,
+      audit_approval_sha256=appr_sha,
+      row="Q13-01",
+      checker_digest=chk,
+      limits=q13_wb_limits(),
+      provenance=bad_prov,
+      attachment_store=att,
+      run_id="run-sf90-03",
+    )
+    is Err(_),
+  )
+  let g1_nz = @ev.ReceiptV2::create(
+    kind=@ev.Gate,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q13-01",
+    method_name="pipeline-stage-gate",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=bad_prov,
+    parent_digests=[ro_ok.receipt_sha256()],
+    gate_binding=Some({
+      evidence_digests: [ev_r.receipt_sha256()],
+      replay_log_sha256: replay_sha,
+      audit_approval_sha256: appr_sha,
+      audit_approval: appr,
+    }),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+      { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+      { key: "x-pipeline.run-id", value: @ev.ExtString("run-sf90-03") },
+    ],
+  ).unwrap()
+  let g1_nz_raw = g1_nz.to_canonical_bytes()
+  let g1_nz_env = @ev.sha256_bytes_hex(g1_nz_raw)
+  let st1 = advance_pipeline_stage(
+    st0,
+    Stage1,
+    ro_ok_raw,
+    gv,
+    att,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ro_ok_raw),
+  ).unwrap()
+  assert_true(
+    advance_pipeline_stage(
+      st1,
+      Stage2,
+      g1_nz_raw,
+      gv,
+      att,
+      expected_envelope_sha256=g1_nz_env,
+    )
+    is Err(_),
+  )
+  assert_true(verify_pipeline_gate_chain_bytes([ro_ok_raw, g1_nz_raw]) is Err(_))
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1_nz.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_ok_raw, g1_nz_raw],
+      independent_stop_state=None,
+    )
+    is Err(_),
+  )
+
+  // 3. Positive control: valid passed/exit-0 run-open + passed/exit-0 stage-1 gate SUCCEEDS!
+  let g1_ok = issue_pipeline_stage_gate_receipt(
+    verifier=rv,
+    stage=Stage1,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[ev_v],
+    parent_receipt=ro_ok_v,
+    audit_approval_sha256=appr_sha,
+    row="Q13-01",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=att,
+    run_id="run-sf90-03",
+  ).unwrap()
+  let g1_ok_raw = g1_ok.to_canonical_bytes()
+  assert_true(
+    advance_pipeline_stage(
+      st1,
+      Stage2,
+      g1_ok_raw,
+      gv,
+      att,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g1_ok_raw),
+    )
+    is Ok(_),
+  )
+  assert_true(verify_pipeline_gate_chain_bytes([ro_ok_raw, g1_ok_raw]) is Ok(_))
+}

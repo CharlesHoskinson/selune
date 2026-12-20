@@ -1105,3 +1105,194 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
   assert_eq(rc_ok, 0)
   assert_true(out_ok.contains("\"ok\":true"))
 }
+
+///|
+test "SF90-03 CLI: pipeline-check rejects all 4 inconclusive run-open outcomes and exit-9 stage-1 gate" {
+  let live_tree = @coord.resolve_repo_tree_oid(".").unwrap()
+  let tc = "tc:sha256:" + "a".repeat(64)
+  let chk = "b".repeat(64)
+  let master : @ev.ReceiptIssuer = {
+    id: "master-coord-cli-sf90-03",
+    role: @ev.MasterCoordinator,
+  }
+  let limits : @ev.ReceiptLimits = {
+    timeout_s: 300,
+    memory_mb: Some(8192),
+    cpu_cores: Some(4),
+  }
+  let prov_ok : @ev.ReceiptProvenance = {
+    started_at: "2026-12-20T00:00:00Z",
+    finished_at: "2026-12-20T00:00:01Z",
+    exit_code: 0,
+    tool: "coordinator",
+    command: ["coordinator", "pipeline-check"],
+    host: "tyr",
+  }
+  let prov_exit9 : @ev.ReceiptProvenance = { ..prov_ok, exit_code: 9 }
+  let appr : @ev.AuditApprovalRecord = {
+    approval_id: "appr-cli-sf90-03",
+    decision: @ev.Approved,
+    subject: "Q13-01",
+    tree_oid: live_tree,
+    auditor_id: "auditor-cli-sf90-03",
+    round: 1,
+    report_sha256: "f".repeat(64),
+  }
+  let appr_sha = appr.digest_sha256()
+  let replay_sha = @ev.sha256_utf8_hex("cli-sf90-03-replay")
+  let ev_sha = "e".repeat(64)
+
+  for bad_st in [@ev.Timeout, @ev.Unknown, @ev.Unsupported, @ev.Cancelled] {
+    let ro_bad = @ev.ReceiptV2::create(
+      kind=@ev.RunOpen,
+      result=bad_st,
+      evidence_level=@ev.L0,
+      tree=live_tree,
+      dirty_count=0,
+      row="Q13-05",
+      method_name="run-open",
+      backend="master-coordinator",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits~,
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer=master,
+      provenance=prov_ok,
+      run_open_binding=Some({
+        target: "T",
+        claim: "C",
+        budget: "B",
+        min_requirements_sha256: "d".repeat(64),
+      }),
+      extensions=[
+        { key: "x-pipeline.run-id", value: @ev.ExtString("cli-sf90-03") },
+        { key: "x-pipeline.stage", value: @ev.ExtString("run-open") },
+      ],
+    ).unwrap()
+    let g1 = @ev.ReceiptV2::create(
+      kind=@ev.Gate,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=live_tree,
+      dirty_count=0,
+      row="Q13-01",
+      method_name="pipeline-stage-gate",
+      backend="master-coordinator",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits~,
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer=master,
+      provenance=prov_ok,
+      parent_digests=[ro_bad.receipt_sha256()],
+      gate_binding=Some({
+        evidence_digests: [ev_sha],
+        replay_log_sha256: replay_sha,
+        audit_approval_sha256: appr_sha,
+        audit_approval: appr,
+      }),
+      extensions=[
+        { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+        { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+        { key: "x-pipeline.run-id", value: @ev.ExtString("cli-sf90-03") },
+      ],
+    ).unwrap()
+    let chain = "[" + ro_bad.to_canonical_json() + "," + g1.to_canonical_json() + "]"
+    let (rc, out) = dispatch_cli([
+      "coordinator",
+      "pipeline-check",
+      "--repo-root",
+      ".",
+      "--receipt-json",
+      g1.to_canonical_json(),
+      "--chain-json",
+      chain,
+      "--expected-stage",
+      "stage-1",
+    ])
+    assert_eq(rc, 1)
+    assert_true(out.contains("\"ok\":false"))
+  }
+
+  let ro_ok = @ev.ReceiptV2::create(
+    kind=@ev.RunOpen,
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree=live_tree,
+    dirty_count=0,
+    row="Q13-05",
+    method_name="run-open",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits~,
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=prov_ok,
+    run_open_binding=Some({
+      target: "T",
+      claim: "C",
+      budget: "B",
+      min_requirements_sha256: "d".repeat(64),
+    }),
+    extensions=[
+      { key: "x-pipeline.run-id", value: @ev.ExtString("cli-sf90-03") },
+      { key: "x-pipeline.stage", value: @ev.ExtString("run-open") },
+    ],
+  ).unwrap()
+  let g1_nz = @ev.ReceiptV2::create(
+    kind=@ev.Gate,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree=live_tree,
+    dirty_count=0,
+    row="Q13-01",
+    method_name="pipeline-stage-gate",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits~,
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=prov_exit9,
+    parent_digests=[ro_ok.receipt_sha256()],
+    gate_binding=Some({
+      evidence_digests: [ev_sha],
+      replay_log_sha256: replay_sha,
+      audit_approval_sha256: appr_sha,
+      audit_approval: appr,
+    }),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+      { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+      { key: "x-pipeline.run-id", value: @ev.ExtString("cli-sf90-03") },
+    ],
+  ).unwrap()
+  let chain_nz = "[" + ro_ok.to_canonical_json() + "," + g1_nz.to_canonical_json() + "]"
+  let (rc_nz, out_nz) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--receipt-json",
+    g1_nz.to_canonical_json(),
+    "--chain-json",
+    chain_nz,
+    "--expected-stage",
+    "stage-1",
+  ])
+  assert_eq(rc_nz, 1)
+  assert_true(out_nz.contains("\"ok\":false"))
+}

@@ -142,6 +142,13 @@ pub fn open_pipeline_run(
   if issuer.role != @ev.MasterCoordinator {
     return Err("Q13-05 run-open Receipt must be issued by master coordinator")
   }
+  if provenance.exit_code != 0 {
+    return Err(
+      "Q13-05/SF90-03 run-open Receipt requires exit_code==0 (got " +
+      provenance.exit_code.to_string() +
+      ")",
+    )
+  }
   let run_open = match
     @ev.issue_run_open_receipt(
       issuer~,
@@ -221,6 +228,26 @@ fn q13_is_passing_verdict(st : @ev.EvidenceStatus) -> Bool {
 }
 
 ///|
+fn q13_is_admissible_run_open_outcome(r : @ev.ReceiptV2) -> Bool {
+  @proofs.q13_receipt_outcome_admissible(
+    true,
+    r.result() == @ev.Passed,
+    r.result() == @ev.Proved,
+    r.provenance().exit_code,
+  )
+}
+
+///|
+fn q13_is_admissible_gate_outcome(r : @ev.ReceiptV2) -> Bool {
+  @proofs.q13_receipt_outcome_admissible(
+    false,
+    r.result() == @ev.Passed,
+    r.result() == @ev.Proved,
+    r.provenance().exit_code,
+  )
+}
+
+///|
 /// Q13-02, Q13-03, Q13-04, Q13-05, Q13-06, W3-09: Issue a stage gate `ReceiptV2`
 /// from the master coordinator after verifying replay of EVERY evidence receipt
 /// on exact `(tree, toolchain_digest)`, APPROVED audit line, exact predecessor
@@ -253,15 +280,25 @@ pub fn[V : @ev.ReplayVerifier] issue_pipeline_stage_gate_receipt(
   expected_discharge_envelopes? : Array[(String, String)] = [],
 ) -> Result[@ev.ReceiptV2, String] {
   let is_master = issuer.role == @ev.MasterCoordinator
+  if provenance.exit_code != 0 {
+    return Err(
+      "Q13-02/SF90-03 stage gate Receipt issuance requires provenance.exit_code==0 (got " +
+      provenance.exit_code.to_string() +
+      ")",
+    )
+  }
   let parent_r = parent_receipt.receipt()
   let parent_stage_ok = match q13_expected_parent_stage(stage) {
     None => false
     Some(RunOpen) =>
       parent_r.kind() == @ev.RunOpen &&
+      parent_r.issuer().role == @ev.MasterCoordinator &&
+      q13_is_admissible_run_open_outcome(parent_r) &&
       receipt_ext_string(parent_r, "x-pipeline.stage") == Some("run-open")
     Some(prev_s) => {
       let base_ok = parent_r.kind() == @ev.Gate &&
-        q13_is_passing_verdict(parent_r.result()) &&
+        parent_r.issuer().role == @ev.MasterCoordinator &&
+        q13_is_admissible_gate_outcome(parent_r) &&
         receipt_ext_string(parent_r, "x-pipeline.stage") == Some(prev_s.to_tag()) &&
         receipt_ext_bool(parent_r, "x-pipeline.advancing") == Some(true)
       if !base_ok {
@@ -429,7 +466,7 @@ pub fn[V : @ev.ReplayVerifier] issue_pipeline_stage_gate_receipt(
       if ev.tree() != parent_r.tree() ||
         ev.toolchain_digest() != parent_r.toolchain_digest() ||
         ev.dirty_count() != 0 ||
-        !q13_is_passing_verdict(ev.result()) {
+        !q13_is_admissible_gate_outcome(ev) {
         replay_ok = false
         break
       }
@@ -627,6 +664,15 @@ pub fn verify_pipeline_gate_chain_bytes(
       if r.kind() != @ev.RunOpen || r.issuer().role != @ev.MasterCoordinator {
         return Err("Q13-05 chain must begin with master-coordinator run-open Receipt")
       }
+      if !q13_is_admissible_run_open_outcome(r) {
+        return Err(
+          "Q13-05/SF90-03 chain run-open Receipt must have result=='passed' and exit_code==0 (got result='" +
+          r.result().as_str() +
+          "' exit_code=" +
+          r.provenance().exit_code.to_string() +
+          ")",
+        )
+      }
       run_open_count += 1
       expected_tree = r.tree()
       expected_tc = r.toolchain_digest()
@@ -641,10 +687,13 @@ pub fn verify_pipeline_gate_chain_bytes(
       if r.kind() != @ev.Gate || r.issuer().role != @ev.MasterCoordinator {
         return Err("Q13-02 chain step must be master-coordinator gate Receipt")
       }
-      if !q13_is_passing_verdict(r.result()) {
+      if !q13_is_admissible_gate_outcome(r) {
         return Err(
-          "Q13-02/W3-09 chain gate Receipt has non-passing verdict: " +
-          r.result().as_str(),
+          "Q13-02/SF90-03 chain gate Receipt must have passing verdict and exit_code==0 (got result='" +
+          r.result().as_str() +
+          "' exit_code=" +
+          r.provenance().exit_code.to_string() +
+          ")",
         )
       }
       if r.tree() != expected_tree {
@@ -945,6 +994,7 @@ pub fn advance_pipeline_stage(
     RunOpen =>
       r.kind() == @ev.RunOpen &&
       r.issuer().role == @ev.MasterCoordinator &&
+      q13_is_admissible_run_open_outcome(r) &&
       r.receipt_sha256() == state.run_open_receipt_sha256
     _ =>
       match verifier.require_stage_gate_verdict(verified) {
@@ -952,7 +1002,8 @@ pub fn advance_pipeline_stage(
           readout.kind == @ev.Gate &&
           q13_is_passing_verdict(readout.result) &&
           r.kind() == @ev.Gate &&
-          r.issuer().role == @ev.MasterCoordinator
+          r.issuer().role == @ev.MasterCoordinator &&
+          q13_is_admissible_gate_outcome(r)
         Err(_) => false
       }
   }
@@ -2401,7 +2452,7 @@ pub fn verify_stage4b_entry_gate(
   )
   let is_master_gate = r.kind() == @ev.Gate &&
     r.issuer().role == @ev.MasterCoordinator &&
-    q13_is_passing_verdict(r.result()) &&
+    q13_is_admissible_gate_outcome(r) &&
     r.dirty_count() == 0 &&
     receipt_ext_string(r, "x-pipeline.stage") == Some("stage-4a") &&
     !hold.contains("soundness block")
@@ -2476,7 +2527,7 @@ pub fn resolve_stage4b_fallback(
           tc_match &&
           r.kind() == @ev.Gate &&
           r.issuer().role == @ev.MasterCoordinator &&
-          q13_is_passing_verdict(r.result()) &&
+          q13_is_admissible_gate_outcome(r) &&
           receipt_ext_string(r, "x-pipeline.stage") == Some("stage-4b") &&
           receipt_ext_bool(r, "x-pipeline.advancing") == Some(true) &&
           stop_matches_caller &&
@@ -2584,7 +2635,7 @@ pub fn evaluate_stage5_gate(
   let adv4b = receipt_ext_bool(r4b, "x-pipeline.advancing").unwrap_or(false)
   let valid_4b_gate = r4b.kind() == @ev.Gate &&
     r4b.issuer().role == @ev.MasterCoordinator &&
-    q13_is_passing_verdict(r4b.result()) &&
+    q13_is_admissible_gate_outcome(r4b) &&
     receipt_ext_string(r4b, "x-pipeline.stage") == Some("stage-4b") &&
     adv4b &&
     app4b != Some("soundness block") &&
@@ -4437,10 +4488,13 @@ pub fn verify_pipeline_check_gate_receipt(
       "Q13-02/W3-10 pipeline-check requires issuer role 'master-coordinator'",
     )
   }
-  if !q13_is_passing_verdict(decoded.result()) {
+  if !q13_is_admissible_gate_outcome(decoded) {
     return Err(
-      "Q13-02/W3-10 pipeline-check rejected non-passing gate verdict: " +
-      decoded.result().as_str(),
+      "Q13-02/SF90-03 pipeline-check rejected gate Receipt (result='" +
+      decoded.result().as_str() +
+      "' exit_code=" +
+      decoded.provenance().exit_code.to_string() +
+      ")",
     )
   }
   // Strictly require valid non-empty stage in stage-1..stage-6
