@@ -737,6 +737,165 @@ pub fn issue_run_open_receipt(
 }
 
 ///|
+/// Q01-04, SF90-02: Authoritative Q01 gate evidence aggregator shared by BOTH
+/// `issue_gate_receipt` and downstream stage-gate verifiers (e.g. MARS Q14).
+/// Rejects empty evidence lists, any non-`Evidence` receipt, any non-passing
+/// status (`Failed`, `Timeout`, `Unknown`, `Unsupported`, `Cancelled`), any
+/// nonzero `exit_code`, any dirty tree (`dirty_count != 0`), or any cross-tree
+/// / cross-toolchain disagreement across contributors.
+/// Returns `(aggregated_verdict, min_evidence_level)` where `Proved` holds iff
+/// EVERY contributor is `Proved` (otherwise `Passed`), and `min_evidence_level`
+/// is the minimum lattice rank across all contributors.
+pub fn aggregate_gate_evidence(
+  evidence_receipts : Array[VerifiedReceipt],
+) -> Result[(EvidenceVerdict, EvidenceLevel), ReceiptError] {
+  if evidence_receipts.is_empty() {
+    return Err(
+      GateIssuanceRejected(
+        "gate receipt must bind at least one verified evidence receipt",
+      ),
+    )
+  }
+  let first = evidence_receipts[0].receipt
+  let gate_tree = first.tree()
+  let gate_tc = first.toolchain_digest()
+  let mut gate_result : EvidenceVerdict = Proved
+  let mut gate_level : EvidenceLevel = first.evidence_level()
+  for idx = 0; idx < evidence_receipts.length(); idx = idx + 1 {
+    let ev = evidence_receipts[idx].receipt
+    if ev.kind() != Evidence {
+      return Err(
+        GateIssuanceRejected(
+          "gate can only bind evidence receipts, got " + ev.kind().as_str(),
+        ),
+      )
+    }
+    if !ev.result().is_passing() {
+      return Err(
+        GateIssuanceRejected(
+          "cannot issue gate receipt from non-passing evidence verdict: " +
+          ev.result().as_str(),
+        ),
+      )
+    }
+    if ev.provenance().exit_code != 0 {
+      return Err(
+        GateIssuanceRejected(
+          "cannot issue gate receipt from non-zero evidence exit_code=" +
+          ev.provenance().exit_code.to_string(),
+        ),
+      )
+    }
+    if ev.result() == Passed {
+      gate_result = Passed
+    }
+    if ev.evidence_level().to_rank() < gate_level.to_rank() {
+      gate_level = ev.evidence_level()
+    }
+    if ev.dirty_count() != 0 {
+      return Err(
+        GateIssuanceRejected(
+          "cannot issue gate for dirty tree (dirty_count=" +
+          ev.dirty_count().to_string() +
+          ")",
+        ),
+      )
+    }
+    if ev.tree() != gate_tree {
+      return Err(
+        ReplayMismatch(field="tree", expected=gate_tree, actual=ev.tree()),
+      )
+    }
+    if ev.toolchain_digest() != gate_tc {
+      return Err(
+        ReplayMismatch(
+          field="toolchain_digest",
+          expected=gate_tc,
+          actual=ev.toolchain_digest(),
+        ),
+      )
+    }
+  }
+  Ok((gate_result, gate_level))
+}
+
+///|
+/// Q01-04, SF90-02: Recompute the authoritative `(verdict, min_level)` across
+/// ALL bound verified evidence receipts via `aggregate_gate_evidence` and verify
+/// that `gate_receipt` neither overstates its `evidence_level` nor overstates
+/// its `result` (e.g., claiming `proved` when any contributor is `passed`), and
+/// agrees on `tree` and `toolchain_digest`.
+pub fn check_gate_claims_against_evidence(
+  gate_receipt : ReceiptV2,
+  evidence_receipts : Array[VerifiedReceipt],
+) -> Result[(EvidenceVerdict, EvidenceLevel), ReceiptError] {
+  if gate_receipt.kind() != Gate {
+    return Err(
+      GateIssuanceRejected(
+        "expected Gate receipt for evidence aggregation check, got " +
+        gate_receipt.kind().as_str(),
+      ),
+    )
+  }
+  if !gate_receipt.result().is_passing() ||
+    gate_receipt.provenance().exit_code != 0 {
+    return Err(
+      GateIssuanceRejected(
+        "gate receipt itself has non-passing result='" +
+        gate_receipt.result().as_str() +
+        "' or exit_code=" +
+        gate_receipt.provenance().exit_code.to_string(),
+      ),
+    )
+  }
+  let (agg_result, agg_level) = match
+    aggregate_gate_evidence(evidence_receipts) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let first = evidence_receipts[0].receipt
+  if gate_receipt.tree() != first.tree() {
+    return Err(
+      ReplayMismatch(
+        field="tree",
+        expected=first.tree(),
+        actual=gate_receipt.tree(),
+      ),
+    )
+  }
+  if gate_receipt.toolchain_digest() != first.toolchain_digest() {
+    return Err(
+      ReplayMismatch(
+        field="toolchain_digest",
+        expected=first.toolchain_digest(),
+        actual=gate_receipt.toolchain_digest(),
+      ),
+    )
+  }
+  if gate_receipt.evidence_level().to_rank() > agg_level.to_rank() {
+    return Err(
+      GateIssuanceRejected(
+        "gate receipt overstates evidence_level='" +
+        gate_receipt.evidence_level().as_str() +
+        "' above aggregated minimum contributor level='" +
+        agg_level.as_str() +
+        "'",
+      ),
+    )
+  }
+  if gate_receipt.result() == Proved && agg_result != Proved {
+    return Err(
+      GateIssuanceRejected(
+        "gate receipt overstates result='proved' above aggregated contributor verdict='" +
+        agg_result.as_str() +
+        "'",
+      ),
+    )
+  }
+  Ok((agg_result, agg_level))
+}
+
+///|
 /// Q01-13 / Q01-08 / Q01-14: Master coordinator gate issuance requiring a matching
 /// `ReplayVerifier` replay on the identical tree and `ToolchainDigest` for every bound
 /// evidence Receipt, verified replay log digest, a resolved structured `AuditApprovalRecord`
@@ -806,8 +965,11 @@ pub fn[V : ReplayVerifier] issue_gate_receipt(
       AuditApprovalRejected("structured audit approval binding guard failed"),
     )
   }
-  let mut gate_result : EvidenceVerdict = Proved
-  let mut gate_level : EvidenceLevel = first.evidence_level()
+  let (gate_result, gate_level) = match
+    aggregate_gate_evidence(evidence_receipts) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let ev_digests : Array[String] = []
   let combined_reads : Array[ReadEntry] = []
   let merged_axioms : Array[GoalAxioms] = []
@@ -823,50 +985,6 @@ pub fn[V : ReplayVerifier] issue_gate_receipt(
   let mut single_replay_sha = ""
   for idx = 0; idx < evidence_receipts.length(); idx = idx + 1 {
     let ev = evidence_receipts[idx].receipt
-    if ev.kind() != Evidence {
-      return Err(
-        GateIssuanceRejected(
-          "gate can only bind evidence receipts, got " + ev.kind().as_str(),
-        ),
-      )
-    }
-    if !ev.result().is_passing() {
-      return Err(
-        GateIssuanceRejected(
-          "cannot issue gate receipt from non-passing evidence verdict: " +
-          ev.result().as_str(),
-        ),
-      )
-    }
-    if ev.result() == Passed {
-      gate_result = Passed
-    }
-    if ev.evidence_level().to_rank() < gate_level.to_rank() {
-      gate_level = ev.evidence_level()
-    }
-    if ev.dirty_count() != 0 {
-      return Err(
-        GateIssuanceRejected(
-          "cannot issue gate for dirty tree (dirty_count=" +
-          ev.dirty_count().to_string() +
-          ")",
-        ),
-      )
-    }
-    if ev.tree() != gate_tree {
-      return Err(
-        ReplayMismatch(field="tree", expected=gate_tree, actual=ev.tree()),
-      )
-    }
-    if ev.toolchain_digest() != gate_tc {
-      return Err(
-        ReplayMismatch(
-          field="toolchain_digest",
-          expected=gate_tc,
-          actual=ev.toolchain_digest(),
-        ),
-      )
-    }
     for ga in ev.per_goal_axioms() {
       merged_axioms.push(ga)
     }

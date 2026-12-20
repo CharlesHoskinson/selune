@@ -5449,3 +5449,378 @@ test "SF90-01: Q14 crypto and non-crypto stage checks enforce coordinator Q13 tr
   assert_false(res_nc_mix.verified_stages.contains("stage-4a"))
   assert_false(res_nc_mix.verified_stages.contains("stage-4b"))
 }
+
+///|
+test "SF90-02: Q14 resolves EVERY bound evidence digest via Q01 aggregator and rejects inconclusive siblings (timeout/unknown/unsupported/cancelled as self or envelope digest), overstated levels, and missing sibling bytes" {
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  issuers.register_backend_lane("lane-v1")
+  let tree = q14_wb_tree40("2")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("sf90-02-tc")
+  let att = @ev.AttachmentStore::new()
+  let rs = @ev.ReadStore::new()
+  let gv = @ev.GateVerifier::new(
+    issuers~,
+    trust_catalog=@ev.TrustCatalog::new(
+      catalog_name="sf90-02",
+      catalog_sha256=q14_wb_sha64("sf90-02-cat"),
+    ),
+  )
+
+  let ec_path = "libs/silverfire_mt/proofs/sf90_02_equiv.ec"
+  let ec_bytes = @utf8.encode(
+    "require import AllCore.\nlemma sf90_02_goal (x y : int) : x + y = y + x.\nproof. smt(). qed.\n",
+  )
+  let ec_sha = @ev.sha256_bytes_hex(ec_bytes)
+  rs.put_unverified_raw(ec_path, ec_bytes)
+  let pack_prefix =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "selune-crypto-mt",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "evidence_kinds": [
+    #|    { "name": "x-ecdsa.mt-parity", "backend": "differential-test", "level": "L0", "compatible_lanes": ["sim-parity"] },
+    #|    { "name": "x-ecdsa.mt-cbmc", "backend": "cbmc", "level": "L1", "compatible_lanes": ["cbmc"] },
+    #|    { "name": "x-ecdsa.mt-stage3-prove", "backend": "moon_prove", "level": "L2", "compatible_lanes": ["moon-prove"] },
+    #|    { "name": "x-ecdsa.mt-stage5-ec", "backend": "easycrypt", "level": "L2", "compatible_lanes": ["easycrypt"] },
+    #|    { "name": "x-ecdsa.mt-stage6-bench", "backend": "benchmark", "level": "L0", "compatible_lanes": ["benchmark"] }
+    #|  ],
+    #|  "gates": [
+    #|    { "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-parity"] },
+    #|    { "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "required_evidence_kinds": ["x-ecdsa.mt-cbmc"] },
+    #|    { "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] },
+    #|    { "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage5-ec"] },
+    #|    { "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] }
+    #|  ],
+    #|  "pipeline_stages": [
+    #|    { "stage_id": "stage-1", "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "parent_stage": "run-open", "required": true },
+    #|    { "stage_id": "stage-2", "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "parent_stage": "stage-1", "required": true },
+    #|    { "stage_id": "stage-3", "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-2", "required": true },
+    #|    { "stage_id": "stage-4a", "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-3", "required": true },
+    #|    { "stage_id": "stage-4b", "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-4a", "required": true },
+    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true, "contract_path": "libs/silverfire_mt/proofs/sf90_02_equiv.ec", "contract_sha256": "__EC_SHA__", "expected_goal": "sf90_02_goal" },
+    #|    { "stage_id": "stage-6", "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-5", "required": true }
+    #|  ]
+    #|}
+  let pack_json = pack_prefix.replace_all(old="__EC_SHA__", new=ec_sha)
+  let pack_bytes = @utf8.encode(pack_json)
+  let pack_sha = compute_v1_crypto_pack_subject_digest(pack_json)
+  rs.put_unverified_raw("libs/silverfire_mt/crypto-domain-pack.json", pack_bytes)
+  let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+    run_id="sf90-02-run",
+  )
+
+  // Helper: build full 7-stage chain with custom stage-1 gate binding (primary + optional extra sibling)
+  fn run_with_stage1_sibling(
+    tag : String,
+    extra_ev_digests : Array[String],
+    extra_ev_env_pairs : Array[String],
+    gate1_level : @ev.EvidenceLevel,
+    gate1_result : @ev.EvidenceStatus,
+  ) -> V1CryptoPackStagesResult {
+    let subs : Array[V1StageReceiptSubmission] = []
+    let rds_base : Array[@ev.ReadEntry] = [
+      { path: "libs/silverfire_mt/crypto-domain-pack.json", sha256: pack_sha },
+    ]
+    // Build primary passing L1 stage-1 evidence
+    let ev1_env = q14_wb_make_stage_evidence_receipt(
+      "stage-1",
+      tree,
+      tc_dig,
+      att,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      "differential-test",
+      "differential-test",
+      rds_base,
+      @ev.L1,
+      @ev.Passed,
+      command=["differential-test", "verify", "stage-1", "--tag=" + tag],
+    )
+    let ev1_raw = att.get_raw(ev1_env).unwrap()
+    let ev1_self = @ev.parse_receipt_v2_bytes(ev1_raw).unwrap().receipt_sha256()
+
+    // Build custom stage-1 gate binding ev1_self + extra_ev_digests
+    let report_b = @utf8.encode("sf90-02-rep-" + tag)
+    let appr : @ev.AuditApprovalRecord = {
+      approval_id: "sf90-02-appr-" + tag,
+      subject: "STAGE-stage-1",
+      tree_oid: tree,
+      decision: @ev.Approved,
+      auditor_id: "auditor-v1",
+      round: 1,
+      report_sha256: @ev.sha256_bytes_hex(report_b),
+    }
+    let appr_ref = att.store_audit_approval(appr).unwrap()
+    let replay_ref = att.store_bytes(
+      name="replay_log",
+      media_type="text/plain",
+      @utf8.encode("sf90-02-replay-" + tag),
+    )
+    let gb_digs : Array[String] = [ev1_self]
+    for d in extra_ev_digests {
+      gb_digs.push(d)
+    }
+    let env_pairs : Array[String] = [ev1_self + "=" + ev1_env]
+    for p in extra_ev_env_pairs {
+      env_pairs.push(p)
+    }
+    let g1 = @ev.ReceiptV2::create(
+      kind=@ev.Gate,
+      result=gate1_result,
+      evidence_level=gate1_level,
+      tree~,
+      dirty_count=0,
+      row="STAGE-stage-1",
+      method_name="pipeline-stage-gate",
+      backend="master-coordinator",
+      checker_digest=q14_wb_sha64("mars1-checker"),
+      toolchain_digest=tc_dig,
+      limits=q14_wb_limits(),
+      reads=rds_base,
+      attachments=[appr_ref, replay_ref],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+      provenance={
+        ..q14_wb_prov("coordinator"),
+        command: ["coordinator", "stage-gate", "stage-1"],
+      },
+      parent_digests=[ro_dig],
+      gate_binding=Some({
+        evidence_digests: gb_digs,
+        replay_log_sha256: replay_ref.sha256,
+        audit_approval: appr,
+        audit_approval_sha256: appr.digest_sha256(),
+      }),
+      extensions=[
+        { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+        { key: "x-pipeline.run-id", value: @ev.ExtString("sf90-02-run") },
+        { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+        { key: "x-stage.subject-id", value: @ev.ExtString("selune-crypto-mt") },
+        { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+        { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+        { key: "x-stage.parent-envelope", value: @ev.ExtString(ro_env) },
+        { key: "x-stage.evidence-sha256", value: @ev.ExtString(ev1_self) },
+        {
+          key: "x-stage.evidence-envelopes",
+          value: @ev.ExtStringArray(env_pairs),
+        },
+      ],
+    ).unwrap()
+    let g1_raw = g1.to_canonical_bytes()
+    let g1_env = @ev.sha256_bytes_hex(g1_raw)
+    subs.push({
+      stage_id: "stage-1",
+      receipt_bytes: g1_raw,
+      expected_envelope_sha256: g1_env,
+    })
+    let mut prev_dig = g1.receipt_sha256()
+    let mut prev_env = g1_env
+    for st in ["stage-2", "stage-3", "stage-4a", "stage-4b", "stage-5", "stage-6"] {
+      let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+      let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+      let rds : Array[@ev.ReadEntry] = [
+        { path: "libs/silverfire_mt/crypto-domain-pack.json", sha256: pack_sha },
+      ]
+      let mut cmd = [tl, "verify", st, "--tag=" + tag]
+      let mut eq_goal : String? = None
+      if st == "stage-5" {
+        rds.push({ path: ec_path, sha256: ec_sha })
+        cmd = ["easycrypt", "check", ec_path]
+        eq_goal = Some("sf90_02_goal")
+      }
+      let ev_env = q14_wb_make_stage_evidence_receipt(
+        st,
+        tree,
+        tc_dig,
+        att,
+        "selune-crypto-mt",
+        pack_sha,
+        ro_env,
+        bk,
+        tl,
+        rds,
+        lvl,
+        res_st,
+        command=cmd,
+        equiv_goal=eq_goal,
+      )
+      let (g_raw, g_env, g_dig) = q14_wb_make_stage_gate_receipt(
+        st,
+        prev_dig,
+        ev_env,
+        tree,
+        tc_dig,
+        att,
+        subject_id="selune-crypto-mt",
+        subject_sha256=pack_sha,
+        run_open_env=ro_env,
+        parent_env=prev_env,
+        reads=rds,
+        evidence_level=lvl,
+        result=res_st,
+        run_id="sf90-02-run",
+      )
+      subs.push({
+        stage_id: st,
+        receipt_bytes: g_raw,
+        expected_envelope_sha256: g_env,
+      })
+      prev_dig = g_dig
+      prev_env = g_env
+    }
+    check_v1_crypto_pack_six_stages(
+      pack_json,
+      Some(ro_raw),
+      ro_env,
+      subs,
+      tree,
+      0,
+      tc_dig,
+      gv,
+      att,
+      read_store=Some(rs),
+      committed_git_pack_bytes=Some(pack_bytes),
+      require_committed_git_pack=true,
+      supplied_pack_bytes=Some(pack_bytes),
+    )
+  }
+
+  // Helper to create a sibling Evidence receipt with arbitrary status/level/exit_code
+  fn make_sibling(
+    tag : String,
+    status : @ev.EvidenceStatus,
+    level : @ev.EvidenceLevel,
+    exit_code : Int,
+  ) -> (String, String) {
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=status,
+      evidence_level=level,
+      tree~,
+      dirty_count=0,
+      row="STAGE-EV-stage-1-sibling-" + tag,
+      method_name="differential-test",
+      backend="differential-test",
+      checker_digest=q14_wb_sha64("sib-chk-" + tag),
+      toolchain_digest=tc_dig,
+      limits=q14_wb_limits(),
+      reads=[
+        { path: "libs/silverfire_mt/crypto-domain-pack.json", sha256: pack_sha },
+      ],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance={
+        ..q14_wb_prov("differential-test"),
+        exit_code,
+        command: ["differential-test", "verify", "stage-1", "--sib=" + tag],
+      },
+      extensions=[
+        { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+        { key: "x-stage.subject-id", value: @ev.ExtString("selune-crypto-mt") },
+        { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+        { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+      ],
+    ).unwrap()
+    let raw = r.to_canonical_bytes()
+    let ref_att = att.store_bytes(
+      name="sib-" + tag + ".json",
+      media_type="application/json",
+      raw,
+    )
+    (r.receipt_sha256(), ref_att.sha256)
+  }
+
+  // 1. Positive control: TWO passing L1 exit-0 receipts on stage-1 -> PASS!
+  let (pos_self, pos_env) = make_sibling("pos-l1", @ev.Passed, @ev.L1, 0)
+  let res_pos = run_with_stage1_sibling(
+    "pos-multi",
+    [pos_self],
+    [pos_self + "=" + pos_env],
+    @ev.L1,
+    @ev.Passed,
+  )
+  if !res_pos.ok {
+    fail("SF90-02 multi-passing positive failed: " + res_pos.reasons.join(" | "))
+  }
+  assert_eq(res_pos.verified_stages.length(), 7)
+
+  // 2. All 4 Astra negative controls (timeout, unknown, unsupported, cancelled at L0 exit 1)
+  // tested BOTH when bound as self-digest AND when bound as envelope-digest!
+  let bad_statuses : Array[(String, @ev.EvidenceStatus)] = [
+    ("timeout", @ev.Timeout),
+    ("unknown", @ev.Unknown),
+    ("unsupported", @ev.Unsupported),
+    ("cancelled", @ev.Cancelled),
+  ]
+  for pair in bad_statuses {
+    let (sname, st_val) = pair
+    let (bad_self, bad_env) = make_sibling("self-" + sname, st_val, @ev.L0, 1)
+    let res_self = run_with_stage1_sibling(
+      "bad-self-" + sname,
+      [bad_self],
+      [bad_self + "=" + bad_env],
+      @ev.L1,
+      @ev.Passed,
+    )
+    assert_false(res_self.ok)
+    assert_eq(res_self.verified_stages.length(), 0)
+
+    let (bad_self2, bad_env2) = make_sibling("env-" + sname, st_val, @ev.L0, 1)
+    let res_env = run_with_stage1_sibling(
+      "bad-env-" + sname,
+      [bad_env2],
+      [bad_self2 + "=" + bad_env2],
+      @ev.L1,
+      @ev.Passed,
+    )
+    assert_false(res_env.ok)
+    assert_eq(res_env.verified_stages.length(), 0)
+  }
+
+  // 3. Overstated level: passing L1 primary + passing L0 sibling, gate claims L1 -> REJECT!
+  let (low_self, low_env) = make_sibling("low-l0", @ev.Passed, @ev.L0, 0)
+  let res_over = run_with_stage1_sibling(
+    "overstated-level",
+    [low_self],
+    [low_self + "=" + low_env],
+    @ev.L1,
+    @ev.Passed,
+  )
+  assert_false(res_over.ok)
+  assert_eq(res_over.verified_stages.length(), 0)
+  assert_true(
+    res_over.reasons
+    .iter()
+    .any(fn(r) { r.contains("gate-evidence-aggregation-failed") }),
+  )
+
+  // 4. Missing sibling bytes in AttachmentStore -> REJECT!
+  let miss_self = q14_wb_sha64("missing-sib-self")
+  let miss_env = q14_wb_sha64("missing-sib-env")
+  let res_miss = run_with_stage1_sibling(
+    "missing-sib-bytes",
+    [miss_self],
+    [miss_self + "=" + miss_env],
+    @ev.L1,
+    @ev.Passed,
+  )
+  assert_false(res_miss.ok)
+  assert_eq(res_miss.verified_stages.length(), 0)
+  assert_true(
+    res_miss.reasons
+    .iter()
+    .any(fn(r) { r.contains("missing-stage-evidence-bytes") }),
+  )
+}

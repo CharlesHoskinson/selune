@@ -4075,245 +4075,331 @@ fn q14_verify_stage_receipt_chain(
           .trim()
           .to_owned()
 
-        // SF90-05 / W4-04 r3: Resolve Evidence receipt by its pinned envelope SHA-256,
-        // verify BOTH envelope hash AND self-digest association (`ev.receipt_sha256() == self_sha`),
-        // and verify worker backend/tool/command on the verified Evidence receipt!
-        let selected_ev_env_opt = ev_env_map.get(selected_ev_self_sha)
-        match selected_ev_env_opt {
-          None => ()
-          Some(stage_ev_env_sha) =>
-            match attachment_store.get_raw(stage_ev_env_sha) {
-              None => {
+        // SF90-02 + SF90-05 / W4-04 r3: Resolve EVERY bound Evidence receipt in
+        // `gate_binding.evidence_digests` via its pinned envelope SHA-256,
+        // verify BOTH envelope hash AND self-digest association, ingest EVERY
+        // contributor through Q01 `GateVerifier`, verify worker backend/tool/
+        // command on the selected stage Evidence receipt, AND invoke Q01's real
+        // gate aggregator (`@ev.check_gate_claims_against_evidence`) to recompute
+        // `(agg_result, agg_level)` across ALL contributors so NO passing receipt
+        // can hide an inconclusive/failed/nonzero-exit/lower-level sibling!
+        let verified_ev_receipts : Array[@ev.VerifiedReceipt] = []
+        let mut selected_ev_verified = false
+        for bound_self_sha in bound_ev_digests {
+          let is_selected = bound_self_sha == selected_ev_self_sha
+          match ev_env_map.get(bound_self_sha) {
+            None => {
+              stage_binding_ok = false
+            }
+            Some(stage_ev_env_sha) =>
+              match attachment_store.get_raw(stage_ev_env_sha) {
+                None => {
+                  stage_binding_ok = false
+                  reasons.push(
+                    diag_code_id +
+                    "[missing-stage-evidence-bytes]: stage '" +
+                    sub.stage_id +
+                    "' evidence envelope '" +
+                    stage_ev_env_sha +
+                    "' (for receipt_sha256 '" +
+                    bound_self_sha +
+                    "') has no canonical Evidence receipt bytes in AttachmentStore",
+                  )
+                }
+                Some(ev_raw) =>
+                  match
+                    gate_verifier.ingest_receipt_bytes(
+                      ev_raw,
+                      attachment_store~,
+                      expected_envelope_sha256=stage_ev_env_sha,
+                      read_store~,
+                    ) {
+                    Err(ev_err) => {
+                      stage_binding_ok = false
+                      reasons.push(
+                        diag_code_id +
+                        "[unverified-stage-evidence]: GateVerifier rejected stage '" +
+                        sub.stage_id +
+                        "' Evidence receipt envelope '" +
+                        stage_ev_env_sha +
+                        "': " +
+                        @debug.to_string(ev_err),
+                      )
+                    }
+                    Ok(ev_vr) => {
+                      let ev_r = ev_vr.receipt()
+                      if ev_r.receipt_sha256() != bound_self_sha ||
+                        ev_vr.raw_bytes_sha256() != stage_ev_env_sha {
+                        stage_binding_ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[evidence-digest-envelope-mismatch]: stage '" +
+                          sub.stage_id +
+                          "' Evidence envelope '" +
+                          stage_ev_env_sha +
+                          "' verified receipt_sha256='" +
+                          ev_r.receipt_sha256() +
+                          "' does not match bound self-digest '" +
+                          bound_self_sha +
+                          "'",
+                        )
+                      }
+                      if ev_r.kind() != @ev.Evidence {
+                        stage_binding_ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[unverified-stage-evidence]: stage '" +
+                          sub.stage_id +
+                          "' bound receipt '" +
+                          bound_self_sha +
+                          "' must have kind=='evidence', got '" +
+                          ev_r.kind().as_str() +
+                          "'",
+                        )
+                      }
+                      if ev_r.issuer().role != @ev.BackendLane {
+                        stage_binding_ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[unverified-stage-evidence]: stage '" +
+                          sub.stage_id +
+                          "' Evidence receipt '" +
+                          bound_self_sha +
+                          "' must be issued by a trusted BackendLane issuer",
+                        )
+                      }
+                      if ev_r.tree() != expected_tree_oid ||
+                        ev_r.dirty_count() != 0 ||
+                        ev_r.toolchain_digest() != expected_toolchain_digest ||
+                        ev_r.provenance().exit_code != 0 {
+                        stage_binding_ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[unverified-stage-evidence]: stage '" +
+                          sub.stage_id +
+                          "' Evidence receipt '" +
+                          bound_self_sha +
+                          "' failed tree/dirty/toolchain/exit_code==0 binding",
+                        )
+                      }
+                      if !ev_r.result().is_passing() {
+                        stage_binding_ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[inconclusive-stage-evidence]: stage '" +
+                          sub.stage_id +
+                          "' bound Evidence receipt '" +
+                          bound_self_sha +
+                          "' has non-passing result='" +
+                          ev_r.result().as_str() +
+                          "'",
+                        )
+                      }
+                      verified_ev_receipts.push(ev_vr)
+
+                      if is_selected {
+                        selected_ev_verified = true
+                        let expected_ev_row = "STAGE-EV-" + sub.stage_id
+                        if ev_r.row() != expected_ev_row {
+                          stage_binding_ok = false
+                          reasons.push(
+                            diag_code_id +
+                            "[stage-evidence-row-mismatch]: stage '" +
+                            sub.stage_id +
+                            "' Evidence receipt has row '" +
+                            ev_r.row() +
+                            "' (expected '" +
+                            expected_ev_row +
+                            "')",
+                          )
+                        }
+                        if !q14_method_matches_stage_backend(
+                            ev_r.method_name(),
+                            sub.stage_id,
+                            req_backend,
+                          ) {
+                          stage_binding_ok = false
+                          reasons.push(
+                            diag_code_id +
+                            "[stage-tool-backend-mismatch]: stage '" +
+                            sub.stage_id +
+                            "' Evidence receipt has unauthorized method '" +
+                            ev_r.method_name() +
+                            "' for backend '" +
+                            req_backend +
+                            "'",
+                          )
+                        }
+                        if !q14_meets_stage_floor(
+                            ev_r.evidence_level(),
+                            ev_r.result(),
+                            stage_floor,
+                          ) {
+                          stage_binding_ok = false
+                          reasons.push(
+                            diag_code_id +
+                            "[stage-level-floor-not-met]: stage '" +
+                            sub.stage_id +
+                            "' Evidence receipt has level='" +
+                            ev_r.evidence_level().as_str() +
+                            "' result='" +
+                            ev_r.result().as_str() +
+                            "' (requires >= '" +
+                            stage_floor.as_str() +
+                            "'" +
+                            (if stage_floor.to_rank() >= @ev.L2.to_rank() {
+                              " and result=='proved'"
+                            } else {
+                              ""
+                            }) +
+                            ")",
+                          )
+                        }
+                        if req_backend != "" {
+                          if ev_r.backend() != req_backend ||
+                            !q14_tool_matches_stage_backend(
+                              ev_r.provenance().tool,
+                              req_backend,
+                            ) {
+                            stage_binding_ok = false
+                            reasons.push(
+                              diag_code_id +
+                              "[stage-tool-backend-mismatch]: stage '" +
+                              sub.stage_id +
+                              "' Evidence receipt requires backend '" +
+                              req_backend +
+                              "' with matching tool, got backend='" +
+                              ev_r.backend() +
+                              "' tool='" +
+                              ev_r.provenance().tool +
+                              "'",
+                            )
+                          }
+                        }
+                        if !q14_stage_command_valid(
+                            ev_r.provenance().command,
+                            ev_r.provenance().tool,
+                          ) {
+                          stage_binding_ok = false
+                          reasons.push(
+                            diag_code_id +
+                            "[stage-tool-backend-mismatch]: stage '" +
+                            sub.stage_id +
+                            "' Evidence receipt has empty, version/help-only, or tool-mismatched provenance.command",
+                          )
+                        } else if !q14_verify_stage_evidence_command_and_inputs(
+                            ev_r,
+                            sub.stage_id,
+                            req_backend,
+                            expected_subject_id,
+                            expected_stage_contracts,
+                            read_store,
+                            diag_code_id,
+                            reasons,
+                          ) {
+                          stage_binding_ok = false
+                        }
+                        let mut ev_has_subj_read = false
+                        for rd in ev_r.reads() {
+                          if q14_normalize_sha256(rd.sha256) == norm_subject_sha {
+                            ev_has_subj_read = true
+                          }
+                        }
+                        if !q14_reads_valid_nonempty(ev_r.reads()) ||
+                          !ev_has_subj_read {
+                          stage_binding_ok = false
+                          reasons.push(
+                            diag_code_id +
+                            "[unverified-stage-evidence]: stage '" +
+                            sub.stage_id +
+                            "' Evidence receipt lacks ReadStore-verified non-empty reads containing subject digest '" +
+                            norm_subject_sha +
+                            "'",
+                          )
+                        }
+                        let ev_stage_ext = q14_ext_string(
+                            ev_r,
+                            "x-pipeline.stage",
+                          )
+                          .unwrap_or("")
+                          .trim()
+                          .to_owned()
+                        let ev_subj_id = q14_ext_string(
+                            ev_r,
+                            "x-stage.subject-id",
+                          )
+                          .unwrap_or("")
+                          .trim()
+                          .to_owned()
+                        let ev_subj_sha = q14_normalize_sha256(
+                          q14_ext_string(ev_r, "x-stage.subject-sha256").unwrap_or(
+                            "",
+                          ),
+                        )
+                        let ev_ro_env = q14_normalize_sha256(
+                          q14_ext_string(ev_r, "x-stage.run-open-envelope").unwrap_or(
+                            "",
+                          ),
+                        )
+                        if ev_stage_ext != sub.stage_id ||
+                          ev_subj_id != expected_subject_id ||
+                          ev_subj_sha != norm_subject_sha ||
+                          ev_ro_env != norm_ro_env {
+                          stage_binding_ok = false
+                          reasons.push(
+                            diag_code_id +
+                            "[unverified-stage-evidence]: stage '" +
+                            sub.stage_id +
+                            "' Evidence receipt extensions (stage/subject/run-open) do not match Gate receipt binding",
+                          )
+                        }
+                      }
+                    }
+                  }
+              }
+          }
+        }
+        if bound_ev_digests.is_empty() ||
+          !selected_ev_verified ||
+          verified_ev_receipts.length() != bound_ev_digests.length() {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[incomplete-stage-evidence-resolution]: stage '" +
+            sub.stage_id +
+            "' resolved " +
+            verified_ev_receipts.length().to_string() +
+            " of " +
+            bound_ev_digests.length().to_string() +
+            " bound evidence receipts",
+          )
+        } else {
+          match @ev.check_gate_claims_against_evidence(r, verified_ev_receipts) {
+            Err(agg_err) => {
+              stage_binding_ok = false
+              reasons.push(
+                diag_code_id +
+                "[gate-evidence-aggregation-failed]: stage '" +
+                sub.stage_id +
+                "' rejected by Q01 gate aggregator: " +
+                @debug.to_string(agg_err),
+              )
+            }
+            Ok((agg_result, agg_level)) =>
+              if !q14_meets_stage_floor(agg_level, agg_result, stage_floor) {
                 stage_binding_ok = false
                 reasons.push(
                   diag_code_id +
-                  "[missing-stage-evidence-bytes]: stage '" +
+                  "[stage-level-floor-not-met]: stage '" +
                   sub.stage_id +
-                  "' evidence envelope '" +
-                  stage_ev_env_sha +
-                  "' (for receipt_sha256 '" +
-                  selected_ev_self_sha +
-                  "') has no canonical Evidence receipt bytes in AttachmentStore",
+                  "' Q01 aggregated evidence has level='" +
+                  agg_level.as_str() +
+                  "' result='" +
+                  agg_result.as_str() +
+                  "' (requires >= '" +
+                  stage_floor.as_str() +
+                  "')",
                 )
-              }
-              Some(ev_raw) =>
-                match
-                  gate_verifier.ingest_receipt_bytes(
-                    ev_raw,
-                    attachment_store~,
-                    expected_envelope_sha256=stage_ev_env_sha,
-                    read_store~,
-                  ) {
-                  Err(ev_err) => {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[unverified-stage-evidence]: GateVerifier rejected stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt envelope '" +
-                      stage_ev_env_sha +
-                      "': " +
-                      @debug.to_string(ev_err),
-                    )
-                  }
-                  Ok(ev_vr) => {
-                    let ev_r = ev_vr.receipt()
-                    if ev_r.receipt_sha256() != selected_ev_self_sha ||
-                      ev_vr.raw_bytes_sha256() != stage_ev_env_sha {
-                      stage_binding_ok = false
-                      reasons.push(
-                        diag_code_id +
-                        "[evidence-digest-envelope-mismatch]: stage '" +
-                        sub.stage_id +
-                        "' Evidence envelope '" +
-                        stage_ev_env_sha +
-                        "' verified receipt_sha256='" +
-                        ev_r.receipt_sha256() +
-                        "' does not match bound self-digest '" +
-                        selected_ev_self_sha +
-                        "'",
-                      )
-                    }
-                  let expected_ev_row = "STAGE-EV-" + sub.stage_id
-                  if ev_r.row() != expected_ev_row {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[stage-evidence-row-mismatch]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt has row '" +
-                      ev_r.row() +
-                      "' (expected '" +
-                      expected_ev_row +
-                      "')",
-                    )
-                  }
-                  if !q14_method_matches_stage_backend(
-                      ev_r.method_name(),
-                      sub.stage_id,
-                      req_backend,
-                    ) {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[stage-tool-backend-mismatch]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt has unauthorized method '" +
-                      ev_r.method_name() +
-                      "' for backend '" +
-                      req_backend +
-                      "'",
-                    )
-                  }
-                  if ev_r.kind() != @ev.Evidence {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[unverified-stage-evidence]: stage '" +
-                      sub.stage_id +
-                      "' bound receipt '" +
-                      selected_ev_self_sha +
-                      "' must have kind=='evidence', got '" +
-                      ev_r.kind().as_str() +
-                      "'",
-                    )
-                  }
-                  if ev_r.issuer().role != @ev.BackendLane {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[unverified-stage-evidence]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt must be issued by a trusted BackendLane issuer",
-                    )
-                  }
-                  if ev_r.tree() != expected_tree_oid ||
-                    ev_r.dirty_count() != 0 ||
-                    ev_r.toolchain_digest() != expected_toolchain_digest ||
-                    ev_r.provenance().exit_code != 0 {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[unverified-stage-evidence]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt failed tree/dirty/toolchain/exit_code==0 binding",
-                    )
-                  }
-                  if !q14_meets_stage_floor(
-                      ev_r.evidence_level(),
-                      ev_r.result(),
-                      stage_floor,
-                    ) {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[stage-level-floor-not-met]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt has level='" +
-                      ev_r.evidence_level().as_str() +
-                      "' result='" +
-                      ev_r.result().as_str() +
-                      "' (requires >= '" +
-                      stage_floor.as_str() +
-                      "'" +
-                      (if stage_floor.to_rank() >= @ev.L2.to_rank() {
-                        " and result=='proved'"
-                      } else {
-                        ""
-                      }) +
-                      ")",
-                    )
-                  }
-                  if req_backend != "" {
-                    if ev_r.backend() != req_backend ||
-                      !q14_tool_matches_stage_backend(
-                        ev_r.provenance().tool,
-                        req_backend,
-                      ) {
-                      stage_binding_ok = false
-                      reasons.push(
-                        diag_code_id +
-                        "[stage-tool-backend-mismatch]: stage '" +
-                        sub.stage_id +
-                        "' Evidence receipt requires backend '" +
-                        req_backend +
-                        "' with matching tool, got backend='" +
-                        ev_r.backend() +
-                        "' tool='" +
-                        ev_r.provenance().tool +
-                        "'",
-                      )
-                    }
-                  }
-                  if !q14_stage_command_valid(
-                      ev_r.provenance().command,
-                      ev_r.provenance().tool,
-                    ) {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[stage-tool-backend-mismatch]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt has empty, version/help-only, or tool-mismatched provenance.command",
-                    )
-                  } else if !q14_verify_stage_evidence_command_and_inputs(
-                      ev_r,
-                      sub.stage_id,
-                      req_backend,
-                      expected_subject_id,
-                      expected_stage_contracts,
-                      read_store,
-                      diag_code_id,
-                      reasons,
-                    ) {
-                    stage_binding_ok = false
-                  }
-                  let mut ev_has_subj_read = false
-                  for rd in ev_r.reads() {
-                    if q14_normalize_sha256(rd.sha256) == norm_subject_sha {
-                      ev_has_subj_read = true
-                    }
-                  }
-                  if !q14_reads_valid_nonempty(ev_r.reads()) || !ev_has_subj_read {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[unverified-stage-evidence]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt lacks ReadStore-verified non-empty reads containing subject digest '" +
-                      norm_subject_sha +
-                      "'",
-                    )
-                  }
-                  let ev_stage_ext = q14_ext_string(ev_r, "x-pipeline.stage")
-                    .unwrap_or("")
-                    .trim()
-                    .to_owned()
-                  let ev_subj_id = q14_ext_string(ev_r, "x-stage.subject-id")
-                    .unwrap_or("")
-                    .trim()
-                    .to_owned()
-                  let ev_subj_sha = q14_normalize_sha256(
-                    q14_ext_string(ev_r, "x-stage.subject-sha256").unwrap_or(""),
-                  )
-                  let ev_ro_env = q14_normalize_sha256(
-                    q14_ext_string(ev_r, "x-stage.run-open-envelope").unwrap_or(
-                      "",
-                    ),
-                  )
-                  if ev_stage_ext != sub.stage_id ||
-                    ev_subj_id != expected_subject_id ||
-                    ev_subj_sha != norm_subject_sha ||
-                    ev_ro_env != norm_ro_env {
-                    stage_binding_ok = false
-                    reasons.push(
-                      diag_code_id +
-                      "[unverified-stage-evidence]: stage '" +
-                      sub.stage_id +
-                      "' Evidence receipt extensions (stage/subject/run-open) do not match Gate receipt binding",
-                    )
-                  }
-                }
               }
           }
         }

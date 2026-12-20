@@ -29,6 +29,8 @@ pub const SLSA_PROVENANCE_V1 : String = "https://slsa.dev/provenance/v1"
 
 pub const SOUNDNESS_GENESIS_SHA256 : String = "genesis"
 
+pub fn aggregate_gate_evidence(Array[VerifiedReceipt]) -> Result[(EvidenceStatus, EvidenceLevel), ReceiptError]
+
 pub fn all_evidence_verdicts() -> Array[EvidenceStatus]
 
 pub fn all_receipt_kinds() -> Array[ReceiptKind]
@@ -42,6 +44,8 @@ pub fn base64_encode(Bytes) -> String
 pub fn build_intoto_slsa_statement_json(EvidenceRecord, Array[String], builder_id? : String) -> String
 
 pub fn check_aarch64_rewrite_flags(String, Map[String, @json.Json]) -> Result[(Bool, Bool), String]
+
+pub fn check_gate_claims_against_evidence(ReceiptV2, Array[VerifiedReceipt]) -> Result[(EvidenceStatus, EvidenceLevel), ReceiptError]
 
 pub fn check_release_gate_soundness(SoundnessRecordLedger, Array[String]) -> SoundnessReleaseGateResult
 
