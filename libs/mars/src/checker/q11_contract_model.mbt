@@ -1555,6 +1555,8 @@ pub fn inspect_q11_witness_receipt_json(
   expected_tree~ : String,
   verifier? : @ev.GateVerifier? = None,
   expected_envelope_sha256? : String = "",
+  attachment_store? : @ev.AttachmentStore? = None,
+  read_store? : @ev.ReadStore? = None,
 ) -> WitnessReceiptCheck {
   let rec = match verifier {
     Some(gv) => {
@@ -1579,11 +1581,16 @@ pub fn inspect_q11_witness_receipt_json(
         }
       }
       let raw_bytes = @utf8.encode(raw_json)
+      let eff_att = match attachment_store {
+        Some(s) => s
+        None => @ev.AttachmentStore::new()
+      }
       match
         gv.ingest_receipt_bytes(
           raw_bytes,
-          attachment_store=@ev.AttachmentStore::new(),
+          attachment_store=eff_att,
           expected_envelope_sha256=exp_env,
+          read_store~,
         ) {
         Ok(vr) => vr.receipt()
         Err(e) =>
@@ -1735,6 +1742,8 @@ pub fn check_item_witness(
   expected_tree~ : String,
   verifier? : @ev.GateVerifier? = None,
   expected_envelope_sha256? : String = "",
+  attachment_store? : @ev.AttachmentStore? = None,
+  read_store? : @ev.ReadStore? = None,
 ) -> WitnessItemCheckResult {
   let effective_states_prop = item.states_program_value_prop ||
     item.item_kind == AssumedProgramValueProp
@@ -1767,6 +1776,8 @@ pub fn check_item_witness(
         expected_tree~,
         verifier~,
         expected_envelope_sha256~,
+        attachment_store~,
+        read_store~,
       )
       let kind_ok = chk.witness_kind == Q11_WITNESS_KIND_ITEM &&
         chk.witness_item_kind == item.item_kind.as_str()
@@ -1909,6 +1920,8 @@ pub fn check_row_joint_given_witness(
   premise_propositions? : Array[(String, String)] = [],
   verifier? : @ev.GateVerifier? = None,
   expected_envelope_sha256? : String = "",
+  attachment_store? : @ev.AttachmentStore? = None,
+  read_store? : @ev.ReadStore? = None,
 ) -> JointGivenWitnessResult {
   let req_premises = @ev.sort_strings_lex(given_premises, dedup=true)
   let given_count = req_premises.length()
@@ -1955,6 +1968,8 @@ pub fn check_row_joint_given_witness(
         expected_tree~,
         verifier~,
         expected_envelope_sha256~,
+        attachment_store~,
+        read_store~,
       )
       let kind_is_joint = chk.witness_kind == Q11_WITNESS_KIND_JOINT_GIVEN
       let cov_set : Map[String, Bool] = Map([])
@@ -2096,6 +2111,8 @@ pub fn create_q11_evidence_receipt_v2(
   toolchain_digest~ : String,
   issuer~ : @ev.ReceiptIssuer,
   receipt_provenance~ : @ev.ReceiptProvenance,
+  reads? : Array[@ev.ReadEntry] = [],
+  attachments? : Array[@ev.AttachmentRef] = [],
 ) -> Result[@ev.ReceiptV2, String] {
   if !@ev.is_valid_nonzero_tree_sha(tree_oid) {
     return Err("invalid-tree-oid: evidence receipt requires non-zero tree OID")
@@ -2128,8 +2145,8 @@ pub fn create_q11_evidence_receipt_v2(
       checker_digest~,
       toolchain_digest~,
       limits={ timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(1) },
-      reads=[],
-      attachments=[],
+      reads~,
+      attachments~,
       per_goal_axioms=[],
       named_assumptions=[],
       issuer~,
@@ -2699,6 +2716,8 @@ priv struct LinkWalkState {
   auth_set : Map[String, Bool]
   tree_oid : String
   verifier : @ev.GateVerifier
+  attachment_store : @ev.AttachmentStore
+  read_store : @ev.ReadStore?
   env_map : Map[String, String]
   direct_env_set : Map[String, Bool]
   expected_checker_set : Map[String, Bool]
@@ -2915,6 +2934,8 @@ fn q11_walk_node(
           expected_tree=st.tree_oid,
           verifier=Some(st.verifier),
           expected_envelope_sha256=exp_env,
+          attachment_store=Some(st.attachment_store),
+          read_store=st.read_store,
         )
         if !wres.ok {
           st.invalid_input = true
@@ -2968,6 +2989,8 @@ fn q11_walk_node(
               expected_tree=st.tree_oid,
               verifier=Some(st.verifier),
               expected_envelope_sha256=exp_env,
+              attachment_store=Some(st.attachment_store),
+              read_store=st.read_store,
             )
             if !wres.ok {
               st.invalid_input = true
@@ -3046,6 +3069,8 @@ fn q11_walk_node(
         expected_tree=st.tree_oid,
         verifier=Some(st.verifier),
         expected_envelope_sha256=exp_env,
+        attachment_store=Some(st.attachment_store),
+        read_store=st.read_store,
       )
       if !jres.ok {
         st.invalid_input = true
@@ -3443,6 +3468,8 @@ fn q11_verify_receipt_with_gate(
   gv : @ev.GateVerifier,
   raw_json : String,
   expected_envelope_sha256 : String,
+  attachment_store~ : @ev.AttachmentStore,
+  read_store~ : @ev.ReadStore?,
 ) -> Result[@ev.VerifiedReceipt, String] {
   let exp_env = q11_trim(expected_envelope_sha256)
   if !q11_is_hex64(exp_env) {
@@ -3452,8 +3479,9 @@ fn q11_verify_receipt_with_gate(
   match
     gv.ingest_receipt_bytes(
       raw_bytes,
-      attachment_store=@ev.AttachmentStore::new(),
+      attachment_store~,
       expected_envelope_sha256=exp_env,
+      read_store~,
     ) {
     Ok(vr) => Ok(vr)
     Err(e) => Err(@debug.to_string(e))
@@ -3499,7 +3527,15 @@ fn q11_receipt_matches_row_contract(
 /// Execute the full E4/E5 release path linker + contract-digest gate +
 /// SoundnessRecord gate + canonical `silverfire-evidence/2` link `ReceiptV2`
 /// emission (`Q11-07`..`Q11-18`, `Q11-25`..`Q11-28`, `W3-01`..`W3-05`).
-pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
+pub fn link_release_target(
+  req : ReleaseLinkRequest,
+  attachment_store? : @ev.AttachmentStore? = None,
+  read_store? : @ev.ReadStore? = None,
+) -> ReleaseLinkResult {
+  let eff_att = match attachment_store {
+    Some(s) => s
+    None => @ev.AttachmentStore::new()
+  }
   let issuers = @ev.IssuerRegistry::new()
   for issuer_id in req.trusted_issuers {
     let tid = q11_trim(issuer_id)
@@ -3634,7 +3670,14 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
       Err(_) =>
         q11_resolve_expected_envelope(env_map, direct_env_set, raw_rec, [])
     }
-    match q11_verify_receipt_with_gate(gv, raw_rec, prelim_env) {
+    match
+      q11_verify_receipt_with_gate(
+        gv,
+        raw_rec,
+        prelim_env,
+        attachment_store=eff_att,
+        read_store~,
+      ) {
       Err(err) => {
         invalid_input = true
         if err.has_prefix("Q11[missing-expected-envelope]") {
@@ -3756,7 +3799,14 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
             raw_dis,
             ["discharge:" + r.id, r.id],
           )
-          match q11_verify_receipt_with_gate(gv, raw_dis, exp_env) {
+          match
+            q11_verify_receipt_with_gate(
+              gv,
+              raw_dis,
+              exp_env,
+              attachment_store=eff_att,
+              read_store~,
+            ) {
             Ok(vr) => Some(vr)
             Err(err) => {
               invalid_input = true
@@ -3901,7 +3951,14 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
           raw_ev,
           [r.id],
         )
-        match q11_verify_receipt_with_gate(gv, raw_ev, exp_env) {
+        match
+          q11_verify_receipt_with_gate(
+            gv,
+            raw_ev,
+            exp_env,
+            attachment_store=eff_att,
+            read_store~,
+          ) {
           Ok(vr) => Some(vr)
           Err(err) => {
             invalid_input = true
@@ -4118,6 +4175,8 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     auth_set,
     tree_oid: req.tree_oid,
     verifier: gv,
+    attachment_store: eff_att,
+    read_store,
     env_map,
     direct_env_set,
     expected_checker_set,
@@ -4538,6 +4597,8 @@ pub fn verify_release_receipt(
 pub fn validate_link_receipt_json(
   raw_json : String,
   req : ReleaseLinkRequest,
+  attachment_store? : @ev.AttachmentStore? = None,
+  read_store? : @ev.ReadStore? = None,
 ) -> LinkReceiptValidationResult {
   let violations : Array[String] = []
   let rec = match @ev.parse_receipt_v2_json(raw_json) {
@@ -4555,7 +4616,7 @@ pub fn validate_link_receipt_json(
   if rec.tree() != req.tree_oid {
     violations.push("link-receipt-tree-mismatch")
   }
-  let expected = link_release_target(req)
+  let expected = link_release_target(req, attachment_store~, read_store~)
   let exp_rec = match expected.link_receipt {
     Some(r) => r
     None =>

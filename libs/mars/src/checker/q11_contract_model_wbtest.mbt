@@ -2635,3 +2635,146 @@ test "W3-01 fu: reject omitted foreign_contract_ref with fc.UNRELATED discharge 
   })
   assert_eq(res_pass.verdict, Passed)
 }
+
+///|
+test "SF90-08: link_release_target verifies declared reads and proof attachments via Q01 ReadStore and AttachmentStore and rejects missing or altered inputs" {
+  let dig_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = "tc:sha256:" + chk
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-20T00:00:00Z",
+    finished_at: "2026-12-20T00:00:01Z",
+    exit_code: 0,
+    tool: "lean",
+    command: ["lake", "build", "MarsAudit"],
+    host: "tyr",
+  }
+  let lean_src = @utf8.encode(
+    "theorem sf90_08_audit_ok : 1 + 1 = 2 := rfl\n",
+  )
+  let lean_sha = @ev.sha256_bytes_hex(lean_src)
+  let rs_ok = @ev.ReadStore::new()
+  rs_ok.put_unverified_raw("libs/mars/lean/MarsAudit.lean", lean_src)
+  let att_ok = @ev.AttachmentStore::new()
+  let att_ref = att_ok.store_bytes(
+    name="libs/mars/lean/MarsAudit.lean",
+    media_type="text/plain",
+    lean_src,
+  )
+  let rec_t = create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=L3,
+    symbol_name="x",
+    contract_digest=dig_a,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+    reads=[{ path: "libs/mars/lean/MarsAudit.lean", sha256: lean_sha }],
+    attachments=[att_ref],
+  ).unwrap().to_canonical_json()
+  let env_t = @ev.sha256_bytes_hex(@utf8.encode(rec_t))
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let row_t : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3, backend="lean"),
+    symbol_name: "x",
+    contract_digest: dig_a,
+  }
+  let req : ReleaseLinkRequest = {
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t],
+    expected_receipt_envelopes: [("T", env_t)],
+  }
+
+  // 1. Positive: verified read_store + verified attachment_store -> PASS!
+  let res_ok = link_release_target(
+    req,
+    attachment_store=Some(att_ok),
+    read_store=Some(rs_ok),
+  )
+  assert_eq(res_ok.verdict, Passed)
+  assert_eq(res_ok.error_codes.length(), 0)
+  let link_json = res_ok.link_receipt.unwrap().to_canonical_json()
+  let val_ok = validate_link_receipt_json(
+    link_json,
+    req,
+    attachment_store=Some(att_ok),
+    read_store=Some(rs_ok),
+  )
+  assert_true(val_ok.ok)
+
+  // 2. Negative: missing read file -> ReadUnavailable!
+  let rs_empty = @ev.ReadStore::new()
+  let res_miss_rd = link_release_target(
+    req,
+    attachment_store=Some(att_ok),
+    read_store=Some(rs_empty),
+  )
+  assert_eq(res_miss_rd.verdict, Failed)
+  assert_true(
+    res_miss_rd.error_codes.iter().any(fn(c) { c.contains("ReadUnavailable") }),
+  )
+
+  // 3. Negative: altered read bytes -> ReadDigestMismatch!
+  let rs_bad = @ev.ReadStore::new()
+  rs_bad.put_unverified_raw(
+    "libs/mars/lean/MarsAudit.lean",
+    @utf8.encode("theorem tampered : True := trivial\n"),
+  )
+  let res_bad_rd = link_release_target(
+    req,
+    attachment_store=Some(att_ok),
+    read_store=Some(rs_bad),
+  )
+  assert_eq(res_bad_rd.verdict, Failed)
+  assert_true(
+    res_bad_rd.error_codes
+    .iter()
+    .any(fn(c) { c.contains("ReadDigestMismatch") }),
+  )
+
+  // 4. Negative: missing attachment -> AttachmentMissing!
+  let att_empty = @ev.AttachmentStore::new()
+  let res_miss_att = link_release_target(
+    req,
+    attachment_store=Some(att_empty),
+    read_store=Some(rs_ok),
+  )
+  assert_eq(res_miss_att.verdict, Failed)
+  assert_true(
+    res_miss_att.error_codes
+    .iter()
+    .any(fn(c) { c.contains("AttachmentMissing") }),
+  )
+
+  // 5. Negative: altered attachment bytes (same length, 1 byte flipped) -> AttachmentDigestMismatch!
+  let att_bad = @ev.AttachmentStore::new()
+  att_bad.put_unverified_raw(
+    lean_sha,
+    @utf8.encode("theorem sf90_08_audit_no : 1 + 1 = 2 := rfl\n"),
+  )
+  let res_bad_att = link_release_target(
+    req,
+    attachment_store=Some(att_bad),
+    read_store=Some(rs_ok),
+  )
+  assert_eq(res_bad_att.verdict, Failed)
+  assert_true(
+    res_bad_att.error_codes
+    .iter()
+    .any(fn(c) { c.contains("AttachmentDigestMismatch") }),
+  )
+}

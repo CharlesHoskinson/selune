@@ -99,7 +99,7 @@ pub fn check_contract_digest_gate(Array[ReleaseLinkRow], Array[ExpectedContractD
 
 pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
-pub fn check_item_witness(WitnessItemSpec, expected_tree~ : String, verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> WitnessItemCheckResult
+pub fn check_item_witness(WitnessItemSpec, expected_tree~ : String, verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String, attachment_store? : @agentic_evidence.AttachmentStore?, read_store? : @agentic_evidence.ReadStore?) -> WitnessItemCheckResult
 
 pub fn check_lattice_table_drift(String, String) -> LatticeDriftReport
 
@@ -111,7 +111,7 @@ pub fn check_module_import_isolation(Array[ModuleImportSpec]) -> ModuleIsolation
 
 pub fn check_moonbit_ffi_source(String, String, FFIBoundaryManifest) -> FFISourceCheckReport
 
-pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[String], joint_witness_receipt_json~ : String?, expected_tree~ : String, premise_propositions? : Array[(String, String)], verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> JointGivenWitnessResult
+pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[String], joint_witness_receipt_json~ : String?, expected_tree~ : String, premise_propositions? : Array[(String, String)], verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String, attachment_store? : @agentic_evidence.AttachmentStore?, read_store? : @agentic_evidence.ReadStore?) -> JointGivenWitnessResult
 
 pub fn check_v1_core_zero_crypto_closure(Array[String], Array[V1ModuleGraphNode], discovery_errors? : Array[String]) -> V1CoreClosureResult
 
@@ -171,7 +171,7 @@ pub fn core_backend_cap_level(BackendKind, exhaustive? : Bool) -> EvidenceLevel
 
 pub fn core_lattice_table() -> Array[LatticeTableEntry]
 
-pub fn create_q11_evidence_receipt_v2(row_id~ : String, result? : EvidenceVerdict, evidence_level~ : EvidenceLevel, symbol_name? : String, contract_digest? : String, tree_oid~ : String, dirty_count? : Int32, backend? : String, method_name? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
+pub fn create_q11_evidence_receipt_v2(row_id~ : String, result? : EvidenceVerdict, evidence_level~ : EvidenceLevel, symbol_name? : String, contract_digest? : String, tree_oid~ : String, dirty_count? : Int32, backend? : String, method_name? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance, reads? : Array[@agentic_evidence.ReadEntry], attachments? : Array[@agentic_evidence.AttachmentRef]) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn create_q11_foreign_discharge_receipt_v2(row_id~ : String, foreign_contract_ref? : String, evidence_level? : EvidenceLevel, symbol_name? : String, contract_digest? : String, tree_oid~ : String, dirty_count? : Int32, backend? : String, checker_digest~ : String, toolchain_digest~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, receipt_provenance~ : @agentic_evidence.ReceiptProvenance) -> Result[@agentic_evidence.ReceiptV2, String]
 
@@ -279,7 +279,7 @@ pub fn generate_skill_lattice_table_markdown() -> String
 
 pub fn infer_mars_document_module_role(@syntax.MarsDocument) -> MarsModuleRole
 
-pub fn inspect_q11_witness_receipt_json(String, expected_row~ : String, expected_tree~ : String, verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> WitnessReceiptCheck
+pub fn inspect_q11_witness_receipt_json(String, expected_row~ : String, expected_tree~ : String, verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String, attachment_store? : @agentic_evidence.AttachmentStore?, read_store? : @agentic_evidence.ReadStore?) -> WitnessReceiptCheck
 
 pub fn is_closed_proposition(String, Array[String], Bool) -> String?
 
@@ -303,7 +303,7 @@ pub fn issue_consumer_uses_any_receipt(Array[Q02RowInput], String, Q02EvidenceRe
 
 pub fn lean_file_declares_symbol(String, String) -> Bool
 
-pub fn link_release_target(ReleaseLinkRequest) -> ReleaseLinkResult
+pub fn link_release_target(ReleaseLinkRequest, attachment_store? : @agentic_evidence.AttachmentStore?, read_store? : @agentic_evidence.ReadStore?) -> ReleaseLinkResult
 
 pub fn make_easycrypt_discharge_receipt(BackendKind, EvidenceVerdict, EvidenceLevel, String, Int32, Array[String], String, String, String, String, String, String, String, String, ForeignContractSpec, source_digest? : String, artifact_path? : String, artifact_digest? : String, declaration_path? : String, declaration_digest? : String, proof_digest? : String, reads? : Array[@agentic_evidence.ReadEntry]?) -> EasyCryptDischargeReceipt
 
@@ -473,7 +473,7 @@ pub fn validate_frozen_core_build_descriptor(FrozenCoreBuildDescriptor) -> Resul
 
 pub fn validate_ledger_trust_catalog(@syntax.MarsDocument, CheckContext) -> TrustCatalogValidationResult
 
-pub fn validate_link_receipt_json(String, ReleaseLinkRequest) -> LinkReceiptValidationResult
+pub fn validate_link_receipt_json(String, ReleaseLinkRequest, attachment_store? : @agentic_evidence.AttachmentStore?, read_store? : @agentic_evidence.ReadStore?) -> LinkReceiptValidationResult
 
 pub fn validate_moon_prove_runner_outcome(MoonProveGoalOutcome, String) -> Result[Unit, String]
 

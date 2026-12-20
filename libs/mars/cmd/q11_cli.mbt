@@ -551,6 +551,113 @@ fn q11_cli_parse_string_list_json(
 }
 
 ///|
+/// SF90-08: Populate AttachmentStore for any declared receipt attachment whose
+/// `name` is a safe relative path under `roots` when not already loaded from
+/// `--attachments-dir` or `--attachment`. Stores raw disk bytes under the
+/// declared `sha256` so Q01 `GateVerifier` cryptographically verifies both
+/// SHA-256 and `byte_length` (yielding `AttachmentMissing` when absent and
+/// `AttachmentDigestMismatch` when disk bytes differ).
+fn q11_cli_populate_attachments_from_receipt(
+  raw : Bytes,
+  roots : Array[String],
+  att : @ev.AttachmentStore,
+) -> Unit {
+  if raw.length() == 0 {
+    return
+  }
+  let txt = @utf8.decode_lossy(raw)
+  let parsed = @json.parse(txt) catch {
+    _ => return
+  }
+  match parsed {
+    Object(obj) =>
+      match obj.get("attachments") {
+        Some(Array(items)) =>
+          for item in items {
+            match item {
+              Object(ao) => {
+                let name = match ao.get("name") {
+                  Some(String(s)) => trim_str(s)
+                  _ => ""
+                }
+                let declared_sha = match ao.get("sha256") {
+                  Some(String(s)) => trim_str(s).to_lower()
+                  _ => ""
+                }
+                if q14_cli_is_safe_rel_path(name) &&
+                  q11_cli_is_hex64(declared_sha) {
+                  match att.get_raw(declared_sha) {
+                    Some(_) => ()
+                    None =>
+                      for root in roots {
+                        if root != "" {
+                          let full = root + "/" + name
+                          let ok_file = @fs.is_file(full) catch {
+                            _ => false
+                          }
+                          if ok_file {
+                            let bs = @fs.read_file_to_bytes(full) catch {
+                              _ => b""
+                            }
+                            att.put_unverified_raw(declared_sha, bs)
+                            break
+                          }
+                        }
+                      }
+                  }
+                }
+              }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///|
+/// SF90-08: Load every file in `dir` into `att`, keying both by its actual
+/// SHA-256 and (if the filename stem is a 64-hex SHA-256 that differs from the
+/// actual content SHA-256) under that filename stem so Q01 `GateVerifier` reports
+/// `AttachmentDigestMismatch` on tampered store files.
+fn q11_cli_load_attachments_dir(
+  dir : String,
+  att : @ev.AttachmentStore,
+) -> Result[Unit, String] {
+  if dir == "" {
+    return Ok(())
+  }
+  let entries = @fs.read_dir(dir) catch {
+    e =>
+      return Err(
+        "cannot read --attachments-dir '" + dir + "': " + @debug.to_string(e),
+      )
+  }
+  for name in entries {
+    let full = dir + "/" + name
+    if (@fs.is_file(full) catch { _ => false }) {
+      let raw = @fs.read_file_to_bytes(full) catch {
+        e =>
+          return Err(
+            "cannot read attachment '" + full + "': " + @debug.to_string(e),
+          )
+      }
+      let actual_sha = @ev.sha256_bytes_hex(raw)
+      att.put_unverified_raw(actual_sha, raw)
+      let stem = match name.split_once(".") {
+        Some((s, _)) => trim_str(s.to_owned()).to_lower()
+        None => trim_str(name).to_lower()
+      }
+      if q11_cli_is_hex64(stem) && stem != actual_sha {
+        att.put_unverified_raw(stem, raw)
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
 fn exec_link_release(args : Array[String]) -> (Int32, String) {
   let mut input_path = ""
   let mut fixture_name = ""
@@ -571,6 +678,9 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   let mut output_path = ""
   let mut toolchain_lock_opt = ""
   let lane_locks : Array[String] = []
+  let attachments_dirs : Array[String] = []
+  let attachment_files : Array[String] = []
+  let reads_dirs : Array[String] = []
   let mut repo_root_hint = ""
   let mut tree_override = ""
   let mut dirty_override : Int? = None
@@ -696,6 +806,16 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     } else if a == "--lane-lock" && i + 1 < args.length() {
       lane_locks.push(args[i + 1])
       i = i + 2
+    } else if (a == "--attachments-dir" || a == "--artifact-store") &&
+      i + 1 < args.length() {
+      attachments_dirs.push(args[i + 1])
+      i = i + 2
+    } else if a == "--attachment" && i + 1 < args.length() {
+      attachment_files.push(args[i + 1])
+      i = i + 2
+    } else if a == "--reads-dir" && i + 1 < args.length() {
+      reads_dirs.push(args[i + 1])
+      i = i + 2
     } else if a == "--repo-root" && i + 1 < args.length() {
       repo_root_hint = args[i + 1]
       i = i + 2
@@ -717,7 +837,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-prior-head <64-hex|genesis>] [--bootstrap-genesis] [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256|sha256>]... [--expected-foreign-contract <row_id=fc_ref>]... [--expected-checker-digest <hex>]... [--expected-toolchain-digest <tc:...>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-prior-head <64-hex|genesis>] [--bootstrap-genesis] [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256|sha256>]... [--expected-foreign-contract <row_id=fc_ref>]... [--expected-checker-digest <hex>]... [--expected-toolchain-digest <tc:...>]... [--attachments-dir <dir>]... [--artifact-store <dir>]... [--attachment <file>]... [--reads-dir <dir>]... [--toolchain-lock <path>] [--lane-lock <path>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for link-release")
@@ -963,7 +1083,64 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     checker_digest: measured_checker_digest,
     toolchain_digest: measured_toolchain_digest,
   }
-  let res = @checker.link_release_target(req)
+  // SF90-08: Populate verified AttachmentStore & ReadStore for EVERY linker
+  // ingestion path (trusted_receipt_jsons, row evidence/discharge/witness JSONs).
+  let att = @ev.AttachmentStore::new()
+  for adir in attachments_dirs {
+    match q11_cli_load_attachments_dir(adir, att) {
+      Ok(_) => ()
+      Err(e) => return (2, "error: " + e)
+    }
+  }
+  for af in attachment_files {
+    let raw_af = @fs.read_file_to_bytes(af) catch {
+      _ => return (2, "error: cannot read --attachment '" + af + "'")
+    }
+    att.put_unverified_raw(@ev.sha256_bytes_hex(raw_af), raw_af)
+  }
+  let read_roots : Array[String] = []
+  for rd in reads_dirs {
+    if rd != "" {
+      read_roots.push(rd)
+    }
+  }
+  if resolved_repo_root != "" {
+    read_roots.push(resolved_repo_root)
+  }
+  let rs = @ev.ReadStore::new()
+  let all_receipt_jsons : Array[String] = []
+  for rj in req.trusted_receipt_jsons {
+    all_receipt_jsons.push(rj)
+  }
+  for row in req.rows {
+    match row.evidence_receipt_json {
+      Some(s) => all_receipt_jsons.push(s)
+      None => ()
+    }
+    match row.foreign_discharge_receipt_json {
+      Some(s) => all_receipt_jsons.push(s)
+      None => ()
+    }
+    match row.item_witness_receipt_json {
+      Some(s) => all_receipt_jsons.push(s)
+      None => ()
+    }
+    match row.joint_given_witness_receipt_json {
+      Some(s) => all_receipt_jsons.push(s)
+      None => ()
+    }
+  }
+  for rj in all_receipt_jsons {
+    let rb = @utf8.encode(rj)
+    q14_cli_populate_reads_from_receipt(rb, read_roots, rs)
+    q11_cli_populate_attachments_from_receipt(rb, read_roots, att)
+  }
+
+  let res = @checker.link_release_target(
+    req,
+    attachment_store=Some(att),
+    read_store=Some(rs),
+  )
   if output_path != "" {
     match res.link_receipt {
       Some(rec) => {
@@ -991,7 +1168,14 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
           "error: cannot read --verify-receipt '" + verify_receipt_path + "'",
         )
     }
-    Some(@checker.validate_link_receipt_json(raw_rec, req))
+    Some(
+      @checker.validate_link_receipt_json(
+        raw_rec,
+        req,
+        attachment_store=Some(att),
+        read_store=Some(rs),
+      ),
+    )
   } else {
     None
   }

@@ -2313,3 +2313,258 @@ test "W3-05 fu2 CLI: read checkpoint from committed HEAD blob and reject untrack
     fail("W3-05 fu2 failures (" + failures.length().to_string() + "):\n" + sb.to_string())
   }
 }
+
+///|
+test "SF90-08 CLI: link-release passes real Lean L3 receipt with tracked libs/mars/lean/MarsAudit.lean read and proof attachment, and rejects missing or altered reads/attachments" {
+  let tmp = "/dev/shm/mars1_sf90_08_cli_test"
+  host_rm_rf(tmp)
+  ignore(host_mkdir_p(tmp + "/att_ok"))
+  ignore(host_mkdir_p(tmp + "/att_bad"))
+  let (_, live_tree, _) = match
+    q07_cli_resolve_and_verify_git("../..", "", None, false) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  let lean_rel = "libs/mars/lean/MarsAudit.lean"
+  let lean_bytes = @fs.read_file_to_bytes("../../" + lean_rel) catch {
+    _ => fail("cannot read tracked " + lean_rel)
+  }
+  assert_true(lean_bytes.length() > 0)
+  let lean_sha = @ev.sha256_bytes_hex(lean_bytes)
+  let a64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = match t08_compute_toolchain_digest("../../toolchain.lock", repo_root="../..") {
+    Ok(d) => d
+    Err(e) => fail("toolchain digest: " + e)
+  }
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-20T00:00:00Z",
+    finished_at: "2026-12-20T00:00:01Z",
+    exit_code: 0,
+    tool: "lean",
+    command: ["lake", "build", "MarsAudit"],
+    host: "tyr",
+  }
+
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let p_l0 = tmp + "/l0.json"
+  let p_exp = tmp + "/exp.json"
+  let p_graph = tmp + "/graph.json"
+  @fs.write_string_to_file(p_l0, l0.to_canonical_json()) catch {
+    _ => fail("write l0")
+  }
+  @fs.write_string_to_file(
+    p_exp,
+    "[{\"symbol_name\":\"x\",\"expected_digest\":\"" + a64 + "\"}]",
+  ) catch {
+    _ => fail("write exp")
+  }
+  @fs.write_string_to_file(
+    p_graph,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\",\"backend\":\"lean\"}]}",
+  ) catch {
+    _ => fail("write graph")
+  }
+
+  // Write good & same-length 1-byte-flipped tampered attachment stores
+  @fs.write_bytes_to_file(tmp + "/att_ok/" + lean_sha + ".bin", lean_bytes) catch {
+    _ => fail("write att_ok")
+  }
+  let tampered_lean = Bytes::makei(lean_bytes.length(), fn(idx) {
+    if idx == 0 {
+      (lean_bytes[0].to_int() ^ 0x01).to_byte()
+    } else {
+      lean_bytes[idx]
+    }
+  })
+  @fs.write_bytes_to_file(
+    tmp + "/att_bad/" + lean_sha + ".bin",
+    tampered_lean,
+  ) catch {
+    _ => fail("write att_bad")
+  }
+
+  // Receipt A: tracked read + proof attachment named "lean-proof.lean" (requires --attachments-dir or --attachment)
+  let rec_a = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+    reads=[{ path: lean_rel, sha256: lean_sha }],
+    attachments=[
+      {
+        name: "lean-proof.lean",
+        media_type: "text/plain",
+        sha256: lean_sha,
+        byte_length: lean_bytes.length(),
+      },
+    ],
+  ).unwrap().to_canonical_json()
+  let env_a = @ev.sha256_bytes_hex(@utf8.encode(rec_a))
+  let p_ra = tmp + "/rec_a.json"
+  @fs.write_string_to_file(p_ra, rec_a) catch { _ => fail("write rec_a") }
+
+  // Positive 1: --attachments-dir + --repo-root -> PASS!
+  let (rc1, out1) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_ra, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_a, "--prior-ledger", p_l0,
+    "--soundness-record", p_l0, "--bootstrap-genesis", "--attachments-dir",
+    tmp + "/att_ok", "--repo-root", "../..", "--format", "json",
+  ])
+  if rc1 != 0 {
+    host_rm_rf(tmp)
+    fail("SF90-08 CLI positive 1 (--attachments-dir) failed: " + out1)
+  }
+  assert_true(out1.contains("\"verdict\":\"passed\""))
+
+  // Positive 2: --attachment <path> + --repo-root -> PASS!
+  let (rc2, out2) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_ra, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_a, "--prior-ledger", p_l0,
+    "--soundness-record", p_l0, "--bootstrap-genesis", "--attachment",
+    "../../" + lean_rel, "--repo-root", "../..", "--format", "json",
+  ])
+  if rc2 != 0 {
+    host_rm_rf(tmp)
+    fail("SF90-08 CLI positive 2 (--attachment) failed: " + out2)
+  }
+  assert_true(out2.contains("\"verdict\":\"passed\""))
+
+  // Positive 3: tracked-path proof attachment name="libs/mars/lean/MarsAudit.lean" with ONLY --repo-root -> PASS!
+  let rec_b = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+    reads=[{ path: lean_rel, sha256: lean_sha }],
+    attachments=[
+      {
+        name: lean_rel,
+        media_type: "text/plain",
+        sha256: lean_sha,
+        byte_length: lean_bytes.length(),
+      },
+    ],
+  ).unwrap().to_canonical_json()
+  let env_b = @ev.sha256_bytes_hex(@utf8.encode(rec_b))
+  let p_rb = tmp + "/rec_b.json"
+  @fs.write_string_to_file(p_rb, rec_b) catch { _ => fail("write rec_b") }
+  let (rc3, out3) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rb, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_b, "--prior-ledger", p_l0,
+    "--soundness-record", p_l0, "--bootstrap-genesis", "--repo-root", "../..",
+    "--format", "json",
+  ])
+  if rc3 != 0 {
+    host_rm_rf(tmp)
+    fail("SF90-08 CLI positive 3 (tracked path attachment) failed: " + out3)
+  }
+  assert_true(out3.contains("\"verdict\":\"passed\""))
+
+  // Negative 1: missing attachment (no --attachments-dir / --attachment for "lean-proof.lean") -> AttachmentMissing!
+  let (rc_n1, out_n1) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_ra, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_a, "--prior-ledger", p_l0,
+    "--soundness-record", p_l0, "--bootstrap-genesis", "--repo-root", "../..",
+    "--format", "json",
+  ])
+  assert_eq(rc_n1, 1)
+  assert_true(out_n1.contains("AttachmentMissing"))
+
+  // Negative 2: altered attachment bytes in --attachments-dir -> AttachmentDigestMismatch!
+  let (rc_n2, out_n2) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_ra, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_a, "--prior-ledger", p_l0,
+    "--soundness-record", p_l0, "--bootstrap-genesis", "--attachments-dir",
+    tmp + "/att_bad", "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_n2, 1)
+  assert_true(out_n2.contains("AttachmentDigestMismatch"))
+
+  // Negative 3: missing read file -> ReadUnavailable!
+  let rec_miss_rd = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+    reads=[{ path: "libs/mars/lean/DoesNotExist.lean", sha256: lean_sha }],
+  ).unwrap().to_canonical_json()
+  let env_mr = @ev.sha256_bytes_hex(@utf8.encode(rec_miss_rd))
+  let p_mr = tmp + "/rec_mr.json"
+  @fs.write_string_to_file(p_mr, rec_miss_rd) catch { _ => fail("write mr") }
+  let (rc_n3, out_n3) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_mr, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_mr, "--prior-ledger", p_l0,
+    "--soundness-record", p_l0, "--bootstrap-genesis", "--repo-root", "../..",
+    "--format", "json",
+  ])
+  assert_eq(rc_n3, 1)
+  assert_true(out_n3.contains("ReadUnavailable"))
+
+  // Negative 4: altered read digest (actual disk file disagrees with declared sha256) -> ReadDigestMismatch!
+  let wrong_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let rec_bad_rd = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+    reads=[{ path: lean_rel, sha256: wrong_sha }],
+  ).unwrap().to_canonical_json()
+  let env_br = @ev.sha256_bytes_hex(@utf8.encode(rec_bad_rd))
+  let p_br = tmp + "/rec_br.json"
+  @fs.write_string_to_file(p_br, rec_bad_rd) catch { _ => fail("write br") }
+  let (rc_n4, out_n4) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_br, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_br, "--prior-ledger", p_l0,
+    "--soundness-record", p_l0, "--bootstrap-genesis", "--repo-root", "../..",
+    "--format", "json",
+  ])
+  assert_eq(rc_n4, 1)
+  assert_true(out_n4.contains("ReadDigestMismatch"))
+
+  host_rm_rf(tmp)
+}
