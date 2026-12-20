@@ -5105,6 +5105,134 @@ fn workspace_cmd_scope_tag(
 }
 
 ///|
+fn ensure_verified_workspace_cmd_build(
+  label : String,
+  mod_name : String,
+  scope_tag : String,
+  mod_dir : String,
+  scratch_root : String,
+) -> Result[(String, String), String] {
+  let cache_key = "\{scope_tag}|\{realpath_or(scratch_root)}"
+  match workspace_cmd_built_bins.get(cache_key) {
+    Some((cached_bin, expected_sha)) =>
+      if is_owned_exec_file(cached_bin) {
+        match read_file_bytes(cached_bin) {
+          Ok(b) if sha256_bytes_hex(b) == expected_sha =>
+            return Ok((cached_bin, expected_sha))
+          _ => ()
+        }
+      }
+    None => ()
+  }
+  let private_build_dir = match mkdtemp(scratch_root, "\{scope_tag}-") {
+    Ok(d) => d
+    Err(e) =>
+      return Err(
+        "\{label} failed [workspace-bin-unverified]: cannot allocate private scratch build dir in \{scratch_root}: \{e}",
+      )
+  }
+  let moon_exe = match resolved_moon_home() {
+    Some(mh) => path_join(mh, "bin/moon")
+    None =>
+      match which_bin("moon") {
+        Some(m) => m
+        None => "moon"
+      }
+  }
+  let env = moon_env_map()
+  env["TMPDIR"] = scratch_root
+  env["SELUNE_RELEASE_BUILD"] = "1"
+  let build_res = exec_cmd(
+    [
+      moon_exe,
+      "build",
+      "--frozen",
+      "--target",
+      "native",
+      "--release",
+      "--target-dir",
+      private_build_dir,
+      "cmd",
+    ],
+    cwd=Some(mod_dir),
+    env~,
+    timeout_ms=120000L,
+  )
+  match build_res {
+    Ok(r) if r.exit_code == 0 => {
+      let built_bins = [
+        path_join(
+          private_build_dir,
+          "native/release/build/\{mod_name}/cmd/cmd.exe",
+        ),
+        path_join(private_build_dir, "native/release/build/cmd/cmd.exe"),
+      ]
+      for built in built_bins {
+        if is_owned_exec_file(built) {
+          match read_file_bytes(built) {
+            Ok(b) => {
+              let real_built = realpath_or(built)
+              let built_sha = sha256_bytes_hex(b)
+              workspace_cmd_owned_tmpdirs.push(private_build_dir)
+              workspace_cmd_built_bins[cache_key] = (real_built, built_sha)
+              return Ok((real_built, built_sha))
+            }
+            Err(_) => ()
+          }
+        }
+      }
+      ignore(rmtree(private_build_dir))
+      Err(
+        "\{label} failed [workspace-bin-unverified]: workspace build succeeded but executable binary was not found under \{private_build_dir}",
+      )
+    }
+    Ok(r) => {
+      ignore(rmtree(private_build_dir))
+      Err(
+        "\{label} failed [workspace-bin-unverified]: workspace build failed (exit=\{r.exit_code}): stdout=\{r.stdout.trim().to_owned()} stderr=\{r.stderr.trim().to_owned()}",
+      )
+    }
+    Err(e) => {
+      ignore(rmtree(private_build_dir))
+      Err(
+        "\{label} failed [workspace-bin-unverified]: workspace build exec failed: \{e}",
+      )
+    }
+  }
+}
+
+///|
+fn verify_candidate_matches_workspace_sha(
+  label : String,
+  kind_label : String,
+  cand : String,
+  verified_sha : String,
+  scope_tag : String,
+) -> Result[String, String] {
+  if !is_executable_file(cand) {
+    return Err(
+      "\{label} \{kind_label} '\{cand}' rejected [workspace-bin-unverified]: not an executable regular file",
+    )
+  }
+  match read_file_bytes(cand) {
+    Ok(b) => {
+      let actual_sha = sha256_bytes_hex(b)
+      if actual_sha == verified_sha {
+        Ok(realpath_or(cand))
+      } else {
+        Err(
+          "\{label} \{kind_label} '\{cand}' rejected [workspace-bin-unverified]: binary sha256=\{actual_sha} does not match workspace-built sha256=\{verified_sha} (scope=\{scope_tag})",
+        )
+      }
+    }
+    Err(e) =>
+      Err(
+        "\{label} \{kind_label} '\{cand}' rejected [workspace-bin-unverified]: unreadable binary: \{e}",
+      )
+  }
+}
+
+///|
 fn resolve_workspace_cmd_bin(
   label : String,
   lib_rel : String,
@@ -5114,20 +5242,42 @@ fn resolve_workspace_cmd_bin(
   env_bin : String?,
   scratch_root : String,
 ) -> Result[String, String] {
+  // SF90-13 (fu): Require the intended workspace module and verify the workspace
+  // source hash + private build digest BEFORE any env override or conventional
+  // `_build` candidate may be selected or executed.
+  let mod_dir = path_join(root, lib_rel)
+  let mod_file = path_join(mod_dir, "moon.mod")
+  if !is_file_follow(mod_file) {
+    return Err(
+      "\{label} binary not found [workspace-bin-unverified]: missing workspace module manifest '\{mod_file}'; cannot verify executable against intended workspace",
+    )
+  }
+  let scope_tag = workspace_cmd_scope_tag(cache_prefix, root, mod_dir)
+  let (verified_bin, verified_sha) = match
+    ensure_verified_workspace_cmd_build(
+      label, mod_name, scope_tag, mod_dir, scratch_root,
+    ) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  // 1. Explicit env override MUST be executable AND byte-identical to the
+  //    verified binary built from this checkout; any mismatch fails closed
+  //    BEFORE execution.
   match env_bin {
     Some(raw_p) => {
       let p = raw_p.trim().to_owned()
       if !p.is_empty() {
-        if is_executable_file(p) {
-          return Ok(realpath_or(p))
-        }
-        return Err(
-          "\{label} override '\{p}' is not an executable regular file",
+        return verify_candidate_matches_workspace_sha(
+          label, "override", p, verified_sha, scope_tag,
         )
       }
     }
     None => ()
   }
+  // 2. Conventional `_build` candidates under the workspace MUST also be
+  //    executable AND byte-identical to the verified workspace build; any
+  //    unrelated, stale, or inert file placed there fails closed BEFORE
+  //    execution (and pre-existing `_build` directories are never deleted).
   let rc2_rel_bin = path_join(
     root,
     "\{lib_rel}/_build/native/release/build/\{mod_name}/cmd/cmd.exe",
@@ -5146,105 +5296,15 @@ fn resolve_workspace_cmd_bin(
   )
   let candidates = [rc2_rel_bin, rc2_dbg_bin, legacy_rel_bin, legacy_dbg_bin]
   for cand in candidates {
-    if is_executable_file(cand) {
-      return Ok(realpath_or(cand))
+    if path_exists_any(cand) {
+      return verify_candidate_matches_workspace_sha(
+        label, "conventional build candidate", cand, verified_sha, scope_tag,
+      )
     }
   }
-  let mod_dir = path_join(root, lib_rel)
-  let mod_file = path_join(mod_dir, "moon.mod")
-  if is_file_follow(mod_file) {
-    let scope_tag = workspace_cmd_scope_tag(cache_prefix, root, mod_dir)
-    let cache_key = "\{scope_tag}|\{realpath_or(scratch_root)}"
-    match workspace_cmd_built_bins.get(cache_key) {
-      Some((cached_bin, expected_sha)) =>
-        if is_owned_exec_file(cached_bin) {
-          match read_file_bytes(cached_bin) {
-            Ok(b) if sha256_bytes_hex(b) == expected_sha =>
-              return Ok(cached_bin)
-            _ => ()
-          }
-        }
-      None => ()
-    }
-    let private_build_dir = match mkdtemp(scratch_root, "\{scope_tag}-") {
-      Ok(d) => d
-      Err(e) =>
-        return Err(
-          "\{label} failed to allocate private scratch build dir in \{scratch_root}: \{e}",
-        )
-    }
-    let moon_exe = match resolved_moon_home() {
-      Some(mh) => path_join(mh, "bin/moon")
-      None =>
-        match which_bin("moon") {
-          Some(m) => m
-          None => "moon"
-        }
-    }
-    let env = moon_env_map()
-    env["TMPDIR"] = scratch_root
-    env["SELUNE_RELEASE_BUILD"] = "1"
-    let build_res = exec_cmd(
-      [
-        moon_exe,
-        "build",
-        "--frozen",
-        "--target",
-        "native",
-        "--release",
-        "--target-dir",
-        private_build_dir,
-        "cmd",
-      ],
-      cwd=Some(mod_dir),
-      env~,
-      timeout_ms=120000L,
-    )
-    match build_res {
-      Ok(r) if r.exit_code == 0 => {
-        let built_bins = [
-          path_join(
-            private_build_dir,
-            "native/release/build/\{mod_name}/cmd/cmd.exe",
-          ),
-          path_join(private_build_dir, "native/release/build/cmd/cmd.exe"),
-        ]
-        for built in built_bins {
-          if is_owned_exec_file(built) {
-            match read_file_bytes(built) {
-              Ok(b) => {
-                let real_built = realpath_or(built)
-                workspace_cmd_owned_tmpdirs.push(private_build_dir)
-                workspace_cmd_built_bins[cache_key] = (
-                  real_built,
-                  sha256_bytes_hex(b),
-                )
-                return Ok(real_built)
-              }
-              Err(_) => ()
-            }
-          }
-        }
-        ignore(rmtree(private_build_dir))
-        return Err(
-          "\{label} on-demand build succeeded but executable binary was not found under \{private_build_dir}",
-        )
-      }
-      Ok(r) => {
-        ignore(rmtree(private_build_dir))
-        return Err(
-          "\{label} on-demand build failed (exit=\{r.exit_code}): stdout=\{r.stdout.trim().to_owned()} stderr=\{r.stderr.trim().to_owned()}",
-        )
-      }
-      Err(e) => {
-        ignore(rmtree(private_build_dir))
-        return Err("\{label} on-demand build exec failed: \{e}")
-      }
-    }
-  }
-  Err(
-    "\{label} binary not found at \{rc2_rel_bin} (or \{legacy_rel_bin}); build it with `(cd \{lib_rel} && moon build --frozen --target native --release cmd)`",
-  )
+  // 3. No override and no conventional candidate: run the private verified
+  //    workspace build directly.
+  Ok(verified_bin)
 }
 
 ///|

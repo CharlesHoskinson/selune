@@ -45,20 +45,8 @@ pub fn resolve_cells_ctl_cmd() -> Result[Array[String], String] {
       get_env_opt("SELUNE_CELLS_BIN"),
       scratch_tmp_root(),
     ) {
-    Ok(bin) => return Ok([bin])
-    Err(e) => {
-      let explicit_env = match get_env_opt("SELUNE_CELLS_BIN") {
-        Some(p) => !p.trim().is_empty()
-        None => false
-      }
-      let selune_bin = path_join(root, "bin/selune")
-      if !explicit_env &&
-        is_executable_file(selune_bin) &&
-        !is_file_follow(path_join(root, "libs/cells/moon.mod")) {
-        return Ok([realpath_or(selune_bin), "cells"])
-      }
-      Err(e)
-    }
+    Ok(bin) => Ok([bin])
+    Err(e) => Err(e)
   }
 }
 

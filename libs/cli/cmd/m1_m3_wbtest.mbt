@@ -672,56 +672,229 @@ test "SF90-13 r3: resolve_workspace_cmd_bin rejects unscoped scratch cache and i
     resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) is Err(_),
   )
 
-  // Making workspace-local binaries executable satisfies resolution in RC2/release precedence order.
+  // SF90-13 fu: Without a verified workspace module, chmod +x alone on ANY
+  // conventional `_build` candidate or env override MUST be rejected with
+  // `[workspace-bin-unverified]` — never accepted on path + permission alone.
   assert_true(chmod_path(legacy_dbg, 0o755))
-  assert_eq(
-    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
-    Ok(realpath_or(legacy_dbg)),
-  )
+  match resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) {
+    Err(e) => assert_true(e.contains("[workspace-bin-unverified]"))
+    Ok(p) => abort("expected rejection for unverified legacy_dbg, got \{p}")
+  }
   let legacy_rel = path_join(
     fake_root,
     "libs/adapter/_build/native/release/build/cmd/cmd.exe",
   )
   ignore(write_file_str_atomic(legacy_rel, "#!/bin/sh\nexit 0\n"))
   assert_true(chmod_path(legacy_rel, 0o755))
-  assert_eq(
-    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
-    Ok(realpath_or(legacy_rel)),
-  )
+  match resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) {
+    Err(e) => assert_true(e.contains("[workspace-bin-unverified]"))
+    Ok(p) => abort("expected rejection for unverified legacy_rel, got \{p}")
+  }
   let rc2_dbg = path_join(
     fake_root,
     "libs/adapter/_build/native/debug/build/hoskinson/agentic_adapter/cmd/cmd.exe",
   )
   ignore(write_file_str_atomic(rc2_dbg, "#!/bin/sh\nexit 0\n"))
   assert_true(chmod_path(rc2_dbg, 0o755))
-  assert_eq(
-    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
-    Ok(realpath_or(rc2_dbg)),
-  )
+  match resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) {
+    Err(e) => assert_true(e.contains("[workspace-bin-unverified]"))
+    Ok(p) => abort("expected rejection for unverified rc2_dbg, got \{p}")
+  }
   let rc2_rel = path_join(
     fake_root,
     "libs/adapter/_build/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
   )
   ignore(write_file_str_atomic(rc2_rel, "#!/bin/sh\nexit 0\n"))
   assert_true(chmod_path(rc2_rel, 0o755))
-  assert_eq(
-    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
-    Ok(realpath_or(rc2_rel)),
-  )
+  match resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) {
+    Err(e) => assert_true(e.contains("[workspace-bin-unverified]"))
+    Ok(p) => abort("expected rejection for unverified rc2_rel, got \{p}")
+  }
 
-  // Explicit SELUNE_ADAPTER_BIN must be executable: inert file fails closed; executable beats workspace binaries.
+  // Explicit SELUNE_ADAPTER_BIN override (both inert and chmod +x unverified script,
+  // plus /usr/bin/false and /usr/bin/true) MUST be rejected before execution.
   let env_override = path_join(tmp, "override-adapter.exe")
   ignore(write_file_str_atomic(env_override, "#!/bin/sh\nexit 0\n"))
   assert_true(chmod_path(env_override, 0o644))
-  assert_true(
-    resolve_adapter_runner_bin_with(fake_root, Some(env_override), fake_scratch)
-    is Err(_),
-  )
+  match
+    resolve_adapter_runner_bin_with(fake_root, Some(env_override), fake_scratch) {
+    Err(e) => assert_true(e.contains("[workspace-bin-unverified]"))
+    Ok(p) => abort("expected rejection for inert override, got \{p}")
+  }
   assert_true(chmod_path(env_override, 0o755))
-  assert_eq(
-    resolve_adapter_runner_bin_with(fake_root, Some(env_override), fake_scratch),
-    Ok(realpath_or(env_override)),
+  match
+    resolve_adapter_runner_bin_with(fake_root, Some(env_override), fake_scratch) {
+    Err(e) => assert_true(e.contains("[workspace-bin-unverified]"))
+    Ok(p) => abort("expected rejection for unverified chmod+x override, got \{p}")
+  }
+  for sys_bin in ["/usr/bin/false", "/usr/bin/true"] {
+    match
+      resolve_adapter_runner_bin_with(fake_root, Some(sys_bin), fake_scratch) {
+      Err(e) => assert_true(e.contains("[workspace-bin-unverified]"))
+      Ok(p) => abort("expected rejection for \{sys_bin}, got \{p}")
+    }
+  }
+}
+
+///|
+test "SF90-13 fu: reject caller-selected /usr/bin/false, /usr/bin/true, and unrelated conventional _build CLI before execution; accept verified workspace build" {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-sf90-13-fu-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  let orig_adapter_bin = get_env_opt("SELUNE_ADAPTER_BIN")
+  let orig_cells_bin = get_env_opt("SELUNE_CELLS_BIN")
+  let orig_platform_root = get_env_opt("SELUNE_PLATFORM_ROOT")
+  defer {
+    cleanup_workspace_cmd_built_bins()
+    match orig_adapter_bin {
+      Some(v) => ignore(c_test_setenv(cstr("SELUNE_ADAPTER_BIN"), cstr(v)))
+      None => ignore(c_test_unsetenv(cstr("SELUNE_ADAPTER_BIN")))
+    }
+    match orig_cells_bin {
+      Some(v) => ignore(c_test_setenv(cstr("SELUNE_CELLS_BIN"), cstr(v)))
+      None => ignore(c_test_unsetenv(cstr("SELUNE_CELLS_BIN")))
+    }
+    match orig_platform_root {
+      Some(v) => ignore(c_test_setenv(cstr("SELUNE_PLATFORM_ROOT"), cstr(v)))
+      None => ignore(c_test_unsetenv(cstr("SELUNE_PLATFORM_ROOT")))
+    }
+    ignore(rmtree(tmp))
+  }
+  ignore(c_test_unsetenv(cstr("SELUNE_ADAPTER_BIN")))
+  ignore(c_test_unsetenv(cstr("SELUNE_CELLS_BIN")))
+  ignore(c_test_unsetenv(cstr("SELUNE_PLATFORM_ROOT")))
+
+  let real_root = discover_platform_root()
+  let work_repo = path_join(tmp, "work-repo")
+  assert_true(mkdir_p(work_repo))
+  ignore(write_file_str_atomic(path_join(work_repo, "marker.txt"), "fu-ok\n"))
+  let pass_m = path_join(work_repo, "pass.adapter.json")
+  ignore(
+    write_file_str_atomic(
+      pass_m,
+      make_cli_adapter_manifest_json(
+        "[\"sh\",\"-c\",\"test -f marker.txt\"]",
+        "[\"sh\",\"-c\",\"grep -q fu-ok marker.txt\"]",
+      ),
+    ),
   )
+
+  // Probe 1 & 2: SELUNE_ADAPTER_BIN=/usr/bin/false and /usr/bin/true MUST be
+  // rejected BEFORE execution (no invalid runner JSON / child exit).
+  for bad_bin in ["/usr/bin/false", "/usr/bin/true"] {
+    assert_eq(c_test_setenv(cstr("SELUNE_ADAPTER_BIN"), cstr(bad_bin)), 0)
+    let (code_bad, out_bad) = dispatch_cli([
+      "--repo", work_repo, "validate", "--adapter", pass_m, "--timeout-s", "20",
+    ])
+    assert_eq(code_bad, 1)
+    assert_true(out_bad.contains("[workspace-bin-unverified]"))
+    assert_false(out_bad.contains("invalid JSON"))
+  }
+  ignore(c_test_unsetenv(cstr("SELUNE_ADAPTER_BIN")))
+
+  // Probe 4: SELUNE_CELLS_BIN=/usr/bin/false MUST be rejected BEFORE execution
+  // (never reaches cells_ctl exec / child exit 1).
+  assert_eq(c_test_setenv(cstr("SELUNE_CELLS_BIN"), cstr("/usr/bin/false")), 0)
+  let hub_bad = path_join(tmp, "hub-bad")
+  assert_true(mkdir_p(hub_bad))
+  match run_cells_ctl(hub_bad, ["init-hub", "--allow-nonempty"]) {
+    Err(e) => {
+      assert_true(e.contains("[workspace-bin-unverified]"))
+      assert_false(e.contains("cells_ctl failed (exit="))
+    }
+    Ok(_) => abort("expected SELUNE_CELLS_BIN=/usr/bin/false to be rejected")
+  }
+  ignore(c_test_unsetenv(cstr("SELUNE_CELLS_BIN")))
+
+  // Probe 3: Unrelated executable placed at conventional `_build` path in an
+  // isolated workspace checkout MUST be rejected BEFORE execution, MUST NOT
+  // execute, and MUST preserve the pre-existing `_build` directory; replacing
+  // it with the verified workspace binary succeeds.
+  let iso_root = path_join(tmp, "iso-root")
+  assert_true(mkdir_p(path_join(iso_root, "libs")))
+  match
+    exec_cmd([
+      "cp",
+      "-R",
+      path_join(real_root, "libs/adapter"),
+      path_join(iso_root, "libs/adapter"),
+    ]) {
+    Ok(r) if r.exit_code == 0 => ()
+    _ => abort("failed to copy libs/adapter into isolated checkout")
+  }
+  ignore(rmtree(path_join(iso_root, "libs/adapter/_build")))
+  match
+    exec_cmd([
+      "ln",
+      "-s",
+      path_join(real_root, "vendor"),
+      path_join(iso_root, "vendor"),
+    ]) {
+    Ok(r) if r.exit_code == 0 => ()
+    _ => abort("failed to symlink vendor into isolated checkout")
+  }
+  let poison_marker = path_join(tmp, "conv_build_ran.marker")
+  let conv_adapter = path_join(
+    iso_root,
+    "libs/adapter/_build/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
+  )
+  ignore(
+    write_file_str_atomic(
+      conv_adapter,
+      "#!/bin/sh\necho ran > '\{poison_marker}'\nexit 2\n",
+    ),
+  )
+  assert_true(chmod_path(conv_adapter, 0o755))
+  assert_eq(c_test_setenv(cstr("SELUNE_PLATFORM_ROOT"), cstr(iso_root)), 0)
+  let (code_conv, out_conv) = dispatch_cli([
+    "--repo", work_repo, "validate", "--adapter", pass_m, "--timeout-s", "20",
+  ])
+  assert_eq(code_conv, 1)
+  assert_true(out_conv.contains("[workspace-bin-unverified]"))
+  assert_false(out_conv.contains("invalid JSON"))
+  assert_false(path_exists_any(poison_marker))
+  // Pre-existing `_build` directory MUST remain intact!
+  assert_true(is_file_follow(conv_adapter))
+
+  // Positive control: replacing conventional `_build` candidate and env override
+  // with the verified workspace-built binary from this checkout passes!
+  ignore(rmtree(path_join(iso_root, "libs/adapter/_build")))
+  let verified_bin = match
+    resolve_adapter_runner_bin_with(iso_root, None, scratch_tmp_root()) {
+    Ok(b) => b
+    Err(e) => abort("verified workspace build failed: \{e}")
+  }
+  match read_file_bytes(verified_bin) {
+    Ok(bytes) => {
+      assert_true(mkdir_p(path_parent(conv_adapter)))
+      ignore(write_file_bytes_atomic(conv_adapter, bytes))
+      assert_true(chmod_path(conv_adapter, 0o755))
+      let verified_override = path_join(tmp, "verified-override.exe")
+      ignore(write_file_bytes_atomic(verified_override, bytes))
+      assert_true(chmod_path(verified_override, 0o755))
+      assert_eq(
+        resolve_adapter_runner_bin_with(iso_root, None, scratch_tmp_root()),
+        Ok(realpath_or(conv_adapter)),
+      )
+      assert_eq(
+        resolve_adapter_runner_bin_with(
+          iso_root,
+          Some(verified_override),
+          scratch_tmp_root(),
+        ),
+        Ok(realpath_or(verified_override)),
+      )
+    }
+    Err(e) => abort("failed to read verified binary: \{e}")
+  }
+  let (code_ok, out_ok) = dispatch_cli([
+    "--repo", work_repo, "validate", "--adapter", pass_m, "--timeout-s", "20",
+  ])
+  assert_eq(code_ok, 0)
+  let j_ok = parse_json_str(out_ok).unwrap()
+  assert_eq(jget_str(j_ok, "state"), Some("completed"))
+  assert_eq(jget_str(j_ok, "result"), Some("passed"))
 }
 
 ///|
