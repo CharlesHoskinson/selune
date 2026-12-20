@@ -746,12 +746,24 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
   ignore(
     run_capture(
       [
-        "mkdir", "-p", repo_dir + "/proofs/jasmin/proofs", stages_dir, att_dir,
+        "mkdir", "-p", repo_dir + "/libs/silverfire_mt",
+        repo_dir + "/proofs/jasmin/proofs", stages_dir, att_dir,
       ],
       ".",
       [],
     ),
   )
+  let pack_rel_live = "libs/silverfire_mt/crypto-domain-pack.json"
+  let pack_path_live = "../silverfire_mt/crypto-domain-pack.json"
+  let pack_bytes_live = @fs.read_file_to_bytes(pack_path_live) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read crypto-domain-pack.json")
+    }
+  }
+  @fs.write_bytes_to_file(repo_dir + "/" + pack_rel_live, pack_bytes_live) catch {
+    _ => ()
+  }
   let stage5_ec_rel = "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"
   let stage5_ec_bytes = @fs.read_file_to_bytes("../../" + stage5_ec_rel) catch {
     _ => {
@@ -767,9 +779,15 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
     repo_dir, "../../toolchain.lock",
   )
   ignore(init_tree)
-  ignore(run_capture(["git", "add", stage5_ec_rel], repo_dir, []))
   ignore(
-    run_capture(["git", "commit", "-q", "-m", "add stage5 ec"], repo_dir, []),
+    run_capture(["git", "add", pack_rel_live, stage5_ec_rel], repo_dir, []),
+  )
+  ignore(
+    run_capture(
+      ["git", "commit", "-q", "-m", "add canonical pack and stage5 ec"],
+      repo_dir,
+      [],
+    ),
   )
   let (_, tree_b, _) = run_capture(
     ["git", "rev-parse", "HEAD^{tree}"],
@@ -800,13 +818,6 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
   @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
 
   // Measure real crypto pack subject digest and build DISTINCT crypto-pack stage receipts
-  let pack_path_live = "../silverfire_mt/crypto-domain-pack.json"
-  let pack_bytes_live = @fs.read_file_to_bytes(pack_path_live) catch {
-    _ => {
-      host_rm_rf(tmp)
-      fail("cannot read crypto-domain-pack.json")
-    }
-  }
   let pack_sha_live = @ev.sha256_bytes_hex(pack_bytes_live)
 
   let stage_triples : Array[String] = []
@@ -1853,10 +1864,47 @@ test "W4-04 r3 CLI: reject all-L1 crypto chain, Stage 5 jasmin2ec extraction-onl
   let repo_dir = tmp + "/repo"
   let stages_dir = tmp + "/stages"
   let att_dir = tmp + "/attachments"
-  ignore(run_capture(["mkdir", "-p", repo_dir, stages_dir, att_dir], ".", []))
-  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
+  ignore(
+    run_capture(
+      [
+        "mkdir", "-p", repo_dir + "/libs/silverfire_mt", stages_dir, att_dir,
+      ],
+      ".",
+      [],
+    ),
+  )
+  let pack_path = "../silverfire_mt/crypto-domain-pack.json"
+  let pack_bytes = @fs.read_file_to_bytes(pack_path) catch { _ => b"" }
+  @fs.write_bytes_to_file(
+    repo_dir + "/libs/silverfire_mt/crypto-domain-pack.json",
+    pack_bytes,
+  ) catch {
+    _ => ()
+  }
+  let (init_tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
     repo_dir, "../../toolchain.lock",
   )
+  ignore(init_tree)
+  ignore(
+    run_capture(
+      ["git", "add", "libs/silverfire_mt/crypto-domain-pack.json"],
+      repo_dir,
+      [],
+    ),
+  )
+  ignore(
+    run_capture(
+      ["git", "commit", "-q", "-m", "commit canonical crypto pack"],
+      repo_dir,
+      [],
+    ),
+  )
+  let (_, tree_b, _) = run_capture(
+    ["git", "rev-parse", "HEAD^{tree}"],
+    repo_dir,
+    [],
+  )
+  let tree = trim_str(@utf8.decode_lossy(tree_b))
   let issuers = @ev.IssuerRegistry::new()
   issuers.register_master_coordinator("coord-v1")
   issuers.register_backend_lane("lane-v1")
@@ -1879,8 +1927,6 @@ test "W4-04 r3 CLI: reject all-L1 crypto chain, Stage 5 jasmin2ec extraction-onl
   let ro_path = tmp + "/run_open.json"
   @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
 
-  let pack_path = "../silverfire_mt/crypto-domain-pack.json"
-  let pack_bytes = @fs.read_file_to_bytes(pack_path) catch { _ => b"" }
   let pack_sha = @ev.sha256_bytes_hex(pack_bytes)
 
   // 1. All-L1 chain -> FAIL with Q14-07[stage-level-floor-not-met]
@@ -2428,13 +2474,20 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
   ignore(
     run_capture(
       [
-        "mkdir", "-p", repo_dir + "/proofs/jasmin/proofs",
-        repo_dir + "/stage5", stages_dir, att_dir,
+        "mkdir", "-p", repo_dir + "/libs/silverfire_mt",
+        repo_dir + "/proofs/jasmin/proofs", repo_dir + "/stage5", stages_dir,
+        att_dir,
       ],
       ".",
       [],
     ),
   )
+  let pack_rel = "libs/silverfire_mt/crypto-domain-pack.json"
+  let pack_path = "../silverfire_mt/crypto-domain-pack.json"
+  let pack_bytes = @fs.read_file_to_bytes(pack_path) catch { _ => b"" }
+  @fs.write_bytes_to_file(repo_dir + "/" + pack_rel, pack_bytes) catch {
+    _ => ()
+  }
   let stage5_ec_rel = "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"
   let real_ec_bytes = @fs.read_file_to_bytes("../../" + stage5_ec_rel) catch {
     _ => {
@@ -2455,16 +2508,20 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
   let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
     repo_dir, "../../toolchain.lock",
   )
-  // Commit both real Secp256k1_fp_proof.ec and Astra's stage5/unrelated_subject.ec cleanly
+  // Commit canonical pack, real Secp256k1_fp_proof.ec, and Astra's stage5/unrelated_subject.ec cleanly
   ignore(
     run_capture(
-      ["git", "add", stage5_ec_rel, "stage5/unrelated_subject.ec"],
+      ["git", "add", pack_rel, stage5_ec_rel, "stage5/unrelated_subject.ec"],
       repo_dir,
       [],
     ),
   )
   ignore(
-    run_capture(["git", "commit", "-q", "-m", "add stage5 ec"], repo_dir, []),
+    run_capture(
+      ["git", "commit", "-q", "-m", "add canonical pack and stage5 ec"],
+      repo_dir,
+      [],
+    ),
   )
   let (_, tree_b, _) = run_capture(
     ["git", "rev-parse", "HEAD^{tree}"],
@@ -2498,8 +2555,6 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
   let ro_path = tmp + "/run_open.json"
   @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
 
-  let pack_path = "../silverfire_mt/crypto-domain-pack.json"
-  let pack_bytes = @fs.read_file_to_bytes(pack_path) catch { _ => b"" }
   let pack_sha = @ev.sha256_bytes_hex(pack_bytes)
 
   let run_variant = fn(
@@ -2665,5 +2720,290 @@ test "W4-04 fu CLI: reject Stage 5 Evidence row STAGE-EV-stage-2 and command ['e
   )
   assert_eq(rc_nogoal, 1)
   assert_true(out_nogoal.contains("Q14-07[stage-evidence-input-mismatch]"))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W4-04 fu3 CLI: reject uncommitted replacement --pack and git repo missing committed crypto-domain-pack.json" {
+  let tmp = match host_mkdtemp("mars-w404-fu3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let repo_missing = tmp + "/repo-missing"
+  let stages_dir = tmp + "/stages"
+  let att_dir = tmp + "/att"
+  ignore(
+    run_capture(
+      [
+        "mkdir", "-p", repo_dir + "/libs/silverfire_mt",
+        repo_dir + "/proofs/jasmin/proofs", repo_dir + "/stage5",
+        repo_missing + "/proofs/jasmin/proofs", stages_dir, att_dir,
+      ],
+      ".",
+      [],
+    ),
+  )
+  let pack_rel = "libs/silverfire_mt/crypto-domain-pack.json"
+  let stage5_ec_rel = "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"
+  let canonical_pack_bytes = @fs.read_file_to_bytes("../silverfire_mt/crypto-domain-pack.json") catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read canonical crypto-domain-pack.json")
+    }
+  }
+  let real_ec_bytes = @fs.read_file_to_bytes("../../" + stage5_ec_rel) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read committed Secp256k1_fp_proof.ec")
+    }
+  }
+  let unrelated_ec = "lemma unrelated_subject : 1 = 1. proof. trivial. qed.\n"
+  @fs.write_bytes_to_file(repo_dir + "/" + pack_rel, canonical_pack_bytes) catch {
+    _ => ()
+  }
+  @fs.write_bytes_to_file(repo_dir + "/" + stage5_ec_rel, real_ec_bytes) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    repo_dir + "/stage5/unrelated_subject.ec",
+    unrelated_ec,
+  ) catch {
+    _ => ()
+  }
+  let (_, tc_dig) = q14_cli_wb_init_clean_git_repo(
+    repo_dir, "../../toolchain.lock",
+  )
+  ignore(
+    run_capture(
+      ["git", "add", pack_rel, stage5_ec_rel, "stage5/unrelated_subject.ec"],
+      repo_dir,
+      [],
+    ),
+  )
+  ignore(
+    run_capture(
+      ["git", "commit", "-q", "-m", "commit canonical pack and stage5 files"],
+      repo_dir,
+      [],
+    ),
+  )
+  let (_, tree_b, _) = run_capture(
+    ["git", "rev-parse", "HEAD^{tree}"],
+    repo_dir,
+    [],
+  )
+  let clean_tree = trim_str(@utf8.decode_lossy(tree_b))
+
+  let real_ec_sha = @ev.sha256_bytes_hex(real_ec_bytes)
+  let unrelated_ec_sha = @ev.sha256_utf8_hex(unrelated_ec)
+
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  issuers.register_backend_lane("lane-v1")
+
+  let build_and_run = fn(
+    prefix : String,
+    target_repo : String,
+    target_tree : String,
+    target_tc : String,
+    pack_file : String,
+    pack_raw : Bytes,
+    s5_rel : String,
+    s5_sha : String,
+    s5_goal : String,
+  ) -> (Int, String) {
+    let ro = @ev.issue_run_open_receipt(
+      issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+      registry=issuers,
+      tree=target_tree,
+      toolchain_digest=target_tc,
+      checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+      row="RUN-OPEN-W404-FU3-" + prefix,
+      target="silverfire-v1.0.0",
+      claim="v1-stages-w404-fu3-" + prefix,
+      budget="fixed-budget",
+      min_requirements_sha256=@checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+      limits=q14_cli_wb_limits(),
+      provenance=q14_cli_wb_prov("mars1"),
+    ).unwrap()
+    let ro_bytes = ro.to_canonical_bytes()
+    let ro_env = @ev.sha256_bytes_hex(ro_bytes)
+    let ro_path = tmp + "/run_open_" + prefix + ".json"
+    @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
+    let pack_sha = @ev.sha256_bytes_hex(pack_raw)
+    let triples : Array[String] = []
+    let mut parent = ro.receipt_sha256()
+    let mut parent_env = ro_env
+    for st in @checker.v1_crypto_six_stage_ids() {
+      let (bk, tl) = q14_cli_wb_crypto_backend_tool(st)
+      let (lvl, res_st) = q14_cli_wb_crypto_stage_floor(st)
+      let ev_cmd = if st == "stage-5" {
+        ["easycrypt", s5_rel]
+      } else {
+        [tl, "verify", st]
+      }
+      let ev_reads : Array[@ev.ReadEntry] = [
+        { path: "crypto-domain-pack.json", sha256: pack_sha },
+      ]
+      if st == "stage-5" {
+        ev_reads.push({ path: s5_rel, sha256: s5_sha })
+      }
+      let ev_exts : Array[@ev.ExtensionSlot] = [
+        { key: "x-pipeline.stage", value: @ev.ExtString(st) },
+        {
+          key: "x-stage.subject-id",
+          value: @ev.ExtString("selune-crypto-mt"),
+        },
+        { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+        { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+      ]
+      if st == "stage-5" {
+        ev_exts.push({
+          key: "x-stage.equiv-goal",
+          value: @ev.ExtString(s5_goal),
+        })
+      }
+      let ev_rec = @ev.ReceiptV2::create(
+        kind=@ev.Evidence,
+        result=res_st,
+        evidence_level=lvl,
+        tree=target_tree,
+        dirty_count=0,
+        row="STAGE-EV-" + st,
+        method_name=q14_cli_wb_stage_method(st, bk),
+        backend=bk,
+        checker_digest=@ev.sha256_utf8_hex("stage-ev-w404-fu3-" + prefix + "-" + st),
+        toolchain_digest=target_tc,
+        limits=q14_cli_wb_limits(),
+        reads=ev_reads,
+        attachments=[],
+        per_goal_axioms=[],
+        named_assumptions=[],
+        issuer={ id: "lane-v1", role: @ev.BackendLane },
+        provenance={ ..q14_cli_wb_prov(tl), command: ev_cmd },
+        extensions=ev_exts,
+      ).unwrap()
+      let ev_raw = ev_rec.to_canonical_bytes()
+      let ev_sha = @ev.sha256_bytes_hex(ev_raw)
+      @fs.write_bytes_to_file(att_dir + "/" + ev_sha + ".json", ev_raw) catch {
+        _ => ()
+      }
+      let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
+        stages_dir,
+        att_dir,
+        prefix,
+        st,
+        parent,
+        ev_sha,
+        target_tree,
+        target_tc,
+        "selune-crypto-mt",
+        pack_sha,
+        ro_env,
+        parent_env,
+        bk,
+        tl,
+        "crypto-domain-pack.json",
+        evidence_level=lvl,
+        result=res_st,
+      )
+      triples.push(st + "=" + sp + "=" + senv)
+      parent = sdig
+      parent_env = senv
+    }
+    let args : Array[String] = [
+      "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
+      pack_file, "--run-open", ro_path, "--expected-run-open-envelope", ro_env,
+      "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+      "backend:lane-v1", "--attachments-dir", att_dir, "--repo-root", target_repo,
+    ]
+    for tr in triples {
+      args.push("--stage-receipt")
+      args.push(tr)
+    }
+    exec_mars_inproc(args)
+  }
+
+  // 1. Positive baseline: canonical committed pack passes (rc=0)
+  let (rc_pos, out_pos) = build_and_run(
+    "pos",
+    repo_dir,
+    clean_tree,
+    tc_dig,
+    repo_dir + "/" + pack_rel,
+    canonical_pack_bytes,
+    stage5_ec_rel,
+    real_ec_sha,
+    "sfj_k1_fp_mul_spec",
+  )
+  assert_eq(rc_pos, 0)
+  assert_true(out_pos.contains("\"ok\":true"))
+
+  // 2. Astra W4-04 fu2 reproduction: uncommitted replacement --pack outside git tree
+  // changing ONLY Stage 5 contract_path, contract_sha256, and expected_goal to stage5/unrelated_subject.ec
+  let canonical_pack_json = @utf8.decode_lossy(canonical_pack_bytes)
+  let replacement_pack_json = canonical_pack_json
+    .replace(old=stage5_ec_rel, new="stage5/unrelated_subject.ec")
+    .replace(old=real_ec_sha, new=unrelated_ec_sha)
+    .replace(old="sfj_k1_fp_mul_spec", new="unrelated_subject")
+  assert_true(replacement_pack_json != canonical_pack_json)
+  let replacement_pack_bytes = @utf8.encode(replacement_pack_json)
+  let replacement_pack_path = tmp + "/replacement-crypto-domain-pack.json"
+  @fs.write_bytes_to_file(replacement_pack_path, replacement_pack_bytes) catch {
+    _ => ()
+  }
+  let (rc_repl, out_repl) = build_and_run(
+    "repl",
+    repo_dir,
+    clean_tree,
+    tc_dig,
+    replacement_pack_path,
+    replacement_pack_bytes,
+    "stage5/unrelated_subject.ec",
+    unrelated_ec_sha,
+    "unrelated_subject",
+  )
+  assert_eq(rc_repl, 1)
+  assert_true(out_repl.contains("Q14-07[pack-git-tree-mismatch]"))
+  assert_true(out_repl.contains("\"declared_stages\":[]"))
+  assert_true(out_repl.contains("\"verified_stages\":[]"))
+
+  // 3. Clean temp git repo missing libs/silverfire_mt/crypto-domain-pack.json -> fail closed
+  @fs.write_bytes_to_file(repo_missing + "/" + stage5_ec_rel, real_ec_bytes) catch {
+    _ => ()
+  }
+  let (_, tc_missing) = q14_cli_wb_init_clean_git_repo(
+    repo_missing, "../../toolchain.lock",
+  )
+  ignore(run_capture(["git", "add", stage5_ec_rel], repo_missing, []))
+  ignore(
+    run_capture(
+      ["git", "commit", "-q", "-m", "commit stage5 ec without pack"],
+      repo_missing,
+      [],
+    ),
+  )
+  let (_, tree_mb, _) = run_capture(
+    ["git", "rev-parse", "HEAD^{tree}"],
+    repo_missing,
+    [],
+  )
+  let missing_tree = trim_str(@utf8.decode_lossy(tree_mb))
+  let (rc_miss, out_miss) = build_and_run(
+    "miss",
+    repo_missing,
+    missing_tree,
+    tc_missing,
+    "../silverfire_mt/crypto-domain-pack.json",
+    canonical_pack_bytes,
+    stage5_ec_rel,
+    real_ec_sha,
+    "sfj_k1_fp_mul_spec",
+  )
+  assert_eq(rc_miss, 1)
+  assert_true(out_miss.contains("Q14-07[pack-git-tree-missing]"))
+  assert_true(out_miss.contains("\"declared_stages\":[]"))
+  assert_true(out_miss.contains("\"verified_stages\":[]"))
   host_rm_rf(tmp)
 }

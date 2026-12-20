@@ -1623,30 +1623,62 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
             )
         }
         let pack_json = @utf8.decode_lossy(pack_bytes)
-        let rs = @ev.ReadStore::new()
-        rs.put_unverified_raw("crypto-domain-pack.json", pack_bytes)
-        rs.put_unverified_raw(
-          "libs/silverfire_mt/crypto-domain-pack.json",
-          pack_bytes,
+        let (git_pack_rc, git_pack_bytes, _) = run_capture(
+          [
+            "git",
+            "cat-file",
+            "blob",
+            live_tree + ":libs/silverfire_mt/crypto-domain-pack.json",
+          ],
+          resolved_root,
+          [],
         )
-        if q14_cli_is_safe_rel_path(pack_path) {
-          rs.put_unverified_raw(pack_path, pack_bytes)
+        let committed_git_pack_bytes : Bytes? = if git_pack_rc == 0 &&
+          git_pack_bytes.length() > 0 {
+          Some(git_pack_bytes)
+        } else {
+          None
         }
-        let read_roots : Array[String] = []
-        if reads_dir != "" {
-          read_roots.push(reads_dir)
+        let pack_matches_git = match committed_git_pack_bytes {
+          Some(git_bytes) => {
+            let git_sha = @ev.sha256_bytes_hex(git_bytes)
+            @ev.constant_time_eq_bytes(
+              @utf8.encode(@ev.sha256_bytes_hex(pack_bytes)),
+              @utf8.encode(git_sha),
+            ) &&
+            @ev.constant_time_eq_bytes(
+              @utf8.encode(@ev.sha256_utf8_hex(pack_json)),
+              @utf8.encode(git_sha),
+            )
+          }
+          None => false
         }
-        read_roots.push(resolved_root)
-        q14_cli_populate_pack_contract_reads(pack_json, read_roots, rs)
-        match ro_bytes {
-          Some(rb) => q14_cli_populate_reads_from_receipt(rb, read_roots, rs)
-          None => ()
-        }
-        for sub in subs {
-          q14_cli_populate_reads_from_receipt(sub.receipt_bytes, read_roots, rs)
-        }
-        for att_raw in loaded_att_raws {
-          q14_cli_populate_reads_from_receipt(att_raw, read_roots, rs)
+        let rs = @ev.ReadStore::new()
+        if pack_matches_git {
+          rs.put_unverified_raw("crypto-domain-pack.json", pack_bytes)
+          rs.put_unverified_raw(
+            "libs/silverfire_mt/crypto-domain-pack.json",
+            pack_bytes,
+          )
+          if q14_cli_is_safe_rel_path(pack_path) {
+            rs.put_unverified_raw(pack_path, pack_bytes)
+          }
+          let read_roots : Array[String] = []
+          if reads_dir != "" {
+            read_roots.push(reads_dir)
+          }
+          read_roots.push(resolved_root)
+          q14_cli_populate_pack_contract_reads(pack_json, read_roots, rs)
+          match ro_bytes {
+            Some(rb) => q14_cli_populate_reads_from_receipt(rb, read_roots, rs)
+            None => ()
+          }
+          for sub in subs {
+            q14_cli_populate_reads_from_receipt(sub.receipt_bytes, read_roots, rs)
+          }
+          for att_raw in loaded_att_raws {
+            q14_cli_populate_reads_from_receipt(att_raw, read_roots, rs)
+          }
         }
         let res = @checker.check_v1_crypto_pack_six_stages(
           pack_json,
@@ -1659,6 +1691,9 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
           gv,
           att,
           read_store=Some(rs),
+          committed_git_pack_bytes~,
+          require_committed_git_pack=true,
+          supplied_pack_bytes=Some(pack_bytes),
         )
         let out = "{\"command\":\"check-v1-scope\",\"mode\":\"crypto-pack-stages\",\"ok\":" +
           (if res.ok { "true" } else { "false" }) +

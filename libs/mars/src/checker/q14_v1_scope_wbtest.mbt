@@ -4120,3 +4120,294 @@ test "W4-04 fu2: Stage 5 binds contract_path, contract_sha256, and expected_goal
   assert_true(res_pos.ok)
   assert_eq(res_pos.verified_stages.length(), 7)
 }
+
+///|
+test "W4-04 fu3 pure: bind pack bytes to committed Git tree before deriving Stage 5 expectations" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("c")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-w404-fu3")
+  let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+  )
+  let contract_path = "proofs/jasmin/proofs/Secp256k1_fp_proof.ec"
+  let contract_sha = @ev.sha256_utf8_hex(q14_wb_nontrivial_stage5_ec)
+  let expected_goal = "sfj_k1_fp_mul_spec"
+  let unrelated_ec = "lemma unrelated_subject : 1 = 1. proof. trivial. qed.\n"
+  let unrelated_sha = @ev.sha256_utf8_hex(unrelated_ec)
+
+  let make_pack = fn(c_path : String, c_sha : String, c_goal : String) -> String {
+    "{\n" +
+    "  \"schema\": \"silverfire-domain-pack/1\",\n" +
+    "  \"pack_name\": \"selune-crypto-mt\",\n" +
+    "  \"version\": \"1.0.0\",\n" +
+    "  \"license\": \"Apache-2.0\",\n" +
+    "  \"pipeline_stages\": [\n" +
+    "    { \"stage_id\": \"stage-1\", \"gate_id\": \"CAG-MT-01\", \"backend\": \"differential-test\", \"lattice_floor\": \"L0\", \"parent_stage\": \"run-open\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-2\", \"gate_id\": \"CAG-MT-02\", \"backend\": \"cbmc\", \"lattice_floor\": \"L1\", \"parent_stage\": \"stage-1\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-3\", \"gate_id\": \"CAG-MT-03\", \"backend\": \"moon_prove\", \"lattice_floor\": \"L2\", \"parent_stage\": \"stage-2\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-4a\", \"gate_id\": \"CAG-MT-04A\", \"backend\": \"moon_prove\", \"lattice_floor\": \"L2\", \"parent_stage\": \"stage-3\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-4b\", \"gate_id\": \"CAG-MT-04B\", \"backend\": \"benchmark\", \"lattice_floor\": \"L0\", \"parent_stage\": \"stage-4a\", \"required\": true },\n" +
+    "    { \"stage_id\": \"stage-5\", \"gate_id\": \"CAG-MT-05\", \"backend\": \"easycrypt\", \"lattice_floor\": \"L2\", \"parent_stage\": \"stage-4b\", \"required\": true, \"contract_path\": \"" +
+    c_path +
+    "\", \"contract_sha256\": \"" +
+    c_sha +
+    "\", \"expected_goal\": \"" +
+    c_goal +
+    "\" },\n" +
+    "    { \"stage_id\": \"stage-6\", \"gate_id\": \"CAG-MT-06\", \"backend\": \"benchmark\", \"lattice_floor\": \"L0\", \"parent_stage\": \"stage-5\", \"required\": true }\n" +
+    "  ]\n" +
+    "}\n"
+  }
+
+  let canonical_pack = make_pack(contract_path, contract_sha, expected_goal)
+  let canonical_bytes = @utf8.encode(canonical_pack)
+  let replacement_pack = make_pack(
+    "stage5/unrelated_subject.ec", unrelated_sha, "unrelated_subject",
+  )
+  let replacement_bytes = @utf8.encode(replacement_pack)
+
+  let rs = @ev.ReadStore::new()
+  let canon_rd = rs.store_utf8(path="crypto-domain-pack.json", canonical_pack)
+  let repl_rd = rs.store_utf8(
+    path="replacement-pack.json",
+    replacement_pack,
+  )
+  let real_ec_rd = rs.store_utf8(path=contract_path, q14_wb_nontrivial_stage5_ec)
+  let unrel_ec_rd = rs.store_utf8(
+    path="stage5/unrelated_subject.ec",
+    unrelated_ec,
+  )
+
+  let build_chain = fn(
+    pack_str : String,
+    p_rd : @ev.ReadEntry,
+    s5_rel : String,
+    s5_rd : @ev.ReadEntry,
+    s5_goal : String,
+  ) -> Array[V1StageReceiptSubmission] {
+    let pack_sha = compute_v1_crypto_pack_subject_digest(pack_str)
+    let subs : Array[V1StageReceiptSubmission] = []
+    let mut parent = ro_dig
+    let mut parent_env = ro_env
+    for st in v1_crypto_six_stage_ids() {
+      let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+      let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+      let ev_cmd = if st == "stage-5" {
+        ["easycrypt", s5_rel]
+      } else {
+        [tl, "verify", st]
+      }
+      let ev_reads = if st == "stage-5" { [p_rd, s5_rd] } else { [p_rd] }
+      let exts : Array[@ev.ExtensionSlot] = [
+        { key: "x-pipeline.stage", value: @ev.ExtString(st) },
+        {
+          key: "x-stage.subject-id",
+          value: @ev.ExtString("selune-crypto-mt"),
+        },
+        { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+        { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+      ]
+      if st == "stage-5" {
+        exts.push({ key: "x-stage.equiv-goal", value: @ev.ExtString(s5_goal) })
+      }
+      let ev_r = @ev.ReceiptV2::create(
+        kind=@ev.Evidence,
+        result=res_st,
+        evidence_level=lvl,
+        tree~,
+        dirty_count=0,
+        row="STAGE-EV-" + st,
+        method_name=q14_wb_stage_method(st, bk),
+        backend=bk,
+        checker_digest=q14_wb_sha64("stage-checker-w404-fu3-" + st),
+        toolchain_digest=tc_dig,
+        limits=q14_wb_limits(),
+        reads=ev_reads,
+        attachments=[],
+        per_goal_axioms=[],
+        named_assumptions=[],
+        issuer={ id: "lane-v1", role: @ev.BackendLane },
+        provenance={ ..q14_wb_prov(tl), command: ev_cmd },
+        extensions=exts,
+      ).unwrap()
+      let ev_raw = ev_r.to_canonical_bytes()
+      let ev_sha = @ev.sha256_bytes_hex(ev_raw)
+      att.put_unverified_raw(ev_sha, ev_raw)
+      let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+        st,
+        parent,
+        ev_sha,
+        tree,
+        tc_dig,
+        att,
+        subject_id="selune-crypto-mt",
+        subject_sha256=pack_sha,
+        run_open_env=ro_env,
+        parent_env~,
+        backend=bk,
+        tool=tl,
+        reads=[p_rd],
+        evidence_level=lvl,
+        result=res_st,
+      )
+      subs.push({
+        stage_id: st,
+        receipt_bytes: raw,
+        expected_envelope_sha256: env,
+      })
+      parent = dig
+      parent_env = env
+    }
+    subs
+  }
+
+  let canon_chain = build_chain(
+    canonical_pack, canon_rd, contract_path, real_ec_rd, expected_goal,
+  )
+  let repl_chain = build_chain(
+    replacement_pack, repl_rd, "stage5/unrelated_subject.ec", unrel_ec_rd, "unrelated_subject",
+  )
+
+  // 1. Positive: matching committed Git pack bytes passes
+  let res_ok = check_v1_crypto_pack_six_stages(
+    canonical_pack,
+    Some(ro_raw),
+    ro_env,
+    canon_chain,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(canonical_bytes),
+    require_committed_git_pack=true,
+    supplied_pack_bytes=Some(canonical_bytes),
+  )
+  assert_true(res_ok.ok)
+  assert_eq(res_ok.verified_stages.length(), 7)
+
+  // 2. Replacement pack with Stage 5 changed -> fail closed BEFORE deriving Stage 5 expectations
+  let res_repl = check_v1_crypto_pack_six_stages(
+    replacement_pack,
+    Some(ro_raw),
+    ro_env,
+    repl_chain,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(canonical_bytes),
+    require_committed_git_pack=true,
+    supplied_pack_bytes=Some(replacement_bytes),
+  )
+  assert_false(res_repl.ok)
+  assert_eq(res_repl.verdict, Failed)
+  assert_eq(res_repl.declared_stages.length(), 0)
+  assert_eq(res_repl.verified_stages.length(), 0)
+  assert_eq(res_repl.missing_stages.length(), 7)
+  assert_true(
+    res_repl.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[pack-git-tree-mismatch]") }),
+  )
+
+  // 3. Even with require_committed_git_pack=false, supplying committed_git_pack_bytes enforces equality
+  let res_repl_opt = check_v1_crypto_pack_six_stages(
+    replacement_pack,
+    Some(ro_raw),
+    ro_env,
+    repl_chain,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(canonical_bytes),
+  )
+  assert_false(res_repl_opt.ok)
+  assert_eq(res_repl_opt.declared_stages.length(), 0)
+  assert_true(
+    res_repl_opt.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[pack-git-tree-mismatch]") }),
+  )
+
+  // 4. Raw supplied_pack_bytes mismatch even if pack_json matches -> fail closed
+  let res_raw_diff = check_v1_crypto_pack_six_stages(
+    canonical_pack,
+    Some(ro_raw),
+    ro_env,
+    canon_chain,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(canonical_bytes),
+    require_committed_git_pack=true,
+    supplied_pack_bytes=Some(replacement_bytes),
+  )
+  assert_false(res_raw_diff.ok)
+  assert_true(
+    res_raw_diff.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[pack-git-tree-mismatch]") }),
+  )
+
+  // 5. Missing committed Git pack with require_committed_git_pack=true -> Q14-07[pack-git-tree-missing]
+  let res_missing = check_v1_crypto_pack_six_stages(
+    canonical_pack,
+    Some(ro_raw),
+    ro_env,
+    canon_chain,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=None,
+    require_committed_git_pack=true,
+    supplied_pack_bytes=Some(canonical_bytes),
+  )
+  assert_false(res_missing.ok)
+  assert_eq(res_missing.declared_stages.length(), 0)
+  assert_eq(res_missing.verified_stages.length(), 0)
+  assert_eq(res_missing.missing_stages.length(), 7)
+  assert_true(
+    res_missing.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[pack-git-tree-missing]") }),
+  )
+
+  // 6. Empty committed Git pack bytes -> Q14-07[pack-git-tree-missing]
+  let res_empty = check_v1_crypto_pack_six_stages(
+    canonical_pack,
+    Some(ro_raw),
+    ro_env,
+    canon_chain,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(b""),
+    require_committed_git_pack=false,
+    supplied_pack_bytes=Some(canonical_bytes),
+  )
+  assert_false(res_empty.ok)
+  assert_true(
+    res_empty.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[pack-git-tree-missing]") }),
+  )
+}

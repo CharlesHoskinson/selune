@@ -115,7 +115,7 @@ pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[S
 
 pub fn check_v1_core_zero_crypto_closure(Array[String], Array[V1ModuleGraphNode], discovery_errors? : Array[String]) -> V1CoreClosureResult
 
-pub fn check_v1_crypto_pack_six_stages(String, Bytes?, String, Array[V1StageReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1CryptoPackStagesResult
+pub fn check_v1_crypto_pack_six_stages(String, Bytes?, String, Array[V1StageReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?, committed_git_pack_bytes? : Bytes?, require_committed_git_pack? : Bool, supplied_pack_bytes? : Bytes?) -> V1CryptoPackStagesResult
 
 pub fn check_v1_noncrypto_stage5_easycrypt_spec(String, String, Bool, String, String?, V1ModuleGraphNode) -> V1Stage5EasyCryptSpecResult
 

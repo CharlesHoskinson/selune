@@ -4176,11 +4176,20 @@ fn q14_verify_stage_receipt_chain(
 }
 
 ///|
+fn q14_ct_eq_str(a : String, b : String) -> Bool {
+  @ev.constant_time_eq_bytes(@utf8.encode(a), @utf8.encode(b))
+}
+
+///|
 /// Verify `Q14-07`: crypto domain pack declares all 6 pipeline stages (`stage-1`,
 /// `stage-2`, `stage-3`, `stage-4a`, `stage-4b`, `stage-5`, `stage-6`) AND all 7
 /// checkpoints carry verified subject-bound chained `Gate` `ReceiptV2`s rooted
 /// at `run-open` with distinct evidence digests, non-empty subject-bound reads,
 /// and stage-matching backend/tool (`W4-04`).
+/// When `require_committed_git_pack` is set or `committed_git_pack_bytes` is
+/// supplied, binds the supplied pack digest to the verified Git tree blob
+/// `libs/silverfire_mt/crypto-domain-pack.json` BEFORE parsing pipeline stages
+/// or deriving Stage 5 expectations.
 /// Rejects omitted stages (such as `stage-4b` or `stage-6`) with
 /// `Q14-07[incomplete-stage-chain]`, and cross-subject/reused replay with
 /// `Q14-07[cross-subject-stage-replay]`.
@@ -4196,8 +4205,70 @@ pub fn check_v1_crypto_pack_six_stages(
   gate_verifier : @ev.GateVerifier,
   attachment_store : @ev.AttachmentStore,
   read_store? : @ev.ReadStore? = None,
+  committed_git_pack_bytes? : Bytes? = None,
+  require_committed_git_pack? : Bool = false,
+  supplied_pack_bytes? : Bytes? = None,
 ) -> V1CryptoPackStagesResult {
   let reasons : Array[String] = []
+  if require_committed_git_pack || (committed_git_pack_bytes is Some(_)) {
+    match committed_git_pack_bytes {
+      None => {
+        reasons.push(
+          "Q14-07[pack-git-tree-missing]: libs/silverfire_mt/crypto-domain-pack.json missing or unreadable from verified Git tree",
+        )
+        return {
+          ok: false,
+          verdict: Failed,
+          pack_name: "",
+          declared_stages: [],
+          verified_stages: [],
+          missing_stages: v1_crypto_six_stage_ids(),
+          reasons,
+        }
+      }
+      Some(git_bytes) =>
+        if git_bytes.length() == 0 {
+          reasons.push(
+            "Q14-07[pack-git-tree-missing]: libs/silverfire_mt/crypto-domain-pack.json missing or unreadable from verified Git tree",
+          )
+          return {
+            ok: false,
+            verdict: Failed,
+            pack_name: "",
+            declared_stages: [],
+            verified_stages: [],
+            missing_stages: v1_crypto_six_stage_ids(),
+            reasons,
+          }
+        } else {
+          let git_sha = @ev.sha256_bytes_hex(git_bytes)
+          let supplied_sha = match supplied_pack_bytes {
+            Some(sb) => @ev.sha256_bytes_hex(sb)
+            None => @ev.sha256_utf8_hex(pack_json)
+          }
+          let pack_json_sha = @ev.sha256_utf8_hex(pack_json)
+          if !q14_ct_eq_str(supplied_sha, git_sha) ||
+            !q14_ct_eq_str(pack_json_sha, git_sha) {
+            reasons.push(
+              "Q14-07[pack-git-tree-mismatch]: supplied --pack sha256 '" +
+              supplied_sha +
+              "' does not match verified Git tree blob libs/silverfire_mt/crypto-domain-pack.json sha256 '" +
+              git_sha +
+              "'",
+            )
+            return {
+              ok: false,
+              verdict: Failed,
+              pack_name: "",
+              declared_stages: [],
+              verified_stages: [],
+              missing_stages: v1_crypto_six_stage_ids(),
+              reasons,
+            }
+          }
+        }
+    }
+  }
   let mut pack_name = ""
   let mut pack_valid = false
   match parse_and_validate_domain_pack_json(pack_json) {
