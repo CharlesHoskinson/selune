@@ -247,7 +247,7 @@ pub fn evaluate_q02_graph(Array[Q02RowInput], Array[String]) -> Q02GraphResult
 
 pub fn evaluate_q04_gate(String, Array[(String, String)], Array[(String, String, Q04CoordinatorRowReport)], Map[String, Q04ClampedPlugin], Bool) -> Q04GateVerdict
 
-pub fn evaluate_q16_formal_qa_suite(Array[Q16ReceiptSubmission], Array[Q16UninstalledToolClaim], @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, expected_tree_oid~ : String, expected_dirty_count~ : Int32, expected_toolchain_digest~ : String, read_store? : @agentic_evidence.ReadStore?, run_ci_oracle? : Bool, ci_planted_fault_entries? : Array[PlantedFaultEntry]?, ci_expected_tsv? : String?, ci_simulate_forged_pass_boundary? : String?, ci_inject_stale_cache_poisoning? : Bool) -> Q16FormalQaReport
+pub fn evaluate_q16_formal_qa_suite(Array[Q16ReceiptSubmission], Array[Q16UninstalledToolClaim], @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, expected_tree_oid~ : String, expected_dirty_count~ : Int32, expected_toolchain_digest~ : String, read_store? : @agentic_evidence.ReadStore?, run_ci_oracle? : Bool) -> Q16FormalQaReport
 
 pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], String, String, expected_moon_binary_sha256? : String) -> FrozenBuildGateResult
 
@@ -420,6 +420,12 @@ pub fn q11_fixture_e4_failed_given_precedence(String) -> ReleaseLinkRequest
 pub fn q11_fixture_e4_owed_given_unknown(String) -> ReleaseLinkRequest
 
 pub fn q11_fixture_receipt_envelopes(Array[ReleaseLinkRow]) -> Array[(String, String)]
+
+pub fn q16_expected_control_method(String, String) -> String
+
+pub fn q16_expected_control_row(String, String) -> String
+
+pub fn q16_expected_negative_fault_id(String) -> String
 
 pub fn q16_required_installed_tools() -> Array[String]
 

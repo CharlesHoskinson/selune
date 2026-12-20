@@ -1663,19 +1663,59 @@ fn CiCachedOracleCacheDouble::lookup(
 }
 
 ///|
-/// Q11-21: Run cached-vs-fresh oracle comparison (`W3-06` + `W3-16`) by
-/// running real MARS obligations through BOTH `@ev.ReceiptCacheV2` (warm path)
-/// and independent clean `@syntax.parse_mars` + `check_document` execution
-/// (fresh path), measuring `cache_hits` and `cache_invalidations`.
-/// - Honest cache (`inject_stale_cache_poisoning == false`): `OB_1` hits the
-///   warm cache (`cache_hits == 1`), `OB_2` invalidates on modified `.mars`
-///   source (`cache_invalidations == 1`) and re-executes fresh independently;
-///   both paths agree (`divergence_count == 0`, `passed`).
-/// - Poisoned cache (`inject_stale_cache_poisoning == true`): injects the stale
-///   verified entry strictly into the private CI-only `CiCachedOracleCacheDouble`
-///   wrapper (never in production `libs/evidence`); lookup serves stale `Passed`
-///   while fresh MARS checking returns `Failed` -> comparator catches divergence
-///   (`divergence_count == 1`, `failed`).
+/// Independently execute a real multi-row MARS 1.0 ledger containing a
+/// dependency edge `OB_1 -> OB_2` (`OB_2` has `USES OB_1`) from source through
+/// `@syntax.parse_mars` and `check_document` (zero cached state, W4-08).
+fn q11_eval_mars_dep_ledger_fresh(
+  path : String,
+  ob1_body : String,
+  ob2_body : String,
+) -> (EvidenceVerdict, Array[String]) {
+  let combined = "mars 1.0\nmodule CacheDepLedger version 1.0.0\n\n" +
+    ob1_body +
+    "\n" +
+    ob2_body +
+    "\n"
+  let doc = @syntax.parse_mars(path, combined)
+  if !doc.diagnostics.is_empty() {
+    let codes : Array[String] = []
+    for d in doc.diagnostics {
+      codes.push(d.code)
+    }
+    return (Failed, codes)
+  }
+  let res = check_document(doc, CheckContext::empty())
+  let codes : Array[String] = []
+  for d in res.diagnostics {
+    codes.push(d.code)
+  }
+  if res.ok {
+    (Passed, codes)
+  } else {
+    (Failed, codes)
+  }
+}
+
+///|
+/// Q11-21: Run cached-vs-fresh oracle comparison (`W3-06` + `W3-16` + `W4-08`)
+/// by running real MARS obligations through BOTH `@ev.ReceiptCacheV2` (warm
+/// path) and independent clean `@syntax.parse_mars` + `check_document`
+/// execution (fresh path), measuring `cache_hits` and `cache_invalidations`.
+/// - `OB_0`: unchanged independent valid MARS obligation -> warm cache hit
+///   (`cache_hits == 1`).
+/// - `OB_1 -> OB_2`: real multi-row MARS ledger where `OB_2` `USES OB_1` and
+///   caches reads `[proofs/ob1_dep.mars, proofs/ob2.mars]` from fresh run 1
+///   (`Passed`). We then mutate ONLY `OB_1` (`subject n : Nat` -> `subject m :
+///   Int`) WITHOUT modifying `OB_2`'s source and WITHOUT clearing cached `OB_2`.
+///   - Fresh oracle on the mutated ledger fails with `MARS-E024` (`Failed`),
+///     genuinely diverging from the stale cached `OB_2` receipt (`Passed`).
+///   - Honest cache (`inject_stale_cache_poisoning == false`): detects the
+///     mutated dependency digest on `proofs/ob1_dep.mars` while `proofs/ob2.mars`
+///     is untouched, invalidates `OB_2` (`cache_invalidations == 1`), and
+///     re-executes fresh independently (`Failed` == `Failed`, `divergence_count == 0`).
+///   - Poisoned cache (`inject_stale_cache_poisoning == true`): serves the stale
+///     `Passed` receipt for `OB_2` while fresh MARS checking returns `Failed` ->
+///     comparator catches divergence (`divergence_count == 1`, `failed`).
 pub fn run_cached_against_fresh_oracle(
   tree_oid : String,
   inject_stale_cache_poisoning? : Bool = false,
@@ -1690,33 +1730,33 @@ pub fn run_cached_against_fresh_oracle(
   let att_store = @ev.AttachmentStore::new()
   let cache = CiCachedOracleCacheDouble::new()
 
-  // Obligation 1: real valid MARS obligation unchanged between warm & fresh checks
-  let ob1_path = "proofs/ob1.mars"
-  let ob1_src =
+  // Obligation 0: unchanged independent valid MARS obligation for warm cache hit check
+  let ob0_path = "proofs/ob0.mars"
+  let ob0_src =
     #|mars 1.0
-    #|module CacheOb1 version 1.0.0
-    #|requirement OB_1:
+    #|module CacheOb0 version 1.0.0
+    #|requirement OB_0:
     #|  status open
     #|  intent "Unchanged MARS obligation for warm cache hit check"
     #|end
     #|
-  let ob1_seed_verdict = q11_eval_mars_obligation_fresh(ob1_path, ob1_src)
-  let read_store_1 = @ev.ReadStore::new()
-  let r1_entry = read_store_1.store_utf8(path=ob1_path, ob1_src)
-  let rec1 = match
+  let ob0_seed_verdict = q11_eval_mars_obligation_fresh(ob0_path, ob0_src)
+  let read_store_0 = @ev.ReadStore::new()
+  let r0_entry = read_store_0.store_utf8(path=ob0_path, ob0_src)
+  let rec0 = match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
-      result=q11_evidence_verdict_to_ev_result(ob1_seed_verdict),
+      result=q11_evidence_verdict_to_ev_result(ob0_seed_verdict),
       evidence_level=@ev.L2,
       tree=tree_oid,
       dirty_count=0,
-      row="OB_1",
+      row="OB_0",
       method_name="mars-check",
       backend="mars1",
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
       limits={ timeout_s: 30, memory_mb: Some(512), cpu_cores: Some(1) },
-      reads=[r1_entry],
+      reads=[r0_entry],
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=[],
@@ -1733,16 +1773,16 @@ pub fn run_cached_against_fresh_oracle(
         cache_hits: 0,
         cache_invalidations: 0,
         entries: [],
-        violations: ["setup-error-rec1"],
+        violations: ["setup-error-rec0"],
       }
   }
-  let rec1_bytes = rec1.to_canonical_bytes()
-  let vr1 = match
+  let rec0_bytes = rec0.to_canonical_bytes()
+  let vr0 = match
     verifier.ingest_receipt_bytes(
-      rec1_bytes,
+      rec0_bytes,
       attachment_store=att_store,
-      expected_envelope_sha256=@ev.sha256_bytes_hex(rec1_bytes),
-      read_store=Some(read_store_1),
+      expected_envelope_sha256=@ev.sha256_bytes_hex(rec0_bytes),
+      read_store=Some(read_store_0),
     ) {
     Ok(v) => v
     Err(_) =>
@@ -1754,10 +1794,10 @@ pub fn run_cached_against_fresh_oracle(
         cache_hits: 0,
         cache_invalidations: 0,
         entries: [],
-        violations: ["ingest-error-vr1"],
+        violations: ["ingest-error-vr0"],
       }
   }
-  match cache.store("OB_1", vr1) {
+  match cache.store("OB_0", vr0) {
     Ok(_) => ()
     Err(_) =>
       return {
@@ -1768,23 +1808,50 @@ pub fn run_cached_against_fresh_oracle(
         cache_hits: 0,
         cache_invalidations: 0,
         entries: [],
-        violations: ["cache-store-error-vr1"],
+        violations: ["cache-store-error-vr0"],
       }
   }
 
-  // Obligation 2: real MARS obligation originally valid, then mutated to invalid MARS
+  // Real multi-row MARS dependency chain OB_1 -> OB_2 (OB_2 USES OB_1).
+  // Fresh run 1 succeeds (`Passed`); OB_2's cached receipt records BOTH its
+  // upstream dependency (`proofs/ob1_dep.mars`) and its own source (`proofs/ob2.mars`).
+  let ob1_dep_path = "proofs/ob1_dep.mars"
   let ob2_path = "proofs/ob2.mars"
-  let ob2_orig_src =
-    #|mars 1.0
-    #|module CacheOb2 version 1.0.0
-    #|requirement OB_2:
-    #|  status open
-    #|  intent "Original valid MARS obligation before mutation"
+  let dep_ledger_path = "proofs/cache_dep_ledger.mars"
+  let ob1_orig_body =
+    #|requirement OB_1:
+    #|  status stubbed
+    #|  subject n : `Nat`
+    #|  THE `p_ok` SHALL PROVE `0 <= n`
+    #|  trivial "Upstream dependency OB_1 exporting subject n : Nat"
     #|end
     #|
-  let ob2_seed_verdict = q11_eval_mars_obligation_fresh(ob2_path, ob2_orig_src)
+  let ob2_body =
+    #|requirement OB_2:
+    #|  status open
+    #|  USES OB_1
+    #|  subject n : `Nat`
+    #|  intent "Dependent obligation OB_2 consuming OB_1.n : Nat"
+    #|end
+    #|
+  let (ob2_seed_verdict, _) = q11_eval_mars_dep_ledger_fresh(
+    dep_ledger_path, ob1_orig_body, ob2_body,
+  )
+  if ob2_seed_verdict != Passed {
+    return {
+      ok: false,
+      verdict: Failed,
+      obligation_count: 0,
+      divergence_count: 1,
+      cache_hits: 0,
+      cache_invalidations: 0,
+      entries: [],
+      violations: ["seed-error-ob2-dep-ledger-not-passed"],
+    }
+  }
   let read_store_2_orig = @ev.ReadStore::new()
-  let r2_orig = read_store_2_orig.store_utf8(path=ob2_path, ob2_orig_src)
+  let r1_orig = read_store_2_orig.store_utf8(path=ob1_dep_path, ob1_orig_body)
+  let r2_entry = read_store_2_orig.store_utf8(path=ob2_path, ob2_body)
   let rec2_orig = match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
@@ -1798,7 +1865,7 @@ pub fn run_cached_against_fresh_oracle(
       checker_digest=q11_ci_digest_checker,
       toolchain_digest=q11_ci_toolchain,
       limits={ timeout_s: 30, memory_mb: Some(512), cpu_cores: Some(1) },
-      reads=[r2_orig],
+      reads=[r1_orig, r2_entry],
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=[],
@@ -1853,38 +1920,50 @@ pub fn run_cached_against_fresh_oracle(
         violations: ["cache-store-error-vr2"],
       }
   }
-  // When negative-control poisoning is requested, inject the stale entry into
-  // the private CI-only cache test double (never into production ReceiptCacheV2).
+  // When negative-control poisoning is requested (whitebox test only), inject
+  // the stale OB_2 entry into the private CI cache test double so stale Passed
+  // is served even though upstream dependency OB_1 mutated.
   if inject_stale_cache_poisoning {
     cache.inject_stale_fault("OB_2", vr2)
   }
 
-  // Modified read for OB_2: broken MARS document (duplicate requirement ID -> MARS check_document error)
-  let ob2_mod_src =
-    #|mars 1.0
-    #|module CacheOb2 version 1.0.0
-    #|requirement OB_2:
-    #|  status open
-    #|  intent "First OB_2 block"
-    #|end
-    #|requirement OB_2:
-    #|  status open
-    #|  intent "Duplicate OB_2 block causing real MARS checker failure"
+  // Mutate ONLY upstream dependency OB_1 (breaking OB_2's `USES OB_1` subject
+  // contract with MARS-E024) while OB_2 itself stays byte-identical and cached
+  // OB_2 is NOT manually cleared.
+  let ob1_mut_body =
+    #|requirement OB_1:
+    #|  status stubbed
+    #|  subject m : `Int`
+    #|  THE `p_ok` SHALL PROVE `m == m`
+    #|  trivial "Mutated upstream dependency OB_1 replacing subject n:Nat with m:Int"
     #|end
     #|
-  let read_store_2_mod = @ev.ReadStore::new()
-  let r2_mod = read_store_2_mod.store_utf8(path=ob2_path, ob2_mod_src)
+  let read_store_2_mut = @ev.ReadStore::new()
+  let r1_mut = read_store_2_mut.store_utf8(path=ob1_dep_path, ob1_mut_body)
+  let r2_unchanged = read_store_2_mut.store_utf8(path=ob2_path, ob2_body)
 
   let mut cache_hits = 0
   let mut cache_invalidations = 0
   let violations : Array[String] = []
 
-  // Evaluate OB_1: warm cache MUST hit (no hardcoded fallback) vs independent fresh MARS check
-  let ob1_cached : EvidenceVerdict = match
+  // Verify OB_1 standalone remains valid and OB_2's own file digest did not change
+  let ob1_mut_standalone = q11_eval_mars_obligation_fresh(
+    ob1_dep_path,
+    "mars 1.0\nmodule CacheDepOnly version 1.0.0\n\n" + ob1_mut_body,
+  )
+  if ob1_mut_standalone != Passed {
+    violations.push("mutated-dep-ob1-standalone-not-valid")
+  }
+  if r2_unchanged.sha256 != r2_entry.sha256 || r1_mut.sha256 == r1_orig.sha256 {
+    violations.push("invalid-dependency-mutation-fixture")
+  }
+
+  // Evaluate OB_0: warm cache MUST hit vs independent fresh MARS check
+  let ob0_cached : EvidenceVerdict = match
     cache.lookup(
-      "OB_1",
-      current_reads=[r1_entry],
-      required_inputs=[ob1_path],
+      "OB_0",
+      current_reads=[r0_entry],
+      required_inputs=[ob0_path],
     ) {
     @ev.CacheHit(hit) => {
       cache_hits = cache_hits + 1
@@ -1894,23 +1973,33 @@ pub fn run_cached_against_fresh_oracle(
     }
     @ev.CacheInvalidated(_) => {
       cache_invalidations = cache_invalidations + 1
-      violations.push("unexpected-cache-invalidation:OB_1")
+      violations.push("unexpected-cache-invalidation:OB_0")
       ToolError
     }
     @ev.CacheMiss(_) => {
-      violations.push("unexpected-cache-miss:OB_1")
+      violations.push("unexpected-cache-miss:OB_0")
       ToolError
     }
   }
-  let ob1_fresh = q11_eval_mars_obligation_fresh(ob1_path, ob1_src)
+  let ob0_fresh = q11_eval_mars_obligation_fresh(ob0_path, ob0_src)
 
-  // Evaluate OB_2: warm cache lookup (re-executing MARS independently on invalidation,
-  // never copying ob2_fresh) vs independent clean fresh MARS check
+  // Evaluate OB_2: warm cache lookup with mutated dependency read `r1_mut` and
+  // UNCHANGED `r2_unchanged` vs independent clean fresh check of the mutated
+  // `OB_1 -> OB_2` ledger.
+  let (ob2_fresh, ob2_fresh_codes) = q11_eval_mars_dep_ledger_fresh(
+    dep_ledger_path, ob1_mut_body, ob2_body,
+  )
+  if ob2_fresh != Failed || !ob2_fresh_codes.contains("MARS-E024") {
+    violations.push("stale-cache-oracle-dep-mutation-did-not-break-ob2")
+  }
+  if ob2_seed_verdict == ob2_fresh {
+    violations.push("stale-cache-oracle-non-divergent:OB_2")
+  }
   let ob2_cached : EvidenceVerdict = match
     cache.lookup(
       "OB_2",
-      current_reads=[r2_mod],
-      required_inputs=[ob2_path],
+      current_reads=[r1_mut, r2_unchanged],
+      required_inputs=[ob1_dep_path, ob2_path],
     ) {
     @ev.CacheHit(hit) => {
       cache_hits = cache_hits + 1
@@ -1920,21 +2009,26 @@ pub fn run_cached_against_fresh_oracle(
     }
     @ev.CacheInvalidated(_) => {
       cache_invalidations = cache_invalidations + 1
-      q11_eval_mars_obligation_fresh(ob2_path, ob2_mod_src)
+      let (rechecked, _) = q11_eval_mars_dep_ledger_fresh(
+        dep_ledger_path, ob1_mut_body, ob2_body,
+      )
+      rechecked
     }
     @ev.CacheMiss(_) => {
       violations.push("unexpected-cache-miss:OB_2")
-      q11_eval_mars_obligation_fresh(ob2_path, ob2_mod_src)
+      let (rechecked, _) = q11_eval_mars_dep_ledger_fresh(
+        dep_ledger_path, ob1_mut_body, ob2_body,
+      )
+      rechecked
     }
   }
-  let ob2_fresh = q11_eval_mars_obligation_fresh(ob2_path, ob2_mod_src)
 
   let entries : Array[CachedVsFreshEntry] = [
     {
-      obligation_id: "OB_1",
-      cached_verdict: ob1_cached,
-      fresh_verdict: ob1_fresh,
-      matched: ob1_cached == ob1_fresh,
+      obligation_id: "OB_0",
+      cached_verdict: ob0_cached,
+      fresh_verdict: ob0_fresh,
+      matched: ob0_cached == ob0_fresh,
     },
     {
       obligation_id: "OB_2",

@@ -28,16 +28,121 @@ pub fn q16_uninstalled_owner_gated_tool_ids() -> Array[String] {
 }
 
 ///|
+/// Canonical registered negative-control fault ID for each installed tool (`W4-08`).
+pub fn q16_fb_expected_negative_fault_id(tool_id : String) -> String {
+  match tool_id {
+    "moon-prove" => "Q16-NEG-MOON-PROVE"
+    "quint" => "Q16-NEG-QUINT"
+    "lean4" => "Q16-NEG-LEAN4"
+    "mars" => "Q16-NEG-MARS"
+    "drwatt" => "Q16-NEG-DRWATT"
+    "openspec" => "Q16-NEG-OPENSPEC"
+    "z3" => "Q16-NEG-Z3"
+    "cvc5" => "Q16-NEG-CVC5"
+    "bitwuzla" => "Q16-NEG-BITWUZLA"
+    "cbmc" => "Q16-NEG-CBMC"
+    _ => ""
+  }
+}
+
+///|
+fn q16_fb_allowed_executables(tool_id : String) -> Array[String] {
+  match tool_id {
+    "moon-prove" => ["moon", "moon-prove"]
+    "quint" => ["quint"]
+    "lean4" => ["lean", "lake", "elan"]
+    "mars" => ["mars1", "mars", "selune"]
+    "drwatt" => ["drwatt", "selune"]
+    "openspec" => ["openspec", "selune"]
+    "z3" => ["z3"]
+    "cvc5" => ["cvc5"]
+    "bitwuzla" => ["bitwuzla"]
+    "cbmc" => ["cbmc"]
+    _ => []
+  }
+}
+
+///|
+fn q16_fb_path_basename(raw : String) -> String {
+  let s = raw.trim().to_owned()
+  let mut start = 0
+  for i in 0..<s.length() {
+    let cu = s.code_unit_at(i).to_int()
+    if cu == 47 || cu == 92 {
+      start = i + 1
+    }
+  }
+  s[start:].to_owned()
+}
+
+///|
+fn q16_fb_is_nonzero_sha256_hex(raw : String) -> Bool {
+  let s = raw.trim().to_owned()
+  if !is_valid_sha256_hex(s) {
+    return false
+  }
+  for i in 0..<s.length() {
+    if s.code_unit_at(i).to_int() != 48 {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn q16_fb_is_valid_toolchain_digest(raw : String) -> Bool {
+  let s = raw.trim().to_owned()
+  if s.has_prefix("tc:sha256:") {
+    q16_fb_is_nonzero_sha256_hex(s[10:].to_owned())
+  } else {
+    q16_fb_is_nonzero_sha256_hex(s)
+  }
+}
+
+///|
+fn q16_fb_is_generic_or_incidental_diagnostic(raw : String) -> Bool {
+  let low = raw.trim().to_lower().to_owned()
+  low == "" ||
+  low.length() < 4 ||
+  low == "ok" ||
+  low == "pass" ||
+  low == "passed" ||
+  low == "fail" ||
+  low == "failed" ||
+  low == "error" ||
+  low == "err" ||
+  low == "negative" ||
+  low == "positive" ||
+  low == "unknown" ||
+  low == "planted-fault-caught" ||
+  low.contains("command not found") ||
+  low.contains("no such file or directory") ||
+  low.contains("segmentation fault") ||
+  low.contains("usage:") ||
+  low.contains("unknown argument")
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct Q16ControlRecord {
   tool_id : String
   control_kind : String
+  row : String
+  method_name : String
   target_path : String
+  input_sha256 : String
+  executable : String
+  command : Array[String]
+  checker_digest : String
+  toolchain_digest : String
+  fault_id : String
   expected_verdict : EvidenceVerdict
   observed_verdict : EvidenceVerdict
+  expected_exit_code : Int
   exit_code : Int
   tree_oid : String
   dirty_count : Int
+  expected_diagnostic : String
   diagnostic_excerpt : String
   receipt_path : String
 }
@@ -132,18 +237,43 @@ pub fn Q16ToolAdapterManifest::to_canonical_json(
     write_quoted_json_str(sb, c.tool_id)
     sb.write_string(",\"control_kind\":")
     write_quoted_json_str(sb, c.control_kind)
+    sb.write_string(",\"row\":")
+    write_quoted_json_str(sb, c.row)
+    sb.write_string(",\"method_name\":")
+    write_quoted_json_str(sb, c.method_name)
     sb.write_string(",\"target_path\":")
     write_quoted_json_str(sb, c.target_path)
+    sb.write_string(",\"input_sha256\":")
+    write_quoted_json_str(sb, c.input_sha256)
+    sb.write_string(",\"executable\":")
+    write_quoted_json_str(sb, c.executable)
+    sb.write_string(",\"command\":[")
+    for ci in 0..<c.command.length() {
+      if ci > 0 {
+        sb.write_string(",")
+      }
+      write_quoted_json_str(sb, c.command[ci])
+    }
+    sb.write_string("],\"checker_digest\":")
+    write_quoted_json_str(sb, c.checker_digest)
+    sb.write_string(",\"toolchain_digest\":")
+    write_quoted_json_str(sb, c.toolchain_digest)
+    sb.write_string(",\"fault_id\":")
+    write_quoted_json_str(sb, c.fault_id)
     sb.write_string(",\"expected_verdict\":")
     write_quoted_json_str(sb, c.expected_verdict.as_str())
     sb.write_string(",\"observed_verdict\":")
     write_quoted_json_str(sb, c.observed_verdict.as_str())
+    sb.write_string(",\"expected_exit_code\":")
+    sb.write_string(c.expected_exit_code.to_string())
     sb.write_string(",\"exit_code\":")
     sb.write_string(c.exit_code.to_string())
     sb.write_string(",\"tree_oid\":")
     write_quoted_json_str(sb, c.tree_oid)
     sb.write_string(",\"dirty_count\":")
     sb.write_string(c.dirty_count.to_string())
+    sb.write_string(",\"expected_diagnostic\":")
+    write_quoted_json_str(sb, c.expected_diagnostic)
     sb.write_string(",\"diagnostic_excerpt\":")
     write_quoted_json_str(sb, c.diagnostic_excerpt)
     sb.write_string(",\"receipt_path\":")
@@ -242,7 +372,56 @@ pub fn parse_q16_qa_manifest_json(
           Ok(s) => s
           Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
         }
+        let row = match q16_fb_req_str(obj, "row") {
+          Ok(s) => s
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
+        let method_name = match q16_fb_req_str(obj, "method_name") {
+          Ok(s) => s
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
         let target_path = match q16_fb_req_str(obj, "target_path") {
+          Ok(s) => s
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
+        let input_sha256 = match q16_fb_req_str(obj, "input_sha256") {
+          Ok(s) => s
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
+        let executable = match q16_fb_req_str(obj, "executable") {
+          Ok(s) => s
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
+        let command : Array[String] = match obj.get("command") {
+          Some(JArr(xs)) => {
+            let out_cmd : Array[String] = []
+            for x in xs {
+              match x {
+                JStr(s) => out_cmd.push(s)
+                _ =>
+                  return Err(
+                    "Q16[invalid-manifest-json]: 'command' elements must be strings",
+                  )
+              }
+            }
+            out_cmd
+          }
+          Some(_) =>
+            return Err("Q16[invalid-manifest-json]: 'command' must be an array")
+          None =>
+            return Err(
+              "Q16[invalid-manifest-json]: missing required field 'command'",
+            )
+        }
+        let checker_digest = match q16_fb_req_str(obj, "checker_digest") {
+          Ok(s) => s
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
+        let toolchain_digest = match q16_fb_req_str(obj, "toolchain_digest") {
+          Ok(s) => s
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
+        let fault_id = match q16_fb_req_str(obj, "fault_id") {
           Ok(s) => s
           Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
         }
@@ -264,6 +443,11 @@ pub fn parse_q16_qa_manifest_json(
           Err(e) =>
             return Err("Q16[invalid-verdict]: " + e.to_string())
         }
+        let expected_exit_code = match
+          q16_fb_req_int(obj, "expected_exit_code") {
+          Ok(n) => n
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
         let exit_code = match q16_fb_req_int(obj, "exit_code") {
           Ok(n) => n
           Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
@@ -274,6 +458,11 @@ pub fn parse_q16_qa_manifest_json(
         }
         let r_dirty = match q16_fb_req_int(obj, "dirty_count") {
           Ok(n) => n
+          Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
+        }
+        let expected_diagnostic = match
+          q16_fb_req_str(obj, "expected_diagnostic") {
+          Ok(s) => s
           Err(e) => return Err("Q16[invalid-manifest-json]: " + e)
         }
         let diagnostic_excerpt = match q16_fb_req_str(obj, "diagnostic_excerpt") {
@@ -287,12 +476,22 @@ pub fn parse_q16_qa_manifest_json(
         controls.push({
           tool_id,
           control_kind,
+          row,
+          method_name,
           target_path,
+          input_sha256,
+          executable,
+          command,
+          checker_digest,
+          toolchain_digest,
+          fault_id,
           expected_verdict,
           observed_verdict,
+          expected_exit_code,
           exit_code,
           tree_oid: r_tree,
           dirty_count: r_dirty,
+          expected_diagnostic,
           diagnostic_excerpt,
           receipt_path,
         })
@@ -388,6 +587,104 @@ pub fn validate_q16_control_record(
       "' control missing target_path or receipt_path",
     )
   }
+  if !q16_fb_is_nonzero_sha256_hex(record.input_sha256) {
+    return Err(
+      "Q16[empty-control-reads]: tool '" +
+      record.tool_id +
+      "' control missing valid non-zero 64-hex input_sha256",
+    )
+  }
+  if !q16_fb_is_nonzero_sha256_hex(record.checker_digest) {
+    return Err(
+      "Q16[missing-checker-digest]: tool '" +
+      record.tool_id +
+      "' control missing valid non-zero 64-hex checker_digest",
+    )
+  }
+  if !q16_fb_is_valid_toolchain_digest(record.toolchain_digest) {
+    return Err(
+      "Q16[toolchain-digest-mismatch]: tool '" +
+      record.tool_id +
+      "' control missing valid toolchain_digest",
+    )
+  }
+  let expected_row = "QA-" + record.tool_id + "-" + record.control_kind
+  let expected_method = "formal-qa-" +
+    record.tool_id +
+    "-" +
+    record.control_kind
+  if record.row != expected_row || record.method_name != expected_method {
+    return Err(
+      "Q16[swapped-control-case]: tool '" +
+      record.tool_id +
+      "' row='" +
+      record.row +
+      "' method='" +
+      record.method_name +
+      "' != expected '" +
+      expected_row +
+      "'/'" +
+      expected_method +
+      "'",
+    )
+  }
+  if record.command.length() < 2 {
+    return Err(
+      "Q16[nominal-or-missing-command]: tool '" +
+      record.tool_id +
+      "' control missing executable/arguments in command",
+    )
+  }
+  for arg in record.command {
+    let t = arg.trim().to_owned()
+    if t == "" || t == "--qa" {
+      return Err(
+        "Q16[nominal-or-missing-command]: tool '" +
+        record.tool_id +
+        "' command contains empty or nominal '--qa' placeholder",
+      )
+    }
+  }
+  let allowed_exes = q16_fb_allowed_executables(record.tool_id)
+  let exe_cmd = q16_fb_path_basename(record.command[0])
+  let exe_field = q16_fb_path_basename(record.executable)
+  if !allowed_exes.contains(exe_cmd) || !allowed_exes.contains(exe_field) {
+    return Err(
+      "Q16[swapped-control-case]: tool '" +
+      record.tool_id +
+      "' executable '" +
+      record.executable +
+      "'/'" +
+      record.command[0] +
+      "' is not valid for '" +
+      record.tool_id +
+      "'",
+    )
+  }
+  if record.tool_id == "moon-prove" &&
+    exe_cmd == "moon" &&
+    record.command[1].trim().to_owned() != "prove" {
+    return Err(
+      "Q16[nominal-or-missing-command]: tool 'moon-prove' command using 'moon' must invoke 'prove'",
+    )
+  }
+  let tp = record.target_path.trim().to_owned()
+  let mut mentions_target = false
+  for ci in 1..<record.command.length() {
+    let a = record.command[ci].trim().to_owned()
+    if a == tp || tp.has_prefix(a + "/") || a.has_suffix("/" + tp) {
+      mentions_target = true
+    }
+  }
+  if !mentions_target {
+    return Err(
+      "Q16[nominal-or-missing-command]: tool '" +
+      record.tool_id +
+      "' command does not reference measured target_path '" +
+      tp +
+      "'",
+    )
+  }
   if !q16_fb_is_nonzero_tree_oid(expected_tree_oid) ||
     !q16_fb_is_nonzero_tree_oid(record.tree_oid) ||
     record.tree_oid != expected_tree_oid {
@@ -412,6 +709,8 @@ pub fn validate_q16_control_record(
   if record.control_kind == "positive" {
     if !record.observed_verdict.is_passing() ||
       !record.expected_verdict.is_passing() ||
+      record.observed_verdict != record.expected_verdict ||
+      record.expected_exit_code != 0 ||
       record.exit_code != 0 {
       return Err(
         "Q16[positive-control-not-passing]: tool '" +
@@ -420,6 +719,15 @@ pub fn validate_q16_control_record(
         record.observed_verdict.as_str() +
         "' exit_code=" +
         record.exit_code.to_string(),
+      )
+    }
+    if record.fault_id.trim().to_owned() != "" {
+      return Err(
+        "Q16[swapped-control-case]: tool '" +
+        record.tool_id +
+        "' positive control must not carry negative fault_id '" +
+        record.fault_id +
+        "'",
       )
     }
     Ok(())
@@ -432,6 +740,50 @@ pub fn validate_q16_control_record(
         "' observed='" +
         record.observed_verdict.as_str() +
         "' (must be failed, disproved, or counterexample)",
+      )
+    }
+    let reg_fault = q16_fb_expected_negative_fault_id(record.tool_id)
+    if reg_fault == "" || record.fault_id.trim().to_owned() != reg_fault {
+      return Err(
+        "Q16[swapped-control-case]: tool '" +
+        record.tool_id +
+        "' negative control fault_id '" +
+        record.fault_id +
+        "' != registered '" +
+        reg_fault +
+        "'",
+      )
+    }
+    if record.observed_verdict != record.expected_verdict ||
+      record.expected_exit_code == 0 ||
+      record.exit_code == 0 ||
+      record.exit_code != record.expected_exit_code {
+      return Err(
+        "Q16[negative-control-diagnostic-mismatch]: tool '" +
+        record.tool_id +
+        "' observed_verdict='" +
+        record.observed_verdict.as_str() +
+        "' expected_verdict='" +
+        record.expected_verdict.as_str() +
+        "' exit_code=" +
+        record.exit_code.to_string() +
+        " expected_exit_code=" +
+        record.expected_exit_code.to_string(),
+      )
+    }
+    let exp_diag = record.expected_diagnostic.trim().to_owned()
+    let obs_diag = record.diagnostic_excerpt.trim().to_owned()
+    if q16_fb_is_generic_or_incidental_diagnostic(exp_diag) ||
+      obs_diag == "" ||
+      !obs_diag.contains(exp_diag) {
+      return Err(
+        "Q16[negative-control-diagnostic-mismatch]: tool '" +
+        record.tool_id +
+        "' diagnostic_excerpt '" +
+        obs_diag +
+        "' does not match specific expected_diagnostic '" +
+        exp_diag +
+        "'",
       )
     }
     Ok(())

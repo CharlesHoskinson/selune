@@ -10,10 +10,8 @@
 /// - `--tree <oid>`
 /// - `--toolchain-lock <path>`
 /// - `--attachments-dir <dir>`
+/// - `--reads-dir <dir>`
 /// - `--run-ci-oracle`
-/// - `--inject-unguarded <fault_id>` (negative control hook for Q11-22)
-/// - `--inject-poisoned-cache` (negative control hook for Q11-21)
-/// - `--simulate-forged-pass <boundary>` (negative control hook for Q11-20)
 /// - `--format json|text`
 ///
 /// Security invariants:
@@ -338,7 +336,7 @@ fn q16_cli_format_report_text(rep : @checker.Q16FormalQaReport) -> String {
 ///|
 /// `mars1 qa-suite`: Cross-Tool 10-Tool Formal QA Gate CLI (`T16`).
 fn exec_qa_suite(args : Array[String]) -> (Int, String) {
-  let usage = "Usage: mars1 qa-suite [--manifest <json>] --trusted-receipt <path|tool:pos|neg=path[=64-hex]>... --trusted-issuer <role:id|id>... [--expected-envelope <64-hex|tool:pos|neg=64-hex>]... [--attachments-dir <dir>] [--toolchain-lock <path>] [--repo-root <dir>] [--tree <oid>] [--run-ci-oracle] [--inject-unguarded <fault_id>] [--inject-poisoned-cache] [--simulate-forged-pass <boundary>] [--format json|text]"
+  let usage = "Usage: mars1 qa-suite [--manifest <json>] --trusted-receipt <path|tool:pos|neg=path[=64-hex]>... --trusted-issuer <role:id|id>... [--expected-envelope <64-hex|tool:pos|neg=64-hex>]... [--attachments-dir <dir>] [--reads-dir <dir>] [--toolchain-lock <path>] [--repo-root <dir>] [--tree <oid>] [--run-ci-oracle] [--format json|text]"
   let mut manifest_path = ""
   let trusted_receipt_args : Array[String] = []
   let expected_envelope_args : Array[String] = []
@@ -347,10 +345,8 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
   let mut tree_override = ""
   let mut toolchain_lock = ""
   let mut attachments_dir = ""
+  let mut reads_dir = ""
   let mut run_ci_oracle = false
-  let mut inject_unguarded = ""
-  let mut inject_poisoned_cache = false
-  let mut simulate_forged_pass = ""
   let mut format = "json"
 
   let mut i = 2
@@ -382,18 +378,12 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
     } else if a == "--attachments-dir" && i + 1 < args.length() {
       attachments_dir = trim_str(args[i + 1])
       i = i + 2
+    } else if a == "--reads-dir" && i + 1 < args.length() {
+      reads_dir = trim_str(args[i + 1])
+      i = i + 2
     } else if a == "--run-ci-oracle" {
       run_ci_oracle = true
       i = i + 1
-    } else if a == "--inject-unguarded" && i + 1 < args.length() {
-      inject_unguarded = trim_str(args[i + 1])
-      i = i + 2
-    } else if a == "--inject-poisoned-cache" {
-      inject_poisoned_cache = true
-      i = i + 1
-    } else if a == "--simulate-forged-pass" && i + 1 < args.length() {
-      simulate_forged_pass = trim_str(args[i + 1])
-      i = i + 2
     } else if a == "--format" && i + 1 < args.length() {
       format = trim_str(args[i + 1]).to_lower()
       i = i + 2
@@ -518,6 +508,14 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
   }
 
   let submissions : Array[@checker.Q16ReceiptSubmission] = []
+  let read_store = @ev.ReadStore::new()
+  let read_roots : Array[String] = []
+  if reads_dir != "" {
+    read_roots.push(reads_dir)
+  }
+  if resolved_root != "" {
+    read_roots.push(resolved_root)
+  }
   let mut pos_env_idx = 0
   for spec in trusted_receipt_args {
     let (arg_tool, arg_pol, r_path, arg_env) = match
@@ -537,6 +535,7 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
           ),
         )
     }
+    q14_cli_populate_reads_from_receipt(raw_bytes, read_roots, read_store)
     let (tool_id, control_kind) = if arg_tool != "" && arg_pol != "" {
       (arg_tool, arg_pol)
     } else {
@@ -568,24 +567,6 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
     })
   }
 
-  let ci_pf_entries : Array[@checker.PlantedFaultEntry]? = if inject_unguarded !=
-    "" {
-    let xs = @checker.default_q11_planted_fault_matrix()
-    xs.push({
-      fault_id: inject_unguarded,
-      description: "CLI-injected unguarded planted fault",
-      kind: @checker.MissingAssumedPropWitness,
-    })
-    Some(xs)
-  } else {
-    None
-  }
-  let sim_forged : String? = if simulate_forged_pass == "" {
-    None
-  } else {
-    Some(simulate_forged_pass)
-  }
-
   let rep = @checker.evaluate_q16_formal_qa_suite(
     submissions,
     uninstalled_claims,
@@ -594,10 +575,8 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
     expected_tree_oid=live_tree,
     expected_dirty_count=live_dirty,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(read_store),
     run_ci_oracle~,
-    ci_planted_fault_entries=ci_pf_entries,
-    ci_simulate_forged_pass_boundary=sim_forged,
-    ci_inject_stale_cache_poisoning=inject_poisoned_cache,
   )
   let out = if format == "text" {
     q16_cli_format_report_text(rep)

@@ -188,6 +188,8 @@ pub fn project_native_prover_goal_to_contract_row(NativeProverGoalInput) -> Resu
 
 pub fn q07_contains_whyml_token(String) -> Bool
 
+pub fn q16_fb_expected_negative_fault_id(String) -> String
+
 pub fn q16_installed_tool_ids() -> Array[String]
 
 pub fn q16_uninstalled_owner_gated_tool_ids() -> Array[String]
@@ -1072,12 +1074,22 @@ pub(all) struct Q16BridgeValidationReport {
 pub(all) struct Q16ControlRecord {
   tool_id : String
   control_kind : String
+  row : String
+  method_name : String
   target_path : String
+  input_sha256 : String
+  executable : String
+  command : Array[String]
+  checker_digest : String
+  toolchain_digest : String
+  fault_id : String
   expected_verdict : EvidenceVerdict
   observed_verdict : EvidenceVerdict
+  expected_exit_code : Int32
   exit_code : Int32
   tree_oid : String
   dirty_count : Int32
+  expected_diagnostic : String
   diagnostic_excerpt : String
   receipt_path : String
 }

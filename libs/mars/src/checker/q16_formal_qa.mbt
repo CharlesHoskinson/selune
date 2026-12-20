@@ -42,6 +42,215 @@ pub fn q16_uninstalled_owner_gated_tools() -> Array[String] {
 }
 
 ///|
+/// Canonical registered negative-control fault ID for each installed tool (`W4-08`).
+pub fn q16_expected_negative_fault_id(tool_id : String) -> String {
+  match tool_id {
+    "moon-prove" => "Q16-NEG-MOON-PROVE"
+    "quint" => "Q16-NEG-QUINT"
+    "lean4" => "Q16-NEG-LEAN4"
+    "mars" => "Q16-NEG-MARS"
+    "drwatt" => "Q16-NEG-DRWATT"
+    "openspec" => "Q16-NEG-OPENSPEC"
+    "z3" => "Q16-NEG-Z3"
+    "cvc5" => "Q16-NEG-CVC5"
+    "bitwuzla" => "Q16-NEG-BITWUZLA"
+    "cbmc" => "Q16-NEG-CBMC"
+    _ => ""
+  }
+}
+
+///|
+/// Canonical expected `row` for a tool control receipt (`W4-08`).
+pub fn q16_expected_control_row(tool_id : String, polarity : String) -> String {
+  "QA-" + tool_id + "-" + polarity
+}
+
+///|
+/// Canonical expected `method_name` for a tool control receipt (`W4-08`).
+pub fn q16_expected_control_method(
+  tool_id : String,
+  polarity : String,
+) -> String {
+  "formal-qa-" + tool_id + "-" + polarity
+}
+
+///|
+fn q16_allowed_executables(tool_id : String) -> Array[String] {
+  match tool_id {
+    "moon-prove" => ["moon", "moon-prove"]
+    "quint" => ["quint"]
+    "lean4" => ["lean", "lake", "elan"]
+    "mars" => ["mars1", "mars", "selune"]
+    "drwatt" => ["drwatt", "selune"]
+    "openspec" => ["openspec", "selune"]
+    "z3" => ["z3"]
+    "cvc5" => ["cvc5"]
+    "bitwuzla" => ["bitwuzla"]
+    "cbmc" => ["cbmc"]
+    _ => []
+  }
+}
+
+///|
+fn q16_path_basename(raw : String) -> String {
+  let s = raw.trim().to_owned()
+  let mut start = 0
+  for i in 0..<s.length() {
+    let cu = s.code_unit_at(i).to_int()
+    if cu == 47 || cu == 92 {
+      start = i + 1
+    }
+  }
+  s[start:].to_owned()
+}
+
+///|
+fn q16_is_nonzero_sha256_hex(raw : String) -> Bool {
+  let hex = q16_normalize_sha256(raw)
+  if !@ev.is_raw_sha256_hex(hex) {
+    return false
+  }
+  for i in 0..<hex.length() {
+    if hex.code_unit_at(i).to_int() != 48 {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn q16_parse_int_strict(raw : String) -> Int? {
+  let s = raw.trim().to_owned()
+  if s.is_empty() {
+    return None
+  }
+  let mut idx = 0
+  let mut neg = false
+  if s.code_unit_at(0).to_int() == 45 {
+    neg = true
+    idx = 1
+    if idx >= s.length() {
+      return None
+    }
+  }
+  let mut acc = 0
+  while idx < s.length() {
+    let d = s.code_unit_at(idx).to_int()
+    if d < 48 || d > 57 {
+      return None
+    }
+    acc = acc * 10 + (d - 48)
+    idx = idx + 1
+  }
+  Some(if neg { -acc } else { acc })
+}
+
+///|
+fn q16_is_generic_or_incidental_diagnostic(raw : String) -> Bool {
+  let low = raw.trim().to_lower().to_owned()
+  low == "" ||
+  low.length() < 4 ||
+  low == "ok" ||
+  low == "pass" ||
+  low == "passed" ||
+  low == "fail" ||
+  low == "failed" ||
+  low == "error" ||
+  low == "err" ||
+  low == "negative" ||
+  low == "positive" ||
+  low == "unknown" ||
+  low == "planted-fault-caught" ||
+  low.contains("command not found") ||
+  low.contains("no such file or directory") ||
+  low.contains("segmentation fault") ||
+  low.contains("usage:") ||
+  low.contains("unknown argument")
+}
+
+///|
+fn q16_validate_command_for_tool(
+  tool_id : String,
+  tool_field : String,
+  command : Array[String],
+  target_path : String,
+) -> (Bool, String) {
+  if command.length() < 2 {
+    return (
+      false,
+      "Q16[nominal-or-missing-command]: tool '" +
+      tool_id +
+      "' command must include executable and arguments",
+    )
+  }
+  for arg in command {
+    let t = arg.trim().to_owned()
+    if t == "" || t == "--qa" {
+      return (
+        false,
+        "Q16[nominal-or-missing-command]: tool '" +
+        tool_id +
+        "' command contains empty or nominal '--qa' placeholder",
+      )
+    }
+  }
+  let allowed = q16_allowed_executables(tool_id)
+  let exe = q16_path_basename(command[0])
+  if !allowed.contains(exe) {
+    return (
+      false,
+      "Q16[swapped-control-case]: tool '" +
+      tool_id +
+      "' executable '" +
+      exe +
+      "' is not an allowed executable for '" +
+      tool_id +
+      "'",
+    )
+  }
+  let prov_tool = q16_path_basename(tool_field)
+  if prov_tool != tool_id && !allowed.contains(prov_tool) {
+    return (
+      false,
+      "Q16[swapped-control-case]: tool '" +
+      tool_id +
+      "' provenance.tool '" +
+      tool_field +
+      "' does not match '" +
+      tool_id +
+      "'",
+    )
+  }
+  if tool_id == "moon-prove" && exe == "moon" && command[1].trim().to_owned() != "prove" {
+    return (
+      false,
+      "Q16[nominal-or-missing-command]: tool 'moon-prove' command using 'moon' must invoke 'prove' subcommand",
+    )
+  }
+  let tp = target_path.trim().to_owned()
+  if tp != "" {
+    let mut mentions_target = false
+    for idx in 1..<command.length() {
+      let a = command[idx].trim().to_owned()
+      if a == tp || tp.has_prefix(a + "/") || a.has_suffix("/" + tp) {
+        mentions_target = true
+      }
+    }
+    if !mentions_target {
+      return (
+        false,
+        "Q16[nominal-or-missing-command]: tool '" +
+        tool_id +
+        "' command does not reference measured target_path '" +
+        tp +
+        "'",
+      )
+    }
+  }
+  (true, "")
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct Q16ReceiptSubmission {
   tool_id : String
@@ -485,8 +694,90 @@ fn q16_verify_single_control_submission(
           "'",
         )
       }
+      // W4-08: require non-empty hashed reads bound to x-qa.target_path
+      let target_path = match q16_ext_string(r, "x-qa.target_path") {
+        Some(s) => s.trim().to_owned()
+        None => ""
+      }
+      let mut reads_ok = r.reads().length() > 0 && target_path != ""
+      let mut target_in_reads = false
+      for rd in r.reads() {
+        let rp = rd.path.trim().to_owned()
+        if rp == "" || !q16_is_nonzero_sha256_hex(rd.sha256) {
+          reads_ok = false
+        } else if rp == target_path {
+          target_in_reads = true
+        }
+      }
+      if !reads_ok || !target_in_reads {
+        reads_ok = false
+        reasons.push(
+          "Q16[empty-control-reads]: tool '" +
+          tool_id +
+          "' " +
+          expected_polarity +
+          " control must bind non-empty hashed reads including x-qa.target_path '" +
+          target_path +
+          "'",
+        )
+      }
+      // W4-08: require valid non-zero 64-hex checker_digest
+      let checker_digest_ok = q16_is_nonzero_sha256_hex(r.checker_digest())
+      if !checker_digest_ok {
+        reasons.push(
+          "Q16[missing-checker-digest]: tool '" +
+          tool_id +
+          "' " +
+          expected_polarity +
+          " control missing valid non-zero 64-hex checker_digest",
+        )
+      }
+      // W4-08: require exact row and tool-specific method_name (prevent case swapping)
+      let expected_row = q16_expected_control_row(tool_id, expected_polarity)
+      let expected_method = q16_expected_control_method(
+        tool_id, expected_polarity,
+      )
+      let mut case_binding_ok = true
+      if r.row() != expected_row {
+        case_binding_ok = false
+        reasons.push(
+          "Q16[swapped-control-case]: tool '" +
+          tool_id +
+          "' " +
+          expected_polarity +
+          " control row '" +
+          r.row() +
+          "' != expected '" +
+          expected_row +
+          "'",
+        )
+      }
+      if r.method_name() != expected_method {
+        case_binding_ok = false
+        reasons.push(
+          "Q16[swapped-control-case]: tool '" +
+          tool_id +
+          "' " +
+          expected_polarity +
+          " control method '" +
+          r.method_name() +
+          "' != expected '" +
+          expected_method +
+          "'",
+        )
+      }
+      // W4-08: require real executable and non-nominal command referencing target_path
+      let (command_ok, cmd_err) = q16_validate_command_for_tool(
+        tool_id,
+        r.provenance().tool,
+        r.provenance().command,
+        target_path,
+      )
+      if !command_ok {
+        reasons.push(cmd_err)
+      }
       let verdict_ok = if expected_polarity == "positive" {
-        let ok_v = q16_is_positive_passing_verdict(r.result()) &&
+        let mut ok_v = q16_is_positive_passing_verdict(r.result()) &&
           r.provenance().exit_code == 0
         if !ok_v {
           reasons.push(
@@ -498,9 +789,38 @@ fn q16_verify_single_control_submission(
             r.provenance().exit_code.to_string(),
           )
         }
+        match q16_ext_string(r, "x-qa.fault-id") {
+          Some(fid) =>
+            if fid.trim().to_owned() != "" {
+              ok_v = false
+              reasons.push(
+                "Q16[swapped-control-case]: tool '" +
+                tool_id +
+                "' positive control must not carry negative fault-id '" +
+                fid +
+                "'",
+              )
+            }
+          None => ()
+        }
+        match q16_ext_string(r, "x-qa.expected-exit-code") {
+          Some(raw_ec) =>
+            match q16_parse_int_strict(raw_ec) {
+              Some(0) => ()
+              _ => {
+                ok_v = false
+                reasons.push(
+                  "Q16[positive-control-not-passing]: tool '" +
+                  tool_id +
+                  "' positive control x-qa.expected-exit-code must be 0",
+                )
+              }
+            }
+          None => ()
+        }
         ok_v
       } else {
-        let ok_v = q16_is_negative_fault_caught_verdict(r.result())
+        let mut ok_v = q16_is_negative_fault_caught_verdict(r.result())
         if !ok_v {
           reasons.push(
             "Q16[negative-control-not-caught]: tool '" +
@@ -510,11 +830,104 @@ fn q16_verify_single_control_submission(
             "' (must be failed, disproved, or counterexample; inconclusive/passing verdicts rejected)",
           )
         }
+        // Require registered tool-specific x-qa.fault-id
+        let expected_fault_id = q16_expected_negative_fault_id(tool_id)
+        let observed_fault_id = match q16_ext_string(r, "x-qa.fault-id") {
+          Some(s) => s.trim().to_owned()
+          None => ""
+        }
+        if expected_fault_id == "" || observed_fault_id != expected_fault_id {
+          ok_v = false
+          reasons.push(
+            "Q16[swapped-control-case]: tool '" +
+            tool_id +
+            "' negative control x-qa.fault-id '" +
+            observed_fault_id +
+            "' != registered '" +
+            expected_fault_id +
+            "'",
+          )
+        }
+        // Require explicit non-zero x-qa.expected-exit-code matching provenance.exit_code
+        let expected_exit = match q16_ext_string(r, "x-qa.expected-exit-code") {
+          Some(s) => q16_parse_int_strict(s)
+          None => None
+        }
+        match expected_exit {
+          Some(exp_ec) =>
+            if exp_ec == 0 ||
+              r.provenance().exit_code == 0 ||
+              r.provenance().exit_code != exp_ec {
+              ok_v = false
+              reasons.push(
+                "Q16[negative-control-diagnostic-mismatch]: tool '" +
+                tool_id +
+                "' negative control exit_code=" +
+                r.provenance().exit_code.to_string() +
+                " does not match required non-zero x-qa.expected-exit-code=" +
+                exp_ec.to_string(),
+              )
+            }
+          None => {
+            ok_v = false
+            reasons.push(
+              "Q16[negative-control-diagnostic-mismatch]: tool '" +
+              tool_id +
+              "' negative control missing integer x-qa.expected-exit-code (!= 0)",
+            )
+          }
+        }
+        // Require specific non-generic x-qa.expected-diagnostic matched by x-qa.observed-diagnostic
+        let exp_diag = match q16_ext_string(r, "x-qa.expected-diagnostic") {
+          Some(s) => s.trim().to_owned()
+          None => ""
+        }
+        let obs_diag = match q16_ext_string(r, "x-qa.observed-diagnostic") {
+          Some(s) => s.trim().to_owned()
+          None => ""
+        }
+        if q16_is_generic_or_incidental_diagnostic(exp_diag) ||
+          obs_diag == "" ||
+          !obs_diag.contains(exp_diag) {
+          ok_v = false
+          reasons.push(
+            "Q16[negative-control-diagnostic-mismatch]: tool '" +
+            tool_id +
+            "' negative control observed diagnostic '" +
+            obs_diag +
+            "' does not match specific expected diagnostic '" +
+            exp_diag +
+            "'",
+          )
+        }
+        match q16_ext_string(r, "x-qa.expected-verdict") {
+          Some(ev_str) => {
+            let norm = ev_str.trim().to_lower().to_owned()
+            if norm != r.result().to_wire_string() {
+              ok_v = false
+              reasons.push(
+                "Q16[negative-control-diagnostic-mismatch]: tool '" +
+                tool_id +
+                "' negative control verdict '" +
+                r.result().to_wire_string() +
+                "' != x-qa.expected-verdict '" +
+                norm +
+                "'",
+              )
+            }
+          }
+          None => ()
+        }
         ok_v
       }
+      let semantic_ok = verdict_ok &&
+        reads_ok &&
+        checker_digest_ok &&
+        case_binding_ok &&
+        command_ok
       let admissible = @proofs.q16_control_receipt_admissible(
         verified_by_gate, backend_match, polarity_match, tree_match, clean_tree,
-        toolchain_match, verdict_ok,
+        toolchain_match, semantic_ok,
       )
       {
         admissible,
@@ -544,10 +957,6 @@ pub fn evaluate_q16_formal_qa_suite(
   expected_toolchain_digest~ : String,
   read_store? : @ev.ReadStore? = None,
   run_ci_oracle? : Bool = true,
-  ci_planted_fault_entries? : Array[PlantedFaultEntry]? = None,
-  ci_expected_tsv? : String? = None,
-  ci_simulate_forged_pass_boundary? : String? = None,
-  ci_inject_stale_cache_poisoning? : Bool = false,
 ) -> Q16FormalQaReport {
   let reasons : Array[String] = []
   let required_tools = q16_required_installed_tools()
@@ -884,16 +1293,10 @@ pub fn evaluate_q16_formal_qa_suite(
   let mut cached_vs_fresh_ok = false
 
   if run_ci_oracle {
-    let pf_entries = match ci_planted_fault_entries {
-      Some(xs) => xs
-      None => default_q11_planted_fault_matrix()
-    }
-    let pf_tsv = match ci_expected_tsv {
-      Some(s) => s
-      None => default_q11_expected_tsv()
-    }
     let pf_rep = run_planted_fault_matrix(
-      pf_entries, pf_tsv, expected_tree_oid,
+      default_q11_planted_fault_matrix(),
+      default_q11_expected_tsv(),
+      expected_tree_oid,
     )
     ci_planted_faults = Some(pf_rep)
     ci_matrix_ok = pf_rep.ok &&
@@ -911,10 +1314,7 @@ pub fn evaluate_q16_formal_qa_suite(
       }
     }
 
-    let fh_rep = run_forged_and_honest_verifier_suite(
-      expected_tree_oid,
-      simulate_forged_pass_boundary=ci_simulate_forged_pass_boundary,
-    )
+    let fh_rep = run_forged_and_honest_verifier_suite(expected_tree_oid)
     ci_forged_honest = Some(fh_rep)
     forged_vs_honest_ok = fh_rep.ok &&
       fh_rep.honest_count > 0 &&
@@ -932,10 +1332,7 @@ pub fn evaluate_q16_formal_qa_suite(
       }
     }
 
-    let cf_rep = run_cached_against_fresh_oracle(
-      expected_tree_oid,
-      inject_stale_cache_poisoning=ci_inject_stale_cache_poisoning,
-    )
+    let cf_rep = run_cached_against_fresh_oracle(expected_tree_oid)
     ci_cached_vs_fresh = Some(cf_rep)
     cached_vs_fresh_ok = cf_rep.ok &&
       cf_rep.divergence_count == 0 &&

@@ -49,17 +49,66 @@ fn q16_wb_make_verifier() -> (
 }
 
 ///|
+fn q16_wb_tool_command(tool_id : String, target : String) -> (String, Array[String]) {
+  match tool_id {
+    "moon-prove" => ("moon", ["moon", "prove", "--frozen", target])
+    "quint" => ("quint", ["quint", "verify", "--invariant=inv_all", target])
+    "lean4" => ("lean", ["lean", "-R", "qa/lean4", target])
+    "mars" => ("mars1", ["mars1", "check", target])
+    "drwatt" => ("drwatt", ["drwatt", "check", target])
+    "openspec" => ("openspec", ["openspec", "validate", target])
+    "z3" => ("z3", ["z3", "-smt2", target])
+    "cvc5" => ("cvc5", ["cvc5", "--lang", "smt2", target])
+    "bitwuzla" => ("bitwuzla", ["bitwuzla", "--smt2", target])
+    "cbmc" => ("cbmc", ["cbmc", "--bounds-check", target])
+    _ => (tool_id, [tool_id, "check", target])
+  }
+}
+
+///|
+fn q16_wb_expected_neg_diag(tool_id : String) -> String {
+  match tool_id {
+    "moon-prove" => "goal failed: proof_ensure"
+    "quint" => "[violation] invariant inv_all"
+    "lean4" => "unsolved goals"
+    "mars" => "MARS-E014"
+    "drwatt" => "DRWATT-E001"
+    "openspec" => "OPENSPEC-E002"
+    "z3" => "sat: counterexample model"
+    "cvc5" => "sat: counterexample model"
+    "bitwuzla" => "sat: counterexample model"
+    "cbmc" => "VERIFICATION FAILED"
+    _ => "TOOL-NEG-DIAG"
+  }
+}
+
+///|
+fn q16_wb_expected_neg_exit(tool_id : String) -> Int {
+  if tool_id == "cbmc" { 10 } else { 1 }
+}
+
+///|
 fn q16_wb_make_control_receipt(
   tool_id : String,
   control_kind : String,
   result : @ev.EvidenceStatus,
   tree : String,
   tc_digest : String,
+  read_store : @ev.ReadStore,
   dirty_count? : Int = 0,
   issuer_id? : String = "q16-qa-runner",
   backend_override? : String = "",
   polarity_override? : String = "",
   exit_code? : Int = 0,
+  empty_reads? : Bool = false,
+  command_override? : Array[String]? = None,
+  prov_tool_override? : String = "",
+  row_override? : String = "",
+  method_override? : String = "",
+  fault_id_override? : String? = None,
+  expected_diag_override? : String? = None,
+  observed_diag_override? : String? = None,
+  expected_exit_override? : Int? = None,
 ) -> (Bytes, String) {
   let backend = if backend_override == "" { tool_id } else { backend_override }
   let polarity = if polarity_override == "" {
@@ -68,9 +117,81 @@ fn q16_wb_make_control_receipt(
     polarity_override
   }
   let target = if control_kind == "positive" {
-    "qa/" + tool_id + "/positive_target"
+    "qa/" + tool_id + "/positive_target.txt"
   } else {
-    "qa/" + tool_id + "/negative_planted_bug"
+    "qa/" + tool_id + "/negative_planted_bug.txt"
+  }
+  let reads : Array[@ev.ReadEntry] = if empty_reads {
+    []
+  } else {
+    [
+      read_store.store_utf8(
+        path=target,
+        "measured fixture for " + tool_id + " " + control_kind + "\n",
+      ),
+    ]
+  }
+  let (default_exe, default_cmd) = q16_wb_tool_command(tool_id, target)
+  let prov_tool = if prov_tool_override == "" {
+    default_exe
+  } else {
+    prov_tool_override
+  }
+  let cmd = match command_override {
+    Some(xs) => xs
+    None => default_cmd
+  }
+  let row = if row_override == "" {
+    q16_expected_control_row(tool_id, control_kind)
+  } else {
+    row_override
+  }
+  let method_name = if method_override == "" {
+    q16_expected_control_method(tool_id, control_kind)
+  } else {
+    method_override
+  }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-qa.control_kind", value: @ev.ExtString(polarity) },
+    { key: "x-qa.target_path", value: @ev.ExtString(target) },
+  ]
+  if control_kind == "positive" {
+    exts.push({ key: "x-qa.expected-exit-code", value: @ev.ExtInt(0) })
+    match fault_id_override {
+      Some(fid) => exts.push({ key: "x-qa.fault-id", value: @ev.ExtString(fid) })
+      None => ()
+    }
+  } else {
+    let fid = match fault_id_override {
+      Some(s) => s
+      None => q16_expected_negative_fault_id(tool_id)
+    }
+    let exp_diag = match expected_diag_override {
+      Some(s) => s
+      None => q16_wb_expected_neg_diag(tool_id)
+    }
+    let obs_diag = match observed_diag_override {
+      Some(s) => s
+      None => "stderr: " + exp_diag + " at " + target + ":1"
+    }
+    let exp_exit = match expected_exit_override {
+      Some(n) => n
+      None => q16_wb_expected_neg_exit(tool_id)
+    }
+    exts.push({ key: "x-qa.fault-id", value: @ev.ExtString(fid) })
+    exts.push({ key: "x-qa.expected-exit-code", value: @ev.ExtInt(exp_exit) })
+    exts.push({
+      key: "x-qa.expected-diagnostic",
+      value: @ev.ExtString(exp_diag),
+    })
+    exts.push({
+      key: "x-qa.observed-diagnostic",
+      value: @ev.ExtString(obs_diag),
+    })
+    exts.push({
+      key: "x-qa.expected-verdict",
+      value: @ev.ExtString(result.to_wire_string()),
+    })
   }
   let r = match
     @ev.ReceiptV2::create(
@@ -85,13 +206,13 @@ fn q16_wb_make_control_receipt(
       },
       tree~,
       dirty_count~,
-      row="QA-" + tool_id + "-" + control_kind,
-      method_name="formal-qa-" + control_kind,
+      row~,
+      method_name~,
       backend~,
       checker_digest=q16_wb_sha64("mars1-q16-checker"),
       toolchain_digest=tc_digest,
       limits={ timeout_s: 120, memory_mb: Some(8192), cpu_cores: Some(4) },
-      reads=[],
+      reads~,
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=[],
@@ -100,24 +221,11 @@ fn q16_wb_make_control_receipt(
         started_at: "2026-12-20T04:00:00Z",
         finished_at: "2026-12-20T04:00:02Z",
         exit_code,
-        tool: backend,
-        command: [backend, "--qa", control_kind],
+        tool: prov_tool,
+        command: cmd,
         host: "tyr",
       },
-      extensions=[
-        { key: "x-qa.control_kind", value: @ev.ExtString(polarity) },
-        { key: "x-qa.target_path", value: @ev.ExtString(target) },
-        {
-          key: "x-qa.diagnostic_excerpt",
-          value: @ev.ExtString(
-            if control_kind == "positive" {
-              "ok"
-            } else {
-              "planted-fault-caught"
-            },
-          ),
-        },
-      ],
+      extensions=exts,
     ) {
     Ok(v) => v
     Err(e) => abort("q16_wb_make_control_receipt failed: " + @debug.to_string(e))
@@ -130,8 +238,9 @@ fn q16_wb_make_control_receipt(
 fn q16_wb_build_full_10_tool_submissions(
   tree : String,
   tc_digest : String,
-) -> Array[Q16ReceiptSubmission] {
+) -> (Array[Q16ReceiptSubmission], @ev.ReadStore) {
   let out : Array[Q16ReceiptSubmission] = []
+  let rs = @ev.ReadStore::new()
   for tool in q16_required_installed_tools() {
     let pos_res = if tool == "moon-prove" ||
       tool == "lean4" ||
@@ -154,17 +263,14 @@ fn q16_wb_build_full_10_tool_submissions(
     } else {
       @ev.Failed
     }
-    let neg_exit = if tool == "z3" || tool == "cvc5" || tool == "bitwuzla" {
-      0
-    } else {
-      1
-    }
+    let neg_exit = q16_wb_expected_neg_exit(tool)
     let (pos_bytes, pos_env) = q16_wb_make_control_receipt(
       tool,
       "positive",
       pos_res,
       tree,
       tc_digest,
+      rs,
       exit_code=0,
     )
     let (neg_bytes, neg_env) = q16_wb_make_control_receipt(
@@ -173,6 +279,7 @@ fn q16_wb_build_full_10_tool_submissions(
       neg_res,
       tree,
       tc_digest,
+      rs,
       exit_code=neg_exit,
     )
     out.push({
@@ -188,7 +295,7 @@ fn q16_wb_build_full_10_tool_submissions(
       expected_envelope_sha256: neg_env,
     })
   }
-  out
+  (out, rs)
 }
 
 ///|
@@ -212,7 +319,7 @@ test "T16 positive: full 10 installed tools pos+neg receipts + live Q11-19..22 +
   let (_, gv, att) = q16_wb_make_verifier()
   let tree = q16_wb_tree40("a")
   let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-lock-v1")
-  let subs = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs, rs) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
   let claims = q16_wb_honest_uninstalled_claims()
   let rep = evaluate_q16_formal_qa_suite(
     subs,
@@ -222,6 +329,7 @@ test "T16 positive: full 10 installed tools pos+neg receipts + live Q11-19..22 +
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs),
     run_ci_oracle=true,
   )
   assert_true(rep.ok)
@@ -260,9 +368,10 @@ test "T16 negative: missing installed tool, missing negative control, and uninst
   let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-lock-v1")
 
   // 1. Drop cbmc negative control from valid 10-tool set -> rejected
-  let subs_drop_neg = q16_wb_build_full_10_tool_submissions(tree, tc_digest).filter(fn(
-    s,
-  ) {
+  let (subs_full_drop, rs_drop) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
+  let subs_drop_neg = subs_full_drop.filter(fn(s) {
     !(s.tool_id == "cbmc" && s.control_kind == "negative")
   })
   let rep_drop_neg = evaluate_q16_formal_qa_suite(
@@ -273,6 +382,7 @@ test "T16 negative: missing installed tool, missing negative control, and uninst
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_drop),
     run_ci_oracle=true,
   )
   assert_false(rep_drop_neg.ok)
@@ -293,14 +403,18 @@ test "T16 negative: missing installed tool, missing negative control, and uninst
     claimed_release_credit: true,
     reason: "forged credit",
   }
+  let (subs_uninst, rs_uninst) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let rep_uninst = evaluate_q16_formal_qa_suite(
-    q16_wb_build_full_10_tool_submissions(tree, tc_digest),
+    subs_uninst,
     claims_forged,
     gv,
     att,
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_uninst),
     run_ci_oracle=true,
   )
   assert_false(rep_uninst.ok)
@@ -321,7 +435,9 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
   let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-lock-v1")
 
   // 1. Out-of-band envelope mismatch (ZERO self-hash fallback)
-  let subs_bad_env = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_bad_env, rs_bad_env) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   subs_bad_env[0] = {
     ..subs_bad_env[0],
     expected_envelope_sha256: q16_wb_sha64("wrong-envelope"),
@@ -334,6 +450,7 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_bad_env),
     run_ci_oracle=true,
   )
   assert_false(rep_env.ok)
@@ -342,13 +459,16 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
   )
 
   // 2. Reissued receipt with stale tree OID
-  let subs_stale = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_stale, rs_stale) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let (stale_bytes, stale_env) = q16_wb_make_control_receipt(
     "moon-prove",
     "positive",
     @ev.Proved,
     stale_tree,
     tc_digest,
+    rs_stale,
   )
   subs_stale[0] = {
     tool_id: "moon-prove",
@@ -364,6 +484,7 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_stale),
     run_ci_oracle=true,
   )
   assert_false(rep_stale.ok)
@@ -372,13 +493,16 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
   )
 
   // 3. Reissued receipt with dirty_count == 1
-  let subs_dirty = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_dirty, rs_dirty) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let (dirty_bytes, dirty_env) = q16_wb_make_control_receipt(
     "moon-prove",
     "positive",
     @ev.Proved,
     tree,
     tc_digest,
+    rs_dirty,
     dirty_count=1,
   )
   subs_dirty[0] = {
@@ -395,6 +519,7 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_dirty),
     run_ci_oracle=true,
   )
   assert_false(rep_dirty.ok)
@@ -403,13 +528,16 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
   )
 
   // 4. Negative control with ToolError (inconclusive crash must NOT count as catching planted bug)
-  let subs_toolerr = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_toolerr, rs_toolerr) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let (err_bytes, err_env) = q16_wb_make_control_receipt(
     "moon-prove",
     "negative",
     @ev.ToolError,
     tree,
     tc_digest,
+    rs_toolerr,
     exit_code=1,
   )
   subs_toolerr[1] = {
@@ -426,6 +554,7 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_toolerr),
     run_ci_oracle=true,
   )
   assert_false(rep_toolerr.ok)
@@ -435,41 +564,33 @@ test "T16 negative: mutated envelope, stale tree, dirty receipt, untrusted issue
     }),
   )
 
-  // 5. Poisoned cache divergence in live Q11-21 oracle fails the suite
-  let rep_poison = evaluate_q16_formal_qa_suite(
-    q16_wb_build_full_10_tool_submissions(tree, tc_digest),
-    q16_wb_honest_uninstalled_claims(),
-    gv,
-    att,
-    expected_tree_oid=tree,
-    expected_dirty_count=0,
-    expected_toolchain_digest=tc_digest,
-    run_ci_oracle=true,
-    ci_inject_stale_cache_poisoning=true,
+  // 5. Poisoned cache divergence in live Q11-21 oracle (whitebox-only test; zero production override flags)
+  let cf_honest = run_cached_against_fresh_oracle(tree)
+  assert_true(cf_honest.ok)
+  assert_eq(cf_honest.divergence_count, 0)
+  assert_eq(cf_honest.cache_hits, 1)
+  assert_eq(cf_honest.cache_invalidations, 1)
+  let cf_poison = run_cached_against_fresh_oracle(
+    tree,
+    inject_stale_cache_poisoning=true,
   )
-  assert_false(rep_poison.ok)
-  assert_false(rep_poison.cached_vs_fresh_ok)
+  assert_false(cf_poison.ok)
+  assert_eq(cf_poison.divergence_count, 1)
 
-  // 6. Unguarded planted fault in Q11-22 fails the suite
+  // 6. Unguarded planted fault in Q11-22 (whitebox-only test; zero production override flags)
   let unguarded_entries = default_q11_planted_fault_matrix()
   unguarded_entries.push({
     fault_id: "PF-Q16-UNGUARDED",
     description: "Unlisted planted fault",
     kind: MissingAssumedPropWitness,
   })
-  let rep_ung = evaluate_q16_formal_qa_suite(
-    q16_wb_build_full_10_tool_submissions(tree, tc_digest),
-    q16_wb_honest_uninstalled_claims(),
-    gv,
-    att,
-    expected_tree_oid=tree,
-    expected_dirty_count=0,
-    expected_toolchain_digest=tc_digest,
-    run_ci_oracle=true,
-    ci_planted_fault_entries=Some(unguarded_entries),
+  let pf_ung = run_planted_fault_matrix(
+    unguarded_entries,
+    default_q11_expected_tsv(),
+    tree,
   )
-  assert_false(rep_ung.ok)
-  assert_false(rep_ung.ci_matrix_ok)
+  assert_false(pf_ung.ok)
+  assert_eq(pf_ung.unguarded_count, 1)
 }
 
 ///|
@@ -479,13 +600,16 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
   let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-lock-v1")
 
   // 1. Untrusted issuer (valid self-digest + valid envelope, unregistered issuer)
-  let subs_issuer = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_issuer, rs_issuer) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let (untrusted_b, untrusted_e) = q16_wb_make_control_receipt(
     "moon-prove",
     "positive",
     @ev.Proved,
     tree,
     tc_digest,
+    rs_issuer,
     issuer_id="rogue-unregistered-lane",
   )
   subs_issuer[0] = {
@@ -502,6 +626,7 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_issuer),
     run_ci_oracle=true,
   )
   assert_false(rep_issuer.ok)
@@ -510,7 +635,9 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
   )
 
   // 2. Empty expected_envelope_sha256 -> Q16[missing-expected-envelope] (ZERO self-hash fallback)
-  let subs_noenv = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_noenv, rs_noenv) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   subs_noenv[0] = { ..subs_noenv[0], expected_envelope_sha256: "" }
   let rep_noenv = evaluate_q16_formal_qa_suite(
     subs_noenv,
@@ -520,6 +647,7 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_noenv),
     run_ci_oracle=true,
   )
   assert_false(rep_noenv.ok)
@@ -530,13 +658,16 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
   )
 
   // 3. Cross-tool replay (z3 receipt submitted under cvc5)
-  let subs_xtool = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_xtool, rs_xtool) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let (z3_b, z3_e) = q16_wb_make_control_receipt(
     "z3",
     "positive",
     @ev.Proved,
     tree,
     tc_digest,
+    rs_xtool,
   )
   for idx in 0..<subs_xtool.length() {
     if subs_xtool[idx].tool_id == "cvc5" &&
@@ -557,6 +688,7 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_xtool),
     run_ci_oracle=true,
   )
   assert_false(rep_xtool.ok)
@@ -567,7 +699,9 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
   )
 
   // 4. Positive receipt replayed as negative control -> polarity + duplicate pos/neg rejected
-  let subs_pol = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_pol, rs_pol) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   subs_pol[1] = {
     tool_id: subs_pol[0].tool_id,
     control_kind: "negative",
@@ -582,6 +716,7 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_pol),
     run_ci_oracle=true,
   )
   assert_false(rep_pol.ok)
@@ -597,13 +732,14 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
   )
 
   // 5. Toolchain digest mismatch
-  let subs_tc = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_tc, rs_tc) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
   let (bad_tc_b, bad_tc_e) = q16_wb_make_control_receipt(
     "moon-prove",
     "positive",
     @ev.Proved,
     tree,
     "tc:sha256:" + q16_wb_sha64("different-toolchain-lock"),
+    rs_tc,
   )
   subs_tc[0] = {
     tool_id: "moon-prove",
@@ -619,6 +755,7 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_tc),
     run_ci_oracle=true,
   )
   assert_false(rep_tc.ok)
@@ -636,14 +773,18 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
     Ok(xs) => xs
     Err(e) => fail("expected smuggled manifest parse, got: " + e)
   }
+  let (subs_smug, rs_smug) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let rep_smuggled = evaluate_q16_formal_qa_suite(
-    q16_wb_build_full_10_tool_submissions(tree, tc_digest),
+    subs_smug,
     smuggled_claims,
     gv,
     att,
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_smug),
     run_ci_oracle=true,
   )
   assert_false(rep_smuggled.ok)
@@ -655,13 +796,16 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
   )
 
   // 7. Direct receipt submission for uninstalled T-OWN-02 tool jasmin-ct
-  let subs_uninst_rec = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (subs_uninst_rec, rs_uninst_rec) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let (jct_b, jct_e) = q16_wb_make_control_receipt(
     "jasmin-ct",
     "positive",
     @ev.Passed,
     tree,
     tc_digest,
+    rs_uninst_rec,
   )
   subs_uninst_rec.push({
     tool_id: "jasmin-ct",
@@ -677,62 +821,252 @@ test "T16 negative: untrusted issuer, cross-tool replay, polarity replay, empty 
     expected_tree_oid=tree,
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_uninst_rec),
     run_ci_oracle=true,
   )
   assert_false(rep_uninst_rec.ok)
   assert_eq(rep_uninst_rec.uninstalled_falsely_credited, 1)
 
-  // 8. Q11-20 simulated forged-pass boundary fails suite
-  let rep_fh = evaluate_q16_formal_qa_suite(
-    q16_wb_build_full_10_tool_submissions(tree, tc_digest),
-    q16_wb_honest_uninstalled_claims(),
-    gv,
-    att,
-    expected_tree_oid=tree,
-    expected_dirty_count=0,
-    expected_toolchain_digest=tc_digest,
-    run_ci_oracle=true,
-    ci_simulate_forged_pass_boundary=Some("witness"),
+  // 8. Q11-20 simulated forged-pass boundary (whitebox-only test; zero production override flags)
+  let fh_neg = run_forged_and_honest_verifier_suite(
+    tree,
+    simulate_forged_pass_boundary=Some("witness"),
   )
-  assert_false(rep_fh.ok)
-  assert_false(rep_fh.forged_vs_honest_ok)
+  assert_false(fh_neg.ok)
+  assert_eq(fh_neg.forged_accepted_count, 1)
 
-  // 9. Q11-19 simulated escaped fault fails suite
+  // 9. Q11-19 simulated escaped fault (whitebox-only test; zero production override flags)
   let escaped_entries = default_q11_planted_fault_matrix()
   escaped_entries[0] = {
     fault_id: "PF-Q11-01",
     description: "Simulated escaped fault",
     kind: SimulatedEscapedFault,
   }
-  let rep_esc = evaluate_q16_formal_qa_suite(
-    q16_wb_build_full_10_tool_submissions(tree, tc_digest),
-    q16_wb_honest_uninstalled_claims(),
-    gv,
-    att,
-    expected_tree_oid=tree,
-    expected_dirty_count=0,
-    expected_toolchain_digest=tc_digest,
-    run_ci_oracle=true,
-    ci_planted_fault_entries=Some(escaped_entries),
+  let pf_esc = run_planted_fault_matrix(
+    escaped_entries,
+    default_q11_expected_tsv(),
+    tree,
   )
-  assert_false(rep_esc.ok)
-  assert_false(rep_esc.ci_matrix_ok)
+  assert_false(pf_esc.ok)
+  assert_eq(pf_esc.escaped_fault_count, 1)
 
   // 10. All-zero tree OID & dirty workspace rejected
+  let (subs_zero, rs_zero) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
   let rep_zero = evaluate_q16_formal_qa_suite(
-    q16_wb_build_full_10_tool_submissions(tree, tc_digest),
+    subs_zero,
     q16_wb_honest_uninstalled_claims(),
     gv,
     att,
     expected_tree_oid=q16_wb_tree40("0"),
     expected_dirty_count=0,
     expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_zero),
     run_ci_oracle=true,
   )
   assert_false(rep_zero.ok)
   assert_true(
     rep_zero.reasons.iter().any(fn(r) {
       r.contains("Q16[invalid-expected-tree]")
+    }),
+  )
+}
+
+///|
+test "W4-08 negative: empty reads, nominal --qa command, incidental negative failure, and swapped tool case fail closed" {
+  let (_, gv, att) = q16_wb_make_verifier()
+  let tree = q16_wb_tree40("f")
+  let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-lock-v1")
+
+  // 1. Empty reads on a negative control receipt -> Q16[empty-control-reads]
+  let (subs_empty, rs_empty) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
+  let (emp_b, emp_e) = q16_wb_make_control_receipt(
+    "moon-prove",
+    "negative",
+    @ev.Disproved,
+    tree,
+    tc_digest,
+    rs_empty,
+    exit_code=1,
+    empty_reads=true,
+  )
+  subs_empty[1] = {
+    tool_id: "moon-prove",
+    control_kind: "negative",
+    receipt_bytes: emp_b,
+    expected_envelope_sha256: emp_e,
+  }
+  let rep_empty = evaluate_q16_formal_qa_suite(
+    subs_empty,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_empty),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_empty.ok)
+  assert_true(
+    rep_empty.reasons.iter().any(fn(r) {
+      r.contains("Q16[empty-control-reads]")
+    }),
+  )
+
+  // 2. Nominal `--qa` placeholder command -> Q16[nominal-or-missing-command]
+  let (subs_qa, rs_qa) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (qa_b, qa_e) = q16_wb_make_control_receipt(
+    "quint",
+    "negative",
+    @ev.Counterexample,
+    tree,
+    tc_digest,
+    rs_qa,
+    exit_code=1,
+    command_override=Some(["quint", "--qa", "negative"]),
+  )
+  subs_qa[3] = {
+    tool_id: "quint",
+    control_kind: "negative",
+    receipt_bytes: qa_b,
+    expected_envelope_sha256: qa_e,
+  }
+  let rep_qa = evaluate_q16_formal_qa_suite(
+    subs_qa,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_qa),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_qa.ok)
+  assert_true(
+    rep_qa.reasons.iter().any(fn(r) {
+      r.contains("Q16[nominal-or-missing-command]")
+    }),
+  )
+
+  // 3. Incidental tool failure (wrong exit code 127 + command not found) -> Q16[negative-control-diagnostic-mismatch]
+  let (subs_inc, rs_inc) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (inc_b, inc_e) = q16_wb_make_control_receipt(
+    "lean4",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_digest,
+    rs_inc,
+    exit_code=127,
+    observed_diag_override=Some("sh: 1: lean: command not found"),
+  )
+  subs_inc[5] = {
+    tool_id: "lean4",
+    control_kind: "negative",
+    receipt_bytes: inc_b,
+    expected_envelope_sha256: inc_e,
+  }
+  let rep_inc = evaluate_q16_formal_qa_suite(
+    subs_inc,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_inc),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_inc.ok)
+  assert_true(
+    rep_inc.reasons.iter().any(fn(r) {
+      r.contains("Q16[negative-control-diagnostic-mismatch]")
+    }),
+  )
+
+  // 4. Generic `"planted-fault-caught"` expected diagnostic -> rejected
+  let (subs_gen, rs_gen) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (gen_b, gen_e) = q16_wb_make_control_receipt(
+    "mars",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_digest,
+    rs_gen,
+    exit_code=1,
+    expected_diag_override=Some("planted-fault-caught"),
+    observed_diag_override=Some("planted-fault-caught"),
+  )
+  subs_gen[7] = {
+    tool_id: "mars",
+    control_kind: "negative",
+    receipt_bytes: gen_b,
+    expected_envelope_sha256: gen_e,
+  }
+  let rep_gen = evaluate_q16_formal_qa_suite(
+    subs_gen,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_gen),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_gen.ok)
+  assert_true(
+    rep_gen.reasons.iter().any(fn(r) {
+      r.contains("Q16[negative-control-diagnostic-mismatch]")
+    }),
+  )
+
+  // 5. Swapped case across tools: cbmc fault-id + wrong method on z3 -> Q16[swapped-control-case]
+  let (subs_swap, rs_swap) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
+  let (swap_b, swap_e) = q16_wb_make_control_receipt(
+    "z3",
+    "negative",
+    @ev.Counterexample,
+    tree,
+    tc_digest,
+    rs_swap,
+    exit_code=1,
+    fault_id_override=Some("Q16-NEG-CBMC"),
+    method_override="formal-qa-cbmc-negative",
+  )
+  for idx in 0..<subs_swap.length() {
+    if subs_swap[idx].tool_id == "z3" &&
+      subs_swap[idx].control_kind == "negative" {
+      subs_swap[idx] = {
+        tool_id: "z3",
+        control_kind: "negative",
+        receipt_bytes: swap_b,
+        expected_envelope_sha256: swap_e,
+      }
+    }
+  }
+  let rep_swap = evaluate_q16_formal_qa_suite(
+    subs_swap,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_swap),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_swap.ok)
+  assert_true(
+    rep_swap.reasons.iter().any(fn(r) {
+      r.contains("Q16[swapped-control-case]")
     }),
   )
 }

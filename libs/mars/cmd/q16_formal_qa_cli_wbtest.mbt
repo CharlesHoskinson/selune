@@ -6,6 +6,45 @@
 /// `--run-ci-oracle`, and `--format json|text`.
 
 ///|
+fn q16_cli_wb_tool_command(tool : String, target : String) -> (String, Array[String]) {
+  match tool {
+    "moon-prove" => ("moon", ["moon", "prove", "--frozen", target])
+    "quint" => ("quint", ["quint", "verify", "--invariant=inv_all", target])
+    "lean4" => ("lean", ["lean", "-R", "qa/lean4", target])
+    "mars" => ("mars1", ["mars1", "check", target])
+    "drwatt" => ("drwatt", ["drwatt", "check", target])
+    "openspec" => ("openspec", ["openspec", "validate", target])
+    "z3" => ("z3", ["z3", "-smt2", target])
+    "cvc5" => ("cvc5", ["cvc5", "--lang", "smt2", target])
+    "bitwuzla" => ("bitwuzla", ["bitwuzla", "--smt2", target])
+    "cbmc" => ("cbmc", ["cbmc", "--bounds-check", target])
+    _ => (tool, [tool, "check", target])
+  }
+}
+
+///|
+fn q16_cli_wb_expected_neg_diag(tool : String) -> String {
+  match tool {
+    "moon-prove" => "goal failed: proof_ensure"
+    "quint" => "[violation] invariant inv_all"
+    "lean4" => "unsolved goals"
+    "mars" => "MARS-E014"
+    "drwatt" => "DRWATT-E001"
+    "openspec" => "OPENSPEC-E002"
+    "z3" => "sat: counterexample model"
+    "cvc5" => "sat: counterexample model"
+    "bitwuzla" => "sat: counterexample model"
+    "cbmc" => "VERIFICATION FAILED"
+    _ => "TOOL-NEG-DIAG"
+  }
+}
+
+///|
+fn q16_cli_wb_expected_neg_exit(tool : String) -> Int {
+  if tool == "cbmc" { 10 } else { 1 }
+}
+
+///|
 fn q16_cli_wb_init_repo(tmp : String) -> (String, String) {
   let lock_bytes = @fs.read_file_to_bytes("../../toolchain.lock") catch {
     _ => @utf8.encode("q16-fallback-lock\n")
@@ -13,12 +52,29 @@ fn q16_cli_wb_init_repo(tmp : String) -> (String, String) {
   @fs.write_bytes_to_file(tmp + "/toolchain.lock", lock_bytes) catch {
     _ => ()
   }
+  // Commit measured positive + negative QA fixture inputs for all 10 installed tools
+  for tool in @checker.q16_required_installed_tools() {
+    let qa_dir = tmp + "/qa/" + tool
+    ignore(run_capture(["mkdir", "-p", qa_dir], ".", []))
+    @fs.write_string_to_file(
+      qa_dir + "/positive.txt",
+      "measured positive fixture for " + tool + "\n",
+    ) catch {
+      _ => ()
+    }
+    @fs.write_string_to_file(
+      qa_dir + "/negative.txt",
+      "measured negative planted-fault fixture for " + tool + "\n",
+    ) catch {
+      _ => ()
+    }
+  }
   ignore(run_capture(["git", "init", "-q"], tmp, []))
   ignore(run_capture(["git", "config", "user.name", "Test"], tmp, []))
   ignore(
     run_capture(["git", "config", "user.email", "test@example.com"], tmp, []),
   )
-  ignore(run_capture(["git", "add", "toolchain.lock"], tmp, []))
+  ignore(run_capture(["git", "add", "toolchain.lock", "qa"], tmp, []))
   ignore(run_capture(["git", "commit", "-q", "-m", "init"], tmp, []))
   let (_, tree_b, _) = run_capture(["git", "rev-parse", "HEAD^{tree}"], tmp, [])
   let tree = trim_str(@utf8.decode_lossy(tree_b))
@@ -29,6 +85,7 @@ fn q16_cli_wb_init_repo(tmp : String) -> (String, String) {
 ///|
 fn q16_cli_wb_write_tool_receipt(
   dir : String,
+  repo_dir : String,
   tool : String,
   kind : String,
   res : @ev.EvidenceStatus,
@@ -36,7 +93,71 @@ fn q16_cli_wb_write_tool_receipt(
   tc_dig : String,
   dirty_count? : Int = 0,
   exit_code? : Int = 0,
+  file_suffix? : String = "",
+  empty_reads? : Bool = false,
+  command_override? : Array[String]? = None,
+  fault_id_override? : String? = None,
+  expected_diag_override? : String? = None,
+  observed_diag_override? : String? = None,
+  expected_exit_override? : Int? = None,
 ) -> (String, String) {
+  let target_rel = "qa/" + tool + "/" + kind + ".txt"
+  let target_bytes = @fs.read_file_to_bytes(repo_dir + "/" + target_rel) catch {
+    _ => @utf8.encode("missing")
+  }
+  let reads : Array[@ev.ReadEntry] = if empty_reads {
+    []
+  } else {
+    [
+      {
+        path: target_rel,
+        sha256: @ev.sha256_bytes_hex(target_bytes),
+      },
+    ]
+  }
+  let (exe, default_cmd) = q16_cli_wb_tool_command(tool, target_rel)
+  let cmd = match command_override {
+    Some(xs) => xs
+    None => default_cmd
+  }
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-qa.control_kind", value: @ev.ExtString(kind) },
+    { key: "x-qa.target_path", value: @ev.ExtString(target_rel) },
+  ]
+  if kind == "positive" {
+    exts.push({ key: "x-qa.expected-exit-code", value: @ev.ExtInt(0) })
+  } else {
+    let fid = match fault_id_override {
+      Some(s) => s
+      None => @checker.q16_expected_negative_fault_id(tool)
+    }
+    let exp_diag = match expected_diag_override {
+      Some(s) => s
+      None => q16_cli_wb_expected_neg_diag(tool)
+    }
+    let obs_diag = match observed_diag_override {
+      Some(s) => s
+      None => "stderr: " + exp_diag + " (" + target_rel + ")"
+    }
+    let exp_exit = match expected_exit_override {
+      Some(n) => n
+      None => q16_cli_wb_expected_neg_exit(tool)
+    }
+    exts.push({ key: "x-qa.fault-id", value: @ev.ExtString(fid) })
+    exts.push({ key: "x-qa.expected-exit-code", value: @ev.ExtInt(exp_exit) })
+    exts.push({
+      key: "x-qa.expected-diagnostic",
+      value: @ev.ExtString(exp_diag),
+    })
+    exts.push({
+      key: "x-qa.observed-diagnostic",
+      value: @ev.ExtString(obs_diag),
+    })
+    exts.push({
+      key: "x-qa.expected-verdict",
+      value: @ev.ExtString(res.to_wire_string()),
+    })
+  }
   let r = match
     @ev.ReceiptV2::create(
       kind=@ev.Evidence,
@@ -44,13 +165,13 @@ fn q16_cli_wb_write_tool_receipt(
       evidence_level=if tool == "lean4" { @ev.L3 } else { @ev.L2 },
       tree~,
       dirty_count~,
-      row="QA-" + tool + "-" + kind,
-      method_name="formal-qa-" + kind,
+      row=@checker.q16_expected_control_row(tool, kind),
+      method_name=@checker.q16_expected_control_method(tool, kind),
       backend=tool,
       checker_digest=@ev.sha256_utf8_hex("mars1-q16-cli"),
       toolchain_digest=tc_dig,
       limits={ timeout_s: 120, memory_mb: Some(8192), cpu_cores: Some(4) },
-      reads=[],
+      reads~,
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=[],
@@ -59,20 +180,17 @@ fn q16_cli_wb_write_tool_receipt(
         started_at: "2026-12-20T04:00:00Z",
         finished_at: "2026-12-20T04:00:02Z",
         exit_code,
-        tool,
-        command: [tool, "--qa", kind],
+        tool: exe,
+        command: cmd,
         host: "tyr-cli-wbtest",
       },
-      extensions=[
-        { key: "x-qa.control_kind", value: @ev.ExtString(kind) },
-        { key: "x-qa.target_path", value: @ev.ExtString("qa/" + tool + "/" + kind) },
-      ],
+      extensions=exts,
     ) {
     Ok(v) => v
     Err(e) => abort("q16_cli_wb_write_tool_receipt failed: " + @debug.to_string(e))
   }
   let raw = r.to_canonical_bytes()
-  let path = dir + "/" + tool + "_" + kind + ".json"
+  let path = dir + "/" + tool + "_" + kind + file_suffix + ".json"
   @fs.write_bytes_to_file(path, raw) catch {
     _ => ()
   }
@@ -108,11 +226,13 @@ fn q16_cli_wb_write_manifest(
 }
 
 ///|
-test "T16 CLI: mars1 qa-suite passes on 10 installed tools + live Q11-19..22 and rejects forged T-OWN-02 credit, bad envelope, missing --run-ci-oracle, and poisoned cache" {
-  let tmp = "/home/charl/.cache/ai-scratch/w4-t16-cache/cli-wb-qa-suite"
+test "T16 CLI: mars1 qa-suite passes on 10 measured installed tools + live Q11-19..22 and rejects forged credit, bad envelope, missing oracle, empty reads, nominal --qa, wrong diagnostic, and swapped fault-id" {
+  let tmp = match host_mkdtemp("mars-t16-qa-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
   let repo_dir = tmp + "/repo"
   let rcpt_dir = tmp + "/receipts"
-  ignore(run_capture(["rm", "-rf", tmp], ".", []))
   ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
   let (tree, tc_dig) = q16_cli_wb_init_repo(repo_dir)
   let manifest_ok = tmp + "/manifest_ok.json"
@@ -138,6 +258,7 @@ test "T16 CLI: mars1 qa-suite passes on 10 installed tools + live Q11-19..22 and
   for tool in @checker.q16_required_installed_tools() {
     let (pp, pe) = q16_cli_wb_write_tool_receipt(
       rcpt_dir,
+      repo_dir,
       tool,
       "positive",
       @ev.Passed,
@@ -147,12 +268,13 @@ test "T16 CLI: mars1 qa-suite passes on 10 installed tools + live Q11-19..22 and
     )
     let (np, ne) = q16_cli_wb_write_tool_receipt(
       rcpt_dir,
+      repo_dir,
       tool,
       "negative",
       @ev.Failed,
       tree,
       tc_dig,
-      exit_code=1,
+      exit_code=q16_cli_wb_expected_neg_exit(tool),
     )
     receipt_paths.push(pp)
     receipt_envs.push(pe)
@@ -166,12 +288,13 @@ test "T16 CLI: mars1 qa-suite passes on 10 installed tools + live Q11-19..22 and
     base_args.push(receipt_envs[idx])
   }
 
-  // 1. Positive end-to-end JSON pass
+  // 1. Positive end-to-end JSON pass (all 20 receipts measured with reads/commands/diagnostics)
   let (rc_ok, out_ok) = exec_mars_inproc(base_args)
   assert_eq(rc_ok, 0)
   assert_true(out_ok.contains("\"verdict\":\"passed\""))
   assert_true(out_ok.contains("\"installed_verified_count\":10"))
   assert_true(out_ok.contains("\"uninstalled_falsely_credited\":0"))
+  assert_true(out_ok.contains("\"cached_vs_fresh_ok\":true"))
 
   // 2. Negative: forged T-OWN-02 uninstalled tool credit rejected (rc=1)
   let args_forged = base_args.copy()
@@ -187,36 +310,105 @@ test "T16 CLI: mars1 qa-suite passes on 10 installed tools + live Q11-19..22 and
   assert_eq(rc_env, 1)
   assert_true(out_env.contains("Q16[receipt-verification-failed]"))
 
-  // 4. Negative: injected poisoned cache in Q11-21 oracle rejected (rc=1)
-  let args_poison = base_args.copy()
-  args_poison.push("--inject-poisoned-cache")
-  let (rc_poison, out_poison) = exec_mars_inproc(args_poison)
-  assert_eq(rc_poison, 1)
-  assert_true(out_poison.contains("\"cached_vs_fresh_ok\":false"))
-
-  // 5. Negative: omitting --run-ci-oracle fails closed (rc=1)
+  // 4. Negative: omitting --run-ci-oracle fails closed (rc=1)
   let args_no_ci = base_args.filter(fn(a) { a != "--run-ci-oracle" })
   let (rc_noci, out_noci) = exec_mars_inproc(args_no_ci)
   assert_eq(rc_noci, 1)
   assert_true(out_noci.contains("Q16[ci-oracle-not-run]"))
 
-  // 6. Positive text format output
+  // 5. Positive text format output
   let args_text = base_args.copy()
   args_text[10] = "text"
   let (rc_txt, out_txt) = exec_mars_inproc(args_text)
   assert_eq(rc_txt, 0)
   assert_true(out_txt.contains("mars1 qa-suite: passed"))
-  assert_true(out_txt.contains("uninstalled jasminc [T-OWN-02]: status=NEEDS-RUN release_credit=false"))
+  assert_true(
+    out_txt.contains(
+      "uninstalled jasminc [T-OWN-02]: status=NEEDS-RUN release_credit=false",
+    ),
+  )
 
-  // 7. Negative: --inject-unguarded (Q11-22) fails closed (rc=1)
-  let args_ung = base_args.copy()
-  args_ung.push("--inject-unguarded")
-  args_ung.push("PF-CLI-UNGUARDED")
-  let (rc_ung, out_ung) = exec_mars_inproc(args_ung)
-  assert_eq(rc_ung, 1)
-  assert_true(out_ung.contains("\"ci_matrix_ok\":false"))
+  // 6. W4-08 Negative: empty-read negative control rejected (rc=1)
+  let (emp_p, emp_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "cbmc",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_dig,
+    exit_code=10,
+    file_suffix="_empty_reads",
+    empty_reads=true,
+  )
+  let args_empty = base_args.copy()
+  args_empty[args_empty.length() - 3] = emp_p
+  args_empty[args_empty.length() - 1] = emp_e
+  let (rc_emp, out_emp) = exec_mars_inproc(args_empty)
+  assert_eq(rc_emp, 1)
+  assert_true(out_emp.contains("Q16[empty-control-reads]"))
 
-  // 8. Negative: missing --expected-envelope (ZERO self-hash fallback) fails closed (rc=1)
+  // 7. W4-08 Negative: nominal `--qa` command rejected (rc=1)
+  let (qa_p, qa_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "cbmc",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_dig,
+    exit_code=10,
+    file_suffix="_nominal_qa",
+    command_override=Some(["cbmc", "--qa", "negative"]),
+  )
+  let args_qa = base_args.copy()
+  args_qa[args_qa.length() - 3] = qa_p
+  args_qa[args_qa.length() - 1] = qa_e
+  let (rc_qa, out_qa) = exec_mars_inproc(args_qa)
+  assert_eq(rc_qa, 1)
+  assert_true(out_qa.contains("Q16[nominal-or-missing-command]"))
+
+  // 8. W4-08 Negative: incidental tool crash (wrong exit code & diagnostic) rejected (rc=1)
+  let (inc_p, inc_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "cbmc",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_dig,
+    exit_code=127,
+    file_suffix="_incidental",
+    observed_diag_override=Some("sh: cbmc: command not found"),
+  )
+  let args_inc = base_args.copy()
+  args_inc[args_inc.length() - 3] = inc_p
+  args_inc[args_inc.length() - 1] = inc_e
+  let (rc_inc, out_inc) = exec_mars_inproc(args_inc)
+  assert_eq(rc_inc, 1)
+  assert_true(out_inc.contains("Q16[negative-control-diagnostic-mismatch]"))
+
+  // 9. W4-08 Negative: swapped fault-id across tools rejected (rc=1)
+  let (sw_p, sw_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "cbmc",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_dig,
+    exit_code=10,
+    file_suffix="_swapped",
+    fault_id_override=Some("Q16-NEG-Z3"),
+  )
+  let args_sw = base_args.copy()
+  args_sw[args_sw.length() - 3] = sw_p
+  args_sw[args_sw.length() - 1] = sw_e
+  let (rc_sw, out_sw) = exec_mars_inproc(args_sw)
+  assert_eq(rc_sw, 1)
+  assert_true(out_sw.contains("Q16[swapped-control-case]"))
+
+  // 10. Negative: missing --expected-envelope (ZERO self-hash fallback) fails closed (rc=1)
   let args_noenv : Array[String] = [
     "mars1",
     "qa-suite",
@@ -238,7 +430,7 @@ test "T16 CLI: mars1 qa-suite passes on 10 installed tools + live Q11-19..22 and
   assert_eq(rc_noenv, 1)
   assert_true(out_noenv.contains("Q16[missing-expected-envelope]"))
 
-  // 9. Negative: dirty git workspace fails closed (rc=1)
+  // 11. Negative: dirty git workspace fails closed (rc=1)
   @fs.write_string_to_file(repo_dir + "/dirty.txt", "dirty\n") catch {
     _ => ()
   }
@@ -247,4 +439,18 @@ test "T16 CLI: mars1 qa-suite passes on 10 installed tools + live Q11-19..22 and
   assert_true(out_dirty.contains("Q16[dirty-tree-rejected]"))
 
   ignore(run_capture(["rm", "-rf", tmp], ".", []))
+}
+
+///|
+test "W4-08 CLI negative: removed injection flags exit 2 (unknown-arg)" {
+  for
+    bad_args in [
+      ["mars1", "qa-suite", "--simulate-forged-pass", "witness"],
+      ["mars1", "qa-suite", "--inject-unguarded", "PF-CLI-UNGUARDED"],
+      ["mars1", "qa-suite", "--inject-poisoned-cache"],
+    ] {
+    let (rc, out) = exec_mars_inproc(bad_args)
+    assert_eq(rc, 2)
+    assert_true(out.contains("unknown-arg"))
+  }
 }

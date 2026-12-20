@@ -12,8 +12,44 @@ fn q16_fb_tree40(ch : String) -> String {
 }
 
 ///|
+fn q16_fb_tool_cmd(tool : String, target : String) -> (String, Array[String]) {
+  match tool {
+    "moon-prove" => ("moon", ["moon", "prove", "--frozen", target])
+    "quint" => ("quint", ["quint", "verify", "--invariant=inv_all", target])
+    "lean4" => ("lean", ["lean", "-R", "qa/lean4", target])
+    "mars" => ("mars1", ["mars1", "check", target])
+    "drwatt" => ("drwatt", ["drwatt", "check", target])
+    "openspec" => ("openspec", ["openspec", "validate", target])
+    "z3" => ("z3", ["z3", "-smt2", target])
+    "cvc5" => ("cvc5", ["cvc5", "--lang", "smt2", target])
+    "bitwuzla" => ("bitwuzla", ["bitwuzla", "--smt2", target])
+    "cbmc" => ("cbmc", ["cbmc", "--bounds-check", target])
+    _ => (tool, [tool, "check", target])
+  }
+}
+
+///|
+fn q16_fb_neg_diag(tool : String) -> String {
+  match tool {
+    "moon-prove" => "goal failed: proof_ensure"
+    "quint" => "[violation] invariant inv_all"
+    "lean4" => "unsolved goals"
+    "mars" => "MARS-E014"
+    "drwatt" => "DRWATT-E001"
+    "openspec" => "OPENSPEC-E002"
+    "z3" => "sat: counterexample model"
+    "cvc5" => "sat: counterexample model"
+    "bitwuzla" => "sat: counterexample model"
+    "cbmc" => "VERIFICATION FAILED"
+    _ => "TOOL-NEG-DIAG"
+  }
+}
+
+///|
 fn q16_fb_valid_manifest(tree : String) -> Q16ToolAdapterManifest {
   let controls : Array[Q16ControlRecord] = []
+  let checker_dig = sha256_utf8_hex("mars1-q16-bridge-checker")
+  let tc_dig = "tc:sha256:" + sha256_utf8_hex("toolchain-lock-v1")
   for tool in q16_installed_tool_ids() {
     let pos_verdict = if tool == "moon-prove" ||
       tool == "lean4" ||
@@ -36,32 +72,54 @@ fn q16_fb_valid_manifest(tree : String) -> Q16ToolAdapterManifest {
     } else {
       VerdictFailed
     }
+    let pos_target = "qa/" + tool + "/pos.txt"
+    let neg_target = "qa/" + tool + "/neg.txt"
+    let (pos_exe, pos_cmd) = q16_fb_tool_cmd(tool, pos_target)
+    let (neg_exe, neg_cmd) = q16_fb_tool_cmd(tool, neg_target)
+    let neg_exit = if tool == "cbmc" { 10 } else { 1 }
+    let neg_diag = q16_fb_neg_diag(tool)
     controls.push({
       tool_id: tool,
       control_kind: "positive",
-      target_path: "qa/" + tool + "/pos",
+      row: "QA-" + tool + "-positive",
+      method_name: "formal-qa-" + tool + "-positive",
+      target_path: pos_target,
+      input_sha256: sha256_utf8_hex("measured:" + pos_target),
+      executable: pos_exe,
+      command: pos_cmd,
+      checker_digest: checker_dig,
+      toolchain_digest: tc_dig,
+      fault_id: "",
       expected_verdict: pos_verdict,
       observed_verdict: pos_verdict,
+      expected_exit_code: 0,
       exit_code: 0,
       tree_oid: tree,
       dirty_count: 0,
-      diagnostic_excerpt: "ok",
+      expected_diagnostic: "",
+      diagnostic_excerpt: "verified cleanly",
       receipt_path: "receipts/" + tool + "_pos.json",
     })
     controls.push({
       tool_id: tool,
       control_kind: "negative",
-      target_path: "qa/" + tool + "/neg",
+      row: "QA-" + tool + "-negative",
+      method_name: "formal-qa-" + tool + "-negative",
+      target_path: neg_target,
+      input_sha256: sha256_utf8_hex("measured:" + neg_target),
+      executable: neg_exe,
+      command: neg_cmd,
+      checker_digest: checker_dig,
+      toolchain_digest: tc_dig,
+      fault_id: q16_fb_expected_negative_fault_id(tool),
       expected_verdict: neg_verdict,
       observed_verdict: neg_verdict,
-      exit_code: if tool == "z3" || tool == "cvc5" || tool == "bitwuzla" {
-        0
-      } else {
-        1
-      },
+      expected_exit_code: neg_exit,
+      exit_code: neg_exit,
       tree_oid: tree,
       dirty_count: 0,
-      diagnostic_excerpt: "planted-fault-caught",
+      expected_diagnostic: neg_diag,
+      diagnostic_excerpt: "stderr: " + neg_diag + " in " + neg_target,
       receipt_path: "receipts/" + tool + "_neg.json",
     })
   }
@@ -159,5 +217,67 @@ test "T16 formal_bridge negative: missing tool, dirty tree, inconclusive negativ
   assert_false(rep_dirty.ok)
   assert_true(
     rep_dirty.reasons.iter().any(fn(r) { r.contains("Q16[dirty-tree-rejected]") }),
+  )
+}
+
+///|
+test "W4-08 formal_bridge negative: incidental negative tool failure, empty input_sha256, nominal --qa command, and swapped fault_id fail closed" {
+  let tree = q16_fb_tree40("c")
+
+  // 1. Incidental negative failure (exit 127 + command not found)
+  let m_inc = q16_fb_valid_manifest(tree)
+  m_inc.installed_tool_controls[1] = {
+    ..m_inc.installed_tool_controls[1],
+    exit_code: 127,
+    diagnostic_excerpt: "sh: 1: moon: command not found",
+  }
+  let rep_inc = validate_q16_qa_manifest(m_inc, tree, 0)
+  assert_false(rep_inc.ok)
+  assert_true(
+    rep_inc.reasons.iter().any(fn(r) {
+      r.contains("Q16[negative-control-diagnostic-mismatch]")
+    }),
+  )
+
+  // 2. Empty input_sha256 -> Q16[empty-control-reads]
+  let m_emp = q16_fb_valid_manifest(tree)
+  m_emp.installed_tool_controls[1] = {
+    ..m_emp.installed_tool_controls[1],
+    input_sha256: "",
+  }
+  let rep_emp = validate_q16_qa_manifest(m_emp, tree, 0)
+  assert_false(rep_emp.ok)
+  assert_true(
+    rep_emp.reasons.iter().any(fn(r) {
+      r.contains("Q16[empty-control-reads]")
+    }),
+  )
+
+  // 3. Nominal `--qa` command -> Q16[nominal-or-missing-command]
+  let m_qa = q16_fb_valid_manifest(tree)
+  m_qa.installed_tool_controls[3] = {
+    ..m_qa.installed_tool_controls[3],
+    command: ["quint", "--qa", "negative"],
+  }
+  let rep_qa = validate_q16_qa_manifest(m_qa, tree, 0)
+  assert_false(rep_qa.ok)
+  assert_true(
+    rep_qa.reasons.iter().any(fn(r) {
+      r.contains("Q16[nominal-or-missing-command]")
+    }),
+  )
+
+  // 4. Swapped fault_id across tools -> Q16[swapped-control-case]
+  let m_swap = q16_fb_valid_manifest(tree)
+  m_swap.installed_tool_controls[13] = {
+    ..m_swap.installed_tool_controls[13],
+    fault_id: "Q16-NEG-CBMC",
+  }
+  let rep_swap = validate_q16_qa_manifest(m_swap, tree, 0)
+  assert_false(rep_swap.ok)
+  assert_true(
+    rep_swap.reasons.iter().any(fn(r) {
+      r.contains("Q16[swapped-control-case]")
+    }),
   )
 }
