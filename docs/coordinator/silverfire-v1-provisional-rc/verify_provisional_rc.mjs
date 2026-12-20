@@ -1193,7 +1193,22 @@ function gitRunBuffer(repoRoot, args) {
 
 function isGitWorktree(repoRoot) {
   const res = gitRun(repoRoot, ["rev-parse", "--is-inside-work-tree"]);
-  return res.status === 0 && res.stdout.trim() === "true";
+  if (res.status !== 0 || res.stdout.trim() !== "true") {
+    return false;
+  }
+  const topRes = gitRun(repoRoot, ["rev-parse", "--show-toplevel"]);
+  if (topRes.status !== 0) {
+    return false;
+  }
+  const top = topRes.stdout.trim();
+  if (!top) {
+    return false;
+  }
+  try {
+    return fs.realpathSync(top) === fs.realpathSync(repoRoot);
+  } catch {
+    return false;
+  }
 }
 
 function gitShowFileBuffer(repoRoot, commit, relPath) {
@@ -1390,11 +1405,105 @@ function verifyToolInputSet({ toolId, record, repoRoot, approvedBaseCommit }) {
   const verifiedBuffers = new Map();
   let modDirRel = null;
 
+  // SF90-09: Independently authenticate the approved Git tree BEFORE trusting any
+  // record or disk bytes. Never fall back to unauthenticated disk bytes on non-Git exports.
+  const hasGit = isGitWorktree(repoRoot);
+  if (!hasGit) {
+    treeProblems.push(
+      `cannot authenticate approved git tree: '${repoRoot}' is not a verified git worktree root (non-Git exports cannot authenticate proof inputs)`
+    );
+    return {
+      ok: false,
+      unauthenticatedTree: true,
+      diskProblems,
+      treeProblems,
+      verifiedBuffers,
+      modDirRel,
+    };
+  }
+
+  if (
+    typeof approvedBaseCommit !== "string" ||
+    !HEX40_RE.test(approvedBaseCommit) ||
+    approvedBaseCommit === ZERO_HEX40
+  ) {
+    treeProblems.push(
+      `cannot authenticate approved git tree: explicit non-zero 40-hex approvedBaseCommit is required (got '${String(
+        approvedBaseCommit
+      )}')`
+    );
+    return {
+      ok: false,
+      unauthenticatedTree: true,
+      diskProblems,
+      treeProblems,
+      verifiedBuffers,
+      modDirRel,
+    };
+  }
+
+  const resolvedTreeCommit = gitRevParse(repoRoot, `${approvedBaseCommit}^{commit}`);
+  if (
+    resolvedTreeCommit !== approvedBaseCommit ||
+    !gitIsAncestor(repoRoot, approvedBaseCommit)
+  ) {
+    treeProblems.push(
+      `cannot authenticate approved git tree: commit '${approvedBaseCommit}' is not a verified ancestor commit of HEAD in repository`
+    );
+    return {
+      ok: false,
+      unauthenticatedTree: true,
+      diskProblems,
+      treeProblems,
+      verifiedBuffers,
+      modDirRel,
+    };
+  }
+
+  const resolvedTreeOid = gitRevParse(repoRoot, `${resolvedTreeCommit}^{tree}`);
+  if (!resolvedTreeOid || !HEX40_RE.test(resolvedTreeOid) || resolvedTreeOid === ZERO_HEX40) {
+    treeProblems.push(
+      `cannot authenticate approved git tree: failed to resolve non-zero tree OID for '${resolvedTreeCommit}'`
+    );
+    return {
+      ok: false,
+      unauthenticatedTree: true,
+      diskProblems,
+      treeProblems,
+      verifiedBuffers,
+      modDirRel,
+    };
+  }
+
   if (!Array.isArray(record.input_files) || record.input_files.length === 0) {
     diskProblems.push(
       `record.input_files is required and must be a non-empty sorted array of { path, sha256 } binding the complete input set`
     );
-    return { ok: false, diskProblems, treeProblems, verifiedBuffers, modDirRel };
+    return {
+      ok: false,
+      unauthenticatedTree: false,
+      diskProblems,
+      treeProblems,
+      verifiedBuffers,
+      modDirRel,
+    };
+  }
+
+  if (
+    typeof record.base_integration_commit === "string" &&
+    record.base_integration_commit !== resolvedTreeCommit
+  ) {
+    treeProblems.push(
+      `record.base_integration_commit '${record.base_integration_commit}' != approved commit '${resolvedTreeCommit}'`
+    );
+  }
+  if (
+    typeof record.base_integration_tree === "string" &&
+    record.base_integration_tree !== resolvedTreeOid
+  ) {
+    treeProblems.push(
+      `record.base_integration_tree '${record.base_integration_tree}' != approved tree '${resolvedTreeOid}'`
+    );
   }
 
   const seenPaths = new Set();
@@ -1444,90 +1553,45 @@ function verifyToolInputSet({ toolId, record, repoRoot, approvedBaseCommit }) {
     );
   }
 
-  const candidateTreeRef =
-    typeof approvedBaseCommit === "string" &&
-    HEX40_RE.test(approvedBaseCommit) &&
-    approvedBaseCommit !== ZERO_HEX40
-      ? approvedBaseCommit
-      : typeof record.base_integration_commit === "string" &&
-        HEX40_RE.test(record.base_integration_commit) &&
-        record.base_integration_commit !== ZERO_HEX40
-      ? record.base_integration_commit
-      : null;
-
-  const hasGit = isGitWorktree(repoRoot);
-  const resolvedTreeCommit =
-    hasGit && candidateTreeRef ? gitRevParse(repoRoot, `${candidateTreeRef}^{commit}`) : null;
-
-  if (hasGit && !resolvedTreeCommit) {
-    treeProblems.push(
-      `cannot verify input_files against approved git tree: commit '${String(
-        candidateTreeRef
-      )}' not found in repository`
-    );
-  }
-
-  if (resolvedTreeCommit) {
-    const discovered = discoverRequiredToolInputPaths({
-      toolId,
-      inputPath: record.input_path,
-      repoRoot,
-      treeRef: resolvedTreeCommit,
-    });
-    if (!discovered.ok) {
-      for (const e of discovered.errors) {
-        diskProblems.push(e);
-      }
-    } else {
-      const reqSet = new Set(discovered.paths);
-      const missing = discovered.paths.filter((p) => !seenPaths.has(p));
-      const extra = entries.map((e) => e.path).filter((p) => !reqSet.has(p));
-      if (missing.length > 0) {
-        diskProblems.push(
-          `record.input_files omits required tracked input(s) from approved tree '${resolvedTreeCommit}': ${missing.join(
-            ", "
-          )}`
-        );
-      }
-      if (extra.length > 0) {
-        diskProblems.push(
-          `record.input_files includes unrequired extra input(s): ${extra.join(", ")}`
-        );
-      }
+  const discovered = discoverRequiredToolInputPaths({
+    toolId,
+    inputPath: record.input_path,
+    repoRoot,
+    treeRef: resolvedTreeCommit,
+  });
+  if (!discovered.ok) {
+    for (const e of discovered.errors) {
+      diskProblems.push(e);
     }
-  } else if (toolId === "moon-prove") {
-    // Non-git scratch export: still require module config (moon.mod* + moon.pkg*) in input_files
-    const hasMod = entries.some(
-      (e) =>
-        path.posix.basename(e.path) === "moon.mod" ||
-        path.posix.basename(e.path) === "moon.mod.json"
-    );
-    const hasPkg = entries.some(
-      (e) =>
-        path.posix.basename(e.path) === "moon.pkg" ||
-        path.posix.basename(e.path) === "moon.pkg.json"
-    );
-    if (!hasMod || !hasPkg) {
+  } else {
+    const reqSet = new Set(discovered.paths);
+    const missing = discovered.paths.filter((p) => !seenPaths.has(p));
+    const extra = entries.map((e) => e.path).filter((p) => !reqSet.has(p));
+    if (missing.length > 0) {
       diskProblems.push(
-        `moon-prove record.input_files must bind enclosing moon.mod/moon.mod.json and moon.pkg/moon.pkg.json`
+        `record.input_files omits required tracked input(s) from approved tree '${resolvedTreeCommit}': ${missing.join(
+          ", "
+        )}`
+      );
+    }
+    if (extra.length > 0) {
+      diskProblems.push(
+        `record.input_files includes unrequired extra input(s): ${extra.join(", ")}`
       );
     }
   }
 
   for (const { path: relPath, sha256 } of entries) {
     const fileCheck = verifyRepoEvidenceFile(repoRoot, relPath);
-    let diskBuf = null;
     let diskOk = false;
     if (!fileCheck.ok) {
       diskProblems.push(`input_files entry '${relPath}' invalid on disk: ${fileCheck.reason}`);
     } else {
-      if (hasGit) {
-        const tracked = gitRun(repoRoot, ["ls-files", "--error-unmatch", "--", relPath]);
-        if (tracked.status !== 0) {
-          diskProblems.push(`input_files entry '${relPath}' is not git-tracked in repository`);
-        }
+      const tracked = gitRun(repoRoot, ["ls-files", "--error-unmatch", "--", relPath]);
+      if (tracked.status !== 0) {
+        diskProblems.push(`input_files entry '${relPath}' is not git-tracked in repository`);
       }
-      diskBuf = fs.readFileSync(fileCheck.resolved);
+      const diskBuf = fs.readFileSync(fileCheck.resolved);
       const diskSha = sha256Buffer(diskBuf);
       if (diskSha !== sha256) {
         diskProblems.push(
@@ -1539,28 +1603,26 @@ function verifyToolInputSet({ toolId, record, repoRoot, approvedBaseCommit }) {
     }
 
     let treeBuf = null;
-    let treeOk = !resolvedTreeCommit;
-    if (resolvedTreeCommit) {
-      const shown = gitShowFileBuffer(repoRoot, resolvedTreeCommit, relPath);
-      if (!shown.ok) {
+    let treeOk = false;
+    const shown = gitShowFileBuffer(repoRoot, resolvedTreeCommit, relPath);
+    if (!shown.ok) {
+      treeProblems.push(
+        `input_files entry '${relPath}' missing from approved commit '${resolvedTreeCommit}': ${shown.reason}`
+      );
+    } else {
+      const treeSha = sha256Buffer(shown.buffer);
+      if (treeSha !== sha256) {
         treeProblems.push(
-          `input_files entry '${relPath}' missing from approved commit '${resolvedTreeCommit}': ${shown.reason}`
+          `approved-tree (${resolvedTreeCommit}) sha256 '${treeSha}' != recorded sha256 '${sha256}' for '${relPath}'`
         );
       } else {
-        const treeSha = sha256Buffer(shown.buffer);
-        if (treeSha !== sha256) {
-          treeProblems.push(
-            `approved-tree (${resolvedTreeCommit}) sha256 '${treeSha}' != recorded sha256 '${sha256}' for '${relPath}'`
-          );
-        } else {
-          treeBuf = shown.buffer;
-          treeOk = true;
-        }
+        treeBuf = shown.buffer;
+        treeOk = true;
       }
     }
 
-    if (diskOk && treeOk) {
-      verifiedBuffers.set(relPath, treeBuf || diskBuf);
+    if (diskOk && treeOk && treeBuf !== null) {
+      verifiedBuffers.set(relPath, treeBuf);
     }
   }
 
@@ -1589,6 +1651,7 @@ function verifyToolInputSet({ toolId, record, repoRoot, approvedBaseCommit }) {
 
   return {
     ok: diskProblems.length === 0 && treeProblems.length === 0,
+    unauthenticatedTree: false,
     diskProblems,
     treeProblems,
     verifiedBuffers,
@@ -1670,9 +1733,10 @@ function replayInstalledToolRecord({
     approvedBaseCommit,
   });
   if (!inputSet.ok) {
+    const unauth = Boolean(inputSet.unauthenticatedTree);
     return {
       ok: false,
-      exitCode: -1,
+      exitCode: unauth ? 126 : -1,
       durationMs: Date.now() - startedAt,
       problems: [...inputSet.diskProblems, ...inputSet.treeProblems],
       snippet: "",
@@ -1681,8 +1745,10 @@ function replayInstalledToolRecord({
       lock_pin_status: "unpinned_provisional",
       verified_pinned_execution: false,
       release_credit: false,
-      verdict: "failed",
-      defectCode: "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
+      verdict: unauth ? "unsupported" : "failed",
+      defectCode: unauth
+        ? "T17_APPROVED_TREE_UNAUTHENTICATED"
+        : "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
     };
   }
 
@@ -3535,7 +3601,7 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
                   toolId,
                   record,
                   repoRoot,
-                  approvedBaseCommit: expectedRecBase || manifest.base_integration_commit,
+                  approvedBaseCommit: expectedRecBase,
                 });
                 for (const dp of inputSetCheck.diskProblems) {
                   addDefect(
@@ -3548,7 +3614,9 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
                 for (const tp of inputSetCheck.treeProblems) {
                   addDefect(
                     defects,
-                    "T17_INSTALLED_EVIDENCE_APPROVED_TREE_MISMATCH",
+                    inputSetCheck.unauthenticatedTree
+                      ? "T17_APPROVED_TREE_UNAUTHENTICATED"
+                      : "T17_INSTALLED_EVIDENCE_APPROVED_TREE_MISMATCH",
                     `Evidence record '${entry.evidence_ref}' approved-tree input binding failed: ${tp}`,
                     `${loc}.evidence_ref.input_files`
                   );
@@ -3804,7 +3872,7 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
                 evidenceRef: entry.evidence_ref,
                 loc,
                 inputAbsInRepo: inputCheck.resolved,
-                approvedBaseCommit: expectedRecBase || manifest.base_integration_commit,
+                approvedBaseCommit: expectedRecBase,
                 lockPath: opts.lockPath || null,
               });
             }
@@ -6373,6 +6441,101 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         mp.evidence_sha256 = sha256File(targetAbs);
       },
     }),
+    // (39b) SF90-09 Astra r2 repro: non-Git export with checksum_spec.mbtp mutated (65536 -> 999999)
+    // AND moon-prove.result.json rehashed (input_files + record_sha256) with explicit approvedBaseCommit
+    // MUST fail closed with T17_APPROVED_TREE_UNAUTHENTICATED, verdict='unsupported', zero execution!
+    (() => {
+      const nonGitTmp = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-sf90-09-nongit-"));
+      try {
+        const exportDir = path.join(nonGitTmp, "export-copy");
+        fs.mkdirSync(path.join(exportDir, "examples"), { recursive: true });
+        fs.cpSync(
+          path.join(repoRoot, "examples", "silverfire-noncrypto"),
+          path.join(exportDir, "examples", "silverfire-noncrypto"),
+          { recursive: true }
+        );
+        fs.copyFileSync(
+          path.join(repoRoot, "toolchain.lock"),
+          path.join(exportDir, "toolchain.lock")
+        );
+        const specRel = "examples/silverfire-noncrypto/checksum_spec.mbtp";
+        const specAbs = path.join(exportDir, specRel);
+        const origSpec = fs.readFileSync(specAbs, "utf8");
+        if (!origSpec.includes("65536")) {
+          throw new Error("Expected '65536' in checksum_spec.mbtp");
+        }
+        fs.writeFileSync(specAbs, origSpec.replace("65536", "999999"), "utf8");
+        const newSpecSha = sha256File(specAbs);
+
+        const origRecPath = path.join(
+          repoRoot,
+          "docs/evidence/silverfire-v1-provisional-rc/installed-tools/moon-prove.result.json"
+        );
+        const rec = JSON.parse(fs.readFileSync(origRecPath, "utf8"));
+        rec.input_files = rec.input_files.map((e) =>
+          e && e.path === specRel ? { path: specRel, sha256: newSpecSha } : e
+        );
+        rec.record_sha256 = computeToolRecordSha256(rec);
+
+        const resExplicit = replayInstalledToolRecord({
+          toolId: "moon-prove",
+          policy: INSTALLED_TOOL_POLICIES["moon-prove"],
+          record: rec,
+          repoRoot: exportDir,
+          inputAbsInRepo: path.join(exportDir, rec.input_path),
+          approvedBaseCommit: baselineBase,
+        });
+        const resMissingBase = replayInstalledToolRecord({
+          toolId: "moon-prove",
+          policy: INSTALLED_TOOL_POLICIES["moon-prove"],
+          record: JSON.parse(fs.readFileSync(origRecPath, "utf8")),
+          repoRoot: pinnedBase.baselineRepo,
+          inputAbsInRepo: path.join(pinnedBase.baselineRepo, rec.input_path),
+          approvedBaseCommit: null,
+        });
+        const caught = Boolean(
+          resExplicit &&
+            resExplicit.ok === false &&
+            resExplicit.verdict === "unsupported" &&
+            resExplicit.defectCode === "T17_APPROVED_TREE_UNAUTHENTICATED" &&
+            resExplicit.verified_pinned_execution === false &&
+            resExplicit.release_credit === false &&
+            resMissingBase &&
+            resMissingBase.ok === false &&
+            resMissingBase.verdict === "unsupported" &&
+            resMissingBase.defectCode === "T17_APPROVED_TREE_UNAUTHENTICATED" &&
+            resMissingBase.verified_pinned_execution === false
+        );
+        const observed = [resExplicit?.defectCode, resMissingBase?.defectCode].filter(Boolean);
+        return {
+          name: "neg_39b_sf90_09_moon_spec_tamper_rehashed_nongit_export",
+          expected_code: "T17_APPROVED_TREE_UNAUTHENTICATED",
+          caught,
+          observed_codes: observed,
+          defects: caught
+            ? []
+            : [
+                {
+                  code: "T17_SELFTEST_NEG_CONTROL_ESCAPED",
+                  message: `Non-Git rehashed export or missing approvedBaseCommit escaped: explicit=${JSON.stringify(
+                    {
+                      ok: resExplicit?.ok,
+                      verdict: resExplicit?.verdict,
+                      defectCode: resExplicit?.defectCode,
+                    }
+                  )}, missingBase=${JSON.stringify({
+                    ok: resMissingBase?.ok,
+                    verdict: resMissingBase?.verdict,
+                    defectCode: resMissingBase?.defectCode,
+                  })}`,
+                  location: "selftest.neg_39b_sf90_09_moon_spec_tamper_rehashed_nongit_export",
+                },
+              ],
+        };
+      } finally {
+        fs.rmSync(nonGitTmp, { recursive: true, force: true });
+      }
+    })(),
     // (40) SF90-09: moon-prove record.input_files omits checksum_spec.mbtp
     runCase({
       name: "neg_40_sf90_09_moon_input_files_omits_spec",
