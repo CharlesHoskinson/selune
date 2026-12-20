@@ -2,6 +2,7 @@ pkgtype(kind: "executable")
 
 import {
   "hoskinson/agentic_evidence" @ev,
+  "hoskinson/agentic_toolchain" @tc,
   "hoskinson/selune_coordinator" @coord,
   "moonbitlang/core/env",
 }

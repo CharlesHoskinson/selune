@@ -351,6 +351,7 @@ fn q14_cli_parse_envelopes_tsv(
 fn q14_cli_resolve_toolchain_digest(
   toolchain_lock_opt : String,
   repo_root : String,
+  lane_locks? : Array[String] = [],
 ) -> Result[String, String] {
   let lock_path = if toolchain_lock_opt != "" {
     toolchain_lock_opt
@@ -365,7 +366,7 @@ fn q14_cli_resolve_toolchain_digest(
         )
     }
   }
-  t08_compute_toolchain_digest(lock_path)
+  t08_compute_toolchain_digest(lock_path, lane_locks~, repo_root~)
 }
 
 ///|
@@ -387,6 +388,7 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
   let mut attachments_dir = ""
   let mut reads_dir = ""
   let mut toolchain_lock = ""
+  let lane_locks : Array[String] = []
   let mut repo_root = "."
   let mut tree_override = ""
   let mut json_mode = true
@@ -522,6 +524,9 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
       i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
+      i = i + 2
     } else if a == "--repo-root" && i + 1 < args.length() {
       repo_root = args[i + 1]
       i = i + 2
@@ -569,7 +574,7 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
       return (2, q07_cli_error_json("check-v1-freeze", "git-binding-failed", e))
   }
   let tc_digest = match
-    q14_cli_resolve_toolchain_digest(toolchain_lock, resolved_root) {
+    q14_cli_resolve_toolchain_digest(toolchain_lock, resolved_root, lane_locks~) {
     Ok(d) => d
     Err(e) =>
       return (2, q07_cli_error_json("check-v1-freeze", "toolchain-lock-error", e))
@@ -1354,6 +1359,7 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
   let mut attachments_dir = ""
   let mut reads_dir = ""
   let mut toolchain_lock = ""
+  let lane_locks : Array[String] = []
   let mut tree_override = ""
   let mut kernel_name = ""
   let mut ec_spec_rel = ""
@@ -1418,6 +1424,9 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
       i = i + 2
     } else if a == "--tree" && i + 1 < args.length() {
       tree_override = trim_str(args[i + 1])
@@ -1549,7 +1558,11 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
           return (2, q07_cli_error_json("check-v1-scope", "git-binding-failed", e))
       }
       let tc_digest = match
-        q14_cli_resolve_toolchain_digest(toolchain_lock, resolved_root) {
+        q14_cli_resolve_toolchain_digest(
+          toolchain_lock,
+          resolved_root,
+          lane_locks~,
+        ) {
         Ok(d) => d
         Err(e) =>
           return (2, q07_cli_error_json("check-v1-scope", "toolchain-lock-error", e))

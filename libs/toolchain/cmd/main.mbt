@@ -387,17 +387,78 @@ fn find_toolchain_lock(start_dir : String) -> String? {
 }
 
 ///|
-fn read_lock_digest(lock_opt : String?, cwd : String) -> (String?, String?) {
-  let path_opt = match lock_opt {
-    Some(p) => if @fs.path_exists(p) { Some(p) } else { None }
-    None => find_toolchain_lock(cwd)
+/// Q05-01 (SF90-06): Shared CLI lock-set digest helper using the canonical
+/// Q05 sorted length-prefixed resolver over repository-relative lock names.
+fn resolve_cli_lock_digest(
+  lock_opt : String?,
+  cwd : String,
+  lane_lock_paths : Array[String],
+  target_lane : String?,
+) -> Result[(@tc.LockSetDigestResult, String), String] {
+  let lp = match lock_opt {
+    Some(p) =>
+      if @fs.path_exists(p) {
+        p
+      } else {
+        return Err("lockfile not found: " + p)
+      }
+    None =>
+      match find_toolchain_lock(cwd) {
+        Some(p) => p
+        None => return Err("unable to locate toolchain.lock from " + cwd)
+      }
   }
-  match path_opt {
-    None => (None, None)
-    Some(p) => {
-      let text = @fs.read_file_to_string(p) catch { _ => return (Some(p), None) }
-      (Some(p), Some(@tc.canonical_toolchain_digest(text)))
+  let abs_core = host_realpath(lp)
+  let abs_lanes : Array[String] = []
+  for lane_path in lane_lock_paths {
+    if !@fs.path_exists(lane_path) {
+      return Err("lane lockfile not found: " + lane_path)
     }
+    abs_lanes.push(host_realpath(lane_path))
+  }
+  let res = try
+    @tc.load_and_compute_lock_set_digest(abs_core, abs_lanes, target_lane?)
+  catch {
+    e => return Err(@tc.format_lock_model_error(e))
+  }
+  Ok((res, lp))
+}
+
+///|
+fn cli_lock_digest(
+  lock_opt : String?,
+  cwd : String,
+  lane_lock_paths : Array[String],
+  target_lane : String?,
+  raw_only : Bool,
+) -> (Int, String) {
+  match resolve_cli_lock_digest(lock_opt, cwd, lane_lock_paths, target_lane) {
+    Ok((res, lp)) =>
+      if raw_only {
+        (0, res.toolchain_digest)
+      } else {
+        let buf = StringBuilder()
+        buf.write_string("{\"lock_path\":")
+        write_json_str(buf, lp)
+        buf.write_string(",\"canonical_lock_path\":")
+        write_json_str(buf, res.core_lock_path)
+        buf.write_string(",\"toolchain_digest\":")
+        write_json_str(buf, res.toolchain_digest)
+        buf.write_string(",\"lock_entries\":[")
+        for i = 0; i < res.lock_entries.length(); i = i + 1 {
+          if i > 0 {
+            buf.write_char(',')
+          }
+          buf.write_string("{\"path\":")
+          write_json_str(buf, res.lock_entries[i].path)
+          buf.write_string(",\"sha256\":")
+          write_json_str(buf, res.lock_entries[i].sha256)
+          buf.write_char('}')
+        }
+        buf.write_string("]}")
+        (0, buf.to_string())
+      }
+    Err(msg) => (1, "ERROR: " + msg)
   }
 }
 
@@ -432,46 +493,6 @@ fn resolve_active_arch(arch_opt : String?) -> @tc.LockArch {
 }
 
 ///|
-fn format_lock_model_err(e : @tc.LockModelError) -> String {
-  match e {
-    InvalidDigestFraming(msg~) => "invalid digest framing: " + msg
-    UnregisteredTool(lane~, tool~) =>
-      "unregistered tool '" + tool + "' in lane '" + lane + "'"
-    UnauthorizedOverride(lane~, tool~, detail~) =>
-      "unauthorized override for '" + tool + "' in lane '" + lane + "': " + detail
-    CrossLaneLeakage(requested_lane~, recorded_lane~, tool~) =>
-      "cross-lane leakage for '" +
-      tool +
-      "': requested '" +
-      requested_lane +
-      "' recorded '" +
-      recorded_lane +
-      "'"
-    LaneBindingMismatch(lane~, path~, ..) =>
-      "lane binding sha256 mismatch for '" + lane + "' at " + path
-    UnknownLaneLock(lane~, path~) =>
-      "unknown lane lock '" + lane + "' at " + path
-    DuplicateLockPath(path~) => "duplicate lock path: " + path
-    DuplicateToolPin(tool~) => "duplicate tool pin: " + tool
-    InvalidPinFormat(tool~, arch~, value~) =>
-      "invalid pin format for '" + tool + "' (" + arch + "): " + value
-    NeedsRunRejected(tool~, arch~) =>
-      "NEEDS-RUN rejected for '" + tool + "' (" + arch + ")"
-    BinaryHashMismatch(tool~, arch~, ..) =>
-      "binary hash mismatch for '" + tool + "' (" + arch + ")"
-    BinaryMissing(tool~, path~) =>
-      "binary missing for '" + tool + "' at " + path
-    UnpinnedInstall(context~, tool~, detail~) =>
-      "unpinned install in " + context + " for '" + tool + "': " + detail
-    PreludePinMismatch(..) => "machine-integer prelude sha256 pin mismatch"
-    PreludeMissing(path~) => "machine-integer prelude missing at " + path
-    ReaderConformanceRejected(tool~, detail~) =>
-      "reader conformance rejected for '" + tool + "': " + detail
-    IoFailure(path~, detail~) => "I/O failure at " + path + ": " + detail
-  }
-}
-
-///|
 fn resolve_cli_lock(
   lock_opt : String?,
   cwd : String,
@@ -491,27 +512,18 @@ fn resolve_cli_lock(
         None => return Err("unable to locate toolchain.lock from " + cwd)
       }
   }
-  let core_text = @fs.read_file_to_string(lp) catch {
-    @fs.IOError(msg) => return Err("failed reading lockfile " + lp + ": " + msg)
-  }
-  let core = try @tc.parse_core_lock_toml(lp, core_text) catch {
-    e => return Err(format_lock_model_err(e))
-  }
-  let lanes : Array[@tc.LaneLockFile] = []
+  let abs_core = host_realpath(lp)
+  let abs_lanes : Array[String] = []
   for lane_path in lane_lock_paths {
-    let ltext = @fs.read_file_to_string(lane_path) catch {
-      @fs.IOError(msg) =>
-        return Err("failed reading lane lock " + lane_path + ": " + msg)
+    if !@fs.path_exists(lane_path) {
+      return Err("lane lockfile not found: " + lane_path)
     }
-    let lf = try @tc.parse_lane_lock_toml(lane_path, ltext) catch {
-      e => return Err(format_lock_model_err(e))
-    }
-    lanes.push(lf)
+    abs_lanes.push(host_realpath(lane_path))
   }
   let resolved = try
-    @tc.resolve_core_and_lane_locks(core, lanes, target_lane?)
+    @tc.load_and_resolve_lock_set(abs_core, abs_lanes, target_lane?)
   catch {
-    e => return Err(format_lock_model_err(e))
+    e => return Err(@tc.format_lock_model_error(e))
   }
   Ok((resolved, lp))
 }
@@ -2315,7 +2327,7 @@ fn run_self_test_with_options(
 ///|
 fn print_usage() -> Unit {
   println(
-    "Usage: toolchain-cli [--cwd DIR] [--lock PATH] <subcommand> [options]\nAll tool execution subcommands require a verified active-architecture binary sha256 pin by default.\nSubcommands:\n  lock-digest [--raw]\n  verify-m0 [--runs N] [--scratch-root DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  doctor --lock PATH [--lane-lock P]* [--lane L] [--arch A] --probe TOOL:VER:BINPATH...\n  exec --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --binary PATH [-- ARGS...]\n  install --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --artifact FILE --target PATH\n  check-install-plan --lock PATH [--lane-lock P]* [--lane L] [--arch A] --context ci|container --step TOOL|SRC|SHA|PINNED...\n  run-ide <subcmd> [args...] [--loc L] [--include-definition] [--apply] [--no-check] [--target T] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  self-test [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  check [--frozen] [--deny-warn] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  test [--frozen] [--filter F] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  info [--frozen] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  prove [--frozen] [--why3-config P] [--target-dir DIR] [--machine-int --prelude-dir DIR [--prelude-file F]] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]",
+    "Usage: toolchain-cli [--cwd DIR] [--lock PATH] <subcommand> [options]\nAll tool execution subcommands require a verified active-architecture binary sha256 pin by default.\nSubcommands:\n  lock-digest [--lock PATH] [--lane-lock P]* [--lane L] [--raw]\n  verify-m0 [--runs N] [--scratch-root DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  doctor --lock PATH [--lane-lock P]* [--lane L] [--arch A] --probe TOOL:VER:BINPATH...\n  exec --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --binary PATH [-- ARGS...]\n  install --lock PATH [--lane-lock P]* [--lane L] [--arch A] --tool T --artifact FILE --target PATH\n  check-install-plan --lock PATH [--lane-lock P]* [--lane L] [--arch A] --context ci|container --step TOOL|SRC|SHA|PINNED...\n  run-ide <subcmd> [args...] [--loc L] [--include-definition] [--apply] [--no-check] [--target T] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  self-test [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  check [--frozen] [--deny-warn] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  test [--frozen] [--filter F] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  info [--frozen] [--target T] [--target-dir DIR] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]\n  prove [--frozen] [--why3-config P] [--target-dir DIR] [--machine-int --prelude-dir DIR [--prelude-file F]] [--lane-lock P]* [--lane L] [--arch A] [--moon-binary P]",
   )
 }
 
@@ -2353,10 +2365,19 @@ fn main {
 
   if cmd == "lock-digest" {
     let mut raw_only = false
+    let lane_locks : Array[String] = []
+    let mut target_lane : String? = None
     while idx < args.length() {
       let a = args[idx]
       if a == "--lock" && idx + 1 < args.length() {
         lock_opt = Some(args[idx + 1])
+        idx = idx + 2
+      } else if a == "--lane-lock" && idx + 1 < args.length() {
+        lane_locks.push(args[idx + 1])
+        idx = idx + 2
+      } else if (a == "--lane" || a == "--target-lane") &&
+        idx + 1 < args.length() {
+        target_lane = Some(args[idx + 1])
         idx = idx + 2
       } else if a == "--cwd" && idx + 1 < args.length() {
         cwd = args[idx + 1]
@@ -2368,27 +2389,11 @@ fn main {
         idx = idx + 1
       }
     }
-    let (lp_opt, dig_opt) = read_lock_digest(lock_opt, cwd)
-    match (lp_opt, dig_opt) {
-      (Some(lp), Some(dig)) => {
-        if raw_only {
-          println(dig)
-        } else {
-          let buf = StringBuilder()
-          buf.write_string("{\"lock_path\":")
-          write_json_str(buf, lp)
-          buf.write_string(",\"toolchain_digest\":")
-          write_json_str(buf, dig)
-          buf.write_char('}')
-          println(buf.to_string())
-        }
-        @env.exit(0)
-      }
-      _ => {
-        println("ERROR: unable to locate or read toolchain.lock")
-        @env.exit(1)
-      }
-    }
+    let (rc, out) = cli_lock_digest(
+      lock_opt, cwd, lane_locks, target_lane, raw_only,
+    )
+    println(out)
+    @env.exit(rc)
   } else if cmd == "verify-m0" || cmd == "m0-repro" {
     let mut runs = 3
     let mut scratch_root : String? = None

@@ -22,19 +22,26 @@
 fn q11_cli_measure_tool_digests(
   repo_root : String,
   live_tree : String,
+  toolchain_lock_opt? : String = "",
+  lane_locks? : Array[String] = [],
 ) -> Result[(String, String), String] {
-  let tc_digest = match t08_find_toolchain_lock(repo_root) {
-    Some(lock_path) =>
-      match t08_compute_toolchain_digest(lock_path) {
-        Ok(d) => d
-        Err(e) => return Err(e)
-      }
-    None =>
-      return Err(
-        "Q11[missing-toolchain-lock]: cannot locate toolchain.lock from '" +
-        repo_root +
-        "'",
-      )
+  let lock_path = if toolchain_lock_opt != "" {
+    toolchain_lock_opt
+  } else {
+    match t08_find_toolchain_lock(repo_root) {
+      Some(p) => p
+      None =>
+        return Err(
+          "Q11[missing-toolchain-lock]: cannot locate toolchain.lock from '" +
+          repo_root +
+          "'",
+        )
+    }
+  }
+  let tc_digest = match
+    t08_compute_toolchain_digest(lock_path, lane_locks~, repo_root~) {
+    Ok(d) => d
+    Err(e) => return Err(e)
   }
   let checker_files = [
     "libs/evidence/soundness_record.mbt",
@@ -562,6 +569,8 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   let expected_toolchain_digests_cli : Array[String] = []
   let mut verify_receipt_path = ""
   let mut output_path = ""
+  let mut toolchain_lock_opt = ""
+  let lane_locks : Array[String] = []
   let mut repo_root_hint = ""
   let mut tree_override = ""
   let mut dirty_override : Int? = None
@@ -680,6 +689,12 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if (a == "--output" || a == "-o") && i + 1 < args.length() {
       output_path = args[i + 1]
+      i = i + 2
+    } else if a == "--toolchain-lock" && i + 1 < args.length() {
+      toolchain_lock_opt = args[i + 1]
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
       i = i + 2
     } else if a == "--repo-root" && i + 1 < args.length() {
       repo_root_hint = args[i + 1]
@@ -923,7 +938,12 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       }
   }
   let (measured_checker_digest, measured_toolchain_digest) = match
-    q11_cli_measure_tool_digests(resolved_repo_root, live_tree) {
+    q11_cli_measure_tool_digests(
+      resolved_repo_root,
+      live_tree,
+      toolchain_lock_opt~,
+      lane_locks~,
+    ) {
     Ok(v) => v
     Err(e) => return (2, "error: " + e)
   }
@@ -1032,6 +1052,8 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
   let mut bootstrap_genesis = false
   let used_backends : Array[String] = []
   let mut receipt_out = ""
+  let mut toolchain_lock_opt = ""
+  let lane_locks : Array[String] = []
   let mut repo_root_hint = ""
   let mut tree_override = ""
   let mut dirty_override : Int? = None
@@ -1063,6 +1085,12 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--receipt-out" && i + 1 < args.length() {
       receipt_out = args[i + 1]
+      i = i + 2
+    } else if a == "--toolchain-lock" && i + 1 < args.length() {
+      toolchain_lock_opt = args[i + 1]
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
       i = i + 2
     } else if a == "--repo-root" && i + 1 < args.length() {
       repo_root_hint = args[i + 1]
@@ -1179,7 +1207,12 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
   let mut rec_sha = ""
   if receipt_out != "" {
     let (measured_chk, measured_tc) = match
-      q11_cli_measure_tool_digests(resolved_sr_root, live_tree) {
+      q11_cli_measure_tool_digests(
+        resolved_sr_root,
+        live_tree,
+        toolchain_lock_opt~,
+        lane_locks~,
+      ) {
       Ok(v) => v
       Err(e) => return (2, "error: " + e)
     }

@@ -1,5 +1,6 @@
 members = [
   ".",
   "../evidence",
+  "../toolchain",
   "../../vendor/moonbitlang_x",
 ]

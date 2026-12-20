@@ -96,16 +96,48 @@ fn t08_hash_lock_state(pkg_dir : String) -> String {
 }
 
 ///|
-fn t08_compute_toolchain_digest(lock_path : String) -> Result[String, String] {
-  let (ok, sha) = hash_file_on_disk(lock_path)
-  if !ok || sha.length() != 64 {
+/// Q05-01 (SF90-06): Compute canonical `ToolchainDigest` via the single shared
+/// `hoskinson/agentic_toolchain` Q05 lock-set resolver with repository-relative
+/// lock names (independent of absolute scratch directory prefix).
+fn t08_compute_toolchain_digest(
+  lock_path : String,
+  lane_locks? : Array[String] = [],
+  target_lane? : String? = None,
+  repo_root? : String = "",
+) -> Result[String, String] {
+  if !(@fs.is_file(lock_path) catch { _ => false }) {
     return Err(
       "error: cannot compute ToolchainDigest from toolchain lock '" +
       lock_path +
       "'",
     )
   }
-  Ok("tc:sha256:" + sha)
+  let abs_lock = host_realpath(lock_path)
+  let abs_lanes : Array[String] = []
+  for lp in lane_locks {
+    if !(@fs.is_file(lp) catch { _ => false }) {
+      return Err("error: lane lockfile not found '" + lp + "'")
+    }
+    abs_lanes.push(host_realpath(lp))
+  }
+  let abs_root = if repo_root != "" { host_realpath(repo_root) } else { "" }
+  let res = try
+    @tc.load_and_compute_lock_set_digest(
+      abs_lock,
+      abs_lanes,
+      target_lane?,
+      repo_root=abs_root,
+    )
+  catch {
+    e =>
+      return Err(
+        "error: Q05 ToolchainDigest resolution failed for '" +
+        lock_path +
+        "': " +
+        @tc.format_lock_model_error(e),
+      )
+  }
+  Ok(res.toolchain_digest)
 }
 
 ///|
@@ -144,9 +176,10 @@ fn t08_read_moon_version(moon_exe : String, cwd : String) -> String {
 /// using a `toolchain.lock`-pinned `moon` executable and emit a sealed
 /// `silverfire-evidence/2` `FrozenBuildReceipt` (`Q14-12`, `Q14-13`, `W2-10`).
 fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--moon <exe>] [--target <native|wasm|wasm-gc|js|llvm>] [--build-path <rel>]... [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]"
+  let usage = "Usage: mars1 frozen-build --package <pkg_dir> [--toolchain-lock <path>] [--lane-lock <path>]... [--moon <exe>] [--target <native|wasm|wasm-gc|js|llvm>] [--build-path <rel>]... [--tree <oid>] [--target-dir <dir>] [--output <receipt.json>] [--format json|text]"
   let mut pkg_dir = ""
   let mut toolchain_lock = ""
+  let lane_locks : Array[String] = []
   let mut moon_override = ""
   let mut target_backend = ""
   let build_paths : Array[String] = []
@@ -162,6 +195,9 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
       i = i + 2
     } else if a == "--moon" && i + 1 < args.length() {
       moon_override = args[i + 1]
@@ -224,7 +260,7 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
   let lock_toml = @fs.read_file_to_string(lock_path) catch {
     _ => return (2, "error: cannot read toolchain.lock '" + lock_path + "'")
   }
-  let tc_digest = match t08_compute_toolchain_digest(lock_path) {
+  let tc_digest = match t08_compute_toolchain_digest(lock_path, lane_locks~) {
     Ok(d) => d
     Err(e) => return (2, e)
   }
@@ -452,6 +488,7 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
 /// Release & freeze-gate verifier for `--frozen` build Receipts (`Q14-12`..`Q14-15`, `W2-10`).
 fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
   let mut toolchain_lock = ""
+  let lane_locks : Array[String] = []
   let mut expected_tc_digest = ""
   let mut expected_moon_sha = ""
   let mut expected_tree = ""
@@ -464,6 +501,9 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
     let a = args[i]
     if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
       i = i + 2
     } else if a == "--toolchain-digest" && i + 1 < args.length() {
       expected_tc_digest = trim_str(args[i + 1])
@@ -523,7 +563,7 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
         Err(e) => return (1, e)
       }
     }
-    match t08_compute_toolchain_digest(toolchain_lock) {
+    match t08_compute_toolchain_digest(toolchain_lock, lane_locks~) {
       Ok(d) => d
       Err(e) => return (2, e)
     }
@@ -1247,6 +1287,7 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
   let mut mars_file = ""
   let mut tree_override = ""
   let mut toolchain_lock_path = ""
+  let lane_locks : Array[String] = []
   let mut trust_catalog_path = ""
   let mut lean_bin_override = ""
   let trusted_issuers : Array[String] = []
@@ -1268,6 +1309,9 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock_path = args[i + 1]
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
       i = i + 2
     } else if a == "--issuer" && i + 1 < args.length() {
       let id = trim_str(args[i + 1])
@@ -1395,7 +1439,7 @@ fn exec_check_case_coverage(args : Array[String]) -> (Int32, String) {
     }
   }
   let expected_toolchain_digest = match
-    t08_compute_toolchain_digest(resolved_lock_path) {
+    t08_compute_toolchain_digest(resolved_lock_path, lane_locks~) {
     Ok(tc) => tc
     Err(e) => return (2, "W2-11[toolchain-digest-mismatch]: " + e)
   }

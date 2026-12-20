@@ -4353,6 +4353,7 @@ pub fn verify_pipeline_check_gate_receipt(
   expected_stage~ : PipelineStage?,
   chain_receipt_bytes~ : Array[Bytes],
   independent_stop_state~ : IndependentStopState?,
+  expected_toolchain_digest? : String? = None,
 ) -> Result[PipelineGateCheckResult, String] {
   if require_clean {
     match dirty_count {
@@ -4391,6 +4392,19 @@ pub fn verify_pipeline_check_gate_receipt(
       decoded.dirty_count().to_string() +
       ")",
     )
+  }
+  match expected_toolchain_digest {
+    Some(exp_tc) =>
+      if decoded.toolchain_digest() != exp_tc {
+        return Err(
+          "Q05-01/SF90-06 pipeline-check gate Receipt toolchain_digest '" +
+          decoded.toolchain_digest() +
+          "' does not match Q05 lock-set ToolchainDigest '" +
+          exp_tc +
+          "'",
+        )
+      }
+    None => ()
   }
   match live_tree {
     Some(lt) => {

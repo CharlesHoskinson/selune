@@ -94,7 +94,10 @@ fn q16_cli_wb_init_repo(tmp : String) -> (String, String) {
   ignore(run_capture(["git", "commit", "-q", "-m", "init"], tmp, []))
   let (_, tree_b, _) = run_capture(["git", "rev-parse", "HEAD^{tree}"], tmp, [])
   let tree = trim_str(@utf8.decode_lossy(tree_b))
-  let tc_dig = "tc:sha256:" + @ev.sha256_bytes_hex(lock_bytes)
+  let tc_dig = match t08_compute_toolchain_digest(tmp + "/toolchain.lock") {
+    Ok(d) => d
+    Err(e) => abort("q16_cli_wb_init_repo toolchain digest: " + e)
+  }
   (tree, tc_dig)
 }
 

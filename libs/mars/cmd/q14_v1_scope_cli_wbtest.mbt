@@ -80,7 +80,10 @@ fn q14_cli_wb_init_clean_git_repo(
   ignore(run_capture(["git", "commit", "-q", "-m", "init"], tmp, []))
   let (_, tree_b, _) = run_capture(["git", "rev-parse", "HEAD^{tree}"], tmp, [])
   let tree = trim_str(@utf8.decode_lossy(tree_b))
-  let tc_dig = "tc:sha256:" + @ev.sha256_bytes_hex(lock_bytes)
+  let tc_dig = match t08_compute_toolchain_digest(tmp + "/toolchain.lock") {
+    Ok(d) => d
+    Err(e) => abort("q14_cli_wb_init_clean_git_repo toolchain digest: " + e)
+  }
   (tree, tc_dig)
 }
 
@@ -3006,4 +3009,131 @@ test "W4-04 fu3 CLI: reject uncommitted replacement --pack and git repo missing 
   assert_true(out_miss.contains("\"declared_stages\":[]"))
   assert_true(out_miss.contains("\"verified_stages\":[]"))
   host_rm_rf(tmp)
+}
+
+///|
+test "SF90-06: MARS Q11/Q14/Q16/T08 ToolchainDigest matches Q05 doctor resolver for core-only and multi-lock + rejects mutated lane" {
+  let tmp_a = match host_mkdtemp("sf90-06-mars-a-") {
+    Some(d) => d
+    None => fail("mkdtemp a failed")
+  }
+  let tmp_b = match host_mkdtemp("sf90-06-mars-b-") {
+    Some(d) => d
+    None => {
+      host_rm_rf(tmp_a)
+      fail("mkdtemp b failed")
+    }
+  }
+  let z3_sha = "22c543de90fc2b0b46f41677bd06e1c1404ea3ba844b3e8c3f4c18eecd5434c9"
+  let core_only_toml = "[z3]\nversion = \"5.5.0\"\nbinary_sha256_linux_x86_64 = \"" +
+    z3_sha +
+    "\"\nbinary_sha256_linux_aarch64 = \"NEEDS-RUN\"\n"
+  let lock_a = tmp_a + "/toolchain.lock"
+  let lock_b = tmp_b + "/toolchain.lock"
+  @fs.write_string_to_file(lock_a, core_only_toml) catch {
+    _ => fail("write lock_a")
+  }
+  @fs.write_string_to_file(lock_b, core_only_toml) catch {
+    _ => fail("write lock_b")
+  }
+  // 1. Core-only: Q05 doctor resolver == T08 == Q14 == Q11 across two different scratch dirs!
+  let doc_a = try! @tc.load_and_resolve_lock_set(host_realpath(lock_a), [])
+  let doc_b = try! @tc.load_and_resolve_lock_set(host_realpath(lock_b), [])
+  let t08_a = match t08_compute_toolchain_digest(lock_a) {
+    Ok(d) => d
+    Err(e) => fail(e)
+  }
+  let q14_a = match q14_cli_resolve_toolchain_digest(lock_a, tmp_a) {
+    Ok(d) => d
+    Err(e) => fail(e)
+  }
+  let q14_b = match q14_cli_resolve_toolchain_digest(lock_b, tmp_b) {
+    Ok(d) => d
+    Err(e) => fail(e)
+  }
+  let (_, q11_a) = match
+    q11_cli_measure_tool_digests(
+      tmp_a,
+      "1111111111111111111111111111111111111111",
+      toolchain_lock_opt=lock_a,
+    ) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  assert_eq(doc_a.toolchain_digest, doc_b.toolchain_digest)
+  assert_eq(doc_a.toolchain_digest, t08_a)
+  assert_eq(doc_a.toolchain_digest, q14_a)
+  assert_eq(doc_a.toolchain_digest, q14_b)
+  assert_eq(doc_a.toolchain_digest, q11_a)
+  // Must NOT equal raw file hash!
+  let raw_dig = "tc:sha256:" + @ev.sha256_utf8_hex(core_only_toml)
+  assert_true(doc_a.toolchain_digest != raw_dig)
+
+  // 2. Multi-lock: core + lanes/ec.lock agrees across doctor, T08, Q14, Q11; lane mutation fails closed!
+  ignore(run_capture(["mkdir", "-p", tmp_a + "/lanes"], ".", []))
+  ignore(run_capture(["mkdir", "-p", tmp_b + "/lanes"], ".", []))
+  let lane_toml = "[lane]\nname = \"ec\"\nreferenced_tools = [\"z3\"]\n"
+  let lane_sha = @ev.sha256_utf8_hex(lane_toml)
+  let lane_a = tmp_a + "/lanes/ec.lock"
+  let lane_b = tmp_b + "/lanes/ec.lock"
+  @fs.write_string_to_file(lane_a, lane_toml) catch { _ => fail("write lane_a") }
+  @fs.write_string_to_file(lane_b, lane_toml) catch { _ => fail("write lane_b") }
+  let multi_toml = core_only_toml +
+    "\n[lane_bindings.ec]\npath = \"lanes/ec.lock\"\nsha256 = \"" +
+    lane_sha +
+    "\"\n"
+  @fs.write_string_to_file(lock_a, multi_toml) catch {
+    _ => fail("write multi lock_a")
+  }
+  @fs.write_string_to_file(lock_b, multi_toml) catch {
+    _ => fail("write multi lock_b")
+  }
+  let mdoc_a = try! @tc.load_and_resolve_lock_set(
+    host_realpath(lock_a),
+    [host_realpath(lane_a)],
+  )
+  let mq14_a = match
+    q14_cli_resolve_toolchain_digest(lock_a, tmp_a, lane_locks=[lane_a]) {
+    Ok(d) => d
+    Err(e) => fail(e)
+  }
+  let mq14_b = match
+    q14_cli_resolve_toolchain_digest(lock_b, tmp_b, lane_locks=[lane_b]) {
+    Ok(d) => d
+    Err(e) => fail(e)
+  }
+  let (_, mq11_a) = match
+    q11_cli_measure_tool_digests(
+      tmp_a,
+      "1111111111111111111111111111111111111111",
+      toolchain_lock_opt=lock_a,
+      lane_locks=[lane_a],
+    ) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  assert_eq(mdoc_a.toolchain_digest, mq14_a)
+  assert_eq(mdoc_a.toolchain_digest, mq14_b)
+  assert_eq(mdoc_a.toolchain_digest, mq11_a)
+  assert_true(mq14_a != q14_a)
+
+  // Mutate 1 byte in lane_a -> Q14 / T08 / Q11 MUST reject!
+  @fs.write_string_to_file(lane_a, lane_toml + "\n") catch {
+    _ => fail("mutate lane_a")
+  }
+  assert_true(
+    q14_cli_resolve_toolchain_digest(lock_a, tmp_a, lane_locks=[lane_a])
+    is Err(_),
+  )
+  assert_true(
+    q11_cli_measure_tool_digests(
+      tmp_a,
+      "1111111111111111111111111111111111111111",
+      toolchain_lock_opt=lock_a,
+      lane_locks=[lane_a],
+    )
+    is Err(_),
+  )
+  host_rm_rf(tmp_a)
+  host_rm_rf(tmp_b)
 }

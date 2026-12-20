@@ -457,6 +457,7 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
   let mut expected_theorem = ""
   let mut source_digest = ""
   let mut toolchain_lock = ""
+  let lane_locks : Array[String] = []
   let mut toolchain_digest = ""
   let mut tree_sha = ""
   let mut jasminc_sha256 = ""
@@ -496,6 +497,9 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(args[i + 1])
       i = i + 2
     } else if a == "--toolchain-digest" && i + 1 < args.length() {
       toolchain_digest = trim_str(args[i + 1])
@@ -575,7 +579,7 @@ fn exec_discharge_foreign_contract(args : Array[String]) -> (Int32, String) {
   let resolved_tc = if toolchain_digest != "" {
     toolchain_digest
   } else if toolchain_lock != "" {
-    match t08_compute_toolchain_digest(toolchain_lock) {
+    match t08_compute_toolchain_digest(toolchain_lock, lane_locks~) {
       Ok(d) => d
       Err(e) => return (2, e)
     }

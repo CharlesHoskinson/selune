@@ -728,6 +728,53 @@ pub fn resolve_core_and_lane_locks(
   declared_readers? : Array[String] = [],
   published_corpus_bytes? : Bytes,
 ) -> ResolvedLock raise LockModelError {
+  resolve_core_and_lane_locks_inner(
+    core,
+    active_lanes,
+    target_lane?,
+    reader_conformance~,
+    declared_readers~,
+    published_corpus_bytes?,
+    enforce_reader_conformance=true,
+  )
+}
+
+///|
+/// Q05-01 + Q05-02 + Q05-03: Validate the core + active lane lock set and
+/// compute the canonical sorted length-prefixed `ToolchainDigest` without
+/// producing an executable `ResolvedLock` (used by `lock-digest` and MARS/QA
+/// digest consumers so the frozen repository `toolchain.lock` computes the
+/// exact same Q05-01 digest as `resolve_core_and_lane_locks`).
+pub fn resolve_lock_set_digest(
+  core : CoreLockRegistry,
+  active_lanes : Array[LaneLockFile],
+  target_lane? : String,
+) -> LockSetDigestResult raise LockModelError {
+  let resolved = resolve_core_and_lane_locks_inner(
+    core,
+    active_lanes,
+    target_lane?,
+    reader_conformance=[],
+    declared_readers=[],
+    enforce_reader_conformance=false,
+  )
+  {
+    toolchain_digest: resolved.toolchain_digest,
+    core_lock_path: core.lock_path,
+    lock_entries: resolved.lock_entries,
+  }
+}
+
+///|
+fn resolve_core_and_lane_locks_inner(
+  core : CoreLockRegistry,
+  active_lanes : Array[LaneLockFile],
+  target_lane? : String,
+  reader_conformance~ : Array[ReaderConformanceRecord],
+  declared_readers~ : Array[String],
+  published_corpus_bytes? : Bytes,
+  enforce_reader_conformance~ : Bool,
+) -> ResolvedLock raise LockModelError {
   if core.lock_path.trim().to_owned().is_empty() ||
     !is_valid_sha256_hex(core.lock_sha256) {
     raise InvalidDigestFraming(
@@ -767,13 +814,15 @@ pub fn resolve_core_and_lane_locks(
     seen_tools[t.tool] = true
     validate_tool_pins_syntax(t.tool, t.pins)
     if is_requirement_reader_tool(t.tool, all_declared_readers) {
-      verify_reader_conformance_for_tool_pins(
-        t.tool,
-        t.pins,
-        all_conformance_records,
-        expected_corpus_sha,
-        expected_vector_count,
-      )
+      if enforce_reader_conformance || !all_conformance_records.is_empty() {
+        verify_reader_conformance_for_tool_pins(
+          t.tool,
+          t.pins,
+          all_conformance_records,
+          expected_corpus_sha,
+          expected_vector_count,
+        )
+      }
     } else if !@proofs.q03_toolchain_reader_pin_gate(
         false,
         0,
@@ -802,13 +851,15 @@ pub fn resolve_core_and_lane_locks(
     }
     validate_tool_pins_syntax(rec.tool, rec.pins)
     if is_requirement_reader_tool(rec.tool, all_declared_readers) {
-      verify_reader_conformance_for_tool_pins(
-        rec.tool,
-        rec.pins,
-        all_conformance_records,
-        expected_corpus_sha,
-        expected_vector_count,
-      )
+      if enforce_reader_conformance || !all_conformance_records.is_empty() {
+        verify_reader_conformance_for_tool_pins(
+          rec.tool,
+          rec.pins,
+          all_conformance_records,
+          expected_corpus_sha,
+          expected_vector_count,
+        )
+      }
     }
   }
 
@@ -1541,4 +1592,286 @@ pub fn parse_lane_lock_toml(
     raise InvalidDigestFraming(msg="lane lock missing [lane].name: " + path)
   }
   { lane, path, sha256, referenced_tools, overrides }
+}
+
+///|
+/// Format any `LockModelError` as a deterministic human-readable diagnostic.
+pub fn format_lock_model_error(e : LockModelError) -> String {
+  match e {
+    InvalidDigestFraming(msg~) => "invalid digest framing: " + msg
+    UnregisteredTool(lane~, tool~) =>
+      "unregistered tool '" + tool + "' in lane '" + lane + "'"
+    UnauthorizedOverride(lane~, tool~, detail~) =>
+      "unauthorized override for '" +
+      tool +
+      "' in lane '" +
+      lane +
+      "': " +
+      detail
+    CrossLaneLeakage(requested_lane~, recorded_lane~, tool~) =>
+      "cross-lane leakage for '" +
+      tool +
+      "': lane '" +
+      requested_lane +
+      "' cannot use override recorded for '" +
+      recorded_lane +
+      "'"
+    LaneBindingMismatch(lane~, path~, expected_sha256~, actual_sha256~) =>
+      "lane binding mismatch for '" +
+      lane +
+      "' (" +
+      path +
+      "): expected " +
+      expected_sha256 +
+      ", actual " +
+      actual_sha256
+    UnknownLaneLock(lane~, path~) =>
+      "unknown lane lock '" + lane + "' at " + path
+    DuplicateLockPath(path~) => "duplicate lock path: " + path
+    DuplicateToolPin(tool~) => "duplicate tool pin: " + tool
+    InvalidPinFormat(tool~, arch~, value~) =>
+      "invalid pin format for '" + tool + "' (" + arch + "): " + value
+    NeedsRunRejected(tool~, arch~) =>
+      "NEEDS-RUN rejected for '" + tool + "' (" + arch + ")"
+    BinaryHashMismatch(tool~, arch~, expected_sha256~, actual_sha256~) =>
+      "binary hash mismatch for '" +
+      tool +
+      "' (" +
+      arch +
+      "): expected " +
+      expected_sha256 +
+      ", actual " +
+      actual_sha256
+    BinaryMissing(tool~, path~) => "binary missing for '" + tool + "': " + path
+    UnpinnedInstall(context~, tool~, detail~) =>
+      "unpinned install in " + context + " for '" + tool + "': " + detail
+    PreludePinMismatch(expected_sha256~, actual_sha256~) =>
+      "prelude pin mismatch: expected " +
+      expected_sha256 +
+      ", actual " +
+      actual_sha256
+    PreludeMissing(path~) => "prelude missing: " + path
+    ReaderConformanceRejected(tool~, detail~) =>
+      "reader conformance rejected for '" + tool + "': " + detail
+    IoFailure(path~, detail~) => "I/O failure at " + path + ": " + detail
+  }
+}
+
+///|
+/// Normalize path separators (`\` -> `/`), collapse redundant `.` and empty
+/// segments, and resolve inner `a/..` segments without touching the filesystem.
+pub fn normalize_lock_path_string(raw : String) -> String {
+  let trimmed = raw.trim().to_owned().replace_all(old="\\", new="/")
+  if trimmed.is_empty() {
+    return ""
+  }
+  let is_abs = trimmed.has_prefix("/")
+  let stack : Array[String] = []
+  for part_v in trimmed.split("/") {
+    let seg = part_v.to_owned()
+    if seg.is_empty() || seg == "." {
+      continue
+    }
+    if seg == ".." {
+      if !stack.is_empty() && stack[stack.length() - 1] != ".." {
+        ignore(stack.pop())
+      } else if !is_abs {
+        stack.push("..")
+      }
+    } else {
+      stack.push(seg)
+    }
+  }
+  if stack.is_empty() {
+    return if is_abs { "/" } else { "" }
+  }
+  let buf = StringBuilder()
+  if is_abs {
+    buf.write_char('/')
+  }
+  for i = 0; i < stack.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char('/')
+    }
+    buf.write_string(stack[i])
+  }
+  buf.to_string()
+}
+
+///|
+fn split_lock_dir_and_base(norm : String) -> (String, String) {
+  if norm.is_empty() || norm == "/" {
+    return (norm, "")
+  }
+  let is_abs = norm.has_prefix("/")
+  let segs : Array[String] = []
+  for part_v in norm.split("/") {
+    let seg = part_v.to_owned()
+    if !seg.is_empty() {
+      segs.push(seg)
+    }
+  }
+  if segs.is_empty() {
+    return (if is_abs { "/" } else { "" }, "")
+  }
+  let base = segs[segs.length() - 1]
+  if segs.length() == 1 {
+    return (if is_abs { "/" } else { "" }, base)
+  }
+  let buf = StringBuilder()
+  if is_abs {
+    buf.write_char('/')
+  }
+  for i = 0; i < segs.length() - 1; i = i + 1 {
+    if i > 0 {
+      buf.write_char('/')
+    }
+    buf.write_string(segs[i])
+  }
+  (buf.to_string(), base)
+}
+
+///|
+fn strip_lock_dir_prefix(norm_path : String, norm_dir : String) -> String? {
+  if norm_path.is_empty() {
+    return None
+  }
+  if norm_dir.is_empty() {
+    if !norm_path.has_prefix("/") &&
+      norm_path != ".." &&
+      !norm_path.has_prefix("../") {
+      return Some(norm_path)
+    }
+    return None
+  }
+  let prefix = if norm_dir == "/" { "/" } else { norm_dir + "/" }
+  match norm_path.strip_prefix(prefix) {
+    Some(rest_v) => {
+      let rest = rest_v.to_owned()
+      if !rest.is_empty() && rest != ".." && !rest.has_prefix("../") {
+        Some(rest)
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+/// Q05-01 (SF90-06): Derive canonical repository-relative lock names for the
+/// core lock and each active lane lock, completely independent of any absolute
+/// scratch directory prefix:
+/// - Core lock name is anchored at its parent directory (its canonical basename,
+///   e.g. `"toolchain.lock"`).
+/// - Each lane lock inside the core lock's parent directory (or `repo_root` if
+///   provided) receives its canonical relative path (e.g. `"lanes/<name>.lock"`).
+pub fn canonical_core_and_lane_paths(
+  core_path : String,
+  lane_paths : Array[String],
+  repo_root? : String = "",
+) -> (String, Array[String]) {
+  let norm_core = normalize_lock_path_string(core_path)
+  let norm_root = normalize_lock_path_string(repo_root)
+  let (core_dir, core_base) = split_lock_dir_and_base(norm_core)
+  let canon_core = if !core_base.is_empty() { core_base } else { norm_core }
+  let canon_lanes : Array[String] = []
+  for lp in lane_paths {
+    let norm_lp = normalize_lock_path_string(lp)
+    let rel = match strip_lock_dir_prefix(norm_lp, core_dir) {
+      Some(r) => r
+      None =>
+        if !norm_root.is_empty() {
+          match strip_lock_dir_prefix(norm_lp, norm_root) {
+            Some(r) => r
+            None =>
+              if !norm_lp.has_prefix("/") &&
+                norm_lp != ".." &&
+                !norm_lp.has_prefix("../") {
+                norm_lp
+              } else {
+                let (_, b) = split_lock_dir_and_base(norm_lp)
+                if !b.is_empty() { b } else { norm_lp }
+              }
+          }
+        } else if !norm_lp.has_prefix("/") &&
+          norm_lp != ".." &&
+          !norm_lp.has_prefix("../") {
+          norm_lp
+        } else {
+          let (_, b) = split_lock_dir_and_base(norm_lp)
+          if !b.is_empty() { b } else { norm_lp }
+        }
+    }
+    canon_lanes.push(rel)
+  }
+  (canon_core, canon_lanes)
+}
+
+///|
+/// Read and parse a core lock + active lane locks from disk using canonical
+/// repository-relative lock names (SF90-06).
+fn load_parsed_lock_set(
+  core_path : String,
+  lane_paths : Array[String],
+  repo_root~ : String,
+) -> (CoreLockRegistry, Array[LaneLockFile]) raise LockModelError {
+  if core_path.trim().to_owned().is_empty() {
+    raise IoFailure(path=core_path, detail="empty core lock path")
+  }
+  let core_text = @fs.read_file_to_string(core_path) catch {
+    @fs.IOError(msg) => raise IoFailure(path=core_path, detail=msg)
+  }
+  let (canon_core, canon_lanes) = canonical_core_and_lane_paths(
+    core_path,
+    lane_paths,
+    repo_root~,
+  )
+  let core = parse_core_lock_toml(canon_core, core_text)
+  let lanes : Array[LaneLockFile] = []
+  for i = 0; i < lane_paths.length(); i = i + 1 {
+    let lp = lane_paths[i]
+    let ltext = @fs.read_file_to_string(lp) catch {
+      @fs.IOError(msg) => raise IoFailure(path=lp, detail=msg)
+    }
+    lanes.push(parse_lane_lock_toml(canon_lanes[i], ltext))
+  }
+  (core, lanes)
+}
+
+///|
+/// Q05-01..Q05-03 + Q03-03 (SF90-06): Shared lock-set loader and full resolver
+/// for `doctor`, `exec`, `verify-m0`, and backend invocation gates.
+pub fn load_and_resolve_lock_set(
+  core_path : String,
+  lane_paths : Array[String],
+  target_lane? : String,
+  repo_root? : String = "",
+  reader_conformance? : Array[ReaderConformanceRecord] = [],
+  declared_readers? : Array[String] = [],
+  published_corpus_bytes? : Bytes,
+) -> ResolvedLock raise LockModelError {
+  let (core, lanes) = load_parsed_lock_set(core_path, lane_paths, repo_root~)
+  resolve_core_and_lane_locks(
+    core,
+    lanes,
+    target_lane?,
+    reader_conformance~,
+    declared_readers~,
+    published_corpus_bytes?,
+  )
+}
+
+///|
+/// Q05-01..Q05-03 (SF90-06): Shared lock-set loader and canonical `ToolchainDigest`
+/// verifier for `lock-digest`, `mars1` (`t08`, `t10`, `q11`, `q14`, `q16`), and
+/// `coordinator` CLI consumers.
+pub fn load_and_compute_lock_set_digest(
+  core_path : String,
+  lane_paths : Array[String],
+  target_lane? : String,
+  repo_root? : String = "",
+) -> LockSetDigestResult raise LockModelError {
+  let (core, lanes) = load_parsed_lock_set(core_path, lane_paths, repo_root~)
+  resolve_lock_set_digest(core, lanes, target_lane?)
 }

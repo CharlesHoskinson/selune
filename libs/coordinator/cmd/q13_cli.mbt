@@ -99,6 +99,8 @@ fn dispatch_pipeline_cli(
   let mut stage2_target : String? = None
   let mut stage2_level : String? = None
   let mut stage2_toolchain : String? = None
+  let mut toolchain_lock : String? = None
+  let lane_locks : Array[String] = []
   let mut stage2_assumptions : String? = None
   let mut stage2_method : String? = None
   let mut stage2_backend : String? = None
@@ -108,10 +110,12 @@ fn dispatch_pipeline_cli(
   let mut i = 2
   while i < args.length() {
     let flag = args[i]
-    if seen.contains(flag) {
-      return cli_error("duplicate flag: " + flag)
+    if flag != "--lane-lock" {
+      if seen.contains(flag) {
+        return cli_error("duplicate flag: " + flag)
+      }
+      seen[flag] = true
     }
-    seen[flag] = true
     if flag == "--require-clean" {
       require_clean = true
       i += 1
@@ -150,6 +154,10 @@ fn dispatch_pipeline_cli(
       stage2_level = Some(value)
     } else if flag == "--stage2-toolchain" && sub == "pipeline-check" {
       stage2_toolchain = Some(value)
+    } else if flag == "--toolchain-lock" && sub == "pipeline-check" {
+      toolchain_lock = Some(value)
+    } else if flag == "--lane-lock" && sub == "pipeline-check" {
+      lane_locks.push(value)
     } else if flag == "--stage2-assumptions" && sub == "pipeline-check" {
       stage2_assumptions = Some(value)
     } else if flag == "--stage2-method" && sub == "pipeline-check" {
@@ -213,6 +221,30 @@ fn dispatch_pipeline_cli(
 
   // Strict Stage 2 MARS release link receipt verification mode (`W3-03`):
   // `pipeline-check (--stage2-link-receipt-file PATH | --stage2-link-receipt-json JSON)`
+  let resolved_lock_tc : String? = match toolchain_lock {
+    Some(lp) => {
+      let res = try
+        @tc.load_and_compute_lock_set_digest(
+          lp,
+          lane_locks,
+          repo_root=effective_root,
+        )
+      catch {
+        e =>
+          return cli_error(
+            "Q05 ToolchainDigest resolution failed: " +
+            @tc.format_lock_model_error(e),
+          )
+      }
+      Some(res.toolchain_digest)
+    }
+    None =>
+      if !lane_locks.is_empty() {
+        return cli_error("--lane-lock requires --toolchain-lock")
+      } else {
+        None
+      }
+  }
   if has_stage2_mode {
     if receipt_json is Some(_) {
       return cli_error(
@@ -270,10 +302,13 @@ fn dispatch_pipeline_cli(
       None =>
         return cli_error("Stage 2 link verification requires --stage2-level")
     }
-    let tc = match stage2_toolchain {
-      Some(v) => v
-      None =>
-        return cli_error("Stage 2 link verification requires --stage2-toolchain")
+    let tc = match (stage2_toolchain, resolved_lock_tc) {
+      (Some(v), _) => v
+      (None, Some(v)) => v
+      (None, None) =>
+        return cli_error(
+          "Stage 2 link verification requires --stage2-toolchain or --toolchain-lock",
+        )
     }
     match
       @coord.verify_stage2_link_cli(
@@ -374,6 +409,7 @@ fn dispatch_pipeline_cli(
           expected_stage=exp_stage,
           chain_receipt_bytes=chain_bytes,
           independent_stop_state=ind_stop,
+          expected_toolchain_digest=resolved_lock_tc,
         ) {
         Ok(res) =>
           return (

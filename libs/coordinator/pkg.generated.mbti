@@ -277,7 +277,7 @@ pub fn verify_benchmark_config_receipt_bytes(Bytes) -> Result[(String, Int32, In
 
 pub fn verify_incumbent_update_receipt_bytes(Bytes) -> Result[Int32, String]
 
-pub fn verify_pipeline_check_gate_receipt(raw_json~ : String, live_tree~ : String?, dirty_count~ : Int32?, require_clean~ : Bool, expected_stage~ : PipelineStage?, chain_receipt_bytes~ : Array[Bytes], independent_stop_state~ : IndependentStopState?) -> Result[PipelineGateCheckResult, String]
+pub fn verify_pipeline_check_gate_receipt(raw_json~ : String, live_tree~ : String?, dirty_count~ : Int32?, require_clean~ : Bool, expected_stage~ : PipelineStage?, chain_receipt_bytes~ : Array[Bytes], independent_stop_state~ : IndependentStopState?, expected_toolchain_digest? : String?) -> Result[PipelineGateCheckResult, String]
 
 pub fn verify_pipeline_gate_chain_bytes(Array[Bytes]) -> Result[Array[String], String]
 

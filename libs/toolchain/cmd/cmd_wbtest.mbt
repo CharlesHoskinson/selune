@@ -627,9 +627,7 @@ test "W1-09 r3: prove --machine-int reuses single lane-resolved lock for both pr
     core_moon_sha +
     "\"\n\n[prelude]\nmachine_int_prelude_sha256 = \"" +
     prelude_sha +
-    "\"\n\n[lane_bindings.proof]\npath = \"" +
-    lane_path +
-    "\"\nsha256 = \"" +
+    "\"\n\n[lane_bindings.proof]\npath = \"proof.lock\"\nsha256 = \"" +
     lane_sha +
     "\"\n\n[scoped_override.proof.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
     lane_moon_sha +
@@ -706,9 +704,7 @@ test "W1-09 r3: prove --machine-int reuses single lane-resolved lock for both pr
     real_core_sha +
     "\"\n\n[prelude]\nmachine_int_prelude_sha256 = \"" +
     prelude_sha +
-    "\"\n\n[lane_bindings.proof]\npath = \"" +
-    lane_path +
-    "\"\nsha256 = \"" +
+    "\"\n\n[lane_bindings.proof]\npath = \"proof.lock\"\nsha256 = \"" +
     lane_sha +
     "\"\n\n[scoped_override.proof.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
     lane_moon_sha +
@@ -1313,9 +1309,7 @@ test "W1-09 fu: self-test solver probe preserves lane-resolved lock in scratch d
     dummy_core_sha +
     "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
     dummy_core_sha +
-    "\"\n\n[lane_bindings.proof]\npath = \"" +
-    lane_path +
-    "\"\nsha256 = \"" +
+    "\"\n\n[lane_bindings.proof]\npath = \"proof.lock\"\nsha256 = \"" +
     lane_sha +
     "\"\n\n[scoped_override.proof.moon]\nversion = \"0.1.20261207-lane\"\nbinary_sha256_linux_x86_64 = \"" +
     real_moon_sha +
@@ -1364,4 +1358,181 @@ test "W1-09 fu: self-test solver probe preserves lane-resolved lock in scratch d
     Err(msg) => fail("expected lane-resolved missing_solver probe to pass: " + msg)
   }
   assert_true(core_probe is Err(_))
+}
+
+///|
+test "SF90-06: doctor and lock-digest emit identical Q05 ToolchainDigest across scratch dirs and multi-lock sets" {
+  let tmp_a = match host_mkdtemp("sf90-06-a-") {
+    Some(d) => d
+    None => fail("mkdtemp a failed")
+  }
+  let tmp_b = match host_mkdtemp("sf90-06-b-") {
+    Some(d) => d
+    None => {
+      host_rm_rf(tmp_a)
+      fail("mkdtemp b failed")
+    }
+  }
+  let fake_bin = path_join(tmp_a, "fake-z3")
+  let fake_bytes = @utf8.encode("fake-z3-sf90-06-binary\n")
+  @fs.write_bytes_to_file(fake_bin, fake_bytes) catch {
+    _ => {
+      host_rm_rf(tmp_a)
+      host_rm_rf(tmp_b)
+      fail("write fake_bin")
+    }
+  }
+  let z3_sha = sha256_bytes_hex(fake_bytes)
+  let z3_lock_toml = "[z3]\nversion = \"5.5.0\"\nbinary_sha256_linux_x86_64 = \"" +
+    z3_sha +
+    "\"\nbinary_sha256_linux_aarch64 = \"" +
+    z3_sha +
+    "\"\n"
+  let lock_a = path_join(tmp_a, "toolchain.lock")
+  let lock_b = path_join(tmp_b, "toolchain.lock")
+  @fs.write_string_to_file(lock_a, z3_lock_toml) catch {
+    _ => fail("write lock_a")
+  }
+  @fs.write_string_to_file(lock_b, z3_lock_toml) catch {
+    _ => fail("write lock_b")
+  }
+  let z3_probe : @tc.InstalledBinaryProbe = {
+    tool: "z3",
+    reported_version: "5.5.0",
+    binary_path: Some(fake_bin),
+    binary_bytes: None,
+  }
+  // 1. Core-only: doctor and lock-digest --raw agree AND are independent of scratch dir prefix!
+  let (doc_a_rc, doc_a_json) = cli_doctor_verify(lock_a, [], None, None, [
+    z3_probe,
+  ])
+  let (doc_b_rc, doc_b_json) = cli_doctor_verify(lock_b, [], None, None, [
+    z3_probe,
+  ])
+  let (ld_a_rc, ld_a_dig) = cli_lock_digest(Some(lock_a), tmp_a, [], None, true)
+  let (ld_b_rc, ld_b_dig) = cli_lock_digest(Some(lock_b), tmp_b, [], None, true)
+  assert_eq(doc_a_rc, 0)
+  assert_eq(doc_b_rc, 0)
+  assert_eq(ld_a_rc, 0)
+  assert_eq(ld_b_rc, 0)
+  assert_eq(ld_a_dig, ld_b_dig)
+  assert_true(doc_a_json.contains("\"toolchain_digest\":\"" + ld_a_dig + "\""))
+  assert_true(doc_b_json.contains("\"toolchain_digest\":\"" + ld_b_dig + "\""))
+  // Verify it matches the canonical Q05 framing for "toolchain.lock" (NOT raw file sha256!)
+  let raw_file_dig = "tc:sha256:" + @tc.sha256_utf8_hex(z3_lock_toml)
+  assert_true(ld_a_dig != raw_file_dig)
+  let expected_q05 = try! @tc.compute_toolchain_digest(
+    @tc.lock_file_entry_from_text("toolchain.lock", z3_lock_toml),
+    [],
+  )
+  assert_eq(ld_a_dig, expected_q05)
+
+  // 2. Multi-lock (core + lanes/ec.lock): doctor and lock-digest agree across scratch dirs,
+  //    and mutating one byte in the lane lock fails closed AND changes digest when re-bound!
+  let lanes_a = path_join(tmp_a, "lanes")
+  let lanes_b = path_join(tmp_b, "lanes")
+  @fs.create_dir(lanes_a) catch { _ => () }
+  @fs.create_dir(lanes_b) catch { _ => () }
+  let lane_toml =
+    #|[lane]
+    #|name = "ec"
+    #|referenced_tools = ["z3"]
+    #|
+  let lane_sha = @tc.sha256_utf8_hex(lane_toml)
+  let lane_a = path_join(lanes_a, "ec.lock")
+  let lane_b = path_join(lanes_b, "ec.lock")
+  @fs.write_string_to_file(lane_a, lane_toml) catch { _ => fail("write lane_a") }
+  @fs.write_string_to_file(lane_b, lane_toml) catch { _ => fail("write lane_b") }
+  let multi_core_toml = z3_lock_toml +
+    "\n[lane_bindings.ec]\npath = \"lanes/ec.lock\"\nsha256 = \"" +
+    lane_sha +
+    "\"\n"
+  let mlock_a = path_join(tmp_a, "toolchain.lock")
+  let mlock_b = path_join(tmp_b, "toolchain.lock")
+  @fs.write_string_to_file(mlock_a, multi_core_toml) catch {
+    _ => fail("write mlock_a")
+  }
+  @fs.write_string_to_file(mlock_b, multi_core_toml) catch {
+    _ => fail("write mlock_b")
+  }
+  let (mdoc_a_rc, mdoc_a_json) = cli_doctor_verify(
+    mlock_a,
+    [lane_a],
+    Some("ec"),
+    None,
+    [z3_probe],
+  )
+  let (mld_a_rc, mld_a_dig) = cli_lock_digest(
+    Some(mlock_a),
+    tmp_a,
+    [lane_a],
+    Some("ec"),
+    true,
+  )
+  let (mld_b_rc, mld_b_dig) = cli_lock_digest(
+    Some(mlock_b),
+    tmp_b,
+    [lane_b],
+    Some("ec"),
+    true,
+  )
+  assert_eq(mdoc_a_rc, 0)
+  assert_eq(mld_a_rc, 0)
+  assert_eq(mld_b_rc, 0)
+  assert_eq(mld_a_dig, mld_b_dig)
+  assert_true(mld_a_dig != ld_a_dig)
+  assert_true(mdoc_a_json.contains("\"toolchain_digest\":\"" + mld_a_dig + "\""))
+
+  // Mutate one byte in lane_a without updating core binding -> both doctor and lock-digest reject!
+  let lane_mut = lane_toml + " "
+  @fs.write_string_to_file(lane_a, lane_mut) catch { _ => fail("mutate lane_a") }
+  let (bad_ld_rc, _) = cli_lock_digest(
+    Some(mlock_a),
+    tmp_a,
+    [lane_a],
+    Some("ec"),
+    true,
+  )
+  let (bad_doc_rc, _) = cli_doctor_verify(
+    mlock_a,
+    [lane_a],
+    Some("ec"),
+    None,
+    [z3_probe],
+  )
+  assert_true(bad_ld_rc != 0)
+  assert_true(bad_doc_rc != 0)
+
+  // Re-bind core to mutated lane -> succeeds with a DIFFERENT ToolchainDigest!
+  let lane_mut_sha = @tc.sha256_utf8_hex(lane_mut)
+  let mlock_mut_toml = z3_lock_toml +
+    "\n[lane_bindings.ec]\npath = \"lanes/ec.lock\"\nsha256 = \"" +
+    lane_mut_sha +
+    "\"\n"
+  @fs.write_string_to_file(mlock_a, mlock_mut_toml) catch {
+    _ => fail("write mlock_mut")
+  }
+  let (mld_mut_rc, mld_mut_dig) = cli_lock_digest(
+    Some(mlock_a),
+    tmp_a,
+    [lane_a],
+    Some("ec"),
+    true,
+  )
+  assert_eq(mld_mut_rc, 0)
+  assert_true(mld_mut_dig != mld_a_dig)
+
+  // 3. Frozen repository toolchain.lock computes deterministic Q05 digest via lock-digest!
+  let (repo_ld_rc, repo_ld_dig) = cli_lock_digest(
+    Some("../../toolchain.lock"),
+    ".",
+    [],
+    None,
+    true,
+  )
+  assert_eq(repo_ld_rc, 0)
+  assert_true(repo_ld_dig.has_prefix("tc:sha256:"))
+
+  host_rm_rf(tmp_a)
+  host_rm_rf(tmp_b)
 }

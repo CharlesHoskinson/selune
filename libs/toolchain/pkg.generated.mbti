@@ -18,6 +18,8 @@ pub fn backend_preexec_verify_file(ResolvedLock, LockArch, BackendExecRequest) -
 
 pub fn backend_preexec_verify_mandatory_lock(ResolvedLock?, Bool, LockArch, BackendExecRequest, Bytes?, lock_error_detail? : String) -> BackendPreExecResult
 
+pub fn canonical_core_and_lane_paths(String, Array[String], repo_root? : String) -> (String, Array[String])
+
 pub fn canonical_toolchain_digest(String) -> String
 
 pub fn canonicalize_text_lf(String) -> String
@@ -92,6 +94,8 @@ pub fn encode_length_prefixed_lock_entries(Array[LockFileEntry]) -> Bytes raise 
 
 pub fn evaluate_release_gate_lock(ResolvedLock, LockArch, Array[String]) -> ReleaseGateReport
 
+pub fn format_lock_model_error(LockModelError) -> String
+
 pub fn installer_prepare_binary_file(ResolvedLock, LockArch, String, String, Bytes) -> InstallerPrepResult
 
 pub fn installer_verify_artifact_bytes(ResolvedLock, LockArch, String, String, Bytes) -> InstallerPrepResult
@@ -103,6 +107,10 @@ pub fn is_requirement_reader_tool(String, Array[String]) -> Bool
 pub fn is_valid_sha256_hex(String) -> Bool
 
 pub fn is_valid_toolchain_digest(String) -> Bool
+
+pub fn load_and_compute_lock_set_digest(String, Array[String], target_lane? : String, repo_root? : String) -> LockSetDigestResult raise LockModelError
+
+pub fn load_and_resolve_lock_set(String, Array[String], target_lane? : String, repo_root? : String, reader_conformance? : Array[ReaderConformanceRecord], declared_readers? : Array[String], published_corpus_bytes? : Bytes) -> ResolvedLock raise LockModelError
 
 pub fn load_published_ears_vectors_corpus_file(String) -> (Bytes, String, Int32) raise LockModelError
 
@@ -119,6 +127,8 @@ pub fn mbti_digest(String) -> String
 pub let needs_run_sentinel : String
 
 pub fn normalize_clean_prelude_dir(String) -> String?
+
+pub fn normalize_lock_path_string(String) -> String
 
 pub fn normalize_mbti(String) -> String
 
@@ -175,6 +185,8 @@ pub let published_ears_vectors_sha256 : String
 pub fn reproducible_env(moon_bin_path? : String) -> Array[(String, String)]
 
 pub fn resolve_core_and_lane_locks(CoreLockRegistry, Array[LaneLockFile], target_lane? : String, reader_conformance? : Array[ReaderConformanceRecord], declared_readers? : Array[String], published_corpus_bytes? : Bytes) -> ResolvedLock raise LockModelError
+
+pub fn resolve_lock_set_digest(CoreLockRegistry, Array[LaneLockFile], target_lane? : String) -> LockSetDigestResult raise LockModelError
 
 pub fn run_command_spec_verified(ResolvedLock, LockArch, String, String, CommandSpec, (CommandSpec) -> LockVerdict) -> BackendPreExecResult
 
@@ -443,6 +455,13 @@ pub fn LockArch::to_code(Self) -> Int32
 pub(all) struct LockFileEntry {
   path : String
   sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LockSetDigestResult {
+  toolchain_digest : String
+  core_lock_path : String
+  lock_entries : Array[LockFileEntry]
 }
 
 #derive(Eq, @debug.Debug)

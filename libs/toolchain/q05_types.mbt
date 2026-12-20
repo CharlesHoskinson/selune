@@ -433,6 +433,16 @@ pub(all) struct ResolvedLock {
 }
 
 ///|
+/// Q05-01 canonical lock-set digest result (digest + canonical lock entries only;
+/// cannot be passed to tool execution or doctor gates, which require `ResolvedLock`).
+#derive(Debug, Eq)
+pub(all) struct LockSetDigestResult {
+  toolchain_digest : String
+  core_lock_path : String
+  lock_entries : Array[LockFileEntry]
+}
+
+///|
 /// Typed errors raised by the Q05 lock manager and Q14-30 prelude validator.
 #derive(Debug, Eq)
 pub(all) suberror LockModelError {

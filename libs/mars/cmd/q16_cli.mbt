@@ -344,6 +344,7 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
   let mut repo_root = "."
   let mut tree_override = ""
   let mut toolchain_lock = ""
+  let lane_locks : Array[String] = []
   let mut attachments_dir = ""
   let mut reads_dir = ""
   let mut run_ci_oracle = false
@@ -374,6 +375,9 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = trim_str(args[i + 1])
+      i = i + 2
+    } else if a == "--lane-lock" && i + 1 < args.length() {
+      lane_locks.push(trim_str(args[i + 1]))
       i = i + 2
     } else if a == "--attachments-dir" && i + 1 < args.length() {
       attachments_dir = trim_str(args[i + 1])
@@ -427,7 +431,7 @@ fn exec_qa_suite(args : Array[String]) -> (Int, String) {
       return (2, q07_cli_error_json("qa-suite", "git-binding-failed", e))
   }
   let tc_digest = match
-    q14_cli_resolve_toolchain_digest(toolchain_lock, resolved_root) {
+    q14_cli_resolve_toolchain_digest(toolchain_lock, resolved_root, lane_locks~) {
     Ok(d) => d
     Err(e) =>
       return (2, q07_cli_error_json("qa-suite", "toolchain-lock-error", e))
