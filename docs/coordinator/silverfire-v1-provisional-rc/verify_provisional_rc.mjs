@@ -32,20 +32,31 @@ const EXPECTED_TASK_ID = "T17-provisional-rc-integration";
 const SPEC_FREEZE_COMMIT = "5fce11014e92d2cd8b20af2d8c8cbb4f295a335d";
 const ZERO_HEX40 = "0".repeat(40);
 
-const OUTCOME_VOCABULARY = new Set([
+// Exact 10-word Silverfire outcome vocabulary (PROGRAM.md:30)
+const OUTCOME_VOCAB = new Set([
   "proved",
   "passed",
   "failed",
   "disproved",
-  "timed_out",
-  "unsupported",
+  "counterexample",
+  "timeout",
   "unknown",
-  "stale",
-  "invalid",
-  "skipped",
+  "unsupported",
+  "cancelled",
+  "tool-error",
 ]);
 
 const PASSING_OUTCOMES = new Set(["proved", "passed"]);
+const HELD_VERDICTS = new Set(["unknown", "unsupported"]);
+const CREDIT_BOOL_KEYS = new Set([
+  "release_credit",
+  "release_credit_claimed",
+  "provisional_release_credit",
+]);
+const CREDIT_VERDICT_KEYS = new Set([
+  "release_credit_verdict",
+  "credit_verdict",
+]);
 const COMPLETED_STATUSES = new Set([
   "done",
   "completed",
@@ -111,15 +122,8 @@ const REQUIRED_OWNER_ITEMS = [
   "OWN-STALE-BRANCHES-03",
 ];
 
-const REQUIRED_UNINSTALLED_TOOLS = [
-  "apalache",
-  "jasminc",
-  "easycrypt",
-  "binsec",
-  "why3",
-];
-
-const REQUIRED_INSTALLED_TOOLS = [
+// Single canonical tool inventories (disjoint, exhaustive 10 + 7)
+const INSTALLED_TOOLS = [
   "moon-prove",
   "quint",
   "lean4",
@@ -131,6 +135,30 @@ const REQUIRED_INSTALLED_TOOLS = [
   "bitwuzla",
   "cbmc",
 ];
+
+const HELD_UNINSTALLED_TOOLS = [
+  "apalache",
+  "jasminc",
+  "jasmin-ct",
+  "jasmin2ec",
+  "easycrypt",
+  "binsec",
+  "why3",
+];
+
+const INSTALLED_TOOL_SET = new Set(INSTALLED_TOOLS);
+const HELD_UNINSTALLED_TOOL_SET = new Set(HELD_UNINSTALLED_TOOLS);
+const T16_OWNER_GATED_JASMIN_TOOLS = new Set([
+  "jasminc",
+  "jasmin-ct",
+  "jasmin2ec",
+  "easycrypt",
+]);
+const VALID_TOOL_OWNER_HOLDS = new Set([
+  ...REQUIRED_OWNER_HOLDS,
+  "T-OWN-01-benchmark-hosts",
+  ...REQUIRED_BLOCKED_TASKS,
+]);
 
 const ACTIVE_MARS_LEDGERS = [
   "libs/coordinator/obligations.mars",
@@ -266,6 +294,9 @@ function isPlainObject(v) {
 }
 
 function addDefect(defects, code, message, location = "") {
+  if (defects.some((d) => d.code === code && d.location === location)) {
+    return;
+  }
   defects.push({ code, message, location });
 }
 
@@ -336,42 +367,180 @@ function checkOutcomeVocabularyRecursive(value, pathPrefix, defects) {
   for (const [k, v] of Object.entries(value)) {
     const loc = pathPrefix ? `${pathPrefix}.${k}` : k;
     if (k === "verdict" || k.endsWith("_verdict")) {
-      if (typeof v !== "string" || !OUTCOME_VOCABULARY.has(v)) {
+      if (typeof v !== "string" || !OUTCOME_VOCAB.has(v)) {
         addDefect(
           defects,
           "T17_INVALID_OUTCOME_VOCABULARY",
-          `Verdict '${String(v)}' is not in the closed 10-word Silverfire outcome vocabulary`,
+          `Verdict '${String(v)}' is not in the closed 10-word Silverfire outcome vocabulary (PROGRAM.md:30)`,
           loc
         );
       }
+    } else if (
+      k === "status" &&
+      v === "NEEDS-RUN" &&
+      !/^manifest\.uninstalled_tools_needs_run\[\d+\]\.status$/.test(loc)
+    ) {
+      addDefect(
+        defects,
+        "T17_INVALID_OUTCOME_VOCABULARY",
+        `Status 'NEEDS-RUN' is permitted only on unexecuted/uninstalled tool entries, not at '${loc}'`,
+        loc
+      );
     }
     checkOutcomeVocabularyRecursive(v, loc, defects);
   }
 }
 
-function extractEntriesById(collection, idKeys = ["id", "task_id", "tool", "name"]) {
-  const map = new Map();
-  if (Array.isArray(collection)) {
-    for (const item of collection) {
-      if (typeof item === "string") {
-        map.set(item, { id: item });
-      } else if (item && typeof item === "object") {
-        const key = idKeys.find((k) => typeof item[k] === "string" && item[k].length > 0);
-        if (key) {
-          map.set(item[key], item);
-        }
+function checkCreditFieldsRecursive(value, pathPrefix, defects) {
+  if (value === null || value === undefined || typeof value !== "object") {
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      checkCreditFieldsRecursive(value[i], `${pathPrefix}[${i}]`, defects);
+    }
+    return;
+  }
+  for (const [k, v] of Object.entries(value)) {
+    const loc = pathPrefix ? `${pathPrefix}.${k}` : k;
+    if (CREDIT_BOOL_KEYS.has(k)) {
+      if (v !== false) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Credit field '${loc}' must be strict boolean false (got ${JSON.stringify(v)})`,
+          loc
+        );
+      }
+    } else if (CREDIT_VERDICT_KEYS.has(k)) {
+      if (typeof v !== "string" || !HELD_VERDICTS.has(v)) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Credit verdict '${loc}' must be 'unknown' or 'unsupported', never '${String(v)}'`,
+          loc
+        );
       }
     }
-  } else if (collection && typeof collection === "object") {
-    for (const [k, v] of Object.entries(collection)) {
-      if (v && typeof v === "object" && !Array.isArray(v)) {
-        map.set(k, { id: k, ...v });
-      } else {
-        map.set(k, { id: k, value: v });
-      }
+    checkCreditFieldsRecursive(v, loc, defects);
+  }
+}
+
+function isOwnerGatedTaskId(id) {
+  if (typeof id !== "string" || id.length === 0) return false;
+  return (
+    id.startsWith("T15b") ||
+    id.startsWith("T18") ||
+    id.startsWith("T-OWN-") ||
+    REQUIRED_BLOCKED_TASKS.includes(id) ||
+    REQUIRED_OWNER_HOLDS.includes(id)
+  );
+}
+
+function checkOwnerGatedTasksRecursive(value, pathPrefix, defects) {
+  if (value === null || value === undefined || typeof value !== "object") {
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      checkOwnerGatedTasksRecursive(value[i], `${pathPrefix}[${i}]`, defects);
+    }
+    return;
+  }
+  const candidateIds = [value.id, value.task_id, value.gameplan_task_id].filter(
+    (x) => typeof x === "string" && x.length > 0
+  );
+  const gatedId = candidateIds.find(isOwnerGatedTaskId);
+  if (gatedId) {
+    if (
+      typeof value.status === "string" &&
+      COMPLETED_STATUSES.has(value.status.toLowerCase())
+    ) {
+      addDefect(
+        defects,
+        "T17_OWNER_CREDIT_FORBIDDEN",
+        `Owner-gated task '${gatedId}' at '${pathPrefix}' must not have completed status '${value.status}'`,
+        `${pathPrefix}.status`
+      );
+    }
+    if (typeof value.verdict === "string" && PASSING_OUTCOMES.has(value.verdict)) {
+      addDefect(
+        defects,
+        "T17_OWNER_CREDIT_FORBIDDEN",
+        `Owner-gated task '${gatedId}' at '${pathPrefix}' must not have passing verdict '${value.verdict}'`,
+        `${pathPrefix}.verdict`
+      );
     }
   }
-  return map;
+  for (const [k, v] of Object.entries(value)) {
+    const loc = pathPrefix ? `${pathPrefix}.${k}` : k;
+    if (pathPrefix === "manifest.wave4_task_commits" && isOwnerGatedTaskId(k)) {
+      addDefect(
+        defects,
+        "T17_OWNER_CREDIT_FORBIDDEN",
+        `Owner-gated task '${k}' must not appear in manifest.wave4_task_commits`,
+        loc
+      );
+    }
+    checkOwnerGatedTasksRecursive(v, loc, defects);
+  }
+}
+
+function verifyRepoEvidenceFile(repoRoot, evidenceRef) {
+  if (typeof evidenceRef !== "string") {
+    return { ok: false, reason: "evidence_ref must be a non-empty relative file path" };
+  }
+  const trimmed = evidenceRef.trim();
+  if (trimmed.length === 0 || trimmed !== evidenceRef) {
+    return { ok: false, reason: "evidence_ref must be a non-empty trimmed relative path" };
+  }
+  if (
+    trimmed.includes("\0") ||
+    path.isAbsolute(trimmed) ||
+    trimmed.startsWith("\\") ||
+    trimmed.includes("\\")
+  ) {
+    return {
+      ok: false,
+      reason: `evidence_ref '${trimmed}' must be a POSIX relative path inside repo`,
+    };
+  }
+  const segments = trimmed.split("/");
+  if (segments.some((s) => s === "" || s === "." || s === "..")) {
+    return {
+      ok: false,
+      reason: `evidence_ref '${trimmed}' contains forbidden path traversal or empty segment`,
+    };
+  }
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  const resolved = path.resolve(realRepoRoot, trimmed);
+  if (!resolved.startsWith(realRepoRoot + path.sep)) {
+    return { ok: false, reason: `evidence_ref '${trimmed}' escapes repository root` };
+  }
+  if (!fs.existsSync(resolved)) {
+    return { ok: false, reason: `evidence_ref '${trimmed}' does not exist on disk` };
+  }
+  let realTarget;
+  let st;
+  try {
+    realTarget = fs.realpathSync(resolved);
+    st = fs.statSync(realTarget);
+  } catch (err) {
+    return {
+      ok: false,
+      reason: `evidence_ref '${trimmed}' could not be stat'd: ${err.message}`,
+    };
+  }
+  if (!realTarget.startsWith(realRepoRoot + path.sep)) {
+    return {
+      ok: false,
+      reason: `evidence_ref '${trimmed}' resolves outside repository root`,
+    };
+  }
+  if (!st.isFile()) {
+    return { ok: false, reason: `evidence_ref '${trimmed}' must point to a regular file` };
+  }
+  return { ok: true, resolved: realTarget };
 }
 
 function validateManifest(manifest, repoRoot, defects, opts = {}) {
@@ -424,6 +593,19 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
       "T17_OWNER_CREDIT_FORBIDDEN",
       "release_credit_claimed must be boolean false for provisional RC (no owner-gated release credit)",
       "manifest.release_credit_claimed"
+    );
+  }
+  if (
+    typeof manifest.release_credit_verdict !== "string" ||
+    !HELD_VERDICTS.has(manifest.release_credit_verdict)
+  ) {
+    addDefect(
+      defects,
+      "T17_OWNER_CREDIT_FORBIDDEN",
+      `manifest.release_credit_verdict must be 'unknown' or 'unsupported', got '${String(
+        manifest.release_credit_verdict
+      )}'`,
+      "manifest.release_credit_verdict"
     );
   }
   if (manifest.tag_created !== false) {
@@ -672,10 +854,46 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
     }
   }
 
-  // 6. Pinned artifacts SHA-256 verification
-  const pinnedMap = extractEntriesById(manifest.pinned_artifacts, ["path", "file", "id"]);
+  // 6. Pinned artifacts SHA-256 verification (strict object or duplicate-free array, traversal-safe)
+  const pinnedEntries = new Map();
+  if (isPlainObject(manifest.pinned_artifacts)) {
+    for (const [rel, entry] of Object.entries(manifest.pinned_artifacts)) {
+      pinnedEntries.set(rel, entry);
+    }
+  } else if (Array.isArray(manifest.pinned_artifacts)) {
+    for (let i = 0; i < manifest.pinned_artifacts.length; i += 1) {
+      const entry = manifest.pinned_artifacts[i];
+      const rel = isPlainObject(entry) ? entry.path || entry.file || entry.id : null;
+      if (typeof rel !== "string" || rel.length === 0) {
+        addDefect(
+          defects,
+          "T17_PINNED_SHA256_MISMATCH",
+          `Invalid pinned_artifacts entry at index ${i}`,
+          `manifest.pinned_artifacts[${i}]`
+        );
+        continue;
+      }
+      if (pinnedEntries.has(rel)) {
+        addDefect(
+          defects,
+          "T17_PINNED_SHA256_MISMATCH",
+          `Duplicate pinned artifact entry '${rel}'`,
+          `manifest.pinned_artifacts[${i}]`
+        );
+        continue;
+      }
+      pinnedEntries.set(rel, entry);
+    }
+  } else {
+    addDefect(
+      defects,
+      "T17_PINNED_ARTIFACT_MISSING",
+      "manifest.pinned_artifacts must be an object keyed by relative file path",
+      "manifest.pinned_artifacts"
+    );
+  }
   for (const rel of REQUIRED_PINNED_ARTIFACTS) {
-    if (!pinnedMap.has(rel)) {
+    if (!pinnedEntries.has(rel)) {
       addDefect(
         defects,
         "T17_PINNED_ARTIFACT_MISSING",
@@ -684,12 +902,12 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
       );
     }
   }
-  for (const [rel, entry] of pinnedMap.entries()) {
+  for (const [rel, entry] of pinnedEntries.entries()) {
     const expectedSha =
-      typeof entry.sha256 === "string"
+      typeof entry === "string"
+        ? entry
+        : isPlainObject(entry) && typeof entry.sha256 === "string"
         ? entry.sha256
-        : typeof entry.value === "string"
-        ? entry.value
         : null;
     if (!expectedSha || !HEX64_RE.test(expectedSha)) {
       addDefect(
@@ -700,17 +918,17 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
       );
       continue;
     }
-    const absPath = path.join(repoRoot, rel);
-    if (!fs.existsSync(absPath)) {
+    const fileCheck = verifyRepoEvidenceFile(repoRoot, rel);
+    if (!fileCheck.ok) {
       addDefect(
         defects,
         "T17_PINNED_SHA256_MISMATCH",
-        `Pinned artifact '${rel}' does not exist on disk`,
+        `Pinned artifact '${rel}' invalid or missing: ${fileCheck.reason}`,
         `manifest.pinned_artifacts.${rel}`
       );
       continue;
     }
-    const liveSha = sha256File(absPath);
+    const liveSha = sha256File(fileCheck.resolved);
     if (liveSha !== expectedSha) {
       addDefect(
         defects,
@@ -721,94 +939,186 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
     }
   }
 
-  // 7. Blocked tasks (T15b, T18) must be present and NOT credited/completed
-  const blockedMap = extractEntriesById(manifest.blocked_tasks, ["id", "task_id"]);
+  // 7. Blocked tasks (T15b, T18) — element-by-element scan, no duplicates, never completed/credited
+  const seenBlocked = new Set();
+  if (!Array.isArray(manifest.blocked_tasks)) {
+    addDefect(
+      defects,
+      "T17_OWNER_CREDIT_FORBIDDEN",
+      "manifest.blocked_tasks must be an array containing T15b and T18",
+      "manifest.blocked_tasks"
+    );
+  } else {
+    for (let i = 0; i < manifest.blocked_tasks.length; i += 1) {
+      const entry = manifest.blocked_tasks[i];
+      const loc = `manifest.blocked_tasks[${i}]`;
+      if (!isPlainObject(entry)) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `${loc} must be an object`,
+          loc
+        );
+        continue;
+      }
+      const taskId = entry.id || entry.task_id;
+      if (typeof taskId !== "string" || taskId.length === 0) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `${loc} must declare a non-empty id`,
+          loc
+        );
+        continue;
+      }
+      if (seenBlocked.has(taskId)) {
+        addDefect(
+          defects,
+          "T17_DUPLICATE_TASK_ENTRY",
+          `Duplicate blocked task entry '${taskId}'`,
+          `${loc}.${taskId}`
+        );
+      }
+      seenBlocked.add(taskId);
+      if (
+        typeof entry.status === "string" &&
+        COMPLETED_STATUSES.has(entry.status.toLowerCase())
+      ) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Blocked task '${taskId}' must not be marked '${entry.status}'`,
+          `${loc}.status`
+        );
+      }
+      if (typeof entry.verdict === "string" && PASSING_OUTCOMES.has(entry.verdict)) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Blocked task '${taskId}' must not claim passing verdict '${entry.verdict}'`,
+          `${loc}.verdict`
+        );
+      }
+      if (entry.release_credit_claimed !== false) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Blocked task '${taskId}' must explicitly set release_credit_claimed=false`,
+          `${loc}.release_credit_claimed`
+        );
+      }
+    }
+  }
   for (const reqBlocked of REQUIRED_BLOCKED_TASKS) {
-    const entry = blockedMap.get(reqBlocked);
-    if (!entry) {
+    if (!seenBlocked.has(reqBlocked)) {
       addDefect(
         defects,
         "T17_OWNER_CREDIT_FORBIDDEN",
         `Required owner-blocked task '${reqBlocked}' is missing from manifest.blocked_tasks`,
         `manifest.blocked_tasks.${reqBlocked}`
       );
-      continue;
-    }
-    if (
-      typeof entry.status === "string" &&
-      COMPLETED_STATUSES.has(entry.status.toLowerCase())
-    ) {
-      addDefect(
-        defects,
-        "T17_OWNER_CREDIT_FORBIDDEN",
-        `Blocked task '${reqBlocked}' must not be marked '${entry.status}'`,
-        `manifest.blocked_tasks.${reqBlocked}.status`
-      );
-    }
-    if (typeof entry.verdict === "string" && PASSING_OUTCOMES.has(entry.verdict)) {
-      addDefect(
-        defects,
-        "T17_OWNER_CREDIT_FORBIDDEN",
-        `Blocked task '${reqBlocked}' must not claim passing verdict '${entry.verdict}'`,
-        `manifest.blocked_tasks.${reqBlocked}.verdict`
-      );
-    }
-    if (entry.release_credit_claimed === true) {
-      addDefect(
-        defects,
-        "T17_OWNER_CREDIT_FORBIDDEN",
-        `Blocked task '${reqBlocked}' must not claim release_credit_claimed=true`,
-        `manifest.blocked_tasks.${reqBlocked}.release_credit_claimed`
-      );
     }
   }
 
-  // 8. Owner holds (all five T-OWN-01..05)
-  const holdsMap = extractEntriesById(manifest.owner_holds, ["id", "task_id"]);
+  // 8. Owner holds (all five T-OWN-01..05) — element-by-element scan, no duplicates
+  const seenHolds = new Set();
+  if (!Array.isArray(manifest.owner_holds)) {
+    addDefect(
+      defects,
+      "T17_OWNER_HOLD_MISSING",
+      "manifest.owner_holds must be an array containing T-OWN-01..05",
+      "manifest.owner_holds"
+    );
+  } else {
+    for (let i = 0; i < manifest.owner_holds.length; i += 1) {
+      const entry = manifest.owner_holds[i];
+      const loc = `manifest.owner_holds[${i}]`;
+      if (!isPlainObject(entry)) {
+        addDefect(defects, "T17_OWNER_HOLD_MISSING", `${loc} must be an object`, loc);
+        continue;
+      }
+      const holdId = entry.id || entry.task_id;
+      if (typeof holdId !== "string" || holdId.length === 0) {
+        addDefect(defects, "T17_OWNER_HOLD_MISSING", `${loc} must declare a non-empty id`, loc);
+        continue;
+      }
+      if (seenHolds.has(holdId)) {
+        addDefect(
+          defects,
+          "T17_DUPLICATE_TASK_ENTRY",
+          `Duplicate owner hold entry '${holdId}'`,
+          `${loc}.${holdId}`
+        );
+      }
+      seenHolds.add(holdId);
+      if (
+        typeof entry.status === "string" &&
+        COMPLETED_STATUSES.has(entry.status.toLowerCase())
+      ) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Owner hold '${holdId}' must not be marked '${entry.status}'`,
+          `${loc}.status`
+        );
+      }
+      if (typeof entry.verdict === "string" && PASSING_OUTCOMES.has(entry.verdict)) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Owner hold '${holdId}' must not claim passing verdict '${entry.verdict}'`,
+          `${loc}.verdict`
+        );
+      }
+      if (entry.release_credit_claimed !== false) {
+        addDefect(
+          defects,
+          "T17_OWNER_CREDIT_FORBIDDEN",
+          `Owner hold '${holdId}' must explicitly set release_credit_claimed=false`,
+          `${loc}.release_credit_claimed`
+        );
+      }
+    }
+  }
   for (const holdId of REQUIRED_OWNER_HOLDS) {
-    const entry = holdsMap.get(holdId);
-    if (!entry) {
+    if (!seenHolds.has(holdId)) {
       addDefect(
         defects,
         "T17_OWNER_HOLD_MISSING",
         `Required owner hold '${holdId}' is missing from manifest.owner_holds`,
         `manifest.owner_holds.${holdId}`
       );
-      continue;
-    }
-    if (
-      typeof entry.status === "string" &&
-      COMPLETED_STATUSES.has(entry.status.toLowerCase())
-    ) {
-      addDefect(
-        defects,
-        "T17_OWNER_CREDIT_FORBIDDEN",
-        `Owner hold '${holdId}' must not be marked '${entry.status}'`,
-        `manifest.owner_holds.${holdId}.status`
-      );
-    }
-    if (typeof entry.verdict === "string" && PASSING_OUTCOMES.has(entry.verdict)) {
-      addDefect(
-        defects,
-        "T17_OWNER_CREDIT_FORBIDDEN",
-        `Owner hold '${holdId}' must not claim passing verdict '${entry.verdict}'`,
-        `manifest.owner_holds.${holdId}.verdict`
-      );
-    }
-    if (entry.release_credit_claimed === true) {
-      addDefect(
-        defects,
-        "T17_OWNER_CREDIT_FORBIDDEN",
-        `Owner hold '${holdId}' must not claim release_credit_claimed=true`,
-        `manifest.owner_holds.${holdId}.release_credit_claimed`
-      );
     }
   }
 
   // 9. Owner items required (frozen spec, legacy MARS, stale branches)
-  const itemsMap = extractEntriesById(manifest.owner_items_required, ["id", "item_id"]);
+  const seenOwnerItems = new Set();
+  if (!Array.isArray(manifest.owner_items_required)) {
+    addDefect(
+      defects,
+      "T17_OWNER_ITEM_MISSING",
+      "manifest.owner_items_required must be an array",
+      "manifest.owner_items_required"
+    );
+  } else {
+    for (let i = 0; i < manifest.owner_items_required.length; i += 1) {
+      const entry = manifest.owner_items_required[i];
+      const itemId = isPlainObject(entry) ? entry.id || entry.item_id : null;
+      if (typeof itemId === "string" && itemId.length > 0) {
+        if (seenOwnerItems.has(itemId)) {
+          addDefect(
+            defects,
+            "T17_DUPLICATE_TASK_ENTRY",
+            `Duplicate owner item '${itemId}'`,
+            `manifest.owner_items_required[${i}]`
+          );
+        }
+        seenOwnerItems.add(itemId);
+      }
+    }
+  }
   for (const itemId of REQUIRED_OWNER_ITEMS) {
-    if (!itemsMap.has(itemId)) {
+    if (!seenOwnerItems.has(itemId)) {
       addDefect(
         defects,
         "T17_OWNER_ITEM_MISSING",
@@ -818,49 +1128,122 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
     }
   }
 
-  // 10. Uninstalled tools (all 5, never credited as passed/proved)
-  const uninstalledMap = extractEntriesById(manifest.uninstalled_tools_needs_run, [
-    "tool",
-    "id",
-    "name",
-  ]);
-  for (const tool of REQUIRED_UNINSTALLED_TOOLS) {
-    const entry = uninstalledMap.get(tool);
-    if (!entry) {
-      addDefect(
-        defects,
-        "T17_UNINSTALLED_TOOL_MISSING",
-        `Required uninstalled tool '${tool}' missing from manifest.uninstalled_tools_needs_run`,
-        `manifest.uninstalled_tools_needs_run.${tool}`
-      );
-      continue;
-    }
-    if (entry.installed === true || entry.release_credit === true) {
-      addDefect(
-        defects,
-        "T17_UNINSTALLED_TOOL_CREDIT_FORBIDDEN",
-        `Uninstalled tool '${tool}' must not claim installed=true or release_credit=true`,
-        `manifest.uninstalled_tools_needs_run.${tool}`
-      );
-    }
-    if (typeof entry.verdict === "string" && PASSING_OUTCOMES.has(entry.verdict)) {
-      addDefect(
-        defects,
-        "T17_UNINSTALLED_TOOL_CREDIT_FORBIDDEN",
-        `Uninstalled tool '${tool}' must not claim passing verdict '${entry.verdict}'`,
-        `manifest.uninstalled_tools_needs_run.${tool}.verdict`
-      );
+  // 10 & 11. Unique, disjoint, exhaustive tool sets (10 INSTALLED_TOOLS + 7 HELD_UNINSTALLED_TOOLS)
+  // Scanned element-by-element BEFORE any map lookup so credited duplicates can NEVER hide.
+  const seenInstalled = new Set();
+  const seenUninstalled = new Set();
+  const seenAllTools = new Set();
+
+  if (!Array.isArray(manifest.installed_tools_verified)) {
+    addDefect(
+      defects,
+      "T17_INSTALLED_TOOL_INVALID",
+      "manifest.installed_tools_verified must be an array of the 10 installed tools",
+      "manifest.installed_tools_verified"
+    );
+  } else {
+    for (let i = 0; i < manifest.installed_tools_verified.length; i += 1) {
+      const entry = manifest.installed_tools_verified[i];
+      const loc = `manifest.installed_tools_verified[${i}]`;
+      if (!isPlainObject(entry)) {
+        addDefect(
+          defects,
+          "T17_INSTALLED_TOOL_INVALID",
+          `${loc} must be a JSON object`,
+          loc
+        );
+        continue;
+      }
+      const toolId =
+        typeof entry.tool === "string" && entry.tool.length > 0
+          ? entry.tool
+          : typeof entry.id === "string" && entry.id.length > 0
+          ? entry.id
+          : typeof entry.name === "string" && entry.name.length > 0
+          ? entry.name
+          : null;
+      if (typeof entry.tool !== "string" || entry.tool.length === 0) {
+        addDefect(
+          defects,
+          "T17_INSTALLED_TOOL_INVALID",
+          `${loc} must declare a non-empty 'tool' identifier`,
+          `${loc}.tool`
+        );
+      }
+      if (toolId) {
+        if (seenInstalled.has(toolId) || seenAllTools.has(toolId)) {
+          addDefect(
+            defects,
+            "T17_DUPLICATE_TOOL_ENTRY",
+            `Duplicate tool entry '${toolId}' in manifest.installed_tools_verified`,
+            `${loc}.${toolId}`
+          );
+        }
+        seenInstalled.add(toolId);
+        seenAllTools.add(toolId);
+
+        if (HELD_UNINSTALLED_TOOL_SET.has(toolId)) {
+          addDefect(
+            defects,
+            "T17_HELD_TOOL_CREDITED",
+            `Held/uninstalled tool '${toolId}' must not appear in manifest.installed_tools_verified`,
+            `${loc}.${toolId}`
+          );
+        } else if (!INSTALLED_TOOL_SET.has(toolId)) {
+          addDefect(
+            defects,
+            "T17_INSTALLED_TOOL_INVALID",
+            `Unknown tool '${toolId}' in manifest.installed_tools_verified (expected exact 10 INSTALLED_TOOLS)`,
+            `${loc}.${toolId}`
+          );
+        }
+      }
+
+      if (entry.installed !== true) {
+        addDefect(
+          defects,
+          "T17_INSTALLED_TOOL_INVALID",
+          `Installed tool '${String(toolId)}' must set installed=true (got ${String(
+            entry.installed
+          )})`,
+          `${loc}.installed`
+        );
+      }
+      if (typeof entry.verdict !== "string" || !PASSING_OUTCOMES.has(entry.verdict)) {
+        addDefect(
+          defects,
+          "T17_INSTALLED_TOOL_INVALID",
+          `Installed tool '${String(toolId)}' must record verdict 'passed' or 'proved' (got '${String(
+            entry.verdict
+          )}')`,
+          `${loc}.verdict`
+        );
+      }
+      if (!("release_credit" in entry) || entry.release_credit !== false) {
+        addDefect(
+          defects,
+          entry.release_credit === true
+            ? "T17_OWNER_CREDIT_FORBIDDEN"
+            : "T17_INSTALLED_TOOL_INVALID",
+          `Installed tool '${String(toolId)}' must explicitly set release_credit=false (got ${String(
+            entry.release_credit
+          )})`,
+          `${loc}.release_credit`
+        );
+      }
+      const evCheck = verifyRepoEvidenceFile(repoRoot, entry.evidence_ref);
+      if (!evCheck.ok) {
+        addDefect(
+          defects,
+          "T17_INSTALLED_TOOL_INVALID",
+          `Installed tool '${String(toolId)}' has invalid evidence_ref: ${evCheck.reason}`,
+          `${loc}.evidence_ref`
+        );
+      }
     }
   }
-
-  // 11. Installed tools verified (all 10, no uninstalled tools smuggled in)
-  const installedMap = extractEntriesById(manifest.installed_tools_verified, [
-    "tool",
-    "id",
-    "name",
-  ]);
-  for (const tool of REQUIRED_INSTALLED_TOOLS) {
-    if (!installedMap.has(tool)) {
+  for (const tool of INSTALLED_TOOLS) {
+    if (!seenInstalled.has(tool)) {
       addDefect(
         defects,
         "T17_INSTALLED_TOOL_MISSING",
@@ -869,18 +1252,175 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
       );
     }
   }
-  for (const uninst of REQUIRED_UNINSTALLED_TOOLS) {
-    if (installedMap.has(uninst)) {
+
+  if (!Array.isArray(manifest.uninstalled_tools_needs_run)) {
+    addDefect(
+      defects,
+      "T17_UNINSTALLED_TOOL_INVALID",
+      "manifest.uninstalled_tools_needs_run must be an array of the 7 held uninstalled tools",
+      "manifest.uninstalled_tools_needs_run"
+    );
+  } else {
+    for (let i = 0; i < manifest.uninstalled_tools_needs_run.length; i += 1) {
+      const entry = manifest.uninstalled_tools_needs_run[i];
+      const loc = `manifest.uninstalled_tools_needs_run[${i}]`;
+      if (!isPlainObject(entry)) {
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `${loc} must be a JSON object`,
+          loc
+        );
+        continue;
+      }
+      const toolId =
+        typeof entry.tool === "string" && entry.tool.length > 0
+          ? entry.tool
+          : typeof entry.id === "string" && entry.id.length > 0
+          ? entry.id
+          : typeof entry.name === "string" && entry.name.length > 0
+          ? entry.name
+          : null;
+      if (typeof entry.tool !== "string" || entry.tool.length === 0) {
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `${loc} must declare a non-empty 'tool' identifier`,
+          `${loc}.tool`
+        );
+      }
+      if (toolId) {
+        if (seenUninstalled.has(toolId) || seenAllTools.has(toolId)) {
+          addDefect(
+            defects,
+            "T17_DUPLICATE_TOOL_ENTRY",
+            `Duplicate tool entry '${toolId}' detected (within uninstalled_tools_needs_run or across installed/uninstalled arrays)`,
+            `${loc}.${toolId}`
+          );
+        }
+        seenUninstalled.add(toolId);
+        seenAllTools.add(toolId);
+
+        if (!HELD_UNINSTALLED_TOOL_SET.has(toolId)) {
+          addDefect(
+            defects,
+            "T17_UNINSTALLED_TOOL_INVALID",
+            `Unexpected tool '${toolId}' in manifest.uninstalled_tools_needs_run (expected exact 7 HELD_UNINSTALLED_TOOLS)`,
+            `${loc}.${toolId}`
+          );
+        }
+      }
+
+      if (entry.installed === true) {
+        addDefect(
+          defects,
+          "T17_HELD_TOOL_CREDITED",
+          `Held/uninstalled tool '${String(toolId)}' must not claim installed=true`,
+          `${loc}.installed`
+        );
+      } else if (entry.installed !== false) {
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `Held/uninstalled tool '${String(toolId)}' must set installed=false`,
+          `${loc}.installed`
+        );
+      }
+      if (entry.status !== "NEEDS-RUN") {
+        if (
+          typeof entry.status === "string" &&
+          COMPLETED_STATUSES.has(entry.status.toLowerCase())
+        ) {
+          addDefect(
+            defects,
+            "T17_HELD_TOOL_CREDITED",
+            `Held/uninstalled tool '${String(toolId)}' must not claim completed status '${entry.status}'`,
+            `${loc}.status`
+          );
+        }
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `Held/uninstalled tool '${String(toolId)}' must set status='NEEDS-RUN' (got '${String(
+            entry.status
+          )}')`,
+          `${loc}.status`
+        );
+      }
+      if (typeof entry.verdict === "string" && PASSING_OUTCOMES.has(entry.verdict)) {
+        addDefect(
+          defects,
+          "T17_HELD_TOOL_CREDITED",
+          `Held/uninstalled tool '${String(toolId)}' must not claim passing verdict '${entry.verdict}'`,
+          `${loc}.verdict`
+        );
+      } else if (typeof entry.verdict !== "string" || !HELD_VERDICTS.has(entry.verdict)) {
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `Held/uninstalled tool '${String(toolId)}' must record verdict 'unknown' or 'unsupported' (got '${String(
+            entry.verdict
+          )}')`,
+          `${loc}.verdict`
+        );
+      }
+      if (!("release_credit" in entry)) {
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `Held/uninstalled tool '${String(toolId)}' must explicitly set release_credit=false`,
+          `${loc}.release_credit`
+        );
+      } else if (entry.release_credit !== false) {
+        addDefect(
+          defects,
+          "T17_HELD_TOOL_CREDITED",
+          `Held/uninstalled tool '${String(toolId)}' must not claim release_credit=${String(
+            entry.release_credit
+          )}`,
+          `${loc}.release_credit`
+        );
+      }
+      if (
+        typeof entry.owner_hold !== "string" ||
+        !VALID_TOOL_OWNER_HOLDS.has(entry.owner_hold)
+      ) {
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `Held/uninstalled tool '${String(toolId)}' must carry a valid owner_hold (got '${String(
+            entry.owner_hold
+          )}')`,
+          `${loc}.owner_hold`
+        );
+      } else if (
+        toolId &&
+        T16_OWNER_GATED_JASMIN_TOOLS.has(toolId) &&
+        entry.owner_hold !== "T-OWN-02-jasmin-recheck-compute"
+      ) {
+        addDefect(
+          defects,
+          "T17_UNINSTALLED_TOOL_INVALID",
+          `T16 owner-gated tool '${toolId}' must carry owner_hold='T-OWN-02-jasmin-recheck-compute'`,
+          `${loc}.owner_hold`
+        );
+      }
+    }
+  }
+  for (const tool of HELD_UNINSTALLED_TOOLS) {
+    if (!seenUninstalled.has(tool)) {
       addDefect(
         defects,
-        "T17_UNINSTALLED_TOOL_CREDIT_FORBIDDEN",
-        `Uninstalled tool '${uninst}' must not appear in manifest.installed_tools_verified`,
-        `manifest.installed_tools_verified.${uninst}`
+        "T17_UNINSTALLED_TOOL_MISSING",
+        `Required held/uninstalled tool '${tool}' missing from manifest.uninstalled_tools_needs_run`,
+        `manifest.uninstalled_tools_needs_run.${tool}`
       );
     }
   }
 
-  // 12. Closed 10-word Silverfire outcome vocabulary across every verdict field
+  // 12. Recursive credit-ban, owner-gated task check, and exact 10-word Silverfire outcome vocabulary
+  checkCreditFieldsRecursive(manifest, "manifest", defects);
+  checkOwnerGatedTasksRecursive(manifest, "manifest", defects);
   checkOutcomeVocabularyRecursive(manifest, "manifest", defects);
 }
 
@@ -1404,6 +1944,7 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
     }
   }
 
+  checkCreditFieldsRecursive(receipt, "receipt", defects);
   checkOutcomeVocabularyRecursive(receipt, "receipt", defects);
 }
 
@@ -1531,129 +2072,181 @@ function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
   };
 }
 
-function isBinaryFresh(binPath, watchDir) {
-  if (!fs.existsSync(binPath)) return false;
-  let binStat;
-  try {
-    binStat = fs.statSync(binPath);
-    fs.accessSync(binPath, fs.constants.X_OK);
-  } catch {
-    return false;
-  }
-  const stack = [watchDir];
-  while (stack.length > 0) {
-    const dir = stack.pop();
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const ent of entries) {
-      if (
-        ent.name === "_build" ||
-        ent.name === "target" ||
-        ent.name === ".mooncakes" ||
-        ent.name === ".git"
-      ) {
-        continue;
-      }
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) {
-        stack.push(full);
-      } else if (
-        ent.name.endsWith(".mbt") ||
-        ent.name.endsWith(".c") ||
-        ent.name === "moon.pkg" ||
-        ent.name === "moon.pkg.json" ||
-        ent.name === "moon.mod" ||
-        ent.name === "moon.mod.json" ||
-        ent.name === "moon.work"
-      ) {
-        try {
-          if (fs.statSync(full).mtimeMs > binStat.mtimeMs) {
-            return false;
-          }
-        } catch {
-          return false;
-        }
-      }
-    }
-  }
-  return true;
-}
-
-function resolveOrBuildReadOnlyBin({
+function buildContentBoundToolBin({
   repoRoot,
-  envVar,
+  head,
+  tree,
+  name,
   modRelDir,
   pkgArg,
   relCandidates,
   scratchRoot,
-  createdMooncakesDirs,
+  workspaceMembers = null,
 }) {
-  if (process.env[envVar] && fs.existsSync(process.env[envVar])) {
-    return { bin: process.env[envVar], prebuilt: true };
+  if (!HEX40_RE.test(head) || head === ZERO_HEX40 || !HEX40_RE.test(tree) || tree === ZERO_HEX40) {
+    throw new SetupError(`Invalid HEAD (${head}) or tree (${tree}) for content-bound tool build`);
   }
-  const modDir = path.join(repoRoot, modRelDir);
-  for (const rel of relCandidates) {
-    const existing = path.join(modDir, "_build", "native", "release", "build", rel);
-    if (isBinaryFresh(existing, modDir)) {
-      return { bin: existing, prebuilt: true };
-    }
-  }
-  // Build into isolated temp dir outside the repo so the worktree stays clean.
-  const targetDir = path.join(scratchRoot, path.basename(modRelDir));
+
+  const slotDir = path.join(scratchRoot, `${head.slice(0, 16)}-${tree.slice(0, 16)}`, name);
+  const targetDir = path.join(slotDir, "target");
+  const buildManifestPath = path.join(slotDir, "build-manifest.json");
   fs.mkdirSync(targetDir, { recursive: true });
+
+  // Strip any ambient binary override env vars; never accept external binary substitution
   const env = buildToolEnv({ SELUNE_RELEASE_BUILD: "1" });
   delete env.MOON_CC_WRAPPER;
+  delete env.T17_MARS_BIN;
+  delete env.T17_WARDEN_BIN;
+  delete env.SELUNE_MARS_BIN;
+  delete env.MARS_BIN;
+  delete env.SELUNE_WARDEN_BIN;
+  delete env.WARDEN_BIN;
 
-  const mooncakesDir = path.join(modDir, ".mooncakes");
-  const mooncakesExisted = fs.existsSync(mooncakesDir);
-  const useFrozen =
-    fs.existsSync(path.join(modDir, "moon.lock")) ||
-    fs.existsSync(path.join(mooncakesDir, ".moon-lock")) ||
-    fs.existsSync(path.join(mooncakesDir, "moonbitlang")) ||
-    process.env.SELUNE_OFFLINE === "1";
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  let buildCwd;
+  let buildTargetArg;
 
-  const buildArgs = ["build"];
-  if (useFrozen) buildArgs.push("--frozen");
-  buildArgs.push("--target", "native", "--debug", "--target-dir", targetDir, pkgArg);
-
-  const res = runCmd("moon", buildArgs, { cwd: modDir, env, timeoutMs: 300000 });
-  if (!mooncakesExisted && fs.existsSync(mooncakesDir)) {
-    createdMooncakesDirs.push(mooncakesDir);
+  if (Array.isArray(workspaceMembers) && workspaceMembers.length > 0) {
+    // Ephemeral workspace moon.work pointing strictly to verified tracked in-repo paths
+    const wsDir = path.join(slotDir, "ws");
+    fs.mkdirSync(wsDir, { recursive: true });
+    const resolvedMembers = [];
+    for (const relMember of workspaceMembers) {
+      const tracked = gitRun(repoRoot, ["ls-files", "--", relMember]);
+      if (tracked.status !== 0 || tracked.stdout.trim().length === 0) {
+        throw new SetupError(
+          `Workspace member '${relMember}' for '${name}' has no tracked files in repo`
+        );
+      }
+      const absMember = fs.realpathSync(path.resolve(realRepoRoot, relMember));
+      if (!absMember.startsWith(realRepoRoot + path.sep)) {
+        throw new SetupError(`Workspace member '${relMember}' escapes repo root`);
+      }
+      resolvedMembers.push(absMember);
+    }
+    const moonWorkContent =
+      "members = [\n" +
+      resolvedMembers.map((m) => `  ${JSON.stringify(m)},`).join("\n") +
+      "\n]\n";
+    fs.writeFileSync(path.join(wsDir, "moon.work"), moonWorkContent, "utf8");
+    buildCwd = wsDir;
+    buildTargetArg = fs.realpathSync(path.resolve(realRepoRoot, modRelDir, pkgArg));
+    if (!buildTargetArg.startsWith(realRepoRoot + path.sep)) {
+      throw new SetupError(`Package path '${modRelDir}/${pkgArg}' escapes repo root`);
+    }
+  } else {
+    buildCwd = fs.realpathSync(path.resolve(realRepoRoot, modRelDir));
+    if (!buildCwd.startsWith(realRepoRoot + path.sep)) {
+      throw new SetupError(`Module directory '${modRelDir}' escapes repo root`);
+    }
+    buildTargetArg = pkgArg;
   }
+
+  const buildArgs = [
+    "build",
+    "--frozen",
+    "--deny-warn",
+    "--target",
+    "native",
+    "--release",
+    "--target-dir",
+    targetDir,
+    buildTargetArg,
+  ];
+  const res = runCmd("moon", buildArgs, { cwd: buildCwd, env, timeoutMs: 600000 });
   if (res.status !== 0) {
     throw new SetupError(
-      `Failed to build ${modRelDir} into temp scratch (${targetDir}), rc=${res.status}:\n${res.stderr || res.stdout}`
+      `Frozen release build failed for '${name}' (${modRelDir}/${pkgArg}, rc=${res.status}):\n${
+        res.stderr || res.stdout
+      }`
     );
   }
+
+  let builtPath = null;
   for (const rel of relCandidates) {
-    const built = path.join(targetDir, "native", "debug", "build", rel);
-    if (fs.existsSync(built)) {
-      return { bin: built, prebuilt: false };
+    const candidate = path.join(targetDir, "native", "release", "build", rel);
+    if (fs.existsSync(candidate)) {
+      builtPath = candidate;
+      break;
     }
   }
-  throw new SetupError(
-    `Built ${modRelDir} into ${targetDir} but executable not found at expected paths: ${relCandidates.join(
-      ", "
-    )}`
-  );
+  if (!builtPath) {
+    throw new SetupError(
+      `Frozen release build of '${name}' succeeded but executable missing under ${targetDir}: ${relCandidates.join(
+        ", "
+      )}`
+    );
+  }
+
+  const digest = sha256File(builtPath);
+  const manifestObj = {
+    schema: "silverfire-t17-live-tool-build-manifest/1",
+    name,
+    head,
+    tree,
+    frozen: true,
+    deny_warn: true,
+    profile: "release",
+    bin: builtPath,
+    sha256: digest,
+  };
+  fs.writeFileSync(buildManifestPath, JSON.stringify(manifestObj, null, 2) + "\n", "utf8");
+
+  // Re-read and verify content-and-tree-bound build manifest before returning executable
+  const verified = JSON.parse(fs.readFileSync(buildManifestPath, "utf8"));
+  if (
+    !isPlainObject(verified) ||
+    verified.head !== head ||
+    verified.tree !== tree ||
+    verified.frozen !== true ||
+    verified.deny_warn !== true ||
+    verified.profile !== "release" ||
+    verified.bin !== builtPath ||
+    sha256File(verified.bin) !== verified.sha256
+  ) {
+    throw new SetupError(
+      `Content-bound build manifest verification failed for '${name}' at ${buildManifestPath}`
+    );
+  }
+
+  return {
+    bin: verified.bin,
+    sha256: verified.sha256,
+    head,
+    tree,
+    manifestPath: buildManifestPath,
+  };
 }
 
 function runLiveTools(repoRoot) {
   const defects = [];
   const results = {};
-  const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-live-"));
-  const createdMooncakesDirs = [];
+  const head = gitRevParse(repoRoot, "HEAD");
+  const tree = gitRevParse(repoRoot, "HEAD^{tree}");
+  if (!head || !HEX40_RE.test(head) || head === ZERO_HEX40 || !tree || !HEX40_RE.test(tree) || tree === ZERO_HEX40) {
+    throw new SetupError(
+      `Cannot run --live-tools without valid non-zero HEAD (${String(head)}) and HEAD^{tree} (${String(tree)})`
+    );
+  }
+
+  const scratchRoot = fs.mkdtempSync(
+    path.join(os.tmpdir(), `sf-t17-live-${head.slice(0, 8)}-${tree.slice(0, 8)}-`)
+  );
   const env = buildToolEnv();
+  delete env.T17_MARS_BIN;
+  delete env.T17_WARDEN_BIN;
+  delete env.SELUNE_MARS_BIN;
+  delete env.MARS_BIN;
+  delete env.SELUNE_WARDEN_BIN;
+  delete env.WARDEN_BIN;
 
   try {
-    // 1. Resolve or build native libs/mars binary without leaving repo artifacts
-    const marsResolved = resolveOrBuildReadOnlyBin({
+    // 1. Build content-and-tree-bound native libs/mars binary strictly with --frozen --deny-warn --release
+    const marsResolved = buildContentBoundToolBin({
       repoRoot,
-      envVar: "T17_MARS_BIN",
+      head,
+      tree,
+      name: "mars1",
       modRelDir: "libs/mars",
       pkgArg: "cmd",
       relCandidates: [
@@ -1661,7 +2254,6 @@ function runLiveTools(repoRoot) {
         "cmd/cmd.exe",
       ],
       scratchRoot,
-      createdMooncakesDirs,
     });
 
     results.mars_fresh_checks = {};
@@ -1671,16 +2263,22 @@ function runLiveTools(repoRoot) {
         cwd: repoRoot,
         env,
       });
+      const combined = `${r.stdout}\n${r.stderr}`;
+      const diagZero = /\bdiagnostics=0\b/.test(combined);
+      const staleZero = /\bstale_sources=0\b/.test(combined);
+      const passed = r.status === 0 && diagZero && staleZero;
       results.mars_fresh_checks[ledger] = {
         exit_code: r.status,
-        verdict: r.status === 0 ? "passed" : "failed",
+        verdict: passed ? "passed" : "failed",
+        diagnostics_zero: diagZero,
+        stale_sources_zero: staleZero,
         summary: (r.stdout || r.stderr).trim().split("\n").slice(-1)[0] || "",
       };
-      if (r.status !== 0) {
+      if (!passed) {
         addDefect(
           defects,
           "T17_LIVE_MARS_CHECK_FAILED",
-          `Live mars check --fresh failed for '${ledger}' (rc=${r.status}): ${(
+          `Live mars check --fresh failed for '${ledger}' (rc=${r.status}, diagnostics_zero=${diagZero}, stale_sources_zero=${staleZero}): ${(
             r.stderr || r.stdout
           ).trim()}`,
           `live.mars.${ledger}`
@@ -1688,7 +2286,7 @@ function runLiveTools(repoRoot) {
       }
     }
 
-    // Negative live check on frozen spec/SILVERFIRE.mars
+    // Negative live check on frozen spec/SILVERFIRE.mars (preserve TrustCatalog MARS-E091 hold)
     const sfAbs = path.join(repoRoot, FROZEN_SILVERFIRE_LEDGER);
     const sfRes = runCmd(marsResolved.bin, ["check", sfAbs, "--fresh"], {
       cwd: repoRoot,
@@ -1754,10 +2352,12 @@ function runLiveTools(repoRoot) {
       );
     }
 
-    // 4. Live warden gate with SELUNE_WARDEN_SCRATCH_DIR=/dev/shm
-    const wardenResolved = resolveOrBuildReadOnlyBin({
+    // 4. Build content-and-tree-bound native libs/warden binary strictly with --frozen --deny-warn --release
+    const wardenResolved = buildContentBoundToolBin({
       repoRoot,
-      envVar: "T17_WARDEN_BIN",
+      head,
+      tree,
+      name: "selune_warden",
       modRelDir: "libs/warden",
       pkgArg: "cmd/selune_warden",
       relCandidates: [
@@ -1765,17 +2365,27 @@ function runLiveTools(repoRoot) {
         "cmd/selune_warden/selune_warden.exe",
       ],
       scratchRoot,
-      createdMooncakesDirs,
+      workspaceMembers: [
+        "libs/warden",
+        "libs/coordinator",
+        "libs/evidence",
+        "vendor/moonbitlang_x",
+      ],
     });
-    const wgRes = wardenResolved.prebuilt && !process.env.T17_WARDEN_BIN
-      ? runCmd(path.join(repoRoot, "bin/selune"), ["warden", "gate"], {
-          cwd: repoRoot,
-          env,
-        })
-      : runCmd(wardenResolved.bin, ["gate", "--root", repoRoot], {
-          cwd: repoRoot,
-          env,
-        });
+    results.build_binding = {
+      head,
+      tree,
+      frozen: true,
+      deny_warn: true,
+      profile: "release",
+      mars1_sha256: marsResolved.sha256,
+      selune_warden_sha256: wardenResolved.sha256,
+    };
+
+    const wgRes = runCmd(wardenResolved.bin, ["gate", "--root", repoRoot], {
+      cwd: repoRoot,
+      env,
+    });
     const wgCombined = `${wgRes.stdout}\n${wgRes.stderr}`;
     const wgZeroCritHigh =
       /\bcritical=0\b/.test(wgCombined) && /\bhigh=0\b/.test(wgCombined);
@@ -1784,7 +2394,7 @@ function runLiveTools(repoRoot) {
       verdict: wgRes.status === 0 && wgZeroCritHigh ? "passed" : "failed",
       scratch_dir: "/dev/shm",
       critical_high_zero: wgZeroCritHigh,
-      prebuilt_used: wardenResolved.prebuilt,
+      bin_sha256: wardenResolved.sha256,
       summary: wgCombined.trim().split("\n").slice(0, 3).join(" | "),
     };
     if (wgRes.status !== 0 || !wgZeroCritHigh) {
@@ -1797,9 +2407,6 @@ function runLiveTools(repoRoot) {
     }
   } finally {
     fs.rmSync(scratchRoot, { recursive: true, force: true });
-    for (const dir of createdMooncakesDirs) {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
   }
 
   return { ok: defects.length === 0, defects, results };
@@ -1813,6 +2420,7 @@ function runMutatedCase({
   mutate,
   expectedCode = null,
   expectedCodes = null,
+  expectPass = false,
   approvedBase = null,
 }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-neg-"));
@@ -1848,6 +2456,15 @@ function runMutatedCase({
     const res = validateBundleFiles(repoRoot, tmpManifest, tmpReceipt, {
       approvedBase: effectiveApprovedBase,
     });
+    if (expectPass) {
+      return {
+        name,
+        expected_code: "PASS",
+        passed: res.ok && res.defects.length === 0,
+        observed_codes: res.defects.map((d) => d.code),
+        defects: res.defects,
+      };
+    }
     const reqCodes = expectedCodes || (expectedCode ? [expectedCode] : []);
     const observedSet = new Set(res.defects.map((d) => d.code));
     const matched = !res.ok && reqCodes.every((c) => observedSet.has(c));
@@ -1944,222 +2561,331 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
         },
       ],
       cases: [],
+      positiveCases: [],
     };
   }
 
   const cases = [
-    // (w4-09.1) receipt = null
+    // (1) receipt = null
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_1_receipt_null",
+      name: "neg_01_receipt_null",
       expectedCode: "T17_RECEIPT_NOT_OBJECT",
       mutate: (m) => ({ manifest: m, receipt: null, rebindSha: false }),
     }),
-    // (w4-09.2) both manifest = null and receipt = null
+    // (2) both manifest = null and receipt = null
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_2_both_null",
+      name: "neg_02_both_manifest_and_receipt_null",
       expectedCodes: ["T17_MANIFEST_NOT_OBJECT", "T17_RECEIPT_NOT_OBJECT"],
       mutate: () => ({ manifest: null, receipt: null, rebindSha: false }),
     }),
-    // (w4-09.3) receipt zero base tree 0000...
+    // (3) receipt zero base tree 0000...
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_3_receipt_zero_tree",
+      name: "neg_03_receipt_zero_tree",
       expectedCode: "T17_RECEIPT_ZERO_TREE",
       mutate: (_m, r) => {
         r.base_integration_tree = ZERO_HEX40;
       },
     }),
-    // (w4-09.4) receipt mismatched base commit
+    // (4) receipt mismatched base commit
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_4_receipt_mismatched_base_commit",
+      name: "neg_04_receipt_mismatched_base_commit",
       expectedCode: "T17_RECEIPT_BASE_MISMATCH",
       mutate: (_m, r) => {
         r.base_integration_commit = SPEC_FREEZE_COMMIT;
       },
     }),
-    // (w4-09.5a) receipt ledger diagnostics = 2
+    // (5a) receipt ledger diagnostics = 2
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_5a_receipt_ledger_diagnostics",
+      name: "neg_05a_receipt_ledger_diagnostics",
       expectedCode: "T17_RECEIPT_LEDGER_DIAGNOSTICS",
       mutate: (_m, r) => {
+        r.mars_fresh_checks[0].diagnostics = 2;
         r.mars_fresh_checks[0].diagnostics_count = 2;
       },
     }),
-    // (w4-09.5b) receipt ledger stale_sources = 3
+    // (5b) receipt ledger stale_sources = 3
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_5b_receipt_ledger_stale_sources",
+      name: "neg_05b_receipt_ledger_stale_sources",
       expectedCode: "T17_RECEIPT_LEDGER_STALE",
       mutate: (_m, r) => {
         r.mars_fresh_checks[0].stale_sources = 3;
       },
     }),
-    // (w4-09.6) receipt dirty_count = 2
+    // (6) receipt dirty_count = 2
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_6_receipt_dirty_count",
+      name: "neg_06_receipt_dirty_count",
       expectedCode: "T17_RECEIPT_DIRTY_TREE",
       mutate: (_m, r) => {
         r.dirty_count = 2;
       },
     }),
-    // (w4-09.7) --approved-base mismatch
+    // (7) release_credit_claimed = true
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_w409_7_approved_base_mismatch",
-      expectedCodes: ["T17_MANIFEST_BASE_MISMATCH", "T17_RECEIPT_BASE_MISMATCH"],
-      approvedBase: SPEC_FREEZE_COMMIT,
-      mutate: () => {},
-    }),
-    // (w4-09.8) missing evidence_scope
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
-      name: "neg_w409_8_missing_evidence_scope",
-      expectedCode: "T17_EVIDENCE_SCOPE_INVALID",
-      mutate: (_m, r) => {
-        delete r.evidence_scope;
-      },
-    }),
-    // (a1) release_credit_claimed: true
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
-      name: "neg_a1_release_credit_claimed_true",
+      name: "neg_07_release_credit_claimed_true",
       expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
       mutate: (m) => {
         m.release_credit_claimed = true;
       },
     }),
-    // (a2) T18-release-credit-gate removed from blocked_tasks
+    // (8) release_credit_verdict = "proved"
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_a2_t18_removed_from_blocked_tasks",
+      name: "neg_08_release_credit_verdict_proved",
       expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
       mutate: (m) => {
-        if (Array.isArray(m.blocked_tasks)) {
-          m.blocked_tasks = m.blocked_tasks.filter(
-            (t) =>
-              (typeof t === "string" ? t : t?.id || t?.task_id) !==
-              "T18-release-credit-gate"
-          );
-        }
+        m.release_credit_verdict = "proved";
       },
     }),
-    // (b) missing T-OWN-02-jasmin-recheck-compute
+    // (9a) jasmin2ec smuggled into installed_tools_verified with proved + release_credit=true
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_b_missing_t_own_02",
-      expectedCode: "T17_OWNER_HOLD_MISSING",
+      name: "neg_09a_jasmin2ec_in_installed_tools",
+      expectedCodes: ["T17_HELD_TOOL_CREDITED", "T17_OWNER_CREDIT_FORBIDDEN"],
       mutate: (m) => {
-        if (Array.isArray(m.owner_holds)) {
-          m.owner_holds = m.owner_holds.filter(
-            (h) =>
-              (typeof h === "string" ? h : h?.id || h?.task_id) !==
-              "T-OWN-02-jasmin-recheck-compute"
-          );
-        }
+        m.installed_tools_verified.push({
+          tool: "jasmin2ec",
+          version: "forged",
+          installed: true,
+          verdict: "proved",
+          release_credit: true,
+          evidence_ref: "toolchain.lock",
+        });
       },
     }),
-    // (c) tampered frozen artifact SHA-256
+    // (9b) jasmin-ct smuggled into installed_tools_verified
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_c_tampered_frozen_artifact_sha256",
-      expectedCode: "T17_PINNED_SHA256_MISMATCH",
+      name: "neg_09b_jasmin_ct_in_installed_tools",
+      expectedCode: "T17_HELD_TOOL_CREDITED",
       mutate: (m) => {
-        if (Array.isArray(m.pinned_artifacts)) {
-          for (const entry of m.pinned_artifacts) {
-            if (entry && entry.path === "toolchain.lock" && typeof entry.sha256 === "string") {
-              entry.sha256 = (entry.sha256[0] === "0" ? "1" : "0") + entry.sha256.slice(1);
-            }
-          }
-        } else if (m.pinned_artifacts && m.pinned_artifacts["toolchain.lock"]) {
-          const cur = m.pinned_artifacts["toolchain.lock"];
-          if (typeof cur === "string") {
-            m.pinned_artifacts["toolchain.lock"] =
-              (cur[0] === "0" ? "1" : "0") + cur.slice(1);
-          } else if (typeof cur.sha256 === "string") {
-            cur.sha256 = (cur.sha256[0] === "0" ? "1" : "0") + cur.sha256.slice(1);
-          }
-        }
+        m.installed_tools_verified.push({
+          tool: "jasmin-ct",
+          version: "forged",
+          installed: true,
+          verdict: "passed",
+          release_credit: false,
+          evidence_ref: "toolchain.lock",
+        });
       },
     }),
-    // (d1) illegal outcome vocabulary word "green" in manifest
+    // (10) duplicate held-tool entry (credited duplicate before ordinary entry)
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_d1_illegal_outcome_vocab_green",
+      name: "neg_10_duplicate_held_tool_credited_first",
+      expectedCodes: [
+        "T17_DUPLICATE_TOOL_ENTRY",
+        "T17_HELD_TOOL_CREDITED",
+        "T17_OWNER_CREDIT_FORBIDDEN",
+      ],
+      mutate: (m) => {
+        m.uninstalled_tools_needs_run.unshift({
+          tool: "jasminc",
+          installed: true,
+          status: "done",
+          verdict: "proved",
+          release_credit: true,
+          owner_hold: "T-OWN-02-jasmin-recheck-compute",
+          reason: "forged duplicate before ordinary entry",
+        });
+      },
+    }),
+    // (11a) moon-prove with installed=false, verdict="failed", evidence_ref=""
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_11a_moon_prove_invalid_installed_entry",
+      expectedCode: "T17_INSTALLED_TOOL_INVALID",
+      mutate: (m) => {
+        const mp = m.installed_tools_verified.find((t) => t && t.tool === "moon-prove");
+        if (mp) {
+          mp.installed = false;
+          mp.verdict = "failed";
+          mp.evidence_ref = "";
+        }
+      },
+    }),
+    // (11b) installed tool evidence_ref path traversal
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_11b_installed_tool_evidence_ref_traversal",
+      expectedCode: "T17_INSTALLED_TOOL_INVALID",
+      mutate: (m) => {
+        const mp = m.installed_tools_verified.find((t) => t && t.tool === "moon-prove");
+        if (mp) {
+          mp.evidence_ref = "../toolchain.lock";
+        }
+      },
+    }),
+    // (12a) illegal outcome vocabulary word "skipped"
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_12a_vocab_skipped_rejected",
+      expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
+      mutate: (m) => {
+        m.owner_items_required[2].verdict = "skipped";
+      },
+    }),
+    // (12b) illegal outcome vocabulary word "timed_out"
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_12b_vocab_timed_out_rejected",
+      expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
+      mutate: (m) => {
+        m.owner_items_required[2].verdict = "timed_out";
+      },
+    }),
+    // (12c) illegal outcome vocabulary word "green" in manifest
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_12c_vocab_green_rejected",
       expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
       mutate: (m) => {
         m.integration_verdict = "green";
       },
     }),
-    // (d2) illegal outcome vocabulary word "verified" in receipt
+    // (12d) illegal outcome vocabulary word "verified" in receipt
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_d2_illegal_outcome_vocab_verified",
+      name: "neg_12d_vocab_verified_rejected",
       expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
       mutate: (_m, r) => {
-        if (r.warden_gate && typeof r.warden_gate === "object") {
-          r.warden_gate.verdict = "verified";
-        } else {
-          r.overall_verdict = "verified";
+        r.warden_gate.verdict = "verified";
+      },
+    }),
+    // (13) spec/SILVERFIRE.mars falsely marked "passed"
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_13_silverfire_mars_false_pass",
+      expectedCode: "T17_FROZEN_SILVERFIRE_MARS_FALSE_PASS",
+      mutate: (_m, r) => {
+        for (const entry of r.mars_fresh_checks) {
+          if (entry && entry.ledger === FROZEN_SILVERFIRE_LEDGER) {
+            entry.verdict = "passed";
+            entry.exit_code = 0;
+          }
         }
       },
     }),
-    // (e) spec/SILVERFIRE.mars falsely marked "passed"
+    // (14) T18-release-credit-gate removed from blocked_tasks
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
-      name: "neg_e_silverfire_mars_false_pass",
-      expectedCode: "T17_FROZEN_SILVERFIRE_MARS_FALSE_PASS",
+      name: "neg_14_t18_removed_from_blocked_tasks",
+      expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
+      mutate: (m) => {
+        m.blocked_tasks = m.blocked_tasks.filter(
+          (t) =>
+            (typeof t === "string" ? t : t?.id || t?.task_id) !==
+            "T18-release-credit-gate"
+        );
+      },
+    }),
+    // (15) missing T-OWN-02-jasmin-recheck-compute
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_15_missing_t_own_02",
+      expectedCode: "T17_OWNER_HOLD_MISSING",
+      mutate: (m) => {
+        m.owner_holds = m.owner_holds.filter(
+          (h) =>
+            (typeof h === "string" ? h : h?.id || h?.task_id) !==
+            "T-OWN-02-jasmin-recheck-compute"
+        );
+      },
+    }),
+    // (16) tampered frozen artifact SHA-256
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_16_tampered_frozen_artifact_sha256",
+      expectedCode: "T17_PINNED_SHA256_MISMATCH",
+      mutate: (m) => {
+        const cur = m.pinned_artifacts["toolchain.lock"];
+        cur.sha256 = (cur.sha256[0] === "0" ? "1" : "0") + cur.sha256.slice(1);
+      },
+    }),
+    // (17) --approved-base mismatch
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_17_approved_base_mismatch",
+      expectedCodes: ["T17_MANIFEST_BASE_MISMATCH", "T17_RECEIPT_BASE_MISMATCH"],
+      approvedBase: SPEC_FREEZE_COMMIT,
+      mutate: () => {},
+    }),
+    // (18) missing evidence_scope
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_18_missing_evidence_scope",
+      expectedCode: "T17_EVIDENCE_SCOPE_INVALID",
       mutate: (_m, r) => {
-        if (Array.isArray(r.mars_fresh_checks)) {
-          for (const entry of r.mars_fresh_checks) {
-            if (entry && entry.ledger === FROZEN_SILVERFIRE_LEDGER) {
-              entry.verdict = "passed";
-              entry.exit_code = 0;
-            }
-          }
-        } else if (
-          r.mars_fresh_checks &&
-          r.mars_fresh_checks[FROZEN_SILVERFIRE_LEDGER]
-        ) {
-          r.mars_fresh_checks[FROZEN_SILVERFIRE_LEDGER].verdict = "passed";
-          r.mars_fresh_checks[FROZEN_SILVERFIRE_LEDGER].exit_code = 0;
-        }
+        delete r.evidence_scope;
+      },
+    }),
+  ];
+
+  const positiveCases = [
+    // Positive vocabulary control: "timeout" is in PROGRAM.md:30 10-word vocab and MUST be accepted
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "pos_12_vocab_timeout_accepted",
+      expectPass: true,
+      mutate: (m) => {
+        m.owner_items_required[2].verdict = "timeout";
       },
     }),
   ];
@@ -2177,8 +2903,20 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       );
     }
   }
+  for (const p of positiveCases) {
+    if (!p.passed) {
+      addDefect(
+        defects,
+        "T17_SELFTEST_POS_CONTROL_FAILED",
+        `Positive control '${p.name}' unexpectedly failed (observed: ${p.observed_codes.join(
+          ", "
+        )})`,
+        `selftest.${p.name}`
+      );
+    }
+  }
 
-  return { ok: defects.length === 0, defects, cases };
+  return { ok: defects.length === 0, defects, cases, positiveCases };
 }
 
 function parseArgs(argv) {
@@ -2364,11 +3102,19 @@ function main() {
         ok: sr.ok,
         total_negative_controls: sr.cases.length,
         caught_count: sr.cases.filter((c) => c.caught).length,
+        total_positive_controls: sr.positiveCases.length,
+        positive_passed_count: sr.positiveCases.filter((p) => p.passed).length,
         cases: sr.cases.map((c) => ({
           name: c.name,
           expected_code: c.expected_code,
           caught: c.caught,
           observed_codes: c.observed_codes,
+        })),
+        positive_cases: sr.positiveCases.map((p) => ({
+          name: p.name,
+          expected_code: p.expected_code,
+          passed: p.passed,
+          observed_codes: p.observed_codes,
         })),
       };
       if (!sr.ok) {
@@ -2416,7 +3162,7 @@ function main() {
     }
     if (report.selftest) {
       console.log(
-        `  selftest: ${report.selftest.ok ? "passed" : "failed"} (${report.selftest.caught_count}/${report.selftest.total_negative_controls} negative controls fail-closed)`
+        `  selftest: ${report.selftest.ok ? "passed" : "failed"} (${report.selftest.caught_count}/${report.selftest.total_negative_controls} negative controls fail-closed, ${report.selftest.positive_passed_count}/${report.selftest.total_positive_controls} positive vocab controls passed)`
       );
     }
     for (const d of report.defects) {

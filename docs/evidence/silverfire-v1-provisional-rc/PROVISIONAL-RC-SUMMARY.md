@@ -7,7 +7,7 @@
 - **Base Integration Commit:** `35f3d96948d064c2b6e149a52760861dc3f040e2`
 - **Base Integration Tree:** `a3f0e583fff3b7c8e554462e9f57c0d427efb514`
 - **Evidence Scope:** `scoped_to_commit=35f3d96948d064c2b6e149a52760861dc3f040e2`, `scoped_to_tree=a3f0e583fff3b7c8e554462e9f57c0d427efb514`, `post_scope_commits_excluded=true`, `dirty_count=0`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: de035040e15dc78ea2bfea20fbe586458b66b0bff0610221a67acfec7be5a7c4`)
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 8e387d9f6b623275e128f53b4c2f4cccfbe76d01a09e16ce9d24f619b8ae7c26`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 
@@ -53,7 +53,7 @@ All 8 Lead-frozen paths have **zero** committed or working-tree diff since `5fce
 
 ## 2. Live Gate Measurements (`host=tyr provisional`)
 
-All emitted `verdict` values in the manifest and gate receipt use the shared intersection (`passed`, `failed`, `unknown`, `unsupported`) of both the Silverfire 10-word outcome vocabulary enforced by `verify_provisional_rc.mjs` (`proved`, `passed`, `failed`, `disproved`, `timed_out`, `unsupported`, `unknown`, `stale`, `invalid`, `skipped`) and the `silverfire-evidence/2` vocabulary.
+All emitted `verdict` values in the manifest and gate receipt use exclusively the exact 10-word Silverfire outcome vocabulary (`PROGRAM.md:30`): `proved`, `passed`, `failed`, `disproved`, `counterexample`, `timeout`, `unknown`, `unsupported`, `cancelled`, `tool-error`. Status `NEEDS-RUN` is permitted solely on unexecuted/uninstalled tool entries (`verdict: "unsupported"`, `release_credit: false`).
 
 | Gate / Check | Exit Code | Verdict | Measured Summary |
 |---|---|---|---|
@@ -81,8 +81,8 @@ Repo-wide `./bin/selune hygiene` is recorded honestly as **`failed`** solely bec
 
 ## 3. Tool Inventory Status
 
-- **Installed & Verified (10/10):** `moon-prove`, `quint`, `lean4`, `mars`, `drwatt`, `openspec`, `z3`, `cvc5`, `bitwuzla`, `cbmc`.
-- **Uninstalled / `NEEDS-RUN` (5/5, zero credit):** `apalache`, `jasminc`, `easycrypt`, `binsec`, `why3` (`installed: false`, `release_credit: false`, `verdict: "unsupported"`).
+- **Installed Tools (10/10, `release_credit: false`, repo-file `evidence_ref`):** `moon-prove`, `quint`, `lean4`, `mars`, `drwatt`, `openspec`, `z3`, `cvc5`, `bitwuzla`, `cbmc`.
+- **Uninstalled / `NEEDS-RUN` Held Tools (7/7, zero credit):** `apalache`, `jasminc`, `jasmin-ct`, `jasmin2ec`, `easycrypt`, `binsec`, `why3` (`installed: false`, `status: "NEEDS-RUN"`, `release_credit: false`, `verdict: "unsupported"`). Under `T-OWN-02-jasmin-recheck-compute`: `jasminc`, `jasmin-ct`, `jasmin2ec`, `easycrypt`; under `T18-release-credit-gate`: `apalache`, `binsec`, `why3`.
 
 ---
 
@@ -108,7 +108,7 @@ Repo-wide `./bin/selune hygiene` is recorded honestly as **`failed`** solely bec
 
 ## 5. Verification & Reproducibility
 
-Run the fail-closed verifier (read-only, zero Python):
+Run the fail-closed verifier (read-only, zero Python; `--live-tools` builds `mars1` and `selune_warden` with `moon build --frozen --deny-warn --target native --release` into an isolated temp slot bound to `(HEAD, HEAD^{tree}, sha256(bin))` with zero env-var overrides or `_build` mtime heuristics):
 
 ```bash
 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \

@@ -230,70 +230,90 @@
       "version": "moon 0.1.20261207 (454d7df 2026-12-07)",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221) + T17 wasm-gc/build runs"
+      "release_credit": false,
+      "evidence_ref": "libs/coordinator/proofs/moon-prove.receipt.txt",
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + coordinator dual-prelude moon prove receipt"
     },
     {
       "tool": "quint",
       "version": "0.35.0",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221) + base commit 35f3d969"
+      "release_credit": false,
+      "evidence_ref": "receipts/quint-controls-v032.json",
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + refreshed Quint controls receipt on base commit 35f3d969"
     },
     {
       "tool": "lean4",
       "version": "4.36.0",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+      "release_credit": false,
+      "evidence_ref": "docs/evidence/lean-runtime-v4.36.0/SUMMARY.txt",
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + Lean runtime check summary"
     },
     {
       "tool": "mars",
       "version": "libs/mars native MoonBit 1.1 compiler (commit 35f3d969)",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T17 live mars check --fresh (4/4 active ledgers passed; frozen spec/SILVERFIRE.mars failed with MARS-E091 as expected)"
+      "release_credit": false,
+      "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json",
+      "evidence_note": "T17 live mars check --fresh (4/4 active ledgers passed; frozen spec/SILVERFIRE.mars failed with MARS-E091 as expected)"
     },
     {
       "tool": "drwatt",
       "version": "0.3.0 (rev 852be898b99f5d265ee967272c315d19572f2738)",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T17 live drwatt --root . validate (333 requirements)"
+      "release_credit": false,
+      "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json",
+      "evidence_note": "T17 live drwatt --root . validate (333 requirements)"
     },
     {
       "tool": "openspec",
       "version": "2.2.0",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T17 live openspec validate silverfire-v1-0-0 --strict --no-interactive"
+      "release_credit": false,
+      "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json",
+      "evidence_note": "T17 live openspec validate silverfire-v1-0-0 --strict --no-interactive"
     },
     {
       "tool": "z3",
       "version": "5.5.0",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+      "release_credit": false,
+      "evidence_ref": "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + T15 SMT equivalence harness"
     },
     {
       "tool": "cvc5",
       "version": "1.5.0",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+      "release_credit": false,
+      "evidence_ref": "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + T15 SMT equivalence harness"
     },
     {
       "tool": "bitwuzla",
       "version": "0.11.1",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+      "release_credit": false,
+      "evidence_ref": "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + T15 SMT equivalence harness"
     },
     {
       "tool": "cbmc",
       "version": "6.11.0",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221)"
+      "release_credit": false,
+      "evidence_ref": "libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c",
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + T15 CBMC bounded model checking harness"
     }
   ],
   "uninstalled_tools_needs_run": [
@@ -303,6 +323,7 @@
       "status": "NEEDS-RUN",
       "verdict": "unsupported",
       "release_credit": false,
+      "owner_hold": "T18-release-credit-gate",
       "reason": "Not installed on host tyr; bounded symbolic Quint model checking stays NEEDS-RUN."
     },
     {
@@ -311,7 +332,26 @@
       "status": "NEEDS-RUN",
       "verdict": "unsupported",
       "release_credit": false,
+      "owner_hold": "T-OWN-02-jasmin-recheck-compute",
       "reason": "Not installed on host tyr; gated on T-OWN-02 and T15b."
+    },
+    {
+      "tool": "jasmin-ct",
+      "installed": false,
+      "status": "NEEDS-RUN",
+      "verdict": "unsupported",
+      "release_credit": false,
+      "owner_hold": "T-OWN-02-jasmin-recheck-compute",
+      "reason": "Not installed on host tyr; T16 owner-gated Jasmin constant-time checker under T-OWN-02."
+    },
+    {
+      "tool": "jasmin2ec",
+      "installed": false,
+      "status": "NEEDS-RUN",
+      "verdict": "unsupported",
+      "release_credit": false,
+      "owner_hold": "T-OWN-02-jasmin-recheck-compute",
+      "reason": "Not installed on host tyr; T16 owner-gated Jasmin-to-EasyCrypt extractor under T-OWN-02."
     },
     {
       "tool": "easycrypt",
@@ -319,6 +359,7 @@
       "status": "NEEDS-RUN",
       "verdict": "unsupported",
       "release_credit": false,
+      "owner_hold": "T-OWN-02-jasmin-recheck-compute",
       "reason": "Not installed on host tyr; gated on T-OWN-02 and T15b."
     },
     {
@@ -327,6 +368,7 @@
       "status": "NEEDS-RUN",
       "verdict": "unsupported",
       "release_credit": false,
+      "owner_hold": "T18-release-credit-gate",
       "reason": "Not installed on host tyr; binary CT/Rel verification stays NEEDS-RUN."
     },
     {
@@ -335,6 +377,7 @@
       "status": "NEEDS-RUN",
       "verdict": "unsupported",
       "release_credit": false,
+      "owner_hold": "T18-release-credit-gate",
       "reason": "Not installed on host tyr; Why3 deductive backend stays NEEDS-RUN."
     }
   ]
