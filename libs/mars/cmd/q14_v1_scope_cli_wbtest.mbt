@@ -1590,3 +1590,96 @@ test "W4-02 r3 CLI: reject Q14-14 provenance.command ['moon','version'] and Q01-
   assert_true(out_subj.contains("\"verified_passed_count\":120"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W4-03 r3 CLI: catch crypto import at depth 6 and depth 7 and fail closed above safety cap 64" {
+  let core_mods : Array[(String, String)] = [
+    ("libs/mars", "hoskinson/agentic_mars"),
+    ("libs/evidence", "hoskinson/agentic_evidence"),
+    ("libs/identity", "hoskinson/agentic_identity"),
+    ("libs/toolchain", "hoskinson/agentic_toolchain"),
+    ("libs/formal_bridge", "hoskinson/formal_bridge"),
+    ("libs/coordinator", "hoskinson/selune_coordinator"),
+    ("libs/cells", "hoskinson/agentic_cells"),
+    ("libs/silverfire_mt", "hoskinson/silverfire_mt"),
+    ("libs/silverfire_ct", "hoskinson/silverfire_ct"),
+    ("libs/silverfire_cat", "hoskinson/silverfire_cat"),
+  ]
+  let make_clean_core_ws = fn(prefix : String) -> String {
+    let tmp = match host_mkdtemp(prefix) {
+      Some(p) => p
+      None => abort("host_mkdtemp failed")
+    }
+    for entry in core_mods {
+      let (dir, name) = entry
+      ignore(run_capture(["mkdir", "-p", tmp + "/" + dir], ".", []))
+      @fs.write_string_to_file(
+        tmp + "/" + dir + "/moon.mod",
+        "name = \"" + name + "\"\nversion = \"1.0.0\"\n",
+      ) catch {
+        _ => ()
+      }
+    }
+    tmp
+  }
+
+  // 0. Clean 10-module core baseline -> PASS (rc == 0)
+  let tmp0 = make_clean_core_ws("mars-w403-clean-")
+  let (rc0, _) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", tmp0,
+  ])
+  host_rm_rf(tmp0)
+  assert_eq(rc0, 0)
+
+  // 1. Depth 6: libs/mars/a/b/c/d/e/f/moon.pkg imports hoskinson/crypto_jasmin -> FAIL with Q14-11[core-crypto-edge]
+  let tmp6 = make_clean_core_ws("mars-w403-d6-")
+  let d6 = tmp6 + "/libs/mars/a/b/c/d/e/f"
+  ignore(run_capture(["mkdir", "-p", d6], ".", []))
+  @fs.write_string_to_file(
+    d6 + "/moon.pkg",
+    "import {\n  \"hoskinson/crypto_jasmin\",\n}\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc6, out6) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", tmp6,
+  ])
+  host_rm_rf(tmp6)
+  assert_eq(rc6, 1)
+  assert_true(out6.contains("Q14-11[core-crypto-edge]"))
+  assert_true(out6.contains("hoskinson/crypto_jasmin"))
+
+  // 2. Depth 7 (Astra reproducer): libs/mars/a/b/c/d/e/f/g/moon.pkg imports hoskinson/crypto_jasmin -> MUST FAIL with Q14-11[core-crypto-edge]
+  let tmp7 = make_clean_core_ws("mars-w403-d7-")
+  let d7 = tmp7 + "/libs/mars/a/b/c/d/e/f/g"
+  ignore(run_capture(["mkdir", "-p", d7], ".", []))
+  @fs.write_string_to_file(
+    d7 + "/moon.pkg",
+    "import {\n  \"hoskinson/crypto_jasmin\",\n}\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc7, out7) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", tmp7,
+  ])
+  host_rm_rf(tmp7)
+  assert_eq(rc7, 1)
+  assert_true(out7.contains("Q14-11[core-crypto-edge]"))
+  assert_true(out7.contains("hoskinson/crypto_jasmin"))
+
+  // 3. Exceeding safety recursion cap (>64): MUST fail closed with Q14-11[incomplete-package-discovery]
+  let tmp66 = make_clean_core_ws("mars-w403-d66-")
+  let sb_deep = StringBuilder(capacity=256)
+  sb_deep.write_string(tmp66 + "/libs/mars")
+  for _ in 0..<66 {
+    sb_deep.write_string("/d")
+  }
+  let deep_dir = sb_deep.to_string()
+  ignore(run_capture(["mkdir", "-p", deep_dir], ".", []))
+  let (rc66, out66) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", tmp66,
+  ])
+  host_rm_rf(tmp66)
+  assert_eq(rc66, 1)
+  assert_true(out66.contains("Q14-11[incomplete-package-discovery]"))
+}

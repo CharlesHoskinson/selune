@@ -113,7 +113,7 @@ pub fn check_moonbit_ffi_source(String, String, FFIBoundaryManifest) -> FFISourc
 
 pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[String], joint_witness_receipt_json~ : String?, expected_tree~ : String, premise_propositions? : Array[(String, String)], verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> JointGivenWitnessResult
 
-pub fn check_v1_core_zero_crypto_closure(Array[String], Array[V1ModuleGraphNode]) -> V1CoreClosureResult
+pub fn check_v1_core_zero_crypto_closure(Array[String], Array[V1ModuleGraphNode], discovery_errors? : Array[String]) -> V1CoreClosureResult
 
 pub fn check_v1_crypto_pack_six_stages(String, Bytes?, String, Array[V1StageReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1CryptoPackStagesResult
 

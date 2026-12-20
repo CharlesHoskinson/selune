@@ -778,28 +778,88 @@ fn q14_cli_collect_package_sources_rec(
   rel_prefix : String,
   out : Array[(String, Bytes)],
   depth : Int,
+  errors? : Array[String]? = None,
+  max_depth? : Int = CMD_MAX_DISCOVERY_DEPTH,
 ) -> Unit {
-  if depth > 6 {
+  let record_err = fn(msg : String) {
+    match errors {
+      Some(errs) => errs.push(msg)
+      None => ()
+    }
+  }
+  if depth > max_depth {
+    let cur = if rel_prefix == "" {
+      base_dir
+    } else {
+      base_dir + "/" + rel_prefix
+    }
+    record_err(
+      "Q14-11[incomplete-package-discovery]: package source discovery depth exceeded safety cap (" +
+      max_depth.to_string() +
+      ") at '" +
+      cur +
+      "'",
+    )
     return
   }
   let cur = if rel_prefix == "" { base_dir } else { base_dir + "/" + rel_prefix }
-  let entries = @fs.read_dir(cur) catch { _ => [] }
+  let entries = @fs.read_dir(cur) catch {
+    e => {
+      record_err(
+        "Q14-11[incomplete-package-discovery]: failed to read directory '" +
+        cur +
+        "': " +
+        @debug.to_string(e),
+      )
+      return
+    }
+  }
   for name in @ev.sort_strings_lex(entries.to_owned(), dedup=true) {
     if name == ".mooncakes" ||
       name == "_build" ||
       name == ".git" ||
-      name == "target" {
+      name == ".lake" ||
+      name == "target" ||
+      name == "node_modules" {
       continue
     }
     let rel = if rel_prefix == "" { name } else { rel_prefix + "/" + name }
     let full = base_dir + "/" + rel
-    if (@fs.is_dir(full) catch { _ => false }) {
-      q14_cli_collect_package_sources_rec(base_dir, rel, out, depth + 1)
+    let is_d = @fs.is_dir(full) catch {
+      e => {
+        record_err(
+          "Q14-11[incomplete-package-discovery]: failed to stat '" +
+          full +
+          "': " +
+          @debug.to_string(e),
+        )
+        false
+      }
+    }
+    if is_d {
+      q14_cli_collect_package_sources_rec(
+        base_dir,
+        rel,
+        out,
+        depth + 1,
+        errors~,
+        max_depth~,
+      )
     } else if (@fs.is_file(full) catch { _ => false }) {
       if name.has_suffix(".mbt") ||
         name.has_suffix(".mbtp") ||
         name.has_suffix(".mars") {
-        let bs = @fs.read_file_to_bytes(full) catch { _ => b"" }
+        let bs = @fs.read_file_to_bytes(full) catch {
+          e => {
+            record_err(
+              "Q14-11[incomplete-package-discovery]: failed to read file '" +
+              full +
+              "': " +
+              @debug.to_string(e),
+            )
+            continue
+          }
+        }
         out.push((rel, bs))
       }
     }
@@ -810,7 +870,14 @@ fn q14_cli_collect_package_sources_rec(
 fn q14_cli_read_module_node(
   repo_root : String,
   rel_dir : String,
+  errors? : Array[String]? = None,
 ) -> @checker.V1ModuleGraphNode? {
+  let record_err = fn(msg : String) {
+    match errors {
+      Some(errs) => errs.push(msg)
+      None => ()
+    }
+  }
   let abs_dir = if rel_dir == "." || rel_dir == "" {
     repo_root
   } else {
@@ -828,18 +895,51 @@ fn q14_cli_read_module_node(
   }
   let mod_txt = if has_dsl {
     @fs.read_file_to_string(mod_dsl) catch {
-      _ => ""
+      e => {
+        record_err(
+          "Q14-11[incomplete-package-discovery]: failed to read '" +
+          mod_dsl +
+          "': " +
+          @debug.to_string(e),
+        )
+        ""
+      }
     }
   } else {
     @fs.read_file_to_string(mod_json) catch {
-      _ => ""
+      e => {
+        record_err(
+          "Q14-11[incomplete-package-discovery]: failed to read '" +
+          mod_json +
+          "': " +
+          @debug.to_string(e),
+        )
+        ""
+      }
     }
   }
-  let work_txt = @fs.read_file_to_string(abs_dir + "/moon.work") catch {
-    _ => ""
+  let work_path = abs_dir + "/moon.work"
+  let work_txt = if (@fs.is_file(work_path) catch { _ => false }) {
+    @fs.read_file_to_string(work_path) catch {
+      e => {
+        record_err(
+          "Q14-11[incomplete-package-discovery]: failed to read '" +
+          work_path +
+          "': " +
+          @debug.to_string(e),
+        )
+        ""
+      }
+    }
+  } else {
+    ""
   }
   let pkg_txts : Array[String] = []
-  collect_moon_pkg_files_in_module_rec(abs_dir, true, pkg_txts, 0)
+  let pkg_errs : Array[String] = []
+  collect_moon_pkg_files_in_module_checked(abs_dir, true, pkg_txts, pkg_errs, 0)
+  for pe in pkg_errs {
+    record_err(pe)
+  }
   let mname = if has_dsl {
     @checker.parse_moon_mod_manifest(rel_dir, mod_txt).name
   } else {
@@ -868,8 +968,9 @@ fn q14_cli_read_module_node(
 fn q14_cli_scan_workspace_nodes(
   repo_root : String,
   extra_dirs : Array[String],
-) -> Array[@checker.V1ModuleGraphNode] {
+) -> (Array[@checker.V1ModuleGraphNode], Array[String]) {
   let out : Array[@checker.V1ModuleGraphNode] = []
+  let errors : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   let queue : Array[String] = []
   let enqueue = fn(rel_dir : String) {
@@ -880,11 +981,23 @@ fn q14_cli_scan_workspace_nodes(
     }
   }
   let libs_dir = repo_root + "/libs"
-  let lib_entries = @fs.read_dir(libs_dir) catch { _ => [] }
-  for name in lib_entries {
-    let rel = "libs/" + name
-    if (@fs.is_dir(repo_root + "/" + rel) catch { _ => false }) {
-      enqueue(rel)
+  if (@fs.is_dir(libs_dir) catch { _ => false }) {
+    let lib_entries = @fs.read_dir(libs_dir) catch {
+      e => {
+        errors.push(
+          "Q14-11[incomplete-package-discovery]: failed to read '" +
+          libs_dir +
+          "': " +
+          @debug.to_string(e),
+        )
+        []
+      }
+    }
+    for name in lib_entries {
+      let rel = "libs/" + name
+      if (@fs.is_dir(repo_root + "/" + rel) catch { _ => false }) {
+        enqueue(rel)
+      }
     }
   }
   enqueue("vendor/moonbitlang_x")
@@ -895,7 +1008,7 @@ fn q14_cli_scan_workspace_nodes(
   while head < queue.length() {
     let rel_dir = queue[head]
     head = head + 1
-    match q14_cli_read_module_node(repo_root, rel_dir) {
+    match q14_cli_read_module_node(repo_root, rel_dir, errors=Some(errors)) {
       Some(n) => {
         out.push(n)
         for mem in @checker.parse_moon_work_members(n.moon_work_content) {
@@ -911,7 +1024,7 @@ fn q14_cli_scan_workspace_nodes(
       None => ()
     }
   }
-  out
+  (out, errors)
 }
 
 ///|
@@ -923,8 +1036,14 @@ fn q14_cli_copy_clean_tree_rec(
   dst : String,
   depth : Int,
 ) -> Result[Unit, String] {
-  if depth > 12 {
-    return Ok(())
+  if depth > CMD_MAX_DISCOVERY_DEPTH {
+    return Err(
+      "Q14-11[incomplete-package-discovery]: clean-install tree copy depth exceeded safety cap (" +
+      CMD_MAX_DISCOVERY_DEPTH.to_string() +
+      ") at '" +
+      src +
+      "'",
+    )
   }
   if !(@fs.is_dir(dst) catch { _ => false }) {
     let (rc, _, err_s) = run_capture(["mkdir", "-p", dst], ".", [])
@@ -1283,8 +1402,12 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
           roots.push(clean)
         }
       }
-      let nodes = q14_cli_scan_workspace_nodes(repo_root, roots)
-      let res = @checker.check_v1_core_zero_crypto_closure(roots, nodes)
+      let (nodes, scan_errors) = q14_cli_scan_workspace_nodes(repo_root, roots)
+      let res = @checker.check_v1_core_zero_crypto_closure(
+        roots,
+        nodes,
+        discovery_errors=scan_errors,
+      )
       let out = if json_mode {
         "{\"command\":\"check-v1-scope\",\"mode\":\"core-closure\",\"ok\":" +
         (if res.ok { "true" } else { "false" }) +
@@ -1499,7 +1622,9 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
             ),
           )
         }
-        let node = match q14_cli_read_module_node(package_dir, ".") {
+        let disc_errors : Array[String] = []
+        let node = match
+          q14_cli_read_module_node(package_dir, ".", errors=Some(disc_errors)) {
           Some(n) => { ..n, rel_dir: package_dir }
           None =>
             return (
@@ -1512,7 +1637,23 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
             )
         }
         let src_files : Array[(String, Bytes)] = []
-        q14_cli_collect_package_sources_rec(package_dir, "", src_files, 0)
+        q14_cli_collect_package_sources_rec(
+          package_dir,
+          "",
+          src_files,
+          0,
+          errors=Some(disc_errors),
+        )
+        if !disc_errors.is_empty() {
+          return (
+            1,
+            q07_cli_error_json(
+              "check-v1-scope",
+              "Q14-11[incomplete-package-discovery]",
+              disc_errors.join("; "),
+            ),
+          )
+        }
         let subj_manifest_bytes = @checker.compute_v1_noncrypto_subject_manifest_bytes(
           node,
           source_files=src_files,
@@ -1580,7 +1721,9 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
           ),
         )
       }
-      let node = match q14_cli_read_module_node(package_dir, ".") {
+      let disc_errors : Array[String] = []
+      let node = match
+        q14_cli_read_module_node(package_dir, ".", errors=Some(disc_errors)) {
         Some(n) => { ..n, rel_dir: package_dir }
         None =>
           {
@@ -1590,6 +1733,16 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
             moon_work_content: "",
             moon_pkg_contents: [],
           }
+      }
+      if !disc_errors.is_empty() {
+        return (
+          1,
+          q07_cli_error_json(
+            "check-v1-scope",
+            "Q14-11[incomplete-package-discovery]",
+            disc_errors.join("; "),
+          ),
+        )
       }
       let kernel_present = q14_cli_dir_contains_kernel(package_dir, kernel_name)
       let resolved_ec_rel = if ec_spec_rel != "" {

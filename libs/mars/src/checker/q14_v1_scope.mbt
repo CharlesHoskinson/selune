@@ -1672,12 +1672,26 @@ fn q14_normalize_import_to_module(
 pub fn check_v1_core_zero_crypto_closure(
   core_root_dirs : Array[String],
   workspace_nodes : Array[V1ModuleGraphNode],
+  discovery_errors? : Array[String] = [],
 ) -> V1CoreClosureResult {
   let reasons : Array[String] = []
   let checked_core_modules : Array[String] = []
   let crypto_edges : Array[String] = []
   let cardano_edges : Array[String] = []
   let mut unresolved_count = 0
+
+  for derr in discovery_errors {
+    let clean = derr.trim().to_owned()
+    if clean != "" {
+      unresolved_count = unresolved_count + 1
+      let msg = if clean.has_prefix("Q14-11[incomplete-package-discovery]") {
+        clean
+      } else {
+        "Q14-11[incomplete-package-discovery]: " + clean
+      }
+      q14_push_unique(reasons, msg)
+    }
+  }
 
   // W4-03: Unconditionally verify ALL 10 mandatory shipped core roots are present.
   let required_roots = default_v1_shipped_core_dirs()

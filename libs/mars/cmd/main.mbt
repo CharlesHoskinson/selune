@@ -3723,12 +3723,15 @@ fn exec_validate_pack(args : Array[String]) -> (Int32, String) {
 }
 
 ///|
+const CMD_MAX_DISCOVERY_DEPTH : Int = 64
+
+///|
 fn collect_moon_pkg_files_rec(
   dir : String,
   out : Array[String],
   depth : Int,
 ) -> Unit {
-  if depth > 6 {
+  if depth > CMD_MAX_DISCOVERY_DEPTH {
     return
   }
   let entries = @fs.read_dir(dir) catch { _ => return }
@@ -3762,7 +3765,7 @@ fn find_mars_audit_lean_rec(
   out : Array[(String, String)],
   depth : Int,
 ) -> Unit {
-  if depth > 6 {
+  if depth > CMD_MAX_DISCOVERY_DEPTH {
     return
   }
   let cur_dir = if rel_prefix == "" { base_dir } else { base_dir + "/" + rel_prefix }
@@ -3791,19 +3794,38 @@ fn find_mars_audit_lean_rec(
 }
 
 ///|
-fn collect_moon_pkg_files_in_module_rec(
+fn collect_moon_pkg_files_in_module_checked(
   dir : String,
   is_root : Bool,
   out : Array[String],
+  errors : Array[String],
   depth : Int,
+  max_depth? : Int = CMD_MAX_DISCOVERY_DEPTH,
 ) -> Unit {
-  if depth > 6 {
+  if depth > max_depth {
+    errors.push(
+      "Q14-11[incomplete-package-discovery]: package discovery depth exceeded safety cap (" +
+      max_depth.to_string() +
+      ") at '" +
+      dir +
+      "'",
+    )
     return
   }
   if !is_root && (@fs.is_file(dir + "/moon.mod") catch { _ => false }) {
     return
   }
-  let entries = @fs.read_dir(dir) catch { _ => return }
+  let entries = @fs.read_dir(dir) catch {
+    e => {
+      errors.push(
+        "Q14-11[incomplete-package-discovery]: failed to read directory '" +
+        dir +
+        "': " +
+        @debug.to_string(e),
+      )
+      return
+    }
+  }
   for name in entries {
     if name == "_build" ||
       name == ".mooncakes" ||
@@ -3815,14 +3837,61 @@ fn collect_moon_pkg_files_in_module_rec(
     }
     let full = dir + "/" + name
     if name == "moon.pkg" {
-      let content = @fs.read_file_to_string(full) catch { _ => "" }
+      let content = @fs.read_file_to_string(full) catch {
+        e => {
+          errors.push(
+            "Q14-11[incomplete-package-discovery]: failed to read '" +
+            full +
+            "': " +
+            @debug.to_string(e),
+          )
+          continue
+        }
+      }
       if content != "" {
         out.push(content)
       }
-    } else if (@fs.is_dir(full) catch { _ => false }) {
-      collect_moon_pkg_files_in_module_rec(full, false, out, depth + 1)
+    } else {
+      let is_d = @fs.is_dir(full) catch {
+        e => {
+          errors.push(
+            "Q14-11[incomplete-package-discovery]: failed to stat '" +
+            full +
+            "': " +
+            @debug.to_string(e),
+          )
+          false
+        }
+      }
+      if is_d {
+        collect_moon_pkg_files_in_module_checked(
+          full,
+          false,
+          out,
+          errors,
+          depth + 1,
+          max_depth~,
+        )
+      }
     }
   }
+}
+
+///|
+fn collect_moon_pkg_files_in_module_rec(
+  dir : String,
+  is_root : Bool,
+  out : Array[String],
+  depth : Int,
+) -> Unit {
+  let ignored_errors : Array[String] = []
+  collect_moon_pkg_files_in_module_checked(
+    dir,
+    is_root,
+    out,
+    ignored_errors,
+    depth,
+  )
 }
 
 ///|
@@ -3832,7 +3901,7 @@ fn collect_module_pin_files_rec(
   out : Array[(String, String)],
   depth : Int,
 ) -> Unit {
-  if depth > 6 {
+  if depth > CMD_MAX_DISCOVERY_DEPTH {
     return
   }
   let cur_dir = if rel_prefix == "" {
@@ -3885,7 +3954,7 @@ fn discover_libs_modules_rec(
   out : Array[(String, @checker.MoonModManifestSummary, Array[String], Array[String], Bool)],
   depth : Int,
 ) -> Unit {
-  if depth > 4 {
+  if depth > CMD_MAX_DISCOVERY_DEPTH {
     return
   }
   let abs_dir = repo_root + "/" + rel_dir
