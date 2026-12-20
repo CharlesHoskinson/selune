@@ -96,8 +96,8 @@ test "W4-05 fu negative controls: reject failed EasyCrypt execution_log, multi-l
     ),
   )
 
-  // 2. Multi-line EasyCrypt logs: valid header line + failure/unsoundness/non-zero-exit line
-  let valid_line = "easycrypt: checked candidate/equiv_proof.ec — proved " +
+  // 2. Multi-line EasyCrypt logs: valid terminal line + trailing failure/unsoundness/non-zero-exit line
+  let valid_line = "easycrypt: checked candidate/equiv_proof.ec proved " +
     cfg.expected_equiv_goal_name
   let bad_lines : Array[String] = [
     valid_line + "\nERROR: proof check aborted",
@@ -170,11 +170,11 @@ test "W4-05 fu negative controls: reject failed EasyCrypt execution_log, multi-l
     ),
   )
 
-  // 5. Positive control: valid discharge with zero-count summaries + exit_code=0 passes at L2
+  // 5. Positive control: exact canonical discharge with optional exit_code=0 passes at L2
   let res_ok = run_with_ec_log(
-    "easycrypt: checked candidate/equiv_proof.ec — proved " +
+    "easycrypt: checked candidate/equiv_proof.ec proved " +
     cfg.expected_equiv_goal_name +
-    " (0 admits, 0 errors, exit_code=0)",
+    " exit_code=0",
   )
   assert_true(res_ok.accepted)
   assert_eq(res_ok.status, GateAccepted)
@@ -710,4 +710,177 @@ test "W4-06 fu negative controls: reject failed/unattested logs across doit, bui
   )
   assert_true(res_hw_ok.accepted)
   assert_eq(res_hw_ok.evidence_level, @ev.L2)
+}
+
+///|
+test "W4-05 fu2 closed allow-list EasyCrypt log negative and positive controls" {
+  let (cfg, cand, gv, att, rs) = wb_make_valid_pair(wb_cand_jazz_same_instr())
+  let cand_src_sha = @ev.sha256_utf8_hex(cand.candidate_jazz_source)
+  let extracted_ec_sha = match rs.get_raw("candidate/extracted.ec") {
+    Some(b) => @ev.sha256_bytes_hex(b)
+    None => abort("missing candidate/extracted.ec in fixture")
+  }
+  let ref_ec_rd : @ev.ReadEntry = {
+    path: cfg.frozen_reference_ec_path,
+    sha256: cfg.frozen_reference_ec_sha256,
+  }
+  let extracted_ec_rd : @ev.ReadEntry = {
+    path: "candidate/extracted.ec",
+    sha256: extracted_ec_sha,
+  }
+  let equiv_thm_rd : @ev.ReadEntry = {
+    path: "candidate/equiv_proof.ec",
+    sha256: cfg.expected_equiv_theorem_sha256,
+  }
+  let ec_bin_rd : @ev.ReadEntry = {
+    path: cfg.pinned_easycrypt_binary_path,
+    sha256: cfg.pinned_easycrypt_sha256,
+  }
+  let ref_sub : @ev.ReferenceSubject = {
+    artifact_id: cfg.frozen_reference_jazz_path,
+    sha256: cfg.frozen_reference_jazz_sha256,
+    kind: "jasmin-reference",
+  }
+
+  let run_with_ec_atts = fn(
+    atts : Array[@ev.AttachmentRef],
+  ) -> RewriteGateResult {
+    let (raw, env) = wb_make_obs_receipt(
+      row="Q12-04",
+      backend="easycrypt",
+      method_name="easycrypt-equiv-proof",
+      result=@ev.Proved,
+      evidence_level=@ev.L2,
+      tree=cfg.expected_tree_oid,
+      dirty_count=0,
+      toolchain_digest=cfg.expected_toolchain_digest,
+      candidate_sha256=cand_src_sha,
+      reference_subject=Some(ref_sub),
+      reads=[ref_ec_rd, extracted_ec_rd, equiv_thm_rd, ec_bin_rd],
+      attachments=atts,
+      parent_digests=[cfg.expected_envelopes.jasmin2ec_extract],
+      tool_override=Some("easycrypt"),
+      command_override=Some(["easycrypt", "-check", "candidate/equiv_proof.ec"]),
+      extra_extensions=[
+        {
+          key: "x-jasmin.equiv-goal-name",
+          value: @ev.ExtString(cfg.expected_equiv_goal_name),
+        },
+        {
+          key: "x-jasmin.equiv-theorem-sha256",
+          value: @ev.ExtString(cfg.expected_equiv_theorem_sha256),
+        },
+      ],
+    )
+    evaluate_rewrite_gate(
+      {
+        ..cfg,
+        expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: env },
+      },
+      { ..cand, easycrypt_equiv_receipt: Some(raw) },
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+  }
+
+  let run_with_ec_log = fn(log_text : String) -> RewriteGateResult {
+    let log_ref = att.store_utf8(
+      name="execution_log",
+      media_type="text/plain",
+      log_text,
+    )
+    run_with_ec_atts([log_ref])
+  }
+
+  let canon = "easycrypt: checked candidate/equiv_proof.ec proved " +
+    cfg.expected_equiv_goal_name
+
+  // Astra exact W4-05 fu2 probes + closed allow-list boundary controls
+  let bad_logs : Array[String] = [
+    canon + "\nExitCode: 1",
+    canon + "\nProof unsuccessful",
+    canon + "\nProcess terminated by signal 9",
+    canon + "\n" + canon,
+    canon + "\nStatus: something",
+    canon + "\nexit_code: 0",
+    canon + "\ntool: easycrypt",
+    canon + " extra",
+    canon + " (0 admits)",
+    canon + " exit_code=0 exit_code=0",
+    canon + " exit_code=1",
+    "easycrypt: checked equiv_proof.ec proved " + cfg.expected_equiv_goal_name,
+    "easycrypt: checked candidate/other.ec proved " +
+    cfg.expected_equiv_goal_name,
+    "tool: wrong_tool\n" + canon,
+    "target: candidate/other.ec\n" + canon,
+    "command: easycrypt --version\n" + canon,
+    "exit_code: 1\n" + canon,
+    "exit_code: 0",
+    "   \n\t\n",
+  ]
+  for bad_log in bad_logs {
+    let res = run_with_ec_log(bad_log)
+    assert_false(res.accepted)
+    assert_eq(res.status, GateRejected)
+    assert_eq(res.verdict, @ev.Failed)
+    assert_eq(res.evidence_level, @ev.L0)
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-04[failed-execution-log]"),
+    )
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-04[unrecognized-log-record]"),
+    )
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-04[missing-execution-attestation]",
+      ),
+    )
+  }
+
+  // Multi-attachment smuggling: valid execution_log + ExitCode: 1 or duplicate terminal in execution_log.txt
+  let att_ok = att.store_utf8(
+    name="execution_log",
+    media_type="text/plain",
+    canon,
+  )
+  let att_exit1 = att.store_utf8(
+    name="execution_log.txt",
+    media_type="text/plain",
+    "ExitCode: 1",
+  )
+  let att_dup = att.store_utf8(
+    name="execution_log.txt",
+    media_type="text/plain",
+    canon,
+  )
+  for pair in [[att_ok, att_exit1], [att_ok, att_dup]] {
+    let res = run_with_ec_atts(pair)
+    assert_false(res.accepted)
+    assert_eq(res.evidence_level, @ev.L0)
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-04[failed-execution-log]"),
+    )
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-04[unrecognized-log-record]"),
+    )
+  }
+
+  // Positive controls: exact canonical line, optional exit_code=0, and structured AllowedHeaders before terminal
+  for ok_log in [
+    canon,
+    canon + " exit_code=0",
+    "tool: easycrypt\ntarget: candidate/equiv_proof.ec\ncommand: easycrypt -check candidate/equiv_proof.ec\nexit_code: 0\n" +
+    canon,
+    "tool: easycrypt\ntarget: candidate/equiv_proof.ec\ncommand: easycrypt -check candidate/equiv_proof.ec\nexit_code: 0\n" +
+    canon +
+    " exit_code=0\n",
+  ] {
+    let res_ok = run_with_ec_log(ok_log)
+    assert_true(res_ok.accepted)
+    assert_eq(res_ok.status, GateAccepted)
+    assert_eq(res_ok.verdict, @ev.Proved)
+    assert_eq(res_ok.evidence_level, @ev.L2)
+  }
 }

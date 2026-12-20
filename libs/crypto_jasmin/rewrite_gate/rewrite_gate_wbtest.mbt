@@ -384,9 +384,7 @@ fn wb_make_valid_pair(
   let ec_log_ref = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "easycrypt: checked candidate/equiv_proof.ec — proved " +
-    goal_name +
-    " (0 admits)",
+    "easycrypt: checked candidate/equiv_proof.ec proved " + goal_name,
   )
   let build1_log_ref = att.store_utf8(
     name="build_log",
@@ -1244,9 +1242,8 @@ test "W4-05 negative controls: no self-derived envelopes, mandatory toolchain pi
   let ec_log_ok = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "easycrypt: checked candidate/equiv_proof.ec — proved " +
-    cfg.expected_equiv_goal_name +
-    " (0 admits)",
+    "easycrypt: checked candidate/equiv_proof.ec proved " +
+    cfg.expected_equiv_goal_name,
   )
   let ec_cmd_ok = ["easycrypt", "-check", "candidate/equiv_proof.ec"]
   let ref_sub : @ev.ReferenceSubject = {
@@ -1969,7 +1966,7 @@ test "W4-05 r3 negative controls: reject version-only easycrypt/jasmin2ec comman
   let ec_log_ok = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "easycrypt: checked candidate/equiv_proof.ec — proved " +
+    "easycrypt: checked candidate/equiv_proof.ec proved " +
     cfg.expected_equiv_goal_name,
   )
   let equiv_thm_rd : @ev.ReadEntry = {
@@ -2256,7 +2253,7 @@ test "W4-05 r3 negative controls: reject version-only easycrypt/jasmin2ec comman
   let wrong_goal_log = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "easycrypt: checked candidate/equiv_proof.ec — proved unrelated_lemma",
+    "easycrypt: checked candidate/equiv_proof.ec proved unrelated_lemma",
   )
   for bad_atts in [[], [ver_only_log], [wrong_goal_log]] {
     let (nolog_raw, nolog_env) = wb_make_obs_receipt(

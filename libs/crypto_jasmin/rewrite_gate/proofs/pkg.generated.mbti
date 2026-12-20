@@ -24,7 +24,7 @@ pub fn q12_jasmin2ec_extract_admissible(Bool, Bool, Bool, Bool, Int32, Bool, Int
 
 pub fn q12_lane_arch_and_jasminc_ok(Bool, Bool, Bool, Bool, Bool) -> Bool
 
-pub fn q12_log_outcome_admissible(Bool, Bool, Bool, Bool) -> Bool
+pub fn q12_log_outcome_admissible(Bool, Int32, Int32, Bool, Bool, Bool) -> Bool
 
 pub fn q12_new_instructions_admissible(Bool, Int32, Bool, Bool, Int32) -> Bool
 

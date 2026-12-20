@@ -933,6 +933,263 @@ fn command_output_path_with_suffix(
 }
 
 ///|
+priv enum LogLineClass {
+  AllowedHeader
+  TerminalSuccess
+  UnrecognizedLine
+}
+
+///|
+priv struct ClosedLogOutcome {
+  ok : Bool
+  failed : Bool
+  unrecognized_or_bad_terminal : Bool
+}
+
+///|
+priv enum VerifiedLogLines {
+  NoMatchingLog
+  CorruptLogAttachment
+  ParsedLogLines(Array[String])
+}
+
+///|
+fn has_disallowed_log_control_char(s : String) -> Bool {
+  for i = 0; i < s.length(); i = i + 1 {
+    let ch = s[i].to_int()
+    if ch < 0x20 || ch == 0x7f || ch == 0x0085 || ch == 0x2028 || ch == 0x2029 {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn trim_log_line(raw : String) -> String {
+  let mut end = raw.length()
+  if end > 0 && raw[end - 1] == '\r' {
+    end = end - 1
+  }
+  let mut start = 0
+  while start < end && (raw[start] == ' ' || raw[start] == '\t') {
+    start = start + 1
+  }
+  while end > start && (raw[end - 1] == ' ' || raw[end - 1] == '\t') {
+    end = end - 1
+  }
+  if start >= end {
+    ""
+  } else {
+    raw[start:end].to_owned()
+  }
+}
+
+///|
+fn join_command_spaces(cmd : Array[String]) -> String {
+  if cmd.length() == 0 {
+    return ""
+  }
+  let sb = StringBuilder()
+  for i = 0; i < cmd.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(' ')
+    }
+    sb.write_string(cmd[i])
+  }
+  sb.to_string()
+}
+
+///|
+fn strip_optional_exit_code_zero(line : String) -> String {
+  let suffix = " exit_code=0"
+  if line.has_suffix(suffix) {
+    line[:line.length() - suffix.length()].to_owned()
+  } else {
+    line
+  }
+}
+
+///|
+fn is_allowed_log_header(
+  line : String,
+  prov : @ev.ReceiptProvenance,
+  allowed_targets : Array[String],
+) -> Bool {
+  if has_disallowed_log_control_char(line) {
+    return false
+  }
+  if line == "exit_code: 0" {
+    return true
+  }
+  if prov.tool != "" &&
+    !has_disallowed_log_control_char(prov.tool) &&
+    line == "tool: " + prov.tool {
+    return true
+  }
+  if prov.command.length() > 0 {
+    let joined = join_command_spaces(prov.command)
+    if !has_disallowed_log_control_char(joined) && line == "command: " + joined {
+      return true
+    }
+  }
+  if line.has_prefix("target: ") {
+    let val = line[8:].to_owned()
+    if val != "" {
+      for target in allowed_targets {
+        if target != "" && val == target {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+fn collect_verified_log_lines(
+  r : @ev.ReceiptV2,
+  attachment_store : @ev.AttachmentStore,
+  allow_build_log : Bool,
+) -> VerifiedLogLines {
+  let lines : Array[String] = []
+  let mut found = 0
+  for att in r.attachments() {
+    if attachment_name_matches_log(att.name, allow_build_log) {
+      found = found + 1
+      match attachment_store.verify_ref(att) {
+        Ok(raw_bytes) => {
+          let decoded = @utf8.decode(raw_bytes) catch {
+            _ => return CorruptLogAttachment
+          }
+          for raw_line in decoded.split("\n") {
+            let trimmed = trim_log_line(raw_line.to_owned())
+            if trimmed != "" {
+              lines.push(trimmed)
+            }
+          }
+        }
+        Err(_) => return CorruptLogAttachment
+      }
+    }
+  }
+  if found == 0 {
+    NoMatchingLog
+  } else {
+    ParsedLogLines(lines)
+  }
+}
+
+///|
+fn evaluate_closed_log_outcome(
+  r : @ev.ReceiptV2,
+  attachment_store : @ev.AttachmentStore,
+  allow_build_log : Bool,
+  allowed_header_targets : Array[String],
+  match_terminal : (String) -> Bool,
+) -> ClosedLogOutcome {
+  match collect_verified_log_lines(r, attachment_store, allow_build_log) {
+    NoMatchingLog => {
+      let admitted = @proofs.q12_log_outcome_admissible(
+        false, 0, 0, false, false, false,
+      )
+      { ok: admitted, failed: false, unrecognized_or_bad_terminal: false }
+    }
+    CorruptLogAttachment => {
+      let admitted = @proofs.q12_log_outcome_admissible(
+        true, 0, 1, false, false, false,
+      )
+      { ok: admitted, failed: !admitted, unrecognized_or_bad_terminal: true }
+    }
+    ParsedLogLines(lines) => {
+      let prov = r.provenance()
+      let mut terminal_success_count = 0
+      let mut unrecognized_line_count = 0
+      let mut last_terminal_idx = -1
+      let mut target_referenced = false
+      let mut goal_matched = false
+      for idx = 0; idx < lines.length(); idx = idx + 1 {
+        let line = lines[idx]
+        let cls : LogLineClass = if has_disallowed_log_control_char(line) {
+          UnrecognizedLine
+        } else if match_terminal(line) {
+          TerminalSuccess
+        } else if terminal_success_count == 0 &&
+          is_allowed_log_header(line, prov, allowed_header_targets) {
+          AllowedHeader
+        } else {
+          UnrecognizedLine
+        }
+        match cls {
+          TerminalSuccess => {
+            terminal_success_count = terminal_success_count + 1
+            last_terminal_idx = idx
+            target_referenced = true
+            goal_matched = true
+          }
+          AllowedHeader => ()
+          UnrecognizedLine =>
+            unrecognized_line_count = unrecognized_line_count + 1
+        }
+      }
+      let terminal_is_final_line = terminal_success_count == 1 &&
+        lines.length() > 0 &&
+        last_terminal_idx == lines.length() - 1
+      let admitted = @proofs.q12_log_outcome_admissible(
+        true, terminal_success_count, unrecognized_line_count, terminal_is_final_line,
+        target_referenced, goal_matched,
+      )
+      let bad_record = unrecognized_line_count > 0 ||
+        terminal_success_count != 1 ||
+        !terminal_is_final_line
+      { ok: admitted, failed: !admitted, unrecognized_or_bad_terminal: bad_record }
+    }
+  }
+}
+
+///|
+fn match_easycrypt_terminal_success(
+  line : String,
+  verified_ec_path : String,
+  expected_goal_name : String,
+) -> Bool {
+  if verified_ec_path == "" || expected_goal_name == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  core == "easycrypt: checked " +
+  verified_ec_path +
+  " proved " +
+  expected_goal_name
+}
+
+///|
+fn find_verified_read_path_by_sha(
+  r : @ev.ReceiptV2,
+  expected_sha : String,
+  required_suffix : String,
+  read_store : @ev.ReadStore?,
+) -> String {
+  let rs = match read_store {
+    Some(s) => s
+    None => return ""
+  }
+  if normalize_sha256_strict(expected_sha) is None {
+    return ""
+  }
+  for rd in r.reads() {
+    if sha256_ct_eq(rd.sha256, expected_sha) &&
+      (required_suffix == "" ||
+      ascii_lower(rd.path).has_suffix(required_suffix)) {
+      match rs.verify_entry(rd) {
+        Ok(_) => return rd.path
+        Err(_) => ()
+      }
+    }
+  }
+  ""
+}
+
+///|
 fn evaluate_slot_log_outcome(
   r : @ev.ReceiptV2,
   attachment_store : @ev.AttachmentStore,
@@ -944,9 +1201,15 @@ fn evaluate_slot_log_outcome(
   match
     verify_all_execution_log_attachments(r, attachment_store, allow_build_log) {
     NoLogAttachment =>
-      (@proofs.q12_log_outcome_admissible(false, false, false, false), false)
+      (
+        @proofs.q12_log_outcome_admissible(false, 0, 0, false, false, false),
+        false,
+      )
     InvalidOrFailedLog =>
-      (@proofs.q12_log_outcome_admissible(true, true, false, false), true)
+      (
+        @proofs.q12_log_outcome_admissible(true, 0, 1, false, false, false),
+        true,
+      )
     VerifiedLogText(log_txt) => {
       let has_fail = log_contains_failure_signal(log_txt)
       let target_ok = if !require_target_path {
@@ -962,7 +1225,20 @@ fn evaluate_slot_log_outcome(
       }
       let pos_ok = log_has_positive_marker(log_txt, allowed_markers)
       let admitted = @proofs.q12_log_outcome_admissible(
-        true, has_fail, target_ok, pos_ok,
+        true,
+        if pos_ok {
+          1
+        } else {
+          0
+        },
+        if has_fail {
+          1
+        } else {
+          0
+        },
+        pos_ok && !has_fail,
+        target_ok,
+        pos_ok,
       )
       (admitted, !admitted)
     }
@@ -1847,49 +2123,48 @@ pub fn evaluate_rewrite_gate(
           let ec_thm_path = match ec_thm_in_cmd {
             Some((p, _)) => p
             None =>
-              find_read_path_by_sha(r, cfg.expected_equiv_theorem_sha256, ".ec")
+              find_verified_read_path_by_sha(
+                r,
+                cfg.expected_equiv_theorem_sha256,
+                ".ec",
+                read_store,
+              )
           }
-          let (ec_log_ok, ec_log_failed) = match
-            verify_all_execution_log_attachments(r, attachment_store, false) {
-            NoLogAttachment =>
-              (
-                @proofs.q12_log_outcome_admissible(false, false, false, false),
-                false,
+          let ec_log_res = evaluate_closed_log_outcome(
+            r,
+            attachment_store,
+            false,
+            if ec_thm_path != "" {
+              [ec_thm_path]
+            } else {
+              []
+            },
+            fn(line) {
+              match_easycrypt_terminal_success(
+                line,
+                ec_thm_path,
+                cfg.expected_equiv_goal_name,
               )
-            InvalidOrFailedLog =>
-              (
-                @proofs.q12_log_outcome_admissible(true, true, false, false),
-                true,
-              )
-            VerifiedLogText(log_txt) => {
-              let has_fail = log_contains_failure_signal(log_txt)
-              let goal_ok = cfg.expected_equiv_goal_name != "" &&
-                text_contains_ident_exact(log_txt, cfg.expected_equiv_goal_name)
-              let thm_ref_ok = log_references_path(log_txt, ec_thm_path)
-              let pos_ok = log_has_positive_marker(log_txt, [
-                "proved", "qed", "verified", "checked", "discharged",
-              ])
-              let admitted = @proofs.q12_log_outcome_admissible(
-                true,
-                has_fail,
-                goal_ok && thm_ref_ok,
-                pos_ok,
-              )
-              (admitted, !admitted)
-            }
-          }
-          if ec_log_failed {
+            },
+          )
+          let ec_log_ok = ec_log_res.ok
+          if ec_log_res.failed {
             diagnostics.push(
-              "Q12-04[failed-execution-log]: easycrypt-equiv-proof execution_log reported failure/unsoundness or lacked positive discharge attestation for '" +
+              "Q12-04[failed-execution-log]: easycrypt-equiv-proof execution_log failed closed allow-list verification for '" +
               cfg.expected_equiv_goal_name +
               "'",
             )
           }
+          if ec_log_res.unrecognized_or_bad_terminal {
+            diagnostics.push(
+              "Q12-04[unrecognized-log-record]: easycrypt-equiv-proof execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
+            )
+          }
           if !ec_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: easycrypt-equiv-proof receipt requires verified execution_log attachment with zero failure signals, verified .ec theorem reference, exact goal '" +
+              "Q12-04[missing-execution-attestation]: easycrypt-equiv-proof receipt requires verified execution_log matching exact closed allow-list grammar for verified .ec theorem and exact goal '" +
               cfg.expected_equiv_goal_name +
-              "', and positive discharge marker",
+              "'",
             )
           }
           let ok = @proofs.q12_easycrypt_equiv_admissible(

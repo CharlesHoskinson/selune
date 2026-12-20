@@ -728,27 +728,40 @@ pub fn q12_aarch64_entry_admissible(
 }
 
 ///|
-/// Q12-04..07, Q12-10..12: Checker-owned execution/build log outcome admissibility.
-/// Fail-closed: requires verified non-empty log (`has_log`), ZERO failure/error/
-/// abort/unsoundness/non-zero-exit signals (`!has_failure_signal`), verified target
-/// artifact/theorem reference (`target_referenced`), and slot-specific positive
-/// completion/discharge marker (`positive_marker_ok`).
+/// Q12-04..07, Q12-10..12: Checker-owned closed allow-list log outcome admissibility.
+/// Fail-closed: requires verified matching log attachment (`has_log`), EXACTLY ONE
+/// canonical terminal success record (`terminal_success_count == 1`), ZERO
+/// unrecognized lines (`unrecognized_line_count == 0`), that the single terminal
+/// success record is the final non-empty line (`terminal_is_final_line`), exact
+/// verified target path match (`target_referenced`), and exact goal/step match
+/// (`goal_matched`).
 pub fn q12_log_outcome_admissible(
   has_log : Bool,
-  has_failure_signal : Bool,
+  terminal_success_count : Int,
+  unrecognized_line_count : Int,
+  terminal_is_final_line : Bool,
   target_referenced : Bool,
-  positive_marker_ok : Bool,
+  goal_matched : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(!has_log ||
-      has_failure_signal ||
+      terminal_success_count != 1 ||
+      !q12_zero_count(unrecognized_line_count) ||
+      !terminal_is_final_line ||
       !target_referenced ||
-      !positive_marker_ok) ||
+      !goal_matched) ||
       !res) &&
     (!(has_log &&
-      !has_failure_signal &&
+      terminal_success_count == 1 &&
+      q12_zero_count(unrecognized_line_count) &&
+      terminal_is_final_line &&
       target_referenced &&
-      positive_marker_ok) ||
+      goal_matched) ||
       res),
 } {
-  has_log && !has_failure_signal && target_referenced && positive_marker_ok
+  has_log &&
+  terminal_success_count == 1 &&
+  unrecognized_line_count == 0 &&
+  terminal_is_final_line &&
+  target_referenced &&
+  goal_matched
 }
