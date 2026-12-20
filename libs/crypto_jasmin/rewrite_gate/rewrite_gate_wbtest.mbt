@@ -2808,3 +2808,102 @@ test "W4-06 r3 negative controls: reject version-only jasmin-ct, jasminc dual bu
     )
   }
 }
+
+///|
+test "W4-07 r3 negative controls: Q12-20 full level normalization (ceiling/level_cap/cap/max_assurance_level/min_level) and contradictory flag rejection" {
+  // Astra reproducer 1: targets=[{"arch":"aarch64","ceiling":"L2"}]
+  let pack_ceiling =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "neg-w407-r3-ceiling",
+    #|  "targets": [
+    #|    { "arch": "aarch64", "ceiling": "L2" }
+    #|  ]
+    #|}
+  let r_ceil = validate_crypto_pack_aarch64_cap(pack_ceiling)
+  assert_false(r_ceil.ok)
+  assert_true(
+    has_diagnostic_prefix(r_ceil.diagnostics, "Q12-20[aarch64-level-cap-exceeded]"),
+  )
+
+  // Normalized level fields across all synonyms (even when enabled=false!)
+  for lvl_field in [
+    "level", "max_level", "assurance_level", "max_assurance_level", "ceiling",
+    "level_cap", "cap", "min_level", "lattice_floor", "evidence_ceiling",
+  ] {
+    let p = "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"p-lvl\",\"targets\":[{\"arch\":\"aarch64\",\"enabled\":false,\"" +
+      lvl_field +
+      "\":\"L2\"}]}"
+    let res = validate_crypto_pack_aarch64_cap(p)
+    assert_false(res.ok)
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-20[aarch64-level-cap-exceeded]",
+      ),
+    )
+  }
+
+  // Astra reproducer 2: rewrite_lanes AArch64 L1 with enabled=false AND rewrite_lane_enabled=true
+  let pack_contra_arm =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "neg-w407-r3-contra-arm",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_lane_enabled": true }
+    #|  ]
+    #|}
+  let r_ca = validate_crypto_pack_aarch64_cap(pack_contra_arm)
+  assert_false(r_ca.ok)
+  assert_true(
+    has_diagnostic_prefix(
+      r_ca.diagnostics,
+      "Q12-20[aarch64-rewrite-lane-forbidden]",
+    ),
+  )
+
+  // Additional contradictory / disabled-bypass AArch64 rewrite attempts MUST ALL fail closed
+  for bad_arm in [
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"c1\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false,\"rewrite_lane\":true}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"c2\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false,\"rewrite_enabled\":true}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"c3\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":true,\"rewrite_lane_enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"c4\",\"jasmin_lanes\":[{\"lane_id\":\"rewrite\",\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"c5\",\"lanes\":[{\"id\":\"rewrite-arm64\",\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"c6\",\"backends\":[{\"kind\":\"rewrite\",\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"c7\",\"stages\":[{\"lane_type\":\"rewrite\",\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false}]}",
+  ] {
+    let res = validate_crypto_pack_aarch64_cap(bad_arm)
+    assert_false(res.ok)
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-20[aarch64-rewrite-lane-forbidden]",
+      ),
+    )
+  }
+
+  // Contradictory flags on non-AArch64 entries MUST fail with Q12-20[contradictory-lane-flags]
+  for bad_x86 in [
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"cx1\",\"rewrite_lanes\":[{\"arch\":\"x86-64\",\"level\":\"L2\",\"enabled\":false,\"rewrite_lane_enabled\":true}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"cx2\",\"rewrite_lanes\":[{\"arch\":\"x86-64\",\"level\":\"L2\",\"enabled\":true,\"rewrite_lane_enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"cx3\",\"jasmin_lanes\":[{\"arch\":\"x86-64\",\"level\":\"L2\",\"enabled\":false,\"rewrite_enabled\":true}]}",
+  ] {
+    let res = validate_crypto_pack_aarch64_cap(bad_x86)
+    assert_false(res.ok)
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-20[contradictory-lane-flags]"),
+    )
+  }
+
+  // Malformed level string in any level field MUST be rejected
+  let r_mal = validate_crypto_pack_aarch64_cap(
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"mal\",\"targets\":[{\"arch\":\"x86-64\",\"cap\":\"L9\"}]}",
+  )
+  assert_false(r_mal.ok)
+
+  // Clean non-contradictory disabled AArch64 entry with level <= L1 passes
+  let r_ok_dis = validate_crypto_pack_aarch64_cap(
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"ok-dis\",\"rewrite_lanes\":[{\"lane_id\":\"arm64-l1\",\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false,\"rewrite_lane_enabled\":false}]}",
+  )
+  assert_true(r_ok_dis.ok)
+}

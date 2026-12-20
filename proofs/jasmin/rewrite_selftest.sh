@@ -283,6 +283,40 @@ else
   bad "Q12-20 aarch64 L2 target not rejected (rc=$rc, out=$out)"
 fi
 
+cat > "${T}/pack_arm64_ceiling_l2.json" <<'EOF'
+{
+  "schema": "silverfire-domain-pack/1",
+  "pack_name": "neg-arm64-ceiling-l2",
+  "targets": [
+    { "arch": "aarch64", "ceiling": "L2" }
+  ]
+}
+EOF
+rc=0
+out="$("$CLI_BIN" check-pack --pack "${T}/pack_arm64_ceiling_l2.json" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-20\[aarch64-level-cap-exceeded\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-20 aarch64 ceiling=L2 target rejected"
+else
+  bad "Q12-20 aarch64 ceiling=L2 target not rejected (rc=$rc, out=$out)"
+fi
+
+cat > "${T}/pack_arm64_contra_rw.json" <<'EOF'
+{
+  "schema": "silverfire-domain-pack/1",
+  "pack_name": "neg-arm64-contra-rw",
+  "rewrite_lanes": [
+    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_lane_enabled": true }
+  ]
+}
+EOF
+rc=0
+out="$("$CLI_BIN" check-pack --pack "${T}/pack_arm64_contra_rw.json" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-20\[aarch64-rewrite-lane-forbidden\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-20 aarch64 contradictory enabled=false + rewrite_lane_enabled=true rejected"
+else
+  bad "Q12-20 aarch64 contradictory enabled=false + rewrite_lane_enabled=true not rejected (rc=$rc, out=$out)"
+fi
+
 # 7. Q12-08 live SLH operator preservation check on noncrypto_bounded_checksum.jazz
 rc=0
 out="$("$CLI_BIN" check-slh --ref-jazz "$JAZZ_FILE" --cand-jazz "$JAZZ_FILE" 2>&1)" || rc=$?

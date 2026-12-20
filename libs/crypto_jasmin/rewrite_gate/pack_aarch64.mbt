@@ -24,7 +24,7 @@ fn str_mentions_rewrite_lane(s : String) -> Bool {
 
 ///|
 fn parse_level_rank_strict(s : String) -> Int {
-  match s {
+  match s.trim().to_owned() {
     "L0" => 0
     "L1" => 1
     "L2" => 2
@@ -79,34 +79,73 @@ fn entry_is_aarch64(obj : Map[String, Json]) -> Bool {
 }
 
 ///|
-fn entry_defines_rewrite_lane(
-  section : String,
-  obj : Map[String, Json],
-) -> Bool {
-  match obj.get("rewrite_lane_enabled") {
-    Some(True) => return true
-    _ => ()
+fn json_opt_bool(obj : Map[String, Json], key : String) -> Bool? {
+  match obj.get(key) {
+    Some(True) => Some(true)
+    Some(False) => Some(false)
+    _ => None
   }
-  let disabled = match obj.get("enabled") {
-    Some(False) => true
-    _ => false
+}
+
+///|
+fn entry_has_explicit_rewrite_enable(obj : Map[String, Json]) -> Bool {
+  if json_opt_bool(obj, "rewrite_lane_enabled") == Some(true) {
+    return true
   }
-  if disabled {
-    return false
-  }
-  if section == "rewrite_lanes" {
+  if json_opt_bool(obj, "rewrite_enabled") == Some(true) {
     return true
   }
   match obj.get("rewrite_lane") {
     Some(True) => return true
     Some(String(s)) => {
-      let low = ascii_lower(s)
+      let low = ascii_lower(s.trim().to_owned())
       if low != "" && low != "none" && low != "false" {
         return true
       }
     }
     Some(Object(_)) => return true
     _ => ()
+  }
+  false
+}
+
+///|
+fn entry_has_contradictory_lane_flags(
+  section : String,
+  obj : Map[String, Json],
+) -> Bool {
+  let enabled = json_opt_bool(obj, "enabled")
+  let rw_lane_enabled = json_opt_bool(obj, "rewrite_lane_enabled")
+  let rw_enabled = json_opt_bool(obj, "rewrite_enabled")
+  let rw_lane_bool = json_opt_bool(obj, "rewrite_lane")
+  let any_rw_true = rw_lane_enabled == Some(true) ||
+    rw_enabled == Some(true) ||
+    rw_lane_bool == Some(true)
+  let any_rw_false = rw_lane_enabled == Some(false) ||
+    rw_enabled == Some(false) ||
+    rw_lane_bool == Some(false)
+  if enabled == Some(false) && any_rw_true {
+    return true
+  }
+  if section == "rewrite_lanes" && enabled == Some(true) && any_rw_false {
+    return true
+  }
+  if any_rw_true && any_rw_false {
+    return true
+  }
+  false
+}
+
+///|
+fn entry_defines_rewrite_lane(
+  section : String,
+  obj : Map[String, Json],
+) -> Bool {
+  if entry_has_explicit_rewrite_enable(obj) {
+    return true
+  }
+  if entry_has_contradictory_lane_flags(section, obj) {
+    return true
   }
   let check_fields = [
     "lane_id", "id", "kind", "lane_type", "backend", "lane_kind", "name",
@@ -122,6 +161,9 @@ fn entry_defines_rewrite_lane(
       return true
     }
   }
+  if section == "rewrite_lanes" {
+    return json_opt_bool(obj, "enabled") != Some(false)
+  }
   false
 }
 
@@ -129,7 +171,8 @@ fn entry_defines_rewrite_lane(
 fn entry_max_level_rank(obj : Map[String, Json]) -> Int {
   let level_fields = [
     "level", "lattice_floor", "max_level", "evidence_ceiling",
-    "assurance_level", "ceiling",
+    "assurance_level", "max_assurance_level", "ceiling", "level_cap", "cap",
+    "min_level",
   ]
   let mut found = false
   let mut max_rank = 0
@@ -238,21 +281,32 @@ pub fn validate_crypto_pack_aarch64_cap(
               entries_inspected = entries_inspected + 1
               let is_arm64 = entry_is_aarch64(obj)
               let rank = entry_max_level_rank(obj)
+              let contradictory = entry_has_contradictory_lane_flags(
+                section, obj,
+              )
               let defines_rw = entry_defines_rewrite_lane(section, obj)
               if is_arm64 {
                 aarch64_entries_checked = aarch64_entries_checked + 1
               }
               let entry_ok = @proofs.q12_aarch64_entry_admissible(
-                is_arm64, rank, defines_rw,
-              )
+                  is_arm64, rank, defines_rw,
+                ) &&
+                !contradictory
               if !entry_ok {
                 all_ok = false
                 let lbl = entry_label(section, i, obj)
-                if is_arm64 && defines_rw {
+                if is_arm64 && (defines_rw || contradictory) {
                   diagnostics.push(
                     "Q12-20[aarch64-rewrite-lane-forbidden]: entry " +
                     lbl +
                     " enables or defines a forbidden AArch64 rewrite lane",
+                  )
+                }
+                if !is_arm64 && contradictory {
+                  diagnostics.push(
+                    "Q12-20[contradictory-lane-flags]: entry " +
+                    lbl +
+                    " declares contradictory enabled/rewrite_lane_enabled flags",
                   )
                 }
                 if is_arm64 && (rank < 0 || rank > 1) {
