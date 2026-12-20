@@ -127,6 +127,7 @@ fn q14_cli_parse_issuer_spec(
 fn q14_cli_load_attachments_dir(
   dir : String,
   att : @ev.AttachmentStore,
+  loaded_raws? : Array[Bytes]? = None,
 ) -> Result[Unit, String] {
   if dir == "" {
     return Ok(())
@@ -148,6 +149,10 @@ fn q14_cli_load_attachments_dir(
       }
       let sha = @ev.sha256_bytes_hex(raw)
       att.put_unverified_raw(sha, raw)
+      match loaded_raws {
+        Some(xs) => xs.push(raw)
+        None => ()
+      }
     }
   }
   Ok(())
@@ -1513,7 +1518,13 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
       )
       let gv = @ev.GateVerifier::new(issuers~, trust_catalog=trust_cat)
       let att = @ev.AttachmentStore::new()
-      match q14_cli_load_attachments_dir(attachments_dir, att) {
+      let loaded_att_raws : Array[Bytes] = []
+      match
+        q14_cli_load_attachments_dir(
+          attachments_dir,
+          att,
+          loaded_raws=Some(loaded_att_raws),
+        ) {
         Ok(_) => ()
         Err(e) =>
           return (2, q07_cli_error_json("check-v1-scope", "attachments-error", e))
@@ -1582,6 +1593,9 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
         }
         for sub in subs {
           q14_cli_populate_reads_from_receipt(sub.receipt_bytes, read_roots, rs)
+        }
+        for att_raw in loaded_att_raws {
+          q14_cli_populate_reads_from_receipt(att_raw, read_roots, rs)
         }
         let res = @checker.check_v1_crypto_pack_six_stages(
           pack_json,
@@ -1678,6 +1692,9 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
         }
         for sub in subs {
           q14_cli_populate_reads_from_receipt(sub.receipt_bytes, read_roots, rs)
+        }
+        for att_raw in loaded_att_raws {
+          q14_cli_populate_reads_from_receipt(att_raw, read_roots, rs)
         }
         let res = @checker.check_v1_noncrypto_stages_1_to_4(
           node,

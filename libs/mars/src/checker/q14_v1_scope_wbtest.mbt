@@ -245,6 +245,9 @@ fn q14_wb_make_stage_gate_receipt(
   backend? : String = "mars1",
   tool? : String = "mars1",
   reads? : Array[@ev.ReadEntry] = [],
+  evidence_level? : @ev.EvidenceLevel = @ev.L1,
+  result? : @ev.EvidenceStatus = @ev.Passed,
+  command? : Array[String] = [],
 ) -> (Bytes, String, String) {
   let row = "STAGE-" + stage_id
   let report_bytes = @utf8.encode(
@@ -299,10 +302,15 @@ fn q14_wb_make_stage_gate_receipt(
       value: @ev.ExtString(ev_digest),
     })
   }
+  let prov = if command.is_empty() {
+    q14_wb_prov(tool)
+  } else {
+    { ..q14_wb_prov(tool), command }
+  }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Gate,
-    result=@ev.Passed,
-    evidence_level=@ev.L1,
+    result~,
+    evidence_level~,
     tree~,
     dirty_count=0,
     row~,
@@ -316,7 +324,7 @@ fn q14_wb_make_stage_gate_receipt(
     per_goal_axioms=[],
     named_assumptions=[],
     issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
-    provenance=q14_wb_prov(tool),
+    provenance=prov,
     extensions=exts,
     parent_digests=[parent_digest],
     gate_binding=Some({
@@ -954,7 +962,21 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
   let mut parent_env = ro_env
   for st in v1_crypto_six_stage_ids() {
     let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
-    let stage_ev = q14_wb_sha64("crypto-pack-evidence:" + st)
+    let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+    let stage_ev = q14_wb_make_stage_evidence_receipt(
+      st,
+      tree,
+      tc_dig,
+      att,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      bk,
+      tl,
+      [pack_rd],
+      lvl,
+      res_st,
+    )
     let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
       st,
       parent,
@@ -969,6 +991,8 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
       backend=bk,
       tool=tl,
       reads=[pack_rd],
+      evidence_level=lvl,
+      result=res_st,
     )
     subs.push({
       stage_id: st,
@@ -1077,7 +1101,21 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
   let mut parent_env = ro_env
   for st in v1_noncrypto_stage1to4_ids() {
     let (bk, tl) = q14_wb_stage_backend_tool_noncrypto(st)
-    let stage_ev = q14_wb_sha64("noncrypto-evidence:" + st)
+    let (lvl, res_st) = q14_wb_stage_floor_noncrypto(st)
+    let stage_ev = q14_wb_make_stage_evidence_receipt(
+      st,
+      tree,
+      tc_dig,
+      att,
+      "selune/silverfire_noncrypto",
+      subj_sha,
+      ro_env,
+      bk,
+      tl,
+      [subj_rd],
+      lvl,
+      res_st,
+    )
     let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
       st,
       parent,
@@ -1092,6 +1130,8 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
       backend=bk,
       tool=tl,
       reads=[subj_rd],
+      evidence_level=lvl,
+      result=res_st,
     )
     subs.push({
       stage_id: st,
@@ -2057,5 +2097,492 @@ test "W4-02 r3: reject Q14-14 ['moon','version'], Q14-15 ['moon','version'], Q01
     fg_bad_ver.reasons
     .iter()
     .any(fn(r) { r.contains("Q14-04[unbound-obligation-receipt]") }),
+  )
+}
+
+///|
+fn q14_wb_stage_floor_crypto(stage_id : String) -> (@ev.EvidenceLevel, @ev.EvidenceStatus) {
+  match stage_id {
+    "stage-3" | "stage-4a" | "stage-5" => (@ev.L2, @ev.Proved)
+    _ => (@ev.L1, @ev.Passed)
+  }
+}
+
+///|
+fn q14_wb_stage_floor_noncrypto(stage_id : String) -> (@ev.EvidenceLevel, @ev.EvidenceStatus) {
+  match stage_id {
+    "stage-3" | "stage-4a" => (@ev.L2, @ev.Proved)
+    _ => (@ev.L1, @ev.Passed)
+  }
+}
+
+///|
+fn q14_wb_make_stage_evidence_receipt(
+  stage_id : String,
+  tree : String,
+  tc_digest : String,
+  att : @ev.AttachmentStore,
+  subject_id : String,
+  subject_sha256 : String,
+  run_open_env : String,
+  backend : String,
+  tool : String,
+  reads : Array[@ev.ReadEntry],
+  evidence_level : @ev.EvidenceLevel,
+  result : @ev.EvidenceStatus,
+  command? : Array[String] = [],
+) -> String {
+  let cmd = if command.is_empty() { [tool, "verify", stage_id] } else { command }
+  let r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result~,
+    evidence_level~,
+    tree~,
+    dirty_count=0,
+    row="STAGE-EV-" + stage_id,
+    method_name="stage-evidence",
+    backend~,
+    checker_digest=q14_wb_sha64("stage-checker-" + stage_id),
+    toolchain_digest=tc_digest,
+    limits=q14_wb_limits(),
+    reads~,
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_wb_prov(tool), command: cmd },
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
+      { key: "x-stage.subject-id", value: @ev.ExtString(subject_id) },
+      { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
+      { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
+    ],
+  ).unwrap()
+  let raw = r.to_canonical_bytes()
+  let ev_sha = @ev.sha256_bytes_hex(raw)
+  att.put_unverified_raw(ev_sha, raw)
+  ev_sha
+}
+
+///|
+test "W4-04 r3: reject L1 stage floor bypass, Stage 5 jasmin2ec extraction-only tool, missing stage Evidence bytes, and unverified/version-only stage Evidence" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("a")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-w404-r3")
+  let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+  )
+  let pack_json =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "selune-crypto-mt",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "evidence_kinds": [
+    #|    { "name": "x-ecdsa.mt-parity", "backend": "differential-test", "level": "L0", "compatible_lanes": ["sim-parity"] },
+    #|    { "name": "x-ecdsa.mt-cbmc", "backend": "cbmc", "level": "L1", "compatible_lanes": ["cbmc"] },
+    #|    { "name": "x-ecdsa.mt-stage3-prove", "backend": "moon_prove", "level": "L2", "compatible_lanes": ["moon-prove"] },
+    #|    { "name": "x-ecdsa.mt-stage5-ec", "backend": "easycrypt", "level": "L2", "compatible_lanes": ["easycrypt"] },
+    #|    { "name": "x-ecdsa.mt-stage6-bench", "backend": "benchmark", "level": "L0", "compatible_lanes": ["benchmark"] }
+    #|  ],
+    #|  "gates": [
+    #|    { "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-parity"] },
+    #|    { "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "required_evidence_kinds": ["x-ecdsa.mt-cbmc"] },
+    #|    { "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] },
+    #|    { "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage5-ec"] },
+    #|    { "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] }
+    #|  ],
+    #|  "pipeline_stages": [
+    #|    { "stage_id": "stage-1", "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "parent_stage": "run-open", "required": true },
+    #|    { "stage_id": "stage-2", "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "parent_stage": "stage-1", "required": true },
+    #|    { "stage_id": "stage-3", "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-2", "required": true },
+    #|    { "stage_id": "stage-4a", "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-3", "required": true },
+    #|    { "stage_id": "stage-4b", "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-4a", "required": true },
+    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true },
+    #|    { "stage_id": "stage-6", "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-5", "required": true }
+    #|  ]
+    #|}
+  let rs = @ev.ReadStore::new()
+  let pack_rd = rs.store_utf8(path="crypto-domain-pack.json", pack_json)
+  let pack_sha = compute_v1_crypto_pack_subject_digest(pack_json)
+
+  // Reproducer 1 (Astra): ALL stages at L1 (with real L1 Evidence receipts in AttachmentStore) -> MUST FAIL with Q14-07[stage-level-floor-not-met]
+  let subs_all_l1 : Array[V1StageReceiptSubmission] = []
+  let mut p1 = ro_dig
+  let mut p1_env = ro_env
+  for st in v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+    let ev_sha = q14_wb_make_stage_evidence_receipt(
+      st,
+      tree,
+      tc_dig,
+      att,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      bk,
+      tl,
+      [pack_rd],
+      @ev.L1,
+      @ev.Passed,
+    )
+    let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+      st,
+      p1,
+      ev_sha,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune-crypto-mt",
+      subject_sha256=pack_sha,
+      run_open_env=ro_env,
+      parent_env=p1_env,
+      backend=bk,
+      tool=tl,
+      reads=[pack_rd],
+    )
+    subs_all_l1.push({ stage_id: st, receipt_bytes: raw, expected_envelope_sha256: env })
+    p1 = dig
+    p1_env = env
+  }
+  let res_l1 = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    subs_all_l1,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_l1.ok)
+  assert_true(
+    res_l1.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-level-floor-not-met]") }),
+  )
+
+  // Reproducer 2 (Astra): Stage 5 tool == "jasmin2ec" (extraction alone) -> MUST FAIL with Q14-07[stage-tool-backend-mismatch]
+  let subs_j2ec : Array[V1StageReceiptSubmission] = []
+  let mut p2 = ro_dig
+  let mut p2_env = ro_env
+  for st in v1_crypto_six_stage_ids() {
+    let (bk, base_tl) = q14_wb_stage_backend_tool_crypto(st)
+    let tl = if st == "stage-5" { "jasmin2ec" } else { base_tl }
+    let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+    let ev_sha = q14_wb_make_stage_evidence_receipt(
+      st,
+      tree,
+      tc_dig,
+      att,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      bk,
+      tl,
+      [pack_rd],
+      lvl,
+      res_st,
+    )
+    let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+      st,
+      p2,
+      ev_sha,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune-crypto-mt",
+      subject_sha256=pack_sha,
+      run_open_env=ro_env,
+      parent_env=p2_env,
+      backend=bk,
+      tool=tl,
+      reads=[pack_rd],
+      evidence_level=lvl,
+      result=res_st,
+    )
+    subs_j2ec.push({ stage_id: st, receipt_bytes: raw, expected_envelope_sha256: env })
+    p2 = dig
+    p2_env = env
+  }
+  let res_j2ec = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    subs_j2ec,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_j2ec.ok)
+  assert_true(
+    res_j2ec.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-tool-backend-mismatch]") }),
+  )
+
+  // Reproducer 3 (Astra): arbitrary label hash (missing stage Evidence bytes in AttachmentStore) -> MUST FAIL with Q14-07[missing-stage-evidence-bytes]
+  let subs_no_ev : Array[V1StageReceiptSubmission] = []
+  let mut p3 = ro_dig
+  let mut p3_env = ro_env
+  for st in v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+    let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+    let fake_ev_sha = q14_wb_sha64("arbitrary-unbacked-label:" + st)
+    let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+      st,
+      p3,
+      fake_ev_sha,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune-crypto-mt",
+      subject_sha256=pack_sha,
+      run_open_env=ro_env,
+      parent_env=p3_env,
+      backend=bk,
+      tool=tl,
+      reads=[pack_rd],
+      evidence_level=lvl,
+      result=res_st,
+    )
+    subs_no_ev.push({ stage_id: st, receipt_bytes: raw, expected_envelope_sha256: env })
+    p3 = dig
+    p3_env = env
+  }
+  let res_no_ev = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    subs_no_ev,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_no_ev.ok)
+  assert_true(
+    res_no_ev.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[missing-stage-evidence-bytes]") }),
+  )
+
+  // Reproducer 4: garbage non-receipt bytes stored under ev_sha -> MUST FAIL with Q14-07[unverified-stage-evidence]
+  let garbage_raw = @utf8.encode("{\"not\":\"a-receipt\"}")
+  let garbage_sha = @ev.sha256_bytes_hex(garbage_raw)
+  att.put_unverified_raw(garbage_sha, garbage_raw)
+  let subs_garbage : Array[V1StageReceiptSubmission] = []
+  let mut p4 = ro_dig
+  let mut p4_env = ro_env
+  for st in v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+    let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+    let ev_sha = if st == "stage-5" {
+      garbage_sha
+    } else {
+      q14_wb_make_stage_evidence_receipt(
+        st,
+        tree,
+        tc_dig,
+        att,
+        "selune-crypto-mt",
+        pack_sha,
+        ro_env,
+        bk,
+        tl,
+        [pack_rd],
+        lvl,
+        res_st,
+      )
+    }
+    let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+      st,
+      p4,
+      ev_sha,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune-crypto-mt",
+      subject_sha256=pack_sha,
+      run_open_env=ro_env,
+      parent_env=p4_env,
+      backend=bk,
+      tool=tl,
+      reads=[pack_rd],
+      evidence_level=lvl,
+      result=res_st,
+    )
+    subs_garbage.push({ stage_id: st, receipt_bytes: raw, expected_envelope_sha256: env })
+    p4 = dig
+    p4_env = env
+  }
+  let res_garbage = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    subs_garbage,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_garbage.ok)
+  assert_true(
+    res_garbage.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[unverified-stage-evidence]") }),
+  )
+
+  // Reproducer 5: non-crypto stage-3 at L1 (below L2+Proved floor) -> MUST FAIL with Q14-08[stage-level-floor-not-met]
+  let nc_ex : V1ModuleGraphNode = {
+    rel_dir: "examples/silverfire-noncrypto",
+    module_name: "selune/silverfire_noncrypto",
+    moon_mod_content: "name = \"selune/silverfire_noncrypto\"\nversion = \"1.0.0\"\n",
+    moon_work_content: "",
+    moon_pkg_contents: ["proof_enabled = true\n"],
+  }
+  let nc_subj_bytes = compute_v1_noncrypto_subject_manifest_bytes(nc_ex)
+  let nc_subj_rd = rs.store_bytes(path="subject-manifest", nc_subj_bytes)
+  let nc_subj_sha = compute_v1_noncrypto_subject_digest(nc_ex)
+  let subs_nc_l1 : Array[V1StageReceiptSubmission] = []
+  let mut p5 = ro_dig
+  let mut p5_env = ro_env
+  for st in v1_noncrypto_stage1to4_ids() {
+    let (bk, tl) = q14_wb_stage_backend_tool_noncrypto(st)
+    let (base_lvl, base_res) = q14_wb_stage_floor_noncrypto(st)
+    let (lvl, res_st) = if st == "stage-3" {
+      (@ev.L1, @ev.Passed)
+    } else {
+      (base_lvl, base_res)
+    }
+    let ev_sha = q14_wb_make_stage_evidence_receipt(
+      st,
+      tree,
+      tc_dig,
+      att,
+      "selune/silverfire_noncrypto",
+      nc_subj_sha,
+      ro_env,
+      bk,
+      tl,
+      [nc_subj_rd],
+      lvl,
+      res_st,
+    )
+    let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+      st,
+      p5,
+      ev_sha,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune/silverfire_noncrypto",
+      subject_sha256=nc_subj_sha,
+      run_open_env=ro_env,
+      parent_env=p5_env,
+      backend=bk,
+      tool=tl,
+      reads=[nc_subj_rd],
+      evidence_level=lvl,
+      result=res_st,
+    )
+    subs_nc_l1.push({ stage_id: st, receipt_bytes: raw, expected_envelope_sha256: env })
+    p5 = dig
+    p5_env = env
+  }
+  let res_nc_l1 = check_v1_noncrypto_stages_1_to_4(
+    nc_ex,
+    Some(ro_raw),
+    ro_env,
+    subs_nc_l1,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_nc_l1.ok)
+  assert_true(
+    res_nc_l1.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-08[stage-level-floor-not-met]") }),
+  )
+
+  // Reproducer 6: version-only command ["easycrypt", "--version"] on Stage 5 Evidence receipt -> MUST FAIL!
+  let subs_ver_ev : Array[V1StageReceiptSubmission] = []
+  let mut p6 = ro_dig
+  let mut p6_env = ro_env
+  for st in v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+    let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+    let ev_cmd = if st == "stage-5" { ["easycrypt", "--version"] } else { [] }
+    let ev_sha = q14_wb_make_stage_evidence_receipt(
+      st,
+      tree,
+      tc_dig,
+      att,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      bk,
+      tl,
+      [pack_rd],
+      lvl,
+      res_st,
+      command=ev_cmd,
+    )
+    let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+      st,
+      p6,
+      ev_sha,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune-crypto-mt",
+      subject_sha256=pack_sha,
+      run_open_env=ro_env,
+      parent_env=p6_env,
+      backend=bk,
+      tool=tl,
+      reads=[pack_rd],
+      evidence_level=lvl,
+      result=res_st,
+    )
+    subs_ver_ev.push({ stage_id: st, receipt_bytes: raw, expected_envelope_sha256: env })
+    p6 = dig
+    p6_env = env
+  }
+  let res_ver_ev = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    subs_ver_ev,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_ver_ev.ok)
+  assert_true(
+    res_ver_ev.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-tool-backend-mismatch]") }),
   )
 }

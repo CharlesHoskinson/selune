@@ -2077,7 +2077,7 @@ pub fn v1_noncrypto_stage_required_backend(stage_id : String) -> String {
 
 ///|
 fn q14_tool_matches_stage_backend(tool : String, backend : String) -> Bool {
-  let t = tool.trim().to_owned().to_lower()
+  let t = q14_basename(tool).to_lower()
   let b = backend.trim().to_owned().to_lower()
   if t == "" || b == "" || q14_is_generic_dummy_token(t) {
     return false
@@ -2093,16 +2093,94 @@ fn q14_tool_matches_stage_backend(tool : String, backend : String) -> Bool {
       t == "moon" || t == "moon-prove" || t == "moon_prove"
     "moon-test" => t == "moon" || t == "moon-test"
     "mars1" => t == "mars1"
-    "easycrypt" => t == "easycrypt" || t == "jasmin2ec"
+    // W4-04: Extraction alone (jasmin2ec) MUST NEVER satisfy Stage 5 easycrypt!
+    "easycrypt" => t == "easycrypt"
     "benchmark" => t == "sfmt_bench" || t == "benchmark" || t == "moon"
     _ => t == b
   }
 }
 
 ///|
+fn q14_stage_command_valid(cmd : Array[String], tool : String) -> Bool {
+  let tokens = q14_clean_argv(cmd)
+  if tokens.length() < 2 {
+    return false
+  }
+  if q14_has_version_or_help_token(tokens) {
+    return false
+  }
+  let t_base = q14_basename(tool).to_lower()
+  let c0_base = q14_basename(tokens[0]).to_lower()
+  t_base != "" && !q14_is_generic_dummy_token(t_base) && c0_base == t_base
+}
+
+///|
+fn q14_checker_level_to_ev_level(lvl : EvidenceLevel) -> @ev.EvidenceLevel {
+  match lvl {
+    L0 => @ev.L0
+    L1 => @ev.L1
+    L2 => @ev.L2
+    L3 => @ev.L3
+  }
+}
+
+///|
+fn q14_max_ev_level(
+  a : @ev.EvidenceLevel,
+  b : @ev.EvidenceLevel,
+) -> @ev.EvidenceLevel {
+  if a.to_rank() >= b.to_rank() {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+fn q14_builtin_crypto_stage_floor(stage_id : String) -> @ev.EvidenceLevel {
+  match stage_id {
+    "stage-1" => @ev.L1
+    "stage-2" => @ev.L1
+    "stage-3" => @ev.L2
+    "stage-4a" => @ev.L2
+    "stage-4b" => @ev.L1
+    "stage-5" => @ev.L2
+    "stage-6" => @ev.L1
+    _ => @ev.L1
+  }
+}
+
+///|
+fn q14_builtin_noncrypto_stage_floor(stage_id : String) -> @ev.EvidenceLevel {
+  match stage_id {
+    "stage-1" => @ev.L1
+    "stage-2" => @ev.L1
+    "stage-3" => @ev.L2
+    "stage-4a" => @ev.L2
+    "stage-4b" => @ev.L1
+    _ => @ev.L1
+  }
+}
+
+///|
+fn q14_meets_stage_floor(
+  level : @ev.EvidenceLevel,
+  result : @ev.EvidenceStatus,
+  floor : @ev.EvidenceLevel,
+) -> Bool {
+  let level_ok = level.to_rank() >= floor.to_rank()
+  let status_ok = if floor.to_rank() >= @ev.L2.to_rank() {
+    result == @ev.Proved
+  } else {
+    result == @ev.Passed || result == @ev.Proved
+  }
+  level_ok && status_ok
+}
+
+///|
 fn q14_parse_pack_pipeline_stages(
   pack_json : String,
-) -> Result[Array[(String, String, String)], String] {
+) -> Result[Array[(String, String, String, @ev.EvidenceLevel?)], String] {
   let j = @json.parse(pack_json, reject_duplicate_keys=true) catch {
     e => return Err("Q14-07[incomplete-stage-chain]: invalid JSON: " + e.to_string())
   }
@@ -2113,6 +2191,32 @@ fn q14_parse_pack_pipeline_stages(
         "Q14-07[incomplete-stage-chain]: domain pack root must be JSON object",
       )
   }
+  let gate_floors : Map[String, @ev.EvidenceLevel] = Map([])
+  match root.get("gates") {
+    Some(Array(gates_arr)) =>
+      for g_item in gates_arr {
+        match g_item {
+          Object(gobj) =>
+            match gobj.get("gate_id") {
+              Some(String(gid)) =>
+                match gobj.get("lattice_floor") {
+                  Some(String(fstr)) =>
+                    match parse_evidence_level(fstr.trim().to_owned()) {
+                      Some(fl) =>
+                        gate_floors[gid.trim().to_owned()] = q14_checker_level_to_ev_level(
+                          fl,
+                        )
+                      None => ()
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
   let arr = match root.get("pipeline_stages") {
     Some(Array(xs)) => xs
     _ =>
@@ -2120,7 +2224,7 @@ fn q14_parse_pack_pipeline_stages(
         "Q14-07[incomplete-stage-chain]: domain pack omits 'pipeline_stages' 6-stage wireup",
       )
   }
-  let out : Array[(String, String, String)] = []
+  let out : Array[(String, String, String, @ev.EvidenceLevel?)] = []
   let seen_stage_ids : Map[String, Bool] = Map([])
   for item in arr {
     let obj = match item {
@@ -2149,7 +2253,12 @@ fn q14_parse_pack_pipeline_stages(
       Some(String(s)) => s.trim().to_owned()
       _ => ""
     }
+    let gate_id = match obj.get("gate_id") {
+      Some(String(s)) => s.trim().to_owned()
+      _ => ""
+    }
     let mut stage_backend = ""
+    let mut parsed_floor : @ev.EvidenceLevel? = None
     match obj.get("backend") {
       Some(String(bname)) => {
         stage_backend = bname.trim().to_owned()
@@ -2185,6 +2294,7 @@ fn q14_parse_pack_pipeline_stages(
                         "' exceeds backend cap or claims forbidden L3",
                       )
                     }
+                    parsed_floor = Some(q14_checker_level_to_ev_level(fl))
                   }
                 }
               _ => ()
@@ -2193,12 +2303,22 @@ fn q14_parse_pack_pipeline_stages(
       }
       _ => ()
     }
+    if gate_id != "" {
+      match gate_floors.get(gate_id) {
+        Some(gf) =>
+          parsed_floor = match parsed_floor {
+            Some(pf) => Some(q14_max_ev_level(pf, gf))
+            None => Some(gf)
+          }
+        None => ()
+      }
+    }
     let req = match obj.get("required") {
       Some(False) => false
       _ => true
     }
     if req {
-      out.push((stage_id, parent_stage, stage_backend))
+      out.push((stage_id, parent_stage, stage_backend, parsed_floor))
     }
   }
   Ok(out)
@@ -2212,6 +2332,7 @@ fn q14_verify_stage_receipt_chain(
   expected_subject_id : String,
   expected_subject_sha256 : String,
   expected_stage_backends : Map[String, String],
+  expected_stage_floors : Map[String, @ev.EvidenceLevel],
   run_open_receipt_bytes : Bytes?,
   expected_run_open_envelope_sha256 : String,
   stage_receipts : Array[V1StageReceiptSubmission],
@@ -2545,7 +2666,32 @@ fn q14_verify_stage_receipt_chain(
           )
         }
 
-        // Required backend & tool for this stage
+        // Required stage assurance floor, backend/tool, and non-version command on Gate
+        let stage_floor = expected_stage_floors
+          .get(sub.stage_id)
+          .unwrap_or(@ev.L1)
+        if !q14_meets_stage_floor(r.evidence_level(), r.result(), stage_floor) {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[stage-level-floor-not-met]: stage '" +
+            sub.stage_id +
+            "' gate receipt has level='" +
+            r.evidence_level().as_str() +
+            "' result='" +
+            r.result().as_str() +
+            "' (requires >= '" +
+            stage_floor.as_str() +
+            "'" +
+            (if stage_floor.to_rank() >= @ev.L2.to_rank() {
+              " and result=='proved'"
+            } else {
+              ""
+            }) +
+            ")",
+          )
+        }
+
         let req_backend = expected_stage_backends
           .get(sub.stage_id)
           .unwrap_or("")
@@ -2553,12 +2699,11 @@ fn q14_verify_stage_receipt_chain(
           .to_owned()
         if req_backend != "" {
           if r.backend() != req_backend ||
-            !q14_tool_matches_stage_backend(r.provenance().tool, req_backend) ||
-            r.provenance().command.is_empty() {
+            !q14_tool_matches_stage_backend(r.provenance().tool, req_backend) {
             stage_binding_ok = false
             reasons.push(
               diag_code_id +
-              "[stage-backend-mismatch]: stage '" +
+              "[stage-tool-backend-mismatch]: stage '" +
               sub.stage_id +
               "' requires backend '" +
               req_backend +
@@ -2568,6 +2713,193 @@ fn q14_verify_stage_receipt_chain(
               r.provenance().tool +
               "'",
             )
+          }
+        }
+        if !q14_stage_command_valid(r.provenance().command, r.provenance().tool) {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[stage-tool-backend-mismatch]: stage '" +
+            sub.stage_id +
+            "' gate receipt has empty, version/help-only, or tool-mismatched provenance.command",
+          )
+        }
+
+        // W4-04 r3: Independently resolve & verify stage Evidence receipt in AttachmentStore!
+        if @ev.is_raw_sha256_hex(stage_ev_sha) {
+          match attachment_store.get_raw(stage_ev_sha) {
+            None => {
+              stage_binding_ok = false
+              reasons.push(
+                diag_code_id +
+                "[missing-stage-evidence-bytes]: stage '" +
+                sub.stage_id +
+                "' x-stage.evidence-sha256 '" +
+                stage_ev_sha +
+                "' has no canonical Evidence receipt bytes in AttachmentStore",
+              )
+            }
+            Some(ev_raw) =>
+              match
+                gate_verifier.ingest_receipt_bytes(
+                  ev_raw,
+                  attachment_store~,
+                  expected_envelope_sha256=stage_ev_sha,
+                  read_store~,
+                ) {
+                Err(ev_err) => {
+                  stage_binding_ok = false
+                  reasons.push(
+                    diag_code_id +
+                    "[unverified-stage-evidence]: GateVerifier rejected stage '" +
+                    sub.stage_id +
+                    "' Evidence receipt '" +
+                    stage_ev_sha +
+                    "': " +
+                    @debug.to_string(ev_err),
+                  )
+                }
+                Ok(ev_vr) => {
+                  let ev_r = ev_vr.receipt()
+                  if ev_r.kind() != @ev.Evidence {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[unverified-stage-evidence]: stage '" +
+                      sub.stage_id +
+                      "' bound receipt '" +
+                      stage_ev_sha +
+                      "' must have kind=='evidence', got '" +
+                      ev_r.kind().as_str() +
+                      "'",
+                    )
+                  }
+                  if ev_r.issuer().role != @ev.BackendLane {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[unverified-stage-evidence]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt must be issued by a trusted BackendLane issuer",
+                    )
+                  }
+                  if ev_r.tree() != expected_tree_oid ||
+                    ev_r.dirty_count() != 0 ||
+                    ev_r.toolchain_digest() != expected_toolchain_digest ||
+                    ev_r.provenance().exit_code != 0 {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[unverified-stage-evidence]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt failed tree/dirty/toolchain/exit_code==0 binding",
+                    )
+                  }
+                  if !q14_meets_stage_floor(
+                      ev_r.evidence_level(),
+                      ev_r.result(),
+                      stage_floor,
+                    ) {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[stage-level-floor-not-met]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt has level='" +
+                      ev_r.evidence_level().as_str() +
+                      "' result='" +
+                      ev_r.result().as_str() +
+                      "' (requires >= '" +
+                      stage_floor.as_str() +
+                      "'" +
+                      (if stage_floor.to_rank() >= @ev.L2.to_rank() {
+                        " and result=='proved'"
+                      } else {
+                        ""
+                      }) +
+                      ")",
+                    )
+                  }
+                  if req_backend != "" {
+                    if ev_r.backend() != req_backend ||
+                      !q14_tool_matches_stage_backend(
+                        ev_r.provenance().tool,
+                        req_backend,
+                      ) {
+                      stage_binding_ok = false
+                      reasons.push(
+                        diag_code_id +
+                        "[stage-tool-backend-mismatch]: stage '" +
+                        sub.stage_id +
+                        "' Evidence receipt requires backend '" +
+                        req_backend +
+                        "' with matching tool, got backend='" +
+                        ev_r.backend() +
+                        "' tool='" +
+                        ev_r.provenance().tool +
+                        "'",
+                      )
+                    }
+                  }
+                  if !q14_stage_command_valid(
+                      ev_r.provenance().command,
+                      ev_r.provenance().tool,
+                    ) {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[stage-tool-backend-mismatch]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt has empty, version/help-only, or tool-mismatched provenance.command",
+                    )
+                  }
+                  let mut ev_has_subj_read = false
+                  for rd in ev_r.reads() {
+                    if q14_normalize_sha256(rd.sha256) == norm_subject_sha {
+                      ev_has_subj_read = true
+                    }
+                  }
+                  if !q14_reads_valid_nonempty(ev_r.reads()) || !ev_has_subj_read {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[unverified-stage-evidence]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt lacks ReadStore-verified non-empty reads containing subject digest '" +
+                      norm_subject_sha +
+                      "'",
+                    )
+                  }
+                  let ev_stage_ext = q14_ext_string(ev_r, "x-pipeline.stage")
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned()
+                  let ev_subj_id = q14_ext_string(ev_r, "x-stage.subject-id")
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned()
+                  let ev_subj_sha = q14_normalize_sha256(
+                    q14_ext_string(ev_r, "x-stage.subject-sha256").unwrap_or(""),
+                  )
+                  let ev_ro_env = q14_normalize_sha256(
+                    q14_ext_string(ev_r, "x-stage.run-open-envelope").unwrap_or(
+                      "",
+                    ),
+                  )
+                  if ev_stage_ext != sub.stage_id ||
+                    ev_subj_id != expected_subject_id ||
+                    ev_subj_sha != norm_subject_sha ||
+                    ev_ro_env != norm_ro_env {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[unverified-stage-evidence]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt extensions (stage/subject/run-open) do not match Gate receipt binding",
+                    )
+                  }
+                }
+              }
           }
         }
 
@@ -2672,14 +3004,23 @@ pub fn check_v1_crypto_pack_six_stages(
   let declared_stages : Array[String] = []
   let declared_parents : Map[String, String] = Map([])
   let declared_backends : Map[String, String] = Map([])
+  let declared_floors : Map[String, @ev.EvidenceLevel] = Map([])
+  for sid in v1_crypto_six_stage_ids() {
+    declared_floors[sid] = q14_builtin_crypto_stage_floor(sid)
+  }
   match q14_parse_pack_pipeline_stages(pack_json) {
     Ok(entries) =>
-      for triple in entries {
-        let (sid, parent, bk) = triple
+      for quad in entries {
+        let (sid, parent, bk, floor_opt) = quad
         q14_push_unique(declared_stages, sid)
         declared_parents[sid] = parent
         if bk != "" {
           declared_backends[sid] = bk
+        }
+        let base_floor = q14_builtin_crypto_stage_floor(sid)
+        declared_floors[sid] = match floor_opt {
+          Some(fl) => q14_max_ev_level(base_floor, fl)
+          None => base_floor
         }
       }
     Err(e) => reasons.push(e)
@@ -2721,6 +3062,7 @@ pub fn check_v1_crypto_pack_six_stages(
     pack_name,
     pack_subject_sha,
     declared_backends,
+    declared_floors,
     run_open_receipt_bytes,
     expected_run_open_envelope_sha256,
     stage_receipts,
@@ -2849,8 +3191,10 @@ pub fn check_v1_noncrypto_stages_1_to_4(
     source_files~,
   )
   let stage_backends : Map[String, String] = Map([])
+  let stage_floors : Map[String, @ev.EvidenceLevel] = Map([])
   for sid in v1_noncrypto_stage1to4_ids() {
     stage_backends[sid] = v1_noncrypto_stage_required_backend(sid)
+    stage_floors[sid] = q14_builtin_noncrypto_stage_floor(sid)
   }
 
   let (verified_stages, missing_stages, chain_ok, chain_reasons) = q14_verify_stage_receipt_chain(
@@ -2860,6 +3204,7 @@ pub fn check_v1_noncrypto_stages_1_to_4(
     subject_id,
     subject_sha,
     stage_backends,
+    stage_floors,
     run_open_receipt_bytes,
     expected_run_open_envelope_sha256,
     stage_receipts,

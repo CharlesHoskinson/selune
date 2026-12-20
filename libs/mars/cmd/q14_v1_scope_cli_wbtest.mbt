@@ -128,6 +128,74 @@ fn q14_cli_wb_noncrypto_backend_tool(stage_id : String) -> (String, String) {
 }
 
 ///|
+fn q14_cli_wb_crypto_stage_floor(
+  stage_id : String,
+) -> (@ev.EvidenceLevel, @ev.EvidenceStatus) {
+  match stage_id {
+    "stage-3" | "stage-4a" | "stage-5" => (@ev.L2, @ev.Proved)
+    _ => (@ev.L1, @ev.Passed)
+  }
+}
+
+///|
+fn q14_cli_wb_noncrypto_stage_floor(
+  stage_id : String,
+) -> (@ev.EvidenceLevel, @ev.EvidenceStatus) {
+  match stage_id {
+    "stage-3" | "stage-4a" => (@ev.L2, @ev.Proved)
+    _ => (@ev.L1, @ev.Passed)
+  }
+}
+
+///|
+fn q14_cli_wb_write_stage_evidence(
+  att_dir : String,
+  stage_id : String,
+  tree : String,
+  tc_dig : String,
+  subject_id : String,
+  subject_sha256 : String,
+  run_open_env : String,
+  backend : String,
+  tool : String,
+  read_path : String,
+  evidence_level : @ev.EvidenceLevel,
+  result : @ev.EvidenceStatus,
+) -> String {
+  let r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result~,
+    evidence_level~,
+    tree~,
+    dirty_count=0,
+    row="STAGE-EV-" + stage_id,
+    method_name="stage-evidence",
+    backend~,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli-ev-" + stage_id),
+    toolchain_digest=tc_dig,
+    limits=q14_cli_wb_limits(),
+    reads=[{ path: read_path, sha256: subject_sha256 }],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_cli_wb_prov(tool), command: [tool, "verify", stage_id] },
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
+      { key: "x-stage.subject-id", value: @ev.ExtString(subject_id) },
+      { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
+      { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
+    ],
+  ).unwrap()
+  let raw = r.to_canonical_bytes()
+  let ev_sha = @ev.sha256_bytes_hex(raw)
+  @fs.write_bytes_to_file(att_dir + "/" + ev_sha + ".bin", raw) catch {
+    _ => ()
+  }
+  ev_sha
+}
+
+///|
 fn q14_cli_wb_write_stage_gate(
   out_dir : String,
   att_dir : String,
@@ -144,6 +212,8 @@ fn q14_cli_wb_write_stage_gate(
   backend : String,
   tool : String,
   read_path : String,
+  evidence_level? : @ev.EvidenceLevel = @ev.L1,
+  result? : @ev.EvidenceStatus = @ev.Passed,
 ) -> (String, String, String) {
   let row = "STAGE-" + stage_id
   let report_bytes = @utf8.encode(
@@ -170,8 +240,8 @@ fn q14_cli_wb_write_stage_gate(
   }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Gate,
-    result=@ev.Passed,
-    evidence_level=@ev.L1,
+    result~,
+    evidence_level~,
     tree~,
     dirty_count=0,
     row~,
@@ -702,7 +772,21 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
   let mut parent_env = ro_env
   for st in @checker.v1_crypto_six_stage_ids() {
     let (bk, tl) = q14_cli_wb_crypto_backend_tool(st)
-    let ev_dig = @ev.sha256_utf8_hex("crypto-pack-stage-evidence:" + st)
+    let (lvl, res_st) = q14_cli_wb_crypto_stage_floor(st)
+    let ev_dig = q14_cli_wb_write_stage_evidence(
+      att_dir,
+      st,
+      tree,
+      tc_dig,
+      "selune-crypto-mt",
+      pack_sha_live,
+      ro_env,
+      bk,
+      tl,
+      "crypto-domain-pack.json",
+      lvl,
+      res_st,
+    )
     let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
       stages_dir,
       att_dir,
@@ -719,6 +803,8 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
       bk,
       tl,
       "crypto-domain-pack.json",
+      evidence_level=lvl,
+      result=res_st,
     )
     let triple = st + "=" + sp + "=" + senv
     stage_triples.push(triple)
@@ -755,7 +841,21 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
   let mut nc_parent_env = ro_env
   for st in @checker.v1_noncrypto_stage1to4_ids() {
     let (bk, tl) = q14_cli_wb_noncrypto_backend_tool(st)
-    let ev_dig = @ev.sha256_utf8_hex("noncrypto-stage-evidence:" + st)
+    let (lvl, res_st) = q14_cli_wb_noncrypto_stage_floor(st)
+    let ev_dig = q14_cli_wb_write_stage_evidence(
+      att_dir,
+      st,
+      tree,
+      tc_dig,
+      nc_node_live.module_name,
+      nc_subj_sha,
+      ro_env,
+      bk,
+      tl,
+      "subject-manifest",
+      lvl,
+      res_st,
+    )
     let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
       stages_dir,
       att_dir,
@@ -772,6 +872,8 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
       bk,
       tl,
       "subject-manifest",
+      evidence_level=lvl,
+      result=res_st,
     )
     nc_triples.push(st + "=" + sp + "=" + senv)
     nc_parent = sdig
@@ -783,8 +885,8 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
     "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
     "../silverfire_mt/crypto-domain-pack.json", "--run-open", ro_path,
     "--expected-run-open-envelope", ro_env, "--trusted-issuer",
-    "coordinator:coord-v1", "--attachments-dir", att_dir, "--repo-root",
-    repo_dir,
+    "coordinator:coord-v1", "--trusted-issuer", "backend:lane-v1",
+    "--attachments-dir", att_dir, "--repo-root", repo_dir,
   ]
   for tr in stage_triples {
     args_q07_ok.push("--stage-receipt")
@@ -834,8 +936,8 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
     "mars1", "check-v1-scope", "--check-noncrypto-stages", "--package",
     "../../examples/silverfire-noncrypto", "--run-open", ro_path,
     "--expected-run-open-envelope", ro_env, "--trusted-issuer",
-    "coordinator:coord-v1", "--attachments-dir", att_dir, "--repo-root",
-    repo_dir,
+    "coordinator:coord-v1", "--trusted-issuer", "backend:lane-v1",
+    "--attachments-dir", att_dir, "--repo-root", repo_dir,
   ]
   for tr in nc_triples {
     args_q08_ok.push("--stage-receipt")
@@ -1682,4 +1784,206 @@ test "W4-03 r3 CLI: catch crypto import at depth 6 and depth 7 and fail closed a
   host_rm_rf(tmp66)
   assert_eq(rc66, 1)
   assert_true(out66.contains("Q14-11[incomplete-package-discovery]"))
+}
+
+///|
+test "W4-04 r3 CLI: reject all-L1 crypto chain, Stage 5 jasmin2ec extraction-only tool, and arbitrary missing stage Evidence bytes" {
+  let tmp = match host_mkdtemp("mars-w404-r3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let stages_dir = tmp + "/stages"
+  let att_dir = tmp + "/attachments"
+  ignore(run_capture(["mkdir", "-p", repo_dir, stages_dir, att_dir], ".", []))
+  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
+    repo_dir, "../../toolchain.lock",
+  )
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  issuers.register_backend_lane("lane-v1")
+  let ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree~,
+    toolchain_digest=tc_dig,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    row="RUN-OPEN-W404",
+    target="silverfire-v1.0.0",
+    claim="v1-stages-w404",
+    budget="fixed-budget",
+    min_requirements_sha256=@checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let ro_bytes = ro.to_canonical_bytes()
+  let ro_env = @ev.sha256_bytes_hex(ro_bytes)
+  let ro_path = tmp + "/run_open.json"
+  @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
+
+  let pack_path = "../silverfire_mt/crypto-domain-pack.json"
+  let pack_bytes = @fs.read_file_to_bytes(pack_path) catch { _ => b"" }
+  let pack_sha = @ev.sha256_bytes_hex(pack_bytes)
+
+  // 1. All-L1 chain -> FAIL with Q14-07[stage-level-floor-not-met]
+  let l1_triples : Array[String] = []
+  let mut p1 = ro.receipt_sha256()
+  let mut p1_env = ro_env
+  for st in @checker.v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_cli_wb_crypto_backend_tool(st)
+    let ev_dig = q14_cli_wb_write_stage_evidence(
+      att_dir,
+      st,
+      tree,
+      tc_dig,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      bk,
+      tl,
+      "crypto-domain-pack.json",
+      @ev.L1,
+      @ev.Passed,
+    )
+    let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
+      stages_dir,
+      att_dir,
+      "l1",
+      st,
+      p1,
+      ev_dig,
+      tree,
+      tc_dig,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      p1_env,
+      bk,
+      tl,
+      "crypto-domain-pack.json",
+      evidence_level=@ev.L1,
+      result=@ev.Passed,
+    )
+    l1_triples.push(st + "=" + sp + "=" + senv)
+    p1 = sdig
+    p1_env = senv
+  }
+  let args_l1 : Array[String] = [
+    "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
+    pack_path, "--run-open", ro_path, "--expected-run-open-envelope", ro_env,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--attachments-dir", att_dir, "--repo-root", repo_dir,
+  ]
+  for tr in l1_triples {
+    args_l1.push("--stage-receipt")
+    args_l1.push(tr)
+  }
+  let (rc_l1, out_l1) = exec_mars_inproc(args_l1)
+  assert_eq(rc_l1, 1)
+  assert_true(out_l1.contains("Q14-07[stage-level-floor-not-met]"))
+
+  // 2. Stage 5 tool == jasmin2ec -> FAIL with Q14-07[stage-tool-backend-mismatch]
+  let j2ec_triples : Array[String] = []
+  let mut p2 = ro.receipt_sha256()
+  let mut p2_env = ro_env
+  for st in @checker.v1_crypto_six_stage_ids() {
+    let (bk, base_tl) = q14_cli_wb_crypto_backend_tool(st)
+    let tl = if st == "stage-5" { "jasmin2ec" } else { base_tl }
+    let (lvl, res_st) = q14_cli_wb_crypto_stage_floor(st)
+    let ev_dig = q14_cli_wb_write_stage_evidence(
+      att_dir,
+      st,
+      tree,
+      tc_dig,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      bk,
+      tl,
+      "crypto-domain-pack.json",
+      lvl,
+      res_st,
+    )
+    let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
+      stages_dir,
+      att_dir,
+      "j2ec",
+      st,
+      p2,
+      ev_dig,
+      tree,
+      tc_dig,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      p2_env,
+      bk,
+      tl,
+      "crypto-domain-pack.json",
+      evidence_level=lvl,
+      result=res_st,
+    )
+    j2ec_triples.push(st + "=" + sp + "=" + senv)
+    p2 = sdig
+    p2_env = senv
+  }
+  let args_j2ec : Array[String] = [
+    "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
+    pack_path, "--run-open", ro_path, "--expected-run-open-envelope", ro_env,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--attachments-dir", att_dir, "--repo-root", repo_dir,
+  ]
+  for tr in j2ec_triples {
+    args_j2ec.push("--stage-receipt")
+    args_j2ec.push(tr)
+  }
+  let (rc_j2ec, out_j2ec) = exec_mars_inproc(args_j2ec)
+  assert_eq(rc_j2ec, 1)
+  assert_true(out_j2ec.contains("Q14-07[stage-tool-backend-mismatch]"))
+
+  // 3. Missing stage Evidence bytes (arbitrary label hash) -> FAIL with Q14-07[missing-stage-evidence-bytes]
+  let noev_triples : Array[String] = []
+  let mut p3 = ro.receipt_sha256()
+  let mut p3_env = ro_env
+  for st in @checker.v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_cli_wb_crypto_backend_tool(st)
+    let (lvl, res_st) = q14_cli_wb_crypto_stage_floor(st)
+    let fake_ev = @ev.sha256_utf8_hex("unbacked-label:" + st)
+    let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
+      stages_dir,
+      att_dir,
+      "noev",
+      st,
+      p3,
+      fake_ev,
+      tree,
+      tc_dig,
+      "selune-crypto-mt",
+      pack_sha,
+      ro_env,
+      p3_env,
+      bk,
+      tl,
+      "crypto-domain-pack.json",
+      evidence_level=lvl,
+      result=res_st,
+    )
+    noev_triples.push(st + "=" + sp + "=" + senv)
+    p3 = sdig
+    p3_env = senv
+  }
+  let args_noev : Array[String] = [
+    "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
+    pack_path, "--run-open", ro_path, "--expected-run-open-envelope", ro_env,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--attachments-dir", att_dir, "--repo-root", repo_dir,
+  ]
+  for tr in noev_triples {
+    args_noev.push("--stage-receipt")
+    args_noev.push(tr)
+  }
+  let (rc_noev, out_noev) = exec_mars_inproc(args_noev)
+  assert_eq(rc_noev, 1)
+  assert_true(out_noev.contains("Q14-07[missing-stage-evidence-bytes]"))
+  host_rm_rf(tmp)
 }
