@@ -108,7 +108,7 @@ Repo-wide `./bin/selune hygiene` is recorded honestly as **`failed`** solely bec
 
 ## 5. Verification & Reproducibility
 
-Run the fail-closed verifier (read-only, zero Python; `--verify` requires independent `--approved-base <40-hex>` and `--approved-run-id <run_id>` cross-checked against committed `coordinator/silverfire-v1/gameplan.json`, enforces per-tool checker-owned `approvedInputPath` pins, and independently replays all 10 installed tools live on every `--verify` invocation without any CLI/env bypass; `--live-tools` builds `mars1` and `selune_warden` with `moon build --frozen --deny-warn --target native --release` into an isolated temp slot bound to `(HEAD, HEAD^{tree}, sha256(bin))` with zero env-var overrides or `_build` mtime heuristics):
+Run the fail-closed verifier (read-only, zero Python; `--verify` and `verifyProvisionalRc` require independent `--approved-base <40-hex>` and `--approved-run-id <run_id>` cross-checked against committed `coordinator/silverfire-v1/gameplan.json`, enforce per-tool checker-owned `approvedInputPath` pins, and unconditionally complete all 10/10 live installed-tool replays with zero CLI, env, or internal test-hook bypasses; `--live-tools` builds `mars1` and `selune_warden` with `moon build --frozen --deny-warn --target native --release` into an isolated temp slot bound to `(HEAD, HEAD^{tree}, sha256(bin))` with zero env-var overrides or `_build` mtime heuristics):
 
 ```bash
 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \

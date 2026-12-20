@@ -619,6 +619,10 @@ const FORBIDDEN_DIRECT_REPLAY_FLAG_PREFIXES = [
   "--target-dir=",
 ];
 
+const MARS_SOURCE_PATHS = ["libs/mars", "libs/evidence", "vendor/moonbitlang_x"];
+
+let activeProcessToolCache = null;
+
 function createSharedToolCache() {
   let scratchRoot = null;
   const marsBins = new Map();
@@ -658,25 +662,69 @@ function getOrBuildMars1(repoRoot, sharedCache) {
       )}) and HEAD^{tree} (${String(tree)})`
     );
   }
-  const key = `${realRepoRoot}::${head}::${tree}`;
-  if (sharedCache && sharedCache.marsBins.has(key)) {
+
+  const sourceStatus = gitRun(realRepoRoot, [
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "--",
+    ...MARS_SOURCE_PATHS,
+  ]);
+  const marsSourcesClean =
+    sourceStatus.status === 0 && sourceStatus.stdout.trim().length === 0;
+  const marsTree = gitRevParse(realRepoRoot, "HEAD:libs/mars");
+  const evidenceTree = gitRevParse(realRepoRoot, "HEAD:libs/evidence");
+  const xTree = gitRevParse(realRepoRoot, "HEAD:vendor/moonbitlang_x");
+  const canShareBySourceTrees =
+    marsSourcesClean &&
+    Boolean(sharedCache) &&
+    Boolean(marsTree) &&
+    HEX40_RE.test(marsTree) &&
+    marsTree !== ZERO_HEX40 &&
+    Boolean(evidenceTree) &&
+    HEX40_RE.test(evidenceTree) &&
+    evidenceTree !== ZERO_HEX40 &&
+    Boolean(xTree) &&
+    HEX40_RE.test(xTree) &&
+    xTree !== ZERO_HEX40;
+
+  const key = canShareBySourceTrees
+    ? `mars-trees::${marsTree}::${evidenceTree}::${xTree}`
+    : null;
+  if (key && sharedCache.marsBins.has(key)) {
     const cached = sharedCache.marsBins.get(key);
-    if (fs.existsSync(cached.bin) && sha256File(cached.bin) === cached.sha256) {
+    if (
+      cached.marsTree === marsTree &&
+      cached.evidenceTree === evidenceTree &&
+      cached.xTree === xTree &&
+      fs.existsSync(cached.bin) &&
+      sha256File(cached.bin) === cached.sha256
+    ) {
       return cached;
     }
+    sharedCache.marsBins.delete(key);
   }
+
   const built = buildContentBoundToolBin({
     repoRoot: realRepoRoot,
     head,
     tree,
-    name: "mars1",
+    name: key ? "mars1" : `mars1-${crypto.randomBytes(6).toString("hex")}`,
     modRelDir: "libs/mars",
     pkgArg: "cmd",
     relCandidates: ["hoskinson/agentic_mars/cmd/cmd.exe", "cmd/cmd.exe"],
     scratchRoot: sharedCache.ensureScratchRoot(),
   });
-  sharedCache.marsBins.set(key, built);
-  return built;
+  const entry = {
+    ...built,
+    marsTree,
+    evidenceTree,
+    xTree,
+  };
+  if (key) {
+    sharedCache.marsBins.set(key, entry);
+  }
+  return entry;
 }
 
 function matchesSubmittedExcerpt(toolId, policy, submittedExcerpt, liveCombinedRaw) {
@@ -806,8 +854,6 @@ function replayInstalledToolRecord({
   record,
   repoRoot,
   inputAbsInRepo,
-  targetInputAbs,
-  inputOverridden,
   sharedCache,
 }) {
   const realRepoRoot = fs.realpathSync(repoRoot);
@@ -839,9 +885,6 @@ function replayInstalledToolRecord({
           return base !== "_build" && base !== ".mooncakes";
         },
       });
-      if (inputOverridden) {
-        fs.copyFileSync(targetInputAbs, path.join(tmpModDir, relFileInMod));
-      }
       res = runCmd(
         "moon",
         [
@@ -882,7 +925,7 @@ function replayInstalledToolRecord({
     try {
       const leanEnv = { ...cleanEnv };
       delete leanEnv.LEAN_PATH;
-      const leanSrc = fs.readFileSync(targetInputAbs, "utf8");
+      const leanSrc = fs.readFileSync(inputAbsInRepo, "utf8");
       if (/^\s*import\s+MarsAudit\b/m.test(leanSrc)) {
         const marsAuditAbs = path.join(realRepoRoot, "libs", "mars", "lean", "MarsAudit.lean");
         const marsAuditOlean = path.join(tmpDir, "MarsAudit.olean");
@@ -926,7 +969,7 @@ function replayInstalledToolRecord({
           "--stats",
           "-o",
           tmpOlean,
-          targetInputAbs,
+          inputAbsInRepo,
         ],
         { cwd: realRepoRoot, env: leanEnv, timeoutMs: 300000 }
       );
@@ -952,10 +995,7 @@ function replayInstalledToolRecord({
       };
     }
     const marsResolved = getOrBuildMars1(realRepoRoot, sharedCache);
-    const replayArgs = inputOverridden
-      ? rawArgs.map((tok) => (tok === record.input_path ? targetInputAbs : tok))
-      : rawArgs;
-    res = runCmd(marsResolved.bin, replayArgs, {
+    res = runCmd(marsResolved.bin, rawArgs, {
       cwd: realRepoRoot,
       env: cleanEnv,
       timeoutMs: 300000,
@@ -972,10 +1012,7 @@ function replayInstalledToolRecord({
         snippet: "",
       };
     }
-    const replayArgs = inputOverridden
-      ? rawArgs.map((tok) => (tok === record.input_path ? targetInputAbs : tok))
-      : rawArgs;
-    res = runCmd(record.executable, replayArgs, {
+    res = runCmd(record.executable, rawArgs, {
       cwd: realRepoRoot,
       env: cleanEnv,
       timeoutMs: 300000,
@@ -1381,7 +1418,8 @@ function verifyRepoEvidenceFile(repoRoot, evidenceRef) {
   return { ok: true, resolved: realTarget };
 }
 
-function validateManifest(manifest, repoRoot, defects, opts = {}) {
+function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
+  const replayTargets = [];
   if (!isPlainObject(manifest)) {
     addDefect(
       defects,
@@ -1389,7 +1427,7 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
       "provisional-rc-manifest.json must be a JSON object",
       "manifest"
     );
-    return;
+    return { replayTargets };
   }
 
   // 1. Schema, identity & provisional/no-release-credit invariants
@@ -2122,14 +2160,7 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
         seenInstalledEvidenceRefs.add(normEvRef);
         seenInstalledEvidenceRealPaths.add(evCheck.resolved);
 
-        // Internal-only selftest overlay (never exposed via CLI/env)
-        const targetRecordPath =
-          opts._selftestEvidenceOverrides instanceof Map &&
-          opts._selftestEvidenceOverrides.has(entry.evidence_ref)
-            ? opts._selftestEvidenceOverrides.get(entry.evidence_ref)
-            : evCheck.resolved;
-
-        const liveEvidenceSha = sha256File(targetRecordPath);
+        const liveEvidenceSha = sha256File(evCheck.resolved);
         if (
           typeof entry.evidence_sha256 !== "string" ||
           !HEX64_RE.test(entry.evidence_sha256) ||
@@ -2148,7 +2179,7 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
         let record = null;
         let recordParsed = false;
         try {
-          record = JSON.parse(fs.readFileSync(targetRecordPath, "utf8"));
+          record = JSON.parse(fs.readFileSync(evCheck.resolved, "utf8"));
           recordParsed = true;
         } catch (err) {
           addDefect(
@@ -2261,8 +2292,6 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
             }
             const inputCheck = verifyRepoEvidenceFile(repoRoot, record.input_path);
             let inputIsTrackedFile = false;
-            let targetInputPath = null;
-            let inputOverridden = false;
             if (!inputCheck.ok) {
               addDefect(
                 defects,
@@ -2297,17 +2326,7 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
                   `${loc}.evidence_ref.input_path`
                 );
               }
-              // Internal-only selftest input overlay (never exposed via CLI/env)
-              if (
-                opts._selftestInputOverrides instanceof Map &&
-                opts._selftestInputOverrides.has(record.input_path)
-              ) {
-                targetInputPath = opts._selftestInputOverrides.get(record.input_path);
-                inputOverridden = true;
-              } else {
-                targetInputPath = inputCheck.resolved;
-              }
-              const liveInputSha = sha256File(targetInputPath);
+              const liveInputSha = sha256File(inputCheck.resolved);
               if (
                 typeof record.input_sha256 !== "string" ||
                 !HEX64_RE.test(record.input_sha256) ||
@@ -2475,46 +2494,17 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
             checkCreditFieldsRecursive(record, `${loc}.evidence_record`, defects);
             checkOutcomeVocabularyRecursive(record, `${loc}.evidence_record`, defects);
 
-            // 6) Layer 2 — Independent live tool replay (always active on --verify;
-            // never disableable via CLI flags or env vars; still runs even when
-            // Layer 1 emitted T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT).
-            if (
-              opts._skipLiveToolReplay !== true &&
-              policy &&
-              inputIsTrackedFile &&
-              exeAllowlisted &&
-              commandValid
-            ) {
-              const replayRes = replayInstalledToolRecord({
+            // 6) Collect verified installed-tool replay target for mandatory production live-replay phase
+            // (still collected even when Layer 1 emitted T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT).
+            if (policy && inputIsTrackedFile && exeAllowlisted && commandValid) {
+              replayTargets.push({
                 toolId,
                 policy,
                 record,
-                repoRoot,
+                evidenceRef: entry.evidence_ref,
+                loc,
                 inputAbsInRepo: inputCheck.resolved,
-                targetInputAbs: targetInputPath,
-                inputOverridden,
-                sharedCache: opts._sharedToolCache,
               });
-              if (Array.isArray(opts._liveReplayResults)) {
-                opts._liveReplayResults.push({
-                  tool: toolId,
-                  input_path: record.input_path,
-                  exit_code: replayRes.exitCode,
-                  duration_ms: replayRes.durationMs,
-                  ok: replayRes.ok,
-                  verdict: replayRes.ok ? policy.expectedVerdict : "failed",
-                });
-              }
-              if (!replayRes.ok) {
-                addDefect(
-                  defects,
-                  "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
-                  `Live replay of installed tool '${toolId}' on '${record.input_path}' disagreed with submitted record '${entry.evidence_ref}': ${replayRes.problems.join(
-                    "; "
-                  )}${replayRes.snippet ? ` (live_output='${replayRes.snippet}')` : ""}`,
-                  `${loc}.evidence_ref.live_replay`
-                );
-              }
             }
           }
         }
@@ -2701,6 +2691,7 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
   checkCreditFieldsRecursive(manifest, "manifest", defects);
   checkOwnerGatedTasksRecursive(manifest, "manifest", defects);
   checkOutcomeVocabularyRecursive(manifest, "manifest", defects);
+  return { replayTargets };
 }
 
 function validateMarsCheckEntries(entries, fieldName, defects) {
@@ -3260,214 +3251,296 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
   checkOutcomeVocabularyRecursive(receipt, "receipt", defects);
 }
 
-function verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts = {}) {
+function validateApprovalAndParseBundle(repoRoot, manifestPath, receiptPath, opts = {}) {
   const defects = [];
   let approvedBaseValid = false;
   let approvedTree = null;
-  const ownSharedCache =
-    !opts._sharedToolCache && opts._skipLiveToolReplay !== true
-      ? createSharedToolCache()
-      : null;
-  const sharedToolCache = opts._sharedToolCache || ownSharedCache;
-  const liveReplayResults = [];
 
-  try {
-    const rawApprovedBase =
-      typeof opts.approvedBase === "string" ? opts.approvedBase.trim() : opts.approvedBase;
-    if (rawApprovedBase === null || rawApprovedBase === undefined || rawApprovedBase === "") {
-      addDefect(
-        defects,
-        "T17_APPROVED_BASE_REQUIRED",
-        "--approved-base <40-hex-commit> is required for authoritative verification",
-        "--approved-base"
-      );
-    } else if (
-      typeof rawApprovedBase !== "string" ||
-      !HEX40_RE.test(rawApprovedBase) ||
-      rawApprovedBase === ZERO_HEX40
-    ) {
+  const rawApprovedBase =
+    typeof opts.approvedBase === "string" ? opts.approvedBase.trim() : opts.approvedBase;
+  if (rawApprovedBase === null || rawApprovedBase === undefined || rawApprovedBase === "") {
+    addDefect(
+      defects,
+      "T17_APPROVED_BASE_REQUIRED",
+      "--approved-base <40-hex-commit> is required for authoritative verification",
+      "--approved-base"
+    );
+  } else if (
+    typeof rawApprovedBase !== "string" ||
+    !HEX40_RE.test(rawApprovedBase) ||
+    rawApprovedBase === ZERO_HEX40
+  ) {
+    addDefect(
+      defects,
+      "T17_APPROVED_BASE_INVALID",
+      `approvedBase must be a non-zero 40-hex commit SHA, got '${String(rawApprovedBase)}'`,
+      "--approved-base"
+    );
+  } else {
+    const resolvedApproved = gitRevParse(repoRoot, `${rawApprovedBase}^{commit}`);
+    if (resolvedApproved !== rawApprovedBase || !gitIsAncestor(repoRoot, rawApprovedBase)) {
       addDefect(
         defects,
         "T17_APPROVED_BASE_INVALID",
-        `approvedBase must be a non-zero 40-hex commit SHA, got '${String(rawApprovedBase)}'`,
+        `approvedBase '${rawApprovedBase}' is not a real ancestor commit of HEAD`,
         "--approved-base"
       );
     } else {
-      const resolvedApproved = gitRevParse(repoRoot, `${rawApprovedBase}^{commit}`);
-      if (resolvedApproved !== rawApprovedBase || !gitIsAncestor(repoRoot, rawApprovedBase)) {
+      approvedBaseValid = true;
+      approvedTree = gitRevParse(repoRoot, `${rawApprovedBase}^{tree}`);
+      if (!approvedTree || !HEX40_RE.test(approvedTree) || approvedTree === ZERO_HEX40) {
         addDefect(
           defects,
           "T17_APPROVED_BASE_INVALID",
-          `approvedBase '${rawApprovedBase}' is not a real ancestor commit of HEAD`,
+          `Could not resolve live non-zero tree OID for approvedBase '${rawApprovedBase}'`,
           "--approved-base"
         );
-      } else {
-        approvedBaseValid = true;
-        approvedTree = gitRevParse(repoRoot, `${rawApprovedBase}^{tree}`);
-        if (!approvedTree || !HEX40_RE.test(approvedTree) || approvedTree === ZERO_HEX40) {
-          addDefect(
-            defects,
-            "T17_APPROVED_BASE_INVALID",
-            `Could not resolve live non-zero tree OID for approvedBase '${rawApprovedBase}'`,
-            "--approved-base"
-          );
-          approvedTree = null;
-          approvedBaseValid = false;
-        }
+        approvedTree = null;
+        approvedBaseValid = false;
       }
     }
+  }
 
-    const gpRunId = readCommittedGameplanRunId(repoRoot);
-    const committedRunId = gpRunId.ok ? gpRunId.runId : null;
-    const rawApprovedRunId =
-      typeof opts.approvedRunId === "string" ? opts.approvedRunId.trim() : opts.approvedRunId;
-    if (rawApprovedRunId === null || rawApprovedRunId === undefined || rawApprovedRunId === "") {
-      addDefect(
-        defects,
-        "T17_APPROVED_RUN_ID_REQUIRED",
-        "--approved-run-id <run_id> is required for authoritative verification",
-        "--approved-run-id"
-      );
-    } else if (typeof rawApprovedRunId !== "string") {
-      addDefect(
-        defects,
-        "T17_APPROVED_RUN_ID_INVALID",
-        `approvedRunId must be a non-empty string, got '${String(rawApprovedRunId)}'`,
-        "--approved-run-id"
-      );
-    } else if (!gpRunId.ok) {
-      addDefect(
-        defects,
-        "T17_APPROVED_RUN_ID_INVALID",
-        gpRunId.reason,
-        GAMEPLAN_REL_PATH
-      );
-    } else if (rawApprovedRunId !== committedRunId) {
-      addDefect(
-        defects,
-        "T17_APPROVED_RUN_ID_INVALID",
-        `--approved-run-id '${rawApprovedRunId}' disagrees with committed ${GAMEPLAN_REL_PATH} run_id '${committedRunId}'`,
-        "--approved-run-id"
-      );
-    }
+  const gpRunId = readCommittedGameplanRunId(repoRoot);
+  const committedRunId = gpRunId.ok ? gpRunId.runId : null;
+  const rawApprovedRunId =
+    typeof opts.approvedRunId === "string" ? opts.approvedRunId.trim() : opts.approvedRunId;
+  if (rawApprovedRunId === null || rawApprovedRunId === undefined || rawApprovedRunId === "") {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_REQUIRED",
+      "--approved-run-id <run_id> is required for authoritative verification",
+      "--approved-run-id"
+    );
+  } else if (typeof rawApprovedRunId !== "string") {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_INVALID",
+      `approvedRunId must be a non-empty string, got '${String(rawApprovedRunId)}'`,
+      "--approved-run-id"
+    );
+  } else if (!gpRunId.ok) {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_INVALID",
+      gpRunId.reason,
+      GAMEPLAN_REL_PATH
+    );
+  } else if (rawApprovedRunId !== committedRunId) {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_INVALID",
+      `--approved-run-id '${rawApprovedRunId}' disagrees with committed ${GAMEPLAN_REL_PATH} run_id '${committedRunId}'`,
+      "--approved-run-id"
+    );
+  }
 
-    const effectiveOpts = {
-      ...opts,
-      approvedBase: approvedBaseValid ? rawApprovedBase : null,
-      approvedBaseValid,
-      approvedTree,
-      approvedRunId:
-        typeof rawApprovedRunId === "string" && rawApprovedRunId.length > 0
-          ? rawApprovedRunId
-          : null,
-      committedRunId,
-      _sharedToolCache: sharedToolCache,
-      _liveReplayResults: liveReplayResults,
+  const effectiveOpts = {
+    approvedBase: approvedBaseValid ? rawApprovedBase : null,
+    approvedBaseValid,
+    approvedTree,
+    approvedRunId:
+      typeof rawApprovedRunId === "string" && rawApprovedRunId.length > 0
+        ? rawApprovedRunId
+        : null,
+    committedRunId,
+  };
+
+  if (!fs.existsSync(manifestPath)) {
+    addDefect(
+      defects,
+      "T17_MANIFEST_MISSING",
+      `Manifest file not found: ${manifestPath}`,
+      manifestPath
+    );
+  }
+  if (!fs.existsSync(receiptPath)) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_MISSING",
+      `Gate verification receipt file not found: ${receiptPath}`,
+      receiptPath
+    );
+  }
+  if (
+    defects.some(
+      (d) => d.code === "T17_MANIFEST_MISSING" || d.code === "T17_RECEIPT_MISSING"
+    )
+  ) {
+    return {
+      defects,
+      manifest: null,
+      receipt: null,
+      manifestSha256: null,
+      replayTargets: [],
     };
+  }
 
-    if (!fs.existsSync(manifestPath)) {
+  let manifest = undefined;
+  let manifestParsed = false;
+  let receipt = undefined;
+  let receiptParsed = false;
+  let manifestSha256 = null;
+  let replayTargets = [];
+
+  try {
+    manifestSha256 = sha256File(manifestPath);
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifestParsed = true;
+  } catch (err) {
+    addDefect(
+      defects,
+      "T17_MANIFEST_INVALID_JSON",
+      `Failed to parse manifest JSON: ${err.message}`,
+      manifestPath
+    );
+  }
+  try {
+    receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+    receiptParsed = true;
+  } catch (err) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_INVALID_JSON",
+      `Failed to parse receipt JSON: ${err.message}`,
+      receiptPath
+    );
+  }
+
+  if (manifestParsed) {
+    if (!isPlainObject(manifest)) {
       addDefect(
         defects,
-        "T17_MANIFEST_MISSING",
-        `Manifest file not found: ${manifestPath}`,
-        manifestPath
+        "T17_MANIFEST_NOT_OBJECT",
+        `provisional-rc-manifest.json must be a JSON object (got ${
+          manifest === null ? "null" : Array.isArray(manifest) ? "array" : typeof manifest
+        })`,
+        "manifest"
       );
+    } else {
+      const mRes = validateManifestStructure(manifest, repoRoot, defects, effectiveOpts);
+      replayTargets = mRes.replayTargets;
     }
-    if (!fs.existsSync(receiptPath)) {
+  }
+
+  if (receiptParsed) {
+    if (!isPlainObject(receipt)) {
       addDefect(
         defects,
-        "T17_RECEIPT_MISSING",
-        `Gate verification receipt file not found: ${receiptPath}`,
-        receiptPath
+        "T17_RECEIPT_NOT_OBJECT",
+        `gate-verification-receipt.json must be a JSON object (got ${
+          receipt === null ? "null" : Array.isArray(receipt) ? "array" : typeof receipt
+        })`,
+        "receipt"
+      );
+    } else {
+      validateReceipt(
+        receipt,
+        manifestParsed && isPlainObject(manifest) ? manifest : null,
+        manifestSha256,
+        repoRoot,
+        defects,
+        effectiveOpts
       );
     }
+  }
+
+  return {
+    defects,
+    manifest: manifestParsed ? manifest : null,
+    receipt: receiptParsed ? receipt : null,
+    manifestSha256,
+    replayTargets,
+  };
+}
+
+function executeInstalledToolLiveReplays(repoRoot, replayTargets, defects, sharedToolCache) {
+  const liveReplayResults = [];
+  for (const target of replayTargets) {
+    const replayRes = replayInstalledToolRecord({
+      toolId: target.toolId,
+      policy: target.policy,
+      record: target.record,
+      repoRoot,
+      inputAbsInRepo: target.inputAbsInRepo,
+      sharedCache: sharedToolCache,
+    });
+    liveReplayResults.push({
+      tool: target.toolId,
+      input_path: target.record.input_path,
+      exit_code: replayRes.exitCode,
+      duration_ms: replayRes.durationMs,
+      ok: replayRes.ok,
+      verdict: replayRes.ok ? target.policy.expectedVerdict : "failed",
+    });
+    if (!replayRes.ok) {
+      addDefect(
+        defects,
+        "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
+        `Live replay of installed tool '${target.toolId}' on '${target.record.input_path}' disagreed with submitted record '${target.evidenceRef}': ${replayRes.problems.join(
+          "; "
+        )}${replayRes.snippet ? ` (live_output='${replayRes.snippet}')` : ""}`,
+        `${target.loc}.evidence_ref.live_replay`
+      );
+    }
+  }
+  return liveReplayResults;
+}
+
+function verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts = {}) {
+  const ownSharedCache = activeProcessToolCache ? null : createSharedToolCache();
+  const sharedToolCache = activeProcessToolCache || ownSharedCache;
+
+  try {
+    // Phase 1: Pure structural + cryptographic + git-tracking validation (strictly allowlisted options only)
+    const { defects, manifest, receipt, manifestSha256, replayTargets } =
+      validateApprovalAndParseBundle(repoRoot, manifestPath, receiptPath, {
+        approvedBase: opts && typeof opts === "object" ? opts.approvedBase : undefined,
+        approvedRunId: opts && typeof opts === "object" ? opts.approvedRunId : undefined,
+      });
+
+    // Phase 2: Unconditional live tool replay of every verified installed-tool record
+    const liveReplayResults = executeInstalledToolLiveReplays(
+      repoRoot,
+      replayTargets,
+      defects,
+      sharedToolCache
+    );
+
+    // Phase 3: Unconditional 10/10 live replay completeness & pass post-condition
+    const replayedToolSet = new Set(liveReplayResults.map((r) => r.tool));
+    const missingReplayTools = INSTALLED_TOOLS.filter((t) => !replayedToolSet.has(t));
     if (
-      defects.some(
-        (d) => d.code === "T17_MANIFEST_MISSING" || d.code === "T17_RECEIPT_MISSING"
-      )
+      liveReplayResults.length !== INSTALLED_TOOLS.length ||
+      missingReplayTools.length > 0
     ) {
-      return {
-        ok: false,
-        defects,
-        manifest: null,
-        receipt: null,
-        manifestSha256: null,
-        liveToolReplays: liveReplayResults,
-      };
-    }
-
-    let manifest = undefined;
-    let manifestParsed = false;
-    let receipt = undefined;
-    let receiptParsed = false;
-    let manifestSha256 = null;
-
-    try {
-      manifestSha256 = sha256File(manifestPath);
-      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-      manifestParsed = true;
-    } catch (err) {
       addDefect(
         defects,
-        "T17_MANIFEST_INVALID_JSON",
-        `Failed to parse manifest JSON: ${err.message}`,
-        manifestPath
+        "T17_INSTALLED_EVIDENCE_INCOMPLETE_REPLAY",
+        `Production verification requires ${INSTALLED_TOOLS.length}/${INSTALLED_TOOLS.length} live installed-tool replays; completed ${liveReplayResults.length}/${INSTALLED_TOOLS.length}${
+          missingReplayTools.length > 0 ? ` (missing: ${missingReplayTools.join(", ")})` : ""
+        }`,
+        "manifest.installed_tools_verified.live_replay"
       );
     }
-    try {
-      receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
-      receiptParsed = true;
-    } catch (err) {
+    const allLiveReplaysSucceeded =
+      liveReplayResults.length === INSTALLED_TOOLS.length &&
+      missingReplayTools.length === 0 &&
+      liveReplayResults.every((r) => r.ok === true);
+    if (!allLiveReplaysSucceeded && defects.length === 0) {
       addDefect(
         defects,
-        "T17_RECEIPT_INVALID_JSON",
-        `Failed to parse receipt JSON: ${err.message}`,
-        receiptPath
+        "T17_INSTALLED_EVIDENCE_INCOMPLETE_REPLAY",
+        `Production verification cannot succeed without all ${INSTALLED_TOOLS.length}/${INSTALLED_TOOLS.length} live installed-tool replays passing`,
+        "manifest.installed_tools_verified.live_replay"
       );
-    }
-
-    if (manifestParsed) {
-      if (!isPlainObject(manifest)) {
-        addDefect(
-          defects,
-          "T17_MANIFEST_NOT_OBJECT",
-          `provisional-rc-manifest.json must be a JSON object (got ${
-            manifest === null ? "null" : Array.isArray(manifest) ? "array" : typeof manifest
-          })`,
-          "manifest"
-        );
-      } else {
-        validateManifest(manifest, repoRoot, defects, effectiveOpts);
-      }
-    }
-
-    if (receiptParsed) {
-      if (!isPlainObject(receipt)) {
-        addDefect(
-          defects,
-          "T17_RECEIPT_NOT_OBJECT",
-          `gate-verification-receipt.json must be a JSON object (got ${
-            receipt === null ? "null" : Array.isArray(receipt) ? "array" : typeof receipt
-          })`,
-          "receipt"
-        );
-      } else {
-        validateReceipt(
-          receipt,
-          manifestParsed && isPlainObject(manifest) ? manifest : null,
-          manifestSha256,
-          repoRoot,
-          defects,
-          effectiveOpts
-        );
-      }
     }
 
     return {
-      ok: defects.length === 0,
+      ok: defects.length === 0 && allLiveReplaysSucceeded,
       defects,
-      manifest: manifestParsed ? manifest : null,
-      receipt: receiptParsed ? receipt : null,
+      manifest,
+      receipt,
       manifestSha256,
       liveToolReplays: liveReplayResults,
     };
@@ -3628,7 +3701,7 @@ function buildContentBoundToolBin({
   };
 }
 
-function runLiveTools(repoRoot, opts = {}) {
+function runLiveTools(repoRoot) {
   const defects = [];
   const results = {};
   const head = gitRevParse(repoRoot, "HEAD");
@@ -3646,8 +3719,8 @@ function runLiveTools(repoRoot, opts = {}) {
 
   try {
     // 1. Build (or reuse verified in-process content-bound) native libs/mars binary strictly with --frozen --deny-warn --release
-    const marsResolved = opts._sharedToolCache
-      ? getOrBuildMars1(repoRoot, opts._sharedToolCache)
+    const marsResolved = activeProcessToolCache
+      ? getOrBuildMars1(repoRoot, activeProcessToolCache)
       : buildContentBoundToolBin({
           repoRoot,
           head,
@@ -3818,6 +3891,78 @@ function runLiveTools(repoRoot, opts = {}) {
   return { ok: defects.length === 0, defects, results };
 }
 
+// ===========================================================================
+// Selftest & Negative-Control Test Harness (strictly separated from --verify)
+// ===========================================================================
+
+// Test-harness-only structural validation helper (never exported, never called
+// by --verify, and never returns a production verification pass).
+function validateStructureWithoutLiveReplay(repoRoot, manifestPath, receiptPath, opts = {}) {
+  const { defects, manifest, receipt, manifestSha256 } = validateApprovalAndParseBundle(
+    repoRoot,
+    manifestPath,
+    receiptPath,
+    {
+      approvedBase: opts && typeof opts === "object" ? opts.approvedBase : undefined,
+      approvedRunId: opts && typeof opts === "object" ? opts.approvedRunId : undefined,
+    }
+  );
+  return {
+    structural_ok: defects.length === 0,
+    defects,
+    manifest,
+    receipt,
+    manifestSha256,
+  };
+}
+
+function createScratchRepoClone(repoRoot, parentDir) {
+  const cloneDir = path.join(parentDir, "repo");
+  const cloneRes = runCmd(
+    "git",
+    ["clone", "--shared", "--quiet", repoRoot, cloneDir],
+    { cwd: parentDir, env: buildToolEnv(), timeoutMs: 120000 }
+  );
+  if (cloneRes.status !== 0) {
+    throw new SetupError(
+      `Selftest git clone --shared failed (rc=${cloneRes.status}): ${
+        cloneRes.stderr || cloneRes.stdout
+      }`
+    );
+  }
+  const fetchRes = gitRun(cloneDir, [
+    "fetch",
+    "--quiet",
+    repoRoot,
+    "refs/sf-v1/*:refs/sf-v1/*",
+  ]);
+  if (fetchRes.status !== 0) {
+    throw new SetupError(
+      `Selftest git fetch refs/sf-v1/* failed (rc=${fetchRes.status}): ${
+        fetchRes.stderr || fetchRes.stdout
+      }`
+    );
+  }
+  const srcToolsDir = path.join(
+    repoRoot,
+    "docs",
+    "evidence",
+    "silverfire-v1-provisional-rc",
+    "installed-tools"
+  );
+  const dstToolsDir = path.join(
+    cloneDir,
+    "docs",
+    "evidence",
+    "silverfire-v1-provisional-rc",
+    "installed-tools"
+  );
+  if (fs.existsSync(srcToolsDir)) {
+    fs.cpSync(srcToolsDir, dstToolsDir, { recursive: true, force: true });
+  }
+  return cloneDir;
+}
+
 function runMutatedCase({
   repoRoot,
   manifestPath,
@@ -3830,26 +3975,24 @@ function runMutatedCase({
   expectPass = false,
   approvedBase = null,
   approvedRunId = null,
-  skipLiveToolReplay = true,
-  sharedToolCache = null,
+  useScratchRepo = false,
+  runProductionVerify = false,
 }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-neg-"));
   try {
+    const needsScratchRepo = useScratchRepo || runProductionVerify;
+    const targetRepoRoot = needsScratchRepo
+      ? createScratchRepoClone(repoRoot, tmpDir)
+      : repoRoot;
+
     let manifestObj = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     let receiptObj = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
     let rebindSha = true;
     let effectiveApprovedBase = approvedBase;
     let effectiveApprovedRunId = approvedRunId;
-    const selftestEvidenceOverrides = new Map();
-    const selftestInputOverrides = new Map();
     const override = mutate(manifestObj, receiptObj, {
       tmpDir,
-      overrideEvidenceFile(relPath, absPath) {
-        selftestEvidenceOverrides.set(relPath, absPath);
-      },
-      overrideInputFile(relPath, absPath) {
-        selftestInputOverrides.set(relPath, absPath);
-      },
+      repoRoot: targetRepoRoot,
     });
     if (override && typeof override === "object") {
       if ("manifest" in override) manifestObj = override.manifest;
@@ -3859,8 +4002,12 @@ function runMutatedCase({
       if ("approvedRunId" in override) effectiveApprovedRunId = override.approvedRunId;
     }
 
-    const tmpManifest = path.join(tmpDir, "provisional-rc-manifest.json");
-    const tmpReceipt = path.join(tmpDir, "gate-verification-receipt.json");
+    const tmpManifest = needsScratchRepo
+      ? path.join(targetRepoRoot, MANIFEST_REL_PATH)
+      : path.join(tmpDir, "provisional-rc-manifest.json");
+    const tmpReceipt = needsScratchRepo
+      ? path.join(targetRepoRoot, RECEIPT_REL_PATH)
+      : path.join(tmpDir, "gate-verification-receipt.json");
     fs.writeFileSync(tmpManifest, JSON.stringify(manifestObj, null, 2) + "\n", "utf8");
     // Re-bind receipt.manifest_sha256 unless the test intentionally mutates it
     if (
@@ -3875,23 +4022,28 @@ function runMutatedCase({
     }
     fs.writeFileSync(tmpReceipt, JSON.stringify(receiptObj, null, 2) + "\n", "utf8");
 
-    const res = verifyProvisionalRc(repoRoot, tmpManifest, tmpReceipt, {
-      approvedBase: effectiveApprovedBase,
-      approvedRunId: effectiveApprovedRunId,
-      _skipLiveToolReplay: skipLiveToolReplay === true,
-      _sharedToolCache: sharedToolCache,
-      _selftestEvidenceOverrides:
-        selftestEvidenceOverrides.size > 0 ? selftestEvidenceOverrides : null,
-      _selftestInputOverrides:
-        selftestInputOverrides.size > 0 ? selftestInputOverrides : null,
-    });
+    const res = runProductionVerify
+      ? verifyProvisionalRc(targetRepoRoot, tmpManifest, tmpReceipt, {
+          approvedBase: effectiveApprovedBase,
+          approvedRunId: effectiveApprovedRunId,
+        })
+      : validateStructureWithoutLiveReplay(targetRepoRoot, tmpManifest, tmpReceipt, {
+          approvedBase: effectiveApprovedBase,
+          approvedRunId: effectiveApprovedRunId,
+        });
+    const resPassed = runProductionVerify ? res.ok === true : res.structural_ok === true;
+    const liveReplaysExecuted = runProductionVerify ? res.liveToolReplays.length : null;
     if (expectPass) {
       return {
         name,
         expected_code: "PASS",
-        passed: res.ok && res.defects.length === 0,
+        passed:
+          resPassed &&
+          res.defects.length === 0 &&
+          (!runProductionVerify || liveReplaysExecuted === INSTALLED_TOOLS.length),
         observed_codes: res.defects.map((d) => d.code),
         defects: res.defects,
+        live_replays_executed: liveReplaysExecuted,
       };
     }
     const reqCodes = expectedCodes || (expectedCode ? [expectedCode] : []);
@@ -3899,13 +4051,20 @@ function runMutatedCase({
     const forbiddenHit = Array.isArray(forbiddenCodes)
       ? forbiddenCodes.some((c) => observedSet.has(c))
       : false;
-    const matched = !res.ok && !forbiddenHit && reqCodes.every((c) => observedSet.has(c));
+    const replayRequirementMet =
+      !runProductionVerify || liveReplaysExecuted === INSTALLED_TOOLS.length;
+    const matched =
+      !resPassed &&
+      !forbiddenHit &&
+      replayRequirementMet &&
+      reqCodes.every((c) => observedSet.has(c));
     return {
       name,
       expected_code: reqCodes.join("+"),
       caught: matched,
       observed_codes: res.defects.map((d) => d.code),
       defects: res.defects,
+      live_replays_executed: liveReplaysExecuted,
     };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -4036,8 +4195,6 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
       receiptPath,
       approvedBase: "approvedBase" in cfg ? cfg.approvedBase : baselineBase,
       approvedRunId: "approvedRunId" in cfg ? cfg.approvedRunId : baselineRunId,
-      skipLiveToolReplay: "skipLiveToolReplay" in cfg ? cfg.skipLiveToolReplay : true,
-      sharedToolCache: opts._sharedToolCache || null,
       ...cfg,
     });
 
@@ -4357,60 +4514,57 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         }
       },
     }),
-    // (25) tamper base_integration_commit inside a tool result record copy
+    // (25) tamper base_integration_commit inside a real tool result record on a scratch clone
     runCase({
       name: "neg_25_installed_evidence_scope_mismatch",
+      useScratchRepo: true,
       expectedCode: "T17_INSTALLED_EVIDENCE_SCOPE_MISMATCH",
       mutate: (m, _r, ctx) => {
         const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
         if (!z3 || typeof z3.evidence_ref !== "string") return;
-        const origAbs = path.join(repoRoot, z3.evidence_ref);
-        if (!fs.existsSync(origAbs)) return;
-        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        const targetAbs = path.join(ctx.repoRoot, z3.evidence_ref);
+        if (!fs.existsSync(targetAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(targetAbs, "utf8"));
         rec.base_integration_commit = altBaseCommit;
         rec.base_integration_tree = altBaseTree;
         rec.record_sha256 = computeToolRecordSha256(rec);
-        const copyPath = path.join(ctx.tmpDir, "z3-scope-tampered.result.json");
-        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
-        z3.evidence_sha256 = sha256File(copyPath);
-        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+        fs.writeFileSync(targetAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(targetAbs);
       },
     }),
-    // (26) tamper input_sha256 inside a tool result record copy
+    // (26) tamper input_sha256 inside a real tool result record on a scratch clone
     runCase({
       name: "neg_26_installed_evidence_input_mismatch",
+      useScratchRepo: true,
       expectedCode: "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
       mutate: (m, _r, ctx) => {
         const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
         if (!z3 || typeof z3.evidence_ref !== "string") return;
-        const origAbs = path.join(repoRoot, z3.evidence_ref);
-        if (!fs.existsSync(origAbs)) return;
-        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        const targetAbs = path.join(ctx.repoRoot, z3.evidence_ref);
+        if (!fs.existsSync(targetAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(targetAbs, "utf8"));
         rec.input_sha256 =
           (rec.input_sha256[0] === "0" ? "1" : "0") + rec.input_sha256.slice(1);
         rec.record_sha256 = computeToolRecordSha256(rec);
-        const copyPath = path.join(ctx.tmpDir, "z3-input-tampered.result.json");
-        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
-        z3.evidence_sha256 = sha256File(copyPath);
-        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+        fs.writeFileSync(targetAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(targetAbs);
       },
     }),
-    // (27) version-only command inside a tool result record copy
+    // (27) version-only command inside a real tool result record on a scratch clone
     runCase({
       name: "neg_27_installed_evidence_version_only_command",
+      useScratchRepo: true,
       expectedCode: "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
       mutate: (m, _r, ctx) => {
         const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
         if (!z3 || typeof z3.evidence_ref !== "string") return;
-        const origAbs = path.join(repoRoot, z3.evidence_ref);
-        if (!fs.existsSync(origAbs)) return;
-        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        const targetAbs = path.join(ctx.repoRoot, z3.evidence_ref);
+        if (!fs.existsSync(targetAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(targetAbs, "utf8"));
         rec.command = ["z3", "--version"];
         rec.record_sha256 = computeToolRecordSha256(rec);
-        const copyPath = path.join(ctx.tmpDir, "z3-version-cmd.result.json");
-        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
-        z3.evidence_sha256 = sha256File(copyPath);
-        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+        fs.writeFileSync(targetAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(targetAbs);
       },
     }),
     // (28) tampered entry.evidence_sha256 in manifest
@@ -4425,10 +4579,11 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         }
       },
     }),
-    // (36) W4-10 Layer 1 + Layer 2 live replay: rehashed false z3 record on noncrypto_checksum_bug.smt2
+    // (36) W4-10 Layer 1 + Layer 2 live replay: rehashed false z3 record on noncrypto_checksum_bug.smt2 on a real scratch clone
     runCase({
       name: "neg_36_w4_10_rehashed_false_z3_bug_input",
-      skipLiveToolReplay: false,
+      useScratchRepo: true,
+      runProductionVerify: true,
       expectedCodes: [
         "T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT",
         "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
@@ -4437,15 +4592,16 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
         "T17_INSTALLED_EVIDENCE_SHA_MISMATCH",
         "T17_INSTALLED_EVIDENCE_INVALID",
+        "T17_INSTALLED_EVIDENCE_INCOMPLETE_REPLAY",
       ],
       mutate: (m, _r, ctx) => {
         const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
         if (!z3 || typeof z3.evidence_ref !== "string") return;
-        const origAbs = path.join(repoRoot, z3.evidence_ref);
+        const targetAbs = path.join(ctx.repoRoot, z3.evidence_ref);
         const bugRel = "proofs/jasmin/smt/noncrypto_checksum_bug.smt2";
-        const bugAbs = path.join(repoRoot, bugRel);
-        if (!fs.existsSync(origAbs) || !fs.existsSync(bugAbs)) return;
-        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        const bugAbs = path.join(ctx.repoRoot, bugRel);
+        if (!fs.existsSync(targetAbs) || !fs.existsSync(bugAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(targetAbs, "utf8"));
         rec.input_path = bugRel;
         rec.command = ["z3", "-smt2", bugRel];
         rec.input_sha256 = sha256File(bugAbs);
@@ -4453,48 +4609,45 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         rec.verdict = "proved";
         rec.output_excerpt = "unsat";
         rec.record_sha256 = computeToolRecordSha256(rec);
-        const copyPath = path.join(ctx.tmpDir, "z3-bug-rehashed.result.json");
-        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
-        z3.evidence_sha256 = sha256File(copyPath);
-        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+        fs.writeFileSync(targetAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(targetAbs);
       },
     }),
-    // (37) W4-10 Layer 2 live replay only: approved input_path overlaid with sat formula & all 4 hashes refreshed
+    // (37) W4-10 Layer 2 live replay only: approved input_path overwritten with sat formula & all 4 hashes refreshed on a real scratch clone
     runCase({
       name: "neg_37_w4_10_rehashed_false_z3_approved_path_sat",
-      skipLiveToolReplay: false,
+      useScratchRepo: true,
+      runProductionVerify: true,
       expectedCode: "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
       forbiddenCodes: [
         "T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT",
         "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
         "T17_INSTALLED_EVIDENCE_SHA_MISMATCH",
         "T17_INSTALLED_EVIDENCE_INVALID",
+        "T17_INSTALLED_EVIDENCE_INCOMPLETE_REPLAY",
       ],
       mutate: (m, _r, ctx) => {
         const approvedSmtRel = "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2";
-        const bugAbs = path.join(repoRoot, "proofs/jasmin/smt/noncrypto_checksum_bug.smt2");
-        if (!fs.existsSync(bugAbs)) return;
-        const satOverlayPath = path.join(ctx.tmpDir, "noncrypto_checksum_equiv.smt2");
-        fs.copyFileSync(bugAbs, satOverlayPath);
-        const satSha = sha256File(satOverlayPath);
-        ctx.overrideInputFile(approvedSmtRel, satOverlayPath);
+        const approvedSmtAbs = path.join(ctx.repoRoot, approvedSmtRel);
+        const bugAbs = path.join(ctx.repoRoot, "proofs/jasmin/smt/noncrypto_checksum_bug.smt2");
+        if (!fs.existsSync(bugAbs) || !fs.existsSync(approvedSmtAbs)) return;
+        fs.copyFileSync(bugAbs, approvedSmtAbs);
+        const satSha = sha256File(approvedSmtAbs);
 
         for (const smtTool of ["z3", "cvc5", "bitwuzla"]) {
           const entry = m.installed_tools_verified.find((t) => t && t.tool === smtTool);
           if (!entry || typeof entry.evidence_ref !== "string") continue;
-          const origAbs = path.join(repoRoot, entry.evidence_ref);
-          if (!fs.existsSync(origAbs)) continue;
-          const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+          const targetAbs = path.join(ctx.repoRoot, entry.evidence_ref);
+          if (!fs.existsSync(targetAbs)) continue;
+          const rec = JSON.parse(fs.readFileSync(targetAbs, "utf8"));
           rec.input_path = approvedSmtRel;
           rec.input_sha256 = satSha;
           rec.exit_code = 0;
           rec.verdict = "proved";
           rec.output_excerpt = "unsat";
           rec.record_sha256 = computeToolRecordSha256(rec);
-          const copyPath = path.join(ctx.tmpDir, `${smtTool}-approved-sat.result.json`);
-          fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
-          entry.evidence_sha256 = sha256File(copyPath);
-          ctx.overrideEvidenceFile(entry.evidence_ref, copyPath);
+          fs.writeFileSync(targetAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
+          entry.evidence_sha256 = sha256File(targetAbs);
         }
       },
     }),
@@ -4659,6 +4812,7 @@ function main() {
 
   let finalExit = 0;
   const sharedToolCache = createSharedToolCache();
+  activeProcessToolCache = sharedToolCache;
 
   try {
     if (opts.verify) {
@@ -4669,7 +4823,6 @@ function main() {
         {
           approvedBase: opts.approvedBase,
           approvedRunId: opts.approvedRunId,
-          _sharedToolCache: sharedToolCache,
         }
       );
       report.verify = {
@@ -4688,7 +4841,7 @@ function main() {
     }
 
     if (opts.liveTools) {
-      const lr = runLiveTools(opts.repoRoot, { _sharedToolCache: sharedToolCache });
+      const lr = runLiveTools(opts.repoRoot);
       report.live_tools = {
         ok: lr.ok,
         results: lr.results,
@@ -4733,7 +4886,6 @@ function main() {
       const sr = runSelftest(opts.repoRoot, opts.manifestPath, opts.receiptPath, {
         approvedBase: opts.approvedBase,
         approvedRunId: opts.approvedRunId,
-        _sharedToolCache: sharedToolCache,
       });
       report.selftest = {
         ok: sr.ok,
@@ -4746,6 +4898,9 @@ function main() {
           expected_code: c.expected_code,
           caught: c.caught,
           observed_codes: c.observed_codes,
+          ...(c.live_replays_executed !== null && c.live_replays_executed !== undefined
+            ? { live_replays_executed: c.live_replays_executed }
+            : {}),
         })),
         positive_cases: sr.positiveCases.map((p) => ({
           name: p.name,
@@ -4768,6 +4923,7 @@ function main() {
     console.error(`[T17-SETUP-ERROR] Unexpected error: ${err instanceof Error ? err.stack : String(err)}`);
     process.exit(98);
   } finally {
+    activeProcessToolCache = null;
     sharedToolCache.cleanup();
   }
 
@@ -4816,4 +4972,19 @@ function main() {
   process.exit(finalExit);
 }
 
-main();
+export { verifyProvisionalRc };
+
+const isDirectExecution =
+  typeof process.argv[1] === "string" &&
+  process.argv[1].length > 0 &&
+  (() => {
+    try {
+      return fs.realpathSync(process.argv[1]) === fs.realpathSync(__filename);
+    } catch {
+      return path.resolve(process.argv[1]) === __filename;
+    }
+  })();
+
+if (isDirectExecution) {
+  main();
+}
