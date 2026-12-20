@@ -186,6 +186,8 @@ pub fn open_pipeline_run(
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends,
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -246,6 +248,8 @@ pub fn[V : @ev.ReplayVerifier] issue_pipeline_stage_gate_receipt(
   run_id? : String = "",
   contract_epoch? : Int32 = 0,
   stage5_state_and_inputs? : (PipelineRunState, Stage5GateInputs)? = None,
+  gate_verifier? : @ev.GateVerifier? = None,
+  expected_discharge_envelopes? : Array[(String, String)] = [],
 ) -> Result[@ev.ReceiptV2, String] {
   let is_master = issuer.role == @ev.MasterCoordinator
   let parent_r = parent_receipt.receipt()
@@ -342,11 +346,26 @@ pub fn[V : @ev.ReplayVerifier] issue_pipeline_stage_gate_receipt(
         "Q13-14/Q13-41 contradictory gate: stage-4a advancing=true requires stop reason 'done'",
       )
     }
+    if (parsed_applied == StopDone || parsed_applied == StopTargetMet) &&
+      !unsatisfied_rows.is_empty() {
+      return Err(
+        "Q13[done-with-outstanding-obligations]: cannot issue '" +
+        parsed_applied.to_tag() +
+        "' gate with non-empty unsatisfied_rows",
+      )
+    }
   }
   // Stage 5 advancing gate issuance requires independently verified EasyCrypt discharges
-  // for EVERY controller-sealed foreign contract (`W3-09`, `Q13-17`).
+  // via GateVerifier and independent expected_discharge_envelopes (`W3-09`, `Q13-17`).
   let stage5_discharge_digests : Array[String] = []
   if stage == Stage5 && advancing {
+    let gv = match gate_verifier {
+      Some(v) => v
+      None =>
+        return Err(
+          "Q13[stage5-discharge-unverified]: stage-5 advancing gate issuance requires GateVerifier",
+        )
+    }
     match stage5_state_and_inputs {
       None =>
         return Err(
@@ -364,7 +383,14 @@ pub fn[V : @ev.ReplayVerifier] issue_pipeline_stage_gate_receipt(
             "Q13-17/W3-09 stage-5 controller state run-id disagrees with parent gate",
           )
         }
-        match evaluate_stage5_gate(st5, s5_inp) {
+        match
+          evaluate_stage5_gate(
+            st5,
+            s5_inp,
+            verifier=gv,
+            attachment_store~,
+            expected_discharge_envelopes~,
+          ) {
           Ok((true, missing)) if missing.is_empty() => {
             for d in s5_inp.discharges {
               match @ev.parse_receipt_v2_bytes(d.discharge_receipt_bytes) {
@@ -700,6 +726,7 @@ pub fn advance_pipeline_stage(
   attachment_store : @ev.AttachmentStore,
   expected_envelope_sha256~ : String,
   stage5_inputs? : Stage5GateInputs? = None,
+  expected_discharge_envelopes? : Array[(String, String)] = [],
 ) -> Result[PipelineRunState, String] {
   if expected_envelope_sha256.trim().is_empty() {
     return Err(
@@ -888,10 +915,35 @@ pub fn advance_pipeline_stage(
       "Q13-07/W3-10 stage-2 advancement refused: contracts must be sealed via evaluate_and_seal_stage2 first",
     )
   }
+  // Recompute outstanding release obligations (`sealed_obligations \ verified_obligation_ids`)
+  // strictly from controller state (`W3-09`): NEVER trust a self-consistent receipt alone!
+  let receipt_unsat_rows = receipt_ext_string_array(
+    r,
+    "x-pipeline.unsatisfied-rows",
+  ).unwrap_or([])
+  let recomputed_outstanding = compute_outstanding_obligations(state)
+  if applied_stop == Some("done") || applied_stop == Some("target met") {
+    if !recomputed_outstanding.is_empty() {
+      return Err(
+        "Q13[done-with-outstanding-obligations]: cannot accept '" +
+        applied_stop.unwrap_or("") +
+        "' gate while sealed release obligations remain unverified: " +
+        recomputed_outstanding.join(","),
+      )
+    }
+    if !receipt_unsat_rows.is_empty() {
+      return Err(
+        "Q13[done-with-outstanding-obligations]: cannot accept '" +
+        applied_stop.unwrap_or("") +
+        "' gate with non-empty x-pipeline.unsatisfied-rows",
+      )
+    }
+  }
   let stage4a_done = !ledger_soundness_block &&
     applied_stop == Some("done") &&
     gate_advancing &&
-    receipt_ext_string_array(r, "x-pipeline.unsatisfied-rows").unwrap_or([]).is_empty()
+    recomputed_outstanding.is_empty() &&
+    receipt_unsat_rows.is_empty()
   let stage4b_advancing = !ledger_soundness_block &&
     gate_advancing &&
     (
@@ -900,7 +952,8 @@ pub fn advance_pipeline_stage(
       applied_stop == Some("plateau")
     )
   // Stage 5: NEVER trust a caller Boolean! Independently verify EVERY Stage-2 sealed
-  // foreign contract has a verified EasyCrypt `proved` discharge on exact run tree & toolchain.
+  // foreign contract has a verified EasyCrypt `proved` discharge on exact run tree & toolchain
+  // with caller-supplied independent expected discharge envelope digests (`W3-09`).
   let mut stage5_all_foreign_discharged = false
   let mut next_stage5_ref = state.stage5_reference_sha256
   if state.current_stage == Stage5 {
@@ -914,8 +967,9 @@ pub fn advance_pipeline_stage(
           evaluate_stage5_gate(
             state,
             s5_inp,
-            verifier=Some(verifier),
-            attachment_store=Some(attachment_store),
+            verifier~,
+            attachment_store~,
+            expected_discharge_envelopes~,
           ) {
           Ok((true, missing)) if missing.is_empty() => {
             // Confirm every sealed discharge digest is bound into the Stage 5 gate receipt
@@ -1037,6 +1091,7 @@ pub fn evaluate_and_seal_stage2(
       report,
     ))
   }
+  let sealed_obls : Array[String] = []
   let sealed_all : Array[(String, String)] = []
   let sealed_foreign : Array[(String, String)] = []
   for n in nodes {
@@ -1055,17 +1110,114 @@ pub fn evaluate_and_seal_stage2(
         )
       }
       sealed_foreign.push((n.row_id, n.contract_digest))
+    } else {
+      sealed_obls.push(n.row_id)
     }
   }
   Ok((
     {
       ..state,
+      sealed_obligations: @ev.sort_strings_lex(sealed_obls, dedup=true),
+      verified_obligation_ids: [],
       sealed_contract_digests: sealed_all,
       sealed_foreign_contracts: sealed_foreign,
       stage2_sealed: true,
     },
     report,
   ))
+}
+
+///|
+/// Recompute outstanding release obligations (`sealed_obligations \ verified_obligation_ids`)
+/// directly from controller state (`W3-09`).
+pub fn compute_outstanding_obligations(state : PipelineRunState) -> Array[String] {
+  let out : Array[String] = []
+  for row_id in state.sealed_obligations {
+    if !state.verified_obligation_ids.contains(row_id) {
+      out.push(row_id)
+    }
+  }
+  @ev.sort_strings_lex(out, dedup=true)
+}
+
+///|
+/// Verify and record a passing evidence `ReceiptV2` against a Stage-2 sealed
+/// release obligation in controller `PipelineRunState` (`W3-09`).
+/// Enforces caller-supplied independent `expected_envelope_sha256` (never self-hashed),
+/// `GateVerifier::ingest_receipt_bytes`, exact `(state.tree_oid, state.toolchain_digest)`,
+/// `dirty_count == 0`, passing verdict (`Proved` when `require_proved`), and membership
+/// in `state.sealed_obligations`.
+pub fn record_verified_obligation_evidence(
+  state : PipelineRunState,
+  evidence_receipt_bytes : Bytes,
+  verifier : @ev.GateVerifier,
+  attachment_store : @ev.AttachmentStore,
+  expected_envelope_sha256~ : String,
+  require_proved? : Bool = false,
+) -> Result[PipelineRunState, String] {
+  if !q13_is_hex64(expected_envelope_sha256) {
+    return Err(
+      "Q13[obligation-evidence-unverified]: expected_envelope_sha256 must be a valid 64-hex SHA-256",
+    )
+  }
+  let vr = match
+    verifier.ingest_receipt_bytes(
+      evidence_receipt_bytes,
+      attachment_store~,
+      expected_envelope_sha256~,
+    ) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        "Q13[obligation-evidence-unverified]: GateVerifier rejected obligation evidence receipt: " +
+        @debug.to_string(e),
+      )
+  }
+  let r = vr.receipt()
+  if r.kind() != @ev.Evidence {
+    return Err(
+      "Q13[obligation-evidence-unverified]: receipt must have kind=evidence (got " +
+      r.kind().as_str() +
+      ")",
+    )
+  }
+  if r.tree() != state.tree_oid ||
+    r.dirty_count() != 0 ||
+    r.toolchain_digest() != state.toolchain_digest {
+    return Err(
+      "Q13[obligation-evidence-unverified]: receipt tree/dirty/toolchain disagrees with controller run state",
+    )
+  }
+  let verdict_ok = if require_proved {
+    r.result() == @ev.Proved
+  } else {
+    q13_is_passing_verdict(r.result())
+  }
+  if !verdict_ok {
+    return Err(
+      "Q13[obligation-evidence-unverified]: receipt does not carry required passing/proved verdict (got " +
+      r.result().as_str() +
+      ")",
+    )
+  }
+  if !state.sealed_obligations.contains(r.row()) {
+    return Err(
+      "Q13[obligation-evidence-unverified]: receipt row '" +
+      r.row() +
+      "' is not in controller sealed_obligations",
+    )
+  }
+  let next_verified : Array[String] = []
+  for id in state.verified_obligation_ids {
+    next_verified.push(id)
+  }
+  if !next_verified.contains(r.row()) {
+    next_verified.push(r.row())
+  }
+  Ok({
+    ..state,
+    verified_obligation_ids: @ev.sort_strings_lex(next_verified, dedup=true),
+  })
 }
 
 ///|
@@ -1823,6 +1975,8 @@ pub fn apply_hill_climb_candidate_to_state(
     stage_gate_receipt_bytes: retained_chain,
     stage4a_tree_oid: "",
     stage5_reference_sha256: "",
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -2064,8 +2218,9 @@ pub fn resolve_stage4b_fallback(
 pub fn evaluate_stage5_gate(
   state : PipelineRunState,
   inputs : Stage5GateInputs,
-  verifier? : @ev.GateVerifier? = None,
-  attachment_store? : @ev.AttachmentStore? = None,
+  verifier~ : @ev.GateVerifier,
+  attachment_store~ : @ev.AttachmentStore,
+  expected_discharge_envelopes~ : Array[(String, String)],
 ) -> Result[(Bool, Array[String]), String] {
   // Reject whenever an open soundness fault blocks any used backend in controller state (`W3-09`)
   if !@ev.check_release_gate_soundness(
@@ -2159,35 +2314,77 @@ pub fn evaluate_stage5_gate(
       }
     }
   }
-  // Q13-17: verify every foreign contract has an independently verified EasyCrypt
-  // `proved` ReceiptV2 bound to EXACT `(state.tree_oid, state.toolchain_digest)`!
+  // Build independent expected envelope map keyed by foreign contract ID (`W3-09`).
+  // NEVER self-hash supplied discharge bytes!
+  let exp_env_map : Map[String, String] = Map([])
+  for pair in expected_discharge_envelopes {
+    let cid = pair.0.trim().to_owned()
+    let env_sha = pair.1.trim().to_owned()
+    if cid.is_empty() || !q13_is_hex64(env_sha) {
+      return Err(
+        "Q13[stage5-discharge-envelope-mismatch]: invalid expected_discharge_envelopes entry for '" +
+        pair.0 +
+        "'",
+      )
+    }
+    match exp_env_map.get(cid) {
+      Some(prev) if prev != env_sha =>
+        return Err(
+          "Q13[stage5-discharge-envelope-mismatch]: conflicting expected envelope SHA-256 entries for '" +
+          cid +
+          "'",
+        )
+      _ => exp_env_map[cid] = env_sha
+    }
+  }
+  for pair in authoritative_foreign {
+    if !exp_env_map.contains(pair.0) {
+      return Err(
+        "Q13[stage5-discharge-envelope-mismatch]: missing caller-supplied expected envelope SHA-256 for sealed foreign contract '" +
+        pair.0 +
+        "'",
+      )
+    }
+  }
+  // Q13-17 & W3-09: verify every EasyCrypt discharge strictly through GateVerifier
+  // against caller-supplied independent expected_discharge_envelopes bound to EXACT
+  // `(state.tree_oid, state.toolchain_digest)`!
   let discharged_map : Map[String, String] = Map([])
   for d in inputs.discharges {
-    let dr = match @ev.parse_receipt_v2_bytes(d.discharge_receipt_bytes) {
+    let exp_env_sha = match exp_env_map.get(d.contract_id) {
+      Some(sha) => sha
+      None =>
+        return Err(
+          "Q13[stage5-discharge-envelope-mismatch]: no caller-supplied expected envelope SHA-256 for discharge contract '" +
+          d.contract_id +
+          "'",
+        )
+    }
+    let actual_env_sha = @ev.sha256_bytes_hex(d.discharge_receipt_bytes)
+    if actual_env_sha != exp_env_sha {
+      return Err(
+        "Q13[stage5-discharge-envelope-mismatch]: discharge receipt envelope SHA-256 mismatch for foreign contract '" +
+        d.contract_id +
+        "'",
+      )
+    }
+    let vr = match
+      verifier.ingest_receipt_bytes(
+        d.discharge_receipt_bytes,
+        attachment_store~,
+        expected_envelope_sha256=exp_env_sha,
+      ) {
       Ok(v) => v
-      Err(_) => continue
+      Err(e) =>
+        return Err(
+          "Q13[stage5-discharge-unverified]: GateVerifier rejected EasyCrypt discharge for foreign contract '" +
+          d.contract_id +
+          "': " +
+          @debug.to_string(e),
+        )
     }
-    if dr.verify_self_digest() is Err(_) {
-      continue
-    }
-    // When GateVerifier & AttachmentStore are available, verify full issuer/trust/envelope integrity
-    let verifier_ok = match (verifier, attachment_store) {
-      (Some(gv), Some(store)) => {
-        let env_sha = @ev.sha256_bytes_hex(d.discharge_receipt_bytes)
-        match
-          gv.ingest_receipt_bytes(
-            d.discharge_receipt_bytes,
-            attachment_store=store,
-            expected_envelope_sha256=env_sha,
-          ) {
-          Ok(_) => true
-          Err(_) => false
-        }
-      }
-      _ => true
-    }
-    if verifier_ok &&
-      dr.kind() == @ev.Evidence &&
+    let dr = vr.receipt()
+    if dr.kind() == @ev.Evidence &&
       @ev.is_valid_nonzero_tree_sha(dr.tree()) &&
       dr.tree() == state.tree_oid &&
       dr.dirty_count() == 0 &&
@@ -4908,6 +5105,8 @@ pub fn run_fixture_q13_40_done_with_retry_exhausted(
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -5015,6 +5214,8 @@ pub fn run_fixture_q13_46_three_attempts_one_candidate(
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -5099,6 +5300,8 @@ pub fn run_fixture_q13_47_three_consecutive_candidates(
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -5388,6 +5591,65 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
       }
   }
   state = state_after_s2_seal
+  // Record GateVerifier-verified passing evidence for sealed obligation CALLER-L3-1 (`W3-09`)
+  let caller_ev = match
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Proved,
+      evidence_level=@ev.L2,
+      tree~,
+      dirty_count=0,
+      row="CALLER-L3-1",
+      method_name="lean-kernel-audit",
+      backend="lean",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_fixture_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer=worker,
+      provenance=q13_fixture_prov("lean"),
+    ) {
+    Ok(r) => r
+    Err(e) =>
+      return {
+        fixture_id: "q13-44",
+        requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "stage-2",
+        receipt_digests: [],
+        detail: @debug.to_string(e),
+      }
+  }
+  let caller_ev_raw = caller_ev.to_canonical_bytes()
+  state = match
+    record_verified_obligation_evidence(
+      state,
+      caller_ev_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(caller_ev_raw),
+      require_proved=true,
+    ) {
+    Ok(ns) => ns
+    Err(e) =>
+      return {
+        fixture_id: "q13-44",
+        requirement_ids: ["Q13-01", "Q13-17", "Q13-44"],
+        passed: false,
+        verdict: @ev.Failed,
+        applied_stop_reason: "",
+        holding_triggers: [],
+        stage_reached: "stage-2",
+        receipt_digests: [],
+        detail: e,
+      }
+  }
   // Confirm L3 -> L2 USES chain lowered CALLER-L3-1 attainable target to L2
   let mut caller_target_l2 = false
   for rt in s2_report.row_targets {
@@ -5496,6 +5758,7 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
     }
     // At Stage 5: verify both positive EasyCrypt discharge AND negative undischarged failure!
     let mut s5_inputs_opt : Stage5GateInputs? = None
+    let mut s5_exp_envelopes : Array[(String, String)] = []
     if cur_s == Stage5 {
       let ec_rcpt = match
         @ev.ReceiptV2::create(
@@ -5541,6 +5804,9 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
             detail: @debug.to_string(e),
           }
       }
+      let ec_raw = ec_rcpt.to_canonical_bytes()
+      let ec_env = @ev.sha256_bytes_hex(ec_raw)
+      s5_exp_envelopes = [("FOREIGN-JASMIN-1", ec_env)]
       let s5_pos_inp : Stage5GateInputs = {
         stage4b_gate_receipt_bytes: stage4b_gate_raw,
         jazz_sources: ["kernel.jazz"],
@@ -5553,15 +5819,16 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
           {
             contract_id: "FOREIGN-JASMIN-1",
             contract_digest: foreign_digest,
-            discharge_receipt_bytes: ec_rcpt.to_canonical_bytes(),
+            discharge_receipt_bytes: ec_raw,
           },
         ],
       }
       let s5_pos = evaluate_stage5_gate(
         state,
         s5_pos_inp,
-        verifier=Some(gv),
-        attachment_store=Some(store),
+        verifier=gv,
+        attachment_store=store,
+        expected_discharge_envelopes=s5_exp_envelopes,
       )
       let s5_neg = evaluate_stage5_gate(
         state,
@@ -5569,8 +5836,9 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
           ..s5_pos_inp,
           discharges: [],
         },
-        verifier=Some(gv),
-        attachment_store=Some(store),
+        verifier=gv,
+        attachment_store=store,
+        expected_discharge_envelopes=s5_exp_envelopes,
       )
       stage5_pos_ok = match s5_pos {
         Ok((true, miss)) => miss.is_empty()
@@ -5606,6 +5874,8 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
         run_id=state.run_id,
         contract_epoch=state.contract_epoch,
         stage5_state_and_inputs=s5_pair_opt,
+        gate_verifier=if cur_s == Stage5 { Some(gv) } else { None },
+        expected_discharge_envelopes=s5_exp_envelopes,
       ) {
       Ok(g) => g
       Err(e) =>
@@ -5655,6 +5925,7 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
         store,
         expected_envelope_sha256=gate_env_sha,
         stage5_inputs=s5_inputs_opt,
+        expected_discharge_envelopes=s5_exp_envelopes,
       ) {
       Ok(ns) => ns
       Err(e) =>

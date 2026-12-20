@@ -727,16 +727,22 @@ test "Q13-12..Q13-20 & Q13-41..Q13-42: Stage 4a/4b split, Stage 5 foreign discha
   assert_true(verify_stage4b_entry_gate(g4a.to_canonical_bytes()) is Ok(_))
   // Q13-15 negative: Stage 4a gate receipt CANNOT enter Stage 5 directly
   assert_true(
-    evaluate_stage5_gate(st_q13_15, {
-      stage4b_gate_receipt_bytes: g4a.to_canonical_bytes(),
-      jazz_sources: ["a.jazz"],
-      jasminc_version: PIPELINE_JASMINC_PIN,
-      safe_x86_reference_sha256: "sha256:" + q13_wb_sha("5"),
-      q12_observations_sha256: "sha256:" + q13_wb_sha("6"),
-      linked_artifact_manifest_sha256: "sha256:" + q13_wb_sha("8"),
-      required_foreign_contracts: [],
-      discharges: [],
-    })
+    evaluate_stage5_gate(
+      st_q13_15,
+      {
+        stage4b_gate_receipt_bytes: g4a.to_canonical_bytes(),
+        jazz_sources: ["a.jazz"],
+        jasminc_version: PIPELINE_JASMINC_PIN,
+        safe_x86_reference_sha256: "sha256:" + q13_wb_sha("5"),
+        q12_observations_sha256: "sha256:" + q13_wb_sha("6"),
+        linked_artifact_manifest_sha256: "sha256:" + q13_wb_sha("8"),
+        required_foreign_contracts: [],
+        discharges: [],
+      },
+      verifier=gv,
+      attachment_store=store,
+      expected_discharge_envelopes=[],
+    )
     is Err(_),
   )
   let v_g4a = gv
@@ -942,6 +948,8 @@ test "Q13-21..Q13-31: benchmark config receipt, N>=21 odd, ABBA protocol, per-ca
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -1068,6 +1076,8 @@ test "Q13-32..Q13-40, Q13-43..Q13-48: retry cap, E2 3-candidate fault & reset, s
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -1905,13 +1915,41 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
     attachment_store=store,
     expected_envelope_sha256=@ev.sha256_bytes_hex(g3_ok_raw),
   ).unwrap()
-  let st4a_a = advance_pipeline_stage(
+  let st4a_a_unverified = advance_pipeline_stage(
     st3_a,
     Stage4a,
     g3_ok_raw,
     gv,
     store,
     expected_envelope_sha256=@ev.sha256_bytes_hex(g3_ok_raw),
+  ).unwrap()
+  let ev_core1 = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=tree_a,
+    dirty_count=0,
+    row="CORE-1",
+    method_name="lean-audit",
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ev_core1_raw = ev_core1.to_canonical_bytes()
+  let st4a_a = record_verified_obligation_evidence(
+    st4a_a_unverified,
+    ev_core1_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ev_core1_raw),
+    require_proved=true,
   ).unwrap()
   let g4a_ok = issue_pipeline_stage_gate_receipt(
     verifier=replay,
@@ -2090,35 +2128,59 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
   }
   // 6a. Omitted discharge: even with caller passing empty required_foreign_contracts,
   // controller's Stage-2 sealed foreign contracts STILL require FOREIGN-1!
-  let (ok_empty, miss_empty) = evaluate_stage5_gate(st5_a, base_s5_inp).unwrap()
+  let valid_ec_raw = make_ec(tree_a, tc)
+  let valid_ec_env = @ev.sha256_bytes_hex(valid_ec_raw)
+  let (ok_empty, miss_empty) = evaluate_stage5_gate(
+    st5_a,
+    base_s5_inp,
+    verifier=gv,
+    attachment_store=store,
+    expected_discharge_envelopes=[("FOREIGN-1", valid_ec_env)],
+  ).unwrap()
   assert_false(ok_empty)
   assert_eq(miss_empty, ["FOREIGN-1"])
   // 6b. Wrong-tree discharge (`tree_b` != `tree_a`) rejected!
+  let wrong_tree_ec_raw = make_ec(tree_b, tc)
+  let wrong_tree_env = @ev.sha256_bytes_hex(wrong_tree_ec_raw)
   let wrong_tree_inp : Stage5GateInputs = {
     ..base_s5_inp,
     discharges: [
       {
         contract_id: "FOREIGN-1",
         contract_digest: foreign_dig,
-        discharge_receipt_bytes: make_ec(tree_b, tc),
+        discharge_receipt_bytes: wrong_tree_ec_raw,
       },
     ],
   }
-  let (ok_wt, miss_wt) = evaluate_stage5_gate(st5_a, wrong_tree_inp).unwrap()
+  let (ok_wt, miss_wt) = evaluate_stage5_gate(
+    st5_a,
+    wrong_tree_inp,
+    verifier=gv,
+    attachment_store=store,
+    expected_discharge_envelopes=[("FOREIGN-1", wrong_tree_env)],
+  ).unwrap()
   assert_false(ok_wt)
   assert_eq(miss_wt, ["FOREIGN-1"])
   // 6c. Wrong-toolchain discharge (`tc_b` != `tc`) rejected!
+  let wrong_tc_ec_raw = make_ec(tree_a, tc_b)
+  let wrong_tc_env = @ev.sha256_bytes_hex(wrong_tc_ec_raw)
   let wrong_tc_inp : Stage5GateInputs = {
     ..base_s5_inp,
     discharges: [
       {
         contract_id: "FOREIGN-1",
         contract_digest: foreign_dig,
-        discharge_receipt_bytes: make_ec(tree_a, tc_b),
+        discharge_receipt_bytes: wrong_tc_ec_raw,
       },
     ],
   }
-  let (ok_wtc, miss_wtc) = evaluate_stage5_gate(st5_a, wrong_tc_inp).unwrap()
+  let (ok_wtc, miss_wtc) = evaluate_stage5_gate(
+    st5_a,
+    wrong_tc_inp,
+    verifier=gv,
+    attachment_store=store,
+    expected_discharge_envelopes=[("FOREIGN-1", wrong_tc_env)],
+  ).unwrap()
   assert_false(ok_wtc)
   assert_eq(miss_wtc, ["FOREIGN-1"])
   // 6d. Stage-5 advancing gate issuance refused with missing/wrong-tree discharge!
@@ -2138,6 +2200,8 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
       attachment_store=store,
       advancing=true,
       stage5_state_and_inputs=Some((st5_a, wrong_tree_inp)),
+      gate_verifier=Some(gv),
+      expected_discharge_envelopes=[("FOREIGN-1", wrong_tree_env)],
     )
     is Err(_),
   )
@@ -2148,7 +2212,7 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
       {
         contract_id: "FOREIGN-1",
         contract_digest: foreign_dig,
-        discharge_receipt_bytes: make_ec(tree_a, tc),
+        discharge_receipt_bytes: valid_ec_raw,
       },
     ],
   }
@@ -2167,6 +2231,8 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
     attachment_store=store,
     advancing=true,
     stage5_state_and_inputs=Some((st5_a, valid_s5_inp)),
+    gate_verifier=Some(gv),
+    expected_discharge_envelopes=[("FOREIGN-1", valid_ec_env)],
   ).unwrap()
   let g5_ok_raw = g5_ok.to_canonical_bytes()
   // Advancing Stage 5 WITHOUT stage5_inputs refused (no caller Boolean bypass!)
@@ -2189,6 +2255,7 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
     store,
     expected_envelope_sha256=@ev.sha256_bytes_hex(g5_ok_raw),
     stage5_inputs=Some(valid_s5_inp),
+    expected_discharge_envelopes=[("FOREIGN-1", valid_ec_env)],
   ).unwrap()
   assert_eq(st6_a.current_stage, Stage6)
 }
@@ -2380,13 +2447,41 @@ test "W3-10: Stage-2 contract sealing, contract-digest route back to Stage 2, an
     attachment_store=store,
     expected_envelope_sha256=@ev.sha256_bytes_hex(g3_raw),
   ).unwrap()
-  let st4a = advance_pipeline_stage(
+  let st4a_unverified = advance_pipeline_stage(
     st3,
     Stage4a,
     g3_raw,
     gv,
     store,
     expected_envelope_sha256=@ev.sha256_bytes_hex(g3_raw),
+  ).unwrap()
+  let ev_c1 = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="C1",
+    method_name="lean-audit",
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ev_c1_raw = ev_c1.to_canonical_bytes()
+  let st4a = record_verified_obligation_evidence(
+    st4a_unverified,
+    ev_c1_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ev_c1_raw),
+    require_proved=true,
   ).unwrap()
   let g4a = issue_pipeline_stage_gate_receipt(
     verifier=replay,
@@ -2548,6 +2643,8 @@ test "W3-11: ABBA recomputes gain/p95/nf/ref-gain from verified samples, rejects
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: true,
@@ -2708,6 +2805,8 @@ test "W3-12: E2 tracks distinct (candidate_id, relevant_checker) once, validates
     checker_error_streak_candidates: [],
     soundness_ledger: @ev.SoundnessRecordLedger::empty(),
     used_backends: ["lean"],
+    sealed_obligations: [],
+    verified_obligation_ids: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: true,
@@ -3113,4 +3212,544 @@ test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt fo
     "mars1",
   )
   assert_true(verify_stage2_link_receipt_bytes(bad_rel_level, nodes, exp) is Err(_))
+}
+
+///|
+test "W3-09 r3: Stage-5 unauthorized issuer discharge and self-reported done with outstanding obligations MUST fail" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let foreign_dig = "sha256:" + q13_wb_sha("e")
+  let master : @ev.ReceiptIssuer = { id: "mc-w309", role: @ev.MasterCoordinator }
+  let worker : @ev.ReceiptIssuer = { id: "wk-w309", role: @ev.BackendLane }
+  let rogue : @ev.ReceiptIssuer = { id: "rogue-unregistered-issuer", role: @ev.BackendLane }
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator("mc-w309")
+  reg.register_backend_lane("wk-w309")
+  let cat = @ev.TrustCatalog::new(
+    catalog_name="w309-cat",
+    catalog_sha256="sha256:" + q13_wb_sha("9"),
+  )
+  let gv = @ev.GateVerifier::new(issuers=reg, trust_catalog=cat)
+  let store = @ev.AttachmentStore::new()
+  let replay : PipelineFixtureReplayVerifier = {
+    override_tree: None,
+    override_toolchain: None,
+  }
+  let (st0, ro) = open_pipeline_run(
+    run_id="run-w309-r3",
+    issuer=master,
+    registry=reg,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    target="t",
+    claim="c",
+    budget="4h",
+    min_requirements_sha256=q13_wb_sha("a"),
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ro_raw = ro.to_canonical_bytes()
+  let v_ro = gv.ingest_receipt_bytes(
+    ro_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ro_raw),
+  ).unwrap()
+  let ev_other = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="UNRELATED-ROW",
+    method_name="m",
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ev_other_raw = ev_other.to_canonical_bytes()
+  let v_ev_other = gv.ingest_receipt_bytes(
+    ev_other_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ev_other_raw),
+  ).unwrap()
+  let appr = store
+    .store_audit_approval({
+      approval_id: "appr-w309-r3",
+      subject: "W309-ROW",
+      tree_oid: tree,
+      decision: @ev.Approved,
+      auditor_id: "astra",
+      round: 3,
+      report_sha256: q13_wb_sha("b"),
+    })
+    .unwrap()
+    .sha256
+
+  let st1 = advance_pipeline_stage(
+    st0,
+    Stage1,
+    ro_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ro_raw),
+  ).unwrap()
+  let g1 = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage1,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev_other],
+    parent_receipt=v_ro,
+    audit_approval_sha256=appr,
+    row="W309-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    run_id="run-w309-r3",
+  ).unwrap()
+  let g1_raw = g1.to_canonical_bytes()
+  let v_g1 = gv.ingest_receipt_bytes(
+    g1_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g1_raw),
+  ).unwrap()
+  let st2_u = advance_pipeline_stage(
+    st1,
+    Stage2,
+    g1_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g1_raw),
+  ).unwrap()
+  let s2_nodes : Array[PipelineObligationNode] = [
+    {
+      ..q13_wb_node("FOREIGN-1", @ev.L2, @ev.L2, is_provisional_stage5_foreign=true),
+      backend: "easycrypt",
+      contract_digest: foreign_dig,
+    },
+    q13_wb_node("CORE-OWED-1", @ev.L3, @ev.L2, plain_uses=["FOREIGN-1"]),
+  ]
+  let (st2, _) = evaluate_and_seal_stage2(st2_u, s2_nodes, None).unwrap()
+  let g2 = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage2,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev_other],
+    parent_receipt=v_g1,
+    audit_approval_sha256=appr,
+    row="W309-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    run_id="run-w309-r3",
+  ).unwrap()
+  let g2_raw = g2.to_canonical_bytes()
+  let v_g2 = gv.ingest_receipt_bytes(
+    g2_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g2_raw),
+  ).unwrap()
+  let st3 = advance_pipeline_stage(
+    st2,
+    Stage3,
+    g2_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g2_raw),
+  ).unwrap()
+  let g3 = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage3,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev_other],
+    parent_receipt=v_g2,
+    audit_approval_sha256=appr,
+    row="W309-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    run_id="run-w309-r3",
+  ).unwrap()
+  let g3_raw = g3.to_canonical_bytes()
+  let v_g3 = gv.ingest_receipt_bytes(
+    g3_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g3_raw),
+  ).unwrap()
+  let st4a = advance_pipeline_stage(
+    st3,
+    Stage4a,
+    g3_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g3_raw),
+  ).unwrap()
+  // Self-consistent "done" gate receipt claiming unsatisfied-rows=[] while CORE-OWED-1 was NEVER verified!
+  let g4a_premature = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage4a,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev_other],
+    parent_receipt=v_g3,
+    audit_approval_sha256=appr,
+    row="W309-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    advancing=true,
+    applied_stop_reason="done",
+    holding_triggers=["done"],
+    unsatisfied_rows=[],
+    run_id="run-w309-r3",
+  ).unwrap()
+  let g4a_raw = g4a_premature.to_canonical_bytes()
+  // Red repro #3: MUST reject self-consistent "done" gate when CORE-OWED-1 is outstanding!
+  assert_eq(compute_outstanding_obligations(st4a), ["CORE-OWED-1"])
+  match
+    advance_pipeline_stage(
+      st4a,
+      Stage4b,
+      g4a_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g4a_raw),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[done-with-outstanding-obligations]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Also reject self-consistent "target met" gate at Stage 4b when CORE-OWED-1 is unverified!
+  let v_g4a = gv.ingest_receipt_bytes(
+    g4a_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g4a_raw),
+  ).unwrap()
+  let g4b_tm = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage4b,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev_other],
+    parent_receipt=v_g4a,
+    audit_approval_sha256=appr,
+    row="W309-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    advancing=true,
+    applied_stop_reason="target met",
+    holding_triggers=["target met"],
+    unsatisfied_rows=[],
+    run_id="run-w309-r3",
+  ).unwrap()
+  let g4b_tm_raw = g4b_tm.to_canonical_bytes()
+  let st4b_unverified = {
+    ..st4a,
+    current_stage: Stage4b,
+    last_gate_digest: g4a_premature.receipt_sha256(),
+  }
+  match
+    advance_pipeline_stage(
+      st4b_unverified,
+      Stage5,
+      g4b_tm_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g4b_tm_raw),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[done-with-outstanding-obligations]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Now record GateVerifier-verified evidence for CORE-OWED-1 -> Stage 4a -> 4b -> 5 succeeds!
+  let ev_core_owed = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="CORE-OWED-1",
+    method_name="lean-audit",
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ev_core_owed_raw = ev_core_owed.to_canonical_bytes()
+  let st4a_verified = record_verified_obligation_evidence(
+    st4a,
+    ev_core_owed_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ev_core_owed_raw),
+    require_proved=true,
+  ).unwrap()
+  assert_eq(compute_outstanding_obligations(st4a_verified), [])
+  let st4b = advance_pipeline_stage(
+    st4a_verified,
+    Stage4b,
+    g4a_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g4a_raw),
+  ).unwrap()
+  let g4b = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage4b,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev_other],
+    parent_receipt=v_g4a,
+    audit_approval_sha256=appr,
+    row="W309-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    advancing=true,
+    applied_stop_reason="plateau",
+    holding_triggers=["plateau"],
+    run_id="run-w309-r3",
+  ).unwrap()
+  let g4b_raw = g4b.to_canonical_bytes()
+  let v_g4b = gv.ingest_receipt_bytes(
+    g4b_raw,
+    attachment_store=store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g4b_raw),
+  ).unwrap()
+  let st5 = advance_pipeline_stage(
+    st4b,
+    Stage5,
+    g4b_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g4b_raw),
+  ).unwrap()
+
+  // Red repro #1: Stage 5 gate issuance with reissued same-tree, same-toolchain EasyCrypt
+  // discharge from UNAUTHORIZED issuer MUST fail with Q13[stage5-discharge-unverified]!
+  let rogue_ec = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="FOREIGN-1",
+    method_name="easycrypt-discharge",
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=rogue,
+    provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-foreign.contract-id", value: @ev.ExtString("FOREIGN-1") },
+      { key: "x-foreign.contract-digest", value: @ev.ExtString(foreign_dig) },
+    ],
+  )
+  .unwrap()
+  .to_canonical_bytes()
+  let rogue_ec_env = @ev.sha256_bytes_hex(rogue_ec)
+  let rogue_s5_inp : Stage5GateInputs = {
+    stage4b_gate_receipt_bytes: g4b_raw,
+    jazz_sources: ["kernel.jazz"],
+    jasminc_version: PIPELINE_JASMINC_PIN,
+    safe_x86_reference_sha256: "sha256:" + q13_wb_sha("5"),
+    q12_observations_sha256: "sha256:" + q13_wb_sha("6"),
+    linked_artifact_manifest_sha256: "sha256:" + q13_wb_sha("8"),
+    required_foreign_contracts: [("FOREIGN-1", foreign_dig)],
+    discharges: [
+      {
+        contract_id: "FOREIGN-1",
+        contract_digest: foreign_dig,
+        discharge_receipt_bytes: rogue_ec,
+      },
+    ],
+  }
+  // 1a. Missing gate_verifier at Stage 5 issuance -> Q13[stage5-discharge-unverified]
+  match
+    issue_pipeline_stage_gate_receipt(
+      verifier=replay,
+      stage=Stage5,
+      issuer=master,
+      registry=reg,
+      evidence_receipts=[v_ev_other],
+      parent_receipt=v_g4b,
+      audit_approval_sha256=appr,
+      row="W309-ROW",
+      checker_digest=chk,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+      attachment_store=store,
+      advancing=true,
+      run_id="run-w309-r3",
+      stage5_state_and_inputs=Some((st5, rogue_s5_inp)),
+      expected_discharge_envelopes=[("FOREIGN-1", rogue_ec_env)],
+    ) {
+    Err(e) => assert_true(e.contains("Q13[stage5-discharge-unverified]"))
+    Ok(_) => assert_true(false)
+  }
+  // 1b. With gate_verifier + matching envelope, unauthorized issuer -> Q13[stage5-discharge-unverified]
+  match
+    issue_pipeline_stage_gate_receipt(
+      verifier=replay,
+      stage=Stage5,
+      issuer=master,
+      registry=reg,
+      evidence_receipts=[v_ev_other],
+      parent_receipt=v_g4b,
+      audit_approval_sha256=appr,
+      row="W309-ROW",
+      checker_digest=chk,
+      limits=q13_wb_limits(),
+      provenance=q13_wb_prov(),
+      attachment_store=store,
+      advancing=true,
+      run_id="run-w309-r3",
+      stage5_state_and_inputs=Some((st5, rogue_s5_inp)),
+      gate_verifier=Some(gv),
+      expected_discharge_envelopes=[("FOREIGN-1", rogue_ec_env)],
+    ) {
+    Err(e) => assert_true(e.contains("Q13[stage5-discharge-unverified]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Red repro #2: Genuine authorized discharge with MISSING or WRONG expected_discharge_envelopes
+  // MUST fail with Q13[stage5-discharge-envelope-mismatch] (no self-hashing!)
+  let valid_ec = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="FOREIGN-1",
+    method_name="easycrypt-discharge",
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=worker,
+    provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-foreign.contract-id", value: @ev.ExtString("FOREIGN-1") },
+      { key: "x-foreign.contract-digest", value: @ev.ExtString(foreign_dig) },
+    ],
+  )
+  .unwrap()
+  .to_canonical_bytes()
+  let valid_ec_env = @ev.sha256_bytes_hex(valid_ec)
+  let valid_s5_inp : Stage5GateInputs = {
+    ..rogue_s5_inp,
+    discharges: [
+      {
+        contract_id: "FOREIGN-1",
+        contract_digest: foreign_dig,
+        discharge_receipt_bytes: valid_ec,
+      },
+    ],
+  }
+  // 2a. Missing expected_discharge_envelopes -> Q13[stage5-discharge-envelope-mismatch]
+  match
+    evaluate_stage5_gate(
+      st5,
+      valid_s5_inp,
+      verifier=gv,
+      attachment_store=store,
+      expected_discharge_envelopes=[],
+    ) {
+    Err(e) => assert_true(e.contains("Q13[stage5-discharge-envelope-mismatch]"))
+    Ok(_) => assert_true(false)
+  }
+  // 2b. Wrong expected_discharge_envelopes -> Q13[stage5-discharge-envelope-mismatch]
+  match
+    evaluate_stage5_gate(
+      st5,
+      valid_s5_inp,
+      verifier=gv,
+      attachment_store=store,
+      expected_discharge_envelopes=[("FOREIGN-1", q13_wb_sha("f"))],
+    ) {
+    Err(e) => assert_true(e.contains("Q13[stage5-discharge-envelope-mismatch]"))
+    Ok(_) => assert_true(false)
+  }
+  // 2c. Positive: authorized issuer + exact independent expected_discharge_envelopes succeeds!
+  let g5_ok = issue_pipeline_stage_gate_receipt(
+    verifier=replay,
+    stage=Stage5,
+    issuer=master,
+    registry=reg,
+    evidence_receipts=[v_ev_other],
+    parent_receipt=v_g4b,
+    audit_approval_sha256=appr,
+    row="W309-ROW",
+    checker_digest=chk,
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+    attachment_store=store,
+    advancing=true,
+    run_id="run-w309-r3",
+    stage5_state_and_inputs=Some((st5, valid_s5_inp)),
+    gate_verifier=Some(gv),
+    expected_discharge_envelopes=[("FOREIGN-1", valid_ec_env)],
+  ).unwrap()
+  let g5_ok_raw = g5_ok.to_canonical_bytes()
+  // Advancing Stage 5 with wrong envelope fails with Q13[stage5-discharge-envelope-mismatch]
+  match
+    advance_pipeline_stage(
+      st5,
+      Stage6,
+      g5_ok_raw,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(g5_ok_raw),
+      stage5_inputs=Some(valid_s5_inp),
+      expected_discharge_envelopes=[("FOREIGN-1", q13_wb_sha("f"))],
+    ) {
+    Err(e) => assert_true(e.contains("Q13[stage5-discharge-envelope-mismatch]"))
+    Ok(_) => assert_true(false)
+  }
+  // Advancing Stage 5 with exact independent expected_discharge_envelopes succeeds!
+  let st6 = advance_pipeline_stage(
+    st5,
+    Stage6,
+    g5_ok_raw,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(g5_ok_raw),
+    stage5_inputs=Some(valid_s5_inp),
+    expected_discharge_envelopes=[("FOREIGN-1", valid_ec_env)],
+  ).unwrap()
+  assert_eq(st6.current_stage, Stage6)
 }

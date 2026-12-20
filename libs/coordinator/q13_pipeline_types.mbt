@@ -463,6 +463,8 @@ pub(all) struct PipelineRunState {
   checker_error_streak_candidates : Array[(String, String)]
   soundness_ledger : @ev.SoundnessRecordLedger
   used_backends : Array[String]
+  sealed_obligations : Array[String]
+  verified_obligation_ids : Array[String]
   sealed_contract_digests : Array[(String, String)]
   sealed_foreign_contracts : Array[(String, String)]
   stage2_sealed : Bool
