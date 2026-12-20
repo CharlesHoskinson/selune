@@ -85,6 +85,14 @@ struct ParsedCli {
   stage2_method : String?
   stage2_backend : String?
   stage2_tool : String?
+  trusted_issuers : Array[String]
+  issuer_registry_file : String?
+  expected_envelope : String?
+  expected_chain_envelopes : Array[String]
+  envelope_pins_arg : String?
+  attachment_dirs : Array[String]
+  attachment_files : Array[String]
+  reads_dir : String?
 }
 
 ///|
@@ -169,6 +177,14 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
   let mut stage2_method : String? = None
   let mut stage2_backend : String? = None
   let mut stage2_tool : String? = None
+  let trusted_issuers : Array[String] = []
+  let mut issuer_registry_file : String? = None
+  let mut expected_envelope : String? = None
+  let expected_chain_envelopes : Array[String] = []
+  let mut envelope_pins_arg : String? = None
+  let attachment_dirs : Array[String] = []
+  let attachment_files : Array[String] = []
+  let mut reads_dir : String? = None
 
   let n = raw_args.length()
   let mut i = 0
@@ -448,6 +464,32 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     } else if a == "--stage2-tool" && i + 1 < n {
       stage2_tool = Some(raw_args[i + 1])
       i = i + 2
+    } else if a == "--trusted-issuer" && i + 1 < n {
+      trusted_issuers.push(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--issuer-registry" && i + 1 < n {
+      issuer_registry_file = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--expected-envelope" && i + 1 < n {
+      expected_envelope = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--expected-chain-envelope" && i + 1 < n {
+      expected_chain_envelopes.push(raw_args[i + 1])
+      i = i + 2
+    } else if (a == "--expected-chain-envelopes" || a == "--envelope-pins") &&
+      i + 1 < n {
+      envelope_pins_arg = Some(raw_args[i + 1])
+      i = i + 2
+    } else if (a == "--attachments-dir" || a == "--artifact-store") &&
+      i + 1 < n {
+      attachment_dirs.push(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--attachment" && i + 1 < n {
+      attachment_files.push(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--reads-dir" && i + 1 < n {
+      reads_dir = Some(raw_args[i + 1])
+      i = i + 2
     } else if !a.has_prefix("-") {
       if cmd.is_empty() {
         cmd = a
@@ -551,6 +593,14 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     stage2_method,
     stage2_backend,
     stage2_tool,
+    trusted_issuers,
+    issuer_registry_file,
+    expected_envelope,
+    expected_chain_envelopes,
+    envelope_pins_arg,
+    attachment_dirs,
+    attachment_files,
+    reads_dir,
   })
 }
 
@@ -858,6 +908,14 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       stage2_method_opt=parsed.stage2_method,
       stage2_backend_opt=parsed.stage2_backend,
       stage2_tool_opt=parsed.stage2_tool,
+      trusted_issuers=parsed.trusted_issuers,
+      issuer_registry_file_opt=parsed.issuer_registry_file,
+      expected_envelope_opt=parsed.expected_envelope,
+      expected_chain_envelopes=parsed.expected_chain_envelopes,
+      envelope_pins_arg_opt=parsed.envelope_pins_arg,
+      attachment_dirs=parsed.attachment_dirs,
+      attachment_files=parsed.attachment_files,
+      reads_dir_opt=parsed.reads_dir,
     )
   } else if parsed.cmd == "pipeline-run" {
     cmd_cli_pipeline_run(

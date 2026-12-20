@@ -124,15 +124,37 @@ test "T13 agentic CLI: pipeline-check and pipeline-run execute live tree check, 
     run_id="agentic-run-1",
   ).unwrap()
   let g1_raw = g1.to_canonical_bytes()
+  let ro_env = @ev.sha256_bytes_hex(ro_raw)
+  let g1_env = @ev.sha256_bytes_hex(g1_raw)
   prev_v = gv.ingest_receipt_bytes(
     g1_raw,
     attachment_store=store,
-    expected_envelope_sha256=@ev.sha256_bytes_hex(g1_raw),
+    expected_envelope_sha256=g1_env,
   ).unwrap()
   let g1_json = g1.to_canonical_json()
   let chain_json = "[" + ro.to_canonical_json() + "," + g1_json + "]"
+  let att_dir = match mkdtemp(scratch_tmp_root(), "wb-q13-cli-att-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(att_dir))
+  let gb1 = g1.gate_binding().unwrap()
+  match store.get_raw(gb1.audit_approval_sha256) {
+    Some(bs) => @fs.write_bytes_to_file(path_join(att_dir, gb1.audit_approval_sha256 + ".bin"), bs) catch { _ => () }
+    None => ()
+  }
+  match store.get_raw(gb1.replay_log_sha256) {
+    Some(bs) => @fs.write_bytes_to_file(path_join(att_dir, gb1.replay_log_sha256 + ".bin"), bs) catch { _ => () }
+    None => ()
+  }
+  for att_ref in g1.attachments() {
+    match store.get_raw(att_ref.sha256) {
+      Some(bs) => @fs.write_bytes_to_file(path_join(att_dir, att_ref.sha256 + ".bin"), bs) catch { _ => () }
+      None => ()
+    }
+  }
 
-  // Positive: valid Stage 1 gate + chain + expected stage on live HEAD^{tree}
+  // Positive: valid Stage 1 gate + chain + Q01 pins & verified stores on live HEAD^{tree}
   let (rc_gate_ok, out_gate_ok) = dispatch_cli([
     "--repo",
     "..",
@@ -144,11 +166,64 @@ test "T13 agentic CLI: pipeline-check and pipeline-run execute live tree check, 
     chain_json,
     "--expected-stage",
     "stage-1",
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--trusted-issuer",
+    "backend:wk",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelope",
+    ro_env,
+    "--expected-chain-envelope",
+    g1_env,
+    "--attachments-dir",
+    att_dir,
   ])
   assert_eq(rc_gate_ok, 0)
   assert_true(out_gate_ok.contains("\"execution_mode\": \"receipt-verification\""))
   assert_true(out_gate_ok.contains("\"kind\": \"gate\""))
   assert_true(out_gate_ok.contains("\"stage\": \"stage-1\""))
+
+  // Negative SF90-04: omitting trusted issuers / envelope pins / artifact store MUST reject!
+  let (rc_no_q01, _) = dispatch_cli([
+    "--repo", "..", "--read-only", "pipeline-check",
+    "--receipt-json", g1_json, "--chain-json", chain_json, "--expected-stage", "stage-1",
+  ])
+  assert_eq(rc_no_q01, 1)
+
+  // Negative SF90-04: unregistered issuer preserving master-coordinator role MUST reject!
+  let (rc_unreg, _) = dispatch_cli([
+    "--repo", "..", "--read-only", "pipeline-check",
+    "--receipt-json", g1_json, "--chain-json", chain_json, "--expected-stage", "stage-1",
+    "--trusted-issuer", "coordinator:other-mc",
+    "--expected-envelope", g1_env,
+    "--expected-chain-envelope", ro_env,
+    "--expected-chain-envelope", g1_env,
+    "--attachments-dir", att_dir,
+  ])
+  assert_eq(rc_unreg, 1)
+
+  // Negative SF90-04: altered replay bytes in artifact store MUST reject!
+  let bad_att_dir = match mkdtemp(scratch_tmp_root(), "wb-q13-cli-badatt-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(bad_att_dir))
+  match store.get_raw(gb1.audit_approval_sha256) {
+    Some(bs) => @fs.write_bytes_to_file(path_join(bad_att_dir, gb1.audit_approval_sha256 + ".bin"), bs) catch { _ => () }
+    None => ()
+  }
+  @fs.write_bytes_to_file(path_join(bad_att_dir, gb1.replay_log_sha256 + ".bin"), @utf8.encode("TAMPERED_REPLAY")) catch { _ => () }
+  let (rc_bad_replay, _) = dispatch_cli([
+    "--repo", "..", "--read-only", "pipeline-check",
+    "--receipt-json", g1_json, "--chain-json", chain_json, "--expected-stage", "stage-1",
+    "--trusted-issuer", "coordinator:mc",
+    "--expected-envelope", g1_env,
+    "--expected-chain-envelope", ro_env,
+    "--expected-chain-envelope", g1_env,
+    "--attachments-dir", bad_att_dir,
+  ])
+  assert_eq(rc_bad_replay, 1)
 
   // Negative W3-10: kind=evidence receipt rejected!
   let (rc_ev_bad, _) = dispatch_cli([
@@ -160,6 +235,18 @@ test "T13 agentic CLI: pipeline-check and pipeline-run execute live tree check, 
     ev_r.to_canonical_json(),
     "--chain-json",
     chain_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--trusted-issuer",
+    "backend:wk",
+    "--expected-envelope",
+    @ev.sha256_bytes_hex(ev_raw),
+    "--expected-chain-envelope",
+    ro_env,
+    "--expected-chain-envelope",
+    g1_env,
+    "--attachments-dir",
+    att_dir,
   ])
   assert_eq(rc_ev_bad, 1)
 
@@ -175,6 +262,16 @@ test "T13 agentic CLI: pipeline-check and pipeline-run execute live tree check, 
     chain_json,
     "--expected-stage",
     "stage-2",
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelope",
+    ro_env,
+    "--expected-chain-envelope",
+    g1_env,
+    "--attachments-dir",
+    att_dir,
   ])
   assert_eq(rc_stage_bad, 1)
 
@@ -186,6 +283,12 @@ test "T13 agentic CLI: pipeline-check and pipeline-run execute live tree check, 
     "pipeline-check",
     "--receipt-json",
     g1_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g1_env,
+    "--attachments-dir",
+    att_dir,
   ])
   assert_eq(rc_nochain_bad, 1)
 
@@ -199,6 +302,16 @@ test "T13 agentic CLI: pipeline-check and pipeline-run execute live tree check, 
     g1_json,
     "--chain-json",
     chain_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelope",
+    ro_env,
+    "--expected-chain-envelope",
+    g1_env,
+    "--attachments-dir",
+    att_dir,
     "--stop-state-json",
     "{\"soundness_block\":true,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":false,\"plateau_holds\":false,\"unsatisfied_rows\":[]}",
   ])
@@ -591,9 +704,18 @@ test "W3-10 r3: agentic pipeline-check rejects tainted stage-4a soundness-block 
     round: 3,
     report_sha256: hex64,
   }
+  let replay_bytes = @utf8.encode("replay-log-cli-w310-r3")
+  let replay_sha = @ev.sha256_bytes_hex(replay_bytes)
+  let att_dir = match mkdtemp(scratch_tmp_root(), "wb-w310-cli-att-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(att_dir))
+  @fs.write_bytes_to_file(path_join(att_dir, replay_sha + ".bin"), replay_bytes) catch { _ => () }
+  @fs.write_bytes_to_file(path_join(att_dir, appr.sha256 + ".bin"), appr_rec.to_canonical_bytes()) catch { _ => () }
   let gb : @ev.GateBinding = {
     evidence_digests: [hex64],
-    replay_log_sha256: hex64,
+    replay_log_sha256: replay_sha,
     audit_approval_sha256: appr.sha256,
     audit_approval: appr_rec,
   }
@@ -692,17 +814,23 @@ test "W3-10 r3: agentic pipeline-check rejects tainted stage-4a soundness-block 
     "," +
     g4b_after_tainted.to_canonical_json() +
     "]"
+  let env_of = fn(r : @ev.ReceiptV2) -> String {
+    @ev.sha256_bytes_hex(r.to_canonical_bytes())
+  }
   let (rc_ex1, out_ex1) = dispatch_cli([
-    "--repo",
-    "..",
-    "--read-only",
-    "pipeline-check",
-    "--receipt-json",
-    g4b_after_tainted.to_canonical_json(),
-    "--chain-json",
-    tainted_chain,
-    "--expected-stage",
-    "stage-4b",
+    "--repo", "..", "--read-only", "pipeline-check",
+    "--receipt-json", g4b_after_tainted.to_canonical_json(),
+    "--chain-json", tainted_chain,
+    "--expected-stage", "stage-4b",
+    "--trusted-issuer", "coordinator:mc",
+    "--expected-envelope", env_of(g4b_after_tainted),
+    "--expected-chain-envelope", env_of(ro),
+    "--expected-chain-envelope", env_of(g1),
+    "--expected-chain-envelope", env_of(g2),
+    "--expected-chain-envelope", env_of(g3),
+    "--expected-chain-envelope", env_of(g4a_tainted),
+    "--expected-chain-envelope", env_of(g4b_after_tainted),
+    "--attachments-dir", att_dir,
     "--stop-state-json",
     "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":true,\"plateau_holds\":false,\"unsatisfied_rows\":[]}",
   ])
@@ -729,16 +857,18 @@ test "W3-10 r3: agentic pipeline-check rejects tainted stage-4a soundness-block 
     g4a_owed.to_canonical_json() +
     "]"
   let (rc_ex2, out_ex2) = dispatch_cli([
-    "--repo",
-    "..",
-    "--read-only",
-    "pipeline-check",
-    "--receipt-json",
-    g4a_owed.to_canonical_json(),
-    "--chain-json",
-    owed_chain,
-    "--expected-stage",
-    "stage-4a",
+    "--repo", "..", "--read-only", "pipeline-check",
+    "--receipt-json", g4a_owed.to_canonical_json(),
+    "--chain-json", owed_chain,
+    "--expected-stage", "stage-4a",
+    "--trusted-issuer", "coordinator:mc",
+    "--expected-envelope", env_of(g4a_owed),
+    "--expected-chain-envelope", env_of(ro),
+    "--expected-chain-envelope", env_of(g1),
+    "--expected-chain-envelope", env_of(g2),
+    "--expected-chain-envelope", env_of(g3),
+    "--expected-chain-envelope", env_of(g4a_owed),
+    "--attachments-dir", att_dir,
     "--stop-state-json",
     "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":false,\"plateau_holds\":false,\"unsatisfied_rows\":[\"R_OWED\"]}",
   ])
@@ -759,16 +889,18 @@ test "W3-10 r3: agentic pipeline-check rejects tainted stage-4a soundness-block 
     g4a_clean.to_canonical_json() +
     "]"
   let (rc_ex2b, out_ex2b) = dispatch_cli([
-    "--repo",
-    "..",
-    "--read-only",
-    "pipeline-check",
-    "--receipt-json",
-    g4a_clean.to_canonical_json(),
-    "--chain-json",
-    clean_4a_chain,
-    "--expected-stage",
-    "stage-4a",
+    "--repo", "..", "--read-only", "pipeline-check",
+    "--receipt-json", g4a_clean.to_canonical_json(),
+    "--chain-json", clean_4a_chain,
+    "--expected-stage", "stage-4a",
+    "--trusted-issuer", "coordinator:mc",
+    "--expected-envelope", env_of(g4a_clean),
+    "--expected-chain-envelope", env_of(ro),
+    "--expected-chain-envelope", env_of(g1),
+    "--expected-chain-envelope", env_of(g2),
+    "--expected-chain-envelope", env_of(g3),
+    "--expected-chain-envelope", env_of(g4a_clean),
+    "--attachments-dir", att_dir,
     "--stop-state-json",
     "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":false,\"plateau_holds\":false,\"unsatisfied_rows\":[\"R_OWED\"]}",
   ])
@@ -797,16 +929,19 @@ test "W3-10 r3: agentic pipeline-check rejects tainted stage-4a soundness-block 
     g4b_budget.to_canonical_json() +
     "]"
   let (rc_ok, out_ok) = dispatch_cli([
-    "--repo",
-    "..",
-    "--read-only",
-    "pipeline-check",
-    "--receipt-json",
-    g4b_budget.to_canonical_json(),
-    "--chain-json",
-    clean_4b_chain,
-    "--expected-stage",
-    "stage-4b",
+    "--repo", "..", "--read-only", "pipeline-check",
+    "--receipt-json", g4b_budget.to_canonical_json(),
+    "--chain-json", clean_4b_chain,
+    "--expected-stage", "stage-4b",
+    "--trusted-issuer", "coordinator:mc",
+    "--expected-envelope", env_of(g4b_budget),
+    "--expected-chain-envelope", env_of(ro),
+    "--expected-chain-envelope", env_of(g1),
+    "--expected-chain-envelope", env_of(g2),
+    "--expected-chain-envelope", env_of(g3),
+    "--expected-chain-envelope", env_of(g4a_clean),
+    "--expected-chain-envelope", env_of(g4b_budget),
+    "--attachments-dir", att_dir,
     "--stop-state-json",
     "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":true,\"plateau_holds\":false,\"unsatisfied_rows\":[]}",
   ])

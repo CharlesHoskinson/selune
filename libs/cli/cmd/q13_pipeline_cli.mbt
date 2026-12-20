@@ -26,7 +26,253 @@ fn cli_q13_select_fixtures(
 }
 
 ///|
-/// `agentic --repo DIR pipeline-check [--target FIXTURE] [--file RECEIPT.json | --receipt-json JSON] [--receipt CHAIN.json ... | --chain-json JSON] [--expected-stage STAGE] [--stop-state-json JSON | --stop-state-file PATH] [--require-clean|--strict-proof-gate]`
+fn cli_q13_register_issuer_spec(
+  spec : String,
+  reg : @ev.IssuerRegistry,
+) -> Result[Unit, String] {
+  let trimmed = spec.trim().to_owned()
+  match trimmed.split_once(":") {
+    Some((role_raw, id_raw)) => {
+      let role = role_raw.trim().to_owned()
+      let id = id_raw.trim().to_owned()
+      if id.is_empty() {
+        return Err("Q01-07/SF90-04 empty issuer id in --trusted-issuer '" + spec + "'")
+      }
+      if role == "coordinator" || role == "master-coordinator" {
+        reg.register_master_coordinator(id)
+        Ok(())
+      } else if role == "backend" || role == "backend-lane" {
+        reg.register_backend_lane(id)
+        Ok(())
+      } else {
+        Err("Q01-07/SF90-04 unsupported issuer role '" + role + "' in --trusted-issuer '" + spec + "'")
+      }
+    }
+    None =>
+      Err("Q01-07/SF90-04 --trusted-issuer expects <role>:<id>, got '" + spec + "'")
+  }
+}
+
+///|
+fn cli_q13_load_issuer_registry_file(
+  fp : String,
+  reg : @ev.IssuerRegistry,
+) -> Result[Int, String] {
+  let raw = @fs.read_file_to_string(fp) catch {
+    e => return Err("Q01-07/SF90-04 cannot read --issuer-registry '" + fp + "': " + @debug.to_string(e))
+  }
+  let parsed = @json.parse(raw) catch {
+    e => return Err("Q01-07/SF90-04 invalid JSON in --issuer-registry '" + fp + "': " + @debug.to_string(e))
+  }
+  let mut count = 0
+  match parsed {
+    Array(xs) =>
+      for x in xs {
+        match x {
+          String(spec) =>
+            match cli_q13_register_issuer_spec(spec, reg) {
+              Ok(_) => count += 1
+              Err(e) => return Err(e)
+            }
+          _ => return Err("Q01-07/SF90-04 invalid entry in --issuer-registry array")
+        }
+      }
+    Object(m) => {
+      match m.get("master_coordinators") {
+        Some(Array(xs)) =>
+          for x in xs {
+            match x {
+              String(id) if !id.trim().is_empty() => {
+                reg.register_master_coordinator(id.trim().to_owned())
+                count += 1
+              }
+              _ => return Err("Q01-07/SF90-04 invalid entry in master_coordinators")
+            }
+          }
+        Some(_) => return Err("Q01-07/SF90-04 master_coordinators must be an array")
+        None => ()
+      }
+      match m.get("backend_lanes") {
+        Some(Array(xs)) =>
+          for x in xs {
+            match x {
+              String(id) if !id.trim().is_empty() => {
+                reg.register_backend_lane(id.trim().to_owned())
+                count += 1
+              }
+              _ => return Err("Q01-07/SF90-04 invalid entry in backend_lanes")
+            }
+          }
+        Some(_) => return Err("Q01-07/SF90-04 backend_lanes must be an array")
+        None => ()
+      }
+      match m.get("issuers") {
+        Some(Array(xs)) =>
+          for x in xs {
+            match x {
+              String(spec) =>
+                match cli_q13_register_issuer_spec(spec, reg) {
+                  Ok(_) => count += 1
+                  Err(e) => return Err(e)
+                }
+              _ => return Err("Q01-07/SF90-04 invalid entry in issuers")
+            }
+          }
+        Some(_) => return Err("Q01-07/SF90-04 issuers must be an array")
+        None => ()
+      }
+    }
+    _ => return Err("Q01-07/SF90-04 --issuer-registry must be a JSON object or array")
+  }
+  Ok(count)
+}
+
+///|
+fn cli_q13_parse_envelope_pins_arg(spec : String) -> Result[Array[String], String] {
+  let trimmed = spec.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("Q01-08/SF90-04 empty envelope pins specification")
+  }
+  let is_file = @fs.is_file(trimmed) catch { _ => false }
+  if is_file {
+    let raw = @fs.read_file_to_string(trimmed) catch {
+      e => return Err("Q01-08/SF90-04 cannot read envelope pins file '" + trimmed + "': " + @debug.to_string(e))
+    }
+    let body = raw.trim().to_owned()
+    if body.has_prefix("[") {
+      let parsed = @json.parse(body) catch {
+        e => return Err("Q01-08/SF90-04 invalid JSON in envelope pins file: " + @debug.to_string(e))
+      }
+      match parsed {
+        Array(xs) => {
+          let out : Array[String] = []
+          for x in xs {
+            match x {
+              String(s) => out.push(s.trim().to_owned())
+              _ => return Err("Q01-08/SF90-04 envelope pins JSON array must contain strings")
+            }
+          }
+          return Ok(out)
+        }
+        _ => return Err("Q01-08/SF90-04 invalid envelope pins JSON")
+      }
+    }
+    let out : Array[String] = []
+    for line_v in body.split("\n") {
+      let line = line_v.trim().to_owned()
+      if line.is_empty() || line.has_prefix("#") {
+        continue
+      }
+      match line.split_once("\t") {
+        Some((_, rhs)) => out.push(rhs.trim().to_owned())
+        None => out.push(line)
+      }
+    }
+    return Ok(out)
+  }
+  let out : Array[String] = []
+  for part_v in trimmed.split(",") {
+    let p = part_v.trim().to_owned()
+    if !p.is_empty() {
+      out.push(p)
+    }
+  }
+  if out.is_empty() {
+    return Err("Q01-08/SF90-04 no envelope pins parsed from '" + trimmed + "'")
+  }
+  Ok(out)
+}
+
+///|
+fn cli_q13_store_attachment_file(
+  full : String,
+  base_name : String,
+  att : @ev.AttachmentStore,
+) -> Result[Unit, String] {
+  let raw = @fs.read_file_to_bytes(full) catch {
+    e => return Err("Q01-08/SF90-04 cannot read artifact file '" + full + "': " + @debug.to_string(e))
+  }
+  let actual_sha = @ev.sha256_bytes_hex(raw)
+  let stem = match base_name.split_once(".") {
+    Some((lhs, _)) => lhs.to_owned()
+    None => base_name
+  }
+  if @ev.is_raw_sha256_hex(base_name) {
+    att.put_unverified_raw(base_name, raw)
+  } else if @ev.is_raw_sha256_hex(stem) {
+    att.put_unverified_raw(stem, raw)
+  } else {
+    att.put_unverified_raw(actual_sha, raw)
+  }
+  Ok(())
+}
+
+///|
+fn cli_q13_load_attachments_dir(
+  dir : String,
+  att : @ev.AttachmentStore,
+) -> Result[Unit, String] {
+  let entries = @fs.read_dir(dir) catch {
+    e => return Err("Q01-08/SF90-04 cannot read artifact store dir '" + dir + "': " + @debug.to_string(e))
+  }
+  for name in entries {
+    let full = dir + "/" + name
+    if (@fs.is_dir(full) catch { _ => false }) {
+      match cli_q13_load_attachments_dir(full, att) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else if (@fs.is_file(full) catch { _ => false }) {
+      match cli_q13_store_attachment_file(full, name, att) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+fn cli_q13_populate_reads_from_receipt_bytes(
+  raw : Bytes,
+  roots : Array[String],
+  rs : @ev.ReadStore,
+) -> Unit {
+  if raw.length() == 0 {
+    return
+  }
+  let txt = @utf8.decode_lossy(raw)
+  let parsed = @json.parse(txt) catch { _ => return }
+  match parsed {
+    Object(obj) =>
+      match obj.get("reads") {
+        Some(Array(items)) =>
+          for item in items {
+            match item {
+              Object(ro) =>
+                match ro.get("path") {
+                  Some(String(rel)) if !rel.is_empty() && !rel.has_prefix("/") && !rel.contains("..") =>
+                    for root in roots {
+                      let full = root + "/" + rel
+                      if (@fs.is_file(full) catch { _ => false }) {
+                        let bs = @fs.read_file_to_bytes(full) catch { _ => continue }
+                        rs.put_unverified_raw(rel, bs)
+                        break
+                      }
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///|
+/// `agentic --repo DIR pipeline-check [--target FIXTURE] [--file RECEIPT.json | --receipt-json JSON] [--receipt CHAIN.json ... | --chain-json JSON] [--expected-stage STAGE] [--stop-state-json JSON | --stop-state-file PATH] [--trusted-issuer ROLE:ID ...] [--expected-envelope HEX] [--expected-chain-envelope HEX ...] [--attachments-dir DIR ...] [--reads-dir DIR] [--require-clean|--strict-proof-gate]`
 pub fn cmd_cli_pipeline_check(
   repo : String,
   target_opt : String?,
@@ -49,6 +295,14 @@ pub fn cmd_cli_pipeline_check(
   stage2_method_opt? : String? = None,
   stage2_backend_opt? : String? = None,
   stage2_tool_opt? : String? = None,
+  trusted_issuers? : Array[String] = [],
+  issuer_registry_file_opt? : String? = None,
+  expected_envelope_opt? : String? = None,
+  expected_chain_envelopes? : Array[String] = [],
+  envelope_pins_arg_opt? : String? = None,
+  attachment_dirs? : Array[String] = [],
+  attachment_files? : Array[String] = [],
+  reads_dir_opt? : String? = None,
 ) -> Result[Json, String] {
   let has_stage2_mode = stage2_link_receipt_file_opt is Some(_) ||
     stage2_link_receipt_json_opt is Some(_)
@@ -242,7 +496,7 @@ pub fn cmd_cli_pipeline_check(
       let chain_bytes : Array[Bytes] = []
       match chain_json_opt {
         Some(cj) =>
-          match @coord.parse_receipt_chain_json_array(cj) {
+          match @coord.parse_receipt_chain_json_array_raw(cj) {
             Ok(arr) =>
               for b in arr {
                 chain_bytes.push(b)
@@ -252,22 +506,13 @@ pub fn cmd_cli_pipeline_check(
         None => ()
       }
       for cf in chain_files {
-        let craw = @fs.read_file_to_string(cf) catch {
+        let bs = @fs.read_file_to_bytes(cf) catch {
           e =>
             return Err(
               "failed to read chain receipt file '" + cf + "': " + @debug.to_string(e),
             )
         }
-        match @ev.parse_receipt_v2_json(craw) {
-          Ok(r) => chain_bytes.push(r.to_canonical_bytes())
-          Err(e) =>
-            return Err(
-              "Q13 pipeline-check invalid chain receipt '" +
-              cf +
-              "': " +
-              @debug.to_string(e),
-            )
-        }
+        chain_bytes.push(bs)
       }
       let stop_state_raw_opt : String? = match (stop_state_file_opt, stop_state_json_opt) {
         (Some(sf), _) => {
@@ -290,6 +535,97 @@ pub fn cmd_cli_pipeline_check(
             Err(e) => return Err(e)
           }
       }
+      // SF90-04: Build trusted GateVerifier, verified AttachmentStore, ReadStore, and external envelope pins
+      let gv_opt : @ev.GateVerifier? = if trusted_issuers.is_empty() &&
+        issuer_registry_file_opt is None {
+        None
+      } else {
+        let reg = @ev.IssuerRegistry::new()
+        let mut reg_count = 0
+        for spec in trusted_issuers {
+          match cli_q13_register_issuer_spec(spec, reg) {
+            Ok(_) => reg_count += 1
+            Err(e) => return Err(e)
+          }
+        }
+        match issuer_registry_file_opt {
+          Some(fp) =>
+            match cli_q13_load_issuer_registry_file(fp, reg) {
+              Ok(c) => reg_count += c
+              Err(e) => return Err(e)
+            }
+          None => ()
+        }
+        if reg_count == 0 {
+          None
+        } else {
+          let trust_cat = @ev.TrustCatalog::new(
+            catalog_name="silverfire-agentic-pipeline-check",
+            catalog_sha256=@ev.sha256_utf8_hex(
+              "silverfire-agentic-pipeline-check",
+            ),
+          )
+          Some(@ev.GateVerifier::new(issuers=reg, trust_catalog=trust_cat))
+        }
+      }
+      let att_opt : @ev.AttachmentStore? = if attachment_dirs.is_empty() &&
+        attachment_files.is_empty() {
+        None
+      } else {
+        let att = @ev.AttachmentStore::new()
+        for dir in attachment_dirs {
+          match cli_q13_load_attachments_dir(dir, att) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        }
+        for af in attachment_files {
+          let base = match af.rev_find("/") {
+            Some(pos) => af[pos + 1:].to_owned()
+            None => af
+          }
+          match cli_q13_store_attachment_file(af, base, att) {
+            Ok(_) => ()
+            Err(e) => return Err(e)
+          }
+        }
+        Some(att)
+      }
+      let all_chain_envs : Array[String] = []
+      match envelope_pins_arg_opt {
+        Some(spec) =>
+          match cli_q13_parse_envelope_pins_arg(spec) {
+            Ok(pins) =>
+              for p in pins {
+                all_chain_envs.push(p)
+              }
+            Err(e) => return Err(e)
+          }
+        None => ()
+      }
+      for p in expected_chain_envelopes {
+        all_chain_envs.push(p.trim().to_owned())
+      }
+      let chain_envs_opt : Array[String]? = if all_chain_envs.is_empty() {
+        None
+      } else {
+        Some(all_chain_envs)
+      }
+      let read_roots : Array[String] = []
+      match reads_dir_opt {
+        Some(d) => read_roots.push(d)
+        None => ()
+      }
+      read_roots.push(repo)
+      let rs = @ev.ReadStore::new()
+      cli_q13_populate_reads_from_receipt_bytes(
+        @utf8.encode(raw),
+        read_roots,
+        rs,
+      )
+      for cb in chain_bytes {
+        cli_q13_populate_reads_from_receipt_bytes(cb, read_roots, rs)
+      }
       let res = match
         @coord.verify_pipeline_check_gate_receipt(
           raw_json=raw,
@@ -299,6 +635,11 @@ pub fn cmd_cli_pipeline_check(
           expected_stage=exp_stage,
           chain_receipt_bytes=chain_bytes,
           independent_stop_state=ind_stop,
+          gate_verifier=gv_opt,
+          attachment_store=att_opt,
+          read_store=Some(rs),
+          expected_receipt_envelope_sha256=expected_envelope_opt,
+          expected_chain_envelopes=chain_envs_opt,
         ) {
         Ok(v) => v
         Err(e) => return Err(e)
