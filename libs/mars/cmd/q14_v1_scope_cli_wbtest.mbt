@@ -88,6 +88,98 @@ fn q14_cli_wb_init_clean_git_repo(
 }
 
 ///|
+fn q14_cli_wb_init_pinned_git_repo(
+  tmp : String,
+  lock_src_path : String,
+  moon_pin : String,
+  commit_min_req_set? : Bool = true,
+) -> (String, String) {
+  let (_, _) = q14_cli_wb_init_clean_git_repo(
+    tmp,
+    lock_src_path,
+    commit_min_req_set~,
+  )
+  let raw_lock = @fs.read_file_to_string(tmp + "/toolchain.lock") catch {
+    _ => ""
+  }
+  let pinned_lock = raw_lock.replace(
+    old="[moonbit]\n",
+    new="[moonbit]\nmoon_binary_sha256_linux_x86_64 = \"" +
+      moon_pin +
+      "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+      moon_pin +
+      "\"\n",
+  )
+  @fs.write_string_to_file(tmp + "/toolchain.lock", pinned_lock) catch {
+    _ => ()
+  }
+  ignore(run_capture(["git", "add", "toolchain.lock"], tmp, []))
+  ignore(run_capture(["git", "commit", "-q", "-m", "pin moon binary sha256"], tmp, []))
+  let (_, tree_b, _) = run_capture(["git", "rev-parse", "HEAD^{tree}"], tmp, [])
+  let tree = trim_str(@utf8.decode_lossy(tree_b))
+  let tc_dig = match t08_compute_toolchain_digest(tmp + "/toolchain.lock") {
+    Ok(d) => d
+    Err(e) => abort("q14_cli_wb_init_pinned_git_repo toolchain digest: " + e)
+  }
+  (tree, tc_dig)
+}
+
+///|
+fn q14_cli_wb_write_t08_prereqs(
+  out_dir : String,
+  tree : String,
+  tc_dig : String,
+  moon_pin : String,
+) -> (String, String) {
+  let lock_sha = @ev.sha256_utf8_hex("cli-pinned-lock")
+  let mt = @checker.make_frozen_build_receipt(
+    @checker.CANONICAL_SILVERFIRE_MT_MOD,
+    @checker.CANONICAL_SILVERFIRE_MT_DIR,
+    tree,
+    tc_dig,
+    "0.1.20261207",
+    ["moon", "build", "--frozen", ".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+    lock_sha,
+    lock_sha,
+    0,
+    0,
+    @checker.Passed,
+    moon_binary_sha256=moon_pin,
+    built_targets=[".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+  )
+  let web = @checker.make_frozen_build_receipt(
+    @checker.CANONICAL_SILVERFIRE_MT_WEB_MOD,
+    @checker.CANONICAL_SILVERFIRE_MT_WEB_DIR,
+    tree,
+    tc_dig,
+    "0.1.20261207",
+    ["moon", "build", "--frozen", "--target", "js", ".", "js_export"],
+    lock_sha,
+    lock_sha,
+    0,
+    0,
+    @checker.Passed,
+    moon_binary_sha256=moon_pin,
+    built_targets=[".", "js_export", "wasm_export"],
+    extra_command_argvs=[
+      ["moon", "build", "--frozen", "--target", "wasm-gc", "wasm_export"],
+    ],
+  )
+  let mt_path = out_dir + "/t08_silverfire_mt.json"
+  let web_path = out_dir + "/t08_silverfire_mt_web.json"
+  @fs.write_string_to_file(mt_path, @checker.encode_frozen_build_receipt_json(mt)) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    web_path,
+    @checker.encode_frozen_build_receipt_json(web),
+  ) catch {
+    _ => ()
+  }
+  (mt_path, web_path)
+}
+
+///|
 fn q14_cli_wb_limits() -> @ev.ReceiptLimits {
   { timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(2) }
 }
@@ -407,8 +499,12 @@ test "T14 CLI (Q14-01..Q14-05): real 121-ID minimum-requirement-set freeze gate 
   let repo_dir = tmp + "/repo"
   let rcpt_dir = tmp + "/receipts"
   ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
-  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
-    repo_dir, "../../toolchain.lock",
+  let moon_pin = @ev.sha256_utf8_hex("t14-cli-pinned-moon")
+  let (tree, tc_dig) = q14_cli_wb_init_pinned_git_repo(
+    repo_dir, "../../toolchain.lock", moon_pin,
+  )
+  let (t08_mt_path, t08_web_path) = q14_cli_wb_write_t08_prereqs(
+    tmp, tree, tc_dig, moon_pin,
   )
 
   let min_set_path = "../../spec/minimum-requirement-set.txt"
@@ -506,12 +602,20 @@ test "T14 CLI (Q14-01..Q14-05): real 121-ID minimum-requirement-set freeze gate 
         value: @ev.ExtString("libs/silverfire_mt"),
       })
       exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
     } else if is_mt_web {
       exts.push({
         key: "x-build.package",
         value: @ev.ExtString("libs/silverfire_mt_web"),
       })
       exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
     }
     let prov = if is_mt {
       {
@@ -586,7 +690,8 @@ test "T14 CLI (Q14-01..Q14-05): real 121-ID minimum-requirement-set freeze gate 
     "--run-open", ro_path, "--expected-run-open-envelope", ro_env, "--plan",
     plan_exact_path, "--trusted-issuer", "coordinator:coord-v1",
     "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
-    "--expected-envelopes", env_tsv_path, "--repo-root", repo_dir,
+    "--expected-envelopes", env_tsv_path, "--frozen-build-receipt", t08_mt_path,
+    "--frozen-build-receipt", t08_web_path, "--repo-root", repo_dir,
   ])
   if rc_ok != 0 {
     host_rm_rf(tmp)
@@ -602,7 +707,8 @@ test "T14 CLI (Q14-01..Q14-05): real 121-ID minimum-requirement-set freeze gate 
     "--run-open", ro_path, "--expected-run-open-envelope", ro_env, "--plan",
     plan_super_path, "--trusted-issuer", "coordinator:coord-v1",
     "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
-    "--expected-envelopes", env_tsv_path, "--repo-root", repo_dir,
+    "--expected-envelopes", env_tsv_path, "--frozen-build-receipt", t08_mt_path,
+    "--frozen-build-receipt", t08_web_path, "--repo-root", repo_dir,
   ])
   assert_eq(rc_sup, 0)
   assert_true(out_sup.contains("\"ok\":true"))
@@ -1576,8 +1682,12 @@ test "W4-02 r3 CLI: reject Q14-14 provenance.command ['moon','version'] and Q01-
   let repo_dir = tmp + "/repo"
   let rcpt_dir = tmp + "/receipts"
   ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
-  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
-    repo_dir, "../../toolchain.lock",
+  let moon_pin = @ev.sha256_utf8_hex("t14-cli-pinned-moon")
+  let (tree, tc_dig) = q14_cli_wb_init_pinned_git_repo(
+    repo_dir, "../../toolchain.lock", moon_pin,
+  )
+  let (t08_mt_path, t08_web_path) = q14_cli_wb_write_t08_prereqs(
+    tmp, tree, tc_dig, moon_pin,
   )
   let min_set_path = repo_dir + "/spec/minimum-requirement-set.txt"
   let raw_set = @fs.read_file_to_bytes(min_set_path) catch { _ => b"" }
@@ -1666,12 +1776,20 @@ test "W4-02 r3 CLI: reject Q14-14 provenance.command ['moon','version'] and Q01-
         value: @ev.ExtString("libs/silverfire_mt"),
       })
       exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
     } else if is_mt_web {
       exts.push({
         key: "x-build.package",
         value: @ev.ExtString("libs/silverfire_mt_web"),
       })
       exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
     }
     let prov = if is_mt {
       {
@@ -1771,7 +1889,8 @@ test "W4-02 r3 CLI: reject Q14-14 provenance.command ['moon','version'] and Q01-
     "--expected-run-open-envelope", ro_env, "--plan", plan_path,
     "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
     "backend:lane-v1", "--receipt-dir", rcpt_dir_1, "--expected-envelopes",
-    tsv_1_path, "--repo-root", repo_dir,
+    tsv_1_path, "--frozen-build-receipt", t08_mt_path, "--frozen-build-receipt",
+    t08_web_path, "--repo-root", repo_dir,
   ])
   assert_eq(rc_14, 1)
   assert_true(out_14.contains("Q14-14[missing-silverfire-mt-frozen-receipt]"))
@@ -1834,7 +1953,8 @@ test "W4-02 r3 CLI: reject Q14-14 provenance.command ['moon','version'] and Q01-
     "--expected-run-open-envelope", ro_env, "--plan", plan_path,
     "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
     "backend:lane-v1", "--receipt-dir", rcpt_dir_2, "--expected-envelopes",
-    tsv_2_path, "--repo-root", repo_dir,
+    tsv_2_path, "--frozen-build-receipt", t08_mt_path, "--frozen-build-receipt",
+    t08_web_path, "--repo-root", repo_dir,
   ])
   assert_eq(rc_subj, 1)
   assert_true(out_subj.contains("Q14-04[unbound-obligation-receipt]"))
@@ -2186,8 +2306,12 @@ test "W4-02 fu CLI: reject Q01-01 cross-row command Q01-02 and Q14-14 libs/silve
   let repo_dir = tmp + "/repo"
   let rcpt_dir = tmp + "/receipts"
   ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
-  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
-    repo_dir, "../../toolchain.lock",
+  let moon_pin = @ev.sha256_utf8_hex("t14-cli-pinned-moon")
+  let (tree, tc_dig) = q14_cli_wb_init_pinned_git_repo(
+    repo_dir, "../../toolchain.lock", moon_pin,
+  )
+  let (t08_mt_path, t08_web_path) = q14_cli_wb_write_t08_prereqs(
+    tmp, tree, tc_dig, moon_pin,
   )
   let min_set_path = repo_dir + "/spec/minimum-requirement-set.txt"
   let raw_set = @fs.read_file_to_bytes(min_set_path) catch { _ => b"" }
@@ -2273,12 +2397,20 @@ test "W4-02 fu CLI: reject Q01-01 cross-row command Q01-02 and Q14-14 libs/silve
         value: @ev.ExtString("libs/silverfire_mt"),
       })
       exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
     } else if is_mt_web {
       exts.push({
         key: "x-build.package",
         value: @ev.ExtString("libs/silverfire_mt_web"),
       })
       exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
     }
     let prov = if is_mt {
       {
@@ -2380,7 +2512,8 @@ test "W4-02 fu CLI: reject Q01-01 cross-row command Q01-02 and Q14-14 libs/silve
     "--expected-run-open-envelope", ro_env, "--plan", plan_path,
     "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
     "backend:lane-v1", "--receipt-dir", rcpt_dir_1, "--expected-envelopes",
-    tsv_1_path, "--repo-root", repo_dir,
+    tsv_1_path, "--frozen-build-receipt", t08_mt_path, "--frozen-build-receipt",
+    t08_web_path, "--repo-root", repo_dir,
   ])
   assert_eq(rc_cross, 1)
   assert_true(out_cross.contains("Q14-04[unbound-obligation-receipt]"))
@@ -2452,7 +2585,8 @@ test "W4-02 fu CLI: reject Q01-01 cross-row command Q01-02 and Q14-14 libs/silve
     "--expected-run-open-envelope", ro_env, "--plan", plan_path,
     "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
     "backend:lane-v1", "--receipt-dir", rcpt_dir_2, "--expected-envelopes",
-    tsv_2_path, "--repo-root", repo_dir,
+    tsv_2_path, "--frozen-build-receipt", t08_mt_path, "--frozen-build-receipt",
+    t08_web_path, "--repo-root", repo_dir,
   ])
   assert_eq(rc_trav, 1)
   assert_true(out_trav.contains("Q14-14[missing-silverfire-mt-frozen-receipt]"))
@@ -2525,7 +2659,8 @@ test "W4-02 fu CLI: reject Q01-01 cross-row command Q01-02 and Q14-14 libs/silve
     "--expected-run-open-envelope", ro_env, "--plan", plan_path,
     "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
     "backend:lane-v1", "--receipt-dir", rcpt_dir_3, "--expected-envelopes",
-    tsv_3_path, "--repo-root", repo_dir,
+    tsv_3_path, "--frozen-build-receipt", t08_mt_path, "--frozen-build-receipt",
+    t08_web_path, "--repo-root", repo_dir,
   ])
   assert_eq(rc_tdir, 1)
   assert_true(out_tdir.contains("Q14-14[missing-silverfire-mt-frozen-receipt]"))
@@ -3982,4 +4117,365 @@ test "SF90-02 CLI: --check-crypto-pack-stages rejects inconclusive sibling (time
 
   host_rm_rf(tmp)
   host_rm_rf(scratch)
+}
+
+///|
+test "SF90-07 CLI: check-v1-freeze REJECTS frozen toolchain.lock (missing moon_binary_sha256_linux_x86_64, Q14-14/Q14-15 uncredited) and PASSES with pinned scratch lock + separate T08 fixture builds" {
+  let tmp = "/dev/shm/mars1_sf90_07_cli_test"
+  host_rm_rf(tmp)
+  let repo_frozen = tmp + "/repo_frozen"
+  let rcpt_frozen = tmp + "/rcpt_frozen"
+  let repo_pinned = tmp + "/repo_pinned"
+  let rcpt_pinned = tmp + "/rcpt_pinned"
+  let att_pinned = tmp + "/att_pinned"
+  ignore(
+    run_capture(
+      [
+        "mkdir", "-p", repo_frozen, rcpt_frozen, repo_pinned, rcpt_pinned,
+        att_pinned,
+      ],
+      ".",
+      [],
+    ),
+  )
+
+  let min_set_bytes = @fs.read_file_to_bytes(
+    "../../spec/minimum-requirement-set.txt",
+  ) catch {
+    _ => fail("read min req set")
+  }
+  let (ids, actual_sha) = match
+    @checker.parse_v1_min_requirement_set_bytes(min_set_bytes) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  let plan_sb = StringBuilder(capacity=2048)
+  for id in ids {
+    plan_sb.write_string(id + "\n")
+  }
+  let plan_path = tmp + "/plan.txt"
+  @fs.write_string_to_file(plan_path, plan_sb.to_string()) catch { _ => () }
+
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  issuers.register_backend_lane("lane-v1")
+
+  // --- A. Unmodified frozen toolchain.lock (missing moon_binary_sha256_linux_x86_64) -> MUST REJECT! ---
+  let (f_tree, f_tc) = q14_cli_wb_init_clean_git_repo(
+    repo_frozen, "../../toolchain.lock",
+  )
+  let f_ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree=f_tree,
+    toolchain_digest=f_tc,
+    checker_digest=@ev.sha256_utf8_hex("mars1-sf90-07"),
+    row="RUN-OPEN-SF90-07-FROZEN",
+    target="silverfire-v1.0.0",
+    claim="sf90-07-frozen",
+    budget="fixed-budget",
+    min_requirements_sha256=actual_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let f_ro_bytes = f_ro.to_canonical_bytes()
+  let f_ro_env = @ev.sha256_bytes_hex(f_ro_bytes)
+  let f_ro_path = tmp + "/ro_frozen.json"
+  @fs.write_bytes_to_file(f_ro_path, f_ro_bytes) catch { _ => () }
+  let f_tsv = StringBuilder(capacity=8192)
+  for id in ids {
+    let is_mt = id == "Q14-14"
+    let is_web = id == "Q14-15"
+    let reads : Array[@ev.ReadEntry] = if is_mt {
+      [
+        {
+          path: "libs/silverfire_mt/moon.mod",
+          sha256: @ev.sha256_utf8_hex("name = \"hoskinson/silverfire_mt\"\n"),
+        },
+      ]
+    } else if is_web {
+      [
+        {
+          path: "libs/silverfire_mt_web/moon.mod",
+          sha256: @ev.sha256_utf8_hex(
+            "name = \"hoskinson/silverfire_mt_web\"\n",
+          ),
+        },
+      ]
+    } else {
+      [
+        {
+          path: "spec/SILVERFIRE.mars",
+          sha256: @ev.sha256_utf8_hex("mars 1.0\nmodule Silverfire\n"),
+        },
+      ]
+    }
+    let exts : Array[@ev.ExtensionSlot] = [
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(f_ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:" + id) },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          if is_mt {
+            "moon build --frozen libs/silverfire_mt"
+          } else if is_web {
+            "moon build --frozen libs/silverfire_mt_web"
+          } else {
+            "mars1 check " + id
+          },
+        ),
+      },
+    ]
+    if is_mt {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+    } else if is_web {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt_web"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+    }
+    let prov = if is_mt {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt"],
+      }
+    } else if is_web {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt_web"],
+      }
+    } else {
+      { ..q14_cli_wb_prov("mars1"), command: ["mars1", "check", id] }
+    }
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=f_tree,
+      dirty_count=0,
+      row=id,
+      method_name=if is_mt || is_web { "frozen-build" } else { "check-v1" },
+      backend=if is_mt || is_web { "moon-build" } else { "mars1" },
+      checker_digest=@ev.sha256_utf8_hex("mars1-sf90-07"),
+      toolchain_digest=f_tc,
+      limits=q14_cli_wb_limits(),
+      reads~,
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=prov,
+      extensions=exts,
+    ).unwrap()
+    let raw = r.to_canonical_bytes()
+    @fs.write_bytes_to_file(rcpt_frozen + "/" + id + ".json", raw) catch {
+      _ => ()
+    }
+    f_tsv.write_string(id + "\t" + @ev.sha256_bytes_hex(raw) + "\n")
+  }
+  let f_tsv_path = tmp + "/frozen_envs.tsv"
+  @fs.write_string_to_file(f_tsv_path, f_tsv.to_string()) catch { _ => () }
+  let (rc_frozen, out_frozen) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set",
+    repo_frozen + "/spec/minimum-requirement-set.txt",
+    "--expected-min-set-sha256", actual_sha, "--run-open", f_ro_path,
+    "--expected-run-open-envelope", f_ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_frozen, "--expected-envelopes",
+    f_tsv_path, "--repo-root", repo_frozen,
+  ])
+  assert_eq(rc_frozen, 1)
+  assert_true(out_frozen.contains("\"ok\":false"))
+  assert_true(out_frozen.contains("\"verified_passed_count\":119"))
+  assert_true(out_frozen.contains("Q14-14[missing-moon-binary-pin]"))
+  assert_true(out_frozen.contains("Q14-15[missing-moon-binary-pin]"))
+
+  // --- B. Pinned scratch toolchain.lock + separate valid T08 fixture builds -> PASS 121/121! ---
+  let moon_pin = @ev.sha256_utf8_hex("sf90-07-real-moon-bin-pin")
+  let (p_tree, p_tc) = q14_cli_wb_init_pinned_git_repo(
+    repo_pinned, "../../toolchain.lock", moon_pin,
+  )
+  let (mt_fbr_path, web_fbr_path) = q14_cli_wb_write_t08_prereqs(
+    tmp, p_tree, p_tc, moon_pin,
+  )
+  let mt_fbr_bytes = @fs.read_file_to_bytes(mt_fbr_path) catch { _ => b"" }
+  let web_fbr_bytes = @fs.read_file_to_bytes(web_fbr_path) catch { _ => b"" }
+  let mt_fbr_sha = @ev.sha256_bytes_hex(mt_fbr_bytes)
+  let web_fbr_sha = @ev.sha256_bytes_hex(web_fbr_bytes)
+  @fs.write_bytes_to_file(att_pinned + "/" + mt_fbr_sha + ".bin", mt_fbr_bytes) catch {
+    _ => ()
+  }
+  @fs.write_bytes_to_file(
+    att_pinned + "/" + web_fbr_sha + ".bin",
+    web_fbr_bytes,
+  ) catch {
+    _ => ()
+  }
+  let p_ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree=p_tree,
+    toolchain_digest=p_tc,
+    checker_digest=@ev.sha256_utf8_hex("mars1-sf90-07"),
+    row="RUN-OPEN-SF90-07-PINNED",
+    target="silverfire-v1.0.0",
+    claim="sf90-07-pinned",
+    budget="fixed-budget",
+    min_requirements_sha256=actual_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let p_ro_bytes = p_ro.to_canonical_bytes()
+  let p_ro_env = @ev.sha256_bytes_hex(p_ro_bytes)
+  let p_ro_path = tmp + "/ro_pinned.json"
+  @fs.write_bytes_to_file(p_ro_path, p_ro_bytes) catch { _ => () }
+  let p_tsv = StringBuilder(capacity=8192)
+  for id in ids {
+    let is_mt = id == "Q14-14"
+    let is_web = id == "Q14-15"
+    let reads : Array[@ev.ReadEntry] = if is_mt {
+      [
+        {
+          path: "libs/silverfire_mt/moon.mod",
+          sha256: @ev.sha256_utf8_hex("name = \"hoskinson/silverfire_mt\"\n"),
+        },
+      ]
+    } else if is_web {
+      [
+        {
+          path: "libs/silverfire_mt_web/moon.mod",
+          sha256: @ev.sha256_utf8_hex(
+            "name = \"hoskinson/silverfire_mt_web\"\n",
+          ),
+        },
+      ]
+    } else {
+      [
+        {
+          path: "spec/SILVERFIRE.mars",
+          sha256: @ev.sha256_utf8_hex("mars 1.0\nmodule Silverfire\n"),
+        },
+      ]
+    }
+    let atts : Array[@ev.AttachmentRef] = if is_mt {
+      [
+        {
+          name: "frozen_build_receipt",
+          media_type: "application/json",
+          sha256: mt_fbr_sha,
+          byte_length: mt_fbr_bytes.length(),
+        },
+      ]
+    } else if is_web {
+      [
+        {
+          name: "frozen_build_receipt",
+          media_type: "application/json",
+          sha256: web_fbr_sha,
+          byte_length: web_fbr_bytes.length(),
+        },
+      ]
+    } else {
+      []
+    }
+    let exts : Array[@ev.ExtensionSlot] = [
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(p_ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:" + id) },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          if is_mt {
+            "moon build --frozen libs/silverfire_mt"
+          } else if is_web {
+            "moon build --frozen libs/silverfire_mt_web"
+          } else {
+            "mars1 check " + id
+          },
+        ),
+      },
+    ]
+    if is_mt {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
+    } else if is_web {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt_web"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
+    }
+    let prov = if is_mt {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt"],
+      }
+    } else if is_web {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt_web"],
+      }
+    } else {
+      { ..q14_cli_wb_prov("mars1"), command: ["mars1", "check", id] }
+    }
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=p_tree,
+      dirty_count=0,
+      row=id,
+      method_name=if is_mt || is_web { "frozen-build" } else { "check-v1" },
+      backend=if is_mt || is_web { "moon-build" } else { "mars1" },
+      checker_digest=@ev.sha256_utf8_hex("mars1-sf90-07"),
+      toolchain_digest=p_tc,
+      limits=q14_cli_wb_limits(),
+      reads~,
+      attachments=atts,
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=prov,
+      extensions=exts,
+    ).unwrap()
+    let raw = r.to_canonical_bytes()
+    @fs.write_bytes_to_file(rcpt_pinned + "/" + id + ".json", raw) catch {
+      _ => ()
+    }
+    p_tsv.write_string(id + "\t" + @ev.sha256_bytes_hex(raw) + "\n")
+  }
+  let p_tsv_path = tmp + "/pinned_envs.tsv"
+  @fs.write_string_to_file(p_tsv_path, p_tsv.to_string()) catch { _ => () }
+  let (rc_pinned, out_pinned) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set",
+    repo_pinned + "/spec/minimum-requirement-set.txt",
+    "--expected-min-set-sha256", actual_sha, "--run-open", p_ro_path,
+    "--expected-run-open-envelope", p_ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_pinned, "--expected-envelopes",
+    p_tsv_path, "--attachments-dir", att_pinned, "--repo-root", repo_pinned,
+  ])
+  if rc_pinned != 0 {
+    host_rm_rf(tmp)
+    fail("SF90-07 pinned positive CLI failed: " + out_pinned)
+  }
+  assert_true(out_pinned.contains("\"ok\":true"))
+  assert_true(out_pinned.contains("\"verified_passed_count\":121"))
+
+  host_rm_rf(tmp)
 }

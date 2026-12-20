@@ -102,6 +102,54 @@ fn q14_wb_make_run_open(
 }
 
 ///|
+fn q14_wb_default_moon_pin() -> String {
+  q14_wb_sha64("pinned-moon-linux-x86_64")
+}
+
+///|
+fn q14_wb_make_t08_prereqs(
+  tree : String,
+  tc_dig : String,
+  moon_pin : String,
+) -> Array[FrozenBuildReceipt] {
+  let lock_sha = q14_wb_sha64("pinned-lock-bytes")
+  let mt = make_frozen_build_receipt(
+    CANONICAL_SILVERFIRE_MT_MOD,
+    CANONICAL_SILVERFIRE_MT_DIR,
+    tree,
+    tc_dig,
+    "0.1.20261207",
+    ["moon", "build", "--frozen", ".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+    lock_sha,
+    lock_sha,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_pin,
+    built_targets=[".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+  )
+  let web = make_frozen_build_receipt(
+    CANONICAL_SILVERFIRE_MT_WEB_MOD,
+    CANONICAL_SILVERFIRE_MT_WEB_DIR,
+    tree,
+    tc_dig,
+    "0.1.20261207",
+    ["moon", "build", "--frozen", "--target", "js", ".", "js_export"],
+    lock_sha,
+    lock_sha,
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_pin,
+    built_targets=[".", "js_export", "wasm_export"],
+    extra_command_argvs=[
+      ["moon", "build", "--frozen", "--target", "wasm-gc", "wasm_export"],
+    ],
+  )
+  [mt, web]
+}
+
+///|
 fn q14_wb_make_evidence_receipt(
   row : String,
   tree : String,
@@ -111,6 +159,7 @@ fn q14_wb_make_evidence_receipt(
   run_open_env? : String = "",
   read_store? : @ev.ReadStore? = None,
   extensions? : Array[@ev.ExtensionSlot] = [],
+  moon_binary_sha256? : String = q14_wb_default_moon_pin(),
 ) -> (Bytes, String, String) {
   let is_mt = row == "Q14-14"
   let is_mt_web = row == "Q14-15"
@@ -161,12 +210,24 @@ fn q14_wb_make_evidence_receipt(
       value: @ev.ExtString("libs/silverfire_mt"),
     })
     all_ext.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+    if moon_binary_sha256 != "" {
+      all_ext.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_binary_sha256),
+      })
+    }
   } else if is_mt_web {
     all_ext.push({
       key: "x-build.package",
       value: @ev.ExtString("libs/silverfire_mt_web"),
     })
     all_ext.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+    if moon_binary_sha256 != "" {
+      all_ext.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_binary_sha256),
+      })
+    }
   }
   for ex in extensions {
     all_ext.push(ex)
@@ -613,6 +674,12 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_true(ok_fg.ok)
   assert_eq(ok_fg.verdict, Passed)
@@ -1973,6 +2040,12 @@ test "W4-02 r3: reject Q14-14 ['moon','version'], Q14-15 ['moon','version'], Q01
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_bad_14.ok)
   assert_eq(fg_bad_14.verified_passed_ids.length(), 120)
@@ -2041,6 +2114,12 @@ test "W4-02 r3: reject Q14-14 ['moon','version'], Q14-15 ['moon','version'], Q01
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_bad_15.ok)
   assert_eq(fg_bad_15.verified_passed_ids.length(), 120)
@@ -2105,6 +2184,12 @@ test "W4-02 r3: reject Q14-14 ['moon','version'], Q14-15 ['moon','version'], Q01
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_bad_subj.ok)
   assert_eq(fg_bad_subj.verified_passed_ids.length(), 120)
@@ -2171,6 +2256,12 @@ test "W4-02 r3: reject Q14-14 ['moon','version'], Q14-15 ['moon','version'], Q01
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_bad_ver.ok)
   assert_eq(fg_bad_ver.verified_passed_ids.length(), 120)
@@ -2730,6 +2821,12 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_true(fg_base.ok)
   assert_eq(fg_base.verified_passed_ids.length(), 121)
@@ -2785,6 +2882,12 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_cross.ok)
   assert_eq(fg_cross.verified_passed_ids.length(), 120)
@@ -2855,6 +2958,12 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_flag.ok)
   assert_eq(fg_flag.verified_passed_ids.length(), 120)
@@ -2921,6 +3030,12 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_untargeted.ok)
   assert_eq(fg_untargeted.verified_passed_ids.length(), 120)
@@ -2993,6 +3108,12 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_trav14.ok)
   assert_eq(fg_trav14.verified_passed_ids.length(), 120)
@@ -3068,6 +3189,12 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_trav15.ok)
   assert_eq(fg_trav15.verified_passed_ids.length(), 120)
@@ -3142,6 +3269,12 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     gv,
     att,
     read_store=Some(rs),
+    expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+    frozen_build_receipts=q14_wb_make_t08_prereqs(
+      tree,
+      tc_dig,
+      q14_wb_default_moon_pin(),
+    ),
   )
   assert_false(fg_self_trav.ok)
   assert_eq(fg_self_trav.verified_passed_ids.length(), 120)
@@ -3590,6 +3723,10 @@ test "W4-02 fu2: strict allow-list moon build parser rejects output-dir spoof, n
         { key: "x-v1.check-command", value: @ev.ExtString(check_cmd) },
         { key: "x-build.package", value: @ev.ExtString(pkg_dir) },
         { key: "x-build.frozen", value: @ev.ExtBool(true) },
+        {
+          key: "x-build.moon-binary-sha256",
+          value: @ev.ExtString(q14_wb_default_moon_pin()),
+        },
       ],
     ).unwrap()
     let raw = r.to_canonical_bytes()
@@ -3614,6 +3751,12 @@ test "W4-02 fu2: strict allow-list moon build parser rejects output-dir spoof, n
       gv,
       att,
       read_store=Some(rs),
+      expected_moon_binary_sha256=q14_wb_default_moon_pin(),
+      frozen_build_receipts=q14_wb_make_t08_prereqs(
+        tree,
+        tc_dig,
+        q14_wb_default_moon_pin(),
+      ),
     )
   }
 
@@ -5823,4 +5966,288 @@ test "SF90-02: Q14 resolves EVERY bound evidence digest via Q01 aggregator and r
     .iter()
     .any(fn(r) { r.contains("missing-stage-evidence-bytes") }),
   )
+}
+
+///|
+test "SF90-07: freeze gate invokes T08 frozen-build verifier and keeps Q14-14/Q14-15 uncredited when moon_binary_sha256 pin is missing, mismatched, or T08 targets fail; passes with pinned T08 builds" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("7")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("sf90-07-tc")
+  let moon_pin = q14_wb_sha64("sf90-07-moon-x86-64")
+  let (min_ids, raw_set, set_sha) = q14_wb_make_min_set_121()
+  let (ro_raw, ro_env, _) = q14_wb_make_run_open(issuers, tree, tc_dig, set_sha)
+  let rs = @ev.ReadStore::new()
+  let t08_ok = q14_wb_make_t08_prereqs(tree, tc_dig, moon_pin)
+
+  let subs_base : Array[V1RequirementReceiptSubmission] = []
+  for id in min_ids {
+    let (rb, env, _) = q14_wb_make_evidence_receipt(
+      id,
+      tree,
+      0,
+      tc_dig,
+      @ev.Passed,
+      run_open_env=ro_env,
+      read_store=Some(rs),
+      moon_binary_sha256=moon_pin,
+    )
+    subs_base.push({
+      expected_req_id: id,
+      receipt_bytes: rb,
+      expected_envelope_sha256: env,
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    })
+  }
+
+  // 1. Missing active-architecture pin (as on frozen toolchain.lock) -> REJECT, Q14-14 & Q14-15 uncredited!
+  let res_unpinned = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_base,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    expected_moon_binary_sha256="",
+    moon_binary_pin_error="W2-10: toolchain.lock is missing required pinned [moonbit].moon_binary_sha256_linux_x86_64",
+    frozen_build_receipts=t08_ok,
+  )
+  assert_false(res_unpinned.ok)
+  assert_eq(res_unpinned.verified_passed_ids.length(), 119)
+  assert_true(res_unpinned.missing_or_failed_ids.contains("Q14-14"))
+  assert_true(res_unpinned.missing_or_failed_ids.contains("Q14-15"))
+
+  // 2. Positive: pinned moon_binary_sha256 + separate valid T08 receipts (passed via frozen_build_receipts) -> PASS 121/121!
+  let res_pinned = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_base,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    expected_moon_binary_sha256=moon_pin,
+    frozen_build_receipts=t08_ok,
+  )
+  assert_true(res_pinned.ok)
+  assert_eq(res_pinned.verified_passed_ids.length(), 121)
+
+  // 3. Positive: T08 receipts attached directly on Q14-14 / Q14-15 ReceiptV2 via AttachmentStore -> PASS 121/121!
+  let mt_att_ref = att.store_bytes(
+    name="frozen_build_receipt",
+    media_type="application/json",
+    @utf8.encode(encode_frozen_build_receipt_json(t08_ok[0])),
+  )
+  let web_att_ref = att.store_bytes(
+    name="frozen_build_receipt",
+    media_type="application/json",
+    @utf8.encode(encode_frozen_build_receipt_json(t08_ok[1])),
+  )
+  let mt_rd = rs.store_utf8(
+    path="libs/silverfire_mt/moon.mod",
+    "name = \"hoskinson/silverfire_mt\"\n",
+  )
+  let web_rd = rs.store_utf8(
+    path="libs/silverfire_mt_web/moon.mod",
+    "name = \"hoskinson/silverfire_mt_web\"\n",
+  )
+  let r14_att = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-14",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mt_rd],
+    attachments=[mt_att_ref],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_wb_prov("moon"),
+      command: ["moon", "build", "--frozen", "libs/silverfire_mt"],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-14") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString("moon build --frozen libs/silverfire_mt"),
+      },
+      { key: "x-build.package", value: @ev.ExtString("libs/silverfire_mt") },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+      { key: "x-build.moon-binary-sha256", value: @ev.ExtString(moon_pin) },
+      {
+        key: "x-build.frozen-receipt-sha256",
+        value: @ev.ExtString(t08_ok[0].receipt_sha256),
+      },
+    ],
+  ).unwrap()
+  let r15_att = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-15",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[web_rd],
+    attachments=[web_att_ref],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_wb_prov("moon"),
+      command: ["moon", "build", "--frozen", "libs/silverfire_mt_web"],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-15") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString("moon build --frozen libs/silverfire_mt_web"),
+      },
+      {
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt_web"),
+      },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+      { key: "x-build.moon-binary-sha256", value: @ev.ExtString(moon_pin) },
+      {
+        key: "x-build.frozen-receipt-sha256",
+        value: @ev.ExtString(t08_ok[1].receipt_sha256),
+      },
+    ],
+  ).unwrap()
+  let r14_raw = r14_att.to_canonical_bytes()
+  let r15_raw = r15_att.to_canonical_bytes()
+  let subs_att = subs_base.map(fn(s) {
+    if s.expected_req_id == "Q14-14" {
+      {
+        ..s,
+        receipt_bytes: r14_raw,
+        expected_envelope_sha256: @ev.sha256_bytes_hex(r14_raw),
+      }
+    } else if s.expected_req_id == "Q14-15" {
+      {
+        ..s,
+        receipt_bytes: r15_raw,
+        expected_envelope_sha256: @ev.sha256_bytes_hex(r15_raw),
+      }
+    } else {
+      s
+    }
+  })
+  let res_att = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_att,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    expected_moon_binary_sha256=moon_pin,
+  )
+  assert_true(res_att.ok)
+  assert_eq(res_att.verified_passed_ids.length(), 121)
+
+  // 4. Negative: T08 receipt has wrong moon_binary_sha256 -> Q14-14 uncredited!
+  let wrong_pin = q14_wb_sha64("wrong-moon-bin")
+  let bad_mt_t08 = make_frozen_build_receipt(
+    CANONICAL_SILVERFIRE_MT_MOD,
+    CANONICAL_SILVERFIRE_MT_DIR,
+    tree,
+    tc_dig,
+    "0.1.20261207",
+    ["moon", "build", "--frozen", ".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+    q14_wb_sha64("lock"),
+    q14_wb_sha64("lock"),
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=wrong_pin,
+    built_targets=[".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+  )
+  let res_bad_pin = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_base,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    expected_moon_binary_sha256=moon_pin,
+    frozen_build_receipts=[bad_mt_t08, t08_ok[1]],
+  )
+  assert_false(res_bad_pin.ok)
+  assert_eq(res_bad_pin.verified_passed_ids.length(), 120)
+  assert_true(res_bad_pin.missing_or_failed_ids.contains("Q14-14"))
+
+  // 5. Negative: silverfire_mt_web T08 receipt omits wasm-gc target -> Q14-15 uncredited!
+  let bad_web_t08 = make_frozen_build_receipt(
+    CANONICAL_SILVERFIRE_MT_WEB_MOD,
+    CANONICAL_SILVERFIRE_MT_WEB_DIR,
+    tree,
+    tc_dig,
+    "0.1.20261207",
+    ["moon", "build", "--frozen", "--target", "js", ".", "js_export"],
+    q14_wb_sha64("lock"),
+    q14_wb_sha64("lock"),
+    0,
+    0,
+    Passed,
+    moon_binary_sha256=moon_pin,
+    built_targets=[".", "js_export"],
+  )
+  let res_bad_web = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_base,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    expected_moon_binary_sha256=moon_pin,
+    frozen_build_receipts=[t08_ok[0], bad_web_t08],
+  )
+  assert_false(res_bad_web.ok)
+  assert_eq(res_bad_web.verified_passed_ids.length(), 120)
+  assert_true(res_bad_web.missing_or_failed_ids.contains("Q14-15"))
 }

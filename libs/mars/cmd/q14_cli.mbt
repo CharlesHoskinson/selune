@@ -372,7 +372,7 @@ fn q14_cli_resolve_toolchain_digest(
 ///|
 /// `mars1 check-v1-freeze` (`Q14-01`..`Q14-05`).
 fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 check-v1-freeze --min-req-set <file> --expected-min-set-sha256 <64-hex> --run-open <receipt.json> --expected-run-open-envelope <64-hex> --plan <file> --trusted-issuer <coordinator:id|backend:id>... [--trusted-receipt <req_id>=<path>=<64-hex>]... [--receipt-dir <dir> --expected-envelopes <trusted.tsv>] [--disabled-path <path_id>=<req_id>]... [--stubbed-path <path_id>=<req_id>]... [--omitted-path <path_id>=<req_id>]... [--attachments-dir <dir>] [--toolchain-lock <path>] [--repo-root <dir>] [--tree <oid>] [--format json|text]"
+  let usage = "Usage: mars1 check-v1-freeze --min-req-set <file> --expected-min-set-sha256 <64-hex> --run-open <receipt.json> --expected-run-open-envelope <64-hex> --plan <file> --trusted-issuer <coordinator:id|backend:id>... [--trusted-receipt <req_id>=<path>=<64-hex>]... [--receipt-dir <dir> --expected-envelopes <trusted.tsv>] [--frozen-build-receipt <t08-receipt.json>]... [--disabled-path <path_id>=<req_id>]... [--stubbed-path <path_id>=<req_id>]... [--omitted-path <path_id>=<req_id>]... [--attachments-dir <dir>] [--toolchain-lock <path>] [--lane-lock <path>]... [--repo-root <dir>] [--tree <oid>] [--format json|text]"
   let mut min_req_set_path = ""
   let mut expected_min_set_sha256 = ""
   let mut run_open_path = ""
@@ -380,6 +380,7 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
   let mut plan_path = ""
   let trusted_issuers : Array[String] = []
   let trusted_receipts : Array[String] = []
+  let frozen_build_receipt_paths : Array[String] = []
   let mut receipt_dir = ""
   let mut expected_envelopes_path = ""
   let disabled_paths : Map[String, String] = Map([])
@@ -518,6 +519,9 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     } else if a == "--attachments-dir" && i + 1 < args.length() {
       attachments_dir = args[i + 1]
       i = i + 2
+    } else if a == "--frozen-build-receipt" && i + 1 < args.length() {
+      frozen_build_receipt_paths.push(args[i + 1])
+      i = i + 2
     } else if a == "--reads-dir" && i + 1 < args.length() {
       reads_dir = args[i + 1]
       i = i + 2
@@ -573,11 +577,78 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     Err(e) =>
       return (2, q07_cli_error_json("check-v1-freeze", "git-binding-failed", e))
   }
+  let resolved_lock_path = if toolchain_lock != "" {
+    toolchain_lock
+  } else {
+    match t08_find_toolchain_lock(resolved_root) {
+      Some(p) => p
+      None =>
+        return (
+          2,
+          q07_cli_error_json(
+            "check-v1-freeze",
+            "toolchain-lock-error",
+            "cannot locate toolchain.lock from '" +
+            resolved_root +
+            "' (pass --toolchain-lock <path>)",
+          ),
+        )
+    }
+  }
   let tc_digest = match
-    q14_cli_resolve_toolchain_digest(toolchain_lock, resolved_root, lane_locks~) {
+    t08_compute_toolchain_digest(
+      resolved_lock_path,
+      lane_locks~,
+      repo_root=resolved_root,
+    ) {
     Ok(d) => d
     Err(e) =>
       return (2, q07_cli_error_json("check-v1-freeze", "toolchain-lock-error", e))
+  }
+  let lock_toml_raw = @fs.read_file_to_string(resolved_lock_path) catch {
+    _ =>
+      return (
+        2,
+        q07_cli_error_json(
+          "check-v1-freeze",
+          "toolchain-lock-error",
+          "cannot read toolchain.lock '" + resolved_lock_path + "'",
+        ),
+      )
+  }
+  let (expected_moon_binary_sha256, moon_binary_pin_error) = match
+    @checker.parse_pinned_moon_binary_sha256(
+      lock_toml_raw,
+      arch=t08_detect_host_arch(),
+    ) {
+    Ok(pin) => (pin, "")
+    Err(pin_err) => ("", pin_err)
+  }
+  let frozen_build_receipts : Array[@checker.FrozenBuildReceipt] = []
+  for fbr_path in frozen_build_receipt_paths {
+    let fbr_raw = @fs.read_file_to_string(fbr_path) catch {
+      _ =>
+        return (
+          1,
+          q07_cli_error_json(
+            "check-v1-freeze",
+            "SF90-07[frozen-build-receipt-unreadable]",
+            "cannot read --frozen-build-receipt '" + fbr_path + "'",
+          ),
+        )
+    }
+    match @checker.decode_frozen_build_receipt_json(fbr_raw) {
+      Ok(fbr) => frozen_build_receipts.push(fbr)
+      Err(e) =>
+        return (
+          1,
+          q07_cli_error_json(
+            "check-v1-freeze",
+            "SF90-07[frozen-build-receipt-invalid]",
+            "invalid --frozen-build-receipt '" + fbr_path + "': " + e,
+          ),
+        )
+    }
   }
 
   let issuers = @ev.IssuerRegistry::new()
@@ -768,6 +839,9 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     disabled_req_paths=disabled_paths,
     stubbed_req_paths=stubbed_paths,
     omitted_req_paths=omitted_paths,
+    expected_moon_binary_sha256~,
+    moon_binary_pin_error~,
+    frozen_build_receipts~,
   )
   let norm_cli_expected = @ev.extract_sha256_hex(
     trim_str(expected_min_set_sha256),

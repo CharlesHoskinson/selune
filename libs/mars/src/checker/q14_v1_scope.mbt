@@ -1532,6 +1532,101 @@ pub(all) struct V1FreezeGateResult {
 /// Governed by `@proofs.q14_min_set_digest_admissible`,
 /// `@proofs.q14_plan_completeness_admissible`, `@proofs.q14_path_credit_admissible`,
 /// and `@proofs.q14_receipts_on_tree_admissible`.
+///|
+/// SF90-07: Resolve the T08 `FrozenBuildReceipt` associated with a `Q14-14` or
+/// `Q14-15` freeze-gate `ReceiptV2` — either from its Q01-verified attachment
+/// named `"frozen_build_receipt"` (or pinned by `x-build.frozen-receipt-sha256`
+/// in `attachment_store`) OR from explicit CLI `--frozen-build-receipt` inputs
+/// matching `(expected_dir, expected_mod)`.
+fn q14_resolve_t08_frozen_build_receipt(
+  r : @ev.ReceiptV2,
+  attachment_store : @ev.AttachmentStore,
+  cli_receipts : Array[FrozenBuildReceipt],
+  expected_dir : String,
+  expected_mod : String,
+) -> Result[FrozenBuildReceipt, String] {
+  let ext_sha = q14_normalize_sha256(
+    q14_ext_string(r, "x-build.frozen-receipt-sha256").unwrap_or(""),
+  )
+  // 1. Prefer Q01-verified attachment on the ReceiptV2 itself
+  let mut att_sha_opt : String? = None
+  for a in r.attachments() {
+    let nm = a.name.trim().to_owned()
+    if nm == "frozen_build_receipt" || nm == "frozen-build-receipt" {
+      att_sha_opt = Some(q14_normalize_sha256(a.sha256))
+      break
+    }
+  }
+  match att_sha_opt {
+    Some(att_sha) => {
+      let raw = match attachment_store.get_raw(att_sha) {
+        Some(b) => b
+        None =>
+          return Err(
+            "missing bytes in AttachmentStore for 'frozen_build_receipt' attachment '" +
+            att_sha +
+            "'",
+          )
+      }
+      let fbr = match decode_frozen_build_receipt_json(@utf8.decode_lossy(raw)) {
+        Ok(v) => v
+        Err(e) =>
+          return Err(
+            "failed to decode 'frozen_build_receipt' attachment JSON: " + e,
+          )
+      }
+      if ext_sha != "" && fbr.receipt_sha256 != ext_sha {
+        return Err(
+          "x-build.frozen-receipt-sha256 '" +
+          ext_sha +
+          "' does not match attached T08 receipt_sha256 '" +
+          fbr.receipt_sha256 +
+          "'",
+        )
+      }
+      return Ok(fbr)
+    }
+    None => ()
+  }
+  // 2. Fall back to explicit CLI --frozen-build-receipt matching canonical pair
+  let matches : Array[FrozenBuildReceipt] = []
+  for fbr in cli_receipts {
+    if t08_receipt_matches_canonical_pair(fbr, expected_dir, expected_mod) {
+      matches.push(fbr)
+    }
+  }
+  if matches.is_empty() {
+    return Err(
+      "missing T08 FrozenBuildReceipt for (" +
+      expected_dir +
+      ", " +
+      expected_mod +
+      "): attach 'frozen_build_receipt' or pass --frozen-build-receipt <file.json>",
+    )
+  }
+  if matches.length() > 1 {
+    return Err(
+      "ambiguous duplicate T08 FrozenBuildReceipt entries for (" +
+      expected_dir +
+      ", " +
+      expected_mod +
+      ")",
+    )
+  }
+  let fbr = matches[0]
+  if ext_sha != "" && fbr.receipt_sha256 != ext_sha {
+    return Err(
+      "x-build.frozen-receipt-sha256 '" +
+      ext_sha +
+      "' does not match CLI T08 receipt_sha256 '" +
+      fbr.receipt_sha256 +
+      "'",
+    )
+  }
+  Ok(fbr)
+}
+
+///|
 pub fn evaluate_v1_freeze_gate(
   min_set_bytes : Bytes?,
   run_open_receipt_bytes : Bytes?,
@@ -1550,6 +1645,9 @@ pub fn evaluate_v1_freeze_gate(
   disabled_req_paths? : Map[String, String] = Map([]),
   stubbed_req_paths? : Map[String, String] = Map([]),
   omitted_req_paths? : Map[String, String] = Map([]),
+  expected_moon_binary_sha256? : String = "",
+  moon_binary_pin_error? : String = "",
+  frozen_build_receipts? : Array[FrozenBuildReceipt] = [],
 ) -> V1FreezeGateResult {
   let reasons : Array[String] = []
   let min_set_check = verify_v1_min_requirement_set(
@@ -1625,6 +1723,12 @@ pub fn evaluate_v1_freeze_gate(
 
   let mut saw_q14_14_err = false
   let mut saw_q14_15_err = false
+  let norm_moon_pin = q14_normalize_sha256(expected_moon_binary_sha256)
+  let trimmed_pin_err = moon_binary_pin_error.trim().to_owned()
+  let moon_pin_valid = dp_is_lower_hex_64(norm_moon_pin) &&
+    trimmed_pin_err == ""
+  let mut verified_t08_mt : FrozenBuildReceipt? = None
+  let mut verified_t08_web : FrozenBuildReceipt? = None
 
   for sub in receipt_submissions {
     let env_sha = q14_normalize_sha256(sub.expected_envelope_sha256)
@@ -1842,13 +1946,32 @@ pub fn evaluate_v1_freeze_gate(
                 "')",
               )
             }
-            // W4-02: Explicit frozen-build verification for Q14-14 and Q14-15
-            if row_id == "Q14-14" {
+            // W4-02 + SF90-07: Explicit frozen-build verification for Q14-14 and Q14-15
+            // via T08's real frozen-build verifier (`evaluate_frozen_build_receipt` +
+            // `evaluate_freeze_gate_mt_prereqs`) including active-architecture
+            // `moon_binary_sha256` verification against `toolchain.lock`.
+            if row_id == "Q14-14" || row_id == "Q14-15" {
+              let is_mt = row_id == "Q14-14"
+              let exp_dir = if is_mt {
+                CANONICAL_SILVERFIRE_MT_DIR
+              } else {
+                CANONICAL_SILVERFIRE_MT_WEB_DIR
+              }
+              let exp_mod = if is_mt {
+                CANONICAL_SILVERFIRE_MT_MOD
+              } else {
+                CANONICAL_SILVERFIRE_MT_WEB_MOD
+              }
+              let missing_code = if is_mt {
+                "Q14-14[missing-silverfire-mt-frozen-receipt]"
+              } else {
+                "Q14-15[missing-silverfire-mt-web-frozen-receipt]"
+              }
               let frozen_cmd_ok = q14_frozen_build_command_valid(
                 cmd_tokens,
                 check_tokens,
                 r.provenance().tool,
-                "libs/silverfire_mt",
+                exp_dir,
                 r.reads(),
                 q14_ext_string(r, "x-build.package"),
                 q14_ext_string(r, "x-build.frozen"),
@@ -1858,30 +1981,106 @@ pub fn evaluate_v1_freeze_gate(
                 r.result() != @ev.Passed ||
                 r.provenance().exit_code != 0 {
                 binding_ok = false
-                saw_q14_14_err = true
+                if is_mt {
+                  saw_q14_14_err = true
+                } else {
+                  saw_q14_15_err = true
+                }
                 reasons.push(
-                  "Q14-14[missing-silverfire-mt-frozen-receipt]: Q14-14 requires verified frozen-build receipt for libs/silverfire_mt with provenance.command 'moon build --frozen ...', matching x-v1.check-command, x-build.frozen=true, libs/silverfire_mt/moon.mod in reads, result=='passed', and exit_code==0",
+                  missing_code +
+                  ": " +
+                  row_id +
+                  " requires verified frozen-build receipt for " +
+                  exp_dir +
+                  " with provenance.command 'moon build --frozen ...', matching x-v1.check-command, x-build.frozen=true, " +
+                  exp_dir +
+                  "/moon.mod in reads, result=='passed', and exit_code==0",
                 )
               }
-            } else if row_id == "Q14-15" {
-              let frozen_cmd_ok = q14_frozen_build_command_valid(
-                cmd_tokens,
-                check_tokens,
-                r.provenance().tool,
-                "libs/silverfire_mt_web",
-                r.reads(),
-                q14_ext_string(r, "x-build.package"),
-                q14_ext_string(r, "x-build.frozen"),
-              )
-              if r.method_name() != "frozen-build" ||
-                !frozen_cmd_ok ||
-                r.result() != @ev.Passed ||
-                r.provenance().exit_code != 0 {
+              if !moon_pin_valid {
                 binding_ok = false
-                saw_q14_15_err = true
+                if is_mt {
+                  saw_q14_14_err = true
+                } else {
+                  saw_q14_15_err = true
+                }
                 reasons.push(
-                  "Q14-15[missing-silverfire-mt-web-frozen-receipt]: Q14-15 requires verified frozen-build receipt for libs/silverfire_mt_web with provenance.command 'moon build --frozen ...', matching x-v1.check-command, x-build.frozen=true, libs/silverfire_mt_web/moon.mod in reads, result=='passed', and exit_code==0",
+                  row_id +
+                  "[missing-moon-binary-pin]: " +
+                  (if trimmed_pin_err != "" {
+                    trimmed_pin_err
+                  } else {
+                    "toolchain.lock is missing required active-architecture moon_binary_sha256 pin (T08/SF90-07)"
+                  }),
                 )
+              } else {
+                let measured_moon_ext = q14_normalize_sha256(
+                  q14_ext_string(r, "x-build.moon-binary-sha256").unwrap_or(""),
+                )
+                if !dp_is_lower_hex_64(measured_moon_ext) ||
+                  measured_moon_ext != norm_moon_pin {
+                  binding_ok = false
+                  if is_mt {
+                    saw_q14_14_err = true
+                  } else {
+                    saw_q14_15_err = true
+                  }
+                  reasons.push(
+                    row_id +
+                    "[moon-binary-sha256-mismatch]: receipt x-build.moon-binary-sha256 '" +
+                    measured_moon_ext +
+                    "' is missing or disagrees with toolchain.lock pin '" +
+                    norm_moon_pin +
+                    "'",
+                  )
+                }
+                match
+                  q14_resolve_t08_frozen_build_receipt(
+                    r,
+                    attachment_store,
+                    frozen_build_receipts,
+                    exp_dir,
+                    exp_mod,
+                  ) {
+                  Err(t08_err) => {
+                    binding_ok = false
+                    if is_mt {
+                      saw_q14_14_err = true
+                    } else {
+                      saw_q14_15_err = true
+                    }
+                    reasons.push(
+                      row_id +
+                      "[missing-t08-frozen-build-receipt]: " +
+                      t08_err,
+                    )
+                  }
+                  Ok(fbr) => {
+                    let t08_chk = evaluate_frozen_build_receipt(
+                      fbr,
+                      expected_toolchain_digest,
+                      expected_tree_oid,
+                      expected_moon_binary_sha256=norm_moon_pin,
+                    )
+                    if !t08_chk.ok {
+                      binding_ok = false
+                      if is_mt {
+                        saw_q14_14_err = true
+                      } else {
+                        saw_q14_15_err = true
+                      }
+                      reasons.push(
+                        row_id +
+                        "[t08-frozen-build-rejected]: " +
+                        t08_chk.reasons.join("; "),
+                      )
+                    } else if is_mt {
+                      verified_t08_mt = Some(fbr)
+                    } else {
+                      verified_t08_web = Some(fbr)
+                    }
+                  }
+                }
               }
             }
             if binding_ok {
@@ -1968,6 +2167,57 @@ pub fn evaluate_v1_freeze_gate(
             r_clean +
             "' (Q14-05[disabled-path-no-credit])",
           )
+        }
+      }
+    }
+  }
+
+  // SF90-07: Enforce T08's joint MT + MT-Web prerequisite verifier
+  // (`evaluate_freeze_gate_mt_prereqs`) whenever Q14-14 or Q14-15 is in scope.
+  // Never credit either build when the active-architecture moon_binary_sha256
+  // pin is missing or when T08 rejects distinctness/targets/identity!
+  if min_set_check.req_ids.contains("Q14-14") ||
+    min_set_check.req_ids.contains("Q14-15") {
+    if !moon_pin_valid {
+      passed_map.remove("Q14-14")
+      passed_map.remove("Q14-15")
+      let pin_msg = if trimmed_pin_err != "" {
+        trimmed_pin_err
+      } else {
+        "toolchain.lock is missing required active-architecture moon_binary_sha256 pin (T08/SF90-07)"
+      }
+      q14_push_unique(reasons, "SF90-07[missing-moon-binary-pin]: " + pin_msg)
+    } else {
+      let t08_pair : Array[FrozenBuildReceipt] = []
+      match verified_t08_mt {
+        Some(f) => t08_pair.push(f)
+        None => ()
+      }
+      match verified_t08_web {
+        Some(f) => t08_pair.push(f)
+        None => ()
+      }
+      // Also forward any conflicting-identity CLI receipts so T08 rejects them
+      for extra in frozen_build_receipts {
+        if t08_has_conflicting_mt_identity(extra) {
+          t08_pair.push(extra)
+        }
+      }
+      let t08_prereqs = evaluate_freeze_gate_mt_prereqs(
+        t08_pair,
+        expected_toolchain_digest,
+        expected_tree_oid,
+        expected_moon_binary_sha256=norm_moon_pin,
+      )
+      if t08_prereqs.silverfire_mt_verdict != Passed {
+        passed_map.remove("Q14-14")
+      }
+      if t08_prereqs.silverfire_mt_web_verdict != Passed {
+        passed_map.remove("Q14-15")
+      }
+      if !t08_prereqs.ok {
+        for pr in t08_prereqs.reasons {
+          q14_push_unique(reasons, "SF90-07[t08-prereqs]: " + pr)
         }
       }
     }
