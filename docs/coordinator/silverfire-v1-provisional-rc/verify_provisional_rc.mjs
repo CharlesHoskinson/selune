@@ -25,6 +25,7 @@ const MANIFEST_REL_PATH =
   "docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json";
 const RECEIPT_REL_PATH =
   "docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json";
+const GAMEPLAN_REL_PATH = "coordinator/silverfire-v1/gameplan.json";
 
 const MANIFEST_SCHEMA = "silverfire-provisional-rc-manifest/1";
 const RECEIPT_SCHEMA = "silverfire-provisional-rc-gate-receipt/1";
@@ -287,6 +288,56 @@ function gitRevParse(repoRoot, rev) {
 function gitRefExists(repoRoot, ref) {
   const r = gitRun(repoRoot, ["show-ref", "--verify", "--quiet", ref]);
   return r.status === 0;
+}
+
+function readCommittedGameplanRunId(repoRoot) {
+  const gitRes = gitRun(repoRoot, ["show", `HEAD:${GAMEPLAN_REL_PATH}`]);
+  if (gitRes.status !== 0) {
+    return {
+      ok: false,
+      reason: `Could not read committed HEAD:${GAMEPLAN_REL_PATH}`,
+    };
+  }
+  let committed;
+  try {
+    committed = JSON.parse(gitRes.stdout);
+  } catch (err) {
+    return {
+      ok: false,
+      reason: `Committed HEAD:${GAMEPLAN_REL_PATH} is not valid JSON: ${err.message}`,
+    };
+  }
+  if (
+    !isPlainObject(committed) ||
+    typeof committed.run_id !== "string" ||
+    committed.run_id.trim().length === 0
+  ) {
+    return {
+      ok: false,
+      reason: `Committed HEAD:${GAMEPLAN_REL_PATH} missing non-empty string run_id`,
+    };
+  }
+  const committedRunId = committed.run_id.trim();
+  const diskPath = path.join(repoRoot, GAMEPLAN_REL_PATH);
+  if (fs.existsSync(diskPath)) {
+    try {
+      const diskObj = JSON.parse(fs.readFileSync(diskPath, "utf8"));
+      if (!isPlainObject(diskObj) || diskObj.run_id !== committedRunId) {
+        return {
+          ok: false,
+          reason: `On-disk ${GAMEPLAN_REL_PATH} run_id '${String(
+            diskObj?.run_id
+          )}' disagrees with committed HEAD run_id '${committedRunId}'`,
+        };
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        reason: `On-disk ${GAMEPLAN_REL_PATH} is not valid JSON: ${err.message}`,
+      };
+    }
+  }
+  return { ok: true, runId: committedRunId };
 }
 
 function isPlainObject(v) {
@@ -570,6 +621,20 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
       "manifest.run_id must be a non-empty string",
       "manifest.run_id"
     );
+  } else if (opts.approvedRunId && manifest.run_id !== opts.approvedRunId) {
+    addDefect(
+      defects,
+      "T17_MANIFEST_RUN_ID_MISMATCH",
+      `manifest.run_id '${manifest.run_id}' does not match approved run_id '${opts.approvedRunId}'`,
+      "manifest.run_id"
+    );
+  } else if (opts.committedRunId && manifest.run_id !== opts.committedRunId) {
+    addDefect(
+      defects,
+      "T17_MANIFEST_RUN_ID_MISMATCH",
+      `manifest.run_id '${manifest.run_id}' does not match committed ${GAMEPLAN_REL_PATH} run_id '${opts.committedRunId}'`,
+      "manifest.run_id"
+    );
   }
   if (manifest.task_id !== EXPECTED_TASK_ID) {
     addDefect(
@@ -689,15 +754,28 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
           )}' for ${baseCommit}`,
           "manifest.base_integration_tree"
         );
+      } else if (opts.approvedTree && baseTree !== opts.approvedTree) {
+        addDefect(
+          defects,
+          "T17_BASE_TREE_MISMATCH",
+          `base_integration_tree '${baseTree}' does not match live approved base tree '${opts.approvedTree}' for ${opts.approvedBase}`,
+          "manifest.base_integration_tree"
+        );
       }
     }
   }
+  const expectedManifestScopeCommit =
+    opts.approvedBaseValid ? opts.approvedBase : validBaseCommitShape ? baseCommit : null;
+  const expectedManifestScopeTree =
+    opts.approvedTree
+      ? opts.approvedTree
+      : typeof baseTree === "string" && HEX40_RE.test(baseTree) && baseTree !== ZERO_HEX40
+      ? baseTree
+      : null;
   validateEvidenceScope(
     manifest.evidence_scope,
-    validBaseCommitShape ? baseCommit : null,
-    typeof baseTree === "string" && HEX40_RE.test(baseTree) && baseTree !== ZERO_HEX40
-      ? baseTree
-      : null,
+    expectedManifestScopeCommit,
+    expectedManifestScopeTree,
     "manifest.evidence_scope",
     defects
   );
@@ -1608,17 +1686,34 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
       "receipt.run_id must be a non-empty string",
       "receipt.run_id"
     );
-  } else if (
-    isPlainObject(manifest) &&
-    typeof manifest.run_id === "string" &&
-    receipt.run_id !== manifest.run_id
-  ) {
-    addDefect(
-      defects,
-      "T17_RECEIPT_RUN_ID_MISMATCH",
-      `receipt.run_id '${receipt.run_id}' does not match manifest.run_id '${manifest.run_id}'`,
-      "receipt.run_id"
-    );
+  } else {
+    if (
+      isPlainObject(manifest) &&
+      typeof manifest.run_id === "string" &&
+      receipt.run_id !== manifest.run_id
+    ) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_RUN_ID_MISMATCH",
+        `receipt.run_id '${receipt.run_id}' does not match manifest.run_id '${manifest.run_id}'`,
+        "receipt.run_id"
+      );
+    }
+    if (opts.approvedRunId && receipt.run_id !== opts.approvedRunId) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_RUN_ID_MISMATCH",
+        `receipt.run_id '${receipt.run_id}' does not match approved run_id '${opts.approvedRunId}'`,
+        "receipt.run_id"
+      );
+    } else if (opts.committedRunId && receipt.run_id !== opts.committedRunId) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_RUN_ID_MISMATCH",
+        `receipt.run_id '${receipt.run_id}' does not match committed ${GAMEPLAN_REL_PATH} run_id '${opts.committedRunId}'`,
+        "receipt.run_id"
+      );
+    }
   }
   if (receipt.task_id !== EXPECTED_TASK_ID) {
     addDefect(
@@ -1767,6 +1862,14 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
         );
       }
     }
+    if (opts.approvedTree && rTree !== opts.approvedTree) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_BASE_MISMATCH",
+        `receipt.base_integration_tree '${rTree}' does not match live approved base tree '${opts.approvedTree}' for ${opts.approvedBase}`,
+        "receipt.base_integration_tree"
+      );
+    }
   }
 
   if (!Number.isInteger(receipt.dirty_count) || receipt.dirty_count !== 0) {
@@ -1794,10 +1897,18 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
     );
   }
 
+  const expectedReceiptScopeCommit =
+    opts.approvedBaseValid ? opts.approvedBase : validReceiptCommitShape ? rCommit : null;
+  const expectedReceiptScopeTree =
+    opts.approvedTree
+      ? opts.approvedTree
+      : typeof rTree === "string" && HEX40_RE.test(rTree) && rTree !== ZERO_HEX40
+      ? rTree
+      : null;
   validateEvidenceScope(
     receipt.evidence_scope,
-    validReceiptCommitShape ? rCommit : null,
-    typeof rTree === "string" && HEX40_RE.test(rTree) && rTree !== ZERO_HEX40 ? rTree : null,
+    expectedReceiptScopeCommit,
+    expectedReceiptScopeTree,
     "receipt.evidence_scope",
     defects
   );
@@ -1950,27 +2061,99 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
 
 function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
   const defects = [];
+  let approvedBaseValid = false;
+  let approvedTree = null;
 
-  if (opts.approvedBase) {
-    if (!HEX40_RE.test(opts.approvedBase) || opts.approvedBase === ZERO_HEX40) {
+  const rawApprovedBase =
+    typeof opts.approvedBase === "string" ? opts.approvedBase.trim() : opts.approvedBase;
+  if (rawApprovedBase === null || rawApprovedBase === undefined || rawApprovedBase === "") {
+    addDefect(
+      defects,
+      "T17_APPROVED_BASE_REQUIRED",
+      "--approved-base <40-hex-commit> is required for authoritative verification",
+      "--approved-base"
+    );
+  } else if (
+    typeof rawApprovedBase !== "string" ||
+    !HEX40_RE.test(rawApprovedBase) ||
+    rawApprovedBase === ZERO_HEX40
+  ) {
+    addDefect(
+      defects,
+      "T17_APPROVED_BASE_INVALID",
+      `approvedBase must be a non-zero 40-hex commit SHA, got '${String(rawApprovedBase)}'`,
+      "--approved-base"
+    );
+  } else {
+    const resolvedApproved = gitRevParse(repoRoot, `${rawApprovedBase}^{commit}`);
+    if (resolvedApproved !== rawApprovedBase || !gitIsAncestor(repoRoot, rawApprovedBase)) {
       addDefect(
         defects,
         "T17_APPROVED_BASE_INVALID",
-        `approvedBase must be a non-zero 40-hex commit SHA, got '${String(opts.approvedBase)}'`,
+        `approvedBase '${rawApprovedBase}' is not a real ancestor commit of HEAD`,
         "--approved-base"
       );
     } else {
-      const resolvedApproved = gitRevParse(repoRoot, `${opts.approvedBase}^{commit}`);
-      if (resolvedApproved !== opts.approvedBase || !gitIsAncestor(repoRoot, opts.approvedBase)) {
+      approvedBaseValid = true;
+      approvedTree = gitRevParse(repoRoot, `${rawApprovedBase}^{tree}`);
+      if (!approvedTree || !HEX40_RE.test(approvedTree) || approvedTree === ZERO_HEX40) {
         addDefect(
           defects,
-          "T17_APPROVED_BASE_NOT_ANCESTOR",
-          `approvedBase '${opts.approvedBase}' is not a real ancestor commit of HEAD`,
+          "T17_APPROVED_BASE_INVALID",
+          `Could not resolve live non-zero tree OID for approvedBase '${rawApprovedBase}'`,
           "--approved-base"
         );
+        approvedTree = null;
+        approvedBaseValid = false;
       }
     }
   }
+
+  const gpRunId = readCommittedGameplanRunId(repoRoot);
+  const committedRunId = gpRunId.ok ? gpRunId.runId : null;
+  const rawApprovedRunId =
+    typeof opts.approvedRunId === "string" ? opts.approvedRunId.trim() : opts.approvedRunId;
+  if (rawApprovedRunId === null || rawApprovedRunId === undefined || rawApprovedRunId === "") {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_REQUIRED",
+      "--approved-run-id <run_id> is required for authoritative verification",
+      "--approved-run-id"
+    );
+  } else if (typeof rawApprovedRunId !== "string") {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_INVALID",
+      `approvedRunId must be a non-empty string, got '${String(rawApprovedRunId)}'`,
+      "--approved-run-id"
+    );
+  } else if (!gpRunId.ok) {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_INVALID",
+      gpRunId.reason,
+      GAMEPLAN_REL_PATH
+    );
+  } else if (rawApprovedRunId !== committedRunId) {
+    addDefect(
+      defects,
+      "T17_APPROVED_RUN_ID_INVALID",
+      `--approved-run-id '${rawApprovedRunId}' disagrees with committed ${GAMEPLAN_REL_PATH} run_id '${committedRunId}'`,
+      "--approved-run-id"
+    );
+  }
+
+  const effectiveOpts = {
+    ...opts,
+    approvedBase: approvedBaseValid ? rawApprovedBase : null,
+    approvedBaseValid,
+    approvedTree,
+    approvedRunId:
+      typeof rawApprovedRunId === "string" && rawApprovedRunId.length > 0
+        ? rawApprovedRunId
+        : null,
+    committedRunId,
+  };
 
   if (!fs.existsSync(manifestPath)) {
     addDefect(
@@ -2037,7 +2220,7 @@ function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
         "manifest"
       );
     } else {
-      validateManifest(manifest, repoRoot, defects, opts);
+      validateManifest(manifest, repoRoot, defects, effectiveOpts);
     }
   }
 
@@ -2058,7 +2241,7 @@ function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
         manifestSha256,
         repoRoot,
         defects,
-        opts
+        effectiveOpts
       );
     }
   }
@@ -2422,6 +2605,7 @@ function runMutatedCase({
   expectedCodes = null,
   expectPass = false,
   approvedBase = null,
+  approvedRunId = null,
 }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-neg-"));
   try {
@@ -2429,12 +2613,14 @@ function runMutatedCase({
     let receiptObj = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
     let rebindSha = true;
     let effectiveApprovedBase = approvedBase;
-    const override = mutate(manifestObj, receiptObj);
+    let effectiveApprovedRunId = approvedRunId;
+    const override = mutate(manifestObj, receiptObj, { tmpDir });
     if (override && typeof override === "object") {
       if ("manifest" in override) manifestObj = override.manifest;
       if ("receipt" in override) receiptObj = override.receipt;
       if ("rebindSha" in override) rebindSha = Boolean(override.rebindSha);
       if ("approvedBase" in override) effectiveApprovedBase = override.approvedBase;
+      if ("approvedRunId" in override) effectiveApprovedRunId = override.approvedRunId;
     }
 
     const tmpManifest = path.join(tmpDir, "provisional-rc-manifest.json");
@@ -2455,6 +2641,7 @@ function runMutatedCase({
 
     const res = validateBundleFiles(repoRoot, tmpManifest, tmpReceipt, {
       approvedBase: effectiveApprovedBase,
+      approvedRunId: effectiveApprovedRunId,
     });
     if (expectPass) {
       return {
@@ -2480,7 +2667,7 @@ function runMutatedCase({
   }
 }
 
-function runNegativeReleaseCredit(repoRoot, manifestPath, receiptPath, rawMode) {
+function runNegativeReleaseCredit(repoRoot, manifestPath, receiptPath, rawMode, opts = {}) {
   if (!fs.existsSync(manifestPath) || !fs.existsSync(receiptPath)) {
     return {
       ok: false,
@@ -2496,10 +2683,26 @@ function runNegativeReleaseCredit(repoRoot, manifestPath, receiptPath, rawMode) 
     };
   }
 
+  let baselineManifest = null;
+  try {
+    baselineManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch {
+    baselineManifest = null;
+  }
+  const gp = readCommittedGameplanRunId(repoRoot);
+  const baselineBase =
+    opts.approvedBase ||
+    (isPlainObject(baselineManifest) ? baselineManifest.base_integration_commit : null);
+  const baselineRunId =
+    opts.approvedRunId ||
+    (gp.ok ? gp.runId : isPlainObject(baselineManifest) ? baselineManifest.run_id : null);
+
   const c1 = runMutatedCase({
     repoRoot,
     manifestPath,
     receiptPath,
+    approvedBase: baselineBase,
+    approvedRunId: baselineRunId,
     name: "neg_release_credit_flag_true",
     expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
     mutate: (m) => {
@@ -2510,6 +2713,8 @@ function runNegativeReleaseCredit(repoRoot, manifestPath, receiptPath, rawMode) 
     repoRoot,
     manifestPath,
     receiptPath,
+    approvedBase: baselineBase,
+    approvedRunId: baselineRunId,
     name: "neg_release_credit_missing_t18_blocked",
     expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
     mutate: (m) => {
@@ -2549,7 +2754,7 @@ function runNegativeReleaseCredit(repoRoot, manifestPath, receiptPath, rawMode) 
   };
 }
 
-function runSelftest(repoRoot, manifestPath, receiptPath) {
+function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
   if (!fs.existsSync(manifestPath) || !fs.existsSync(receiptPath)) {
     return {
       ok: false,
@@ -2565,30 +2770,48 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
     };
   }
 
-  const cases = [
-    // (1) receipt = null
+  let baselineManifest = null;
+  try {
+    baselineManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch {
+    baselineManifest = null;
+  }
+  const gp = readCommittedGameplanRunId(repoRoot);
+  const baselineBase =
+    opts.approvedBase ||
+    (isPlainObject(baselineManifest) ? baselineManifest.base_integration_commit : null);
+  const baselineRunId =
+    opts.approvedRunId ||
+    (gp.ok ? gp.runId : isPlainObject(baselineManifest) ? baselineManifest.run_id : null);
+
+  const runCase = (cfg) =>
     runMutatedCase({
       repoRoot,
       manifestPath,
       receiptPath,
+      approvedBase: "approvedBase" in cfg ? cfg.approvedBase : baselineBase,
+      approvedRunId: "approvedRunId" in cfg ? cfg.approvedRunId : baselineRunId,
+      ...cfg,
+    });
+
+  const altBaseCommit = gitRevParse(repoRoot, "35f3d969^{commit}") || SPEC_FREEZE_COMMIT;
+  const altBaseTree = gitRevParse(repoRoot, `${altBaseCommit}^{tree}`);
+
+  const cases = [
+    // (1) receipt = null
+    runCase({
       name: "neg_01_receipt_null",
       expectedCode: "T17_RECEIPT_NOT_OBJECT",
       mutate: (m) => ({ manifest: m, receipt: null, rebindSha: false }),
     }),
     // (2) both manifest = null and receipt = null
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_02_both_manifest_and_receipt_null",
       expectedCodes: ["T17_MANIFEST_NOT_OBJECT", "T17_RECEIPT_NOT_OBJECT"],
       mutate: () => ({ manifest: null, receipt: null, rebindSha: false }),
     }),
     // (3) receipt zero base tree 0000...
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_03_receipt_zero_tree",
       expectedCode: "T17_RECEIPT_ZERO_TREE",
       mutate: (_m, r) => {
@@ -2596,10 +2819,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (4) receipt mismatched base commit
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_04_receipt_mismatched_base_commit",
       expectedCode: "T17_RECEIPT_BASE_MISMATCH",
       mutate: (_m, r) => {
@@ -2607,10 +2827,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (5a) receipt ledger diagnostics = 2
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_05a_receipt_ledger_diagnostics",
       expectedCode: "T17_RECEIPT_LEDGER_DIAGNOSTICS",
       mutate: (_m, r) => {
@@ -2619,10 +2836,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (5b) receipt ledger stale_sources = 3
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_05b_receipt_ledger_stale_sources",
       expectedCode: "T17_RECEIPT_LEDGER_STALE",
       mutate: (_m, r) => {
@@ -2630,10 +2844,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (6) receipt dirty_count = 2
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_06_receipt_dirty_count",
       expectedCode: "T17_RECEIPT_DIRTY_TREE",
       mutate: (_m, r) => {
@@ -2641,10 +2852,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (7) release_credit_claimed = true
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_07_release_credit_claimed_true",
       expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
       mutate: (m) => {
@@ -2652,10 +2860,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (8) release_credit_verdict = "proved"
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_08_release_credit_verdict_proved",
       expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
       mutate: (m) => {
@@ -2663,10 +2868,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (9a) jasmin2ec smuggled into installed_tools_verified with proved + release_credit=true
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_09a_jasmin2ec_in_installed_tools",
       expectedCodes: ["T17_HELD_TOOL_CREDITED", "T17_OWNER_CREDIT_FORBIDDEN"],
       mutate: (m) => {
@@ -2681,10 +2883,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (9b) jasmin-ct smuggled into installed_tools_verified
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_09b_jasmin_ct_in_installed_tools",
       expectedCode: "T17_HELD_TOOL_CREDITED",
       mutate: (m) => {
@@ -2699,10 +2898,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (10) duplicate held-tool entry (credited duplicate before ordinary entry)
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_10_duplicate_held_tool_credited_first",
       expectedCodes: [
         "T17_DUPLICATE_TOOL_ENTRY",
@@ -2722,10 +2918,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (11a) moon-prove with installed=false, verdict="failed", evidence_ref=""
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_11a_moon_prove_invalid_installed_entry",
       expectedCode: "T17_INSTALLED_TOOL_INVALID",
       mutate: (m) => {
@@ -2738,10 +2931,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (11b) installed tool evidence_ref path traversal
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_11b_installed_tool_evidence_ref_traversal",
       expectedCode: "T17_INSTALLED_TOOL_INVALID",
       mutate: (m) => {
@@ -2752,10 +2942,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (12a) illegal outcome vocabulary word "skipped"
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_12a_vocab_skipped_rejected",
       expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
       mutate: (m) => {
@@ -2763,10 +2950,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (12b) illegal outcome vocabulary word "timed_out"
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_12b_vocab_timed_out_rejected",
       expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
       mutate: (m) => {
@@ -2774,10 +2958,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (12c) illegal outcome vocabulary word "green" in manifest
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_12c_vocab_green_rejected",
       expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
       mutate: (m) => {
@@ -2785,10 +2966,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (12d) illegal outcome vocabulary word "verified" in receipt
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_12d_vocab_verified_rejected",
       expectedCode: "T17_INVALID_OUTCOME_VOCABULARY",
       mutate: (_m, r) => {
@@ -2796,10 +2974,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (13) spec/SILVERFIRE.mars falsely marked "passed"
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_13_silverfire_mars_false_pass",
       expectedCode: "T17_FROZEN_SILVERFIRE_MARS_FALSE_PASS",
       mutate: (_m, r) => {
@@ -2812,10 +2987,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (14) T18-release-credit-gate removed from blocked_tasks
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_14_t18_removed_from_blocked_tasks",
       expectedCode: "T17_OWNER_CREDIT_FORBIDDEN",
       mutate: (m) => {
@@ -2827,10 +2999,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (15) missing T-OWN-02-jasmin-recheck-compute
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_15_missing_t_own_02",
       expectedCode: "T17_OWNER_HOLD_MISSING",
       mutate: (m) => {
@@ -2842,10 +3011,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (16) tampered frozen artifact SHA-256
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_16_tampered_frozen_artifact_sha256",
       expectedCode: "T17_PINNED_SHA256_MISMATCH",
       mutate: (m) => {
@@ -2854,34 +3020,73 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
       },
     }),
     // (17) --approved-base mismatch
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_17_approved_base_mismatch",
       expectedCodes: ["T17_MANIFEST_BASE_MISMATCH", "T17_RECEIPT_BASE_MISMATCH"],
       approvedBase: SPEC_FREEZE_COMMIT,
       mutate: () => {},
     }),
     // (18) missing evidence_scope
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "neg_18_missing_evidence_scope",
       expectedCode: "T17_EVIDENCE_SCOPE_INVALID",
       mutate: (_m, r) => {
         delete r.evidence_scope;
       },
     }),
+    // (19) missing --approved-base
+    runCase({
+      name: "neg_19_missing_approved_base",
+      expectedCode: "T17_APPROVED_BASE_REQUIRED",
+      approvedBase: null,
+      mutate: () => {},
+    }),
+    // (20) missing --approved-run-id
+    runCase({
+      name: "neg_20_missing_approved_run_id",
+      expectedCode: "T17_APPROVED_RUN_ID_REQUIRED",
+      approvedRunId: null,
+      mutate: () => {},
+    }),
+    // (21) joint base + evidence_scope substitution to older ancestor 35f3d969
+    runCase({
+      name: "neg_21_joint_base_substitution",
+      expectedCodes: ["T17_MANIFEST_BASE_MISMATCH", "T17_RECEIPT_BASE_MISMATCH"],
+      mutate: (m, r) => {
+        m.base_integration_commit = altBaseCommit;
+        m.base_integration_tree = altBaseTree;
+        m.evidence_scope.scoped_to_commit = altBaseCommit;
+        m.evidence_scope.scoped_to_tree = altBaseTree;
+        r.base_integration_commit = altBaseCommit;
+        r.base_integration_tree = altBaseTree;
+        r.evidence_scope.scoped_to_commit = altBaseCommit;
+        r.evidence_scope.scoped_to_tree = altBaseTree;
+      },
+    }),
+    // (22) joint run_id substitution to unrelated-run
+    runCase({
+      name: "neg_22_joint_run_id_substitution",
+      expectedCodes: ["T17_MANIFEST_RUN_ID_MISMATCH", "T17_RECEIPT_RUN_ID_MISMATCH"],
+      mutate: (m, r) => {
+        m.run_id = "unrelated-run";
+        r.run_id = "unrelated-run";
+      },
+    }),
+    // (22b) --approved-run-id disagreeing with committed coordinator/silverfire-v1/gameplan.json
+    runCase({
+      name: "neg_22b_approved_run_id_gameplan_mismatch",
+      expectedCode: "T17_APPROVED_RUN_ID_INVALID",
+      approvedRunId: "unrelated-run",
+      mutate: (m, r) => {
+        m.run_id = "unrelated-run";
+        r.run_id = "unrelated-run";
+      },
+    }),
   ];
 
   const positiveCases = [
     // Positive vocabulary control: "timeout" is in PROGRAM.md:30 10-word vocab and MUST be accepted
-    runMutatedCase({
-      repoRoot,
-      manifestPath,
-      receiptPath,
+    runCase({
       name: "pos_12_vocab_timeout_accepted",
       expectPass: true,
       mutate: (m) => {
@@ -2931,6 +3136,7 @@ function parseArgs(argv) {
     manifestPath: null,
     receiptPath: null,
     approvedBase: null,
+    approvedRunId: null,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -2960,17 +3166,16 @@ function parseArgs(argv) {
       if (i + 1 >= argv.length) {
         throw new SetupError("--approved-base requires a non-zero 40-hex commit SHA");
       }
-      const sha = argv[++i].trim();
-      if (!HEX40_RE.test(sha) || sha === ZERO_HEX40) {
-        throw new SetupError(
-          `--approved-base must be a non-zero 40-hex commit SHA, got '${sha}'`
-        );
+      opts.approvedBase = argv[++i].trim();
+    } else if (a === "--approved-run-id") {
+      if (i + 1 >= argv.length) {
+        throw new SetupError("--approved-run-id requires a run_id value");
       }
-      opts.approvedBase = sha;
+      opts.approvedRunId = argv[++i].trim();
     } else if (a === "-h" || a === "--help") {
       console.log(
         [
-          "Usage: node verify_provisional_rc.mjs [--verify] [--live-tools] [--selftest] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--approved-base SHA40] [--json]",
+          "Usage: node verify_provisional_rc.mjs [--verify --approved-base SHA40 --approved-run-id RUN_ID] [--live-tools] [--selftest] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--json]",
           "",
           "Exit codes: 0 = pass, 1 = contract defect, 98 = setup/CLI error.",
         ].join("\n")
@@ -3044,7 +3249,10 @@ function main() {
         opts.repoRoot,
         opts.manifestPath,
         opts.receiptPath,
-        { approvedBase: opts.approvedBase }
+        {
+          approvedBase: opts.approvedBase,
+          approvedRunId: opts.approvedRunId,
+        }
       );
       report.verify = {
         ok: vr.ok,
@@ -3077,7 +3285,11 @@ function main() {
         opts.repoRoot,
         opts.manifestPath,
         opts.receiptPath,
-        opts.negCheckRaw
+        opts.negCheckRaw,
+        {
+          approvedBase: opts.approvedBase,
+          approvedRunId: opts.approvedRunId,
+        }
       );
       report.neg_release_credit = {
         ok: nr.ok,
@@ -3097,7 +3309,10 @@ function main() {
     }
 
     if (opts.selftest) {
-      const sr = runSelftest(opts.repoRoot, opts.manifestPath, opts.receiptPath);
+      const sr = runSelftest(opts.repoRoot, opts.manifestPath, opts.receiptPath, {
+        approvedBase: opts.approvedBase,
+        approvedRunId: opts.approvedRunId,
+      });
       report.selftest = {
         ok: sr.ok,
         total_negative_controls: sr.cases.length,
