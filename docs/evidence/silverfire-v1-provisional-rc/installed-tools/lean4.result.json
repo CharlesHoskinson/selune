@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "lean4",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "2babf424ba330473167617bf74791c9c44bfbf3a",
-  "base_integration_tree": "1bbbf434cccb490430b1c33cf6897a15e4ca2f05",
+  "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
+  "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "elan",
   "command": [
     "elan",
@@ -13,7 +13,7 @@
     "-DwarningAsError=true",
     "--stats",
     "-o",
-    "/tmp/sf-t17-tool-records-j9gdjl/V1ScopeFreezeProofs.olean",
+    "/tmp/sf-t17-tool-records-KDZuo6/V1ScopeFreezeProofs.olean",
     "libs/mars/lean/V1ScopeFreezeProofs.lean"
   ],
   "input_path": "libs/mars/lean/V1ScopeFreezeProofs.lean",
@@ -22,5 +22,5 @@
   "verdict": "proved",
   "release_credit": false,
   "output_excerpt": "number of imported modules:            3340; number of imported consts:             66150; trust level:                           1025",
-  "record_sha256": "b3068cdb581602f1d68dfd039cd7a5d267656fbf0ee5430b9f922771e219dc0f"
+  "record_sha256": "61447f202cc80415f308b9174d59d8fd07925a415bd9673ff1cba52629e93b4a"
 }

@@ -4,10 +4,10 @@
 - **Task:** `T17-provisional-rc-integration` (single integration owner: `cell-platform`)
 - **Host / Label:** `host=tyr provisional` (per `NIGHT-RUN.md`)
 - **Release Credit Claimed:** **NO** (`release_credit_claimed: false`, `tag_created: false`, `git_push_performed: false`)
-- **Base Integration Commit:** `2babf424ba330473167617bf74791c9c44bfbf3a`
-- **Base Integration Tree:** `1bbbf434cccb490430b1c33cf6897a15e4ca2f05`
-- **Evidence Scope:** `scoped_to_commit=2babf424ba330473167617bf74791c9c44bfbf3a`, `scoped_to_tree=1bbbf434cccb490430b1c33cf6897a15e4ca2f05`, `post_scope_commits_excluded=true`, `dirty_count=0`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: aa125c4d9d63c931722123cef188914bbf8c78f8948f2ca4d9210ff6c81c8e54`)
+- **Base Integration Commit:** `78936de62496f8d203a2e276a3dfd8d76f61160e`
+- **Base Integration Tree:** `1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272`
+- **Evidence Scope:** `scoped_to_commit=78936de62496f8d203a2e276a3dfd8d76f61160e`, `scoped_to_tree=1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272`, `post_scope_commits_excluded=true`, `dirty_count=0`
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 3d3efdbc96039f3433758e73260771f56b641e0f6ccfcd2ca801879dea8627d9`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 
@@ -17,7 +17,7 @@
 
 ## 1. Integrated Git Lineage & Frozen-Path Integrity
 
-All five wave milestone refs and all Wave 4 implementation, round-2/round-3, and follow-up hardening commits (`T14`–`T17`, `W4-01`–`W4-12`) are verified ancestors of base commit `2babf424`:
+All five wave milestone refs and all Wave 4 implementation, round-2/round-3, and follow-up hardening commits (`T14`–`T17`, `W4-01`–`W4-12`) are verified ancestors of base commit `78936de6`:
 
 | Ref / Task | Commit SHA | Tree OID |
 |---|---|---|
@@ -29,7 +29,7 @@ All five wave milestone refs and all Wave 4 implementation, round-2/round-3, and
 | Wave 4 `T14` (`T14-v1-scope-freeze-and-noncrypto`) | `c9b5ec4563a8b3d4ad301bb4b8a378b3840c654f` | `1dc9c6353834ff8391260dd5143230d7a512adb0` |
 | Wave 4 `T15` (`T15-jasmin-rewrite-lane`) | `e414bff6e508972e476e01f5e5024541e0a4546e` | `fef22470a073f8e4ee5d454b403ee8151bc12727` |
 | Wave 4 `T16` (`T16-formal-qa-suite`) | `32b472217c4877ab6aacdd52d00210159a528ae9` | `76f2882aeb0b9136c02d193a683ed79729dcb914` |
-| Wave 4 Follow-Up Base (`sf-v1/silverfire-v1` + `W4-02..W4-08` fu + Quint refresh) | `2babf424ba330473167617bf74791c9c44bfbf3a` | `1bbbf434cccb490430b1c33cf6897a15e4ca2f05` |
+| Wave 4 Follow-Up 2 Base (`sf-v1/silverfire-v1` + `W4-02..W4-08` fu2 + Quint refresh) | `78936de62496f8d203a2e276a3dfd8d76f61160e` | `1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272` |
 
 ### Frozen Paths (Zero Diff Since `refs/sf-v1/spec-freeze`)
 
@@ -114,7 +114,7 @@ Run the fail-closed verifier (read-only, zero Python; `--verify` and `verifyProv
 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \
 node docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs \
   --verify \
-  --approved-base 2babf424ba330473167617bf74791c9c44bfbf3a \
+  --approved-base 78936de62496f8d203a2e276a3dfd8d76f61160e \
   --approved-run-id sf-v1-SF-20 \
   --live-tools --selftest
 ```
@@ -124,7 +124,7 @@ To regenerate all 10 live `silverfire-tool-result-record/1` evidence files for a
 ```bash
 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \
 node docs/coordinator/silverfire-v1-provisional-rc/generate_tool_records.mjs \
-  --base-commit 2babf424ba330473167617bf74791c9c44bfbf3a \
+  --base-commit 78936de62496f8d203a2e276a3dfd8d76f61160e \
   --run-id sf-v1-SF-20 \
   --out-dir docs/evidence/silverfire-v1-provisional-rc/installed-tools
 ```

@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "bitwuzla",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "2babf424ba330473167617bf74791c9c44bfbf3a",
-  "base_integration_tree": "1bbbf434cccb490430b1c33cf6897a15e4ca2f05",
+  "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
+  "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "bitwuzla",
   "command": [
     "bitwuzla",
@@ -15,5 +15,5 @@
   "verdict": "proved",
   "release_credit": false,
   "output_excerpt": "unsat",
-  "record_sha256": "999e5cdbb13fbdd475360178aedd83ca8ff8e73055e2dad1f0cac6d0f9d73435"
+  "record_sha256": "eea7209ca85ed497f7c6a09193e9342630511dc8abd6df9814a4b63b1109807c"
 }
