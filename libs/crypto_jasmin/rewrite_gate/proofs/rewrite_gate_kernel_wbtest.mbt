@@ -107,25 +107,54 @@ test "q12 kernels: extract, equiv, obs, slh, flags, repro, new-instr, feedback, 
       true, true, true, true, 1, 1, true, 0, false, 1, true, 0, true,
     ),
   )
-  assert_true(q12_slh_preserved(0, 0))
-  assert_false(q12_slh_preserved(1, 0))
-  assert_false(q12_slh_preserved(0, 1))
-  assert_true(q12_flags_and_stack_zero_admissible(true, true, true, true))
-  assert_false(q12_flags_and_stack_zero_admissible(true, false, true, true))
+  assert_true(q12_slh_preserved(0, 0, true))
+  assert_false(q12_slh_preserved(0, 0, false))
+  assert_false(q12_slh_preserved(1, 0, true))
+  assert_false(q12_slh_preserved(0, 1, true))
+  assert_true(
+    q12_flags_and_stack_zero_admissible(true, true, true, true, true, true),
+  )
+  assert_false(
+    q12_flags_and_stack_zero_admissible(true, false, true, true, true, true),
+  )
+  assert_false(
+    q12_flags_and_stack_zero_admissible(true, true, true, true, false, true),
+  )
+  assert_false(
+    q12_flags_and_stack_zero_admissible(true, true, true, true, true, false),
+  )
+  assert_true(
+    q12_build_obs_admissible(
+      true, true, true, true, true, 0, true, 2, true, 0, true, true, true, true,
+      true, true, true,
+    ),
+  )
+  assert_false(
+    q12_build_obs_admissible(
+      true, true, true, true, true, 0, true, 0, true, 0, true, true, true, true,
+      true, true, true,
+    ),
+  )
   assert_true(
     q12_reproducible_build_admissible(
-      true, true, true, true, true, true, true, true,
+      true, true, true, true, true, true, true, true, true, true,
     ),
   )
   assert_false(
     q12_reproducible_build_admissible(
-      true, true, true, true, true, true, false, true,
+      true, true, false, true, true, true, true, true, true, true,
     ),
   )
-  assert_true(q12_new_instructions_admissible(0, false, false, 0))
-  assert_false(q12_new_instructions_admissible(1, false, false, 1))
-  assert_false(q12_new_instructions_admissible(1, true, true, 1))
-  assert_true(q12_new_instructions_admissible(1, true, true, 0))
+  assert_false(
+    q12_reproducible_build_admissible(
+      true, true, true, true, true, true, true, false, true, true,
+    ),
+  )
+  assert_true(q12_new_instructions_admissible(true, 0, false, false, 0))
+  assert_false(q12_new_instructions_admissible(false, 0, false, false, 0))
+  assert_false(q12_new_instructions_admissible(true, 1, false, false, 1))
+  assert_false(q12_new_instructions_admissible(true, 1, true, true, 1))
+  assert_true(q12_new_instructions_admissible(true, 1, true, true, 0))
   assert_true(q12_feedback_admissible(false, true, true, true, true))
   assert_false(q12_feedback_admissible(false, true, false, true, true))
   assert_false(q12_feedback_admissible(true, true, true, true, true))

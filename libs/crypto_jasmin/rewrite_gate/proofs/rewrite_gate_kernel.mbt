@@ -254,98 +254,210 @@ pub fn q12_observation_admissible(
 }
 
 ///|
-/// Q12-08: SLH operator preservation check (`#init_msf`, `#update_msf`, `#protect*`, etc.).
-/// Admits iff zero reference SLH operator kinds are missing and zero per-operator counts drop.
+/// Q12-08: SLH operator preservation check (`#init_msf`, `#update_msf`, `#protect*`, etc.)
+/// paired with mandatory measured candidate assembly `.s` verification (`W4-06`).
 pub fn q12_slh_preserved(
   missing_slh_ops : Int,
   count_shortfalls : Int,
+  cand_asm_measured_ok : Bool,
 ) -> Bool where {
   proof_ensure: res => (q12_zero_count(missing_slh_ops) || !res) &&
     (q12_zero_count(count_shortfalls) || !res) &&
-    (!(q12_zero_count(missing_slh_ops) && q12_zero_count(count_shortfalls)) ||
+    (cand_asm_measured_ok || !res) &&
+    (!(q12_zero_count(missing_slh_ops) &&
+      q12_zero_count(count_shortfalls) &&
+      cand_asm_measured_ok) ||
       res),
 } {
-  missing_slh_ops == 0 && count_shortfalls == 0
+  missing_slh_ops == 0 && count_shortfalls == 0 && cand_asm_measured_ok
 }
 
 ///|
-/// Q12-09 & Q12-11: Verbatim reference `-stack-zero` mode and compile flag vector equality.
+/// Q12-09 & Q12-11: Verbatim reference `-stack-zero` mode and compile flag vector equality
+/// bound to observed build receipts and mandatory measured candidate assembly `.s`.
 pub fn q12_flags_and_stack_zero_admissible(
   stack_zero_nonempty : Bool,
   stack_zero_match : Bool,
   flags_nonempty : Bool,
   flags_match : Bool,
+  cand_asm_measured_ok : Bool,
+  build_flags_verified : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(!stack_zero_nonempty || !stack_zero_match) || !res) &&
     (!(!flags_nonempty || !flags_match) || !res) &&
-    (!(stack_zero_nonempty && stack_zero_match && flags_nonempty && flags_match) ||
+    (!(!cand_asm_measured_ok || !build_flags_verified) || !res) &&
+    (!(stack_zero_nonempty &&
+      stack_zero_match &&
+      flags_nonempty &&
+      flags_match &&
+      cand_asm_measured_ok &&
+      build_flags_verified) ||
       res),
 } {
-  stack_zero_nonempty && stack_zero_match && flags_nonempty && flags_match
+  stack_zero_nonempty &&
+  stack_zero_match &&
+  flags_nonempty &&
+  flags_match &&
+  cand_asm_measured_ok &&
+  build_flags_verified
 }
 
 ///|
-/// Q12-12: Reproducible candidate build gate requiring two independent builds in
-/// the identified build environment producing identical valid 64-hex SHA-256 digests
-/// matching the candidate artifact digest.
+/// Q12-12 (single build observation): Verified `jasminc-repro-build` observation receipt.
+pub fn q12_build_obs_admissible(
+  receipt_verified : Bool,
+  independent_envelope : Bool,
+  is_evidence_kind : Bool,
+  is_passing : Bool,
+  tree_ok : Bool,
+  dirty_count : Int,
+  toolchain_pinned : Bool,
+  reads_count : Int,
+  exact_method_match : Bool,
+  exit_code : Int,
+  cand_jazz_read_match : Bool,
+  jasminc_bin_read_match : Bool,
+  env_match : Bool,
+  flags_match : Bool,
+  stack_zero_match : Bool,
+  emitted_asm_sha_valid : Bool,
+  emitted_bin_sha_valid : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(!receipt_verified ||
+      !independent_envelope ||
+      !is_evidence_kind ||
+      !is_passing) ||
+      !res) &&
+    (!(!tree_ok ||
+      !q12_clean_tree(dirty_count) ||
+      !toolchain_pinned ||
+      !q12_nonempty_reads(reads_count)) ||
+      !res) &&
+    (!(!exact_method_match ||
+      !q12_exit_ok(exit_code) ||
+      !cand_jazz_read_match ||
+      !jasminc_bin_read_match) ||
+      !res) &&
+    (!(!env_match ||
+      !flags_match ||
+      !stack_zero_match ||
+      !emitted_asm_sha_valid ||
+      !emitted_bin_sha_valid) ||
+      !res) &&
+    (!(receipt_verified &&
+      independent_envelope &&
+      is_evidence_kind &&
+      is_passing &&
+      tree_ok &&
+      q12_clean_tree(dirty_count) &&
+      toolchain_pinned &&
+      q12_nonempty_reads(reads_count) &&
+      exact_method_match &&
+      q12_exit_ok(exit_code) &&
+      cand_jazz_read_match &&
+      jasminc_bin_read_match &&
+      env_match &&
+      flags_match &&
+      stack_zero_match &&
+      emitted_asm_sha_valid &&
+      emitted_bin_sha_valid) ||
+      res),
+} {
+  receipt_verified &&
+  independent_envelope &&
+  is_evidence_kind &&
+  is_passing &&
+  tree_ok &&
+  dirty_count == 0 &&
+  toolchain_pinned &&
+  reads_count > 0 &&
+  exact_method_match &&
+  exit_code == 0 &&
+  cand_jazz_read_match &&
+  jasminc_bin_read_match &&
+  env_match &&
+  flags_match &&
+  stack_zero_match &&
+  emitted_asm_sha_valid &&
+  emitted_bin_sha_valid
+}
+
+///|
+/// Q12-12: Reproducible candidate build gate requiring TWO distinct verified
+/// observed build receipts in the identified build environment whose emitted `.s`
+/// assembly digest matches the measured candidate `.s` bytes and whose emitted
+/// binary artifact digest is identical across both builds and matches the candidate.
 pub fn q12_reproducible_build_admissible(
+  build1_ok : Bool,
+  build2_ok : Bool,
+  builds_distinct : Bool,
   env_nonempty : Bool,
   env1_match : Bool,
   env2_match : Bool,
-  sha1_valid : Bool,
-  sha2_valid : Bool,
-  cand_sha_valid : Bool,
-  builds_equal : Bool,
+  asm_builds_equal : Bool,
+  cand_asm_measured_match : Bool,
+  bin_builds_equal : Bool,
   matches_cand : Bool,
 ) -> Bool where {
-  proof_ensure: res => (!(!env_nonempty || !env1_match || !env2_match) || !res) &&
-    (!(!sha1_valid || !sha2_valid || !cand_sha_valid) || !res) &&
-    (!(!builds_equal || !matches_cand) || !res) &&
-    (!(env_nonempty &&
+  proof_ensure: res => (!(!build1_ok || !build2_ok || !builds_distinct) || !res) &&
+    (!(!env_nonempty || !env1_match || !env2_match) || !res) &&
+    (!(!asm_builds_equal ||
+      !cand_asm_measured_match ||
+      !bin_builds_equal ||
+      !matches_cand) ||
+      !res) &&
+    (!(build1_ok &&
+      build2_ok &&
+      builds_distinct &&
+      env_nonempty &&
       env1_match &&
       env2_match &&
-      sha1_valid &&
-      sha2_valid &&
-      cand_sha_valid &&
-      builds_equal &&
+      asm_builds_equal &&
+      cand_asm_measured_match &&
+      bin_builds_equal &&
       matches_cand) ||
       res),
 } {
+  build1_ok &&
+  build2_ok &&
+  builds_distinct &&
   env_nonempty &&
   env1_match &&
   env2_match &&
-  sha1_valid &&
-  sha2_valid &&
-  cand_sha_valid &&
-  builds_equal &&
+  asm_builds_equal &&
+  cand_asm_measured_match &&
+  bin_builds_equal &&
   matches_cand
 }
 
 ///|
-/// Q12-14: New-instruction hardware differential test gate.
-/// If candidate introduces zero instructions absent from reference (`new_instr_count == 0`),
-/// passes without requiring a hardware differential test receipt; if `new_instr_count > 0`,
-/// requires a verified passing hardware diff test covering every new instruction.
+/// Q12-14: New-instruction hardware differential test gate with mandatory measured
+/// candidate assembly `.s`. Never passes when `cand_asm_measured_ok` is false.
 pub fn q12_new_instructions_admissible(
+  cand_asm_measured_ok : Bool,
   new_instr_count : Int,
   hw_diff_present : Bool,
   hw_diff_admissible : Bool,
   uncovered_instr_count : Int,
 ) -> Bool where {
-  proof_ensure: res => (!(new_instr_count < 0) || !res) &&
+  proof_ensure: res => (cand_asm_measured_ok || !res) &&
+    (!(new_instr_count < 0) || !res) &&
     (!(new_instr_count > 0 &&
       (!hw_diff_present ||
       !hw_diff_admissible ||
       !q12_zero_count(uncovered_instr_count))) ||
       !res) &&
-    (!(q12_zero_count(new_instr_count)) || res) &&
-    (!(new_instr_count > 0 &&
+    (!(cand_asm_measured_ok && q12_zero_count(new_instr_count)) || res) &&
+    (!(cand_asm_measured_ok &&
+      new_instr_count > 0 &&
       hw_diff_present &&
       hw_diff_admissible &&
       q12_zero_count(uncovered_instr_count)) ||
       res),
 } {
-  if new_instr_count == 0 {
+  if !cand_asm_measured_ok {
+    false
+  } else if new_instr_count == 0 {
     true
   } else if new_instr_count > 0 {
     hw_diff_present && hw_diff_admissible && uncovered_instr_count == 0

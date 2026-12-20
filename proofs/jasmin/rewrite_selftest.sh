@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# Silverfire v1.0.0 T15 Stage 5/6 Jasmin Rewrite Gate End-to-End Self-Test.
-# Pure bash (ZERO Python). Exercises live:
-#   - <= 200-line non-crypto .jazz harness check + SLH operators (Q12-08)
-#   - OS read-only checker-cell permission & write-denial probe (Q12-17)
-#   - Frozen reference .jazz/.ec tamper rejection (Q12-18)
-#   - x86-64 + jasminc 2026.09.1 binary SHA-256 pin check (Q12-19)
-#   - Crypto pack AArch64 L1 cap check against live crypto-domain-pack.json (Q12-20)
-#   - Search feedback Q12-15/Q12-16 JSON validation
-#   - CBMC (--bitwuzla & --z3) clean + -DPLANT_BUG negative control
-#   - z3, cvc5, bitwuzla SMT-LIB2 clean (unsat) + planted-bug (sat)
-#   - Existing ./proofs/jasmin/selftest.sh and ./libs/crypto_jasmin/test/verify_ffi_contracts.sh
+# Silverfire v1.0.0 T15 Stage 5/6 Jasmin Rewrite Gate Self-Test (W4-06 honest boundary).
+# Pure bash (ZERO Python, ZERO fake compiler stubs).
 #
-# Honest disclosure: live jasminc 2026.09.1 / jasmin-ct / jasmin2ec / easycrypt
-# execution remains NEEDS-RUN pending owner hold T-OWN-02 (T15b).
+# Explicitly separates:
+#   Section A [installed-tool:rewrite_gate_cli]:
+#     - <= 200-line non-crypto .jazz harness check + SLH operators (Q12-08)
+#     - OS read-only checker-cell permission & write-denial probe (Q12-17)
+#     - Frozen reference .jazz/.ec digest verification & tamper rejection (Q12-18)
+#     - x86-64 + jasminc 2026.09.1 binary SHA-256 negative controls against toolchain.lock (Q12-19)
+#     - Crypto pack AArch64 L1 cap check against live crypto-domain-pack.json (Q12-20)
+#     - Mandatory candidate .s diff-instr check (Q12-14)
+#     - Search feedback Q12-15/Q12-16 JSON validation
+#   Section B [installed-tool:model-checks] (independent C/SMT controls ONLY;
+#     NEVER substitutes for live Jasmin/EasyCrypt execution):
+#     - z3, cvc5, bitwuzla SMT-LIB2 clean (unsat) + planted-bug (sat)
+#     - CBMC (--bitwuzla / --z3) clean + -DPLANT_BUG negative control
+#   Section C [installed-tool:repo-hygiene]:
+#     - Existing ./proofs/jasmin/selftest.sh and ./libs/crypto_jasmin/test/verify_ffi_contracts.sh
+#   Section D [NEEDS-RUN:unavailable-jasmin-easycrypt]:
+#     - Live jasminc 2026.09.1, jasmin-ct (--doit/--sct), jasmin-checksafety,
+#       jasmin2ec extraction, and EasyCrypt equivalence proof execution remain
+#       strictly NEEDS-RUN pending owner hold T-OWN-02 (T15b).
 set -euo pipefail
 
 export LC_ALL=C
@@ -149,34 +157,69 @@ else
   bad "Q12-18 tampered reference .ec was not rejected (rc=$rc, out=$out)"
 fi
 
-# 5. Q12-19: Target x86-64 + jasminc 2026.09.1 binary SHA-256 pin check
-printf 'synthetic-jasminc-2026.09.1-fixture\n' > "${T}/jasminc_stub"
-stub_sha="$(sha256sum "${T}/jasminc_stub" | awk '{print $1}')"
-rc=0
-out="$("$CLI_BIN" check-lane --arch x86-64 --jasminc-version 2026.09.1 --jasminc-bin "${T}/jasminc_stub" --pinned-sha256 "$stub_sha" 2>&1)" || rc=$?
-if [[ "$rc" -eq 0 ]] && grep -q '"ok":true' <<<"$out"; then
-  ok "Q12-19 x86-64 + jasminc 2026.09.1 matching binary SHA-256 passes"
+# 5. Q12-19 [installed-tool:rewrite_gate_cli]: Pin-check negative controls (ZERO fake jasminc stubs!)
+# Extract pinned jasminc SHA-256 from toolchain.lock for real fail-closed negative controls.
+LOCK_JASMINC_SHA="$(awk -F'"' '/^jasminc_binary_sha256_linux_x86_64[[:space:]]*=/{print $2; exit}' "${REPO_ROOT}/toolchain.lock")"
+if [[ ! "$LOCK_JASMINC_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+  bad "failed to read pinned jasminc SHA-256 from toolchain.lock"
 else
-  bad "Q12-19 valid lane config failed (rc=$rc, out=$out)"
+  rc=0
+  out="$("$CLI_BIN" check-lane --arch x86-64 --jasminc-version 2026.09.1 --jasminc-bin "${T}/nonexistent_jasminc" --pinned-sha256 "$LOCK_JASMINC_SHA" 2>&1)" || rc=$?
+  if [[ "$rc" -ne 0 ]] && grep -q 'Q12-19\[unsupported-arch-or-jasminc-pin\]' <<<"$out"; then
+    ok "[installed-tool:rewrite_gate_cli] Q12-19 missing jasminc binary rejected fail-closed"
+  else
+    bad "Q12-19 missing jasminc binary was not rejected (rc=$rc, out=$out)"
+  fi
+
+  for bad_arch in aarch64 rv64 thumb2; do
+    rc=0
+    out="$("$CLI_BIN" check-lane --arch "$bad_arch" --jasminc-version 2026.09.1 --jasminc-bin "$CLI_BIN" --pinned-sha256 "$LOCK_JASMINC_SHA" 2>&1)" || rc=$?
+    if [[ "$rc" -ne 0 ]] && grep -q 'Q12-19\[unsupported-arch-or-jasminc-pin\]' <<<"$out"; then
+      ok "[installed-tool:rewrite_gate_cli] Q12-19 unsupported arch '${bad_arch}' rejected"
+    else
+      bad "Q12-19 unsupported arch '${bad_arch}' not rejected (rc=$rc, out=$out)"
+    fi
+  done
+
+  rc=0
+  out="$("$CLI_BIN" check-lane --arch x86-64 --jasminc-version 2026.09.1 --jasminc-bin "$CLI_BIN" --pinned-sha256 "$LOCK_JASMINC_SHA" 2>&1)" || rc=$?
+  if [[ "$rc" -ne 0 ]] && grep -q 'Q12-19\[unsupported-arch-or-jasminc-pin\]' <<<"$out"; then
+    ok "[installed-tool:rewrite_gate_cli] Q12-19 mismatched binary SHA-256 against toolchain.lock rejected"
+  else
+    bad "Q12-19 mismatched binary SHA-256 was not rejected (rc=$rc, out=$out)"
+  fi
 fi
 
-for bad_arch in aarch64 rv64 thumb2; do
-  rc=0
-  out="$("$CLI_BIN" check-lane --arch "$bad_arch" --jasminc-version 2026.09.1 --jasminc-bin "${T}/jasminc_stub" --pinned-sha256 "$stub_sha" 2>&1)" || rc=$?
-  if [[ "$rc" -ne 0 ]] && grep -q 'Q12-19\[unsupported-arch-or-jasminc-pin\]' <<<"$out"; then
-    ok "Q12-19 unsupported arch '${bad_arch}' rejected"
-  else
-    bad "Q12-19 unsupported arch '${bad_arch}' not rejected (rc=$rc, out=$out)"
-  fi
-done
-
-printf 'tampered-jasminc\n' > "${T}/jasminc_bad"
+# 5b. Q12-14 [installed-tool:rewrite_gate_cli]: Mandatory --cand-asm on diff-instr
 rc=0
-out="$("$CLI_BIN" check-lane --arch x86-64 --jasminc-version 2026.09.1 --jasminc-bin "${T}/jasminc_bad" --pinned-sha256 "$stub_sha" 2>&1)" || rc=$?
-if [[ "$rc" -ne 0 ]] && grep -q 'Q12-19\[unsupported-arch-or-jasminc-pin\]' <<<"$out"; then
-  ok "Q12-19 mismatched jasminc binary SHA-256 rejected"
+out="$("$CLI_BIN" diff-instr --ref-jazz "$JAZZ_FILE" --cand-jazz "$JAZZ_FILE" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-14\[missing-candidate-asm\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-14 diff-instr rejects omitted --cand-asm"
 else
-  bad "Q12-19 mismatched jasminc binary SHA-256 not rejected (rc=$rc, out=$out)"
+  bad "Q12-14 diff-instr did not reject omitted --cand-asm (rc=$rc, out=$out)"
+fi
+cat > "${T}/ref.s" <<'EOF'
+.text
+.globl f
+f:
+  movq %rsi, %rax
+  addq %rdx, %rax
+  ret
+EOF
+cat > "${T}/cand_new.s" <<'EOF'
+.text
+.globl f
+f:
+  movq %rsi, %rax
+  vpaddq %xmm0, %xmm1, %xmm2
+  ret
+EOF
+rc=0
+out="$("$CLI_BIN" diff-instr --ref-jazz "$JAZZ_FILE" --cand-jazz "$JAZZ_FILE" --ref-asm "${T}/ref.s" --cand-asm "${T}/cand_new.s" 2>&1)" || rc=$?
+if [[ "$rc" -eq 0 ]] && grep -q '"VPADDQ"' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-14 diff-instr detects new VPADDQ instruction from mandatory .s"
+else
+  bad "Q12-14 diff-instr failed to detect VPADDQ (rc=$rc, out=$out)"
 fi
 
 # 6. Q12-20: Crypto domain pack AArch64 <= L1 cap check (live + negative controls)
@@ -264,30 +307,31 @@ else
   bad "Q12-16 misclassified proof goal not rejected (rc=$rc, out=$out)"
 fi
 
-# 9. Live SMT-LIB2 verification across z3, cvc5, bitwuzla
+# 9. Section B [installed-tool:model-checks]: Live SMT-LIB2 verification across z3, cvc5, bitwuzla
+# NOTE: Independent model controls only; does NOT discharge live Jasmin/EasyCrypt execution.
 for solver in z3 cvc5 bitwuzla; do
   res_clean="$(run_capped "$solver" "$SMT_CLEAN" | tr -d '\r\n ')"
   if [[ "$res_clean" == "unsat" ]]; then
-    ok "SMT ${solver} clean equivalence => unsat"
+    ok "[installed-tool:model-checks] SMT ${solver} clean equivalence => unsat"
   else
     bad "SMT ${solver} clean equivalence expected unsat, got '${res_clean}'"
   fi
   res_bug="$(run_capped "$solver" "$SMT_BUG" | tr -d '\r\n ')"
   if [[ "$res_bug" == "sat" ]]; then
-    ok "SMT ${solver} planted-bug negative control => sat"
+    ok "[installed-tool:model-checks] SMT ${solver} planted-bug negative control => sat"
   else
     bad "SMT ${solver} planted-bug expected sat, got '${res_bug}'"
   fi
 done
 
-# 10. Live CBMC verification (--bitwuzla and --z3): clean rc=0 + -DPLANT_BUG rc=10
+# 10. Section B [installed-tool:model-checks]: Live CBMC verification (--bitwuzla / --z3)
 CBMC_FLAGS=(--c11 --bounds-check --pointer-check --pointer-overflow-check \
   --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions)
 for backend in ${SELUNE_CBMC_BACKENDS:---bitwuzla}; do
   rc=0
   run_capped cbmc "$backend" "${CBMC_FLAGS[@]}" "$CBMC_FILE" > "${T}/cbmc_clean_${backend#--}.log" 2>&1 || rc=$?
   if [[ "$rc" -eq 0 ]] && grep -q 'VERIFICATION SUCCESSFUL' "${T}/cbmc_clean_${backend#--}.log"; then
-    ok "CBMC ${backend} clean harness => VERIFICATION SUCCESSFUL (rc=0)"
+    ok "[installed-tool:model-checks] CBMC ${backend} clean harness => VERIFICATION SUCCESSFUL (rc=0)"
   else
     bad "CBMC ${backend} clean harness failed (rc=$rc)"
   fi
@@ -295,27 +339,34 @@ for backend in ${SELUNE_CBMC_BACKENDS:---bitwuzla}; do
   rc=0
   run_capped cbmc "$backend" -DPLANT_BUG "${CBMC_FLAGS[@]}" "$CBMC_FILE" > "${T}/cbmc_bug_${backend#--}.log" 2>&1 || rc=$?
   if [[ "$rc" -eq 10 ]] && grep -q 'VERIFICATION FAILED' "${T}/cbmc_bug_${backend#--}.log"; then
-    ok "CBMC ${backend} -DPLANT_BUG negative control => VERIFICATION FAILED (rc=10)"
+    ok "[installed-tool:model-checks] CBMC ${backend} -DPLANT_BUG negative control => VERIFICATION FAILED (rc=10)"
   else
     bad "CBMC ${backend} -DPLANT_BUG expected rc=10 VERIFICATION FAILED, got rc=$rc"
   fi
 done
 
-# 11. Existing Jasmin selftests and FFI contract verifier
+# 11. Section C [installed-tool:repo-hygiene]: Existing Jasmin selftests and FFI contract verifier
 if "${REPO_ROOT}/proofs/jasmin/selftest.sh" >/dev/null; then
-  ok "existing ./proofs/jasmin/selftest.sh passes"
+  ok "[installed-tool:repo-hygiene] existing ./proofs/jasmin/selftest.sh passes"
 else
   bad "existing ./proofs/jasmin/selftest.sh failed"
 fi
 
 if "${REPO_ROOT}/libs/crypto_jasmin/test/verify_ffi_contracts.sh" >/dev/null; then
-  ok "existing ./libs/crypto_jasmin/test/verify_ffi_contracts.sh passes"
+  ok "[installed-tool:repo-hygiene] existing ./libs/crypto_jasmin/test/verify_ffi_contracts.sh passes"
 else
   bad "existing ./libs/crypto_jasmin/test/verify_ffi_contracts.sh failed"
 fi
+
+# 12. Section D [NEEDS-RUN:unavailable-jasmin-easycrypt]: Explicit honest disclosure
+for tool in jasminc jasmin-ct jasmin-checksafety jasmin2ec easycrypt; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "NEEDS-RUN [unavailable-jasmin-easycrypt] ${tool} is not installed on host (owner hold T-OWN-02; zero stub credit)"
+  fi
+done
 
 if [[ "$fails" -ne 0 ]]; then
   echo "FAIL [rewrite_selftest] ${fails} check(s) failed (${passes} passed)" >&2
   exit 1
 fi
-echo "PASS [rewrite_selftest] ${passes}/${passes} checks passed (live jasminc/easycrypt remains NEEDS-RUN pending T-OWN-02)"
+echo "PASS [rewrite_selftest] ${passes}/${passes} installed-tool CLI/model/hygiene checks passed; live jasminc/jasmin-ct/jasmin-checksafety/jasmin2ec/easycrypt remain NEEDS-RUN (T-OWN-02)"

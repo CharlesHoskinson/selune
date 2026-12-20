@@ -14,10 +14,18 @@ private def okObs (lv : EvidenceLevel) : SingleObs :=
     toolchainPinned := true, readsCount := Nat.succ Nat.zero, exactMethodMatch := true,
     exitCode := Nat.zero, candDigestMatch := true }
 
+private def okBuild : BuildObs :=
+  { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+    isPassing := true, treeMatch := true, dirtyCount := Nat.zero, toolchainPinned := true,
+    readsCount := Nat.succ (Nat.succ Nat.zero), exactMethodMatch := true, exitCode := Nat.zero,
+    candJazzReadMatch := true, jasmincBinReadMatch := true, envMatch := true,
+    flagsMatch := true, stackZeroMatch := true, emittedAsmValid := true, emittedBinValid := true }
+
 private def baseCandidate : RewriteCandidateState :=
   { arch := .x86_64
-  , jasmincPinOk := true
-  , refDigestsOk := true
+  , jasmincBinMeasuredMatch := true
+  , refJazzMeasuredMatch := true
+  , refEcMeasuredMatch := true
   , ecExtract :=
       { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
         isPassing := true, level := .l1, treeMatch := true, dirtyCount := Nat.zero,
@@ -35,13 +43,19 @@ private def baseCandidate : RewriteCandidateState :=
   , ctSct := okObs .l1
   , checkSafety := okObs .l1
   , binaryErasure := okObs .l0
+  , build1 := okBuild
+  , build2 := okBuild
+  , buildsDistinct := true
+  , emittedAsmBuildsEqual := true
+  , candAsmMeasuredMatch := true
+  , emittedBinBuildsEqual := true
   , missingSlhOps := Nat.zero
   , slhCountShortfalls := Nat.zero
   , stackZeroMatch := true
   , compileFlagsMatch := true
-  , reproBuildsMatch := true
   , hasNewInstr := false
   , hwDiff := okObs .l0
+  , hwDiffRefBinReadMatch := true
   , hwDiffCoversAllNew := true
   }
 
@@ -120,9 +134,22 @@ theorem neg_q12_15_16_feedback_controls :
                        reproduced := false, hasConcreteInput := false, outputsDiverge := false } = true :=
   ⟨rfl, rfl, rfl, rfl⟩
 
+/-- Negative control 1c (`W4-06`): unmeasured ref `.ec`, unmeasured `jasminc` binary,
+    missing build 2, non-distinct builds, missing candidate `.s`, or hw-diff missing ref binary
+    are each strictly rejected/NEEDS-RUN (never accepted). -/
+theorem neg_w4_06_measured_inputs_and_dual_builds_rejected :
+    evaluateRewriteGate { baseCandidate with refEcMeasuredMatch := false } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with jasmincBinMeasuredMatch := false } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with build2 := { okBuild with present := false } } = GateDecision.needsRun ∧
+    evaluateRewriteGate { baseCandidate with buildsDistinct := false } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with candAsmMeasuredMatch := false } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with hasNewInstr := true, hwDiffRefBinReadMatch := false } = GateDecision.rejected :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 #print axioms JasminRewriteGateProofs.rewriteGateRequiresEasyCryptEquiv
 #print axioms JasminRewriteGateProofs.rewriteGateRejectsExtractionWithoutProof
 #print axioms JasminRewriteGateProofs.rewriteGateRejectsSyntheticOrEmptyReads
+#print axioms JasminRewriteGateProofs.rewriteGateRequiresMeasuredInputsAndDualBuilds
 #print axioms JasminRewriteGateProofs.rewriteGateMissingObsIsNeedsRun
 #print axioms JasminRewriteGateProofs.rewriteGatePreservesSlhAndFlags
 #print axioms JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1

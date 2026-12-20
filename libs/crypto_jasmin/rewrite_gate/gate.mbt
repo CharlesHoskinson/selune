@@ -221,6 +221,217 @@ fn is_hw_diff_slot(backend : String, method_name : String) -> Bool {
 }
 
 ///|
+fn is_repro_build_slot(backend : String, method_name : String) -> Bool {
+  backend == "jasminc" && method_name == "jasminc-repro-build"
+}
+
+///|
+fn resolve_measured_bytes(
+  direct_bytes : Bytes?,
+  path : String,
+  read_store : @ev.ReadStore?,
+) -> Bytes? {
+  match direct_bytes {
+    Some(b) => if b.length() > 0 { return Some(b) }
+    None => ()
+  }
+  if path != "" {
+    match read_store {
+      Some(rs) =>
+        match rs.get_raw(path) {
+          Some(b) => if b.length() > 0 { return Some(b) }
+          None => ()
+        }
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+priv struct VerifiedBuildObs {
+  ok : Bool
+  env_sha : String
+  run_id : String
+  started_at : String
+  nonce : String
+  env_id : String
+  flags_ok : Bool
+  stack_zero_ok : Bool
+  emitted_asm_sha : String
+  emitted_bin_sha : String
+}
+
+///|
+fn empty_build_obs() -> VerifiedBuildObs {
+  {
+    ok: false,
+    env_sha: "",
+    run_id: "",
+    started_at: "",
+    nonce: "",
+    env_id: "",
+    flags_ok: false,
+    stack_zero_ok: false,
+    emitted_asm_sha: "",
+    emitted_bin_sha: "",
+  }
+}
+
+///|
+fn verify_build_receipt(
+  slot_label : String,
+  raw_opt : Bytes?,
+  expected_envelope : String,
+  expected_env_id : String,
+  cand_src_sha : String,
+  jasminc_bin_measured_ok : Bool,
+  cfg : AuthoritativeReferenceConfig,
+  tree_valid : Bool,
+  tc_pin_valid : Bool,
+  verifier : @ev.GateVerifier,
+  attachment_store : @ev.AttachmentStore,
+  read_store : @ev.ReadStore?,
+  missing_observations : Array[String],
+  diagnostics : Array[String],
+) -> VerifiedBuildObs {
+  match raw_opt {
+    None => {
+      missing_observations.push(slot_label)
+      empty_build_obs()
+    }
+    Some(raw) =>
+      match
+        ingest_with_required_envelope(
+          raw,
+          expected_envelope,
+          verifier,
+          attachment_store,
+          read_store,
+        ) {
+        Err(failure) => {
+          record_ingest_failure(
+            diagnostics,
+            "Q12-12[non-reproducible-build]",
+            slot_label,
+            failure,
+          )
+          empty_build_obs()
+        }
+        Ok(vr) => {
+          let r = vr.receipt()
+          let reads_count = r.reads().length()
+          if reads_count == 0 {
+            diagnostics.push(
+              "Q12-04[empty-reads]: " + slot_label + " receipt has empty reads array",
+            )
+          }
+          let tc_ok = receipt_toolchain_matches(r, cfg.expected_toolchain_digest)
+          if tc_pin_valid && !tc_ok {
+            diagnostics.push(
+              "Q12-04[missing-or-mismatched-toolchain]: " +
+              slot_label +
+              " receipt toolchain_digest mismatch",
+            )
+          }
+          let cand_jazz_rd_ok = receipt_binds_candidate_sha(r, cand_src_sha)
+          let jasminc_rd_ok = jasminc_bin_measured_ok &&
+            receipt_reads_contain_sha(r, cfg.pinned_jasminc_sha256)
+          let rec_env_id = match
+            receipt_find_ext_string(r, "x-jasmin.build-env-id") {
+            Some(v) => v
+            None => ""
+          }
+          let env_match = cfg.build_env_id != "" &&
+            rec_env_id == cfg.build_env_id &&
+            expected_env_id == cfg.build_env_id
+          let rec_sz = match
+            receipt_find_ext_string(r, "x-jasmin.stack-zero-mode") {
+            Some(v) => v
+            None => ""
+          }
+          let rec_flags = match
+            receipt_find_ext_string_array(r, "x-jasmin.compile-flags") {
+            Some(arr) => arr
+            None => []
+          }
+          let sz_ok = cfg.reference_stack_zero_mode != "" &&
+            rec_sz == cfg.reference_stack_zero_mode &&
+            flags_stack_zero_consistent(rec_flags, cfg.reference_stack_zero_mode)
+          let fl_ok = cfg.reference_compile_flags.length() > 0 &&
+            flags_equal_verbatim(rec_flags, cfg.reference_compile_flags)
+          let asm_sha = match
+            receipt_find_ext_string(r, "x-jasmin.emitted-asm-sha256") {
+            Some(v) =>
+              match normalize_sha256_strict(v) {
+                Some(h) => h
+                None => ""
+              }
+            None => ""
+          }
+          let bin_sha = match
+            receipt_find_ext_string(r, "x-jasmin.emitted-binary-sha256") {
+            Some(v) =>
+              match normalize_sha256_strict(v) {
+                Some(h) => h
+                None => ""
+              }
+            None => ""
+          }
+          let run_id = match
+            receipt_find_ext_string(r, "x-jasmin.build-run-id") {
+            Some(v) => v
+            None => ""
+          }
+          let nonce = match
+            receipt_find_ext_string(r, "x-jasmin.build-nonce") {
+            Some(v) => v
+            None => ""
+          }
+          let ok = @proofs.q12_build_obs_admissible(
+            true,
+            true,
+            r.kind() == @ev.Evidence,
+            r.result().is_passing(),
+            tree_valid && r.tree() == cfg.expected_tree_oid,
+            r.dirty_count(),
+            tc_ok,
+            reads_count,
+            is_repro_build_slot(r.backend(), r.method_name()),
+            r.provenance().exit_code,
+            cand_jazz_rd_ok,
+            jasminc_rd_ok,
+            env_match,
+            fl_ok,
+            sz_ok,
+            asm_sha != "",
+            bin_sha != "",
+          )
+          if !ok {
+            diagnostics.push(
+              "Q12-12[non-reproducible-build]: " +
+              slot_label +
+              " failed verified build observation checks (reads/flags/stack-zero/emitted-digests)",
+            )
+          }
+          {
+            ok,
+            env_sha: vr.raw_bytes_sha256(),
+            run_id,
+            started_at: r.provenance().started_at,
+            nonce,
+            env_id: rec_env_id,
+            flags_ok: fl_ok,
+            stack_zero_ok: sz_ok,
+            emitted_asm_sha: asm_sha,
+            emitted_bin_sha: bin_sha,
+          }
+        }
+      }
+  }
+}
+
+///|
 fn flags_equal_verbatim(a : Array[String], b : Array[String]) -> Bool {
   if a.length() != b.length() {
     return false
@@ -327,7 +538,8 @@ pub fn evaluate_rewrite_gate(
     )
   }
 
-  // Q12-18 precondition: verify authoritative reference source matches pinned SHA-256
+  // Q12-18 precondition: measure actual frozen reference `.jazz` and `.ec` bytes directly
+  // (NEVER hardcode `true` for `.ec` match!).
   let actual_ref_jazz_sha = @ev.sha256_utf8_hex(cfg.frozen_reference_jazz_source)
   let ref_jazz_pin_valid = normalize_sha256_strict(
       cfg.frozen_reference_jazz_sha256,
@@ -338,34 +550,95 @@ pub fn evaluate_rewrite_gate(
     actual_ref_jazz_sha,
     cfg.frozen_reference_jazz_sha256,
   )
+  let ref_ec_bytes = resolve_measured_bytes(
+    cfg.frozen_reference_ec_bytes,
+    cfg.frozen_reference_ec_path,
+    read_store,
+  )
+  let (ref_ec_present, ref_ec_match) = match ref_ec_bytes {
+    Some(b) => {
+      let actual = @ev.sha256_bytes_hex(b)
+      (true, sha256_ct_eq(actual, cfg.frozen_reference_ec_sha256))
+    }
+    None => (false, false)
+  }
   let ref_digests_ok = @proofs.q12_reference_digests_ok(
     cfg.frozen_reference_jazz_source != "",
     ref_jazz_pin_valid,
     ref_jazz_match,
-    cfg.frozen_reference_ec_path != "",
+    ref_ec_present,
     ref_ec_pin_valid,
-    true,
+    ref_ec_match,
   )
   if !ref_digests_ok {
     diagnostics.push(
-      "Q12-18[reference-digest-mismatch]: frozen reference .jazz/.ec digest pin failed verification",
+      "Q12-18[reference-digest-mismatch]: checker-measured frozen reference .jazz/.ec bytes failed pinned SHA-256 verification",
     )
   }
 
-  // Q12-19 precondition: x86-64 target arch + jasminc 2026.09.1 + valid pinned SHA-256
+  // Q12-19 precondition: x86-64 + jasminc 2026.09.1 + checker-measured compiler binary bytes
+  // (NEVER reuse well-formed hex validity as proof of binary match!).
   let pinned_jasminc_valid = normalize_sha256_strict(cfg.pinned_jasminc_sha256)
     is Some(_)
+  let jasminc_bin_bytes = resolve_measured_bytes(
+    cfg.pinned_jasminc_binary_bytes,
+    cfg.pinned_jasminc_binary_path,
+    read_store,
+  )
+  let (jasminc_bin_present, jasminc_bin_match) = match jasminc_bin_bytes {
+    Some(b) => {
+      let actual = @ev.sha256_bytes_hex(b)
+      (true, sha256_ct_eq(actual, cfg.pinned_jasminc_sha256))
+    }
+    None => (false, false)
+  }
   let lane_pin_ok = @proofs.q12_lane_arch_and_jasminc_ok(
     cfg.target_arch == REQUIRED_REWRITE_TARGET_ARCH,
     cfg.jasminc_version == REQUIRED_JASMINC_VERSION,
     pinned_jasminc_valid,
-    pinned_jasminc_valid,
-    pinned_jasminc_valid,
+    jasminc_bin_present,
+    jasminc_bin_match,
   )
   if !lane_pin_ok {
     diagnostics.push(
-      "Q12-19[unsupported-arch-or-jasminc-pin]: rewrite lane requires target_arch=x86-64, jasminc=2026.09.1, and pinned 64-hex binary sha256",
+      "Q12-19[unsupported-arch-or-jasminc-pin]: rewrite lane requires target_arch=x86-64, jasminc=2026.09.1, and checker-measured jasminc binary matching pinned 64-hex sha256",
     )
+  }
+
+  // Checker-measured pinned `jasmin2ec`, `easycrypt`, and reference binary bytes
+  let jasmin2ec_bin_measured_ok = match
+    resolve_measured_bytes(
+      cfg.pinned_jasmin2ec_binary_bytes,
+      cfg.pinned_jasmin2ec_binary_path,
+      read_store,
+    ) {
+    Some(b) => sha256_ct_eq(@ev.sha256_bytes_hex(b), cfg.pinned_jasmin2ec_sha256)
+    None => false
+  }
+  let easycrypt_bin_measured_ok = match
+    resolve_measured_bytes(
+      cfg.pinned_easycrypt_binary_bytes,
+      cfg.pinned_easycrypt_binary_path,
+      read_store,
+    ) {
+    Some(b) => sha256_ct_eq(@ev.sha256_bytes_hex(b), cfg.pinned_easycrypt_sha256)
+    None => false
+  }
+  let measured_ref_binary_sha = match
+    resolve_measured_bytes(
+      cfg.frozen_reference_binary_bytes,
+      cfg.frozen_reference_binary_path,
+      read_store,
+    ) {
+    Some(b) => {
+      let actual = @ev.sha256_bytes_hex(b)
+      if sha256_ct_eq(actual, cfg.frozen_reference_binary_sha256) {
+        actual
+      } else {
+        ""
+      }
+    }
+    None => ""
   }
 
   // Q12-04 Stage 1: Verified `jasmin2ec` extraction receipt reading candidate `.jazz`
@@ -420,9 +693,8 @@ pub fn evaluate_rewrite_gate(
             Some(h) => (true, h)
             None => (false, "")
           }
-          let jasmin2ec_pin_ok = normalize_sha256_strict(
-              cfg.pinned_jasmin2ec_sha256,
-            ) is Some(_) &&
+          let jasmin2ec_pin_ok = jasmin2ec_bin_measured_ok &&
+            normalize_sha256_strict(cfg.pinned_jasmin2ec_sha256) is Some(_) &&
             receipt_reads_contain_sha(r, cfg.pinned_jasmin2ec_sha256)
           let ok = @proofs.q12_jasmin2ec_extract_admissible(
             true,
@@ -508,15 +780,12 @@ pub fn evaluate_rewrite_gate(
             Some(rs) => sha256_ct_eq(rs.sha256, cfg.frozen_reference_jazz_sha256)
             None => false
           }
-          let ref_ec_read_ok = receipt_reads_contain_sha(
-            r,
-            cfg.frozen_reference_ec_sha256,
-          )
+          let ref_ec_read_ok = ref_ec_match &&
+            receipt_reads_contain_sha(r, cfg.frozen_reference_ec_sha256)
           let extracted_ec_read_ok = extracted_ec_sha != "" &&
             receipt_reads_contain_sha(r, extracted_ec_sha)
-          let easycrypt_pin_ok = normalize_sha256_strict(
-              cfg.pinned_easycrypt_sha256,
-            ) is Some(_) &&
+          let easycrypt_pin_ok = easycrypt_bin_measured_ok &&
+            normalize_sha256_strict(cfg.pinned_easycrypt_sha256) is Some(_) &&
             receipt_reads_contain_sha(r, cfg.pinned_easycrypt_sha256)
           let cand_ext_ok = match
             receipt_find_ext_string(r, "x-jasmin.candidate_sha256") {
@@ -763,7 +1032,104 @@ pub fn evaluate_rewrite_gate(
       }
   }
 
+  // Q12-12: TWO distinct verified observed build receipts (`build_1`, `build_2`)
+  // + mandatory measured candidate assembly `.s` matching emitted `.s` digest.
+  let b1 = verify_build_receipt(
+    "jasminc-repro-build-1",
+    cand.build_receipt_1,
+    cfg.expected_envelopes.build_1,
+    cand.build_env_id_1,
+    cand_src_sha,
+    jasminc_bin_match,
+    cfg,
+    tree_valid,
+    tc_pin_valid,
+    verifier,
+    attachment_store,
+    read_store,
+    missing_observations,
+    diagnostics,
+  )
+  let b2 = verify_build_receipt(
+    "jasminc-repro-build-2",
+    cand.build_receipt_2,
+    cfg.expected_envelopes.build_2,
+    cand.build_env_id_2,
+    cand_src_sha,
+    jasminc_bin_match,
+    cfg,
+    tree_valid,
+    tc_pin_valid,
+    verifier,
+    attachment_store,
+    read_store,
+    missing_observations,
+    diagnostics,
+  )
+  let builds_distinct = b1.ok &&
+    b2.ok &&
+    b1.env_sha != "" &&
+    b2.env_sha != "" &&
+    b1.env_sha != b2.env_sha &&
+    b1.run_id != "" &&
+    b2.run_id != "" &&
+    b1.run_id != b2.run_id &&
+    (b1.started_at != b2.started_at ||
+    (b1.nonce != "" && b2.nonce != "" && b1.nonce != b2.nonce))
+  let asm_builds_equal = b1.emitted_asm_sha != "" &&
+    b2.emitted_asm_sha != "" &&
+    sha256_ct_eq(b1.emitted_asm_sha, b2.emitted_asm_sha)
+  let cand_asm_nonempty = cand.candidate_asm_source != "" &&
+    extract_asm_mnemonics(cand.candidate_asm_source).length() > 0
+  let actual_cand_asm_sha = @ev.sha256_utf8_hex(cand.candidate_asm_source)
+  let cand_asm_measured_ok = b1.ok &&
+    b2.ok &&
+    builds_distinct &&
+    asm_builds_equal &&
+    cand_asm_nonempty &&
+    sha256_ct_eq(actual_cand_asm_sha, b1.emitted_asm_sha)
+  if !cand_asm_measured_ok {
+    diagnostics.push(
+      "Q12-12[missing-or-mismatched-candidate-asm]: mandatory candidate .s assembly must be non-empty and match the emitted .s SHA-256 recorded by both verified builds",
+    )
+  }
+  let bin_builds_equal = b1.emitted_bin_sha != "" &&
+    b2.emitted_bin_sha != "" &&
+    sha256_ct_eq(b1.emitted_bin_sha, b2.emitted_bin_sha)
+  let matches_cand_art = bin_builds_equal &&
+    sha256_ct_eq(b1.emitted_bin_sha, cand.build_artifact_sha256_1) &&
+    sha256_ct_eq(b2.emitted_bin_sha, cand.build_artifact_sha256_2) &&
+    sha256_ct_eq(b1.emitted_bin_sha, cand.candidate_artifact_sha256)
+  let verified_emitted_binary_sha = if b1.ok &&
+    b2.ok &&
+    builds_distinct &&
+    bin_builds_equal {
+    b1.emitted_bin_sha
+  } else {
+    ""
+  }
+  let repro_ok = @proofs.q12_reproducible_build_admissible(
+    b1.ok,
+    b2.ok,
+    builds_distinct,
+    cfg.build_env_id != "",
+    b1.env_id == cfg.build_env_id && cand.build_env_id_1 == cfg.build_env_id,
+    b2.env_id == cfg.build_env_id && cand.build_env_id_2 == cfg.build_env_id,
+    asm_builds_equal,
+    cand_asm_measured_ok,
+    bin_builds_equal,
+    matches_cand_art,
+  )
+  if !repro_ok {
+    diagnostics.push(
+      "Q12-12[non-reproducible-build]: two distinct verified candidate builds in '" +
+      cfg.build_env_id +
+      "' did not produce identical emitted .s and binary SHA-256 digests matching candidate artifacts",
+    )
+  }
+
   // Q12-08: Preserve every reference SLH operator in candidate `.jazz` source text
+  // with mandatory measured candidate `.s` assembly verified against builds 1 & 2.
   let (missing_slh, shortfall_slh) = diff_slh_operators(
     cfg.frozen_reference_jazz_source,
     cand.candidate_jazz_source,
@@ -771,6 +1137,7 @@ pub fn evaluate_rewrite_gate(
   let slh_ok = @proofs.q12_slh_preserved(
     missing_slh.length(),
     shortfall_slh.length(),
+    cand_asm_measured_ok,
   )
   let all_missing_slh : Array[String] = []
   for op in missing_slh {
@@ -779,14 +1146,19 @@ pub fn evaluate_rewrite_gate(
   for op in shortfall_slh {
     all_missing_slh.push(op)
   }
-  if !slh_ok {
+  if missing_slh.length() > 0 || shortfall_slh.length() > 0 {
     diagnostics.push(
       "Q12-08[missing-slh-operator]: candidate dropped reference SLH operator(s): " +
       all_missing_slh.join(", "),
     )
+  } else if !cand_asm_measured_ok {
+    diagnostics.push(
+      "Q12-08[missing-candidate-asm]: SLH verification requires mandatory measured candidate .s assembly from builds 1 & 2",
+    )
   }
 
-  // Q12-09 (-stack-zero mode) & Q12-11 (frozen compile flag vector)
+  // Q12-09 (-stack-zero mode) & Q12-11 (frozen compile flag vector) bound to
+  // both verified build receipts AND mandatory measured candidate `.s`.
   let stack_zero_nonempty = cfg.reference_stack_zero_mode != "" &&
     cand.candidate_stack_zero_mode != ""
   let stack_zero_match = cand.candidate_stack_zero_mode ==
@@ -801,25 +1173,33 @@ pub fn evaluate_rewrite_gate(
     cand.candidate_compile_flags,
     cfg.reference_compile_flags,
   )
-  if !(stack_zero_nonempty && stack_zero_match) {
+  let build_flags_verified = b1.ok &&
+    b2.ok &&
+    b1.stack_zero_ok &&
+    b2.stack_zero_ok &&
+    b1.flags_ok &&
+    b2.flags_ok
+  if !(stack_zero_nonempty && stack_zero_match) ||
+    !(b1.stack_zero_ok && b2.stack_zero_ok) {
     diagnostics.push(
-      "Q12-09[stack-zero-mismatch]: candidate -stack-zero mode '" +
+      "Q12-09[stack-zero-mismatch]: candidate or observed build -stack-zero mode '" +
       cand.candidate_stack_zero_mode +
       "' differs from frozen reference '" +
       cfg.reference_stack_zero_mode +
       "'",
     )
   }
-  if !(flags_nonempty && flags_match) {
+  if !(flags_nonempty && flags_match) || !(b1.flags_ok && b2.flags_ok) {
     diagnostics.push(
-      "Q12-11[compile-flags-mismatch]: candidate compile flags differ from frozen reference compile flags",
+      "Q12-11[compile-flags-mismatch]: candidate or observed build compile flags differ from frozen reference compile flags",
     )
   }
   let flags_stack_ok = @proofs.q12_flags_and_stack_zero_admissible(
     stack_zero_nonempty, stack_zero_match, flags_nonempty, flags_match,
+    cand_asm_measured_ok, build_flags_verified,
   )
 
-  // Q12-10: binary erasure ReceiptV2 bound to candidate artifact SHA-256
+  // Q12-10: binary erasure ReceiptV2 bound to exact emitted binary artifact from builds 1 & 2
   let erasure_ok = match cand.binary_erasure_receipt {
     None => {
       missing_observations.push("binary-erasure-check")
@@ -857,6 +1237,8 @@ pub fn evaluate_rewrite_gate(
               "Q12-04[missing-or-mismatched-toolchain]: binary-erasure-check receipt toolchain_digest mismatch",
             )
           }
+          let emitted_art_bound = verified_emitted_binary_sha != "" &&
+            receipt_binds_candidate_sha(r, verified_emitted_binary_sha)
           let ok = @proofs.q12_observation_admissible(
             true,
             true,
@@ -870,11 +1252,11 @@ pub fn evaluate_rewrite_gate(
             reads_count,
             is_erasure_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
-            receipt_binds_candidate_sha(r, cand.candidate_artifact_sha256),
+            emitted_art_bound,
           )
           if !ok {
             diagnostics.push(
-              "Q12-10[binary-erasure-failed]: binary erasure verification failed or mismatched candidate artifact",
+              "Q12-10[binary-erasure-failed]: binary erasure verification failed or receipt reads omitted emitted candidate binary from builds 1 & 2",
             )
           }
           ok
@@ -882,40 +1264,21 @@ pub fn evaluate_rewrite_gate(
       }
   }
 
-  // Q12-12: two independent builds in identified build environment with identical SHA-256
-  let sha1_valid = normalize_sha256_strict(cand.build_artifact_sha256_1)
-    is Some(_)
-  let sha2_valid = normalize_sha256_strict(cand.build_artifact_sha256_2)
-    is Some(_)
-  let cand_sha_valid = normalize_sha256_strict(cand.candidate_artifact_sha256)
-    is Some(_)
-  let repro_ok = @proofs.q12_reproducible_build_admissible(
-    cfg.build_env_id != "",
-    cand.build_env_id_1 == cfg.build_env_id,
-    cand.build_env_id_2 == cfg.build_env_id,
-    sha1_valid,
-    sha2_valid,
-    cand_sha_valid,
-    sha256_ct_eq(cand.build_artifact_sha256_1, cand.build_artifact_sha256_2),
-    sha256_ct_eq(cand.build_artifact_sha256_1, cand.candidate_artifact_sha256),
-  )
-  if !repro_ok {
-    diagnostics.push(
-      "Q12-12[non-reproducible-build]: two candidate builds in '" +
-      cfg.build_env_id +
-      "' did not produce identical valid 64-hex SHA-256 digests matching candidate artifact",
-    )
-  }
-
   // Q12-14: new x86-64 instructions require passed hardware differential test ReceiptV2
+  // reading BOTH checker-measured reference binary AND emitted candidate binary from builds 1 & 2.
   let new_instructions = compute_new_instructions(
     cfg.frozen_reference_jazz_source,
     cfg.frozen_reference_asm_source,
     cand.candidate_jazz_source,
     cand.candidate_asm_source,
   )
-  let new_instr_ok = if new_instructions.length() == 0 {
-    @proofs.q12_new_instructions_admissible(0, false, false, 0)
+  let new_instr_ok = if !cand_asm_measured_ok {
+    diagnostics.push(
+      "Q12-14[missing-candidate-asm]: instruction-diff requires mandatory measured candidate .s assembly",
+    )
+    @proofs.q12_new_instructions_admissible(false, new_instructions.length(), false, false, new_instructions.length())
+  } else if new_instructions.length() == 0 {
+    @proofs.q12_new_instructions_admissible(true, 0, false, false, 0)
   } else {
     match cand.hw_diff_test_receipt {
       None => {
@@ -926,6 +1289,7 @@ pub fn evaluate_rewrite_gate(
           "] without a hardware differential test receipt",
         )
         @proofs.q12_new_instructions_admissible(
+          true,
           new_instructions.length(),
           false,
           false,
@@ -949,6 +1313,7 @@ pub fn evaluate_rewrite_gate(
               failure,
             )
             @proofs.q12_new_instructions_admissible(
+              true,
               new_instructions.length(),
               true,
               false,
@@ -972,6 +1337,10 @@ pub fn evaluate_rewrite_gate(
                 "Q12-04[missing-or-mismatched-toolchain]: hardware-diff-test receipt toolchain_digest mismatch",
               )
             }
+            let both_binaries_bound = measured_ref_binary_sha != "" &&
+              verified_emitted_binary_sha != "" &&
+              receipt_reads_contain_sha(r, measured_ref_binary_sha) &&
+              receipt_binds_candidate_sha(r, verified_emitted_binary_sha)
             let obs_ok = @proofs.q12_observation_admissible(
               true,
               true,
@@ -985,7 +1354,7 @@ pub fn evaluate_rewrite_gate(
               reads_count,
               is_hw_diff_slot(r.backend(), r.method_name()),
               r.provenance().exit_code,
-              receipt_binds_candidate_sha(r, cand.candidate_artifact_sha256),
+              both_binaries_bound,
             )
             let covered_set : Map[String, Bool] = Map([])
             match
@@ -1003,6 +1372,7 @@ pub fn evaluate_rewrite_gate(
               }
             }
             let ok = @proofs.q12_new_instructions_admissible(
+              true,
               new_instructions.length(),
               true,
               obs_ok,
@@ -1010,7 +1380,7 @@ pub fn evaluate_rewrite_gate(
             )
             if !ok {
               diagnostics.push(
-                "Q12-14[missing-hw-diff-test]: hardware diff test failed or left new instruction(s) uncovered: " +
+                "Q12-14[missing-hw-diff-test]: hardware diff test failed, omitted measured reference/candidate binaries from reads, or left new instruction(s) uncovered: " +
                 uncovered.join(", "),
               )
             }

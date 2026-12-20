@@ -3,15 +3,16 @@
   and Crypto Pack AArch64 L1 Cap — Lean 4.36.0 Kernel Proofs
   (`proofs/jasmin/lean/JasminRewriteGateProofs.lean`).
 
-  Proves all 8 Wave-4 R2 T15 L3 theorems:
+  Proves all 9 Wave-4 R2 T15 L3 theorems:
     1. `JasminRewriteGateProofs.rewriteGateRequiresEasyCryptEquiv` (`Q12-04`)
     2. `JasminRewriteGateProofs.rewriteGateRejectsExtractionWithoutProof` (`Q12-04`)
     3. `JasminRewriteGateProofs.rewriteGateRejectsSyntheticOrEmptyReads` (`Q12-04..07, 10`)
-    4. `JasminRewriteGateProofs.rewriteGateMissingObsIsNeedsRun` (`Q12-13`)
-    5. `JasminRewriteGateProofs.rewriteGatePreservesSlhAndFlags` (`Q12-08`, `Q12-09`, `Q12-11`)
-    6. `JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1` (`Q12-20`)
-    7. `JasminRewriteGateProofs.rewriteGateRejectsUnreproducedCounterexample` (`Q12-15`)
-    8. `JasminRewriteGateProofs.rewriteGateRejectsProofGoalAsCounterexample` (`Q12-16`)
+    4. `JasminRewriteGateProofs.rewriteGateRequiresMeasuredInputsAndDualBuilds` (`Q12-08..14, 18, 19`)
+    5. `JasminRewriteGateProofs.rewriteGateMissingObsIsNeedsRun` (`Q12-13`)
+    6. `JasminRewriteGateProofs.rewriteGatePreservesSlhAndFlags` (`Q12-08`, `Q12-09`, `Q12-11`)
+    7. `JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1` (`Q12-20`)
+    8. `JasminRewriteGateProofs.rewriteGateRejectsUnreproducedCounterexample` (`Q12-15`)
+    9. `JasminRewriteGateProofs.rewriteGateRejectsProofGoalAsCounterexample` (`Q12-16`)
 
   Faithfully mirrors the production MoonBit checker in
   `libs/crypto_jasmin/rewrite_gate/` and dual-prelude kernel
@@ -230,24 +231,52 @@ structure SingleObs where
   exitCode : Nat
   candDigestMatch : Bool
 
-/-- Full candidate rewrite state inspected by `evaluateRewriteGate` (`Q12-04`..`Q12-14`). -/
+/-- Observed reproducible build receipt (`Q12-09`, `Q12-11`, `Q12-12`). -/
+structure BuildObs where
+  present : Bool
+  gateVerified : Bool
+  independentEnvelope : Bool
+  isEvidence : Bool
+  isPassing : Bool
+  treeMatch : Bool
+  dirtyCount : Nat
+  toolchainPinned : Bool
+  readsCount : Nat
+  exactMethodMatch : Bool
+  exitCode : Nat
+  candJazzReadMatch : Bool
+  jasmincBinReadMatch : Bool
+  envMatch : Bool
+  flagsMatch : Bool
+  stackZeroMatch : Bool
+  emittedAsmValid : Bool
+  emittedBinValid : Bool
+
+/-- Full candidate rewrite state inspected by `evaluateRewriteGate` (`Q12-04`..`Q12-14`, `Q12-18`, `Q12-19`). -/
 structure RewriteCandidateState where
   arch : TargetArch
-  jasmincPinOk : Bool
-  refDigestsOk : Bool
+  jasmincBinMeasuredMatch : Bool
+  refJazzMeasuredMatch : Bool
+  refEcMeasuredMatch : Bool
   ecExtract : Jasmin2EcExtractObs
   ecEquiv : EasyCryptEquivObs
   ctDoit : SingleObs
   ctSct : SingleObs
   checkSafety : SingleObs
   binaryErasure : SingleObs
+  build1 : BuildObs
+  build2 : BuildObs
+  buildsDistinct : Bool
+  emittedAsmBuildsEqual : Bool
+  candAsmMeasuredMatch : Bool
+  emittedBinBuildsEqual : Bool
   missingSlhOps : Nat
   slhCountShortfalls : Nat
   stackZeroMatch : Bool
   compileFlagsMatch : Bool
-  reproBuildsMatch : Bool
   hasNewInstr : Bool
   hwDiff : SingleObs
+  hwDiffRefBinReadMatch : Bool
   hwDiffCoversAllNew : Bool
 
 /-- Crypto domain pack entry (`Q12-20`). -/
@@ -265,13 +294,15 @@ structure SearchFeedback where
   outputsDiverge : Bool
 
 /-- `Q12-13`: True iff ANY required observation receipt is absent (including
-    `ecExtract`, `ecEquiv`, and `hwDiff` whenever `hasNewInstr = true`). -/
+    `ecExtract`, `ecEquiv`, `build1`, `build2`, and `hwDiff` whenever `hasNewInstr = true`). -/
 def hasMissingObservation (c : RewriteCandidateState) : Bool :=
   !c.ecExtract.present ||
   !c.ecEquiv.present ||
   !c.ctDoit.present ||
   !c.ctSct.present ||
   !c.checkSafety.present ||
+  !c.build1.present ||
+  !c.build2.present ||
   !c.binaryErasure.present ||
   (c.hasNewInstr && !c.hwDiff.present)
 
@@ -335,31 +366,67 @@ def singleObsAdmissible (requireL1 : Bool) (o : SingleObs) : Bool :=
   isZeroNat o.exitCode &&
   o.candDigestMatch
 
-/-- `Q12-08`, `Q12-09`, `Q12-11`: SLH operator preservation + verbatim stack-zero and flags. -/
+/-- `Q12-12`: Single observed build receipt admissibility mirroring
+    `@proofs.q12_build_obs_admissible`. -/
+def buildObsAdmissible (b : BuildObs) : Bool :=
+  b.present &&
+  b.gateVerified &&
+  b.independentEnvelope &&
+  b.isEvidence &&
+  b.isPassing &&
+  b.treeMatch &&
+  isZeroNat b.dirtyCount &&
+  b.toolchainPinned &&
+  isPosNat b.readsCount &&
+  b.exactMethodMatch &&
+  isZeroNat b.exitCode &&
+  b.candJazzReadMatch &&
+  b.jasmincBinReadMatch &&
+  b.envMatch &&
+  b.flagsMatch &&
+  b.stackZeroMatch &&
+  b.emittedAsmValid &&
+  b.emittedBinValid
+
+/-- `Q12-12`: Dual distinct observed build receipts + mandatory measured candidate `.s`. -/
+def dualReproBuildsAdmissible (c : RewriteCandidateState) : Bool :=
+  buildObsAdmissible c.build1 &&
+  buildObsAdmissible c.build2 &&
+  c.buildsDistinct &&
+  c.emittedAsmBuildsEqual &&
+  c.candAsmMeasuredMatch &&
+  c.emittedBinBuildsEqual
+
+/-- `Q12-08`, `Q12-09`, `Q12-11`: SLH operator preservation + verbatim stack-zero and flags
+    bound to mandatory measured candidate `.s`. -/
 def slhAndFlagsAdmissible (c : RewriteCandidateState) : Bool :=
   isZeroNat c.missingSlhOps &&
   isZeroNat c.slhCountShortfalls &&
   c.stackZeroMatch &&
-  c.compileFlagsMatch
+  c.compileFlagsMatch &&
+  c.candAsmMeasuredMatch
 
-/-- `Q12-14`: New-instruction hardware differential test admissibility. -/
+/-- `Q12-14`: New-instruction hardware differential test admissibility requiring
+    mandatory measured candidate `.s` and checker-measured reference+candidate binary reads. -/
 def newInstrAdmissible (c : RewriteCandidateState) : Bool :=
-  match c.hasNewInstr with
-  | true => singleObsAdmissible false c.hwDiff && c.hwDiffCoversAllNew
-  | false => true
+  c.candAsmMeasuredMatch &&
+  (match c.hasNewInstr with
+  | true => singleObsAdmissible false c.hwDiff && c.hwDiffRefBinReadMatch && c.hwDiffCoversAllNew
+  | false => true)
 
 /-- All non-missing gate predicates combined (`Q12-04`..`Q12-14`, `Q12-18`, `Q12-19`). -/
 def allGateChecksPass (c : RewriteCandidateState) : Bool :=
   isX86_64 c.arch &&
-  c.jasmincPinOk &&
-  c.refDigestsOk &&
+  c.jasmincBinMeasuredMatch &&
+  c.refJazzMeasuredMatch &&
+  c.refEcMeasuredMatch &&
   easyCryptEquivAdmissible c.ecExtract c.ecEquiv &&
   singleObsAdmissible true c.ctDoit &&
   singleObsAdmissible true c.ctSct &&
   singleObsAdmissible true c.checkSafety &&
   singleObsAdmissible false c.binaryErasure &&
   slhAndFlagsAdmissible c &&
-  c.reproBuildsMatch &&
+  dualReproBuildsAdmissible c &&
   newInstrAdmissible c
 
 /-- Total Stage 5/6 rewrite gate decision function mirroring
@@ -417,20 +484,8 @@ private theorem allChecks_implies_ecEquiv (c : RewriteCandidateState)
     (hall : allGateChecksPass c = true) :
     easyCryptEquivAdmissible c.ecExtract c.ecEquiv = true := by
   unfold allGateChecksPass at hall
-  have h10 := (and_split hall).1
-  have h9 := (and_split h10).1
-  have h8 := (and_split h9).1
-  have h7 := (and_split h8).1
-  have h6 := (and_split h7).1
-  have h5 := (and_split h6).1
-  have h4 := (and_split h5).1
-  exact (and_split h4).2
-
-private theorem allChecks_implies_ctDoit (c : RewriteCandidateState)
-    (hall : allGateChecksPass c = true) :
-    singleObsAdmissible true c.ctDoit = true := by
-  unfold allGateChecksPass at hall
-  have h10 := (and_split hall).1
+  have h11 := (and_split hall).1
+  have h10 := (and_split h11).1
   have h9 := (and_split h10).1
   have h8 := (and_split h9).1
   have h7 := (and_split h8).1
@@ -438,7 +493,19 @@ private theorem allChecks_implies_ctDoit (c : RewriteCandidateState)
   have h5 := (and_split h6).1
   exact (and_split h5).2
 
-/-! ## Main L3 Soundness Theorems (8 Core Theorems) -/
+private theorem allChecks_implies_ctDoit (c : RewriteCandidateState)
+    (hall : allGateChecksPass c = true) :
+    singleObsAdmissible true c.ctDoit = true := by
+  unfold allGateChecksPass at hall
+  have h11 := (and_split hall).1
+  have h10 := (and_split h11).1
+  have h9 := (and_split h10).1
+  have h8 := (and_split h9).1
+  have h7 := (and_split h8).1
+  have h6 := (and_split h7).1
+  exact (and_split h6).2
+
+/-! ## Main L3 Soundness Theorems (9 Core Theorems) -/
 
 /-- Theorem 1 (`Q12-04`): The rewrite gate accepts a candidate ONLY with a chained
     verified `jasmin2ec` extraction receipt AND `GateVerifier`-verified `Proved` `L2+`
@@ -577,7 +644,84 @@ theorem rewriteGateRejectsSyntheticOrEmptyReads (c : RewriteCandidateState)
   · exact false_eq_true_absurd (Eq.trans dtc.symm d8.2)
   · exact isPosNat_eq_true_implies_ne_zero c.ctDoit.readsCount d9.2 drd
 
-/-- Theorem 4 (`Q12-13`): Whenever ANY required observation receipt is missing,
+/-- Theorem 4 (`W4-06` / `Q12-08..14, 18, 19`): Every accepted candidate carries
+    checker-measured reference `.jazz`/`.ec` digests, checker-measured `jasminc` binary,
+    two distinct observed builds with matching emitted `.s` and binary digests, and
+    mandatory measured candidate `.s` assembly. -/
+theorem rewriteGateRequiresMeasuredInputsAndDualBuilds (c : RewriteCandidateState)
+    (hacc : evaluateRewriteGate c = GateDecision.accepted) :
+    c.jasmincBinMeasuredMatch = true ∧
+    c.refJazzMeasuredMatch = true ∧
+    c.refEcMeasuredMatch = true ∧
+    c.build1.present = true ∧
+    c.build2.present = true ∧
+    c.buildsDistinct = true ∧
+    c.emittedAsmBuildsEqual = true ∧
+    c.candAsmMeasuredMatch = true ∧
+    c.emittedBinBuildsEqual = true := by
+  have hall := (accepted_implies_allChecks c hacc).2
+  unfold allGateChecksPass at hall
+  have h11 := (and_split hall).1
+  have hrepro : dualReproBuildsAdmissible c = true := (and_split h11).2
+  have h10 := (and_split h11).1
+  have h9 := (and_split h10).1
+  have h8 := (and_split h9).1
+  have h7 := (and_split h8).1
+  have h6 := (and_split h7).1
+  have h5 := (and_split h6).1
+  have h4 := (and_split h5).1
+  have h3 := (and_split h4).1
+  have h2 := (and_split h3).1
+  have hjasminc := (and_split h2).2
+  have hrefjazz := (and_split h3).2
+  have hrefec := (and_split h4).2
+  unfold dualReproBuildsAdmissible at hrepro
+  have r5 := and_split hrepro
+  have r4 := and_split r5.1
+  have r3 := and_split r4.1
+  have r2 := and_split r3.1
+  have r1 := and_split r2.1
+  have hb1 : buildObsAdmissible c.build1 = true := r1.1
+  have hb2 : buildObsAdmissible c.build2 = true := r1.2
+  unfold buildObsAdmissible at hb1
+  have b1_17 := (and_split hb1).1
+  have b1_16 := (and_split b1_17).1
+  have b1_15 := (and_split b1_16).1
+  have b1_14 := (and_split b1_15).1
+  have b1_13 := (and_split b1_14).1
+  have b1_12 := (and_split b1_13).1
+  have b1_11 := (and_split b1_12).1
+  have b1_10 := (and_split b1_11).1
+  have b1_9 := (and_split b1_10).1
+  have b1_8 := (and_split b1_9).1
+  have b1_7 := (and_split b1_8).1
+  have b1_6 := (and_split b1_7).1
+  have b1_5 := (and_split b1_6).1
+  have b1_4 := (and_split b1_5).1
+  have b1_3 := (and_split b1_4).1
+  have b1_2 := (and_split b1_3).1
+  have b1_1 := (and_split b1_2).1
+  unfold buildObsAdmissible at hb2
+  have b2_17 := (and_split hb2).1
+  have b2_16 := (and_split b2_17).1
+  have b2_15 := (and_split b2_16).1
+  have b2_14 := (and_split b2_15).1
+  have b2_13 := (and_split b2_14).1
+  have b2_12 := (and_split b2_13).1
+  have b2_11 := (and_split b2_12).1
+  have b2_10 := (and_split b2_11).1
+  have b2_9 := (and_split b2_10).1
+  have b2_8 := (and_split b2_9).1
+  have b2_7 := (and_split b2_8).1
+  have b2_6 := (and_split b2_7).1
+  have b2_5 := (and_split b2_6).1
+  have b2_4 := (and_split b2_5).1
+  have b2_3 := (and_split b2_4).1
+  have b2_2 := (and_split b2_3).1
+  have b2_1 := (and_split b2_2).1
+  exact ⟨hjasminc, hrefjazz, hrefec, b1_1, b2_1, r2.2, r3.2, r4.2, r5.2⟩
+
+/-- Theorem 5 (`Q12-13`): Whenever ANY required observation receipt is missing,
     the rewrite gate strictly returns `GateDecision.needsRun` (never `accepted`). -/
 theorem rewriteGateMissingObsIsNeedsRun (c : RewriteCandidateState)
     (hmissing : hasMissingObservation c = true) :
@@ -585,7 +729,7 @@ theorem rewriteGateMissingObsIsNeedsRun (c : RewriteCandidateState)
   unfold evaluateRewriteGate
   rw [hmissing]
 
-/-- Theorem 5 (`Q12-08`, `Q12-09`, `Q12-11`): Every accepted candidate strictly
+/-- Theorem 6 (`Q12-08`, `Q12-09`, `Q12-11`): Every accepted candidate strictly
     preserves all reference SLH operators (zero missing ops, zero count shortfalls)
     and matches the frozen reference `-stack-zero` mode and compile flag vector. -/
 theorem rewriteGatePreservesSlhAndFlags (c : RewriteCandidateState)
@@ -596,11 +740,12 @@ theorem rewriteGatePreservesSlhAndFlags (c : RewriteCandidateState)
     c.compileFlagsMatch = true := by
   have hall := (accepted_implies_allChecks c hacc).2
   unfold allGateChecksPass at hall
-  have h10 := (and_split hall).1
-  have h9 := (and_split h10).1
-  have hslh : slhAndFlagsAdmissible c = true := (and_split h9).2
+  have h11 := (and_split hall).1
+  have h10 := (and_split h11).1
+  have hslh : slhAndFlagsAdmissible c = true := (and_split h10).2
   unfold slhAndFlagsAdmissible at hslh
-  have s3 := and_split hslh
+  have s4 := and_split hslh
+  have s3 := and_split s4.1
   have s2 := and_split s3.1
   have s1 := and_split s2.1
   exact ⟨isZeroNat_eq_true_implies_zero c.missingSlhOps s1.1,
@@ -652,10 +797,18 @@ private def samplePassingObs (lv : EvidenceLevel) : SingleObs :=
     toolchainPinned := true, readsCount := Nat.succ Nat.zero, exactMethodMatch := true,
     exitCode := Nat.zero, candDigestMatch := true }
 
+private def sampleBuildObs : BuildObs :=
+  { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+    isPassing := true, treeMatch := true, dirtyCount := Nat.zero, toolchainPinned := true,
+    readsCount := Nat.succ (Nat.succ Nat.zero), exactMethodMatch := true, exitCode := Nat.zero,
+    candJazzReadMatch := true, jasmincBinReadMatch := true, envMatch := true,
+    flagsMatch := true, stackZeroMatch := true, emittedAsmValid := true, emittedBinValid := true }
+
 private def sampleValidCandidate : RewriteCandidateState :=
   { arch := .x86_64
-  , jasmincPinOk := true
-  , refDigestsOk := true
+  , jasmincBinMeasuredMatch := true
+  , refJazzMeasuredMatch := true
+  , refEcMeasuredMatch := true
   , ecExtract :=
       { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
         isPassing := true, level := .l1, treeMatch := true, dirtyCount := Nat.zero,
@@ -673,20 +826,34 @@ private def sampleValidCandidate : RewriteCandidateState :=
   , ctSct := samplePassingObs .l1
   , checkSafety := samplePassingObs .l1
   , binaryErasure := samplePassingObs .l0
+  , build1 := sampleBuildObs
+  , build2 := sampleBuildObs
+  , buildsDistinct := true
+  , emittedAsmBuildsEqual := true
+  , candAsmMeasuredMatch := true
+  , emittedBinBuildsEqual := true
   , missingSlhOps := Nat.zero
   , slhCountShortfalls := Nat.zero
   , stackZeroMatch := true
   , compileFlagsMatch := true
-  , reproBuildsMatch := true
   , hasNewInstr := false
   , hwDiff := samplePassingObs .l0
+  , hwDiffRefBinReadMatch := true
   , hwDiffCoversAllNew := true
   }
 
-/-- Witness for Theorems 1 & 5: a concrete valid candidate is accepted. -/
+/-- Witness for Theorems 1, 4 & 6: a concrete valid candidate is accepted. -/
 theorem rewriteGateAccepted_witness :
     ∃ c : RewriteCandidateState, evaluateRewriteGate c = GateDecision.accepted :=
   ⟨sampleValidCandidate, rfl⟩
+
+/-- Premise-drop counterexample for Theorem 4: dropping `hacc` allows an unmeasured `.ec`
+    or missing candidate `.s` to exist. -/
+theorem rewriteGateRequiresMeasuredInputsAndDualBuilds_drop_hacc :
+    ∃ c : RewriteCandidateState,
+      c.refEcMeasuredMatch = false ∧ c.candAsmMeasuredMatch = false :=
+  ⟨{ sampleValidCandidate with refEcMeasuredMatch := false, candAsmMeasuredMatch := false },
+    ⟨rfl, rfl⟩⟩
 
 /-- Premise-drop counterexample for Theorem 1: dropping `hacc` allows a diff-test-only
     candidate (`isProved := false`, `level := .l0`) to exist and violate the L2 Proved conclusion. -/

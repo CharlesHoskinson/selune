@@ -54,13 +54,15 @@ fn find_flag(args : Array[String], flag : String) -> String {
 fn print_usage() -> Unit {
   println(
     "Usage: rewrite_gate_cli <subcommand> [options]\n" +
+    "Local checker-cell, digest-pin, pack, SLH, assembly-diff, and feedback verifier.\n" +
+    "Note: Does NOT execute jasminc/jasmin-ct/jasmin2ec/easycrypt (NEEDS-RUN when unavailable).\n" +
     "Subcommands:\n" +
     "  check-ro --dir <checker_cell_dir>\n" +
     "  check-ref --jazz <path> --jazz-sha256 <hex> --ec <path> --ec-sha256 <hex>\n" +
     "  check-lane --arch <arch> --jasminc-version <ver> --jasminc-bin <path> --pinned-sha256 <hex>\n" +
     "  check-pack --pack <crypto_domain_pack.json>\n" +
     "  check-slh --ref-jazz <path> --cand-jazz <path>\n" +
-    "  diff-instr --ref-jazz <path> --cand-jazz <path> [--ref-asm <path>] [--cand-asm <path>]\n" +
+    "  diff-instr --ref-jazz <path> --cand-jazz <path> --ref-asm <path> --cand-asm <path>\n" +
     "  check-feedback --json <path>",
   )
 }
@@ -190,6 +192,18 @@ pub fn run_cli(args : Array[String]) -> (Int, String) {
       let cand_p = find_flag(args, "--cand-jazz")
       let ref_asm_p = find_flag(args, "--ref-asm")
       let cand_asm_p = find_flag(args, "--cand-asm")
+      if cand_asm_p == "" {
+        return (
+          1,
+          "{\"ok\":false,\"diagnostics\":[\"Q12-14[missing-candidate-asm]: --cand-asm is mandatory for instruction diff\"]}",
+        )
+      }
+      if ref_asm_p == "" {
+        return (
+          1,
+          "{\"ok\":false,\"diagnostics\":[\"Q12-14[missing-reference-asm]: --ref-asm is mandatory for instruction diff\"]}",
+        )
+      }
       let ref_src = if ref_p != "" {
         @fs.read_file_to_string(ref_p) catch {
           _ => return (1, "{\"ok\":false,\"error\":\"cannot read ref-jazz\"}")
@@ -204,15 +218,17 @@ pub fn run_cli(args : Array[String]) -> (Int, String) {
       } else {
         ""
       }
-      let ref_asm = if ref_asm_p != "" {
-        @fs.read_file_to_string(ref_asm_p) catch { _ => "" }
-      } else {
-        ""
+      let ref_asm = @fs.read_file_to_string(ref_asm_p) catch {
+        _ => return (1, "{\"ok\":false,\"error\":\"cannot read ref-asm\"}")
       }
-      let cand_asm = if cand_asm_p != "" {
-        @fs.read_file_to_string(cand_asm_p) catch { _ => "" }
-      } else {
-        ""
+      let cand_asm = @fs.read_file_to_string(cand_asm_p) catch {
+        _ => return (1, "{\"ok\":false,\"error\":\"cannot read cand-asm\"}")
+      }
+      if cand_asm.trim() == "" || @rg.extract_asm_mnemonics(cand_asm).length() == 0 {
+        return (
+          1,
+          "{\"ok\":false,\"diagnostics\":[\"Q12-14[missing-candidate-asm]: candidate .s assembly is empty or contains no instructions\"]}",
+        )
       }
       let added = @rg.compute_new_instructions(
         ref_src, ref_asm, cand_src, cand_asm,

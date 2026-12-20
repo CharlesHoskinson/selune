@@ -24,10 +24,6 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     path: "candidate/rewrite.jazz",
     sha256: cand_src_sha,
   }
-  let art_rd : @ev.ReadEntry = {
-    path: "candidate/rewrite.o",
-    sha256: cand.candidate_artifact_sha256,
-  }
   let ref_ec_rd : @ev.ReadEntry = {
     path: cfg.frozen_reference_ec_path,
     sha256: cfg.frozen_reference_ec_sha256,
@@ -244,31 +240,43 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     #|  ret
   let added_asm = compute_new_instructions("", ref_asm, "", cand_asm)
   assert_eq(added_asm, ["VPADDQ"])
+  let (cfg_asm, cand_asm_sub, gv_asm, att_asm, rs_asm) = wb_make_valid_pair(
+    wb_cand_jazz_same_instr(),
+    cand_asm~,
+  )
+  let ref_bin_rd_asm : @ev.ReadEntry = {
+    path: cfg_asm.frozen_reference_binary_path,
+    sha256: cfg_asm.frozen_reference_binary_sha256,
+  }
+  let art_rd_asm : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand_asm_sub.candidate_artifact_sha256,
+  }
   let (hw_wrong, hw_wrong_env) = wb_make_obs_receipt(
     row="Q12-14",
     backend="hardware-diff-test",
     method_name="hardware-diff-test",
     result=@ev.Passed,
     evidence_level=@ev.L0,
-    tree=cfg.expected_tree_oid,
+    tree=cfg_asm.expected_tree_oid,
     dirty_count=0,
-    toolchain_digest=cfg.expected_toolchain_digest,
-    candidate_sha256=cand.candidate_artifact_sha256,
-    reads=[art_rd],
+    toolchain_digest=cfg_asm.expected_toolchain_digest,
+    candidate_sha256=cand_asm_sub.candidate_artifact_sha256,
+    reads=[ref_bin_rd_asm, art_rd_asm],
     extra_extensions=[
       { key: "x-jasmin.covered_instructions", value: @ev.ExtStringArray(["MULX"]) },
     ],
   )
   let res_asm_uncov = evaluate_rewrite_gate(
     {
-      ..cfg,
+      ..cfg_asm,
       frozen_reference_asm_source: ref_asm,
-      expected_envelopes: { ..cfg.expected_envelopes, hw_diff_test: hw_wrong_env },
+      expected_envelopes: { ..cfg_asm.expected_envelopes, hw_diff_test: hw_wrong_env },
     },
-    { ..cand, candidate_asm_source: cand_asm, hw_diff_test_receipt: Some(hw_wrong) },
-    gv,
-    att,
-    read_store=Some(rs),
+    { ..cand_asm_sub, hw_diff_test_receipt: Some(hw_wrong) },
+    gv_asm,
+    att_asm,
+    read_store=Some(rs_asm),
   )
   assert_false(res_asm_uncov.accepted)
   assert_eq(res_asm_uncov.status, GateRejected)

@@ -41,6 +41,8 @@ pub(all) struct ExpectedReceiptEnvelopes {
   jasmin_ct_doit : String
   jasmin_ct_sct : String
   jasmin_checksafety : String
+  build_1 : String
+  build_2 : String
   binary_erasure : String
   hw_diff_test : String
 }
@@ -53,6 +55,8 @@ pub fn ExpectedReceiptEnvelopes::empty() -> ExpectedReceiptEnvelopes {
     jasmin_ct_doit: "",
     jasmin_ct_sct: "",
     jasmin_checksafety: "",
+    build_1: "",
+    build_2: "",
     binary_erasure: "",
     hw_diff_test: "",
   }
@@ -61,19 +65,33 @@ pub fn ExpectedReceiptEnvelopes::empty() -> ExpectedReceiptEnvelopes {
 ///|
 /// Out-of-band authoritative reference metadata supplied by the checker/policy.
 /// NEVER populated from untrusted candidate submissions.
+/// Checker-owned measured bytes (or corresponding ReadStore paths) MUST be
+/// provided for the frozen reference `.ec`, reference binary, and pinned tool
+/// binaries (`jasminc`, `jasmin2ec`, `easycrypt`) so the checker directly
+/// measures their SHA-256 digests rather than trusting well-formed hex strings.
 #derive(Eq, @debug.Debug)
 pub(all) struct AuthoritativeReferenceConfig {
   target_arch : String
   jasminc_version : String
   pinned_jasminc_sha256 : String
+  pinned_jasminc_binary_path : String
+  pinned_jasminc_binary_bytes : Bytes?
   pinned_jasmin2ec_sha256 : String
+  pinned_jasmin2ec_binary_path : String
+  pinned_jasmin2ec_binary_bytes : Bytes?
   pinned_easycrypt_sha256 : String
+  pinned_easycrypt_binary_path : String
+  pinned_easycrypt_binary_bytes : Bytes?
   expected_tree_oid : String
   expected_toolchain_digest : String
   frozen_reference_jazz_path : String
   frozen_reference_jazz_sha256 : String
   frozen_reference_ec_path : String
   frozen_reference_ec_sha256 : String
+  frozen_reference_ec_bytes : Bytes?
+  frozen_reference_binary_path : String
+  frozen_reference_binary_sha256 : String
+  frozen_reference_binary_bytes : Bytes?
   expected_equiv_goal_name : String
   expected_equiv_theorem_sha256 : String
   frozen_reference_jazz_source : String
@@ -98,6 +116,8 @@ pub(all) struct CandidateSubmission {
   build_artifact_sha256_1 : String
   build_env_id_2 : String
   build_artifact_sha256_2 : String
+  build_receipt_1 : Bytes?
+  build_receipt_2 : Bytes?
   jasmin2ec_extract_receipt : Bytes?
   easycrypt_equiv_receipt : Bytes?
   jasmin_ct_doit_receipt : Bytes?

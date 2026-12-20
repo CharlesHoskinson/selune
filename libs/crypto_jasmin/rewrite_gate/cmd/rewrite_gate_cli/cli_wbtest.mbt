@@ -23,12 +23,13 @@ test "rewrite_gate_cli: --help, check-pack, check-slh, diff-instr, and unknown s
   assert_eq(rc_slh, 0)
   assert_true(out_slh.contains("\"ok\":true"))
 
-  let (rc_diff, out_diff) = run_cli([
+  // diff-instr MUST reject omitted --cand-asm (W4-06 mandatory assembly)
+  let (rc_diff_no_asm, out_diff_no_asm) = run_cli([
     "rewrite_gate_cli", "diff-instr", "--ref-jazz", "../jazz/x86_64/noncrypto_bounded_checksum.jazz",
     "--cand-jazz", "../jazz/x86_64/noncrypto_bounded_checksum.jazz",
   ])
-  assert_eq(rc_diff, 0)
-  assert_true(out_diff.contains("\"new_instructions\":[]"))
+  assert_eq(rc_diff_no_asm, 1)
+  assert_true(out_diff_no_asm.contains("Q12-14[missing-candidate-asm]"))
 
   let (rc_unk, out_unk) = run_cli(["rewrite_gate_cli", "bogus-sub"])
   assert_eq(rc_unk, 2)

@@ -143,6 +143,32 @@ fn wb_cand_jazz_dropped_slh() -> String {
 }
 
 ///|
+fn wb_ref_asm() -> String {
+  let s =
+    #|.text
+    #|.globl sfj_noncrypto_adler16_step
+    #|sfj_noncrypto_adler16_step:
+    #|  movq %rsi, %rax
+    #|  addq %rcx, %rax
+    #|  cmpq $502, %rax
+    #|  ret
+  s
+}
+
+///|
+fn wb_cand_asm_same_instr() -> String {
+  let s =
+    #|.text
+    #|.globl sfj_noncrypto_adler16_step
+    #|sfj_noncrypto_adler16_step:
+    #|  movq %rcx, %rax
+    #|  addq %rsi, %rax
+    #|  cmpq $502, %rax
+    #|  ret
+  s
+}
+
+///|
 fn wb_make_obs_receipt(
   row~ : String,
   backend~ : String,
@@ -158,6 +184,7 @@ fn wb_make_obs_receipt(
   reads? : Array[@ev.ReadEntry] = [],
   parent_digests? : Array[String] = [],
   exit_code? : Int = 0,
+  started_at? : String = "2026-12-20T03:00:00Z",
   issuer_id? : String = "jasmin-lane-v1",
 ) -> (Bytes, String) {
   let exts : Array[@ev.ExtensionSlot] = [
@@ -173,7 +200,7 @@ fn wb_make_obs_receipt(
     exts.push(e)
   }
   let base_prov = wb_prov(backend)
-  let prov : @ev.ReceiptProvenance = { ..base_prov, exit_code }
+  let prov : @ev.ReceiptProvenance = { ..base_prov, started_at, exit_code }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result~,
@@ -200,8 +227,58 @@ fn wb_make_obs_receipt(
 }
 
 ///|
+fn wb_make_build_receipt(
+  tree~ : String,
+  toolchain_digest~ : String,
+  candidate_sha256~ : String,
+  cand_jazz_entry : @ev.ReadEntry,
+  jasminc_bin_entry : @ev.ReadEntry,
+  build_env_id~ : String,
+  stack_zero_mode~ : String,
+  compile_flags~ : Array[String],
+  emitted_asm_sha256~ : String,
+  emitted_binary_sha256~ : String,
+  run_id~ : String,
+  nonce~ : String,
+  started_at~ : String,
+) -> (Bytes, String) {
+  wb_make_obs_receipt(
+    row="Q12-12",
+    backend="jasminc",
+    method_name="jasminc-repro-build",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    toolchain_digest~,
+    candidate_sha256~,
+    reads=[cand_jazz_entry, jasminc_bin_entry],
+    started_at~,
+    extra_extensions=[
+      { key: "x-jasmin.build-env-id", value: @ev.ExtString(build_env_id) },
+      { key: "x-jasmin.stack-zero-mode", value: @ev.ExtString(stack_zero_mode) },
+      {
+        key: "x-jasmin.compile-flags",
+        value: @ev.ExtStringArray(compile_flags),
+      },
+      {
+        key: "x-jasmin.emitted-asm-sha256",
+        value: @ev.ExtString(emitted_asm_sha256),
+      },
+      {
+        key: "x-jasmin.emitted-binary-sha256",
+        value: @ev.ExtString(emitted_binary_sha256),
+      },
+      { key: "x-jasmin.build-run-id", value: @ev.ExtString(run_id) },
+      { key: "x-jasmin.build-nonce", value: @ev.ExtString(nonce) },
+    ],
+  )
+}
+
+///|
 fn wb_make_valid_pair(
   cand_jazz : String,
+  cand_asm? : String = wb_cand_asm_same_instr(),
 ) -> (
   AuthoritativeReferenceConfig,
   CandidateSubmission,
@@ -216,13 +293,21 @@ fn wb_make_valid_pair(
   let ref_jazz = wb_ref_jazz()
   let ref_jazz_sha = @ev.sha256_utf8_hex(ref_jazz)
   let ref_ec_src = "theory NonCrypto_bounded_checksum_spec.\n"
-  let ref_ec_entry = rs.store_utf8(
+  let ref_ec_bytes = @utf8.encode(ref_ec_src)
+  let ref_ec_entry = rs.store_bytes(
     path="proofs/jasmin/proofs/NonCrypto_bounded_checksum_spec.ec",
-    ref_ec_src,
+    ref_ec_bytes,
   )
   let ref_ec_sha = ref_ec_entry.sha256
+  let ref_bin_bytes = @utf8.encode("compiled-frozen-reference-object-elf")
+  let ref_bin_entry = rs.store_bytes(
+    path="reference/noncrypto_bounded_checksum.o",
+    ref_bin_bytes,
+  )
   let cand_jazz_entry = rs.store_utf8(path="candidate/rewrite.jazz", cand_jazz)
   let cand_src_sha = cand_jazz_entry.sha256
+  let cand_asm_entry = rs.store_utf8(path="candidate/rewrite.s", cand_asm)
+  let cand_asm_sha = cand_asm_entry.sha256
   let extracted_ec_src = "module CandExtracted = { (* extracted from " +
     cand_src_sha +
     " *) }.\n"
@@ -231,13 +316,20 @@ fn wb_make_valid_pair(
     extracted_ec_src,
   )
   let extracted_ec_sha = extracted_ec_entry.sha256
-  let jasmin2ec_bin_entry = rs.store_utf8(
-    path="toolchains/jasmin2ec-2026.09.1",
-    "pinned-jasmin2ec-2026.09.1-elf-bytes",
+  let jasminc_bin_bytes = @utf8.encode("pinned-jasminc-2026.09.1-x86_64-elf")
+  let jasminc_bin_entry = rs.store_bytes(
+    path="toolchains/jasminc-2026.09.1",
+    jasminc_bin_bytes,
   )
-  let easycrypt_bin_entry = rs.store_utf8(
+  let jasmin2ec_bin_bytes = @utf8.encode("pinned-jasmin2ec-2026.09.1-elf-bytes")
+  let jasmin2ec_bin_entry = rs.store_bytes(
+    path="toolchains/jasmin2ec-2026.09.1",
+    jasmin2ec_bin_bytes,
+  )
+  let easycrypt_bin_bytes = @utf8.encode("pinned-easycrypt-2026.10-elf-bytes")
+  let easycrypt_bin_entry = rs.store_bytes(
     path="toolchains/easycrypt-2026.10",
-    "pinned-easycrypt-2026.10-elf-bytes",
+    easycrypt_bin_bytes,
   )
   let cand_art_bytes = @utf8.encode("compiled-candidate-object-" + cand_src_sha)
   let cand_art_entry = rs.store_bytes(
@@ -247,11 +339,43 @@ fn wb_make_valid_pair(
   let cand_art_sha = cand_art_entry.sha256
   let goal_name = "noncrypto_bounded_checksum_step_equiv"
   let goal_thm_sha = wb_sha64("equiv:" + goal_name + ":" + ref_ec_sha)
+  let flags = ["-arch", "x86-64", "-stack-zero", "loopSCT", "-wall"]
+  let build_env = "x86_64-linux-jasmin-2026.09.1"
   let ref_sub : @ev.ReferenceSubject = {
     artifact_id: "libs/crypto_jasmin/jazz/x86_64/noncrypto_bounded_checksum.jazz",
     sha256: ref_jazz_sha,
     kind: "jasmin-reference",
   }
+  let (b1_raw, b1_env) = wb_make_build_receipt(
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_src_sha,
+    cand_jazz_entry,
+    jasminc_bin_entry,
+    build_env_id=build_env,
+    stack_zero_mode="loopSCT",
+    compile_flags=flags,
+    emitted_asm_sha256=cand_asm_sha,
+    emitted_binary_sha256=cand_art_sha,
+    run_id="build-run-001",
+    nonce="nonce-alpha-01",
+    started_at="2026-12-20T03:00:01Z",
+  )
+  let (b2_raw, b2_env) = wb_make_build_receipt(
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_src_sha,
+    cand_jazz_entry,
+    jasminc_bin_entry,
+    build_env_id=build_env,
+    stack_zero_mode="loopSCT",
+    compile_flags=flags,
+    emitted_asm_sha256=cand_asm_sha,
+    emitted_binary_sha256=cand_art_sha,
+    run_id="build-run-002",
+    nonce="nonce-beta-02",
+    started_at="2026-12-20T03:00:09Z",
+  )
   let (ext_raw, ext_env) = wb_make_obs_receipt(
     row="Q12-04",
     backend="jasmin2ec",
@@ -339,32 +463,43 @@ fn wb_make_valid_pair(
     candidate_sha256=cand_art_sha,
     reads=[cand_art_entry],
   )
-  let flags = ["-arch", "x86-64", "-stack-zero", "loopSCT", "-wall"]
   let cfg : AuthoritativeReferenceConfig = {
     target_arch: "x86-64",
     jasminc_version: "2026.09.1",
-    pinned_jasminc_sha256: wb_sha64("jasminc-2026.09.1-x86_64-bin"),
+    pinned_jasminc_sha256: jasminc_bin_entry.sha256,
+    pinned_jasminc_binary_path: "toolchains/jasminc-2026.09.1",
+    pinned_jasminc_binary_bytes: Some(jasminc_bin_bytes),
     pinned_jasmin2ec_sha256: jasmin2ec_bin_entry.sha256,
+    pinned_jasmin2ec_binary_path: "toolchains/jasmin2ec-2026.09.1",
+    pinned_jasmin2ec_binary_bytes: Some(jasmin2ec_bin_bytes),
     pinned_easycrypt_sha256: easycrypt_bin_entry.sha256,
+    pinned_easycrypt_binary_path: "toolchains/easycrypt-2026.10",
+    pinned_easycrypt_binary_bytes: Some(easycrypt_bin_bytes),
     expected_tree_oid: tree,
     expected_toolchain_digest: tc,
     frozen_reference_jazz_path: "libs/crypto_jasmin/jazz/x86_64/noncrypto_bounded_checksum.jazz",
     frozen_reference_jazz_sha256: ref_jazz_sha,
     frozen_reference_ec_path: "proofs/jasmin/proofs/NonCrypto_bounded_checksum_spec.ec",
     frozen_reference_ec_sha256: ref_ec_sha,
+    frozen_reference_ec_bytes: Some(ref_ec_bytes),
+    frozen_reference_binary_path: "reference/noncrypto_bounded_checksum.o",
+    frozen_reference_binary_sha256: ref_bin_entry.sha256,
+    frozen_reference_binary_bytes: Some(ref_bin_bytes),
     expected_equiv_goal_name: goal_name,
     expected_equiv_theorem_sha256: goal_thm_sha,
     frozen_reference_jazz_source: ref_jazz,
-    frozen_reference_asm_source: "",
+    frozen_reference_asm_source: wb_ref_asm(),
     reference_stack_zero_mode: "loopSCT",
     reference_compile_flags: flags,
-    build_env_id: "x86_64-linux-jasmin-2026.09.1",
+    build_env_id: build_env,
     expected_envelopes: {
       jasmin2ec_extract: ext_env,
       easycrypt_equiv: ec_env,
       jasmin_ct_doit: doit_env,
       jasmin_ct_sct: sct_env,
       jasmin_checksafety: safe_env,
+      build_1: b1_env,
+      build_2: b2_env,
       binary_erasure: erase_env,
       hw_diff_test: "",
     },
@@ -372,14 +507,16 @@ fn wb_make_valid_pair(
   let cand : CandidateSubmission = {
     candidate_id: "cand-001",
     candidate_jazz_source: cand_jazz,
-    candidate_asm_source: "",
+    candidate_asm_source: cand_asm,
     candidate_artifact_sha256: cand_art_sha,
     candidate_stack_zero_mode: "loopSCT",
     candidate_compile_flags: flags,
-    build_env_id_1: "x86_64-linux-jasmin-2026.09.1",
+    build_env_id_1: build_env,
     build_artifact_sha256_1: cand_art_sha,
-    build_env_id_2: "x86_64-linux-jasmin-2026.09.1",
+    build_env_id_2: build_env,
     build_artifact_sha256_2: cand_art_sha,
+    build_receipt_1: Some(b1_raw),
+    build_receipt_2: Some(b2_raw),
     jasmin2ec_extract_receipt: Some(ext_raw),
     easycrypt_equiv_receipt: Some(ec_raw),
     jasmin_ct_doit_receipt: Some(doit_raw),
@@ -670,7 +807,11 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     ),
   )
 
-  // Q12-14 positive: attach passed hardware diff test covering RORX_64
+  // Q12-14 positive: attach passed hardware diff test covering RORX_64 and reading BOTH measured ref binary + emitted cand binary
+  let ni_ref_bin_rd : @ev.ReadEntry = {
+    path: cfg_ni.frozen_reference_binary_path,
+    sha256: cfg_ni.frozen_reference_binary_sha256,
+  }
   let ni_art_rd : @ev.ReadEntry = {
     path: "candidate/rewrite.o",
     sha256: cand_ni.candidate_artifact_sha256,
@@ -685,7 +826,7 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     dirty_count=0,
     toolchain_digest=cfg_ni.expected_toolchain_digest,
     candidate_sha256=cand_ni.candidate_artifact_sha256,
-    reads=[ni_art_rd],
+    reads=[ni_ref_bin_rd, ni_art_rd],
     extra_extensions=[
       {
         key: "x-jasmin.covered_instructions",
@@ -1162,4 +1303,249 @@ test "W4-05 negative controls: no self-derived envelopes, mandatory toolchain pi
     read_store=Some(rs),
   )
   assert_false(res_bad_goal.accepted)
+}
+
+///|
+test "W4-06 negative controls: measured ref .ec and jasminc binary, mandatory candidate .s, dual observed build receipts, bound erasure and hw-diff artifacts" {
+  let (cfg, cand, gv, att, rs) = wb_make_valid_pair(wb_cand_jazz_same_instr())
+  let cand_src_sha = @ev.sha256_utf8_hex(cand.candidate_jazz_source)
+  let cand_jazz_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.jazz",
+    sha256: cand_src_sha,
+  }
+  let jasminc_rd : @ev.ReadEntry = {
+    path: cfg.pinned_jasminc_binary_path,
+    sha256: cfg.pinned_jasminc_sha256,
+  }
+
+  // 1a. Missing/unmeasured reference .ec bytes MUST fail closed (never hardcoded true)
+  let res_unmeas_ec = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      frozen_reference_ec_path: "unmeasured/missing_ref.ec",
+      frozen_reference_ec_bytes: None,
+    },
+    cand,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_unmeas_ec.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_unmeas_ec.diagnostics,
+      "Q12-18[reference-digest-mismatch]",
+    ),
+  )
+
+  // 1b. Tampered reference .ec bytes MUST fail closed
+  let res_tamper_ec = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      frozen_reference_ec_bytes: Some(@utf8.encode("(* tampered reference ec *)")),
+    },
+    cand,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_tamper_ec.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_tamper_ec.diagnostics,
+      "Q12-18[reference-digest-mismatch]",
+    ),
+  )
+
+  // 2a. Missing/unmeasured jasminc compiler binary bytes MUST fail closed (never reuse hex validity)
+  let res_unmeas_bin = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      pinned_jasminc_binary_path: "unmeasured/missing_jasminc",
+      pinned_jasminc_binary_bytes: None,
+    },
+    cand,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_unmeas_bin.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_unmeas_bin.diagnostics,
+      "Q12-19[unsupported-arch-or-jasminc-pin]",
+    ),
+  )
+
+  // 2b. Tampered jasminc compiler binary bytes MUST fail closed
+  let res_tamper_bin = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      pinned_jasminc_binary_bytes: Some(@utf8.encode("rogue-jasminc-binary")),
+    },
+    cand,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_tamper_bin.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_tamper_bin.diagnostics,
+      "Q12-19[unsupported-arch-or-jasminc-pin]",
+    ),
+  )
+
+  // 3a. Empty candidate_asm_source MUST fail closed (mandatory candidate .s for Q12-08/09/12/14)
+  let res_no_asm = evaluate_rewrite_gate(
+    cfg,
+    { ..cand, candidate_asm_source: "" },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_no_asm.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_no_asm.diagnostics,
+      "Q12-12[missing-or-mismatched-candidate-asm]",
+    ),
+  )
+  assert_true(
+    has_diagnostic_prefix(res_no_asm.diagnostics, "Q12-08[missing-candidate-asm]"),
+  )
+  assert_true(
+    has_diagnostic_prefix(res_no_asm.diagnostics, "Q12-14[missing-candidate-asm]"),
+  )
+
+  // 3b. Tampered candidate_asm_source (different from emitted .s digest in builds 1 & 2) MUST fail closed
+  let res_bad_asm = evaluate_rewrite_gate(
+    cfg,
+    {
+      ..cand,
+      candidate_asm_source: ".text\n.globl f\nf:\n  xorq %rax, %rax\n  ret\n",
+    },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_asm.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_bad_asm.diagnostics,
+      "Q12-12[missing-or-mismatched-candidate-asm]",
+    ),
+  )
+
+  // 4a. Missing second build receipt MUST yield NEEDS-RUN (`Q12-13`)
+  let res_miss_b2 = evaluate_rewrite_gate(
+    cfg,
+    { ..cand, build_receipt_2: None },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_miss_b2.accepted)
+  assert_eq(res_miss_b2.status, GateNeedsRun)
+  assert_true(
+    has_diagnostic_prefix(
+      res_miss_b2.diagnostics,
+      "Q12-13[missing-observation-needs-run]",
+    ),
+  )
+
+  // 4b. Replayed identical build receipt 1 as build receipt 2 (non-distinct builds) MUST fail closed
+  let res_dup_b = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        build_2: cfg.expected_envelopes.build_1,
+      },
+    },
+    { ..cand, build_receipt_2: cand.build_receipt_1 },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_dup_b.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_dup_b.diagnostics, "Q12-12[non-reproducible-build]"),
+  )
+
+  // 4c. Observed build 2 recorded wrong -stack-zero mode (even though CandidateSubmission claims loopSCT) MUST fail closed
+  let cand_asm_sha = @ev.sha256_utf8_hex(cand.candidate_asm_source)
+  let (b2_bad_sz, b2_bad_sz_env) = wb_make_build_receipt(
+    tree=cfg.expected_tree_oid,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    cand_jazz_rd,
+    jasminc_rd,
+    build_env_id=cfg.build_env_id,
+    stack_zero_mode="loop",
+    compile_flags=cfg.reference_compile_flags,
+    emitted_asm_sha256=cand_asm_sha,
+    emitted_binary_sha256=cand.candidate_artifact_sha256,
+    run_id="build-run-bad-sz",
+    nonce="nonce-bad-sz",
+    started_at="2026-12-20T03:00:25Z",
+  )
+  let res_b2_sz = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: { ..cfg.expected_envelopes, build_2: b2_bad_sz_env },
+    },
+    { ..cand, build_receipt_2: Some(b2_bad_sz) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_b2_sz.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_b2_sz.diagnostics, "Q12-09[stack-zero-mismatch]"),
+  )
+
+  // 5. Q12-14 hardware diff-test omitting measured reference binary from reads MUST fail closed
+  let (cfg_ni, cand_ni, gv_ni, att_ni, rs_ni) = wb_make_valid_pair(
+    wb_cand_jazz_new_instr(),
+  )
+  let ni_art_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand_ni.candidate_artifact_sha256,
+  }
+  let (hw_no_ref, hw_no_ref_env) = wb_make_obs_receipt(
+    row="Q12-14",
+    backend="hardware-diff-test",
+    method_name="hardware-diff-test",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree=cfg_ni.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg_ni.expected_toolchain_digest,
+    candidate_sha256=cand_ni.candidate_artifact_sha256,
+    reads=[ni_art_rd],
+    extra_extensions=[
+      {
+        key: "x-jasmin.covered_instructions",
+        value: @ev.ExtStringArray(["RORX_64"]),
+      },
+    ],
+  )
+  let res_hw_no_ref = evaluate_rewrite_gate(
+    {
+      ..cfg_ni,
+      expected_envelopes: {
+        ..cfg_ni.expected_envelopes,
+        hw_diff_test: hw_no_ref_env,
+      },
+    },
+    { ..cand_ni, hw_diff_test_receipt: Some(hw_no_ref) },
+    gv_ni,
+    att_ni,
+    read_store=Some(rs_ni),
+  )
+  assert_false(res_hw_no_ref.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_hw_no_ref.diagnostics, "Q12-14[missing-hw-diff-test]"),
+  )
 }
