@@ -84,6 +84,128 @@ fn q11_cli_is_hex64(s : String) -> Bool {
 }
 
 ///|
+fn q11_cli_validate_expected_prior_head(raw : String) -> Result[String, String] {
+  let s = trim_str(raw)
+  if s == "genesis" || q11_cli_is_hex64(s) {
+    Ok(s)
+  } else {
+    Err(
+      "error: --expected-prior-head must be 'genesis' or a 64-char lowercase hex SHA-256 digest (got '" +
+      raw +
+      "')",
+    )
+  }
+}
+
+///|
+fn q11_cli_is_genesis_ledger(l : @ev.SoundnessRecordLedger) -> Bool {
+  l.entries.is_empty() && l.head_sha256 == "genesis"
+}
+
+///|
+/// W3-05: Enforce independent tracked repository soundness anchor continuity
+/// (`spec/soundness_record.anchor.json`), independent `--expected-prior-head`
+/// pinning, and explicit bootstrap for dual-genesis ledgers so a caller can
+/// never roll back BOTH `--prior-ledger` and `--soundness-record` together.
+fn q11_cli_load_and_verify_soundness_anchor(
+  resolved_repo_root : String,
+  prior_opt : @ev.SoundnessRecordLedger?,
+  current_opt : @ev.SoundnessRecordLedger?,
+  expected_prior_head : String,
+  bootstrap_genesis : Bool,
+  is_pure_builtin_fixture : Bool,
+) -> Result[@ev.SoundnessRecordLedger?, String] {
+  let tracked_path = q07_cli_join_path(
+    resolved_repo_root, "spec/soundness_record.anchor.json",
+  )
+  let anchor_exists = @fs.is_file(tracked_path) catch { _ => false }
+  let repo_anchor_opt : @ev.SoundnessRecordLedger? = if anchor_exists {
+    let raw_anchor = @fs.read_file_to_string(tracked_path) catch {
+      _ =>
+        return Err(
+          "Q11-24/25[prior-anchor-mismatch]: cannot read tracked repo anchor '" +
+          tracked_path +
+          "'",
+        )
+    }
+    match @ev.parse_soundness_record_json(raw_anchor) {
+      Ok(a) => Some(a)
+      Err(e) =>
+        return Err(
+          "Q11-24/25[prior-anchor-mismatch]: invalid tracked repo anchor: " +
+          e.to_string(),
+        )
+    }
+  } else if expected_prior_head != "" || is_pure_builtin_fixture {
+    None
+  } else {
+    return Err(
+      "Q11-24/25[missing-repo-soundness-anchor]: missing tracked spec/soundness_record.anchor.json and --expected-prior-head not provided",
+    )
+  }
+
+  let effective_prior : @ev.SoundnessRecordLedger? = match prior_opt {
+    Some(p) => Some(p)
+    None => repo_anchor_opt
+  }
+
+  // Rule 2: caller --prior-ledger can NEVER roll back past tracked repo anchor!
+  match (repo_anchor_opt, effective_prior) {
+    (Some(repo_anchor), Some(prior)) =>
+      match @ev.verify_soundness_history_append_only(repo_anchor, prior) {
+        Ok(_) => ()
+        Err(e) =>
+          return Err(
+            "Q11-24/25[prior-anchor-mismatch]: prior ledger does not extend tracked repo anchor (" +
+            e.to_string() +
+            ")",
+          )
+      }
+    _ => ()
+  }
+
+  // Rule 3: when --expected-prior-head is pinned, strictly require exact prior head match
+  if expected_prior_head != "" {
+    match effective_prior {
+      None =>
+        return Err(
+          "Q11-24/25[prior-head-mismatch]: missing prior ledger for expected head '" +
+          expected_prior_head +
+          "'",
+        )
+      Some(prior) =>
+        if prior.head_sha256 != expected_prior_head {
+          return Err(
+            "Q11-24/25[prior-head-mismatch]: expected prior head '" +
+            expected_prior_head +
+            "' but got '" +
+            prior.head_sha256 +
+            "'",
+          )
+        }
+    }
+  }
+
+  // Rule 4: dual-genesis (prior == genesis AND current == genesis) requires explicit
+  // --expected-prior-head genesis or --bootstrap-genesis (blocks silent dual rollback)
+  if !is_pure_builtin_fixture {
+    match (effective_prior, current_opt) {
+      (Some(prior), Some(curr)) =>
+        if q11_cli_is_genesis_ledger(prior) && q11_cli_is_genesis_ledger(curr) {
+          if expected_prior_head != "genesis" && !bootstrap_genesis {
+            return Err(
+              "Q11-24/25[unpinned-genesis-rollback]: dual-genesis soundness ledgers require explicit --expected-prior-head genesis or --bootstrap-genesis",
+            )
+          }
+        }
+      _ => ()
+    }
+  }
+
+  Ok(effective_prior)
+}
+
+///|
 fn q11_cli_json_str(s : String) -> String {
   @ev.json_string(s)
 }
@@ -337,6 +459,8 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   let mut fixture_name = ""
   let mut soundness_path = ""
   let mut prior_soundness_path = ""
+  let mut expected_prior_head = ""
+  let mut bootstrap_genesis = false
   let mut expected_contracts_path = ""
   let mut sealed_target_path = ""
   let mut authorized_assumptions_path = ""
@@ -368,6 +492,15 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       i + 1 < args.length() {
       prior_soundness_path = args[i + 1]
       i = i + 2
+    } else if a == "--expected-prior-head" && i + 1 < args.length() {
+      match q11_cli_validate_expected_prior_head(args[i + 1]) {
+        Ok(h) => expected_prior_head = h
+        Err(msg) => return (2, msg)
+      }
+      i = i + 2
+    } else if a == "--bootstrap-genesis" {
+      bootstrap_genesis = true
+      i = i + 1
     } else if a == "--expected-contracts" && i + 1 < args.length() {
       expected_contracts_path = args[i + 1]
       i = i + 2
@@ -435,7 +568,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256|sha256>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-prior-head <64-hex|genesis>] [--bootstrap-genesis] [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256|sha256>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for link-release")
@@ -583,24 +716,16 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     expected_envelopes.push(ee)
   }
 
-  let resolved_prior_path = if prior_soundness_path != "" {
-    prior_soundness_path
-  } else if fixture_name == "" {
-    let tracked_anchor = q07_cli_join_path(
-      resolved_repo_root, "spec/soundness_record.anchor.json",
-    )
-    let exists = @fs.is_file(tracked_anchor) catch { _ => false }
-    if exists { tracked_anchor } else { "" }
-  } else {
-    ""
-  }
-  let prior_ledger_opt : @ev.SoundnessRecordLedger? = if resolved_prior_path !=
+  let is_pure_builtin_fixture = fixture_name != "" &&
+    prior_soundness_path == "" &&
+    soundness_path == ""
+  let parsed_prior_opt : @ev.SoundnessRecordLedger? = if prior_soundness_path !=
     "" {
-    let raw_prior = @fs.read_file_to_string(resolved_prior_path) catch {
+    let raw_prior = @fs.read_file_to_string(prior_soundness_path) catch {
       _ =>
         return (
           2,
-          "error: cannot read --prior-ledger '" + resolved_prior_path + "'",
+          "error: cannot read --prior-ledger '" + prior_soundness_path + "'",
         )
     }
     match @ev.parse_soundness_record_json(raw_prior) {
@@ -624,6 +749,32 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     }
   } else {
     base_req.soundness_ledger
+  }
+  let prior_ledger_opt : @ev.SoundnessRecordLedger? = match
+    q11_cli_load_and_verify_soundness_anchor(
+      resolved_repo_root, parsed_prior_opt, current_ledger_opt, expected_prior_head,
+      bootstrap_genesis, is_pure_builtin_fixture,
+    ) {
+    Ok(p) => p
+    Err(anchor_err) =>
+      if format == "json" {
+        return (
+          1,
+          "{\"command\":\"link-release\",\"verdict\":\"failed\",\"ok\":false,\"release_target\":" +
+          q11_cli_json_str(base_req.release_target) +
+          ",\"tree\":" +
+          q11_cli_json_str(live_tree) +
+          ",\"dirty_count\":" +
+          live_dirty.to_string() +
+          ",\"soundness_gate_ok\":false,\"error_codes\":[" +
+          q11_cli_json_str(anchor_err) +
+          "],\"error\":" +
+          q11_cli_json_str(anchor_err) +
+          "}",
+        )
+      } else {
+        return (1, "link-release verdict=failed error=" + anchor_err)
+      }
   }
   let (measured_checker_digest, measured_toolchain_digest) = match
     q11_cli_measure_tool_digests(resolved_repo_root, live_tree) {
@@ -728,6 +879,8 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
 fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
   let mut ledger_path = ""
   let mut prior_path = ""
+  let mut expected_prior_head = ""
+  let mut bootstrap_genesis = false
   let used_backends : Array[String] = []
   let mut receipt_out = ""
   let mut repo_root_hint = ""
@@ -747,6 +900,15 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
       i + 1 < args.length() {
       prior_path = args[i + 1]
       i = i + 2
+    } else if a == "--expected-prior-head" && i + 1 < args.length() {
+      match q11_cli_validate_expected_prior_head(args[i + 1]) {
+        Ok(h) => expected_prior_head = h
+        Err(msg) => return (2, msg)
+      }
+      i = i + 2
+    } else if a == "--bootstrap-genesis" {
+      bootstrap_genesis = true
+      i = i + 1
     } else if a == "--used-backend" && i + 1 < args.length() {
       used_backends.push(args[i + 1])
       i = i + 2
@@ -774,7 +936,7 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 check-soundness-record --ledger <ledger.json> [--prior <prior.json>] [--used-backend <name>]... [--receipt-out <receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 check-soundness-record --ledger <ledger.json> [--prior <prior.json>] [--expected-prior-head <64-hex|genesis>] [--bootstrap-genesis] [--used-backend <name>]... [--receipt-out <receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for check-soundness-record")
@@ -811,35 +973,42 @@ fn exec_check_soundness_record(args : Array[String]) -> (Int32, String) {
         return (1, "check-soundness-record verdict=failed error=" + e.to_string())
       }
   }
-  let effective_prior_path = if prior_path != "" {
-    prior_path
-  } else {
-    let tracked = q07_cli_join_path(
-      resolved_sr_root, "spec/soundness_record.anchor.json",
-    )
-    let exists = @fs.is_file(tracked) catch { _ => false }
-    if exists { tracked } else { "" }
-  }
   let mut history_ok = false
   let mut history_err = ""
   let mut prior_ledger_opt : @ev.SoundnessRecordLedger? = None
-  if effective_prior_path == "" {
-    history_ok = false
-    history_err = "Q11-24/25[missing-soundness-history]: --prior / --prior-ledger / --anchor-ledger is mandatory"
-  } else {
-    let raw_prior = @fs.read_file_to_string(effective_prior_path) catch {
-      _ =>
-        return (
-          2,
-          "error: cannot read --prior '" + effective_prior_path + "'",
-        )
+  let parsed_prior_opt : @ev.SoundnessRecordLedger? = if prior_path != "" {
+    let raw_prior = @fs.read_file_to_string(prior_path) catch {
+      _ => return (2, "error: cannot read --prior '" + prior_path + "'")
     }
     match @ev.parse_soundness_record_json(raw_prior) {
+      Ok(pl) => Some(pl)
       Err(e) => {
-        history_ok = false
         history_err = e.to_string()
+        None
       }
-      Ok(prior_ledger) => {
+    }
+  } else {
+    None
+  }
+  if history_err == "" {
+    match
+      q11_cli_load_and_verify_soundness_anchor(
+        resolved_sr_root,
+        parsed_prior_opt,
+        Some(ledger),
+        expected_prior_head,
+        bootstrap_genesis,
+        false,
+      ) {
+      Err(anchor_err) => {
+        history_ok = false
+        history_err = anchor_err
+      }
+      Ok(None) => {
+        history_ok = false
+        history_err = "Q11-24/25[missing-soundness-history]: --prior / --prior-ledger / --anchor-ledger is mandatory"
+      }
+      Ok(Some(prior_ledger)) => {
         prior_ledger_opt = Some(prior_ledger)
         match @ev.verify_append_only_extension(prior_ledger, ledger) {
           Ok(_) => history_ok = true

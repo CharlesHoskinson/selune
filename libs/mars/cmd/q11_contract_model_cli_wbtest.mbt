@@ -369,13 +369,13 @@ test "W3-05 CLI: mandatory SoundnessRecord history rejects omitted history, shor
   @fs.write_string_to_file(p_resolved, l_resolved.to_canonical_json()) catch {
     _ => fail("write resolved")
   }
-  // (a1) check-soundness-record without --prior -> REJECTED!
+  // (a1) check-soundness-record on genesis ledger without --expected-prior-head genesis / --bootstrap-genesis -> REJECTED!
   let (rc_sr_no_prior, out_sr_no_prior) = exec_mars_inproc([
     "mars1", "check-soundness-record", "--ledger", p_empty, "--used-backend",
     "lean", "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_sr_no_prior, 1)
-  assert_true(out_sr_no_prior.contains("Q11-24/25[missing-soundness-history]"))
+  assert_true(out_sr_no_prior.contains("Q11-24/25[unpinned-genesis-rollback]"))
 
   // (a2) link-release --input without --soundness-record / --prior-ledger -> REJECTED!
   let p_graph = tmp + "/graph.json"
@@ -465,7 +465,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
   }
   let (rc1, out1) = exec_mars_inproc([
     "mars1", "link-release", "--input", p1, "--expected-contracts", p_exp,
-    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--repo-root", "../..",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..",
     "--format", "json",
   ])
   assert_eq(rc1, 1)
@@ -487,7 +488,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
   }
   let (rc2, out2) = exec_mars_inproc([
     "mars1", "link-release", "--input", p2, "--expected-contracts", p_exp,
-    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--repo-root", "../..",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..",
     "--format", "json",
   ])
   assert_eq(rc2, 1)
@@ -507,7 +509,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
   }
   let (rc3, out3) = exec_mars_inproc([
     "mars1", "link-release", "--input", p3, "--expected-contracts", p_exp,
-    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--repo-root", "../..",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..",
     "--format", "json",
   ])
   assert_eq(rc3, 1)
@@ -592,7 +595,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
     p_rw, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
     "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u_dis,
     "--expected-envelope", "witness:U=" + env_u_wit, "--soundness-record",
-    p_sr, "--prior-ledger", p_sr, "--repo-root", "../..", "--format", "json",
+    p_sr, "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
+    "--repo-root", "../..", "--format", "json",
   ])
   if rc_ok != 0 {
     host_rm_rf(tmp)
@@ -606,8 +610,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
     "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
     p_rw, "--trusted-issuer", "mars-ci-backend", "--expected-envelope", env_t,
     "--expected-envelope", env_u_dis, "--expected-envelope", env_u_wit,
-    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--repo-root", "../..",
-    "--format", "json",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--bootstrap-genesis",
+    "--repo-root", "../..", "--format", "json",
   ])
   if rc_dir != 0 {
     host_rm_rf(tmp)
@@ -621,7 +625,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
     "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
     p_rw, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
     "T=" + env_t, "--soundness-record", p_sr, "--prior-ledger", p_sr,
-    "--repo-root", "../..", "--format", "json",
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
   ])
   assert_eq(rc_miss_env, 1)
   assert_true(out_miss_env.contains("Q11[missing-expected-envelope]"))
@@ -669,8 +674,9 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
     "--trusted-receipt", p_rw, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + env_t, "--expected-envelope",
     "discharge:U=" + env_u_bad, "--expected-envelope", "witness:U=" + env_u_wit,
-    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--repo-root", "../..",
-    "--format", "json",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
   ])
   assert_eq(rc_smoke_dis, 1)
   assert_true(
@@ -714,8 +720,9 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
   let (rc_l0_noenv, out_l0_noenv) = exec_mars_inproc([
     "mars1", "link-release", "--input", p_l0_g, "--expected-contracts", p_exp,
     "--trusted-receipt", p_l0_r, "--trusted-issuer", "mars-ci-backend",
-    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--repo-root", "../..",
-    "--format", "json",
+    "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
   ])
   assert_eq(rc_l0_noenv, 1)
   assert_true(out_l0_noenv.contains("Q11[missing-expected-envelope]"))
@@ -723,7 +730,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
     "mars1", "link-release", "--input", p_l0_g, "--expected-contracts", p_exp,
     "--trusted-receipt", p_l0_r, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + env_l0_r, "--soundness-record", p_sr,
-    "--prior-ledger", p_sr, "--repo-root", "../..", "--format", "json",
+    "--prior-ledger", p_sr, "--expected-prior-head", "genesis", "--repo-root",
+    "../..", "--format", "json",
   ])
   assert_eq(rc_l0_env, 1)
   assert_true(out_l0_env.contains("Q11[dirty-receipt-rejected]:T"))
@@ -740,7 +748,8 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
     "mars-ci-backend", "--expected-envelope", "T=" + env_t,
     "--expected-envelope", "discharge:U=" + env_u_dis, "--expected-envelope",
     "witness:U=" + env_u_wit, "--soundness-record", p_sr, "--prior-ledger",
-    p_sr, "--repo-root", "../..", "--format", "json",
+    p_sr, "--expected-prior-head", "genesis", "--repo-root", "../..",
+    "--format", "json",
   ])
   assert_eq(rc_no_ec, 1)
   assert_true(out_no_ec.contains("ContractDigestMismatch"))
@@ -827,8 +836,8 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
     "mars1", "link-release", "--input", ga, "--expected-contracts", ea,
     "--trusted-receipt", ra, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + enva, "--soundness-record", p_sr,
-    "--prior-ledger", p_sr, "--output", outa, "--repo-root", "../..",
-    "--format", "json",
+    "--prior-ledger", p_sr, "--expected-prior-head", "genesis", "--output",
+    outa, "--repo-root", "../..", "--format", "json",
   ])
   if rca != 0 {
     host_rm_rf(tmp)
@@ -838,8 +847,8 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
     "mars1", "link-release", "--input", gb, "--expected-contracts", eb,
     "--trusted-receipt", rb, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + envb, "--soundness-record", p_sr,
-    "--prior-ledger", p_sr, "--output", outb, "--repo-root", "../..",
-    "--format", "json",
+    "--prior-ledger", p_sr, "--expected-prior-head", "genesis", "--output",
+    outb, "--repo-root", "../..", "--format", "json",
   ])
   if rcb != 0 {
     host_rm_rf(tmp)
@@ -871,8 +880,8 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
     "mars1", "link-release", "--input", gb, "--expected-contracts", eb,
     "--trusted-receipt", rb, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + envb, "--soundness-record", p_sr,
-    "--prior-ledger", p_sr, "--verify-receipt", outa, "--repo-root", "../..",
-    "--format", "json",
+    "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
+    "--verify-receipt", outa, "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_reuse, 1)
   assert_true(out_reuse.contains("\"receipt_validation\":{\"ok\":false"))
@@ -980,7 +989,8 @@ test "W3-02 CLI: exact BigInt witness evaluation rejects Int64::MAX+1, x+1<0, an
     p_rw_bad, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
     "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u,
     "--expected-envelope", "witness:U=" + env_w_bad, "--soundness-record",
-    p_sr, "--prior-ledger", p_sr, "--repo-root", "../..", "--format", "json",
+    p_sr, "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
+    "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_ovf, 1)
   assert_true(
@@ -1011,12 +1021,199 @@ test "W3-02 CLI: exact BigInt witness evaluation rejects Int64::MAX+1, x+1<0, an
     p_rw_good, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
     "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u,
     "--expected-envelope", "witness:U=" + env_w_good, "--soundness-record",
-    p_sr, "--prior-ledger", p_sr, "--repo-root", "../..", "--format", "json",
+    p_sr, "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
+    "--repo-root", "../..", "--format", "json",
   ])
   if rc_good != 0 {
     host_rm_rf(tmp)
     fail("W3-02 CLI honest witness failed: " + out_good)
   }
   assert_true(out_good.contains("\"verdict\":\"passed\""))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W3-05 r3 CLI: tracked repo anchor + --expected-prior-head reject dual-genesis rollback and accept explicit genesis bootstrap and pinned appended resolution" {
+  let tmp = match host_mkdtemp("mars-w305-r3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let valid_tree = "1111111122222222333333334444444455555555"
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let l_open = l0.append(
+    entry_id="SR-LEAN-R3-1",
+    kind=@ev.Q,
+    backend="lean",
+    status=@ev.Open,
+    reviewer_model_family="openai-gpt",
+    summary="Open Lean fault for W3-05 r3",
+    tree_oid=valid_tree,
+    created_at="2026-12-19T12:00:00Z",
+  ).unwrap()
+  let l_resolved = l_open.append(
+    entry_id="SR-LEAN-R3-1-RES",
+    kind=@ev.Q,
+    backend="lean",
+    status=@ev.Resolved,
+    resolves_entry_id="SR-LEAN-R3-1",
+    reviewer_model_family="anthropic-claude",
+    summary="Resolved Lean fault for W3-05 r3",
+    tree_oid=valid_tree,
+    created_at="2026-12-19T13:00:00Z",
+  ).unwrap()
+
+  // Confirm tracked repo anchor spec/soundness_record.anchor.json exists and is canonical genesis
+  let anchor_raw = @fs.read_file_to_string("../../spec/soundness_record.anchor.json") catch {
+    _ => fail("missing tracked spec/soundness_record.anchor.json")
+  }
+  let anchor_parsed = @ev.parse_soundness_record_json(anchor_raw).unwrap()
+  assert_eq(anchor_parsed.head_sha256, "genesis")
+  assert_eq(anchor_parsed.entries.length(), 0)
+
+  let p_empty = tmp + "/empty.json"
+  let p_open = tmp + "/open.json"
+  let p_resolved = tmp + "/resolved.json"
+  @fs.write_string_to_file(p_empty, l0.to_canonical_json()) catch { _ => fail("write empty") }
+  @fs.write_string_to_file(p_open, l_open.to_canonical_json()) catch { _ => fail("write open") }
+  @fs.write_string_to_file(p_resolved, l_resolved.to_canonical_json()) catch { _ => fail("write resolved") }
+
+  // (a) Replacing BOTH --prior-ledger and --soundness-record with genesis while open_fault_head is pinned -> REJECTED!
+  let (rc_a_link, out_a_link) = exec_mars_inproc([
+    "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
+    p_empty, "--soundness-record", p_empty, "--expected-prior-head",
+    l_open.head_sha256, "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_a_link, 1)
+  assert_true(out_a_link.contains("Q11-24/25[prior-head-mismatch]"))
+
+  let (rc_a_sr, out_a_sr) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_empty, "--ledger", p_empty,
+    "--expected-prior-head", l_open.head_sha256, "--used-backend", "lean",
+    "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_a_sr, 1)
+  assert_true(out_a_sr.contains("Q11-24/25[prior-head-mismatch]"))
+
+  // (b) Omitting --expected-prior-head / --bootstrap-genesis when BOTH files are genesis -> REJECTED!
+  let (rc_b_link, out_b_link) = exec_mars_inproc([
+    "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
+    p_empty, "--soundness-record", p_empty, "--repo-root", "../..", "--format",
+    "json",
+  ])
+  assert_eq(rc_b_link, 1)
+  assert_true(out_b_link.contains("Q11-24/25[unpinned-genesis-rollback]"))
+
+  let (rc_b_sr, out_b_sr) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_empty, "--ledger", p_empty,
+    "--used-backend", "lean", "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_b_sr, 1)
+  assert_true(out_b_sr.contains("Q11-24/25[unpinned-genesis-rollback]"))
+
+  // (c) Explicit genesis bootstrap with --expected-prior-head genesis matching tracked anchor -> ACCEPTED!
+  let (rc_c_link, out_c_link) = exec_mars_inproc([
+    "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
+    p_empty, "--soundness-record", p_empty, "--expected-prior-head", "genesis",
+    "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_c_link != 0 {
+    host_rm_rf(tmp)
+    fail("W3-05 explicit genesis bootstrap link-release failed: " + out_c_link)
+  }
+  assert_true(out_c_link.contains("\"verdict\":\"passed\""))
+
+  let (rc_c_sr, out_c_sr) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_empty, "--ledger", p_empty,
+    "--expected-prior-head", "genesis", "--used-backend", "lean", "--repo-root",
+    "../..", "--format", "json",
+  ])
+  if rc_c_sr != 0 {
+    host_rm_rf(tmp)
+    fail("W3-05 explicit genesis bootstrap check-soundness-record failed: " + out_c_sr)
+  }
+  assert_true(out_c_sr.contains("\"ok\":true"))
+
+  // (d) Legitimate appended resolution with --expected-prior-head <open_fault_head> -> ACCEPTED!
+  let (rc_d_link, out_d_link) = exec_mars_inproc([
+    "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
+    p_open, "--soundness-record", p_resolved, "--expected-prior-head",
+    l_open.head_sha256, "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_d_link != 0 {
+    host_rm_rf(tmp)
+    fail("W3-05 pinned appended resolution link-release failed: " + out_d_link)
+  }
+  assert_true(out_d_link.contains("\"verdict\":\"passed\""))
+
+  let (rc_d_sr, out_d_sr) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_open, "--ledger",
+    p_resolved, "--expected-prior-head", l_open.head_sha256, "--used-backend",
+    "lean", "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_d_sr != 0 {
+    host_rm_rf(tmp)
+    fail("W3-05 pinned appended resolution check-soundness-record failed: " + out_d_sr)
+  }
+  assert_true(out_d_sr.contains("\"ok\":true"))
+
+  // (e) Advanced tracked repo anchor rejects even --expected-prior-head genesis rollback!
+  let sub_repo = tmp + "/adv_repo"
+  assert_true(host_mkdir_p(sub_repo + "/spec"))
+  @fs.write_string_to_file(
+    sub_repo + "/spec/soundness_record.anchor.json",
+    l_open.to_canonical_json(),
+  ) catch {
+    _ => fail("write adv anchor")
+  }
+  let git_out = tmp + "/git.out"
+  let git_err = tmp + "/git.err"
+  assert_eq(
+    host_run_cmd(["git", "init", "-q"], sub_repo, [], git_out, git_err),
+    0,
+  )
+  ignore(
+    host_run_cmd(
+      ["git", "config", "user.name", "Test"],
+      sub_repo,
+      [],
+      git_out,
+      git_err,
+    ),
+  )
+  ignore(
+    host_run_cmd(
+      ["git", "config", "user.email", "test@example.com"],
+      sub_repo,
+      [],
+      git_out,
+      git_err,
+    ),
+  )
+  ignore(
+    host_run_cmd(
+      ["git", "add", "spec/soundness_record.anchor.json"],
+      sub_repo,
+      [],
+      git_out,
+      git_err,
+    ),
+  )
+  assert_eq(
+    host_run_cmd(
+      ["git", "commit", "-q", "-m", "anchor"],
+      sub_repo,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  let (rc_e, out_e) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_empty, "--ledger", p_empty,
+    "--expected-prior-head", "genesis", "--used-backend", "lean", "--repo-root",
+    sub_repo, "--format", "json",
+  ])
+  assert_eq(rc_e, 1)
+  assert_true(out_e.contains("Q11-24/25[prior-anchor-mismatch]"))
   host_rm_rf(tmp)
 }
