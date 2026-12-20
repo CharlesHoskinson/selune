@@ -4,10 +4,10 @@
 - **Task:** `T17-provisional-rc-integration` (single integration owner: `cell-platform`)
 - **Host / Label:** `host=tyr provisional` (per `NIGHT-RUN.md`)
 - **Release Credit Claimed:** **NO** (`release_credit_claimed: false`, `tag_created: false`, `git_push_performed: false`)
-- **Base Integration Commit:** `a6cd75dea910449284fcd3dd6dc7cffd00ac62d1`
-- **Base Integration Tree:** `024ac558809c5675967c8c13d0eccbf3cefc980f`
-- **Evidence Scope:** `scoped_to_commit=a6cd75dea910449284fcd3dd6dc7cffd00ac62d1`, `scoped_to_tree=024ac558809c5675967c8c13d0eccbf3cefc980f`, `post_scope_commits_excluded=true`, `dirty_count=0`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 83861a1e87c656cb2a48b978945cb76c56cbe7d9f299b353877596e7f7389371`)
+- **Base Integration Commit:** `4cdeb493a5964c18a31f886b8d1fced0dbead1b2`
+- **Base Integration Tree:** `f5c726c1de152f6febeef24a48a6a20532ed1feb`
+- **Evidence Scope:** `scoped_to_commit=4cdeb493a5964c18a31f886b8d1fced0dbead1b2`, `scoped_to_tree=f5c726c1de152f6febeef24a48a6a20532ed1feb`, `post_scope_commits_excluded=true`, `dirty_count=0`
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: ab4fed797bd2a35f6613a40206f6cd3cc5c49933e77fbb8a8b71eaf98fef7841`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 
@@ -17,7 +17,7 @@
 
 ## 1. Integrated Git Lineage & Frozen-Path Integrity
 
-All five wave milestone refs and all Wave 4 implementation and round-2 hardening commits (`T14`–`T17`, `W4-01`–`W4-10`) are verified ancestors of base commit `a6cd75de`:
+All five wave milestone refs and all Wave 4 implementation and round-2/round-3 hardening commits (`T14`–`T17`, `W4-01`–`W4-11`) are verified ancestors of base commit `4cdeb493`:
 
 | Ref / Task | Commit SHA | Tree OID |
 |---|---|---|
@@ -29,7 +29,7 @@ All five wave milestone refs and all Wave 4 implementation and round-2 hardening
 | Wave 4 `T14` (`T14-v1-scope-freeze-and-noncrypto`) | `c9b5ec4563a8b3d4ad301bb4b8a378b3840c654f` | `1dc9c6353834ff8391260dd5143230d7a512adb0` |
 | Wave 4 `T15` (`T15-jasmin-rewrite-lane`) | `e414bff6e508972e476e01f5e5024541e0a4546e` | `fef22470a073f8e4ee5d454b403ee8151bc12727` |
 | Wave 4 `T16` (`T16-formal-qa-suite`) | `32b472217c4877ab6aacdd52d00210159a528ae9` | `76f2882aeb0b9136c02d193a683ed79729dcb914` |
-| Wave 4 Round 2 Base (`sf-v1/silverfire-v1` + `W4-01..W4-10` + Quint refresh) | `a6cd75dea910449284fcd3dd6dc7cffd00ac62d1` | `024ac558809c5675967c8c13d0eccbf3cefc980f` |
+| Wave 4 Round 3 Base (`sf-v1/silverfire-v1` + `W4-02..W4-08` + Quint refresh) | `4cdeb493a5964c18a31f886b8d1fced0dbead1b2` | `f5c726c1de152f6febeef24a48a6a20532ed1feb` |
 
 ### Frozen Paths (Zero Diff Since `refs/sf-v1/spec-freeze`)
 
@@ -64,7 +64,7 @@ All emitted `verdict` values in the manifest and gate receipt use exclusively th
 | `mars check spec/SILVERFIRE.mars --fresh` | `1` | `failed` | Expected frozen failure: `MARS-E091` (Q14-19 missing versioned TrustCatalog import; tracked under `OWN-FROZEN-SPEC-01`) |
 | `drwatt --root . validate` | `0` | `passed` | `Validated 333 requirements.` (`drwatt 0.3.0`) |
 | `openspec validate silverfire-v1-0-0 --strict --no-interactive` | `0` | `passed` | `Change 'silverfire-v1-0-0' is valid` (`openspec 2.2.0`) |
-| `SELUNE_WARDEN_SCRATCH_DIR=/dev/shm ./bin/selune warden gate` | `0` | `passed` | `critical=0 high=0 medium=6 improvement=0` (`cag_ids=36/36`, `cag_receipts=31/31`, `mars_pins=885/885`, `mirrors=4/4`; `LEAD-2026-12-19-01`) |
+| `SELUNE_WARDEN_SCRATCH_DIR=/dev/shm ./bin/selune warden gate` | `0` | `passed` | `critical=0 high=0 medium=8 improvement=0` (`cag_ids=36/36`, `cag_receipts=31/31`, `mars_pins=885/885`, `mirrors=4/4`; `LEAD-2026-12-19-01`) |
 
 ### Honest `./bin/selune hygiene` Subgate Breakdown
 
@@ -114,7 +114,7 @@ Run the fail-closed verifier (read-only, zero Python; `--verify` requires indepe
 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \
 node docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs \
   --verify \
-  --approved-base a6cd75dea910449284fcd3dd6dc7cffd00ac62d1 \
+  --approved-base 4cdeb493a5964c18a31f886b8d1fced0dbead1b2 \
   --approved-run-id sf-v1-SF-20 \
   --live-tools --selftest
 ```
@@ -124,7 +124,7 @@ To regenerate all 10 live `silverfire-tool-result-record/1` evidence files for a
 ```bash
 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \
 node docs/coordinator/silverfire-v1-provisional-rc/generate_tool_records.mjs \
-  --base-commit a6cd75dea910449284fcd3dd6dc7cffd00ac62d1 \
+  --base-commit 4cdeb493a5964c18a31f886b8d1fced0dbead1b2 \
   --run-id sf-v1-SF-20 \
   --out-dir docs/evidence/silverfire-v1-provisional-rc/installed-tools
 ```

@@ -3,7 +3,7 @@
   "run_id": "sf-v1-SF-20",
   "task_id": "T17-provisional-rc-integration",
   "integration_owner_cell": "cell-platform",
-  "generated_utc": "2026-12-20T08:30:00Z",
+  "generated_utc": "2026-12-20T10:42:00Z",
   "provisional_rc": true,
   "release_credit_claimed": false,
   "tag_created": false,
@@ -11,11 +11,11 @@
   "provisional_host_label": "host=tyr provisional",
   "integration_verdict": "passed",
   "release_credit_verdict": "unknown",
-  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
-  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "base_integration_commit": "4cdeb493a5964c18a31f886b8d1fced0dbead1b2",
+  "base_integration_tree": "f5c726c1de152f6febeef24a48a6a20532ed1feb",
   "evidence_scope": {
-    "scoped_to_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
-    "scoped_to_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+    "scoped_to_commit": "4cdeb493a5964c18a31f886b8d1fced0dbead1b2",
+    "scoped_to_tree": "f5c726c1de152f6febeef24a48a6a20532ed1feb",
     "post_scope_commits_excluded": true
   },
   "wave_refs": {
@@ -232,7 +232,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/moon-prove.result.json",
-      "evidence_sha256": "0c5817b01d1c0bda72e3a4e128a0508ffafc114b0056272eb840347b0e06710a",
+      "evidence_sha256": "c23d21479bc36290a921621e41b489eaadaf3255350c3011b8095a21430811c1",
       "evidence_note": "Bound silverfire-tool-result-record/1: live moon prove --frozen --deny-warn on examples/silverfire-noncrypto/checksum.mbt (6 goals proved)"
     },
     {
@@ -242,7 +242,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/quint.result.json",
-      "evidence_sha256": "1f4c8e73ea9567f58c5358ce590df2c0957fcece3870cf2a59a456f9153f7b87",
+      "evidence_sha256": "c541609613f8635e258b67fc79957b234a8935c93a82b9b67122f8c3e2aeedcb",
       "evidence_note": "Bound silverfire-tool-result-record/1: live quint run --backend=rust --invariant=inv_all on libs/mars/spec/v1_scope_freeze.qnt ([ok])"
     },
     {
@@ -252,17 +252,17 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/lean4.result.json",
-      "evidence_sha256": "c20f9154f7e11393b1beca53fe71d0b1f6ceca42c548c06cc4eb1da464d541a7",
+      "evidence_sha256": "d4cbfbd14885551d8ee639d0e375c867b184b7495ee6a918fd7c782dae8004aa",
       "evidence_note": "Bound silverfire-tool-result-record/1: live elan run leanprover/lean4:v4.36.0 lean -DwarningAsError=true on libs/mars/lean/V1ScopeFreezeProofs.lean"
     },
     {
       "tool": "mars",
-      "version": "libs/mars native MoonBit 1.1 compiler (commit a6cd75de)",
+      "version": "libs/mars native MoonBit 1.1 compiler (commit 4cdeb493)",
       "installed": true,
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/mars.result.json",
-      "evidence_sha256": "9590299a5a278f05f19739aff2ee1cc838228d7449c65bd82328be3ac65e31f6",
+      "evidence_sha256": "1a2b326bc329f64c138d5b824743efe2a0dba98dde6952596c9a4516eb301271",
       "evidence_note": "Bound silverfire-tool-result-record/1: live frozen release mars1 check examples/silverfire-noncrypto/obligations.mars --fresh (diagnostics=0 stale_sources=0)"
     },
     {
@@ -272,7 +272,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/drwatt.result.json",
-      "evidence_sha256": "8368a3bcf8bfb92e8327004548ca486cd0dca92b6e19b87ea2d4e89eb4a21e6d",
+      "evidence_sha256": "c6d927c182ee8130e8567dfdde45187d1b70e12344c63133f75568ea4b09c3fe",
       "evidence_note": "Bound silverfire-tool-result-record/1: live drwatt --root . validate on requirements.json (Validated 333 requirements.)"
     },
     {
@@ -282,7 +282,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/openspec.result.json",
-      "evidence_sha256": "7de8d67d31443635cde42023e136603beb933c98bc2a4240cfd0a27bf610dd60",
+      "evidence_sha256": "711d933d1be9f000b38074a65e52132c5c28680daf49c3683f2ff9c96ebff304",
       "evidence_note": "Bound silverfire-tool-result-record/1: live openspec validate silverfire-v1-0-0 --strict --no-interactive"
     },
     {
@@ -292,7 +292,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/z3.result.json",
-      "evidence_sha256": "263b40a3e2d336f8e392495caf2c1de891c09611f4ef14e55c1e3d648f770356",
+      "evidence_sha256": "855604ff84a0c79fc4b4ce82d50f39d6361ee47b60c74fdb24eccbffb2da65a3",
       "evidence_note": "Bound silverfire-tool-result-record/1: live z3 -smt2 proofs/jasmin/smt/noncrypto_checksum_equiv.smt2 (unsat)"
     },
     {
@@ -302,7 +302,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/cvc5.result.json",
-      "evidence_sha256": "2e7382905fe80529c54bf7bc2a110de0d11cd9a6d2649b90d6026bde04bba3ee",
+      "evidence_sha256": "9079bc4c70813a2dcfed9eec313deddc05ed9dec2c033b69c75d696061342ff7",
       "evidence_note": "Bound silverfire-tool-result-record/1: live cvc5 --lang smt2 proofs/jasmin/smt/noncrypto_checksum_equiv.smt2 (unsat)"
     },
     {
@@ -312,7 +312,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/bitwuzla.result.json",
-      "evidence_sha256": "51b7daf947a60a23865916e4ac594dd85f4d86d1430e637bb25752c938adb810",
+      "evidence_sha256": "38fdc5a79d8fe9902fe18d2ffd458110fc41a2f2905ae044772dfa887eec3df4",
       "evidence_note": "Bound silverfire-tool-result-record/1: live bitwuzla proofs/jasmin/smt/noncrypto_checksum_equiv.smt2 (unsat)"
     },
     {
@@ -322,7 +322,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/cbmc.result.json",
-      "evidence_sha256": "d331107839a614a01793deb798d4000c952edc9923e5ea5b3e0bb942247ec5ab",
+      "evidence_sha256": "6e0bae4cd1b42e4909c8d7c1401086b0b51c506e952e300fb363fd15902efbbb",
       "evidence_note": "Bound silverfire-tool-result-record/1: live cbmc --bitwuzla on libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c (VERIFICATION SUCCESSFUL)"
     }
   ],

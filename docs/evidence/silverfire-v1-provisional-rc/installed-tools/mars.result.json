@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "mars",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
-  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "base_integration_commit": "4cdeb493a5964c18a31f886b8d1fced0dbead1b2",
+  "base_integration_tree": "f5c726c1de152f6febeef24a48a6a20532ed1feb",
   "executable": "mars1",
   "command": [
     "mars1",
@@ -17,5 +17,5 @@
   "verdict": "passed",
   "release_credit": false,
   "output_excerpt": "OK module=SilverfireNonCrypto rows=5 diagnostics=0 stale_sources=0",
-  "record_sha256": "f27cc9fe6dbcd24f7158ec1a1a581663ebf3d3a2101da7ede876fb4d54970409"
+  "record_sha256": "4c16b1273c97231b42d69c8cb8ef8e93ae97fb166afc7420b8ff702c0fcaae59"
 }

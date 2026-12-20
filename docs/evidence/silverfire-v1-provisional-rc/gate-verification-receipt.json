@@ -2,22 +2,22 @@
   "schema": "silverfire-provisional-rc-gate-receipt/1",
   "run_id": "sf-v1-SF-20",
   "task_id": "T17-provisional-rc-integration",
-  "measured_utc": "2026-12-20T08:30:00Z",
+  "measured_utc": "2026-12-20T10:42:00Z",
   "provisional_rc": true,
   "release_credit_claimed": false,
   "release_credit_verdict": "unknown",
   "tag_created": false,
   "provisional_host_label": "host=tyr provisional",
-  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
-  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "base_integration_commit": "4cdeb493a5964c18a31f886b8d1fced0dbead1b2",
+  "base_integration_tree": "f5c726c1de152f6febeef24a48a6a20532ed1feb",
   "dirty_count": 0,
   "evidence_scope": {
-    "scoped_to_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
-    "scoped_to_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+    "scoped_to_commit": "4cdeb493a5964c18a31f886b8d1fced0dbead1b2",
+    "scoped_to_tree": "f5c726c1de152f6febeef24a48a6a20532ed1feb",
     "post_scope_commits_excluded": true
   },
   "manifest_path": "docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json",
-  "manifest_sha256": "83861a1e87c656cb2a48b978945cb76c56cbe7d9f299b353877596e7f7389371",
+  "manifest_sha256": "ab4fed797bd2a35f6613a40206f6cd3cc5c49933e77fbb8a8b71eaf98fef7841",
   "mars_fresh_checks": [
     {
       "ledger": "libs/coordinator/obligations.mars",
@@ -103,7 +103,7 @@
     "dirty_count": 0,
     "critical": 0,
     "high": 0,
-    "medium": 6,
+    "medium": 8,
     "improvement": 0,
     "cag_ids": "36/36(id-only)",
     "cag_receipts": "31/31",
@@ -113,7 +113,7 @@
       {
         "id": "WD-KG-001",
         "severity": "MEDIUM",
-        "summary": "graphify-out/GRAPH_REPORT.md built at 722612e7 != latest structural commit 45dce6d0ca46"
+        "summary": "graphify-out/GRAPH_REPORT.md built at 722612e7 != latest structural commit 1b086aa6e4db"
       },
       {
         "id": "WD-GIT-001",
@@ -123,12 +123,12 @@
       {
         "id": "WD-MBTI-001",
         "severity": "MEDIUM",
-        "summary": "4 mtime-newer MoonBit source files vs pkg.generated.mbti (libs/mars/cmd, libs/adapter/dbos/cmd, libs/coordinator/cmd, libs/silverfire_mt)"
+        "summary": "6 mtime-newer MoonBit source files vs pkg.generated.mbti (libs/mars/cmd, libs/adapter/dbos/cmd, libs/coordinator/cmd, libs/formal_bridge, libs/silverfire_mt, libs/crypto_jasmin/rewrite_gate)"
       }
     ],
     "exit_code": 0,
     "verdict": "passed",
-    "output_excerpt": "WARDEN GATE PASS (strict=false, scope=all) — critical=0 high=0 medium=6 improvement=0 [cag_ids=36/36(id-only) cag_receipts=31/31 mars_pins=885/885 mirrors=4/4]"
+    "output_excerpt": "WARDEN GATE PASS (strict=false, scope=all) — critical=0 high=0 medium=8 improvement=0 [cag_ids=36/36(id-only) cag_receipts=31/31 mars_pins=885/885 mirrors=4/4]"
   },
   "hygiene_breakdown": {
     "command": "SELUNE_WARDEN_SCRATCH_DIR=/dev/shm ./bin/selune hygiene (subgates measured individually against worktree without polluting _build)",
