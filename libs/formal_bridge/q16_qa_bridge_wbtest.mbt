@@ -36,14 +36,15 @@ fn q16_fb_neg_diag(tool : String) -> String {
     "lean4" => "qa/lean4/negative.lean:4:0: error: MARS NEG: forbidden sorryAx"
     "mars" =>
       "<input>:1:1: error[MARS-E091]: Q14-19: obligation ledger 'SilverfireV1' must import a versioned TrustCatalog by name and sha256 digest"
-    "drwatt" => "SEL-001: statement must match a supported EARS sentence"
+    "drwatt" =>
+      "Reason: SEL-001: statement must match a supported EARS sentence"
     "openspec" =>
-      "[ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
+      "\u2717 [ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
     "z3" => "(error \"line 34 column 10: check annotation that says unsat\")"
     "cvc5" => "(error \"Expected result unsat but got sat\")"
     "bitwuzla" =>
       "[error] qa/bitwuzla/negative.smt2:34:11: 'sat' but status is 'unsat'"
-    "cbmc" => "VERIFICATION FAILED"
+    "cbmc" => "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED"
     _ => "TOOL-NEG-DIAG"
   }
 }
@@ -499,4 +500,64 @@ test "W4-08 fu2 formal_bridge: reject Astra OpenSpec ScenarioUnrelated, Moon Fai
       .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
     )
   }
+}
+
+///|
+test "W4-08 fu3 formal_bridge: require complete normalized diagnostic equality with zero substring matching" {
+  let tree = q16_fb_tree40("9")
+
+  let probe_pair = fn(
+    tool_id : String,
+    exp_diag : String,
+    obs_diag : String,
+  ) -> Q16BridgeValidationReport {
+    let m = q16_fb_valid_manifest(tree)
+    for i in 0..<m.installed_tool_controls.length() {
+      if m.installed_tool_controls[i].tool_id == tool_id &&
+        m.installed_tool_controls[i].control_kind == "negative" {
+        m.installed_tool_controls[i] = {
+          ..m.installed_tool_controls[i],
+          expected_diagnostic: exp_diag,
+          diagnostic_excerpt: obs_diag,
+        }
+      }
+    }
+    validate_q16_qa_manifest(m, tree, 0)
+  }
+
+  let mismatch_pairs : Array[(String, String, String)] = [
+    ("moon-prove", "Failed goals: 1", "Failed goals: 10"),
+    ("moon-prove", "Failed goals: 2", "Failed goals: 20"),
+    (
+      "cbmc",
+      "VERIFICATION FAILED",
+      "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED",
+    ),
+    (
+      "quint",
+      "[violation] Found an issue",
+      "[violation] Found an issue (29ms at 34 traces/second).",
+    ),
+  ]
+
+  for triple in mismatch_pairs {
+    let (tool_id, exp_diag, obs_diag) = triple
+    let rep = probe_pair(tool_id, exp_diag, obs_diag)
+    assert_false(rep.ok)
+    assert_eq(rep.installed_tools_covered, 9)
+    assert_true(
+      rep.reasons
+      .iter()
+      .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+    )
+  }
+
+  // Positive: complete normalized equality passes (whitespace-normalized)
+  let rep_ok = probe_pair(
+    "quint",
+    "[violation] Found an issue (29ms at 34 traces/second).",
+    "  [violation]  Found   an issue (29ms at 34 traces/second).  ",
+  )
+  assert_true(rep_ok.ok)
+  assert_eq(rep_ok.installed_tools_covered, 10)
 }

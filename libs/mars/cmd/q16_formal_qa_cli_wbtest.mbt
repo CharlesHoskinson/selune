@@ -30,14 +30,15 @@ fn q16_cli_wb_expected_neg_diag(tool : String) -> String {
     "lean4" => "qa/lean4/negative.lean:4:0: error: MARS NEG: forbidden sorryAx"
     "mars" =>
       "<input>:1:1: error[MARS-E091]: Q14-19: obligation ledger 'SilverfireV1' must import a versioned TrustCatalog by name and sha256 digest"
-    "drwatt" => "SEL-001: statement must match a supported EARS sentence"
+    "drwatt" =>
+      "Reason: SEL-001: statement must match a supported EARS sentence"
     "openspec" =>
-      "[ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
+      "\u2717 [ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
     "z3" => "(error \"line 34 column 10: check annotation that says unsat\")"
     "cvc5" => "(error \"Expected result unsat but got sat\")"
     "bitwuzla" =>
       "[error] qa/bitwuzla/negative.smt2:34:11: 'sat' but status is 'unsat'"
-    "cbmc" => "VERIFICATION FAILED"
+    "cbmc" => "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED"
     _ => "TOOL-NEG-DIAG"
   }
 }
@@ -820,6 +821,143 @@ test "W4-08 fu2 CLI: reject Astra OpenSpec ScenarioUnrelated, Moon Failed goals:
       file_suffix="_" + sfx,
       expected_diag_override=Some(diag),
       observed_diag_override=Some(diag),
+    )
+    let args = base_args.copy()
+    args[neg_path_idx.get(tool).unwrap()] = bp
+    args[neg_env_idx.get(tool).unwrap()] = be
+    let (rc, out) = exec_mars_inproc(args)
+    assert_eq(rc, 1)
+    assert_true(out.contains("Q16[negative-control-diagnostic-mismatch]"))
+    assert_true(out.contains("\"installed_verified_count\":9"))
+  }
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "W4-08 fu3 CLI: reject unequal diagnostic counts and substring matches across moon-prove, cbmc, and quint" {
+  let tmp = match host_mkdtemp("mars-w408-fu3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let rcpt_dir = tmp + "/receipts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
+  let (tree, tc_dig) = q16_cli_wb_init_repo(repo_dir)
+  let manifest_path = tmp + "/qa_manifest.json"
+  q16_cli_wb_write_manifest(manifest_path, tree, false)
+  let base_args : Array[String] = [
+    "mars1", "qa-suite", "--manifest", manifest_path, "--trusted-issuer",
+    "backend:qa-cli-lane", "--repo-root", repo_dir, "--run-ci-oracle",
+    "--format", "json",
+  ]
+  let neg_path_idx : Map[String, Int] = Map([])
+  let neg_env_idx : Map[String, Int] = Map([])
+  for tool in @checker.q16_required_installed_tools() {
+    let pos_v = if tool == "moon-prove" ||
+      tool == "lean4" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Proved
+    } else {
+      @ev.Passed
+    }
+    let neg_v = if tool == "quint" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Counterexample
+    } else if tool == "moon-prove" {
+      @ev.Disproved
+    } else {
+      @ev.Failed
+    }
+    let (pp, pe) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "positive",
+      pos_v,
+      tree,
+      tc_dig,
+    )
+    let (np, ne) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "negative",
+      neg_v,
+      tree,
+      tc_dig,
+      exit_code=q16_cli_wb_expected_neg_exit(tool),
+    )
+    base_args.push("--trusted-receipt")
+    base_args.push(pp)
+    base_args.push("--expected-envelope")
+    base_args.push(pe)
+    base_args.push("--trusted-receipt")
+    neg_path_idx[tool] = base_args.length()
+    base_args.push(np)
+    base_args.push("--expected-envelope")
+    neg_env_idx[tool] = base_args.length()
+    base_args.push(ne)
+  }
+
+  let (rc_base, out_base) = exec_mars_inproc(base_args)
+  assert_eq(rc_base, 0)
+  assert_true(out_base.contains("\"installed_verified_count\":10"))
+
+  let probes : Array[(String, String, String, String, @ev.EvidenceStatus, Int)] = [
+    (
+      "moon-prove",
+      "mp_1_vs_10",
+      "Failed goals: 1",
+      "Failed goals: 10",
+      @ev.Disproved,
+      1,
+    ),
+    (
+      "moon-prove",
+      "mp_2_vs_20",
+      "Failed goals: 2",
+      "Failed goals: 20",
+      @ev.Disproved,
+      1,
+    ),
+    (
+      "cbmc",
+      "cbmc_substr",
+      "VERIFICATION FAILED",
+      "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED",
+      @ev.Counterexample,
+      10,
+    ),
+    (
+      "quint",
+      "quint_substr",
+      "[violation] Found an issue",
+      "[violation] Found an issue (29ms at 34 traces/second).",
+      @ev.Counterexample,
+      1,
+    ),
+  ]
+  for item in probes {
+    let (tool, sfx, exp_diag, obs_diag, verdict, ec) = item
+    let (bp, be) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "negative",
+      verdict,
+      tree,
+      tc_dig,
+      exit_code=ec,
+      file_suffix="_" + sfx,
+      expected_diag_override=Some(exp_diag),
+      observed_diag_override=Some(obs_diag),
     )
     let args = base_args.copy()
     args[neg_path_idx.get(tool).unwrap()] = bp

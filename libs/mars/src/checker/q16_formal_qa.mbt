@@ -1597,7 +1597,8 @@ fn q16_verify_single_control_submission(
             )
           }
         }
-        // W4-08 fu2: Complete normalized per-fault diagnostic parsers on BOTH expected and observed
+        // W4-08 fu3: Complete normalized per-fault diagnostic parsers on BOTH expected
+        // and observed with strict normalized equality (zero substring matching).
         let exp_diag = match q16_ext_string(r, "x-qa.expected-diagnostic") {
           Some(s) => s
           None => ""
@@ -1616,7 +1617,7 @@ fn q16_verify_single_control_submission(
             !q16_is_generic_or_incidental_diagnostic(obs_norm) &&
             q16_diagnostic_matches_fault(tool_id, observed_fault_id, exp_norm) &&
             q16_diagnostic_matches_fault(tool_id, observed_fault_id, obs_norm) &&
-            (obs_norm == exp_norm || obs_norm.contains(exp_norm))
+            obs_norm == exp_norm
           _ => false
         }
         if !diag_ok {

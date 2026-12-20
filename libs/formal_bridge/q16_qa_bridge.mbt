@@ -1497,7 +1497,7 @@ pub fn validate_q16_control_record(
           record.fault_id,
           obs_norm,
         ) &&
-        (obs_norm == exp_norm || obs_norm.contains(exp_norm))
+        obs_norm == exp_norm
       _ => false
     }
     if !diag_ok {

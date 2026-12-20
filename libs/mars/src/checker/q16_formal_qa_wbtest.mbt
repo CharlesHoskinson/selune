@@ -73,14 +73,15 @@ fn q16_wb_expected_neg_diag(tool_id : String) -> String {
     "lean4" => "qa/lean4/negative.lean:4:0: error: MARS NEG: forbidden sorryAx"
     "mars" =>
       "<input>:1:1: error[MARS-E091]: Q14-19: obligation ledger 'SilverfireV1' must import a versioned TrustCatalog by name and sha256 digest"
-    "drwatt" => "SEL-001: statement must match a supported EARS sentence"
+    "drwatt" =>
+      "Reason: SEL-001: statement must match a supported EARS sentence"
     "openspec" =>
-      "[ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
+      "\u2717 [ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
     "z3" => "(error \"line 34 column 10: check annotation that says unsat\")"
     "cvc5" => "(error \"Expected result unsat but got sat\")"
     "bitwuzla" =>
       "[error] qa/bitwuzla/negative.smt2:34:11: 'sat' but status is 'unsat'"
-    "cbmc" => "VERIFICATION FAILED"
+    "cbmc" => "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED"
     _ => "TOOL-NEG-DIAG"
   }
 }
@@ -1507,4 +1508,96 @@ test "W4-08 fu2: reject Astra OpenSpec ScenarioUnrelated, Moon Failed goals: 0, 
       .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
     )
   }
+}
+
+///|
+test "W4-08 fu3 pure: require complete normalized diagnostic equality with zero substring matching" {
+  let (_, gv, att) = q16_wb_make_verifier()
+  let tree = q16_wb_tree40("9")
+  let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-w408-fu3")
+
+  let probe_pair = fn(
+    tool_id : String,
+    exp_diag : String,
+    obs_diag : String,
+    verdict : @ev.EvidenceStatus,
+  ) -> Q16FormalQaReport {
+    let (subs, rs) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+    let ec = if tool_id == "cbmc" { 10 } else { 1 }
+    let (rb, re) = q16_wb_make_control_receipt(
+      tool_id,
+      "negative",
+      verdict,
+      tree,
+      tc_digest,
+      rs,
+      exit_code=ec,
+      expected_exit_override=Some(ec),
+      expected_diag_override=Some(exp_diag),
+      observed_diag_override=Some(obs_diag),
+    )
+    for idx in 0..<subs.length() {
+      if subs[idx].tool_id == tool_id && subs[idx].control_kind == "negative" {
+        subs[idx] = {
+          tool_id,
+          control_kind: "negative",
+          receipt_bytes: rb,
+          expected_envelope_sha256: re,
+        }
+      }
+    }
+    evaluate_q16_formal_qa_suite(
+      subs,
+      q16_wb_honest_uninstalled_claims(),
+      gv,
+      att,
+      expected_tree_oid=tree,
+      expected_dirty_count=0,
+      expected_toolchain_digest=tc_digest,
+      read_store=Some(rs),
+      run_ci_oracle=true,
+    )
+  }
+
+  let mismatch_pairs : Array[(String, String, String, @ev.EvidenceStatus)] = [
+    // Astra's exact W4-08 fu2 reproducer: "Failed goals: 1" vs "Failed goals: 10"
+    ("moon-prove", "Failed goals: 1", "Failed goals: 10", @ev.Disproved),
+    ("moon-prove", "Failed goals: 2", "Failed goals: 20", @ev.Disproved),
+    // Prefix/suffix substring mismatch on CBMC:
+    (
+      "cbmc",
+      "VERIFICATION FAILED",
+      "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED",
+      @ev.Counterexample,
+    ),
+    // Prefix substring mismatch on Quint:
+    (
+      "quint",
+      "[violation] Found an issue",
+      "[violation] Found an issue (29ms at 34 traces/second).",
+      @ev.Counterexample,
+    ),
+  ]
+
+  for item in mismatch_pairs {
+    let (tool_id, exp_diag, obs_diag, verdict) = item
+    let rep = probe_pair(tool_id, exp_diag, obs_diag, verdict)
+    assert_false(rep.ok)
+    assert_eq(rep.installed_verified_count, 9)
+    assert_true(
+      rep.reasons
+      .iter()
+      .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+    )
+  }
+
+  // Positive: complete normalized equality passes (whitespace-normalized)
+  let rep_ok = probe_pair(
+    "quint",
+    "[violation] Found an issue (29ms at 34 traces/second).",
+    "  [violation]  Found   an issue (29ms at 34 traces/second).  ",
+    @ev.Counterexample,
+  )
+  assert_true(rep_ok.ok)
+  assert_eq(rep_ok.installed_verified_count, 10)
 }
