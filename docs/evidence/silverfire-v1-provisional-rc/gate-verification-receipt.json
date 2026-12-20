@@ -2,22 +2,22 @@
   "schema": "silverfire-provisional-rc-gate-receipt/1",
   "run_id": "sf-v1-SF-20",
   "task_id": "T17-provisional-rc-integration",
-  "measured_utc": "2026-12-20T18:58:53Z",
+  "measured_utc": "2026-12-20T19:43:37Z",
   "provisional_rc": true,
   "release_credit_claimed": false,
   "release_credit_verdict": "unknown",
   "tag_created": false,
   "provisional_host_label": "host=tyr provisional",
-  "base_integration_commit": "7f79dcfdec4e3debf72443b0972ae60e27a9ee14",
-  "base_integration_tree": "4348cce4883556a932b574b48ed007c2e3ab4ed6",
+  "base_integration_commit": "5740ff9c940d402e072a56767eaa1650413a9c58",
+  "base_integration_tree": "1205668c54afe107d34c9884a76009ee13bb950a",
   "dirty_count": 0,
   "evidence_scope": {
-    "scoped_to_commit": "7f79dcfdec4e3debf72443b0972ae60e27a9ee14",
-    "scoped_to_tree": "4348cce4883556a932b574b48ed007c2e3ab4ed6",
+    "scoped_to_commit": "5740ff9c940d402e072a56767eaa1650413a9c58",
+    "scoped_to_tree": "1205668c54afe107d34c9884a76009ee13bb950a",
     "post_scope_commits_excluded": true
   },
   "manifest_path": "docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json",
-  "manifest_sha256": "2e5eb7f128e831c72ab9f2a353f1b728d294b33a33e5afa054f8f19003a79bb2",
+  "manifest_sha256": "0020f542c93ca667661603b0fb171cf7a2319d2ec527f6cef9fc2c93937ecbba",
   "mars_fresh_checks": [
     {
       "ledger": "libs/coordinator/obligations.mars",
