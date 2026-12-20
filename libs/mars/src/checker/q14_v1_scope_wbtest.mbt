@@ -196,11 +196,26 @@ fn q14_wb_make_stage_gate_receipt(
 
 ///|
 fn q14_wb_make_min_set_121() -> (Array[String], Bytes, String) {
-  let ids : Array[String] = []
+  let ids : Array[String] = [
+    "Q01-01", "Q01-10", "Q02-01", "Q02-02", "Q02-03", "Q02-04", "Q02-05", "Q02-06",
+    "Q02-07", "Q02-08", "Q02-09", "Q02-10", "Q02-11", "Q02-12", "Q02-13", "Q02-14",
+    "Q02-15", "Q02-16", "Q02-17", "Q02-18", "Q02-19", "Q02-20", "Q02-21", "Q02-22",
+    "Q02-23", "Q02-24", "Q02-25", "Q02-26", "Q02-27", "Q02-28", "Q02-29", "Q02-30",
+    "Q02-31", "Q02-32", "Q02-33", "Q02-34", "Q02-35", "Q02-36", "Q02-37", "Q02-38",
+    "Q02-39", "Q02-40", "Q02-41", "Q02-42", "Q02-43", "Q02-44", "Q02-45", "Q02-46",
+    "Q02-47", "Q02-48", "Q02-49", "Q02-50", "Q02-51", "Q02-52", "Q02-53", "Q02-54",
+    "Q02-55", "Q02-56", "Q03-05", "Q03-06", "Q03-07", "Q03-08", "Q03-09", "Q03-11",
+    "Q03-15", "Q04-01", "Q05-01", "Q05-02", "Q05-04", "Q05-05", "Q08-01", "Q08-02",
+    "Q08-05", "Q08-06", "Q08-07", "Q08-08", "Q08-09", "Q08-10", "Q08-11", "Q08-12",
+    "Q08-13", "Q08-14", "Q08-15", "Q08-16", "Q08-17", "Q08-18", "Q08-19", "Q08-20",
+    "Q08-21", "Q08-22", "Q08-23", "Q08-24", "Q08-25", "Q08-27", "Q08-28", "Q08-29",
+    "Q10-08", "Q10-09", "Q10-10", "Q10-11", "Q12-02", "Q12-03", "Q14-12", "Q14-13",
+    "Q14-14", "Q14-15", "Q14-16", "Q14-17", "Q14-18", "Q14-19", "Q14-20", "Q14-21",
+    "Q14-22", "Q14-23", "Q14-24", "Q14-25", "Q14-26", "Q14-27", "Q14-28", "Q14-29",
+    "Q14-30",
+  ]
   let sb = StringBuilder(capacity=1024)
-  for i = 1; i <= 121; i = i + 1 {
-    let id = "Q14-REQ-" + i.to_string()
-    ids.push(id)
+  for id in ids {
     sb.write_string(id)
     sb.write_char('\n')
   }
@@ -306,17 +321,17 @@ test "Q14-03: release plan completeness rejects missing ID and accepts exact 121
   // Missing 1 ID -> fail closed naming it
   let omitted : Array[String] = []
   for id in ids {
-    if id != "Q14-REQ-42" {
+    if id != "Q14-30" {
       omitted.push(id)
     }
   }
   let miss_res = check_v1_release_plan_completeness(ids, omitted)
   assert_false(miss_res.ok)
   assert_eq(miss_res.verdict, Failed)
-  assert_eq(miss_res.missing_ids, ["Q14-REQ-42"])
+  assert_eq(miss_res.missing_ids, ["Q14-30"])
   // Duplicate ID in release plan -> fail closed!
   let dup_plan = ids.copy()
-  dup_plan.push("Q14-REQ-1")
+  dup_plan.push("Q01-01")
   let dup_res = check_v1_release_plan_completeness(ids, dup_plan)
   assert_false(dup_res.ok)
   assert_true(
@@ -332,52 +347,42 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
   let tree = q14_wb_tree40("b")
   let old_tree = q14_wb_tree40("c")
   let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-v1")
-  let min_ids = ["Q01-01", "Q01-10", "Q14-12"]
-  let raw_set = @utf8.encode("Q01-01\nQ01-10\nQ14-12\n")
-  let set_sha = @ev.sha256_bytes_hex(raw_set)
+  let (min_ids, raw_set, set_sha) = q14_wb_make_min_set_121()
+  assert_eq(set_sha, V1_CANONICAL_MIN_REQ_SET_SHA256)
   let (ro_raw, ro_env, _) = q14_wb_make_run_open(issuers, tree, tc_dig, set_sha)
 
-  let (r1, e1, _) = q14_wb_make_evidence_receipt(
-    "Q01-01", tree, 0, tc_dig, @ev.Passed,
-  )
-  let (r2, e2, _) = q14_wb_make_evidence_receipt(
-    "Q01-10", tree, 0, tc_dig, @ev.Proved,
-  )
-  let (r3, e3, _) = q14_wb_make_evidence_receipt(
-    "Q14-12", tree, 0, tc_dig, @ev.Passed,
-  )
+  let subs_ok : Array[V1RequirementReceiptSubmission] = []
+  let mut r1 = b""
+  let mut e1 = ""
+  let mut r3 = b""
+  let mut e3 = ""
+  let mut idx_q14_12 = 0
+  for idx, id in min_ids {
+    let verdict = if id == "Q01-10" { @ev.Proved } else { @ev.Passed }
+    let (rb, env, _) = q14_wb_make_evidence_receipt(
+      id, tree, 0, tc_dig, verdict,
+    )
+    if id == "Q01-01" {
+      r1 = rb
+      e1 = env
+    }
+    if id == "Q14-12" {
+      r3 = rb
+      e3 = env
+      idx_q14_12 = idx
+    }
+    subs_ok.push({
+      expected_req_id: id,
+      receipt_bytes: rb,
+      expected_envelope_sha256: env,
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    })
+  }
 
-  let subs_ok : Array[V1RequirementReceiptSubmission] = [
-    {
-      expected_req_id: "Q01-01",
-      receipt_bytes: r1,
-      expected_envelope_sha256: e1,
-      path_id: "active-lane",
-      disabled: false,
-      stubbed: false,
-      omitted_from_active: false,
-    },
-    {
-      expected_req_id: "Q01-10",
-      receipt_bytes: r2,
-      expected_envelope_sha256: e2,
-      path_id: "active-lane",
-      disabled: false,
-      stubbed: false,
-      omitted_from_active: false,
-    },
-    {
-      expected_req_id: "Q14-12",
-      receipt_bytes: r3,
-      expected_envelope_sha256: e3,
-      path_id: "active-lane",
-      disabled: false,
-      stubbed: false,
-      omitted_from_active: false,
-    },
-  ]
-
-  // Positive: all 3 verified on current clean tree
+  // Positive: all 121 verified on current clean tree
   let ok_fg = evaluate_v1_freeze_gate(
     Some(raw_set),
     Some(ro_raw),
@@ -393,25 +398,22 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
   )
   assert_true(ok_fg.ok)
   assert_eq(ok_fg.verdict, Passed)
-  assert_eq(ok_fg.verified_passed_ids.length(), 3)
+  assert_eq(ok_fg.verified_passed_ids.length(), 121)
 
   // Q14-04 negative control: stale receipt from older tree for Q14-12
   let (r3_stale, e3_stale, _) = q14_wb_make_evidence_receipt(
     "Q14-12", old_tree, 0, tc_dig, @ev.Passed,
   )
-  let subs_stale = [
-    subs_ok[0],
-    subs_ok[1],
-    {
-      expected_req_id: "Q14-12",
-      receipt_bytes: r3_stale,
-      expected_envelope_sha256: e3_stale,
-      path_id: "active-lane",
-      disabled: false,
-      stubbed: false,
-      omitted_from_active: false,
-    },
-  ]
+  let subs_stale = subs_ok.copy()
+  subs_stale[idx_q14_12] = {
+    expected_req_id: "Q14-12",
+    receipt_bytes: r3_stale,
+    expected_envelope_sha256: e3_stale,
+    path_id: "active-lane",
+    disabled: false,
+    stubbed: false,
+    omitted_from_active: false,
+  }
   let stale_fg = evaluate_v1_freeze_gate(
     Some(raw_set),
     Some(ro_raw),
@@ -437,19 +439,16 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
   let (r3_fail, e3_fail, _) = q14_wb_make_evidence_receipt(
     "Q14-12", tree, 0, tc_dig, @ev.Failed,
   )
-  let subs_fail = [
-    subs_ok[0],
-    subs_ok[1],
-    {
-      expected_req_id: "Q14-12",
-      receipt_bytes: r3_fail,
-      expected_envelope_sha256: e3_fail,
-      path_id: "active-lane",
-      disabled: false,
-      stubbed: false,
-      omitted_from_active: false,
-    },
-  ]
+  let subs_fail = subs_ok.copy()
+  subs_fail[idx_q14_12] = {
+    expected_req_id: "Q14-12",
+    receipt_bytes: r3_fail,
+    expected_envelope_sha256: e3_fail,
+    path_id: "active-lane",
+    disabled: false,
+    stubbed: false,
+    omitted_from_active: false,
+  }
   let fail_fg = evaluate_v1_freeze_gate(
     Some(raw_set),
     Some(ro_raw),
@@ -472,7 +471,8 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
   )
 
   // Q14-04 negative control: duplicate receipt submission for Q01-01 -> REJECTED fail-closed!
-  let subs_dup = [subs_ok[0], subs_ok[0], subs_ok[1], subs_ok[2]]
+  let subs_dup = subs_ok.copy()
+  subs_dup.push(subs_ok[0])
   let dup_fg = evaluate_v1_freeze_gate(
     Some(raw_set),
     Some(ro_raw),
@@ -515,11 +515,12 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
   )
 
   // Q14-05 negative control: disabled path awards ZERO credit and blocks freeze!
-  let subs_disabled = [
-    subs_ok[0],
-    subs_ok[1],
-    { ..subs_ok[2], path_id: "native-disabled", disabled: true },
-  ]
+  let subs_disabled = subs_ok.copy()
+  subs_disabled[idx_q14_12] = {
+    ..subs_ok[idx_q14_12],
+    path_id: "native-disabled",
+    disabled: true,
+  }
   let dis_fg = evaluate_v1_freeze_gate(
     Some(raw_set),
     Some(ro_raw),
@@ -903,5 +904,76 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
     bad_s5.reasons
     .iter()
     .any(fn(r) { r.contains("Q14-10[missing-easycrypt-spec]") }),
+  )
+}
+
+///|
+test "W4-01: reject joint 1-line substitution of minimum requirement set even when all supplied digests agree" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("d")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-v1")
+  let one_line_raw = @utf8.encode("Q01-01\n")
+  let one_line_sha = @ev.sha256_bytes_hex(one_line_raw)
+  let (ro_raw, ro_env, _) = q14_wb_make_run_open(
+    issuers, tree, tc_dig, one_line_sha,
+  )
+  let (r1, e1, _) = q14_wb_make_evidence_receipt(
+    "Q01-01", tree, 0, tc_dig, @ev.Passed,
+  )
+  let subs : Array[V1RequirementReceiptSubmission] = [
+    {
+      expected_req_id: "Q01-01",
+      receipt_bytes: r1,
+      expected_envelope_sha256: e1,
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    },
+  ]
+
+  let min_res = verify_v1_min_requirement_set(
+    Some(one_line_raw),
+    Some(ro_raw),
+    ro_env,
+    one_line_sha,
+    gv,
+    att,
+  )
+  assert_false(min_res.ok)
+  assert_true(
+    min_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-02[unapproved-min-req-set-anchor]") }),
+  )
+  assert_true(
+    min_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-01[min-req-set-count-mismatch]") }),
+  )
+
+  let fg = evaluate_v1_freeze_gate(
+    Some(one_line_raw),
+    Some(ro_raw),
+    ro_env,
+    one_line_sha,
+    ["Q01-01"],
+    subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+  )
+  assert_false(fg.ok)
+  assert_true(
+    fg.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-02[unapproved-min-req-set-anchor]") }),
+  )
+  assert_true(
+    fg.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-01[min-req-set-count-mismatch]") }),
   )
 }

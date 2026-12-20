@@ -9,6 +9,7 @@
 fn q14_cli_wb_init_clean_git_repo(
   tmp : String,
   lock_src_path : String,
+  commit_min_req_set? : Bool = true,
 ) -> (String, String) {
   let lock_bytes = @fs.read_file_to_bytes(lock_src_path) catch {
     _ => @utf8.encode("fallback-lock\n")
@@ -16,12 +17,33 @@ fn q14_cli_wb_init_clean_git_repo(
   @fs.write_bytes_to_file(tmp + "/toolchain.lock", lock_bytes) catch {
     _ => ()
   }
+  if commit_min_req_set {
+    ignore(run_capture(["mkdir", "-p", tmp + "/spec"], ".", []))
+    let min_set_bytes = @fs.read_file_to_bytes(
+      "../../spec/minimum-requirement-set.txt",
+    ) catch {
+      _ => b""
+    }
+    if min_set_bytes.length() > 0 {
+      @fs.write_bytes_to_file(
+        tmp + "/spec/minimum-requirement-set.txt",
+        min_set_bytes,
+      ) catch {
+        _ => ()
+      }
+    }
+  }
   ignore(run_capture(["git", "init", "-q"], tmp, []))
   ignore(run_capture(["git", "config", "user.name", "Test"], tmp, []))
   ignore(
     run_capture(["git", "config", "user.email", "test@example.com"], tmp, []),
   )
   ignore(run_capture(["git", "add", "toolchain.lock"], tmp, []))
+  if commit_min_req_set {
+    ignore(
+      run_capture(["git", "add", "spec/minimum-requirement-set.txt"], tmp, []),
+    )
+  }
   ignore(run_capture(["git", "commit", "-q", "-m", "init"], tmp, []))
   let (_, tree_b, _) = run_capture(["git", "rev-parse", "HEAD^{tree}"], tmp, [])
   let tree = trim_str(@utf8.decode_lossy(tree_b))
@@ -670,6 +692,167 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
   assert_eq(rc_10_bad, 1)
   assert_true(out_10_bad.contains("\"stage5_gate_allowed\":false"))
   assert_true(out_10_bad.contains("Q14-10[missing-easycrypt-spec]"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "W4-01 CLI: reject joint 1-line substitution and reject unpinned disk file mismatching HEAD:spec/minimum-requirement-set.txt" {
+  let tmp = match host_mkdtemp("mars-w401-freeze-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let rcpt_dir = tmp + "/receipts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
+  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
+    repo_dir,
+    "../../toolchain.lock",
+    commit_min_req_set=false,
+  )
+  let sub_set_path = tmp + "/one_line_min_set.txt"
+  let one_line_raw = @utf8.encode("Q01-01\n")
+  let one_line_sha = @ev.sha256_bytes_hex(one_line_raw)
+  @fs.write_bytes_to_file(sub_set_path, one_line_raw) catch { _ => () }
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  let ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree~,
+    toolchain_digest=tc_dig,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    row="RUN-OPEN-V1",
+    target="silverfire-v1.0.0",
+    claim="v1-freeze-joint-sub",
+    budget="fixed-budget",
+    min_requirements_sha256=one_line_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let ro_bytes = ro.to_canonical_bytes()
+  let ro_env = @ev.sha256_bytes_hex(ro_bytes)
+  let ro_path = tmp + "/ro_joint.json"
+  @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
+
+  let r1 = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="check-v1",
+    backend="mars1",
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    toolchain_digest=tc_dig,
+    limits=q14_cli_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let r1_raw = r1.to_canonical_bytes()
+  let r1_env = @ev.sha256_bytes_hex(r1_raw)
+  @fs.write_bytes_to_file(rcpt_dir + "/Q01-01.json", r1_raw) catch { _ => () }
+  let env_tsv = tmp + "/joint_envelopes.tsv"
+  @fs.write_string_to_file(env_tsv, "Q01-01\t" + r1_env + "\n") catch { _ => () }
+  let plan_path = tmp + "/plan_1.txt"
+  @fs.write_string_to_file(plan_path, "Q01-01\n") catch { _ => () }
+
+  let (rc_sub, out_sub) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", sub_set_path,
+    "--expected-min-set-sha256", one_line_sha, "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_dir, "--expected-envelopes",
+    env_tsv, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_sub, 1)
+  assert_true(out_sub.contains("Q14-02[unapproved-min-req-set-anchor]"))
+  assert_true(out_sub.contains("Q14-01[min-req-set-count-mismatch]"))
+
+  // Part B: Repo without committed HEAD:spec/minimum-requirement-set.txt -> MUST FAIL!
+  let real_min_set_path = "../../spec/minimum-requirement-set.txt"
+  let real_bytes = @fs.read_file_to_bytes(real_min_set_path) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read spec/minimum-requirement-set.txt")
+    }
+  }
+  let (real_ids, real_sha) = @checker.parse_v1_min_requirement_set_bytes(
+    real_bytes,
+  ).unwrap()
+  let ro_real = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree~,
+    toolchain_digest=tc_dig,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    row="RUN-OPEN-V1",
+    target="silverfire-v1.0.0",
+    claim="v1-freeze-no-head-blob",
+    budget="fixed-budget",
+    min_requirements_sha256=real_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let ro_real_bytes = ro_real.to_canonical_bytes()
+  let ro_real_env = @ev.sha256_bytes_hex(ro_real_bytes)
+  let ro_real_path = tmp + "/ro_real.json"
+  @fs.write_bytes_to_file(ro_real_path, ro_real_bytes) catch { _ => () }
+  let plan_real_sb = StringBuilder(capacity=2048)
+  let tsv_real_sb = StringBuilder(capacity=8192)
+  let rcpt_real_dir = tmp + "/receipts_real"
+  ignore(run_capture(["mkdir", "-p", rcpt_real_dir], ".", []))
+  for id in real_ids {
+    plan_real_sb.write_string(id + "\n")
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree~,
+      dirty_count=0,
+      row=id,
+      method_name="check-v1",
+      backend="mars1",
+      checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+      toolchain_digest=tc_dig,
+      limits=q14_cli_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=q14_cli_wb_prov("mars1"),
+    ).unwrap()
+    let rb = r.to_canonical_bytes()
+    @fs.write_bytes_to_file(rcpt_real_dir + "/" + id + ".json", rb) catch {
+      _ => ()
+    }
+    tsv_real_sb.write_string(id + "\t" + @ev.sha256_bytes_hex(rb) + "\n")
+  }
+  let plan_real_path = tmp + "/plan_real.txt"
+  let tsv_real_path = tmp + "/tsv_real.tsv"
+  @fs.write_string_to_file(plan_real_path, plan_real_sb.to_string()) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(tsv_real_path, tsv_real_sb.to_string()) catch {
+    _ => ()
+  }
+  let (rc_nogit, out_nogit) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", real_min_set_path,
+    "--expected-min-set-sha256", real_sha, "--run-open", ro_real_path,
+    "--expected-run-open-envelope", ro_real_env, "--plan", plan_real_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_real_dir, "--expected-envelopes",
+    tsv_real_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_nogit, 1)
+  assert_true(out_nogit.contains("Q14-02[unapproved-min-req-set-anchor]"))
+  assert_true(out_nogit.contains("HEAD:spec/minimum-requirement-set.txt"))
 
   host_rm_rf(tmp)
 }

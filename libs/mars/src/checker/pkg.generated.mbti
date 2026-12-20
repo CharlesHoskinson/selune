@@ -247,7 +247,7 @@ pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], 
 
 pub fn evaluate_v1_clean_install_gate(Array[V1CleanInstallTargetOutcome]) -> V1CleanInstallGateResult
 
-pub fn evaluate_v1_freeze_gate(Bytes?, Bytes?, String, String, Array[String], Array[V1RequirementReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1FreezeGateResult
+pub fn evaluate_v1_freeze_gate(Bytes?, Bytes?, String, String, Array[String], Array[V1RequirementReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?, committed_git_min_set_bytes? : Bytes?, require_committed_git_object? : Bool) -> V1FreezeGateResult
 
 pub fn evaluate_v1_release_path_credits(Array[V1ReleasePathRecord], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1PathCreditResult
 
@@ -483,7 +483,7 @@ pub fn verify_source_symbol(String, String) -> SymbolMatchResult
 
 pub fn verify_source_symbol_in_file(String, String, String) -> SymbolMatchResult
 
-pub fn verify_v1_min_requirement_set(Bytes?, Bytes?, String, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?, expected_tree_oid? : String, expected_toolchain_digest? : String) -> V1MinReqSetCheckResult
+pub fn verify_v1_min_requirement_set(Bytes?, Bytes?, String, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?, expected_tree_oid? : String, expected_toolchain_digest? : String, committed_git_min_set_bytes? : Bytes?, require_committed_git_object? : Bool) -> V1MinReqSetCheckResult
 
 // Errors
 

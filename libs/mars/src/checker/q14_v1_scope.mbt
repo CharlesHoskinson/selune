@@ -191,6 +191,8 @@ pub fn verify_v1_min_requirement_set(
   read_store? : @ev.ReadStore? = None,
   expected_tree_oid? : String = "",
   expected_toolchain_digest? : String = "",
+  committed_git_min_set_bytes? : Bytes? = None,
+  require_committed_git_object? : Bool = false,
 ) -> V1MinReqSetCheckResult {
   let reasons : Array[String] = []
   let mut file_present = false
@@ -209,6 +211,14 @@ pub fn verify_v1_min_requirement_set(
           req_ids = ids
           file_sha = sha
           file_digest_valid = @ev.is_raw_sha256_hex(sha)
+          if ids.length() != V1_CANONICAL_MIN_REQ_SET_COUNT {
+            reasons.push(
+              "Q14-01[min-req-set-count-mismatch]: minimum requirement set contains " +
+              ids.length().to_string() +
+              " identifiers; frozen v1.0.0 canonical anchor requires exactly " +
+              V1_CANONICAL_MIN_REQ_SET_COUNT.to_string(),
+            )
+          }
         }
         Err(e) => reasons.push(e)
       }
@@ -340,9 +350,95 @@ pub fn verify_v1_min_requirement_set(
     )
   }
 
+  let file_matches_canonical = file_digest_valid &&
+    file_sha == V1_CANONICAL_MIN_REQ_SET_SHA256
+  let run_open_matches_canonical = run_open_digest_valid &&
+    run_open_sha == V1_CANONICAL_MIN_REQ_SET_SHA256
+  let expected_matches_canonical = expected_digest_valid &&
+    norm_expected == V1_CANONICAL_MIN_REQ_SET_SHA256
+  if !expected_matches_canonical {
+    reasons.push(
+      "Q14-02[unapproved-min-req-set-anchor]: expected minimum requirement set sha256 '" +
+      norm_expected +
+      "' does not match frozen v1.0.0 canonical anchor '" +
+      V1_CANONICAL_MIN_REQ_SET_SHA256 +
+      "' (joint substitution forbidden)",
+    )
+  }
+  if file_digest_valid && !file_matches_canonical {
+    reasons.push(
+      "Q14-02[unapproved-min-req-set-anchor]: on-disk minimum requirement set sha256 '" +
+      file_sha +
+      "' does not match frozen v1.0.0 canonical anchor '" +
+      V1_CANONICAL_MIN_REQ_SET_SHA256 +
+      "'",
+    )
+  }
+  if run_open_digest_valid && !run_open_matches_canonical {
+    reasons.push(
+      "Q14-02[unapproved-min-req-set-anchor]: run-open min_requirements_sha256 '" +
+      run_open_sha +
+      "' does not match frozen v1.0.0 canonical anchor '" +
+      V1_CANONICAL_MIN_REQ_SET_SHA256 +
+      "'",
+    )
+  }
+
+  let mut git_object_matches_file = !require_committed_git_object
+  match committed_git_min_set_bytes {
+    None =>
+      if require_committed_git_object {
+        git_object_matches_file = false
+        reasons.push(
+          "Q14-02[unapproved-min-req-set-anchor]: committed git object HEAD:spec/minimum-requirement-set.txt is missing or unreadable in repo root",
+        )
+      }
+    Some(git_raw) =>
+      if git_raw.length() == 0 {
+        git_object_matches_file = false
+        reasons.push(
+          "Q14-02[unapproved-min-req-set-anchor]: committed git object HEAD:spec/minimum-requirement-set.txt is empty",
+        )
+      } else {
+        let git_sha = @ev.sha256_bytes_hex(git_raw)
+        if git_sha != V1_CANONICAL_MIN_REQ_SET_SHA256 {
+          git_object_matches_file = false
+          reasons.push(
+            "Q14-02[unapproved-min-req-set-anchor]: committed git object HEAD:spec/minimum-requirement-set.txt sha256 '" +
+            git_sha +
+            "' does not match frozen v1.0.0 canonical anchor '" +
+            V1_CANONICAL_MIN_REQ_SET_SHA256 +
+            "'",
+          )
+        } else if file_digest_valid && git_sha != file_sha {
+          git_object_matches_file = false
+          reasons.push(
+            "Q14-02[unapproved-min-req-set-anchor]: submitted --min-req-set sha256 '" +
+            file_sha +
+            "' does not match committed git object HEAD:spec/minimum-requirement-set.txt sha256 '" +
+            git_sha +
+            "'",
+          )
+        } else {
+          git_object_matches_file = file_digest_valid
+        }
+      }
+  }
+
   let admissible = @proofs.q14_min_set_digest_admissible(
-    file_present, file_digest_valid, run_open_verified, run_open_digest_valid, file_matches_run_open,
-    expected_digest_valid, file_matches_expected, run_open_matches_expected,
+    file_present,
+    file_digest_valid,
+    req_ids.length(),
+    run_open_verified,
+    run_open_digest_valid,
+    file_matches_run_open,
+    expected_digest_valid,
+    file_matches_expected,
+    run_open_matches_expected,
+    file_matches_canonical,
+    run_open_matches_canonical,
+    expected_matches_canonical,
+    git_object_matches_file,
   )
   let ok = admissible && reasons.is_empty()
   {
@@ -425,6 +521,13 @@ pub fn check_v1_release_plan_completeness(
   if min_req_ids.is_empty() {
     reasons.push(
       "Q14-03[plan-missing-req-id]: minimum requirement set is empty",
+    )
+  } else if min_req_ids.length() != V1_CANONICAL_MIN_REQ_SET_COUNT {
+    reasons.push(
+      "Q14-01[min-req-set-count-mismatch]: release plan completeness requires canonical " +
+      V1_CANONICAL_MIN_REQ_SET_COUNT.to_string() +
+      " minimum requirement IDs, got " +
+      min_req_ids.length().to_string(),
     )
   }
   if !missing_ids.is_empty() {
@@ -683,6 +786,8 @@ pub fn evaluate_v1_freeze_gate(
   gate_verifier : @ev.GateVerifier,
   attachment_store : @ev.AttachmentStore,
   read_store? : @ev.ReadStore? = None,
+  committed_git_min_set_bytes? : Bytes? = None,
+  require_committed_git_object? : Bool = false,
 ) -> V1FreezeGateResult {
   let reasons : Array[String] = []
   let min_set_check = verify_v1_min_requirement_set(
@@ -695,6 +800,8 @@ pub fn evaluate_v1_freeze_gate(
     read_store~,
     expected_tree_oid~,
     expected_toolchain_digest~,
+    committed_git_min_set_bytes~,
+    require_committed_git_object~,
   )
   for r in min_set_check.reasons {
     q14_push_unique(reasons, r)

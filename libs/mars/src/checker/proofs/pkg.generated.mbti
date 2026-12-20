@@ -120,7 +120,7 @@ pub fn q14_core_closure_admissible(Int32, Int32, Int32) -> Bool
 
 pub fn q14_crypto_pack_six_stages_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
-pub fn q14_min_set_digest_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+pub fn q14_min_set_digest_admissible(Bool, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q14_noncrypto_stages1to4_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 

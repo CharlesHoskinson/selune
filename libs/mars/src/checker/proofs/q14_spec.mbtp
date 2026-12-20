@@ -12,6 +12,13 @@ predicate q14_positive_count(n : Int) {
 }
 
 ///|
+/// Frozen Silverfire v1.0.0 canonical minimum requirement set cardinality
+/// (`V1_CANONICAL_MIN_REQ_SET_COUNT == 121`, `Q14-01`..`Q14-04`).
+predicate q14_canonical_min_set_count(n : Int) {
+  n == 121
+}
+
+///|
 /// Clean git tree predicate (`dirty_count == 0`, `Q14-04`).
 predicate q14_clean_tree(dirty_count : Int) {
   dirty_count == 0

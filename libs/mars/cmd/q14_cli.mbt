@@ -547,6 +547,20 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     }
   }
 
+  // Bind --min-req-set unconditionally against committed git object
+  // HEAD:spec/minimum-requirement-set.txt in resolved_root (W4-01).
+  let (git_blob_rc, git_blob_bytes, _) = run_capture(
+    ["git", "show", "HEAD:spec/minimum-requirement-set.txt"],
+    resolved_root,
+    [],
+  )
+  let committed_git_min_set_bytes : Bytes? = if git_blob_rc == 0 &&
+    git_blob_bytes.length() > 0 {
+    Some(git_blob_bytes)
+  } else {
+    None
+  }
+
   let res = @checker.evaluate_v1_freeze_gate(
     min_set_bytes,
     run_open_bytes,
@@ -559,14 +573,31 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     tc_digest,
     gv,
     att,
+    committed_git_min_set_bytes~,
+    require_committed_git_object=true,
   )
+  let norm_cli_expected = @ev.extract_sha256_hex(
+    trim_str(expected_min_set_sha256),
+  ).to_lower()
+  let cli_anchor_ok = norm_cli_expected ==
+    @checker.V1_CANONICAL_MIN_REQ_SET_SHA256 &&
+    res.min_set_check.file_sha256 == @checker.V1_CANONICAL_MIN_REQ_SET_SHA256 &&
+    res.min_set_check.req_ids.length() ==
+    @checker.V1_CANONICAL_MIN_REQ_SET_COUNT
+  let final_ok = res.ok && cli_anchor_ok
 
   if json_mode {
     let sb = StringBuilder(capacity=512)
     sb.write_string("{\"command\":\"check-v1-freeze\",\"ok\":")
-    sb.write_string(if res.ok { "true" } else { "false" })
+    sb.write_string(if final_ok { "true" } else { "false" })
     sb.write_string(",\"verdict\":")
-    sb.write_string(@ev.json_string(res.verdict.to_wire_string()))
+    sb.write_string(
+      @ev.json_string(if final_ok { res.verdict.to_wire_string() } else { "failed" }),
+    )
+    sb.write_string(",\"canonical_anchor_sha256\":")
+    sb.write_string(@ev.json_string(@checker.V1_CANONICAL_MIN_REQ_SET_SHA256))
+    sb.write_string(",\"canonical_min_set_count\":")
+    sb.write_string(@checker.V1_CANONICAL_MIN_REQ_SET_COUNT.to_string())
     sb.write_string(",\"tree\":")
     sb.write_string(@ev.json_string(live_tree))
     sb.write_string(",\"dirty_count\":")
@@ -590,12 +621,12 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     sb.write_string(",\"reasons\":")
     sb.write_string(@ev.json_string_array(res.reasons))
     sb.write_char('}')
-    (if res.ok { 0 } else { 1 }, sb.to_string())
+    (if final_ok { 0 } else { 1 }, sb.to_string())
   } else {
     let sb = StringBuilder()
     sb.write_string(
       "check-v1-freeze: verdict=" +
-      res.verdict.to_wire_string() +
+      (if final_ok { res.verdict.to_wire_string() } else { "failed" }) +
       " verified=" +
       res.verified_passed_ids.length().to_string() +
       "/" +
@@ -604,7 +635,7 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     for r in res.reasons {
       sb.write_string("\n  - " + r)
     }
-    (if res.ok { 0 } else { 1 }, sb.to_string())
+    (if final_ok { 0 } else { 1 }, sb.to_string())
   }
 }
 

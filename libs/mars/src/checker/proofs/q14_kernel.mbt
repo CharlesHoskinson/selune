@@ -8,64 +8,89 @@
 
 ///|
 /// Q14-01 & Q14-02: Minimum requirement set file and run-open receipt binding
-/// checked against an out-of-band council-approved SHA-256 digest.
+/// checked unconditionally against BOTH the frozen Silverfire v1.0.0 canonical
+/// approval anchor (`121` IDs + canonical SHA-256) AND the out-of-band
+/// council-approved SHA-256 digest AND committed git `HEAD:spec/minimum-requirement-set.txt`.
 pub fn q14_min_set_digest_admissible(
   file_present : Bool,
   file_digest_valid : Bool,
+  min_set_count : Int,
   run_open_verified : Bool,
   run_open_digest_valid : Bool,
   file_matches_run_open : Bool,
   expected_digest_valid : Bool,
   file_matches_expected : Bool,
   run_open_matches_expected : Bool,
+  file_matches_canonical_anchor : Bool,
+  run_open_matches_canonical_anchor : Bool,
+  expected_matches_canonical_anchor : Bool,
+  git_object_matches_file : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(!file_present || !file_digest_valid) || !res) &&
+    (q14_canonical_min_set_count(min_set_count) || !res) &&
     (!(!run_open_verified || !run_open_digest_valid || !file_matches_run_open) ||
       !res) &&
     (!(!expected_digest_valid ||
       !file_matches_expected ||
       !run_open_matches_expected) ||
       !res) &&
+    (!(!file_matches_canonical_anchor ||
+      !run_open_matches_canonical_anchor ||
+      !expected_matches_canonical_anchor ||
+      !git_object_matches_file) ||
+      !res) &&
     (!(file_present &&
       file_digest_valid &&
+      q14_canonical_min_set_count(min_set_count) &&
       run_open_verified &&
       run_open_digest_valid &&
       file_matches_run_open &&
       expected_digest_valid &&
       file_matches_expected &&
-      run_open_matches_expected) ||
+      run_open_matches_expected &&
+      file_matches_canonical_anchor &&
+      run_open_matches_canonical_anchor &&
+      expected_matches_canonical_anchor &&
+      git_object_matches_file) ||
       res),
 } {
   file_present &&
   file_digest_valid &&
+  min_set_count == 121 &&
   run_open_verified &&
   run_open_digest_valid &&
   file_matches_run_open &&
   expected_digest_valid &&
   file_matches_expected &&
-  run_open_matches_expected
+  run_open_matches_expected &&
+  file_matches_canonical_anchor &&
+  run_open_matches_canonical_anchor &&
+  expected_matches_canonical_anchor &&
+  git_object_matches_file
 }
 
 ///|
 /// Q14-03: Release plan completeness gate.
-/// Accepts exact minimum set or any superset (`missing_count == 0`, `min_set_count > 0`);
-/// rejects any plan omitting even one minimum requirement identifier (`missing_count != 0`).
+/// Accepts exact canonical 121-ID minimum set or any superset (`missing_count == 0`,
+/// `min_set_count == 121`); rejects any non-canonical cardinality or omitted ID.
 pub fn q14_plan_completeness_admissible(
   min_set_count : Int,
   missing_count : Int,
 ) -> Bool where {
-  proof_ensure: res => (q14_positive_count(min_set_count) || !res) &&
+  proof_ensure: res => (q14_canonical_min_set_count(min_set_count) || !res) &&
     (q14_zero_violations(missing_count) || !res) &&
-    (!(q14_positive_count(min_set_count) && q14_zero_violations(missing_count)) ||
+    (!(q14_canonical_min_set_count(min_set_count) &&
+      q14_zero_violations(missing_count)) ||
       res),
 } {
-  min_set_count > 0 && missing_count == 0
+  min_set_count == 121 && missing_count == 0
 }
 
 ///|
 /// Q14-04: Freeze gate fresh passed-receipt completeness on exact current clean tree.
-/// Fails closed if any ID is missing/stale/failed, if `dirty_count != 0`, if
-/// `verified_passed_count < min_set_count`, or if tree/toolchain digest is invalid.
+/// Fails closed if `min_set_count != 121`, if any ID is missing/stale/failed, if
+/// `dirty_count != 0`, if `verified_passed_count < min_set_count`, or if
+/// tree/toolchain digest is invalid.
 pub fn q14_receipts_on_tree_admissible(
   min_set_count : Int,
   verified_passed_count : Int,
@@ -74,12 +99,12 @@ pub fn q14_receipts_on_tree_admissible(
   tree_valid : Bool,
   toolchain_valid : Bool,
 ) -> Bool where {
-  proof_ensure: res => (q14_positive_count(min_set_count) || !res) &&
+  proof_ensure: res => (q14_canonical_min_set_count(min_set_count) || !res) &&
     (q14_zero_violations(missing_or_stale_count) || !res) &&
     (q14_clean_tree(dirty_count) || !res) &&
     (!(verified_passed_count < min_set_count) || !res) &&
     (!(!tree_valid || !toolchain_valid) || !res) &&
-    (!(q14_positive_count(min_set_count) &&
+    (!(q14_canonical_min_set_count(min_set_count) &&
       verified_passed_count >= min_set_count &&
       q14_zero_violations(missing_or_stale_count) &&
       q14_clean_tree(dirty_count) &&
@@ -87,7 +112,7 @@ pub fn q14_receipts_on_tree_admissible(
       toolchain_valid) ||
       res),
 } {
-  min_set_count > 0 &&
+  min_set_count == 121 &&
   verified_passed_count >= min_set_count &&
   missing_or_stale_count == 0 &&
   dirty_count == 0 &&
