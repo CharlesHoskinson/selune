@@ -16,9 +16,15 @@
   ],
   "input_path": "libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c",
   "input_sha256": "698864d9455087e1bad914776af83eae33516de74ce3ee6136ee688504cba31c",
+  "input_files": [
+    {
+      "path": "libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c",
+      "sha256": "698864d9455087e1bad914776af83eae33516de74ce3ee6136ee688504cba31c"
+    }
+  ],
   "exit_code": 0,
   "verdict": "passed",
   "release_credit": false,
   "output_excerpt": "** 0 of 75 failed (1 iterations) | VERIFICATION SUCCESSFUL",
-  "record_sha256": "d87d83d34157a5945b82b73cb3384ff1883a4b185ee5c0fa0e360379405531ac"
+  "record_sha256": "37d062b32232826c3edef285fdc68d87db23c79833c4ba5d0314e04c74b14a59"
 }

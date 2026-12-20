@@ -7,7 +7,7 @@
 - **Base Integration Commit:** `78936de62496f8d203a2e276a3dfd8d76f61160e`
 - **Base Integration Tree:** `1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272`
 - **Evidence Scope:** `scoped_to_commit=78936de62496f8d203a2e276a3dfd8d76f61160e`, `scoped_to_tree=1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272`, `post_scope_commits_excluded=true`, `dirty_count=0`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 3d3efdbc96039f3433758e73260771f56b641e0f6ccfcd2ca801879dea8627d9`)
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 95de6c5cdc77f57a6f0fa8bd0bf7eea82b0868a58f35f82b6f657becddd1387f`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 

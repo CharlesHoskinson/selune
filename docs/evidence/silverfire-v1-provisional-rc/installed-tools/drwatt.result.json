@@ -13,9 +13,83 @@
   ],
   "input_path": "requirements.json",
   "input_sha256": "2774c4f522edff692111e97965b6b687aacba129788631fb17b903c57a776a5a",
+  "input_files": [
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/auditor-interface/spec.md",
+      "sha256": "03f9514d7bd73f4a83e39ce0a784cbb65528ff6cfc018734373950bf817a3258"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/cells-scope-holds/spec.md",
+      "sha256": "9b281c1c9b6b5a8b11063450c198cacb3e754ab63889d09d72f2b24ade8dac53"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/contract-model/spec.md",
+      "sha256": "08c8998878862b47a0d22676b5de74fd0608036fe3898fea007ffa14c9ebea90"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/domain-packs/spec.md",
+      "sha256": "d184f7c97e44dab14165f10944e225a48f55079d71cbe2b971834dc6e233e337"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/evidence-levels/spec.md",
+      "sha256": "767487319b7a9a4cabea90ac1e14b3d3de557f67fe381a6c3ca680a3eaa97fdf"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/host-language-ir/spec.md",
+      "sha256": "77f51bdc425cd6fa5a4c842e47af8d7c949abbe0457a903efb6017b749466146"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/jasmin-lane/spec.md",
+      "sha256": "c8958d49d175aad1dacc818b971a928f681a51a70049d7e035ae58f121d315a7"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/lock-model/spec.md",
+      "sha256": "7d56684162e23ddcebb86dd5e00cdb1961f4391f5eac2c552862c1e36f43e1dc"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/packaging-location/spec.md",
+      "sha256": "1b8ff086da869b9142b5fe1f3b1f99363e51f9f6e02704c4f0da847d6ac91c13"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/pipeline-stages/spec.md",
+      "sha256": "6118fa071335bcfd8a20329867c16d580d0191d381402622992a2989bf6db4ae"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/receipt-envelope/spec.md",
+      "sha256": "046b73d999abe9e98f3a29ecea02a3e9a6def25261a79ec85ecc2cdee53f5240"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/sentence-layer/spec.md",
+      "sha256": "8404101a813d24feca0fd7e0af6db1ab80cc181f0c01a3ac4b3fd5fab7164e29"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/v1-scope/spec.md",
+      "sha256": "01262e3dfbf3536cf3bcea0754f28829525a90f69aceace8093ce6afe77d4530"
+    },
+    {
+      "path": "openspec/changes/silverfire-v1-0-0/specs/warden/spec.md",
+      "sha256": "f39e1a99a5bda66eac883960c29cabcc94187299c0aed10c72a8bbc7d23d5c38"
+    },
+    {
+      "path": "requirements.json",
+      "sha256": "2774c4f522edff692111e97965b6b687aacba129788631fb17b903c57a776a5a"
+    },
+    {
+      "path": "specifications/selune-platform.md",
+      "sha256": "ecdcb56ce337d70b071a11f3a433882e4030be6d3739ed66573f3f1b48b9396f"
+    },
+    {
+      "path": "specifications/selunecraft-e2e.md",
+      "sha256": "5e1c840a9deee136b70b0f4db1694dfd226dfdc35c760d73785ef9595950d73d"
+    },
+    {
+      "path": "specifications/selunecraft-v2.md",
+      "sha256": "560faff71c1ce77b1bac374ddf94c7a15c4e50a972b34c846a4ed1f7c668ce84"
+    }
+  ],
   "exit_code": 0,
   "verdict": "passed",
   "release_credit": false,
   "output_excerpt": "Validated 333 requirements.",
-  "record_sha256": "85259f9dc4cd451b7a857616bb72b870777211bd6ad62ba89dadb5ba69ce4cad"
+  "record_sha256": "a7bc7a3ae3b92e223b2f08a721c81897b93394a50cc6e92169492595f29a0455"
 }

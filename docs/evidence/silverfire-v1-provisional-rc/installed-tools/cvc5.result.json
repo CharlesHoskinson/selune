@@ -13,9 +13,15 @@
   ],
   "input_path": "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
   "input_sha256": "adbc69832b0ed9fc46dbcca326eddc259243d99fa7e70c57ebc04da8c763e7d3",
+  "input_files": [
+    {
+      "path": "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
+      "sha256": "adbc69832b0ed9fc46dbcca326eddc259243d99fa7e70c57ebc04da8c763e7d3"
+    }
+  ],
   "exit_code": 0,
   "verdict": "proved",
   "release_credit": false,
   "output_excerpt": "unsat",
-  "record_sha256": "af1dfc357b731755b5372f5f9bcf2087bf24048b0d863757c6d4e71ffe82611c"
+  "record_sha256": "6a6083a8e4625d1c4eda56463105c0d0a117fc78ee56f0590f115ec1f125668e"
 }

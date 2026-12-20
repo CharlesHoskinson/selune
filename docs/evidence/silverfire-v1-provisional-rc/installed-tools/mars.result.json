@@ -13,9 +13,19 @@
   ],
   "input_path": "examples/silverfire-noncrypto/obligations.mars",
   "input_sha256": "2635d1f8b875a69f4fe8151397921469c137647d32d7fa6a30fba818d8a5d7df",
+  "input_files": [
+    {
+      "path": "examples/silverfire-noncrypto/obligations.mars",
+      "sha256": "2635d1f8b875a69f4fe8151397921469c137647d32d7fa6a30fba818d8a5d7df"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/trust_catalog.mars",
+      "sha256": "41c3e5f3c4531ab1b0a84f0f518443d6e785bf8933741d0b4d0dac25fe4b5898"
+    }
+  ],
   "exit_code": 0,
   "verdict": "passed",
   "release_credit": false,
   "output_excerpt": "OK module=SilverfireNonCrypto rows=5 diagnostics=0 stale_sources=0",
-  "record_sha256": "dbbea2cc3ced76c5a1e0f89febff932fbaa294c847278b971c662148986381ef"
+  "record_sha256": "5e0e1fcdd20fffec496bbab3dde5c48545d08cb5389243a04911260b0265d168"
 }

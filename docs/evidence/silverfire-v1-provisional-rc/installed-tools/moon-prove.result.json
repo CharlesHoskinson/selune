@@ -15,14 +15,52 @@
     "--jobs",
     "4",
     "--target-dir",
-    "/tmp/sf-t17-tool-records-KDZuo6/moon-prove-target",
+    "/tmp/sf-t17-tool-records-XscZuR/moon-prove-target",
     "checksum.mbt"
   ],
   "input_path": "examples/silverfire-noncrypto/checksum.mbt",
   "input_sha256": "cf78877400b228455373d75db412013baade231d0761060ed19725a80e8ce398",
+  "input_files": [
+    {
+      "path": "examples/silverfire-noncrypto/checksum.mbt",
+      "sha256": "cf78877400b228455373d75db412013baade231d0761060ed19725a80e8ce398"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/checksum_spec.mbtp",
+      "sha256": "e583efc3fd4789472743e5de76de0f2091bb0fc084e61b28fd3847c129c4c6b2"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/checksum_wbtest.mbt",
+      "sha256": "bfcb020a2614d50a78d93b76f6ce4c16ff882ddfd1cb2261f336db842731f5ba"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/moon.mod",
+      "sha256": "c85fb51d536f4748c005ec188eae7e5acf334e467c389b3954b5bc499773708d"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/moon.pkg",
+      "sha256": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/obligations.mars",
+      "sha256": "2635d1f8b875a69f4fe8151397921469c137647d32d7fa6a30fba818d8a5d7df"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/pkg.generated.mbti",
+      "sha256": "c66547d2f597d3588325eaaf377fd03472532d47479a3cf84edecd78b006a8eb"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/stage5/bounded_checksum_spec.ec",
+      "sha256": "3e4622605824429d2e1e8d6c47e7bb090dbaa124dc8983bb19b6115234e50ed3"
+    },
+    {
+      "path": "examples/silverfire-noncrypto/trust_catalog.mars",
+      "sha256": "41c3e5f3c4531ab1b0a84f0f518443d6e785bf8933741d0b4d0dac25fe4b5898"
+    }
+  ],
   "exit_code": 0,
   "verdict": "proved",
   "release_credit": false,
   "output_excerpt": "Succeeded: 6 goals proved",
-  "record_sha256": "04baae6fddd8696f7705cb73b94387604de69491fe657e864303fa5fe099f62f"
+  "record_sha256": "72f91b43282c955a4cf59991c13148ce55f1439456e1d7539fb3ff67cd4c0c02"
 }

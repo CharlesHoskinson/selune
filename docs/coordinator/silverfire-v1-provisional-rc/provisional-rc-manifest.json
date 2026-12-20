@@ -232,7 +232,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/moon-prove.result.json",
-      "evidence_sha256": "909a50de4e49ac70d4c8906c69a948b08341b338b64cb8cd724ece05bbce0c3c",
+      "evidence_sha256": "ac43c6567cd04d8a5fd76ca3cf697c7ff2bb7dcce5182120d3a898160a251e3c",
       "evidence_note": "Bound silverfire-tool-result-record/1: live moon prove --frozen --deny-warn on examples/silverfire-noncrypto/checksum.mbt (6 goals proved)"
     },
     {
@@ -242,7 +242,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/quint.result.json",
-      "evidence_sha256": "c85e698c07eca18c95f1bfff557293831cb018c9ad7522e8c8cb27303de19eeb",
+      "evidence_sha256": "801ec893fb7a82db814578ac01f53feeb50a155726568ef7b70292e587809021",
       "evidence_note": "Bound silverfire-tool-result-record/1: live quint run --backend=rust --invariant=inv_all on libs/mars/spec/v1_scope_freeze.qnt ([ok])"
     },
     {
@@ -252,7 +252,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/lean4.result.json",
-      "evidence_sha256": "cd5b55c51a6ba2d37beba76fc7ba7841158de091ec68343f6fb95c5cba1417f4",
+      "evidence_sha256": "88daa4695aa680c1cfb31d2e6d3d7fab805767bfc42d27f3c6dc1916845d7358",
       "evidence_note": "Bound silverfire-tool-result-record/1: live elan run leanprover/lean4:v4.36.0 lean -DwarningAsError=true on libs/mars/lean/V1ScopeFreezeProofs.lean"
     },
     {
@@ -262,7 +262,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/mars.result.json",
-      "evidence_sha256": "da91a5841fdbdde3c0a5c4bbbaa7bef3a73253cebb6e64ddea4abbef5dacd463",
+      "evidence_sha256": "45dc27a9bd6bf57d87a7c4b35d562386d9e5908fd9a6736dd64f16a75cfaae49",
       "evidence_note": "Bound silverfire-tool-result-record/1: live frozen release mars1 check examples/silverfire-noncrypto/obligations.mars --fresh (diagnostics=0 stale_sources=0)"
     },
     {
@@ -272,7 +272,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/drwatt.result.json",
-      "evidence_sha256": "d8aa75f3cad6628867500e6e5fabb175129affa8a04418355fca88e4788aeb9f",
+      "evidence_sha256": "cb2859859c7cc93b542d5cd3e2e7a286af3602125d74f7ac353723f6a8814fe3",
       "evidence_note": "Bound silverfire-tool-result-record/1: live drwatt --root . validate on requirements.json (Validated 333 requirements.)"
     },
     {
@@ -282,7 +282,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/openspec.result.json",
-      "evidence_sha256": "ae90ff60eb270afa2d3ee8c6e860b15f8ff909182910cbabb633e7970cc2737c",
+      "evidence_sha256": "92ee954b72d7c8c9431e1eec98f3687756fbfb61fa1aeae7013297e1ca5d401d",
       "evidence_note": "Bound silverfire-tool-result-record/1: live openspec validate silverfire-v1-0-0 --strict --no-interactive"
     },
     {
@@ -292,7 +292,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/z3.result.json",
-      "evidence_sha256": "eb5feeaaf785e658fd5693d31f138b68d358e964f4f7984612f8ce4831f4bfc4",
+      "evidence_sha256": "06d90636f23dcb928b3357d8f8be1a0d63835635900c45cdec5ceb61ec2ed170",
       "evidence_note": "Bound silverfire-tool-result-record/1: live z3 -smt2 proofs/jasmin/smt/noncrypto_checksum_equiv.smt2 (unsat)"
     },
     {
@@ -302,7 +302,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/cvc5.result.json",
-      "evidence_sha256": "62051a9c9d52b5dfed075c58eeb8eb5941422e9f02ef8c39825c846da8b7cbfc",
+      "evidence_sha256": "b3d509c3e7c1bea8d1797b241eb0c6a4aa81c02abd2ee293dd6e76143382fb2e",
       "evidence_note": "Bound silverfire-tool-result-record/1: live cvc5 --lang smt2 proofs/jasmin/smt/noncrypto_checksum_equiv.smt2 (unsat)"
     },
     {
@@ -312,7 +312,7 @@
       "verdict": "proved",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/bitwuzla.result.json",
-      "evidence_sha256": "12f3c6c19c27c5c669b7641c876ab81fa19510d6ef90c36754a19aed80037a42",
+      "evidence_sha256": "b45c8122695e93809e235254419e3784e70340353719a602b92d17e24acfa336",
       "evidence_note": "Bound silverfire-tool-result-record/1: live bitwuzla proofs/jasmin/smt/noncrypto_checksum_equiv.smt2 (unsat)"
     },
     {
@@ -322,7 +322,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "docs/evidence/silverfire-v1-provisional-rc/installed-tools/cbmc.result.json",
-      "evidence_sha256": "540af5384fd67f35858b095539f9558869000d1f03fc4d8a189791d02d43ef94",
+      "evidence_sha256": "70616e24ee14c44661a73d70cef5681b975604c3938a4b7001d5bf02d494cf53",
       "evidence_note": "Bound silverfire-tool-result-record/1: live cbmc --bitwuzla on libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c (VERIFICATION SUCCESSFUL)"
     }
   ],

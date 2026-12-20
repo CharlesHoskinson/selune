@@ -18,9 +18,15 @@
   ],
   "input_path": "libs/mars/spec/v1_scope_freeze.qnt",
   "input_sha256": "d3e68a66d522b151a3163bb066be28f691f280da8713ff00564d734afe4d6011",
+  "input_files": [
+    {
+      "path": "libs/mars/spec/v1_scope_freeze.qnt",
+      "sha256": "d3e68a66d522b151a3163bb066be28f691f280da8713ff00564d734afe4d6011"
+    }
+  ],
   "exit_code": 0,
   "verdict": "passed",
   "release_credit": false,
-  "output_excerpt": "[ok] No violation found (85ms at 2353 traces/second).",
-  "record_sha256": "b7065a1c9289603efd8a2f4d3a6ed4fdf547fbc78e4977c619a002182be479d4"
+  "output_excerpt": "[ok] No violation found (111ms at 1802 traces/second).",
+  "record_sha256": "8a83050d4a8a36d62ed8c3a064a4317b7321d758e68a904635b74b0f8daf8c82"
 }

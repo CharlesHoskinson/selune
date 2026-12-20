@@ -36,8 +36,186 @@ function stripAnsi(s) {
   return String(s || "").replace(ANSI_RE, "");
 }
 
+function sha256Buffer(buf) {
+  return crypto.createHash("sha256").update(buf).digest("hex");
+}
+
 function sha256File(filePath) {
-  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+  return sha256Buffer(fs.readFileSync(filePath));
+}
+
+function gitRunBuffer(repoRoot, args) {
+  const res = spawnSync("git", ["-C", repoRoot, ...args], {
+    cwd: repoRoot,
+    env: buildToolEnv(),
+    maxBuffer: 32 * 1024 * 1024,
+    timeout: 30000,
+  });
+  return {
+    status: typeof res.status === "number" ? res.status : -1,
+    stdout: res.stdout || Buffer.alloc(0),
+    stderr: res.stderr ? res.stderr.toString("utf8") : "",
+    error: res.error || null,
+  };
+}
+
+function gitListTreeFiles(repoRoot, commit, relDir) {
+  const res = gitRun(repoRoot, ["ls-tree", "-r", "--name-only", commit, "--", relDir]);
+  if (res.status !== 0) {
+    throw new Error(`git ls-tree failed for ${commit}:${relDir}: ${res.stderr || res.stdout}`);
+  }
+  return res.stdout
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .sort();
+}
+
+function gitShowFileBuffer(repoRoot, commit, relPath) {
+  const res = gitRunBuffer(repoRoot, ["show", `${commit}:${relPath}`]);
+  if (res.status !== 0) {
+    throw new Error(`git show failed for ${commit}:${relPath}: ${res.stderr}`);
+  }
+  return res.stdout;
+}
+
+function findEnclosingMoonModRelDir(repoRoot, inputRelPath, baseCommit) {
+  let cur = path.posix.dirname(inputRelPath);
+  while (cur && cur !== ".") {
+    const candidates = [
+      path.posix.join(cur, "moon.mod"),
+      path.posix.join(cur, "moon.mod.json"),
+    ];
+    for (const c of candidates) {
+      const check = gitRun(repoRoot, ["cat-file", "-e", `${baseCommit}:${c}`]);
+      if (check.status === 0) return cur;
+    }
+    const parent = path.posix.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  throw new Error(`No moon.mod/moon.mod.json encloses '${inputRelPath}' in ${baseCommit}`);
+}
+
+function discoverToolInputPaths(toolId, inputRelPath, repoRoot, baseCommit) {
+  const paths = new Set([inputRelPath]);
+  if (toolId === "moon-prove") {
+    const modDirRel = findEnclosingMoonModRelDir(repoRoot, inputRelPath, baseCommit);
+    const modFiles = gitListTreeFiles(repoRoot, baseCommit, modDirRel).filter(
+      (p) => !p.includes("/_build/") && !p.includes("/.mooncakes/")
+    );
+    for (const p of modFiles) paths.add(p);
+  } else if (toolId === "openspec") {
+    const m = /^openspec\/changes\/([^/]+)\//.exec(inputRelPath);
+    if (!m) throw new Error(`Invalid openspec input_path '${inputRelPath}'`);
+    const changeDirRel = `openspec/changes/${m[1]}`;
+    for (const p of gitListTreeFiles(repoRoot, baseCommit, changeDirRel)) {
+      paths.add(p);
+    }
+  } else if (toolId === "mars") {
+    const queue = [inputRelPath];
+    const visited = new Set();
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      paths.add(cur);
+      const src = gitShowFileBuffer(repoRoot, baseCommit, cur).toString("utf8");
+      const dir = path.posix.dirname(cur);
+      const importRe = /^\s*import\s+\S+\s+from\s+"([^"]+)"/gm;
+      let match;
+      while ((match = importRe.exec(src)) !== null) {
+        const joined = path.posix.normalize(
+          dir === "." ? match[1] : path.posix.join(dir, match[1])
+        );
+        validateSafeRelPath(joined, "mars import");
+        if (!visited.has(joined)) queue.push(joined);
+      }
+    }
+  } else if (toolId === "drwatt") {
+    const raw = gitShowFileBuffer(repoRoot, baseCommit, inputRelPath).toString("utf8");
+    const parsed = JSON.parse(raw);
+    JSON.stringify(parsed, (_k, v) => {
+      if (
+        typeof v === "string" &&
+        (v.startsWith("specifications/") || v.startsWith("openspec/"))
+      ) {
+        const rel = v.split("#")[0];
+        validateSafeRelPath(rel, "drwatt source ref");
+        paths.add(rel);
+      }
+      return v;
+    });
+  } else if (toolId === "lean4") {
+    const src = gitShowFileBuffer(repoRoot, baseCommit, inputRelPath).toString("utf8");
+    if (/^\s*import\s+MarsAudit\b/m.test(src)) {
+      paths.add("libs/mars/lean/MarsAudit.lean");
+    }
+  } else if (toolId === "quint") {
+    const queue = [inputRelPath];
+    const visited = new Set();
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      paths.add(cur);
+      const src = gitShowFileBuffer(repoRoot, baseCommit, cur).toString("utf8");
+      const dir = path.posix.dirname(cur);
+      const importRe = /^\s*import\s+[^\n]*\bfrom\s+"([^"]+)"/gm;
+      let match;
+      while ((match = importRe.exec(src)) !== null) {
+        const rawRef = match[1].endsWith(".qnt") ? match[1] : `${match[1]}.qnt`;
+        const joined = path.posix.normalize(
+          dir === "." ? rawRef : path.posix.join(dir, rawRef)
+        );
+        validateSafeRelPath(joined, "quint import");
+        if (!visited.has(joined)) queue.push(joined);
+      }
+    }
+  } else if (toolId === "cbmc") {
+    const queue = [inputRelPath];
+    const visited = new Set();
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      paths.add(cur);
+      const src = gitShowFileBuffer(repoRoot, baseCommit, cur).toString("utf8");
+      const dir = path.posix.dirname(cur);
+      const incRe = /^\s*#\s*include\s+"([^"]+)"/gm;
+      let match;
+      while ((match = incRe.exec(src)) !== null) {
+        const joined = path.posix.normalize(
+          dir === "." ? match[1] : path.posix.join(dir, match[1])
+        );
+        validateSafeRelPath(joined, "cbmc include");
+        if (!visited.has(joined)) queue.push(joined);
+      }
+    }
+  }
+  return [...paths].sort();
+}
+
+function collectAndMaterializeVerifiedInputs(toolId, inputRelPath, repoRoot, baseCommit, targetRoot) {
+  const inputPaths = discoverToolInputPaths(toolId, inputRelPath, repoRoot, baseCommit);
+  const inputFiles = [];
+  for (const relPath of inputPaths) {
+    const absDisk = verifyTrackedRepoFile(repoRoot, relPath);
+    const diskBuf = fs.readFileSync(absDisk);
+    const treeBuf = gitShowFileBuffer(repoRoot, baseCommit, relPath);
+    const diskSha = sha256Buffer(diskBuf);
+    const treeSha = sha256Buffer(treeBuf);
+    if (diskSha !== treeSha) {
+      throw new Error(
+        `Input '${relPath}' working-tree sha256 '${diskSha}' differs from approved commit ${baseCommit} sha256 '${treeSha}'`
+      );
+    }
+    const dstAbs = path.join(targetRoot, relPath);
+    fs.mkdirSync(path.dirname(dstAbs), { recursive: true });
+    fs.writeFileSync(dstAbs, treeBuf);
+    inputFiles.push({ path: relPath, sha256: treeSha });
+  }
+  return inputFiles;
 }
 
 function canonicalizeJson(value) {
@@ -560,8 +738,17 @@ function main() {
     for (const spec of specs) {
       const absInput = verifyTrackedRepoFile(repoRoot, spec.input_path);
       const inputSha = sha256File(absInput);
+      const isoDir = path.join(tmpDir, `iso-${spec.tool}`);
+      fs.mkdirSync(isoDir, { recursive: true });
+      const inputFiles = collectAndMaterializeVerifiedInputs(
+        spec.tool,
+        spec.input_path,
+        repoRoot,
+        opts.baseCommit,
+        isoDir
+      );
       const res = runCmd(spec.command[0], spec.command.slice(1), {
-        cwd: repoRoot,
+        cwd: isoDir,
         env: spec.env,
         timeoutMs: 300000,
       });
@@ -581,6 +768,7 @@ function main() {
         command: spec.command,
         input_path: spec.input_path,
         input_sha256: inputSha,
+        input_files: inputFiles,
         exit_code: res.status,
         verdict: spec.verdict,
         release_credit: false,

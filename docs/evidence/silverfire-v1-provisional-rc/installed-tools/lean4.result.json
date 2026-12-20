@@ -13,14 +13,20 @@
     "-DwarningAsError=true",
     "--stats",
     "-o",
-    "/tmp/sf-t17-tool-records-KDZuo6/V1ScopeFreezeProofs.olean",
+    "/tmp/sf-t17-tool-records-XscZuR/V1ScopeFreezeProofs.olean",
     "libs/mars/lean/V1ScopeFreezeProofs.lean"
   ],
   "input_path": "libs/mars/lean/V1ScopeFreezeProofs.lean",
   "input_sha256": "f7d98b64e7893afc9f5935fed3ac3c824da831196c2a2200ecd72b1c0a54dee1",
+  "input_files": [
+    {
+      "path": "libs/mars/lean/V1ScopeFreezeProofs.lean",
+      "sha256": "f7d98b64e7893afc9f5935fed3ac3c824da831196c2a2200ecd72b1c0a54dee1"
+    }
+  ],
   "exit_code": 0,
   "verdict": "proved",
   "release_credit": false,
   "output_excerpt": "number of imported modules:            3340; number of imported consts:             66150; trust level:                           1025",
-  "record_sha256": "61447f202cc80415f308b9174d59d8fd07925a415bd9673ff1cba52629e93b4a"
+  "record_sha256": "346b5bffdf5b85700141618d3813beea47fd247ad3ac4179a276ded47a56fc14"
 }
