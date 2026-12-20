@@ -516,3 +516,147 @@ test "Gap V2-1 / O2: agentic propose --cell-hub + validate + commit routes throu
   let cq_traces = read_file_str(path_join(tmp, ".agentic/traces/commit_queue.jsonl")).unwrap()
   assert_true(cq_traces.contains("resource=worktree:" + cid))
 }
+
+///|
+#borrow(key, val)
+extern "C" fn c_test_setenv(key : Bytes, val : Bytes) -> Int = "mbt_cli_setenv"
+
+///|
+#borrow(key)
+extern "C" fn c_test_unsetenv(key : Bytes) -> Int = "mbt_cli_unsetenv"
+
+///|
+test "SF90-13: scratch_tmp_root falls back to /tmp when TMPDIR or default scratch dir is unwritable" {
+  let base = match mkdtemp(scratch_tmp_root(), "wb-sf90-13-tmpdir-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  let ro_dir = path_join(base, "ro-scratch")
+  assert_true(mkdir_p(ro_dir))
+  let reg_file = path_join(base, "not-a-dir")
+  ignore(write_file_str_atomic(reg_file, "x"))
+  let orig_tmpdir = get_env_opt("TMPDIR")
+  defer {
+    match orig_tmpdir {
+      Some(v) => ignore(c_test_setenv(cstr("TMPDIR"), cstr(v)))
+      None => ignore(c_test_unsetenv(cstr("TMPDIR")))
+    }
+    ignore(chmod_path(ro_dir, 0o700))
+    ignore(rmtree(base))
+  }
+
+  // Writable directory is accepted for both TMPDIR and fallback candidate.
+  assert_true(is_writable_dir(ro_dir))
+  assert_eq(c_test_setenv(cstr("TMPDIR"), cstr(ro_dir)), 0)
+  assert_eq(scratch_tmp_root(), ro_dir)
+  assert_eq(scratch_tmp_root_for(None, ro_dir), ro_dir)
+
+  // Unwritable (0500) directory must fall back to /tmp for non-root users.
+  assert_true(chmod_path(ro_dir, 0o500))
+  if get_uid() != 0 {
+    assert_false(is_writable_dir(ro_dir))
+    assert_eq(scratch_tmp_root(), "/tmp")
+    assert_eq(scratch_tmp_root_for(None, ro_dir), "/tmp")
+    let fallback_probe = match mkdtemp(scratch_tmp_root(), "wb-sf90-13-ok-") {
+      Ok(d) => d
+      Err(e) => abort(e)
+    }
+    defer ignore(rmtree(fallback_probe))
+    assert_true(is_dir_follow(fallback_probe))
+  }
+  assert_true(chmod_path(ro_dir, 0o700))
+
+  // Regular file, missing directory, and empty TMPDIR all fall back to /tmp.
+  assert_eq(c_test_setenv(cstr("TMPDIR"), cstr(reg_file)), 0)
+  assert_eq(scratch_tmp_root(), "/tmp")
+  assert_eq(c_test_setenv(cstr("TMPDIR"), cstr(path_join(base, "missing"))), 0)
+  assert_eq(scratch_tmp_root(), "/tmp")
+  assert_eq(c_test_setenv(cstr("TMPDIR"), cstr("")), 0)
+  assert_eq(scratch_tmp_root(), "/tmp")
+}
+
+///|
+test "SF90-13: resolve_adapter_runner_bin_with checks SELUNE_ADAPTER_BIN, RC2/legacy _build, and scratch cache" {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-sf90-13-adapter-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(tmp))
+  let fake_root = path_join(tmp, "repo")
+  let fake_scratch = path_join(tmp, "scratch")
+  assert_true(mkdir_p(fake_root))
+  assert_true(mkdir_p(fake_scratch))
+
+  // No prebuilt binary and no libs/adapter/moon.mod -> Err.
+  assert_true(resolve_adapter_runner_bin_with(fake_root, None, fake_scratch) is Err(_))
+
+  // Shared scratch cache fallback.
+  let shared_bin = path_join(
+    fake_scratch,
+    "selune-adapter-bin-cache/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
+  )
+  ignore(write_file_str_atomic(shared_bin, "shared"))
+  assert_eq(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
+    Ok(realpath_or(shared_bin)),
+  )
+
+  // Scoped per-repo scratch cache takes precedence over shared cache.
+  let scoped_bin = path_join(
+    workspace_cmd_cache_dir("selune-adapter-bin-cache", fake_root, fake_scratch),
+    "native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
+  )
+  ignore(write_file_str_atomic(scoped_bin, "scoped"))
+  assert_eq(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
+    Ok(realpath_or(scoped_bin)),
+  )
+
+  // Legacy _build debug/release paths beat scratch cache.
+  let legacy_dbg = path_join(
+    fake_root,
+    "libs/adapter/_build/native/debug/build/cmd/cmd.exe",
+  )
+  ignore(write_file_str_atomic(legacy_dbg, "legacy-dbg"))
+  assert_eq(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
+    Ok(realpath_or(legacy_dbg)),
+  )
+  let legacy_rel = path_join(
+    fake_root,
+    "libs/adapter/_build/native/release/build/cmd/cmd.exe",
+  )
+  ignore(write_file_str_atomic(legacy_rel, "legacy-rel"))
+  assert_eq(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
+    Ok(realpath_or(legacy_rel)),
+  )
+
+  // MoonBit 1.0 RC2 workspace _build debug/release paths beat legacy paths.
+  let rc2_dbg = path_join(
+    fake_root,
+    "libs/adapter/_build/native/debug/build/hoskinson/agentic_adapter/cmd/cmd.exe",
+  )
+  ignore(write_file_str_atomic(rc2_dbg, "rc2-dbg"))
+  assert_eq(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
+    Ok(realpath_or(rc2_dbg)),
+  )
+  let rc2_rel = path_join(
+    fake_root,
+    "libs/adapter/_build/native/release/build/hoskinson/agentic_adapter/cmd/cmd.exe",
+  )
+  ignore(write_file_str_atomic(rc2_rel, "rc2-rel"))
+  assert_eq(
+    resolve_adapter_runner_bin_with(fake_root, None, fake_scratch),
+    Ok(realpath_or(rc2_rel)),
+  )
+
+  // Explicit SELUNE_ADAPTER_BIN beats all other candidates.
+  let env_override = path_join(tmp, "override-adapter.exe")
+  ignore(write_file_str_atomic(env_override, "override"))
+  assert_eq(
+    resolve_adapter_runner_bin_with(fake_root, Some(env_override), fake_scratch),
+    Ok(realpath_or(env_override)),
+  )
+}

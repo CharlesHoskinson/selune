@@ -45,6 +45,10 @@ extern "C" fn c_is_exec(path : Bytes) -> Int = "mbt_cli_is_exec"
 
 ///|
 #borrow(path)
+extern "C" fn c_is_writable_dir(path : Bytes) -> Int = "mbt_cli_is_writable_dir"
+
+///|
+#borrow(path)
 extern "C" fn c_chmod(path : Bytes, mode : Int) -> Int = "mbt_cli_chmod"
 
 ///|
@@ -357,11 +361,24 @@ pub fn mkdtemp(base_dir : String, prefix : String) -> Result[String, String] {
 }
 
 ///|
-pub fn scratch_tmp_root() -> String {
-  match get_env_opt("TMPDIR") {
-    Some(d) => if !d.is_empty() && is_dir_follow(d) { d } else { "/tmp" }
-    None => if is_dir_follow("/mnt/ai-scratch") { "/mnt/ai-scratch" } else { "/tmp" }
+fn is_writable_dir(path : String) -> Bool {
+  !path.is_empty() && c_is_writable_dir(cstr(path)) != 0
+}
+
+///|
+fn scratch_tmp_root_for(
+  tmpdir_opt : String?,
+  default_scratch : String,
+) -> String {
+  match tmpdir_opt {
+    Some(d) => if is_writable_dir(d) { d } else { "/tmp" }
+    None => if is_writable_dir(default_scratch) { default_scratch } else { "/tmp" }
   }
+}
+
+///|
+pub fn scratch_tmp_root() -> String {
+  scratch_tmp_root_for(get_env_opt("TMPDIR"), "/mnt/ai-scratch")
 }
 
 ///|

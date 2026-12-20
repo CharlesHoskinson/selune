@@ -153,6 +153,25 @@ int32_t mbt_cli_is_exec(const uint8_t *path_cstr) {
   return (S_ISREG(st.st_mode) && (st.st_mode & S_IXUSR)) ? 1 : 0;
 }
 
+/* Returns: 1 if path follows to an existing directory writable & searchable by current user, 0 otherwise */
+int32_t mbt_cli_is_writable_dir(const uint8_t *path_cstr) {
+  if (!path_cstr || !*path_cstr) return 0;
+  struct stat st;
+  if (stat((const char *)path_cstr, &st) != 0) return 0;
+  if (!S_ISDIR(st.st_mode)) return 0;
+  return (access((const char *)path_cstr, W_OK | X_OK) == 0) ? 1 : 0;
+}
+
+int32_t mbt_cli_setenv(const uint8_t *key_cstr, const uint8_t *val_cstr) {
+  if (!key_cstr || !*key_cstr || !val_cstr) return -1;
+  return setenv((const char *)key_cstr, (const char *)val_cstr, 1);
+}
+
+int32_t mbt_cli_unsetenv(const uint8_t *key_cstr) {
+  if (!key_cstr || !*key_cstr) return -1;
+  return unsetenv((const char *)key_cstr);
+}
+
 int32_t mbt_cli_chmod(const uint8_t *path_cstr, int32_t mode) {
   return chmod((const char *)path_cstr, (mode_t)mode);
 }
@@ -913,7 +932,9 @@ int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
       return slot;
     } else {
       const char *tmp_base = getenv("TMPDIR");
-      if (!tmp_base || tmp_base[0] == '\0') tmp_base = "/tmp";
+      if (!tmp_base || tmp_base[0] == '\0' || !mbt_cli_is_writable_dir((const uint8_t *)tmp_base)) {
+        tmp_base = "/tmp";
+      }
       char tdir[PATH_MAX];
       if (snprintf(tdir, sizeof(tdir), "%s/selune-ro-XXXXXX", tmp_base) >= (int)sizeof(tdir) ||
           !mkdtemp(tdir)) {

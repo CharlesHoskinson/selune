@@ -5032,29 +5032,157 @@ fn is_canonical_10_verdict(s : String) -> Bool {
 }
 
 ///|
-fn resolve_adapter_runner_bin() -> Result[String, String] {
-  match get_env_opt("SELUNE_ADAPTER_BIN") {
+fn workspace_cmd_cache_dir(
+  cache_prefix : String,
+  root : String,
+  scratch_root : String,
+) -> String {
+  let root_hash = substr(sha256_str_hex(realpath_or(root)), 0, 16)
+  path_join(
+    scratch_root,
+    "\{cache_prefix}-\{get_uid().to_string()}-\{root_hash}",
+  )
+}
+
+///|
+fn resolve_workspace_cmd_bin(
+  label : String,
+  lib_rel : String,
+  mod_name : String,
+  cache_prefix : String,
+  root : String,
+  env_bin : String?,
+  scratch_root : String,
+) -> Result[String, String] {
+  match env_bin {
     Some(p) if !p.trim().is_empty() && is_file_follow(p.trim().to_owned()) =>
       return Ok(realpath_or(p.trim().to_owned()))
     _ => ()
   }
-  let root = discover_platform_root()
-  let rel_bin = path_join(
+  let rc2_rel_bin = path_join(
     root,
-    "libs/adapter/_build/native/release/build/cmd/cmd.exe",
+    "\{lib_rel}/_build/native/release/build/\{mod_name}/cmd/cmd.exe",
   )
-  if is_file_follow(rel_bin) {
-    return Ok(realpath_or(rel_bin))
+  let rc2_dbg_bin = path_join(
+    root,
+    "\{lib_rel}/_build/native/debug/build/\{mod_name}/cmd/cmd.exe",
+  )
+  let legacy_rel_bin = path_join(
+    root,
+    "\{lib_rel}/_build/native/release/build/cmd/cmd.exe",
+  )
+  let legacy_dbg_bin = path_join(
+    root,
+    "\{lib_rel}/_build/native/debug/build/cmd/cmd.exe",
+  )
+  let scoped_cache = workspace_cmd_cache_dir(cache_prefix, root, scratch_root)
+  let shared_cache = path_join(scratch_root, cache_prefix)
+  let candidates = [
+    rc2_rel_bin,
+    rc2_dbg_bin,
+    legacy_rel_bin,
+    legacy_dbg_bin,
+    path_join(
+      scoped_cache,
+      "native/release/build/\{mod_name}/cmd/cmd.exe",
+    ),
+    path_join(scoped_cache, "native/release/build/cmd/cmd.exe"),
+    path_join(
+      shared_cache,
+      "native/release/build/\{mod_name}/cmd/cmd.exe",
+    ),
+    path_join(shared_cache, "native/release/build/cmd/cmd.exe"),
+  ]
+  for cand in candidates {
+    if is_file_follow(cand) {
+      return Ok(realpath_or(cand))
+    }
   }
-  let dbg_bin = path_join(
-    root,
-    "libs/adapter/_build/native/debug/build/cmd/cmd.exe",
-  )
-  if is_file_follow(dbg_bin) {
-    return Ok(realpath_or(dbg_bin))
+  let mod_dir = path_join(root, lib_rel)
+  let mod_file = path_join(mod_dir, "moon.mod")
+  if is_file_follow(mod_file) {
+    ignore(mkdir_p(scoped_cache))
+    let moon_exe = match resolved_moon_home() {
+      Some(mh) => path_join(mh, "bin/moon")
+      None =>
+        match which_bin("moon") {
+          Some(m) => m
+          None => "moon"
+        }
+    }
+    let env = moon_env_map()
+    env["TMPDIR"] = scratch_root
+    env["SELUNE_RELEASE_BUILD"] = "1"
+    let build_res = exec_cmd(
+      [
+        moon_exe,
+        "build",
+        "--frozen",
+        "--target",
+        "native",
+        "--release",
+        "--target-dir",
+        scoped_cache,
+        "cmd",
+      ],
+      cwd=Some(mod_dir),
+      env~,
+      timeout_ms=120000L,
+    )
+    match build_res {
+      Ok(r) if r.exit_code == 0 => {
+        let built_bins = [
+          path_join(
+            scoped_cache,
+            "native/release/build/\{mod_name}/cmd/cmd.exe",
+          ),
+          path_join(scoped_cache, "native/release/build/cmd/cmd.exe"),
+        ]
+        for built in built_bins {
+          if is_file_follow(built) {
+            return Ok(realpath_or(built))
+          }
+        }
+        return Err(
+          "\{label} on-demand build succeeded but binary was not found under \{scoped_cache}",
+        )
+      }
+      Ok(r) =>
+        return Err(
+          "\{label} on-demand build failed (exit=\{r.exit_code}): stdout=\{r.stdout.trim().to_owned()} stderr=\{r.stderr.trim().to_owned()}",
+        )
+      Err(e) =>
+        return Err("\{label} on-demand build exec failed: \{e}")
+    }
   }
   Err(
-    "adapter runner binary not found at \{rel_bin}; build it with `(cd libs/adapter && moon build --target native --release --deny-warn cmd)`",
+    "\{label} binary not found at \{rc2_rel_bin} (or \{legacy_rel_bin}); build it with `(cd \{lib_rel} && moon build --frozen --target native --release cmd)`",
+  )
+}
+
+///|
+fn resolve_adapter_runner_bin_with(
+  root : String,
+  env_bin : String?,
+  scratch_root : String,
+) -> Result[String, String] {
+  resolve_workspace_cmd_bin(
+    "adapter runner",
+    "libs/adapter",
+    "hoskinson/agentic_adapter",
+    "selune-adapter-bin-cache",
+    root,
+    env_bin,
+    scratch_root,
+  )
+}
+
+///|
+fn resolve_adapter_runner_bin() -> Result[String, String] {
+  resolve_adapter_runner_bin_with(
+    discover_platform_root(),
+    get_env_opt("SELUNE_ADAPTER_BIN"),
+    scratch_tmp_root(),
   )
 }
 

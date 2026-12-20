@@ -34,24 +34,27 @@ pub fn resolve_cell_hub(repo : String, explicit_hub : String?) -> String? {
 
 ///|
 pub fn resolve_cells_ctl_cmd() -> Result[Array[String], String] {
-  match get_env_opt("SELUNE_CELLS_BIN") {
-    Some(p) if !p.trim().is_empty() && is_file_follow(p.trim().to_owned()) =>
-      return Ok([realpath_or(p.trim().to_owned())])
-    _ => ()
-  }
   let root = discover_platform_root()
-  let rel_bin = path_join(
-    root,
-    "libs/cells/_build/native/release/build/cmd/cmd.exe",
-  )
-  if is_file_follow(rel_bin) {
-    return Ok([realpath_or(rel_bin)])
+  match
+    resolve_workspace_cmd_bin(
+      "libs/cells controller",
+      "libs/cells",
+      "hoskinson/agentic_cells",
+      "selune-cells-bin-cache",
+      root,
+      get_env_opt("SELUNE_CELLS_BIN"),
+      scratch_tmp_root(),
+    ) {
+    Ok(bin) => return Ok([bin])
+    Err(e) => {
+      let selune_bin = path_join(root, "bin/selune")
+      if is_file_follow(selune_bin) &&
+        !is_file_follow(path_join(root, "libs/cells/moon.mod")) {
+        return Ok([realpath_or(selune_bin), "cells"])
+      }
+      Err(e)
+    }
   }
-  let selune_bin = path_join(root, "bin/selune")
-  if is_file_follow(selune_bin) {
-    return Ok([realpath_or(selune_bin), "cells"])
-  }
-  Err("libs/cells controller binary not found at \{rel_bin}")
 }
 
 ///|
