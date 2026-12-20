@@ -67,12 +67,16 @@ pub(all) struct AuthoritativeReferenceConfig {
   target_arch : String
   jasminc_version : String
   pinned_jasminc_sha256 : String
+  pinned_jasmin2ec_sha256 : String
+  pinned_easycrypt_sha256 : String
   expected_tree_oid : String
   expected_toolchain_digest : String
   frozen_reference_jazz_path : String
   frozen_reference_jazz_sha256 : String
   frozen_reference_ec_path : String
   frozen_reference_ec_sha256 : String
+  expected_equiv_goal_name : String
+  expected_equiv_theorem_sha256 : String
   frozen_reference_jazz_source : String
   frozen_reference_asm_source : String
   reference_stack_zero_mode : String
@@ -93,6 +97,7 @@ pub(all) struct CandidateSubmission {
   build_artifact_sha256_1 : String
   build_env_id_2 : String
   build_artifact_sha256_2 : String
+  jasmin2ec_extract_receipt : Bytes?
   easycrypt_equiv_receipt : Bytes?
   jasmin_ct_doit_receipt : Bytes?
   jasmin_ct_sct_receipt : Bytes?
@@ -115,6 +120,7 @@ pub(all) struct CheckerCellCheckResult {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ExpectedReceiptEnvelopes {
+  jasmin2ec_extract : String
   easycrypt_equiv : String
   jasmin_ct_doit : String
   jasmin_ct_sct : String

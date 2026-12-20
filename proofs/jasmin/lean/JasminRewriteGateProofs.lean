@@ -3,13 +3,15 @@
   and Crypto Pack AArch64 L1 Cap — Lean 4.36.0 Kernel Proofs
   (`proofs/jasmin/lean/JasminRewriteGateProofs.lean`).
 
-  Proves all 6 Wave-4 T15 L3 theorems:
+  Proves all 8 Wave-4 R2 T15 L3 theorems:
     1. `JasminRewriteGateProofs.rewriteGateRequiresEasyCryptEquiv` (`Q12-04`)
-    2. `JasminRewriteGateProofs.rewriteGateMissingObsIsNeedsRun` (`Q12-13`)
-    3. `JasminRewriteGateProofs.rewriteGatePreservesSlhAndFlags` (`Q12-08`, `Q12-09`, `Q12-11`)
-    4. `JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1` (`Q12-20`)
-    5. `JasminRewriteGateProofs.rewriteGateRejectsUnreproducedCounterexample` (`Q12-15`)
-    6. `JasminRewriteGateProofs.rewriteGateRejectsProofGoalAsCounterexample` (`Q12-16`)
+    2. `JasminRewriteGateProofs.rewriteGateRejectsExtractionWithoutProof` (`Q12-04`)
+    3. `JasminRewriteGateProofs.rewriteGateRejectsSyntheticOrEmptyReads` (`Q12-04..07, 10`)
+    4. `JasminRewriteGateProofs.rewriteGateMissingObsIsNeedsRun` (`Q12-13`)
+    5. `JasminRewriteGateProofs.rewriteGatePreservesSlhAndFlags` (`Q12-08`, `Q12-09`, `Q12-11`)
+    6. `JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1` (`Q12-20`)
+    7. `JasminRewriteGateProofs.rewriteGateRejectsUnreproducedCounterexample` (`Q12-15`)
+    8. `JasminRewriteGateProofs.rewriteGateRejectsProofGoalAsCounterexample` (`Q12-16`)
 
   Faithfully mirrors the production MoonBit checker in
   `libs/crypto_jasmin/rewrite_gate/` and dual-prelude kernel
@@ -30,6 +32,10 @@ namespace JasminRewriteGateProofs
 /-- Kernel-pure check that a `Nat` equals `Nat.zero`. -/
 def isZeroNat (n : Nat) : Bool :=
   Nat.casesOn n true (fun _ ↦ false)
+
+/-- Kernel-pure check that a `Nat` is strictly positive (`n > 0`). -/
+def isPosNat (n : Nat) : Bool :=
+  Nat.casesOn n false (fun _ ↦ true)
 
 /-- Kernel-pure universal predicate over a list. -/
 def listAll {α : Type} (p : α → Bool) (xs : List α) : Bool :=
@@ -57,11 +63,23 @@ private theorem not_eq_true_implies_false {b : Bool} (h : (!b) = true) : b = fal
   | false => rfl
   | true => exact False.elim (false_eq_true_absurd h)
 
+private def isZeroNatP (n : Nat) : Prop :=
+  Nat.casesOn n True (fun _ ↦ False)
+
+private theorem succ_ne_zero (n : Nat) (h : Nat.succ n = Nat.zero) : False :=
+  Eq.mp (congrArg isZeroNatP h.symm) trivial
+
 private theorem isZeroNat_eq_true_implies_zero (n : Nat) :
     isZeroNat n = true → n = Nat.zero :=
   Nat.casesOn (motive := fun k ↦ isZeroNat k = true → k = Nat.zero) n
     (fun _ ↦ rfl)
     (fun _ h ↦ False.elim (false_eq_true_absurd h))
+
+private theorem isPosNat_eq_true_implies_ne_zero (n : Nat) :
+    isPosNat n = true → n ≠ Nat.zero :=
+  Nat.casesOn (motive := fun k ↦ isPosNat k = true → k ≠ Nat.zero) n
+    (fun h _ ↦ false_eq_true_absurd h)
+    (fun k _ h ↦ succ_ne_zero k h)
 
 private theorem listAll_true_of_mem {α : Type} (p : α → Bool) {x : α} {xs : List α}
     (hall : listAll p xs = true) (hmem : x ∈ xs) : p x = true := by
@@ -97,12 +115,6 @@ private theorem rejected_ne_accepted (h : GateDecision.rejected = GateDecision.a
 
 private theorem accepted_ne_needsRun (h : GateDecision.accepted = GateDecision.needsRun) : False :=
   Eq.mp (congrArg isNeedsRunP h.symm) trivial
-
-private def isZeroNatP (n : Nat) : Prop :=
-  Nat.casesOn n True (fun _ ↦ False)
-
-private theorem succ_ne_zero (n : Nat) (h : Nat.succ n = Nat.zero) : False :=
-  Eq.mp (congrArg isZeroNatP h.symm) trivial
 
 /-- Four-tier non-upgradable evidence lattice (`L0`..`L3`). -/
 inductive EvidenceLevel where
@@ -162,29 +174,60 @@ def isProofGoal (o : FeedbackOrigin) : Bool :=
 def isCounterexample (k : FeedbackKind) : Bool :=
   FeedbackKind.casesOn k true false
 
-/-- EasyCrypt relational equivalence receipt observation (`Q12-04`). -/
-structure EasyCryptEquivObs where
+/-- Stage 1 of `Q12-04` chain: `jasmin2ec` extraction receipt observation. -/
+structure Jasmin2EcExtractObs where
   present : Bool
   gateVerified : Bool
-  isEvidence : Bool
-  isProved : Bool
-  level : EvidenceLevel
-  treeMatch : Bool
-  dirtyCount : Nat
-  isJasmin2Ec : Bool
-  refSubjectMatch : Bool
-  candDigestMatch : Bool
-
-/-- Single observation receipt (`Q12-05`, `Q12-06`, `Q12-07`, `Q12-10`, `Q12-14`). -/
-structure SingleObs where
-  present : Bool
-  gateVerified : Bool
+  independentEnvelope : Bool
   isEvidence : Bool
   isPassing : Bool
   level : EvidenceLevel
   treeMatch : Bool
   dirtyCount : Nat
-  slotMatch : Bool
+  toolchainPinned : Bool
+  readsCount : Nat
+  exactMethodMatch : Bool
+  exitCode : Nat
+  candReadMatch : Bool
+  jasmin2ecPinReadMatch : Bool
+  extractedEcRecorded : Bool
+
+/-- Stage 2 of `Q12-04` chain: EasyCrypt relational equivalence receipt observation. -/
+structure EasyCryptEquivObs where
+  present : Bool
+  gateVerified : Bool
+  independentEnvelope : Bool
+  isEvidence : Bool
+  isProved : Bool
+  level : EvidenceLevel
+  treeMatch : Bool
+  dirtyCount : Nat
+  toolchainPinned : Bool
+  readsCount : Nat
+  exactMethodMatch : Bool
+  exitCode : Nat
+  refSubjectMatch : Bool
+  refEcReadMatch : Bool
+  extractedEcReadMatch : Bool
+  easycryptPinReadMatch : Bool
+  candDigestMatch : Bool
+  goalContractMatch : Bool
+  parentLinksExtract : Bool
+
+/-- Single observation receipt (`Q12-05`, `Q12-06`, `Q12-07`, `Q12-10`, `Q12-14`). -/
+structure SingleObs where
+  present : Bool
+  gateVerified : Bool
+  independentEnvelope : Bool
+  isEvidence : Bool
+  isPassing : Bool
+  level : EvidenceLevel
+  treeMatch : Bool
+  dirtyCount : Nat
+  toolchainPinned : Bool
+  readsCount : Nat
+  exactMethodMatch : Bool
+  exitCode : Nat
   candDigestMatch : Bool
 
 /-- Full candidate rewrite state inspected by `evaluateRewriteGate` (`Q12-04`..`Q12-14`). -/
@@ -192,6 +235,7 @@ structure RewriteCandidateState where
   arch : TargetArch
   jasmincPinOk : Bool
   refDigestsOk : Bool
+  ecExtract : Jasmin2EcExtractObs
   ecEquiv : EasyCryptEquivObs
   ctDoit : SingleObs
   ctSct : SingleObs
@@ -221,8 +265,9 @@ structure SearchFeedback where
   outputsDiverge : Bool
 
 /-- `Q12-13`: True iff ANY required observation receipt is absent (including
-    `hwDiff` whenever `hasNewInstr = true`). -/
+    `ecExtract`, `ecEquiv`, and `hwDiff` whenever `hasNewInstr = true`). -/
 def hasMissingObservation (c : RewriteCandidateState) : Bool :=
+  !c.ecExtract.present ||
   !c.ecEquiv.present ||
   !c.ctDoit.present ||
   !c.ctSct.present ||
@@ -230,29 +275,64 @@ def hasMissingObservation (c : RewriteCandidateState) : Bool :=
   !c.binaryErasure.present ||
   (c.hasNewInstr && !c.hwDiff.present)
 
-/-- `Q12-04`: EasyCrypt relational equivalence admissibility. -/
-def easyCryptEquivAdmissible (o : EasyCryptEquivObs) : Bool :=
+/-- `Q12-04` (Stage 1): `jasmin2ec` extraction admissibility mirroring
+    `@proofs.q12_jasmin2ec_extract_admissible`. -/
+def jasmin2ecExtractAdmissible (e : Jasmin2EcExtractObs) : Bool :=
+  e.present &&
+  e.gateVerified &&
+  e.independentEnvelope &&
+  e.isEvidence &&
+  e.isPassing &&
+  levelAtLeastL1 e.level &&
+  e.treeMatch &&
+  isZeroNat e.dirtyCount &&
+  e.toolchainPinned &&
+  isPosNat e.readsCount &&
+  e.exactMethodMatch &&
+  isZeroNat e.exitCode &&
+  e.candReadMatch &&
+  e.jasmin2ecPinReadMatch &&
+  e.extractedEcRecorded
+
+/-- `Q12-04` (Stage 2): Chained EasyCrypt relational equivalence admissibility mirroring
+    `@proofs.q12_easycrypt_equiv_admissible`. -/
+def easyCryptEquivAdmissible (ext : Jasmin2EcExtractObs) (o : EasyCryptEquivObs) : Bool :=
+  jasmin2ecExtractAdmissible ext &&
   o.present &&
   o.gateVerified &&
+  o.independentEnvelope &&
   o.isEvidence &&
   o.isProved &&
   levelAtLeastL2 o.level &&
   o.treeMatch &&
   isZeroNat o.dirtyCount &&
-  o.isJasmin2Ec &&
+  o.toolchainPinned &&
+  isPosNat o.readsCount &&
+  o.exactMethodMatch &&
+  isZeroNat o.exitCode &&
   o.refSubjectMatch &&
-  o.candDigestMatch
+  o.refEcReadMatch &&
+  o.extractedEcReadMatch &&
+  o.easycryptPinReadMatch &&
+  o.candDigestMatch &&
+  o.goalContractMatch &&
+  o.parentLinksExtract
 
-/-- `Q12-05`, `Q12-06`, `Q12-07`, `Q12-10`, `Q12-14`: Observation admissibility. -/
+/-- `Q12-05`, `Q12-06`, `Q12-07`, `Q12-10`, `Q12-14`: Observation admissibility mirroring
+    `@proofs.q12_observation_admissible`. -/
 def singleObsAdmissible (requireL1 : Bool) (o : SingleObs) : Bool :=
   o.present &&
   o.gateVerified &&
+  o.independentEnvelope &&
   o.isEvidence &&
   o.isPassing &&
   (match requireL1 with | true => levelAtLeastL1 o.level | false => true) &&
   o.treeMatch &&
   isZeroNat o.dirtyCount &&
-  o.slotMatch &&
+  o.toolchainPinned &&
+  isPosNat o.readsCount &&
+  o.exactMethodMatch &&
+  isZeroNat o.exitCode &&
   o.candDigestMatch
 
 /-- `Q12-08`, `Q12-09`, `Q12-11`: SLH operator preservation + verbatim stack-zero and flags. -/
@@ -273,7 +353,7 @@ def allGateChecksPass (c : RewriteCandidateState) : Bool :=
   isX86_64 c.arch &&
   c.jasmincPinOk &&
   c.refDigestsOk &&
-  easyCryptEquivAdmissible c.ecEquiv &&
+  easyCryptEquivAdmissible c.ecExtract c.ecEquiv &&
   singleObsAdmissible true c.ctDoit &&
   singleObsAdmissible true c.ctSct &&
   singleObsAdmissible true c.checkSafety &&
@@ -333,25 +413,9 @@ private theorem accepted_implies_allChecks (c : RewriteCandidateState)
       rw [ha] at hacc
       exact False.elim (rejected_ne_accepted hacc)
 
-/-! ## Main L3 Soundness Theorems (6 Core Theorems) -/
-
-/-- Theorem 1 (`Q12-04`): The rewrite gate accepts a candidate ONLY with a
-    `GateVerifier`-verified `Proved` `L2+` EasyCrypt relational equivalence receipt
-    through `jasmin2ec` bound to the frozen reference and candidate digest on the
-    clean live tree. -/
-theorem rewriteGateRequiresEasyCryptEquiv (c : RewriteCandidateState)
-    (hacc : evaluateRewriteGate c = GateDecision.accepted) :
-    c.ecEquiv.present = true ∧
-    c.ecEquiv.gateVerified = true ∧
-    c.ecEquiv.isEvidence = true ∧
-    c.ecEquiv.isProved = true ∧
-    levelAtLeastL2 c.ecEquiv.level = true ∧
-    c.ecEquiv.treeMatch = true ∧
-    c.ecEquiv.dirtyCount = Nat.zero ∧
-    c.ecEquiv.isJasmin2Ec = true ∧
-    c.ecEquiv.refSubjectMatch = true ∧
-    c.ecEquiv.candDigestMatch = true := by
-  have hall := (accepted_implies_allChecks c hacc).2
+private theorem allChecks_implies_ecEquiv (c : RewriteCandidateState)
+    (hall : allGateChecksPass c = true) :
+    easyCryptEquivAdmissible c.ecExtract c.ecEquiv = true := by
   unfold allGateChecksPass at hall
   have h10 := (and_split hall).1
   have h9 := (and_split h10).1
@@ -360,9 +424,69 @@ theorem rewriteGateRequiresEasyCryptEquiv (c : RewriteCandidateState)
   have h6 := (and_split h7).1
   have h5 := (and_split h6).1
   have h4 := (and_split h5).1
-  have hec : easyCryptEquivAdmissible c.ecEquiv = true := (and_split h4).2
+  exact (and_split h4).2
+
+private theorem allChecks_implies_ctDoit (c : RewriteCandidateState)
+    (hall : allGateChecksPass c = true) :
+    singleObsAdmissible true c.ctDoit = true := by
+  unfold allGateChecksPass at hall
+  have h10 := (and_split hall).1
+  have h9 := (and_split h10).1
+  have h8 := (and_split h9).1
+  have h7 := (and_split h8).1
+  have h6 := (and_split h7).1
+  have h5 := (and_split h6).1
+  exact (and_split h5).2
+
+/-! ## Main L3 Soundness Theorems (8 Core Theorems) -/
+
+/-- Theorem 1 (`Q12-04`): The rewrite gate accepts a candidate ONLY with a chained
+    verified `jasmin2ec` extraction receipt AND `GateVerifier`-verified `Proved` `L2+`
+    EasyCrypt equivalence proof with independent envelopes, pinned toolchain, non-empty
+    reads, exact canonical methods, `exit_code = 0`, reference+extracted `.ec` reads,
+    goal contract match, and `parent_digests` linking the extraction receipt envelope. -/
+theorem rewriteGateRequiresEasyCryptEquiv (c : RewriteCandidateState)
+    (hacc : evaluateRewriteGate c = GateDecision.accepted) :
+    c.ecExtract.present = true ∧
+    c.ecExtract.gateVerified = true ∧
+    c.ecExtract.independentEnvelope = true ∧
+    c.ecExtract.toolchainPinned = true ∧
+    c.ecExtract.readsCount ≠ Nat.zero ∧
+    c.ecExtract.exactMethodMatch = true ∧
+    c.ecExtract.exitCode = Nat.zero ∧
+    c.ecExtract.extractedEcRecorded = true ∧
+    c.ecEquiv.present = true ∧
+    c.ecEquiv.gateVerified = true ∧
+    c.ecEquiv.independentEnvelope = true ∧
+    c.ecEquiv.isEvidence = true ∧
+    c.ecEquiv.isProved = true ∧
+    levelAtLeastL2 c.ecEquiv.level = true ∧
+    c.ecEquiv.treeMatch = true ∧
+    c.ecEquiv.dirtyCount = Nat.zero ∧
+    c.ecEquiv.toolchainPinned = true ∧
+    c.ecEquiv.readsCount ≠ Nat.zero ∧
+    c.ecEquiv.exactMethodMatch = true ∧
+    c.ecEquiv.exitCode = Nat.zero ∧
+    c.ecEquiv.refSubjectMatch = true ∧
+    c.ecEquiv.refEcReadMatch = true ∧
+    c.ecEquiv.extractedEcReadMatch = true ∧
+    c.ecEquiv.easycryptPinReadMatch = true ∧
+    c.ecEquiv.candDigestMatch = true ∧
+    c.ecEquiv.goalContractMatch = true ∧
+    c.ecEquiv.parentLinksExtract = true := by
+  have hec := allChecks_implies_ecEquiv c (accepted_implies_allChecks c hacc).2
   unfold easyCryptEquivAdmissible at hec
-  have e9 := and_split hec
+  have e19 := and_split hec
+  have e18 := and_split e19.1
+  have e17 := and_split e18.1
+  have e16 := and_split e17.1
+  have e15 := and_split e16.1
+  have e14 := and_split e15.1
+  have e13 := and_split e14.1
+  have e12 := and_split e13.1
+  have e11 := and_split e12.1
+  have e10 := and_split e11.1
+  have e9 := and_split e10.1
   have e8 := and_split e9.1
   have e7 := and_split e8.1
   have e6 := and_split e7.1
@@ -371,11 +495,89 @@ theorem rewriteGateRequiresEasyCryptEquiv (c : RewriteCandidateState)
   have e3 := and_split e4.1
   have e2 := and_split e3.1
   have e1 := and_split e2.1
-  exact ⟨e1.1, e1.2, e2.2, e3.2, e4.2, e5.2,
-    isZeroNat_eq_true_implies_zero c.ecEquiv.dirtyCount e6.2,
-    e7.2, e8.2, e9.2⟩
+  have hext : jasmin2ecExtractAdmissible c.ecExtract = true := e1.1
+  unfold jasmin2ecExtractAdmissible at hext
+  have x14 := and_split hext
+  have x13 := and_split x14.1
+  have x12 := and_split x13.1
+  have x11 := and_split x12.1
+  have x10 := and_split x11.1
+  have x9 := and_split x10.1
+  have x8 := and_split x9.1
+  have x7 := and_split x8.1
+  have x6 := and_split x7.1
+  have x5 := and_split x6.1
+  have x4 := and_split x5.1
+  have x3 := and_split x4.1
+  have x2 := and_split x3.1
+  have x1 := and_split x2.1
+  exact ⟨x1.1, x1.2, x2.2, x8.2,
+    isPosNat_eq_true_implies_ne_zero c.ecExtract.readsCount x9.2,
+    x10.2,
+    isZeroNat_eq_true_implies_zero c.ecExtract.exitCode x11.2,
+    x14.2,
+    e1.2, e2.2, e3.2, e4.2, e5.2, e6.2, e7.2,
+    isZeroNat_eq_true_implies_zero c.ecEquiv.dirtyCount e8.2,
+    e9.2,
+    isPosNat_eq_true_implies_ne_zero c.ecEquiv.readsCount e10.2,
+    e11.2,
+    isZeroNat_eq_true_implies_zero c.ecEquiv.exitCode e12.2,
+    e13.2, e14.2, e15.2, e16.2, e17.2, e18.2, e19.2⟩
 
-/-- Theorem 2 (`Q12-13`): Whenever ANY required observation receipt is missing,
+/-- Theorem 2 (`Q12-04` extraction-without-proof): Extraction alone without a
+    discharged, parent-linked L2 `Proved` EasyCrypt equivalence proof can NEVER be
+    accepted. -/
+theorem rewriteGateRejectsExtractionWithoutProof (c : RewriteCandidateState)
+    (hfail : c.ecEquiv.present = false ∨
+      c.ecEquiv.isProved = false ∨
+      levelAtLeastL2 c.ecEquiv.level = false ∨
+      c.ecEquiv.exactMethodMatch = false ∨
+      c.ecEquiv.parentLinksExtract = false) :
+    evaluateRewriteGate c ≠ GateDecision.accepted := by
+  intro hacc
+  have req := rewriteGateRequiresEasyCryptEquiv c hacc
+  rcases hfail with hp | hpr | hlv | hm | hpar
+  · exact false_eq_true_absurd (Eq.trans hp.symm req.2.2.2.2.2.2.2.2.1)
+  · exact false_eq_true_absurd (Eq.trans hpr.symm req.2.2.2.2.2.2.2.2.2.2.2.2.1)
+  · exact false_eq_true_absurd (Eq.trans hlv.symm req.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+  · exact false_eq_true_absurd (Eq.trans hm.symm req.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+  · exact false_eq_true_absurd (Eq.trans hpar.symm req.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2)
+
+/-- Theorem 3 (`Q12-04..07, 10`): Any missing independent envelope, unpinned toolchain,
+    or empty `reads` (`readsCount = 0`) prevents candidate acceptance. -/
+theorem rewriteGateRejectsSyntheticOrEmptyReads (c : RewriteCandidateState)
+    (hsyn : c.ecEquiv.independentEnvelope = false ∨
+      c.ecEquiv.toolchainPinned = false ∨
+      c.ecEquiv.readsCount = Nat.zero ∨
+      c.ctDoit.independentEnvelope = false ∨
+      c.ctDoit.toolchainPinned = false ∨
+      c.ctDoit.readsCount = Nat.zero) :
+    evaluateRewriteGate c ≠ GateDecision.accepted := by
+  intro hacc
+  have hall := (accepted_implies_allChecks c hacc).2
+  have req := rewriteGateRequiresEasyCryptEquiv c hacc
+  have hdoit := allChecks_implies_ctDoit c hall
+  unfold singleObsAdmissible at hdoit
+  have d12 := and_split hdoit
+  have d11 := and_split d12.1
+  have d10 := and_split d11.1
+  have d9 := and_split d10.1
+  have d8 := and_split d9.1
+  have d7 := and_split d8.1
+  have d6 := and_split d7.1
+  have d5 := and_split d6.1
+  have d4 := and_split d5.1
+  have d3 := and_split d4.1
+  have d2 := and_split d3.1
+  rcases hsyn with henv | htc | hrd | denv | dtc | drd
+  · exact false_eq_true_absurd (Eq.trans henv.symm req.2.2.2.2.2.2.2.2.2.2.1)
+  · exact false_eq_true_absurd (Eq.trans htc.symm req.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+  · exact req.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrd
+  · exact false_eq_true_absurd (Eq.trans denv.symm d2.2)
+  · exact false_eq_true_absurd (Eq.trans dtc.symm d8.2)
+  · exact isPosNat_eq_true_implies_ne_zero c.ctDoit.readsCount d9.2 drd
+
+/-- Theorem 4 (`Q12-13`): Whenever ANY required observation receipt is missing,
     the rewrite gate strictly returns `GateDecision.needsRun` (never `accepted`). -/
 theorem rewriteGateMissingObsIsNeedsRun (c : RewriteCandidateState)
     (hmissing : hasMissingObservation c = true) :
@@ -383,7 +585,7 @@ theorem rewriteGateMissingObsIsNeedsRun (c : RewriteCandidateState)
   unfold evaluateRewriteGate
   rw [hmissing]
 
-/-- Theorem 3 (`Q12-08`, `Q12-09`, `Q12-11`): Every accepted candidate strictly
+/-- Theorem 5 (`Q12-08`, `Q12-09`, `Q12-11`): Every accepted candidate strictly
     preserves all reference SLH operators (zero missing ops, zero count shortfalls)
     and matches the frozen reference `-stack-zero` mode and compile flag vector. -/
 theorem rewriteGatePreservesSlhAndFlags (c : RewriteCandidateState)
@@ -405,7 +607,7 @@ theorem rewriteGatePreservesSlhAndFlags (c : RewriteCandidateState)
     isZeroNat_eq_true_implies_zero c.slhCountShortfalls s1.2,
     s2.2, s3.2⟩
 
-/-- Theorem 4 (`Q12-20`): Any validated crypto domain pack strictly caps every
+/-- Theorem 6 (`Q12-20`): Any validated crypto domain pack strictly caps every
     AArch64 Jasmin entry at assurance level `<= L1` and forbids any AArch64
     rewrite lane. -/
 theorem rewriteGateCapsAArch64AtL1 (entries : List PackEntry) (e : PackEntry)
@@ -419,7 +621,7 @@ theorem rewriteGateCapsAArch64AtL1 (entries : List PackEntry) (e : PackEntry)
   have hsplit := and_split he
   exact ⟨hsplit.1, not_eq_true_implies_false hsplit.2⟩
 
-/-- Theorem 5 (`Q12-15`): The search feedback validator strictly rejects any
+/-- Theorem 7 (`Q12-15`): The search feedback validator strictly rejects any
     counterexample that lacks a reproduced concrete input with diverging outputs. -/
 theorem rewriteGateRejectsUnreproducedCounterexample (f : SearchFeedback)
     (hce : f.kind = FeedbackKind.counterexample)
@@ -432,7 +634,7 @@ theorem rewriteGateRejectsUnreproducedCounterexample (f : SearchFeedback)
   · simp only [isCounterexample, hi, Bool.and_false, Bool.false_and]
   · simp only [isCounterexample, hd, Bool.and_false]
 
-/-- Theorem 6 (`Q12-16`): The search feedback validator strictly rejects any
+/-- Theorem 8 (`Q12-16`): The search feedback validator strictly rejects any
     failed EasyCrypt proof goal misclassified as a counterexample. -/
 theorem rewriteGateRejectsProofGoalAsCounterexample (f : SearchFeedback)
     (hgoal : f.origin = FeedbackOrigin.easyCryptProofGoal)
@@ -445,18 +647,28 @@ theorem rewriteGateRejectsProofGoalAsCounterexample (f : SearchFeedback)
 /-! ## Non-Vacuity Witnesses (`*_witness`) & Premise-Drop Counterexamples (`*_drop_*`) -/
 
 private def samplePassingObs (lv : EvidenceLevel) : SingleObs :=
-  { present := true, gateVerified := true, isEvidence := true, isPassing := true,
-    level := lv, treeMatch := true, dirtyCount := Nat.zero, slotMatch := true,
-    candDigestMatch := true }
+  { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+    isPassing := true, level := lv, treeMatch := true, dirtyCount := Nat.zero,
+    toolchainPinned := true, readsCount := Nat.succ Nat.zero, exactMethodMatch := true,
+    exitCode := Nat.zero, candDigestMatch := true }
 
 private def sampleValidCandidate : RewriteCandidateState :=
   { arch := .x86_64
   , jasmincPinOk := true
   , refDigestsOk := true
+  , ecExtract :=
+      { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+        isPassing := true, level := .l1, treeMatch := true, dirtyCount := Nat.zero,
+        toolchainPinned := true, readsCount := Nat.succ (Nat.succ Nat.zero),
+        exactMethodMatch := true, exitCode := Nat.zero, candReadMatch := true,
+        jasmin2ecPinReadMatch := true, extractedEcRecorded := true }
   , ecEquiv :=
-      { present := true, gateVerified := true, isEvidence := true, isProved := true,
-        level := .l2, treeMatch := true, dirtyCount := Nat.zero, isJasmin2Ec := true,
-        refSubjectMatch := true, candDigestMatch := true }
+      { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+        isProved := true, level := .l2, treeMatch := true, dirtyCount := Nat.zero,
+        toolchainPinned := true, readsCount := Nat.succ (Nat.succ (Nat.succ Nat.zero)),
+        exactMethodMatch := true, exitCode := Nat.zero, refSubjectMatch := true,
+        refEcReadMatch := true, extractedEcReadMatch := true, easycryptPinReadMatch := true,
+        candDigestMatch := true, goalContractMatch := true, parentLinksExtract := true }
   , ctDoit := samplePassingObs .l1
   , ctSct := samplePassingObs .l1
   , checkSafety := samplePassingObs .l1
@@ -471,7 +683,7 @@ private def sampleValidCandidate : RewriteCandidateState :=
   , hwDiffCoversAllNew := true
   }
 
-/-- Witness for Theorems 1 & 3: a concrete valid candidate is accepted. -/
+/-- Witness for Theorems 1 & 5: a concrete valid candidate is accepted. -/
 theorem rewriteGateAccepted_witness :
     ∃ c : RewriteCandidateState, evaluateRewriteGate c = GateDecision.accepted :=
   ⟨sampleValidCandidate, rfl⟩
@@ -485,40 +697,66 @@ theorem rewriteGateRequiresEasyCryptEquiv_drop_hacc :
       ecEquiv := { sampleValidCandidate.ecEquiv with isProved := false, level := .l0 } },
     ⟨rfl, rfl⟩⟩
 
-/-- Witness for Theorem 2: a candidate omitting `binaryErasure` satisfies `hasMissingObservation`. -/
+/-- Witness for Theorem 2: extraction present with absent equivalence proof. -/
+theorem rewriteGateRejectsExtractionWithoutProof_witness :
+    ∃ c : RewriteCandidateState,
+      c.ecExtract.present = true ∧ c.ecEquiv.present = false :=
+  ⟨{ sampleValidCandidate with
+      ecEquiv := { sampleValidCandidate.ecEquiv with present := false } },
+    ⟨rfl, rfl⟩⟩
+
+/-- Premise-drop counterexample for Theorem 2: dropping `hfail` allows `sampleValidCandidate`
+    to be accepted. -/
+theorem rewriteGateRejectsExtractionWithoutProof_drop_hfail :
+    ∃ c : RewriteCandidateState, evaluateRewriteGate c = GateDecision.accepted :=
+  ⟨sampleValidCandidate, rfl⟩
+
+/-- Witness for Theorem 3: empty-reads receipt satisfies `hsyn`. -/
+theorem rewriteGateRejectsSyntheticOrEmptyReads_witness :
+    ∃ c : RewriteCandidateState, c.ctDoit.readsCount = Nat.zero :=
+  ⟨{ sampleValidCandidate with
+      ctDoit := { sampleValidCandidate.ctDoit with readsCount := Nat.zero } }, rfl⟩
+
+/-- Premise-drop counterexample for Theorem 3: dropping `hsyn` allows `sampleValidCandidate`
+    to be accepted. -/
+theorem rewriteGateRejectsSyntheticOrEmptyReads_drop_hsyn :
+    ∃ c : RewriteCandidateState, evaluateRewriteGate c = GateDecision.accepted :=
+  ⟨sampleValidCandidate, rfl⟩
+
+/-- Witness for Theorem 4: a candidate omitting `binaryErasure` satisfies `hasMissingObservation`. -/
 theorem rewriteGateMissingObsIsNeedsRun_witness :
     ∃ c : RewriteCandidateState, hasMissingObservation c = true :=
   ⟨{ sampleValidCandidate with
       binaryErasure := { sampleValidCandidate.binaryErasure with present := false } }, rfl⟩
 
-/-- Premise-drop counterexample for Theorem 2: dropping `hmissing` allows an accepted candidate
+/-- Premise-drop counterexample for Theorem 4: dropping `hmissing` allows an accepted candidate
     whose gate decision is NOT `needsRun`. -/
 theorem rewriteGateMissingObsIsNeedsRun_drop_hmissing :
     ∃ c : RewriteCandidateState, evaluateRewriteGate c ≠ GateDecision.needsRun :=
   ⟨sampleValidCandidate, fun h ↦ accepted_ne_needsRun h⟩
 
-/-- Premise-drop counterexample for Theorem 3: dropping `hacc` allows a candidate with
+/-- Premise-drop counterexample for Theorem 5: dropping `hacc` allows a candidate with
     dropped SLH (`missingSlhOps := 1`) that violates SLH preservation. -/
 theorem rewriteGatePreservesSlhAndFlags_drop_hacc :
     ∃ c : RewriteCandidateState, c.missingSlhOps ≠ Nat.zero :=
   ⟨{ sampleValidCandidate with missingSlhOps := Nat.succ Nat.zero },
     fun h ↦ succ_ne_zero Nat.zero h⟩
 
-/-- Witness for Theorem 4: a valid pack containing an AArch64 L1 non-rewrite entry. -/
+/-- Witness for Theorem 6: a valid pack containing an AArch64 L1 non-rewrite entry. -/
 theorem rewriteGateCapsAArch64AtL1_witness :
     ∃ (entries : List PackEntry) (e : PackEntry),
       validateCryptoPack entries = true ∧ e ∈ entries ∧ e.arch = TargetArch.aarch64 :=
   let e : PackEntry := { arch := .aarch64, level := .l1, definesRewriteLane := false }
   ⟨[e], e, rfl, List.Mem.head [], rfl⟩
 
-/-- Premise-drop counterexample for Theorem 4: dropping `hpack` allows an AArch64 L2 entry. -/
+/-- Premise-drop counterexample for Theorem 6: dropping `hpack` allows an AArch64 L2 entry. -/
 theorem rewriteGateCapsAArch64AtL1_drop_hpack :
     ∃ (entries : List PackEntry) (e : PackEntry),
       e ∈ entries ∧ e.arch = TargetArch.aarch64 ∧ levelAtMostL1 e.level = false :=
   let e : PackEntry := { arch := .aarch64, level := .l2, definesRewriteLane := false }
   ⟨[e], e, List.Mem.head [], rfl, rfl⟩
 
-/-- Premise-drop counterexample for Theorem 4: dropping `harm` allows an x86-64 L2 rewrite entry
+/-- Premise-drop counterexample for Theorem 6: dropping `harm` allows an x86-64 L2 rewrite entry
     in a valid pack. -/
 theorem rewriteGateCapsAArch64AtL1_drop_harm :
     ∃ (entries : List PackEntry) (e : PackEntry),
@@ -527,14 +765,14 @@ theorem rewriteGateCapsAArch64AtL1_drop_harm :
   let e : PackEntry := { arch := .x86_64, level := .l2, definesRewriteLane := true }
   ⟨[e], e, rfl, List.Mem.head [], ⟨rfl, rfl⟩⟩
 
-/-- Witness for Theorem 5: an unreproduced counterexample satisfies the hypotheses. -/
+/-- Witness for Theorem 7: an unreproduced counterexample satisfies the hypotheses. -/
 theorem rewriteGateRejectsUnreproducedCounterexample_witness :
     ∃ f : SearchFeedback,
       f.kind = FeedbackKind.counterexample ∧ f.reproduced = false :=
   ⟨{ origin := .differentialTest, kind := .counterexample, reproduced := false,
      hasConcreteInput := true, outputsDiverge := true }, ⟨rfl, rfl⟩⟩
 
-/-- Premise-drop counterexample for Theorem 5: dropping `hunrep` allows a valid reproduced
+/-- Premise-drop counterexample for Theorem 7: dropping `hunrep` allows a valid reproduced
     concrete diverging counterexample to pass (`validateFeedback = true`). -/
 theorem rewriteGateRejectsUnreproducedCounterexample_drop_hunrep :
     ∃ f : SearchFeedback,
@@ -542,14 +780,14 @@ theorem rewriteGateRejectsUnreproducedCounterexample_drop_hunrep :
   ⟨{ origin := .differentialTest, kind := .counterexample, reproduced := true,
      hasConcreteInput := true, outputsDiverge := true }, ⟨rfl, rfl⟩⟩
 
-/-- Witness for Theorem 6: a proof goal misclassified as counterexample. -/
+/-- Witness for Theorem 8: a proof goal misclassified as counterexample. -/
 theorem rewriteGateRejectsProofGoalAsCounterexample_witness :
     ∃ f : SearchFeedback,
       f.origin = FeedbackOrigin.easyCryptProofGoal ∧ f.kind = FeedbackKind.counterexample :=
   ⟨{ origin := .easyCryptProofGoal, kind := .counterexample, reproduced := true,
      hasConcreteInput := true, outputsDiverge := true }, ⟨rfl, rfl⟩⟩
 
-/-- Premise-drop counterexample for Theorem 6: dropping `hce` (classifying the proof goal
+/-- Premise-drop counterexample for Theorem 8: dropping `hce` (classifying the proof goal
     properly as `diagnostic`) passes validation (`validateFeedback = true`). -/
 theorem rewriteGateRejectsProofGoalAsCounterexample_drop_hce :
     ∃ f : SearchFeedback,

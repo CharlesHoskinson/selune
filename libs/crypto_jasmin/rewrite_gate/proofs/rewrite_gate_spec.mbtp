@@ -31,3 +31,15 @@ predicate q12_aarch64_capped_at_l1(rank : Int) {
 predicate q12_valid_gate_code(code : Int) {
   code == 0 || code == 1 || code == 2
 }
+
+///|
+/// Non-empty verified `reads` array predicate (`Q12-04..07, 10, 14`: `reads_count > 0`).
+predicate q12_nonempty_reads(reads_count : Int) {
+  reads_count > 0
+}
+
+///|
+/// Zero process exit code predicate (`exit_code == 0`).
+predicate q12_exit_ok(exit_code : Int) {
+  exit_code == 0
+}

@@ -65,6 +65,54 @@ fn receipt_find_ext_string_array(
 }
 
 ///|
+fn is_valid_toolchain_pin(raw : String) -> Bool {
+  if !raw.has_prefix("tc:sha256:") {
+    return false
+  }
+  let hex = raw[10:].to_owned()
+  @ev.is_raw_sha256_hex(hex)
+}
+
+///|
+fn receipt_reads_contain_sha(
+  r : @ev.ReceiptV2,
+  expected_sha : String,
+) -> Bool {
+  let reads = r.reads()
+  if reads.length() == 0 {
+    return false
+  }
+  for rd in reads {
+    if sha256_ct_eq(rd.sha256, expected_sha) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn receipt_parent_digests_contain(
+  r : @ev.ReceiptV2,
+  expected_parent_sha : String,
+) -> Bool {
+  for p in r.parent_digests() {
+    if sha256_ct_eq(p, expected_parent_sha) {
+      return true
+    }
+  }
+  match receipt_find_ext_string_array(r, "x-jasmin.parent_digests") {
+    Some(arr) =>
+      for p in arr {
+        if sha256_ct_eq(p, expected_parent_sha) {
+          return true
+        }
+      }
+    None => ()
+  }
+  false
+}
+
+///|
 fn receipt_binds_candidate_sha(
   r : @ev.ReceiptV2,
   expected_cand_sha : String,
@@ -76,17 +124,8 @@ fn receipt_binds_candidate_sha(
   if !ext_ok {
     return false
   }
-  // If the receipt declares reads, confirm at least one read entry carries the candidate digest.
-  let reads = r.reads()
-  if reads.length() == 0 {
-    return true
-  }
-  for rd in reads {
-    if sha256_ct_eq(rd.sha256, expected_cand_sha) {
-      return true
-    }
-  }
-  false
+  // Mandatory non-empty reads: at least one verified ReadEntry MUST carry the expected digest.
+  receipt_reads_contain_sha(r, expected_cand_sha)
 }
 
 ///|
@@ -94,52 +133,76 @@ fn receipt_toolchain_matches(
   r : @ev.ReceiptV2,
   expected_tc : String,
 ) -> Bool {
-  if expected_tc == "" {
-    true
-  } else {
-    sha256_ct_eq(r.toolchain_digest(), expected_tc)
+  if !is_valid_toolchain_pin(expected_tc) {
+    return false
   }
+  let actual_tc = r.toolchain_digest()
+  if !is_valid_toolchain_pin(actual_tc) {
+    return false
+  }
+  @ev.constant_time_eq_bytes(@utf8.encode(actual_tc), @utf8.encode(expected_tc))
 }
 
 ///|
-fn ingest_with_optional_envelope(
+priv enum IngestFailure {
+  MissingExpectedEnvelope(String)
+  EnvelopeMismatch(String)
+  GateReject(@ev.ReceiptError)
+}
+
+///|
+fn ingest_with_required_envelope(
   raw : Bytes,
   expected_envelope : String,
   verifier : @ev.GateVerifier,
   attachment_store : @ev.AttachmentStore,
   read_store : @ev.ReadStore?,
-) -> Result[@ev.VerifiedReceipt, @ev.ReceiptError] {
-  let env_sha = if expected_envelope != "" {
-    expected_envelope
-  } else {
-    @ev.sha256_bytes_hex(raw)
+) -> Result[@ev.VerifiedReceipt, IngestFailure] {
+  let env_sha = match normalize_sha256_strict(expected_envelope) {
+    Some(h) => h
+    None =>
+      return Err(
+        MissingExpectedEnvelope(
+          "missing or invalid out-of-band expected_envelope_sha256",
+        ),
+      )
   }
-  verifier.ingest_receipt_bytes(
-    raw,
-    attachment_store~,
-    expected_envelope_sha256=env_sha,
-    read_store~,
-  )
+  match
+    verifier.ingest_receipt_bytes(
+      raw,
+      attachment_store~,
+      expected_envelope_sha256=env_sha,
+      read_store~,
+    ) {
+    Ok(vr) => Ok(vr)
+    Err(@ev.EnvelopeDigestMismatch(expected~, actual~)) =>
+      Err(
+        EnvelopeMismatch(
+          "expected=" + expected + ", actual=" + actual,
+        ),
+      )
+    Err(e) => Err(GateReject(e))
+  }
 }
 
 ///|
-fn is_easycrypt_jasmin2ec_slot(backend : String, method_name : String) -> Bool {
-  let b_ok = backend == "easycrypt" || backend == "jasmin2ec"
-  let m_ok = method_name.contains("jasmin2ec") ||
-    method_name.contains("easycrypt")
-  b_ok && m_ok
+fn is_jasmin2ec_extract_slot(backend : String, method_name : String) -> Bool {
+  backend == "jasmin2ec" && method_name == "jasmin2ec-extract"
+}
+
+///|
+fn is_easycrypt_equiv_slot(backend : String, method_name : String) -> Bool {
+  backend == "easycrypt" && method_name == "easycrypt-equiv-proof"
 }
 
 ///|
 fn is_doit_slot(backend : String, method_name : String) -> Bool {
-  backend == "jasmin-ct" &&
-  (method_name == "jasmin-ct-doit" || method_name == "jasmin-ct --doit")
+  backend == "jasmin-ct" && method_name == "jasmin-ct-doit"
 }
 
 ///|
 fn is_sct_slot(backend : String, method_name : String) -> Bool {
-  backend == "jasmin-ct" &&
-  (method_name == "jasmin-ct-sct" || method_name == "jasmin-ct --sct")
+  backend == "jasmin-ct" && method_name == "jasmin-ct-sct"
 }
 
 ///|
@@ -149,16 +212,12 @@ fn is_checksafety_slot(backend : String, method_name : String) -> Bool {
 
 ///|
 fn is_erasure_slot(backend : String, method_name : String) -> Bool {
-  (backend == "binary-erasure" ||
-  backend == "binsec-erasure" ||
-  backend == "jasmin-erasure") &&
-  method_name.contains("erasure")
+  backend == "binary-erasure" && method_name == "binary-erasure-check"
 }
 
 ///|
 fn is_hw_diff_slot(backend : String, method_name : String) -> Bool {
-  (backend == "hardware-diff-test" || backend == "hw-diff-test") &&
-  method_name.contains("diff")
+  backend == "hardware-diff-test" && method_name == "hardware-diff-test"
 }
 
 ///|
@@ -200,6 +259,48 @@ fn flags_stack_zero_consistent(
 }
 
 ///|
+fn record_ingest_failure(
+  diagnostics : Array[String],
+  slot_prefix : String,
+  slot_label : String,
+  failure : IngestFailure,
+) -> Unit {
+  match failure {
+    MissingExpectedEnvelope(msg) => {
+      diagnostics.push(
+        "Q12-04[missing-expected-envelope]: " + slot_label + ": " + msg,
+      )
+      diagnostics.push(
+        slot_prefix + ": " + slot_label + " missing independent expected envelope",
+      )
+    }
+    EnvelopeMismatch(msg) => {
+      diagnostics.push(
+        "Q12-04[missing-expected-envelope]: " +
+        slot_label +
+        " envelope digest mismatch: " +
+        msg,
+      )
+      diagnostics.push(
+        slot_prefix +
+        ": GateVerifier rejected " +
+        slot_label +
+        " receipt (envelope mismatch): " +
+        msg,
+      )
+    }
+    GateReject(e) =>
+      diagnostics.push(
+        slot_prefix +
+        ": GateVerifier rejected " +
+        slot_label +
+        " receipt: " +
+        @debug.to_string(e),
+      )
+  }
+}
+
+///|
 /// Evaluate a candidate Jasmin rewrite submission against authoritative out-of-band
 /// reference policy (`Q12-04`..`Q12-14`, with `Q12-18` and `Q12-19` preconditions).
 pub fn evaluate_rewrite_gate(
@@ -217,6 +318,12 @@ pub fn evaluate_rewrite_gate(
   if !tree_valid {
     diagnostics.push(
       "Q12-04[missing-easycrypt-equivalence]: authoritative expected_tree_oid is not a valid non-zero git tree SHA",
+    )
+  }
+  let tc_pin_valid = is_valid_toolchain_pin(cfg.expected_toolchain_digest)
+  if !tc_pin_valid {
+    diagnostics.push(
+      "Q12-04[missing-or-mismatched-toolchain]: expected_toolchain_digest must be a non-empty tc:sha256:<64-hex> pin matching toolchain.lock",
     )
   }
 
@@ -261,52 +368,205 @@ pub fn evaluate_rewrite_gate(
     )
   }
 
-  // Q12-04: EasyCrypt relational equivalence ReceiptV2 (Proved, L2, jasmin2ec)
+  // Q12-04 Stage 1: Verified `jasmin2ec` extraction receipt reading candidate `.jazz`
+  // + pinned `jasmin2ec` binary and recording `x-jasmin.extracted-ec-sha256`.
+  let (extract_ok, extracted_ec_sha, extract_env_sha) = match
+    cand.jasmin2ec_extract_receipt {
+    None => {
+      missing_observations.push("jasmin2ec-extract")
+      diagnostics.push(
+        "Q12-04[missing-jasmin2ec-extraction]: jasmin2ec extraction receipt is missing",
+      )
+      (false, "", "")
+    }
+    Some(raw) =>
+      match
+        ingest_with_required_envelope(
+          raw,
+          cfg.expected_envelopes.jasmin2ec_extract,
+          verifier,
+          attachment_store,
+          read_store,
+        ) {
+        Err(failure) => {
+          record_ingest_failure(
+            diagnostics,
+            "Q12-04[missing-jasmin2ec-extraction]",
+            "jasmin2ec-extract",
+            failure,
+          )
+          (false, "", "")
+        }
+        Ok(vr) => {
+          let r = vr.receipt()
+          let reads_count = r.reads().length()
+          if reads_count == 0 {
+            diagnostics.push(
+              "Q12-04[empty-reads]: jasmin2ec-extract receipt has empty reads array",
+            )
+          }
+          let tc_ok = receipt_toolchain_matches(r, cfg.expected_toolchain_digest)
+          if tc_pin_valid && !tc_ok {
+            diagnostics.push(
+              "Q12-04[missing-or-mismatched-toolchain]: jasmin2ec-extract receipt toolchain_digest mismatch",
+            )
+          }
+          let ext_ec_opt = match
+            receipt_find_ext_string(r, "x-jasmin.extracted-ec-sha256") {
+            Some(v) => normalize_sha256_strict(v)
+            None => None
+          }
+          let (ext_ec_valid, ext_ec_hex) = match ext_ec_opt {
+            Some(h) => (true, h)
+            None => (false, "")
+          }
+          let jasmin2ec_pin_ok = normalize_sha256_strict(
+              cfg.pinned_jasmin2ec_sha256,
+            ) is Some(_) &&
+            receipt_reads_contain_sha(r, cfg.pinned_jasmin2ec_sha256)
+          let ok = @proofs.q12_jasmin2ec_extract_admissible(
+            true,
+            true,
+            r.kind() == @ev.Evidence,
+            r.result().is_passing(),
+            r.evidence_level().to_rank(),
+            tree_valid && r.tree() == cfg.expected_tree_oid,
+            r.dirty_count(),
+            tc_ok,
+            reads_count,
+            is_jasmin2ec_extract_slot(r.backend(), r.method_name()),
+            r.provenance().exit_code,
+            receipt_binds_candidate_sha(r, cand_src_sha),
+            jasmin2ec_pin_ok,
+            ext_ec_valid,
+          )
+          if !ok {
+            diagnostics.push(
+              "Q12-04[missing-jasmin2ec-extraction]: jasmin2ec extraction receipt failed exact method, pinned binary read, candidate read, or extracted-ec digest verification",
+            )
+          }
+          (ok, ext_ec_hex, vr.raw_bytes_sha256())
+        }
+      }
+  }
+
+  // Q12-04 Stage 2: Chained EasyCrypt relational equivalence proof ReceiptV2
+  // (`Proved`, `L2+`, exact `easycrypt`/`easycrypt-equiv-proof`, `exit_code == 0`,
+  // reading reference `.ec` + extracted `.ec` + pinned `easycrypt` binary, exact
+  // goal contract match, and `parent_digests` referencing extraction receipt envelope).
   let ec_equiv_ok = match cand.easycrypt_equiv_receipt {
     None => {
-      missing_observations.push("easycrypt-equiv(jasmin2ec)")
+      missing_observations.push("easycrypt-equiv-proof")
+      if cand.jasmin2ec_extract_receipt is Some(_) {
+        diagnostics.push(
+          "Q12-04[extraction-without-proof]: jasmin2ec extraction receipt alone without discharged EasyCrypt equivalence proof cannot satisfy L2",
+        )
+      }
       diagnostics.push(
-        "Q12-04[missing-easycrypt-equivalence]: EasyCrypt relational equivalence receipt is missing",
+        "Q12-04[missing-easycrypt-equivalence]: EasyCrypt relational equivalence proof receipt is missing",
       )
       false
     }
     Some(raw) =>
       match
-        ingest_with_optional_envelope(
+        ingest_with_required_envelope(
           raw,
           cfg.expected_envelopes.easycrypt_equiv,
           verifier,
           attachment_store,
           read_store,
         ) {
-        Err(e) => {
-          diagnostics.push(
-            "Q12-04[missing-easycrypt-equivalence]: GateVerifier rejected EasyCrypt equivalence receipt: " +
-            @debug.to_string(e),
+        Err(failure) => {
+          record_ingest_failure(
+            diagnostics,
+            "Q12-04[missing-easycrypt-equivalence]",
+            "easycrypt-equiv-proof",
+            failure,
           )
           false
         }
         Ok(vr) => {
           let r = vr.receipt()
+          let reads_count = r.reads().length()
+          if reads_count == 0 {
+            diagnostics.push(
+              "Q12-04[empty-reads]: easycrypt-equiv-proof receipt has empty reads array",
+            )
+          }
+          let tc_ok = receipt_toolchain_matches(r, cfg.expected_toolchain_digest)
+          if tc_pin_valid && !tc_ok {
+            diagnostics.push(
+              "Q12-04[missing-or-mismatched-toolchain]: easycrypt-equiv-proof receipt toolchain_digest mismatch",
+            )
+          }
+          if r.backend() == "jasmin2ec" || r.method_name() == "jasmin2ec-extract" {
+            diagnostics.push(
+              "Q12-04[extraction-without-proof]: jasmin2ec extraction receipt cannot substitute for discharged EasyCrypt equivalence proof",
+            )
+          }
           let ref_sub_ok = match r.reference_subject() {
             Some(rs) => sha256_ct_eq(rs.sha256, cfg.frozen_reference_jazz_sha256)
             None => false
           }
+          let ref_ec_read_ok = receipt_reads_contain_sha(
+            r,
+            cfg.frozen_reference_ec_sha256,
+          )
+          let extracted_ec_read_ok = extracted_ec_sha != "" &&
+            receipt_reads_contain_sha(r, extracted_ec_sha)
+          let easycrypt_pin_ok = normalize_sha256_strict(
+              cfg.pinned_easycrypt_sha256,
+            ) is Some(_) &&
+            receipt_reads_contain_sha(r, cfg.pinned_easycrypt_sha256)
+          let cand_ext_ok = match
+            receipt_find_ext_string(r, "x-jasmin.candidate_sha256") {
+            Some(v) => sha256_ct_eq(v, cand_src_sha)
+            None => false
+          }
+          let goal_name_ok = cfg.expected_equiv_goal_name != "" &&
+            receipt_find_ext_string(r, "x-jasmin.equiv-goal-name") ==
+            Some(cfg.expected_equiv_goal_name)
+          let goal_thm_match = match
+            receipt_find_ext_string(r, "x-jasmin.equiv-theorem-sha256") {
+            Some(v) => sha256_ct_eq(v, cfg.expected_equiv_theorem_sha256)
+            None => false
+          }
+          let goal_thm_ok = normalize_sha256_strict(
+              cfg.expected_equiv_theorem_sha256,
+            ) is Some(_) &&
+            goal_thm_match
+          let parent_links_extract = extract_env_sha != "" &&
+            receipt_parent_digests_contain(r, extract_env_sha)
           let ok = @proofs.q12_easycrypt_equiv_admissible(
+            extract_ok,
+            true,
             true,
             r.kind() == @ev.Evidence,
             r.result() == @ev.Proved,
             r.evidence_level().to_rank(),
             tree_valid && r.tree() == cfg.expected_tree_oid,
             r.dirty_count(),
-            receipt_toolchain_matches(r, cfg.expected_toolchain_digest),
-            is_easycrypt_jasmin2ec_slot(r.backend(), r.method_name()),
+            tc_ok,
+            reads_count,
+            is_easycrypt_equiv_slot(r.backend(), r.method_name()),
+            r.provenance().exit_code,
             ref_sub_ok,
-            receipt_binds_candidate_sha(r, cand_src_sha),
+            ref_ec_read_ok,
+            extracted_ec_read_ok,
+            easycrypt_pin_ok,
+            cand_ext_ok,
+            goal_name_ok && goal_thm_ok,
+            parent_links_extract,
           )
           if !ok {
+            if extract_ok &&
+              (r.result() != @ev.Proved || r.evidence_level().to_rank() < 2) {
+              diagnostics.push(
+                "Q12-04[extraction-without-proof]: extraction verified but EasyCrypt equivalence proof was not Proved at L2+",
+              )
+            }
             diagnostics.push(
-              "Q12-04[missing-easycrypt-equivalence]: candidate requires GateVerifier-verified L2 Proved EasyCrypt jasmin2ec equivalence receipt bound to frozen reference and candidate digest on clean live tree",
+              "Q12-04[missing-easycrypt-equivalence]: candidate requires chained verified jasmin2ec extraction + L2 Proved EasyCrypt equivalence receipt with non-empty reads, pinned toolchain, exact method/goal contract, exit_code=0, and parent_digests link",
             )
           }
           ok
@@ -322,23 +582,38 @@ pub fn evaluate_rewrite_gate(
     }
     Some(raw) =>
       match
-        ingest_with_optional_envelope(
+        ingest_with_required_envelope(
           raw,
           cfg.expected_envelopes.jasmin_ct_doit,
           verifier,
           attachment_store,
           read_store,
         ) {
-        Err(e) => {
-          diagnostics.push(
-            "Q12-05[jasmin-ct-doit-failed]: GateVerifier rejected jasmin-ct --doit receipt: " +
-            @debug.to_string(e),
+        Err(failure) => {
+          record_ingest_failure(
+            diagnostics,
+            "Q12-05[jasmin-ct-doit-failed]",
+            "jasmin-ct-doit",
+            failure,
           )
           false
         }
         Ok(vr) => {
           let r = vr.receipt()
+          let reads_count = r.reads().length()
+          if reads_count == 0 {
+            diagnostics.push(
+              "Q12-04[empty-reads]: jasmin-ct-doit receipt has empty reads array",
+            )
+          }
+          let tc_ok = receipt_toolchain_matches(r, cfg.expected_toolchain_digest)
+          if tc_pin_valid && !tc_ok {
+            diagnostics.push(
+              "Q12-04[missing-or-mismatched-toolchain]: jasmin-ct-doit receipt toolchain_digest mismatch",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
+            true,
             true,
             r.kind() == @ev.Evidence,
             r.result().is_passing(),
@@ -346,8 +621,10 @@ pub fn evaluate_rewrite_gate(
             1,
             tree_valid && r.tree() == cfg.expected_tree_oid,
             r.dirty_count(),
-            receipt_toolchain_matches(r, cfg.expected_toolchain_digest),
+            tc_ok,
+            reads_count,
             is_doit_slot(r.backend(), r.method_name()),
+            r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
           )
           if !ok {
@@ -368,23 +645,38 @@ pub fn evaluate_rewrite_gate(
     }
     Some(raw) =>
       match
-        ingest_with_optional_envelope(
+        ingest_with_required_envelope(
           raw,
           cfg.expected_envelopes.jasmin_ct_sct,
           verifier,
           attachment_store,
           read_store,
         ) {
-        Err(e) => {
-          diagnostics.push(
-            "Q12-06[jasmin-ct-sct-failed]: GateVerifier rejected jasmin-ct --sct receipt: " +
-            @debug.to_string(e),
+        Err(failure) => {
+          record_ingest_failure(
+            diagnostics,
+            "Q12-06[jasmin-ct-sct-failed]",
+            "jasmin-ct-sct",
+            failure,
           )
           false
         }
         Ok(vr) => {
           let r = vr.receipt()
+          let reads_count = r.reads().length()
+          if reads_count == 0 {
+            diagnostics.push(
+              "Q12-04[empty-reads]: jasmin-ct-sct receipt has empty reads array",
+            )
+          }
+          let tc_ok = receipt_toolchain_matches(r, cfg.expected_toolchain_digest)
+          if tc_pin_valid && !tc_ok {
+            diagnostics.push(
+              "Q12-04[missing-or-mismatched-toolchain]: jasmin-ct-sct receipt toolchain_digest mismatch",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
+            true,
             true,
             r.kind() == @ev.Evidence,
             r.result().is_passing(),
@@ -392,8 +684,10 @@ pub fn evaluate_rewrite_gate(
             1,
             tree_valid && r.tree() == cfg.expected_tree_oid,
             r.dirty_count(),
-            receipt_toolchain_matches(r, cfg.expected_toolchain_digest),
+            tc_ok,
+            reads_count,
             is_sct_slot(r.backend(), r.method_name()),
+            r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
           )
           if !ok {
@@ -414,23 +708,38 @@ pub fn evaluate_rewrite_gate(
     }
     Some(raw) =>
       match
-        ingest_with_optional_envelope(
+        ingest_with_required_envelope(
           raw,
           cfg.expected_envelopes.jasmin_checksafety,
           verifier,
           attachment_store,
           read_store,
         ) {
-        Err(e) => {
-          diagnostics.push(
-            "Q12-07[jasmin-checksafety-failed]: GateVerifier rejected jasmin-checksafety receipt: " +
-            @debug.to_string(e),
+        Err(failure) => {
+          record_ingest_failure(
+            diagnostics,
+            "Q12-07[jasmin-checksafety-failed]",
+            "jasmin-checksafety",
+            failure,
           )
           false
         }
         Ok(vr) => {
           let r = vr.receipt()
+          let reads_count = r.reads().length()
+          if reads_count == 0 {
+            diagnostics.push(
+              "Q12-04[empty-reads]: jasmin-checksafety receipt has empty reads array",
+            )
+          }
+          let tc_ok = receipt_toolchain_matches(r, cfg.expected_toolchain_digest)
+          if tc_pin_valid && !tc_ok {
+            diagnostics.push(
+              "Q12-04[missing-or-mismatched-toolchain]: jasmin-checksafety receipt toolchain_digest mismatch",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
+            true,
             true,
             r.kind() == @ev.Evidence,
             r.result().is_passing(),
@@ -438,8 +747,10 @@ pub fn evaluate_rewrite_gate(
             1,
             tree_valid && r.tree() == cfg.expected_tree_oid,
             r.dirty_count(),
-            receipt_toolchain_matches(r, cfg.expected_toolchain_digest),
+            tc_ok,
+            reads_count,
             is_checksafety_slot(r.backend(), r.method_name()),
+            r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
           )
           if !ok {
@@ -511,28 +822,43 @@ pub fn evaluate_rewrite_gate(
   // Q12-10: binary erasure ReceiptV2 bound to candidate artifact SHA-256
   let erasure_ok = match cand.binary_erasure_receipt {
     None => {
-      missing_observations.push("binary-erasure")
+      missing_observations.push("binary-erasure-check")
       false
     }
     Some(raw) =>
       match
-        ingest_with_optional_envelope(
+        ingest_with_required_envelope(
           raw,
           cfg.expected_envelopes.binary_erasure,
           verifier,
           attachment_store,
           read_store,
         ) {
-        Err(e) => {
-          diagnostics.push(
-            "Q12-10[binary-erasure-failed]: GateVerifier rejected binary erasure receipt: " +
-            @debug.to_string(e),
+        Err(failure) => {
+          record_ingest_failure(
+            diagnostics,
+            "Q12-10[binary-erasure-failed]",
+            "binary-erasure-check",
+            failure,
           )
           false
         }
         Ok(vr) => {
           let r = vr.receipt()
+          let reads_count = r.reads().length()
+          if reads_count == 0 {
+            diagnostics.push(
+              "Q12-04[empty-reads]: binary-erasure-check receipt has empty reads array",
+            )
+          }
+          let tc_ok = receipt_toolchain_matches(r, cfg.expected_toolchain_digest)
+          if tc_pin_valid && !tc_ok {
+            diagnostics.push(
+              "Q12-04[missing-or-mismatched-toolchain]: binary-erasure-check receipt toolchain_digest mismatch",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
+            true,
             true,
             r.kind() == @ev.Evidence,
             r.result().is_passing(),
@@ -540,8 +866,10 @@ pub fn evaluate_rewrite_gate(
             0,
             tree_valid && r.tree() == cfg.expected_tree_oid,
             r.dirty_count(),
-            receipt_toolchain_matches(r, cfg.expected_toolchain_digest),
+            tc_ok,
+            reads_count,
             is_erasure_slot(r.backend(), r.method_name()),
+            r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand.candidate_artifact_sha256),
           )
           if !ok {
@@ -606,17 +934,19 @@ pub fn evaluate_rewrite_gate(
       }
       Some(raw) =>
         match
-          ingest_with_optional_envelope(
+          ingest_with_required_envelope(
             raw,
             cfg.expected_envelopes.hw_diff_test,
             verifier,
             attachment_store,
             read_store,
           ) {
-          Err(e) => {
-            diagnostics.push(
-              "Q12-14[missing-hw-diff-test]: GateVerifier rejected hardware diff test receipt: " +
-              @debug.to_string(e),
+          Err(failure) => {
+            record_ingest_failure(
+              diagnostics,
+              "Q12-14[missing-hw-diff-test]",
+              "hardware-diff-test",
+              failure,
             )
             @proofs.q12_new_instructions_admissible(
               new_instructions.length(),
@@ -627,7 +957,23 @@ pub fn evaluate_rewrite_gate(
           }
           Ok(vr) => {
             let r = vr.receipt()
+            let reads_count = r.reads().length()
+            if reads_count == 0 {
+              diagnostics.push(
+                "Q12-04[empty-reads]: hardware-diff-test receipt has empty reads array",
+              )
+            }
+            let tc_ok = receipt_toolchain_matches(
+              r,
+              cfg.expected_toolchain_digest,
+            )
+            if tc_pin_valid && !tc_ok {
+              diagnostics.push(
+                "Q12-04[missing-or-mismatched-toolchain]: hardware-diff-test receipt toolchain_digest mismatch",
+              )
+            }
             let obs_ok = @proofs.q12_observation_admissible(
+              true,
               true,
               r.kind() == @ev.Evidence,
               r.result().is_passing(),
@@ -635,8 +981,10 @@ pub fn evaluate_rewrite_gate(
               0,
               tree_valid && r.tree() == cfg.expected_tree_oid,
               r.dirty_count(),
-              receipt_toolchain_matches(r, cfg.expected_toolchain_digest),
+              tc_ok,
+              reads_count,
               is_hw_diff_slot(r.backend(), r.method_name()),
+              r.provenance().exit_code,
               receipt_binds_candidate_sha(r, cand.candidate_artifact_sha256),
             )
             let covered_set : Map[String, Bool] = Map([])

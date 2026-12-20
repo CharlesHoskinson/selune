@@ -18,8 +18,31 @@ fn wb_chmod_path(path : String, mode : Int) -> Bool {
 
 ///|
 test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, stale/dirty tree, cross-slot replay, wrong candidate/ref digest, SLH count drop, asm new instr" {
-  let (cfg, cand, gv, att) = wb_make_valid_pair(wb_cand_jazz_same_instr())
+  let (cfg, cand, gv, att, rs) = wb_make_valid_pair(wb_cand_jazz_same_instr())
   let cand_src_sha = @ev.sha256_utf8_hex(cand.candidate_jazz_source)
+  let cand_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.jazz",
+    sha256: cand_src_sha,
+  }
+  let art_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand.candidate_artifact_sha256,
+  }
+  let ref_ec_rd : @ev.ReadEntry = {
+    path: cfg.frozen_reference_ec_path,
+    sha256: cfg.frozen_reference_ec_sha256,
+  }
+  let extracted_ec_sha = @ev.sha256_utf8_hex(
+    "module CandExtracted = { (* extracted from " + cand_src_sha + " *) }.\n",
+  )
+  let extracted_ec_rd : @ev.ReadEntry = {
+    path: "candidate/extracted.ec",
+    sha256: extracted_ec_sha,
+  }
+  let ec_bin_rd : @ev.ReadEntry = {
+    path: "toolchains/easycrypt-2026.10",
+    sha256: cfg.pinned_easycrypt_sha256,
+  }
 
   // 1. Out-of-band expected envelope SHA-256 mismatch rejected by GateVerifier
   let res_env = evaluate_rewrite_gate(
@@ -33,8 +56,12 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     cand,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_env.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_env.diagnostics, "Q12-04[missing-expected-envelope]"),
+  )
   assert_true(
     has_diagnostic_prefix(res_env.diagnostics, "Q12-04[missing-easycrypt-equivalence]"),
   )
@@ -50,6 +77,7 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
     issuer_id="rogue-untrusted-lane",
   )
   let res_issuer = evaluate_rewrite_gate(
@@ -63,6 +91,7 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     { ..cand, jasmin_ct_doit_receipt: Some(untrusted_raw) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_issuer.accepted)
   assert_true(has_diagnostic_prefix(res_issuer.diagnostics, "Q12-05[jasmin-ct-doit-failed]"))
@@ -78,12 +107,14 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
   )
   let res_stale = evaluate_rewrite_gate(
     { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, jasmin_ct_sct: stale_env } },
     { ..cand, jasmin_ct_sct_receipt: Some(stale_raw) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_stale.accepted)
   assert_true(has_diagnostic_prefix(res_stale.diagnostics, "Q12-06[jasmin-ct-sct-failed]"))
@@ -99,12 +130,14 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     dirty_count=1,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
   )
   let res_dirty = evaluate_rewrite_gate(
     { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, jasmin_checksafety: dirty_env } },
     { ..cand, jasmin_checksafety_receipt: Some(dirty_raw) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_dirty.accepted)
   assert_true(
@@ -123,6 +156,7 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     { ..cand, jasmin_ct_sct_receipt: cand.jasmin_ct_doit_receipt },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_replay.accepted)
   assert_true(has_diagnostic_prefix(res_replay.diagnostics, "Q12-06[jasmin-ct-sct-failed]"))
@@ -136,7 +170,7 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
   let (bad_ec, bad_ec_env) = wb_make_obs_receipt(
     row="Q12-04",
     backend="easycrypt",
-    method_name="jasmin2ec-equiv",
+    method_name="easycrypt-equiv-proof",
     result=@ev.Proved,
     evidence_level=@ev.L2,
     tree=cfg.expected_tree_oid,
@@ -144,12 +178,25 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
     reference_subject=Some(bad_ref_sub),
+    reads=[ref_ec_rd, extracted_ec_rd, ec_bin_rd],
+    parent_digests=[cfg.expected_envelopes.jasmin2ec_extract],
+    extra_extensions=[
+      {
+        key: "x-jasmin.equiv-goal-name",
+        value: @ev.ExtString(cfg.expected_equiv_goal_name),
+      },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(cfg.expected_equiv_theorem_sha256),
+      },
+    ],
   )
   let res_ref = evaluate_rewrite_gate(
     { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: bad_ec_env } },
     { ..cand, easycrypt_equiv_receipt: Some(bad_ec) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_ref.accepted)
   assert_true(
@@ -157,22 +204,25 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
   )
 
   // 7. Wrong candidate digest on binary erasure receipt rejected
+  let other_bin_rd = rs.store_utf8(path="candidate/other.o", "some-other-binary")
   let (bad_er, bad_er_env) = wb_make_obs_receipt(
     row="Q12-10",
     backend="binary-erasure",
-    method_name="binary-erasure",
+    method_name="binary-erasure-check",
     result=@ev.Passed,
     evidence_level=@ev.L0,
     tree=cfg.expected_tree_oid,
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
-    candidate_sha256=wb_sha64("some-other-binary"),
+    candidate_sha256=other_bin_rd.sha256,
+    reads=[other_bin_rd],
   )
   let res_er = evaluate_rewrite_gate(
     { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, binary_erasure: bad_er_env } },
     { ..cand, binary_erasure_receipt: Some(bad_er) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_er.accepted)
   assert_true(has_diagnostic_prefix(res_er.diagnostics, "Q12-10[binary-erasure-failed]"))
@@ -197,13 +247,14 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
   let (hw_wrong, hw_wrong_env) = wb_make_obs_receipt(
     row="Q12-14",
     backend="hardware-diff-test",
-    method_name="hw-diff-test",
+    method_name="hardware-diff-test",
     result=@ev.Passed,
     evidence_level=@ev.L0,
     tree=cfg.expected_tree_oid,
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand.candidate_artifact_sha256,
+    reads=[art_rd],
     extra_extensions=[
       { key: "x-jasmin.covered_instructions", value: @ev.ExtStringArray(["MULX"]) },
     ],
@@ -217,6 +268,7 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     { ..cand, candidate_asm_source: cand_asm, hw_diff_test_receipt: Some(hw_wrong) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_asm_uncov.accepted)
   assert_eq(res_asm_uncov.status, GateRejected)
@@ -248,40 +300,17 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
   assert_false(r_json16.valid)
   assert_true(has_diagnostic_prefix(r_json16.diagnostics, "Q12-16[proof-goal-misclassified]"))
 
-  // 11. ReadStore content-addressed verification through GateVerifier
-  let rs = @ev.ReadStore::new()
-  let rd_entry = rs.store_utf8(path="candidate.jazz", cand.candidate_jazz_source)
-  let (ec_with_rd, ec_with_rd_env) = wb_make_obs_receipt(
-    row="Q12-04",
-    backend="easycrypt",
-    method_name="jasmin2ec-equiv",
-    result=@ev.Proved,
-    evidence_level=@ev.L2,
-    tree=cfg.expected_tree_oid,
-    dirty_count=0,
-    toolchain_digest=cfg.expected_toolchain_digest,
-    candidate_sha256=cand_src_sha,
-    reference_subject=Some({
-      artifact_id: cfg.frozen_reference_jazz_path,
-      sha256: cfg.frozen_reference_jazz_sha256,
-      kind: "jasmin-reference",
-    }),
-    reads=[rd_entry],
-  )
-  let res_rs_ok = evaluate_rewrite_gate(
-    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: ec_with_rd_env } },
-    { ..cand, easycrypt_equiv_receipt: Some(ec_with_rd) },
-    gv,
-    att,
-    read_store=Some(rs),
-  )
-  assert_true(res_rs_ok.accepted)
-  // Tamper read_store bytes -> GateVerifier rejects before payload read
+  // 11. ReadStore content-addressed verification through GateVerifier: tampered bytes rejected
   let rs_bad = @ev.ReadStore::new()
-  rs_bad.put_unverified_raw("candidate.jazz", @utf8.encode("tampered"))
+  rs_bad.put_unverified_raw("candidate/rewrite.jazz", @utf8.encode("tampered"))
+  rs_bad.put_unverified_raw(cfg.frozen_reference_ec_path, @utf8.encode("tampered"))
+  rs_bad.put_unverified_raw("candidate/extracted.ec", @utf8.encode("tampered"))
+  rs_bad.put_unverified_raw("toolchains/jasmin2ec-2026.09.1", @utf8.encode("tampered"))
+  rs_bad.put_unverified_raw("toolchains/easycrypt-2026.10", @utf8.encode("tampered"))
+  rs_bad.put_unverified_raw("candidate/rewrite.o", @utf8.encode("tampered"))
   let res_rs_bad = evaluate_rewrite_gate(
-    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: ec_with_rd_env } },
-    { ..cand, easycrypt_equiv_receipt: Some(ec_with_rd) },
+    cfg,
+    cand,
     gv,
     att,
     read_store=Some(rs_bad),

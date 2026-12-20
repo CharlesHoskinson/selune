@@ -18,11 +18,17 @@ module jasmin_rewrite_gate {
   type CandidateRecord = {
     scenario: str,
     missing_obs_count: int,
+    ec_extract_present: bool,
+    ec_extract_ok: bool,
     ec_equiv_present: bool,
     ec_equiv_proved: bool,
     ec_level_rank: int,
     ec_ref_match: bool,
     ec_cand_match: bool,
+    ec_parent_linked: bool,
+    independent_envelopes: bool,
+    toolchain_pinned: bool,
+    reads_nonempty: bool,
     doit_present: bool,
     doit_passed: bool,
     sct_present: bool,
@@ -94,11 +100,16 @@ module jasmin_rewrite_gate {
 
   pure def candidate_ok(c: CandidateRecord): bool = and {
     c.missing_obs_count == 0,
+    c.ec_extract_present and c.ec_extract_ok,
     c.ec_equiv_present,
     c.ec_equiv_proved,
     c.ec_level_rank >= 2,
     c.ec_ref_match,
     c.ec_cand_match,
+    c.ec_parent_linked,
+    c.independent_envelopes,
+    c.toolchain_pinned,
+    c.reads_nonempty,
     c.doit_present and c.doit_passed,
     c.sct_present and c.sct_passed,
     c.safety_present and c.safety_passed,
@@ -121,6 +132,8 @@ module jasmin_rewrite_gate {
       "valid_same_instr",
       "valid_new_instr_with_hw",
       "q12_04_diff_test_only",
+      "q12_04_extraction_without_proof",
+      "q12_04_empty_reads_or_unpinned",
       "q12_05_doit_failed",
       "q12_06_sct_failed",
       "q12_07_safety_tool_error",
@@ -133,9 +146,15 @@ module jasmin_rewrite_gate {
       "q12_14_new_instr_no_hw"
     ).oneOf()
 
-    val ec_present = true
-    val ec_proved = sc != "q12_04_diff_test_only"
+    val ec_ext_present = true
+    val ec_ext_ok = true
+    val ec_present = sc != "q12_04_extraction_without_proof"
+    val ec_proved = sc != "q12_04_diff_test_only" and ec_present
     val ec_rank = if (sc == "q12_04_diff_test_only") 0 else 2
+    val ec_linked = sc != "q12_04_extraction_without_proof"
+    val ind_env = sc != "q12_04_empty_reads_or_unpinned"
+    val tc_pin = sc != "q12_04_empty_reads_or_unpinned"
+    val rd_nonempty = sc != "q12_04_empty_reads_or_unpinned"
     val doit_present = true
     val doit_passed = sc != "q12_05_doit_failed"
     val sct_present = true
@@ -154,6 +173,7 @@ module jasmin_rewrite_gate {
     val hw_covers = hw_present
 
     val missing_cnt =
+      (if (not(ec_ext_present)) 1 else 0) +
       (if (not(ec_present)) 1 else 0) +
       (if (not(doit_present)) 1 else 0) +
       (if (not(sct_present)) 1 else 0) +
@@ -164,11 +184,17 @@ module jasmin_rewrite_gate {
     val cand: CandidateRecord = {
       scenario: sc,
       missing_obs_count: missing_cnt,
+      ec_extract_present: ec_ext_present,
+      ec_extract_ok: ec_ext_ok,
       ec_equiv_present: ec_present,
       ec_equiv_proved: ec_proved,
       ec_level_rank: ec_rank,
       ec_ref_match: true,
       ec_cand_match: true,
+      ec_parent_linked: ec_linked,
+      independent_envelopes: ind_env,
+      toolchain_pinned: tc_pin,
+      reads_nonempty: rd_nonempty,
       doit_present: doit_present,
       doit_passed: doit_passed,
       sct_present: sct_present,
@@ -275,8 +301,10 @@ module jasmin_rewrite_gate {
   // Safety invariants covering Q12-04..Q12-14 & Q12-20
   val inv_q12_04_easycrypt_equiv: bool =
     accepted_candidates.forall(c =>
+      c.ec_extract_present and c.ec_extract_ok and
       c.ec_equiv_present and c.ec_equiv_proved and c.ec_level_rank >= 2 and
-      c.ec_ref_match and c.ec_cand_match
+      c.ec_ref_match and c.ec_cand_match and c.ec_parent_linked and
+      c.independent_envelopes and c.toolchain_pinned and c.reads_nonempty
     )
 
   val inv_q12_05_07_10_observations: bool =

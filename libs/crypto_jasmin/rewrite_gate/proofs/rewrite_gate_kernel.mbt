@@ -18,86 +18,227 @@ pub const GATE_CODE_NEEDS_RUN : Int = 1
 pub const GATE_CODE_REJECTED : Int = 2
 
 ///|
-/// Q12-04: EasyCrypt relational equivalence receipt admissibility (`L2`, `Proved`,
-/// `jasmin2ec`/EasyCrypt backend, clean live tree, exact reference + candidate binding).
-pub fn q12_easycrypt_equiv_admissible(
+/// Q12-04 (Stage 1 of chain): `jasmin2ec` extraction receipt admissibility.
+/// Explicitly requires: GateVerifier verification, independent out-of-band envelope,
+/// Evidence kind, passing verdict, level >= L1, clean live tree, pinned toolchain
+/// (`tc:sha256:<64-hex>`), non-empty `reads` (`reads_count > 0`), exact canonical
+/// method/backend identity (`jasmin2ec` / `jasmin2ec-extract`), `exit_code == 0`,
+/// verified candidate `.jazz` + pinned `jasmin2ec` binary reads, and recorded
+/// 64-hex `x-jasmin.extracted-ec-sha256`.
+pub fn q12_jasmin2ec_extract_admissible(
   receipt_verified : Bool,
+  independent_envelope : Bool,
+  is_evidence_kind : Bool,
+  is_passing : Bool,
+  level_rank : Int,
+  tree_ok : Bool,
+  dirty_count : Int,
+  toolchain_pinned : Bool,
+  reads_count : Int,
+  exact_method_match : Bool,
+  exit_code : Int,
+  cand_read_match : Bool,
+  jasmin2ec_pin_read_match : Bool,
+  extracted_ec_recorded : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(!receipt_verified ||
+      !independent_envelope ||
+      !is_evidence_kind ||
+      !is_passing) ||
+      !res) &&
+    (!(level_rank < 1 || level_rank > 3) || !res) &&
+    (!(!tree_ok ||
+      !q12_clean_tree(dirty_count) ||
+      !toolchain_pinned ||
+      !q12_nonempty_reads(reads_count)) ||
+      !res) &&
+    (!(!exact_method_match ||
+      !q12_exit_ok(exit_code) ||
+      !cand_read_match ||
+      !jasmin2ec_pin_read_match ||
+      !extracted_ec_recorded) ||
+      !res) &&
+    (!(receipt_verified &&
+      independent_envelope &&
+      is_evidence_kind &&
+      is_passing &&
+      level_rank >= 1 &&
+      level_rank <= 3 &&
+      tree_ok &&
+      q12_clean_tree(dirty_count) &&
+      toolchain_pinned &&
+      q12_nonempty_reads(reads_count) &&
+      exact_method_match &&
+      q12_exit_ok(exit_code) &&
+      cand_read_match &&
+      jasmin2ec_pin_read_match &&
+      extracted_ec_recorded) ||
+      res),
+} {
+  receipt_verified &&
+  independent_envelope &&
+  is_evidence_kind &&
+  is_passing &&
+  level_rank >= 1 &&
+  level_rank <= 3 &&
+  tree_ok &&
+  dirty_count == 0 &&
+  toolchain_pinned &&
+  reads_count > 0 &&
+  exact_method_match &&
+  exit_code == 0 &&
+  cand_read_match &&
+  jasmin2ec_pin_read_match &&
+  extracted_ec_recorded
+}
+
+///|
+/// Q12-04 (Stage 2 of chain): EasyCrypt relational equivalence proof admissibility.
+/// Explicitly requires chained verified `jasmin2ec` extraction (`extract_ok`),
+/// independent out-of-band envelope, `Proved` at `L2+`, clean live tree, pinned
+/// toolchain, non-empty `reads` (`reads_count > 0`), exact canonical method/backend
+/// (`easycrypt` / `easycrypt-equiv-proof`), `exit_code == 0`, reference subject +
+/// measured reference `.ec` + extracted `.ec` + pinned `easycrypt` binary reads,
+/// candidate digest, exact discharged equivalence goal contract match, AND
+/// `parent_digests` linking the extraction receipt envelope.
+pub fn q12_easycrypt_equiv_admissible(
+  extract_ok : Bool,
+  receipt_verified : Bool,
+  independent_envelope : Bool,
   is_evidence_kind : Bool,
   is_proved : Bool,
   level_rank : Int,
   tree_ok : Bool,
   dirty_count : Int,
-  toolchain_ok : Bool,
-  is_easycrypt_jasmin2ec : Bool,
+  toolchain_pinned : Bool,
+  reads_count : Int,
+  exact_method_match : Bool,
+  exit_code : Int,
   ref_subject_match : Bool,
+  ref_ec_read_match : Bool,
+  extracted_ec_read_match : Bool,
+  easycrypt_pin_read_match : Bool,
   cand_digest_match : Bool,
+  goal_contract_match : Bool,
+  parent_links_extract : Bool,
 ) -> Bool where {
-  proof_ensure: res => (!(!receipt_verified || !is_evidence_kind || !is_proved) ||
+  proof_ensure: res => (!(!extract_ok ||
+      !receipt_verified ||
+      !independent_envelope ||
+      !is_evidence_kind ||
+      !is_proved) ||
       !res) &&
     (!(level_rank < 2 || level_rank > 3) || !res) &&
-    (!(!tree_ok || !q12_clean_tree(dirty_count) || !toolchain_ok) || !res) &&
-    (!(!is_easycrypt_jasmin2ec || !ref_subject_match || !cand_digest_match) ||
+    (!(!tree_ok ||
+      !q12_clean_tree(dirty_count) ||
+      !toolchain_pinned ||
+      !q12_nonempty_reads(reads_count)) ||
       !res) &&
-    (!(receipt_verified &&
+    (!(!exact_method_match ||
+      !q12_exit_ok(exit_code) ||
+      !ref_subject_match ||
+      !ref_ec_read_match ||
+      !extracted_ec_read_match ||
+      !easycrypt_pin_read_match ||
+      !cand_digest_match ||
+      !goal_contract_match ||
+      !parent_links_extract) ||
+      !res) &&
+    (!(extract_ok &&
+      receipt_verified &&
+      independent_envelope &&
       is_evidence_kind &&
       is_proved &&
       level_rank >= 2 &&
       level_rank <= 3 &&
       tree_ok &&
       q12_clean_tree(dirty_count) &&
-      toolchain_ok &&
-      is_easycrypt_jasmin2ec &&
+      toolchain_pinned &&
+      q12_nonempty_reads(reads_count) &&
+      exact_method_match &&
+      q12_exit_ok(exit_code) &&
       ref_subject_match &&
-      cand_digest_match) ||
+      ref_ec_read_match &&
+      extracted_ec_read_match &&
+      easycrypt_pin_read_match &&
+      cand_digest_match &&
+      goal_contract_match &&
+      parent_links_extract) ||
       res),
 } {
+  extract_ok &&
   receipt_verified &&
+  independent_envelope &&
   is_evidence_kind &&
   is_proved &&
   level_rank >= 2 &&
   level_rank <= 3 &&
   tree_ok &&
   dirty_count == 0 &&
-  toolchain_ok &&
-  is_easycrypt_jasmin2ec &&
+  toolchain_pinned &&
+  reads_count > 0 &&
+  exact_method_match &&
+  exit_code == 0 &&
   ref_subject_match &&
-  cand_digest_match
+  ref_ec_read_match &&
+  extracted_ec_read_match &&
+  easycrypt_pin_read_match &&
+  cand_digest_match &&
+  goal_contract_match &&
+  parent_links_extract
 }
 
 ///|
 /// Q12-05, Q12-06, Q12-07, Q12-10, Q12-14: Required observation receipt admissibility
-/// (`jasmin-ct --doit`, `jasmin-ct --sct`, `jasmin-checksafety`, `binary-erasure`,
-/// `hardware-diff-test`).
+/// (`jasmin-ct-doit`, `jasmin-ct-sct`, `jasmin-checksafety`, `binary-erasure-check`,
+/// `hardware-diff-test`). Explicitly requires independent envelope, pinned toolchain,
+/// non-empty `reads` (`reads_count > 0`), exact canonical method/backend, `exit_code == 0`,
+/// and verified artifact read binding.
 pub fn q12_observation_admissible(
   receipt_verified : Bool,
+  independent_envelope : Bool,
   is_evidence_kind : Bool,
   is_passing : Bool,
   level_rank : Int,
   min_level_rank : Int,
   tree_ok : Bool,
   dirty_count : Int,
-  toolchain_ok : Bool,
-  slot_match : Bool,
+  toolchain_pinned : Bool,
+  reads_count : Int,
+  exact_method_match : Bool,
+  exit_code : Int,
   cand_digest_match : Bool,
 ) -> Bool where {
-  proof_ensure: res => (!(!receipt_verified || !is_evidence_kind || !is_passing) ||
+  proof_ensure: res => (!(!receipt_verified ||
+      !independent_envelope ||
+      !is_evidence_kind ||
+      !is_passing) ||
       !res) &&
     (!(!q12_valid_level_rank(level_rank) || level_rank < min_level_rank) || !res) &&
-    (!(!tree_ok || !q12_clean_tree(dirty_count) || !toolchain_ok) || !res) &&
-    (!(!slot_match || !cand_digest_match) || !res) &&
+    (!(!tree_ok ||
+      !q12_clean_tree(dirty_count) ||
+      !toolchain_pinned ||
+      !q12_nonempty_reads(reads_count)) ||
+      !res) &&
+    (!(!exact_method_match || !q12_exit_ok(exit_code) || !cand_digest_match) ||
+      !res) &&
     (!(receipt_verified &&
+      independent_envelope &&
       is_evidence_kind &&
       is_passing &&
       q12_valid_level_rank(level_rank) &&
       level_rank >= min_level_rank &&
       tree_ok &&
       q12_clean_tree(dirty_count) &&
-      toolchain_ok &&
-      slot_match &&
+      toolchain_pinned &&
+      q12_nonempty_reads(reads_count) &&
+      exact_method_match &&
+      q12_exit_ok(exit_code) &&
       cand_digest_match) ||
       res),
 } {
   receipt_verified &&
+  independent_envelope &&
   is_evidence_kind &&
   is_passing &&
   level_rank >= 0 &&
@@ -105,8 +246,10 @@ pub fn q12_observation_admissible(
   level_rank >= min_level_rank &&
   tree_ok &&
   dirty_count == 0 &&
-  toolchain_ok &&
-  slot_match &&
+  toolchain_pinned &&
+  reads_count > 0 &&
+  exact_method_match &&
+  exit_code == 0 &&
   cand_digest_match
 }
 

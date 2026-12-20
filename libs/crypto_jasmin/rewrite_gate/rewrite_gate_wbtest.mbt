@@ -156,14 +156,24 @@ fn wb_make_obs_receipt(
   reference_subject? : @ev.ReferenceSubject? = None,
   extra_extensions? : Array[@ev.ExtensionSlot] = [],
   reads? : Array[@ev.ReadEntry] = [],
+  parent_digests? : Array[String] = [],
+  exit_code? : Int = 0,
   issuer_id? : String = "jasmin-lane-v1",
 ) -> (Bytes, String) {
   let exts : Array[@ev.ExtensionSlot] = [
     { key: "x-jasmin.candidate_sha256", value: @ev.ExtString(candidate_sha256) },
   ]
+  if parent_digests.length() > 0 {
+    exts.push({
+      key: "x-jasmin.parent_digests",
+      value: @ev.ExtStringArray(parent_digests),
+    })
+  }
   for e in extra_extensions {
     exts.push(e)
   }
+  let base_prov = wb_prov(backend)
+  let prov : @ev.ReceiptProvenance = { ..base_prov, exit_code }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result~,
@@ -181,7 +191,7 @@ fn wb_make_obs_receipt(
     per_goal_axioms=[],
     named_assumptions=[],
     issuer={ id: issuer_id, role: @ev.BackendLane },
-    provenance=wb_prov(backend),
+    provenance=prov,
     reference_subject~,
     extensions=exts,
   ).unwrap()
@@ -197,24 +207,73 @@ fn wb_make_valid_pair(
   CandidateSubmission,
   @ev.GateVerifier,
   @ev.AttachmentStore,
+  @ev.ReadStore,
 ) {
   let (_issuers, gv, att) = wb_make_verifier()
+  let rs = @ev.ReadStore::new()
   let tree = wb_tree40("a")
-  let tc = wb_sha64("toolchain-jasmin-2026.09.1")
+  let tc = "tc:sha256:" + wb_sha64("toolchain.lock-jasmin-2026.09.1")
   let ref_jazz = wb_ref_jazz()
   let ref_jazz_sha = @ev.sha256_utf8_hex(ref_jazz)
-  let ref_ec_sha = wb_sha64("NonCrypto_bounded_checksum_spec.ec")
-  let cand_src_sha = @ev.sha256_utf8_hex(cand_jazz)
-  let cand_art_sha = wb_sha64("compiled-candidate-object-" + cand_src_sha)
+  let ref_ec_src = "theory NonCrypto_bounded_checksum_spec.\n"
+  let ref_ec_entry = rs.store_utf8(
+    path="proofs/jasmin/proofs/NonCrypto_bounded_checksum_spec.ec",
+    ref_ec_src,
+  )
+  let ref_ec_sha = ref_ec_entry.sha256
+  let cand_jazz_entry = rs.store_utf8(path="candidate/rewrite.jazz", cand_jazz)
+  let cand_src_sha = cand_jazz_entry.sha256
+  let extracted_ec_src = "module CandExtracted = { (* extracted from " +
+    cand_src_sha +
+    " *) }.\n"
+  let extracted_ec_entry = rs.store_utf8(
+    path="candidate/extracted.ec",
+    extracted_ec_src,
+  )
+  let extracted_ec_sha = extracted_ec_entry.sha256
+  let jasmin2ec_bin_entry = rs.store_utf8(
+    path="toolchains/jasmin2ec-2026.09.1",
+    "pinned-jasmin2ec-2026.09.1-elf-bytes",
+  )
+  let easycrypt_bin_entry = rs.store_utf8(
+    path="toolchains/easycrypt-2026.10",
+    "pinned-easycrypt-2026.10-elf-bytes",
+  )
+  let cand_art_bytes = @utf8.encode("compiled-candidate-object-" + cand_src_sha)
+  let cand_art_entry = rs.store_bytes(
+    path="candidate/rewrite.o",
+    cand_art_bytes,
+  )
+  let cand_art_sha = cand_art_entry.sha256
+  let goal_name = "noncrypto_bounded_checksum_step_equiv"
+  let goal_thm_sha = wb_sha64("equiv:" + goal_name + ":" + ref_ec_sha)
   let ref_sub : @ev.ReferenceSubject = {
     artifact_id: "libs/crypto_jasmin/jazz/x86_64/noncrypto_bounded_checksum.jazz",
     sha256: ref_jazz_sha,
     kind: "jasmin-reference",
   }
+  let (ext_raw, ext_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="jasmin2ec",
+    method_name="jasmin2ec-extract",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    candidate_sha256=cand_src_sha,
+    reads=[cand_jazz_entry, jasmin2ec_bin_entry],
+    extra_extensions=[
+      {
+        key: "x-jasmin.extracted-ec-sha256",
+        value: @ev.ExtString(extracted_ec_sha),
+      },
+    ],
+  )
   let (ec_raw, ec_env) = wb_make_obs_receipt(
     row="Q12-04",
     backend="easycrypt",
-    method_name="jasmin2ec-equiv",
+    method_name="easycrypt-equiv-proof",
     result=@ev.Proved,
     evidence_level=@ev.L2,
     tree~,
@@ -222,6 +281,15 @@ fn wb_make_valid_pair(
     toolchain_digest=tc,
     candidate_sha256=cand_src_sha,
     reference_subject=Some(ref_sub),
+    reads=[ref_ec_entry, extracted_ec_entry, easycrypt_bin_entry],
+    parent_digests=[ext_env],
+    extra_extensions=[
+      { key: "x-jasmin.equiv-goal-name", value: @ev.ExtString(goal_name) },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(goal_thm_sha),
+      },
+    ],
   )
   let (doit_raw, doit_env) = wb_make_obs_receipt(
     row="Q12-05",
@@ -233,6 +301,7 @@ fn wb_make_valid_pair(
     dirty_count=0,
     toolchain_digest=tc,
     candidate_sha256=cand_src_sha,
+    reads=[cand_jazz_entry],
   )
   let (sct_raw, sct_env) = wb_make_obs_receipt(
     row="Q12-06",
@@ -244,6 +313,7 @@ fn wb_make_valid_pair(
     dirty_count=0,
     toolchain_digest=tc,
     candidate_sha256=cand_src_sha,
+    reads=[cand_jazz_entry],
   )
   let (safe_raw, safe_env) = wb_make_obs_receipt(
     row="Q12-07",
@@ -255,35 +325,42 @@ fn wb_make_valid_pair(
     dirty_count=0,
     toolchain_digest=tc,
     candidate_sha256=cand_src_sha,
+    reads=[cand_jazz_entry],
   )
   let (erase_raw, erase_env) = wb_make_obs_receipt(
     row="Q12-10",
     backend="binary-erasure",
-    method_name="binary-erasure",
+    method_name="binary-erasure-check",
     result=@ev.Passed,
     evidence_level=@ev.L0,
     tree~,
     dirty_count=0,
     toolchain_digest=tc,
     candidate_sha256=cand_art_sha,
+    reads=[cand_art_entry],
   )
   let flags = ["-arch", "x86-64", "-stack-zero", "loopSCT", "-wall"]
   let cfg : AuthoritativeReferenceConfig = {
     target_arch: "x86-64",
     jasminc_version: "2026.09.1",
     pinned_jasminc_sha256: wb_sha64("jasminc-2026.09.1-x86_64-bin"),
+    pinned_jasmin2ec_sha256: jasmin2ec_bin_entry.sha256,
+    pinned_easycrypt_sha256: easycrypt_bin_entry.sha256,
     expected_tree_oid: tree,
     expected_toolchain_digest: tc,
     frozen_reference_jazz_path: "libs/crypto_jasmin/jazz/x86_64/noncrypto_bounded_checksum.jazz",
     frozen_reference_jazz_sha256: ref_jazz_sha,
     frozen_reference_ec_path: "proofs/jasmin/proofs/NonCrypto_bounded_checksum_spec.ec",
     frozen_reference_ec_sha256: ref_ec_sha,
+    expected_equiv_goal_name: goal_name,
+    expected_equiv_theorem_sha256: goal_thm_sha,
     frozen_reference_jazz_source: ref_jazz,
     frozen_reference_asm_source: "",
     reference_stack_zero_mode: "loopSCT",
     reference_compile_flags: flags,
     build_env_id: "x86_64-linux-jasmin-2026.09.1",
     expected_envelopes: {
+      jasmin2ec_extract: ext_env,
       easycrypt_equiv: ec_env,
       jasmin_ct_doit: doit_env,
       jasmin_ct_sct: sct_env,
@@ -303,6 +380,7 @@ fn wb_make_valid_pair(
     build_artifact_sha256_1: cand_art_sha,
     build_env_id_2: "x86_64-linux-jasmin-2026.09.1",
     build_artifact_sha256_2: cand_art_sha,
+    jasmin2ec_extract_receipt: Some(ext_raw),
     easycrypt_equiv_receipt: Some(ec_raw),
     jasmin_ct_doit_receipt: Some(doit_raw),
     jasmin_ct_sct_receipt: Some(sct_raw),
@@ -310,19 +388,23 @@ fn wb_make_valid_pair(
     binary_erasure_receipt: Some(erase_raw),
     hw_diff_test_receipt: None,
   }
-  (cfg, cand, gv, att)
+  (cfg, cand, gv, att, rs)
 }
 
 ///|
 test "Q12-04..Q12-14: valid candidate accepted and every single-field negative control fails on exact diagnostic" {
-  let (cfg, cand, gv, att) = wb_make_valid_pair(wb_cand_jazz_same_instr())
-  let ok_res = evaluate_rewrite_gate(cfg, cand, gv, att)
+  let (cfg, cand, gv, att, rs) = wb_make_valid_pair(wb_cand_jazz_same_instr())
+  let ok_res = evaluate_rewrite_gate(cfg, cand, gv, att, read_store=Some(rs))
   assert_true(ok_res.accepted)
   assert_eq(ok_res.status, GateAccepted)
   assert_eq(ok_res.diagnostics.length(), 0)
 
-  // Q12-04 negative: diff-test-only L0 Passed receipt (instead of L2 Proved EasyCrypt jasmin2ec)
+  // Q12-04 negative: diff-test-only L0 Passed receipt (instead of L2 Proved EasyCrypt equiv)
   let cand_src_sha = @ev.sha256_utf8_hex(cand.candidate_jazz_source)
+  let cand_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.jazz",
+    sha256: cand_src_sha,
+  }
   let (diff_raw, diff_env) = wb_make_obs_receipt(
     row="Q12-04",
     backend="differential-test",
@@ -333,16 +415,28 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
   )
   let cfg_q04 = {
     ..cfg,
     expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: diff_env },
   }
   let cand_q04 = { ..cand, easycrypt_equiv_receipt: Some(diff_raw) }
-  let res_q04 = evaluate_rewrite_gate(cfg_q04, cand_q04, gv, att)
+  let res_q04 = evaluate_rewrite_gate(
+    cfg_q04,
+    cand_q04,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
   assert_false(res_q04.accepted)
   assert_eq(res_q04.status, GateRejected)
-  assert_true(has_diagnostic_prefix(res_q04.diagnostics, "Q12-04[missing-easycrypt-equivalence]"))
+  assert_true(
+    has_diagnostic_prefix(
+      res_q04.diagnostics,
+      "Q12-04[missing-easycrypt-equivalence]",
+    ),
+  )
 
   // Q12-05 negative: failed jasmin-ct --doit
   let (doit_bad, doit_bad_env) = wb_make_obs_receipt(
@@ -355,15 +449,25 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
   )
   let res_q05 = evaluate_rewrite_gate(
-    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, jasmin_ct_doit: doit_bad_env } },
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        jasmin_ct_doit: doit_bad_env,
+      },
+    },
     { ..cand, jasmin_ct_doit_receipt: Some(doit_bad) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q05.accepted)
-  assert_true(has_diagnostic_prefix(res_q05.diagnostics, "Q12-05[jasmin-ct-doit-failed]"))
+  assert_true(
+    has_diagnostic_prefix(res_q05.diagnostics, "Q12-05[jasmin-ct-doit-failed]"),
+  )
 
   // Q12-06 negative: failed jasmin-ct --sct
   let (sct_bad, sct_bad_env) = wb_make_obs_receipt(
@@ -376,15 +480,25 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
   )
   let res_q06 = evaluate_rewrite_gate(
-    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, jasmin_ct_sct: sct_bad_env } },
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        jasmin_ct_sct: sct_bad_env,
+      },
+    },
     { ..cand, jasmin_ct_sct_receipt: Some(sct_bad) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q06.accepted)
-  assert_true(has_diagnostic_prefix(res_q06.diagnostics, "Q12-06[jasmin-ct-sct-failed]"))
+  assert_true(
+    has_diagnostic_prefix(res_q06.diagnostics, "Q12-06[jasmin-ct-sct-failed]"),
+  )
 
   // Q12-07 negative: tool-error jasmin-checksafety
   let (safe_bad, safe_bad_env) = wb_make_obs_receipt(
@@ -397,21 +511,44 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
   )
   let res_q07 = evaluate_rewrite_gate(
-    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, jasmin_checksafety: safe_bad_env } },
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        jasmin_checksafety: safe_bad_env,
+      },
+    },
     { ..cand, jasmin_checksafety_receipt: Some(safe_bad) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q07.accepted)
-  assert_true(has_diagnostic_prefix(res_q07.diagnostics, "Q12-07[jasmin-checksafety-failed]"))
+  assert_true(
+    has_diagnostic_prefix(
+      res_q07.diagnostics,
+      "Q12-07[jasmin-checksafety-failed]",
+    ),
+  )
 
   // Q12-08 negative: candidate drops #protect SLH operator (present only in comment)
-  let (cfg_slh, cand_slh, gv_slh, att_slh) = wb_make_valid_pair(wb_cand_jazz_dropped_slh())
-  let res_q08 = evaluate_rewrite_gate(cfg_slh, cand_slh, gv_slh, att_slh)
+  let (cfg_slh, cand_slh, gv_slh, att_slh, rs_slh) = wb_make_valid_pair(
+    wb_cand_jazz_dropped_slh(),
+  )
+  let res_q08 = evaluate_rewrite_gate(
+    cfg_slh,
+    cand_slh,
+    gv_slh,
+    att_slh,
+    read_store=Some(rs_slh),
+  )
   assert_false(res_q08.accepted)
-  assert_true(has_diagnostic_prefix(res_q08.diagnostics, "Q12-08[missing-slh-operator]"))
+  assert_true(
+    has_diagnostic_prefix(res_q08.diagnostics, "Q12-08[missing-slh-operator]"),
+  )
 
   // Q12-09 negative: mismatched -stack-zero mode
   let res_q09 = evaluate_rewrite_gate(
@@ -419,40 +556,65 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     { ..cand, candidate_stack_zero_mode: "loop" },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q09.accepted)
-  assert_true(has_diagnostic_prefix(res_q09.diagnostics, "Q12-09[stack-zero-mismatch]"))
+  assert_true(
+    has_diagnostic_prefix(res_q09.diagnostics, "Q12-09[stack-zero-mismatch]"),
+  )
 
   // Q12-10 negative: failed binary erasure
+  let art_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand.candidate_artifact_sha256,
+  }
   let (erase_bad, erase_bad_env) = wb_make_obs_receipt(
     row="Q12-10",
     backend="binary-erasure",
-    method_name="binary-erasure",
+    method_name="binary-erasure-check",
     result=@ev.Failed,
     evidence_level=@ev.L0,
     tree=cfg.expected_tree_oid,
     dirty_count=0,
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand.candidate_artifact_sha256,
+    reads=[art_rd],
   )
   let res_q10 = evaluate_rewrite_gate(
-    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, binary_erasure: erase_bad_env } },
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        binary_erasure: erase_bad_env,
+      },
+    },
     { ..cand, binary_erasure_receipt: Some(erase_bad) },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q10.accepted)
-  assert_true(has_diagnostic_prefix(res_q10.diagnostics, "Q12-10[binary-erasure-failed]"))
+  assert_true(
+    has_diagnostic_prefix(res_q10.diagnostics, "Q12-10[binary-erasure-failed]"),
+  )
 
   // Q12-11 negative: mutated compile flag vector
   let res_q11 = evaluate_rewrite_gate(
     cfg,
-    { ..cand, candidate_compile_flags: ["-arch", "x86-64", "-stack-zero", "loopSCT", "-wall", "-O3"] },
+    {
+      ..cand,
+      candidate_compile_flags: [
+        "-arch", "x86-64", "-stack-zero", "loopSCT", "-wall", "-O3",
+      ],
+    },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q11.accepted)
-  assert_true(has_diagnostic_prefix(res_q11.diagnostics, "Q12-11[compile-flags-mismatch]"))
+  assert_true(
+    has_diagnostic_prefix(res_q11.diagnostics, "Q12-11[compile-flags-mismatch]"),
+  )
 
   // Q12-12 negative: two builds produce diverging SHA-256 digests
   let res_q12 = evaluate_rewrite_gate(
@@ -460,9 +622,12 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     { ..cand, build_artifact_sha256_2: wb_sha64("diverging-second-build") },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q12.accepted)
-  assert_true(has_diagnostic_prefix(res_q12.diagnostics, "Q12-12[non-reproducible-build]"))
+  assert_true(
+    has_diagnostic_prefix(res_q12.diagnostics, "Q12-12[non-reproducible-build]"),
+  )
 
   // Q12-13 negative: missing binary erasure observation -> explicit NEEDS-RUN
   let res_q13 = evaluate_rewrite_gate(
@@ -470,40 +635,73 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
     { ..cand, binary_erasure_receipt: None },
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(res_q13.accepted)
   assert_eq(res_q13.status, GateNeedsRun)
   assert_eq(res_q13.status.as_str(), "NEEDS-RUN")
-  assert_true(has_diagnostic_prefix(res_q13.diagnostics, "Q12-13[missing-observation-needs-run]"))
+  assert_true(
+    has_diagnostic_prefix(
+      res_q13.diagnostics,
+      "Q12-13[missing-observation-needs-run]",
+    ),
+  )
 
   // Q12-14 negative: new instruction (#RORX_64) without hw diff test -> NEEDS-RUN + Q12-14
-  let (cfg_ni, cand_ni, gv_ni, att_ni) = wb_make_valid_pair(wb_cand_jazz_new_instr())
-  let res_q14_miss = evaluate_rewrite_gate(cfg_ni, cand_ni, gv_ni, att_ni)
+  let (cfg_ni, cand_ni, gv_ni, att_ni, rs_ni) = wb_make_valid_pair(
+    wb_cand_jazz_new_instr(),
+  )
+  let res_q14_miss = evaluate_rewrite_gate(
+    cfg_ni,
+    cand_ni,
+    gv_ni,
+    att_ni,
+    read_store=Some(rs_ni),
+  )
   assert_false(res_q14_miss.accepted)
   assert_eq(res_q14_miss.status, GateNeedsRun)
-  assert_true(has_diagnostic_prefix(res_q14_miss.diagnostics, "Q12-14[missing-hw-diff-test]"))
-  assert_true(has_diagnostic_prefix(res_q14_miss.diagnostics, "Q12-13[missing-observation-needs-run]"))
+  assert_true(
+    has_diagnostic_prefix(res_q14_miss.diagnostics, "Q12-14[missing-hw-diff-test]"),
+  )
+  assert_true(
+    has_diagnostic_prefix(
+      res_q14_miss.diagnostics,
+      "Q12-13[missing-observation-needs-run]",
+    ),
+  )
 
   // Q12-14 positive: attach passed hardware diff test covering RORX_64
+  let ni_art_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand_ni.candidate_artifact_sha256,
+  }
   let (hw_raw, hw_env) = wb_make_obs_receipt(
     row="Q12-14",
     backend="hardware-diff-test",
-    method_name="hw-diff-test",
+    method_name="hardware-diff-test",
     result=@ev.Passed,
     evidence_level=@ev.L0,
     tree=cfg_ni.expected_tree_oid,
     dirty_count=0,
     toolchain_digest=cfg_ni.expected_toolchain_digest,
     candidate_sha256=cand_ni.candidate_artifact_sha256,
+    reads=[ni_art_rd],
     extra_extensions=[
-      { key: "x-jasmin.covered_instructions", value: @ev.ExtStringArray(["RORX_64"]) },
+      {
+        key: "x-jasmin.covered_instructions",
+        value: @ev.ExtStringArray(["RORX_64"]),
+      },
     ],
   )
   let res_q14_ok = evaluate_rewrite_gate(
-    { ..cfg_ni, expected_envelopes: { ..cfg_ni.expected_envelopes, hw_diff_test: hw_env } },
+    {
+      ..cfg_ni,
+      expected_envelopes: { ..cfg_ni.expected_envelopes, hw_diff_test: hw_env },
+    },
     { ..cand_ni, hw_diff_test_receipt: Some(hw_raw) },
     gv_ni,
     att_ni,
+    read_store=Some(rs_ni),
   )
   assert_true(res_q14_ok.accepted)
   assert_eq(res_q14_ok.status, GateAccepted)
@@ -634,4 +832,334 @@ test "Q12-18, Q12-19, Q12-20: frozen reference digest check, x86-64 jasminc 2026
   let r20_rw = validate_crypto_pack_aarch64_cap(pack_bad_rw)
   assert_false(r20_rw.ok)
   assert_true(has_diagnostic_prefix(r20_rw.diagnostics, "Q12-20[aarch64-exceeds-l1]"))
+}
+
+///|
+test "W4-05 negative controls: no self-derived envelopes, mandatory toolchain pin, non-empty reads, exact methods, no extraction-without-proof" {
+  let (cfg, cand, gv, att, rs) = wb_make_valid_pair(wb_cand_jazz_same_instr())
+  let cand_src_sha = @ev.sha256_utf8_hex(cand.candidate_jazz_source)
+  let cand_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.jazz",
+    sha256: cand_src_sha,
+  }
+  let ref_ec_rd : @ev.ReadEntry = {
+    path: cfg.frozen_reference_ec_path,
+    sha256: cfg.frozen_reference_ec_sha256,
+  }
+  let extracted_ec_sha = @ev.sha256_utf8_hex(
+    "module CandExtracted = { (* extracted from " + cand_src_sha + " *) }.\n",
+  )
+  let extracted_ec_rd : @ev.ReadEntry = {
+    path: "candidate/extracted.ec",
+    sha256: extracted_ec_sha,
+  }
+  let ec_bin_rd : @ev.ReadEntry = {
+    path: "toolchains/easycrypt-2026.10",
+    sha256: cfg.pinned_easycrypt_sha256,
+  }
+  let ref_sub : @ev.ReferenceSubject = {
+    artifact_id: cfg.frozen_reference_jazz_path,
+    sha256: cfg.frozen_reference_jazz_sha256,
+    kind: "jasmin-reference",
+  }
+
+  // 1. Missing/empty expected_envelope MUST fail closed (never self-derived sha256(raw))
+  let res_no_env = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: "" },
+    },
+    cand,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_no_env.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_no_env.diagnostics,
+      "Q12-04[missing-expected-envelope]",
+    ),
+  )
+
+  // 2a. Empty expected_toolchain_digest MUST fail closed (never optional)
+  let res_no_tc = evaluate_rewrite_gate(
+    { ..cfg, expected_toolchain_digest: "" },
+    cand,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_no_tc.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_no_tc.diagnostics,
+      "Q12-04[missing-or-mismatched-toolchain]",
+    ),
+  )
+
+  // 2b. Non-prefixed raw hex toolchain (missing `tc:sha256:`) MUST fail closed
+  let res_raw_tc = evaluate_rewrite_gate(
+    { ..cfg, expected_toolchain_digest: wb_sha64("toolchain.lock-jasmin-2026.09.1") },
+    cand,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_raw_tc.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_raw_tc.diagnostics,
+      "Q12-04[missing-or-mismatched-toolchain]",
+    ),
+  )
+
+  // 3. Observation receipt with reads.length() == 0 MUST fail closed (`Q12-04[empty-reads]`)
+  let (empty_rd_raw, empty_rd_env) = wb_make_obs_receipt(
+    row="Q12-05",
+    backend="jasmin-ct",
+    method_name="jasmin-ct-doit",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reads=[],
+  )
+  let res_empty_reads = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        jasmin_ct_doit: empty_rd_env,
+      },
+    },
+    { ..cand, jasmin_ct_doit_receipt: Some(empty_rd_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_empty_reads.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_empty_reads.diagnostics, "Q12-04[empty-reads]"),
+  )
+
+  // 3b. Missing ReadStore (`read_store=None`) MUST fail closed when receipts carry reads
+  let res_no_rs = evaluate_rewrite_gate(cfg, cand, gv, att, read_store=None)
+  assert_false(res_no_rs.accepted)
+
+  // 4. Substring-spoofed method name ("spoof-easycrypt-nop") MUST fail closed
+  let (spoof_raw, spoof_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="spoof-easycrypt-nop",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reference_subject=Some(ref_sub),
+    reads=[ref_ec_rd, extracted_ec_rd, ec_bin_rd],
+    parent_digests=[cfg.expected_envelopes.jasmin2ec_extract],
+    extra_extensions=[
+      {
+        key: "x-jasmin.equiv-goal-name",
+        value: @ev.ExtString(cfg.expected_equiv_goal_name),
+      },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(cfg.expected_equiv_theorem_sha256),
+      },
+    ],
+  )
+  let res_spoof = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: spoof_env },
+    },
+    { ..cand, easycrypt_equiv_receipt: Some(spoof_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_spoof.accepted)
+
+  // 5a. Extraction alone (jasmin2ec present, easycrypt_equiv_receipt = None) MUST fail closed
+  let res_ext_only_none = evaluate_rewrite_gate(
+    cfg,
+    { ..cand, easycrypt_equiv_receipt: None },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_ext_only_none.accepted)
+  assert_eq(res_ext_only_none.status, GateNeedsRun)
+  assert_true(
+    has_diagnostic_prefix(
+      res_ext_only_none.diagnostics,
+      "Q12-04[extraction-without-proof]",
+    ),
+  )
+
+  // 5b. Extraction receipt stuffed into easycrypt_equiv_receipt slot MUST fail closed
+  let (ext_slot_raw, ext_slot_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="jasmin2ec",
+    method_name="jasmin2ec-extract",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reference_subject=Some(ref_sub),
+    reads=[cand_rd, ref_ec_rd, extracted_ec_rd, ec_bin_rd],
+    parent_digests=[cfg.expected_envelopes.jasmin2ec_extract],
+  )
+  let res_ext_only = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        easycrypt_equiv: ext_slot_env,
+      },
+    },
+    { ..cand, easycrypt_equiv_receipt: Some(ext_slot_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_ext_only.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_ext_only.diagnostics,
+      "Q12-04[extraction-without-proof]",
+    ),
+  )
+
+  // 6. EasyCrypt proof missing parent_digests link to extraction envelope MUST fail closed
+  let (unlinked_raw, unlinked_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="easycrypt-equiv-proof",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reference_subject=Some(ref_sub),
+    reads=[ref_ec_rd, extracted_ec_rd, ec_bin_rd],
+    parent_digests=[],
+    extra_extensions=[
+      {
+        key: "x-jasmin.equiv-goal-name",
+        value: @ev.ExtString(cfg.expected_equiv_goal_name),
+      },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(cfg.expected_equiv_theorem_sha256),
+      },
+    ],
+  )
+  let res_unlinked = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        easycrypt_equiv: unlinked_env,
+      },
+    },
+    { ..cand, easycrypt_equiv_receipt: Some(unlinked_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_unlinked.accepted)
+  assert_true(
+    has_diagnostic_prefix(
+      res_unlinked.diagnostics,
+      "Q12-04[missing-easycrypt-equivalence]",
+    ),
+  )
+
+  // 7. EasyCrypt proof with non-zero exit_code MUST fail closed
+  let (nonzero_raw, nonzero_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="easycrypt-equiv-proof",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reference_subject=Some(ref_sub),
+    reads=[ref_ec_rd, extracted_ec_rd, ec_bin_rd],
+    parent_digests=[cfg.expected_envelopes.jasmin2ec_extract],
+    exit_code=1,
+    extra_extensions=[
+      {
+        key: "x-jasmin.equiv-goal-name",
+        value: @ev.ExtString(cfg.expected_equiv_goal_name),
+      },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(cfg.expected_equiv_theorem_sha256),
+      },
+    ],
+  )
+  let res_nonzero = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        easycrypt_equiv: nonzero_env,
+      },
+    },
+    { ..cand, easycrypt_equiv_receipt: Some(nonzero_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_nonzero.accepted)
+
+  // 8. EasyCrypt proof with wrong goal name MUST fail closed
+  let (bad_goal_raw, bad_goal_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="easycrypt-equiv-proof",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reference_subject=Some(ref_sub),
+    reads=[ref_ec_rd, extracted_ec_rd, ec_bin_rd],
+    parent_digests=[cfg.expected_envelopes.jasmin2ec_extract],
+    extra_extensions=[
+      { key: "x-jasmin.equiv-goal-name", value: @ev.ExtString("trivial_true") },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(cfg.expected_equiv_theorem_sha256),
+      },
+    ],
+  )
+  let res_bad_goal = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        easycrypt_equiv: bad_goal_env,
+      },
+    },
+    { ..cand, easycrypt_equiv_receipt: Some(bad_goal_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_goal.accepted)
 }

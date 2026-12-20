@@ -30,30 +30,81 @@ test "q12_rewrite_gate_decision: missing obs always NEEDS-RUN, all ok Accepted, 
 }
 
 ///|
-test "q12 kernels: equiv, obs, slh, flags, repro, new-instr, feedback, ro, ref, pin, aarch64" {
+test "q12 kernels: extract, equiv, obs, slh, flags, repro, new-instr, feedback, ro, ref, pin, aarch64" {
+  assert_true(
+    q12_jasmin2ec_extract_admissible(
+      true, true, true, true, 1, true, 0, true, 2, true, 0, true, true, true,
+    ),
+  )
+  assert_false(
+    q12_jasmin2ec_extract_admissible(
+      true, false, true, true, 1, true, 0, true, 2, true, 0, true, true, true,
+    ),
+  )
+  assert_false(
+    q12_jasmin2ec_extract_admissible(
+      true, true, true, true, 1, true, 0, true, 0, true, 0, true, true, true,
+    ),
+  )
   assert_true(
     q12_easycrypt_equiv_admissible(
-      true, true, true, 2, true, 0, true, true, true, true,
+      true, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
+      true, true, true, true,
     ),
   )
   assert_false(
     q12_easycrypt_equiv_admissible(
-      true, true, true, 1, true, 0, true, true, true, true,
+      false, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
+      true, true, true, true,
     ),
   )
   assert_false(
     q12_easycrypt_equiv_admissible(
-      true, true, false, 2, true, 0, true, true, true, true,
+      true, true, true, true, true, 1, true, 0, true, 3, true, 0, true, true, true,
+      true, true, true, true,
+    ),
+  )
+  assert_false(
+    q12_easycrypt_equiv_admissible(
+      true, true, true, true, false, 2, true, 0, true, 3, true, 0, true, true, true,
+      true, true, true, true,
+    ),
+  )
+  assert_false(
+    q12_easycrypt_equiv_admissible(
+      true, true, true, true, true, 2, true, 0, true, 0, true, 0, true, true, true,
+      true, true, true, true,
+    ),
+  )
+  assert_false(
+    q12_easycrypt_equiv_admissible(
+      true, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
+      true, true, true, false,
     ),
   )
   assert_true(
     q12_observation_admissible(
-      true, true, true, 1, 1, true, 0, true, true, true,
+      true, true, true, true, 1, 1, true, 0, true, 1, true, 0, true,
     ),
   )
   assert_false(
     q12_observation_admissible(
-      true, true, true, 0, 1, true, 0, true, true, true,
+      true, true, true, true, 0, 1, true, 0, true, 1, true, 0, true,
+    ),
+  )
+  assert_false(
+    q12_observation_admissible(
+      true, true, true, true, 1, 1, true, 0, true, 0, true, 0, true,
+    ),
+  )
+  assert_false(
+    q12_observation_admissible(
+      true, false, true, true, 1, 1, true, 0, true, 1, true, 0, true,
+    ),
+  )
+  assert_false(
+    q12_observation_admissible(
+      true, true, true, true, 1, 1, true, 0, false, 1, true, 0, true,
     ),
   )
   assert_true(q12_slh_preserved(0, 0))

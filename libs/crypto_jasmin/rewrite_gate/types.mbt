@@ -30,11 +30,13 @@ pub fn RewriteGateStatus::as_str(self : RewriteGateStatus) -> String {
 }
 
 ///|
-/// Optional out-of-band expected outer envelope SHA-256 digests per receipt slot.
-/// When non-empty, `GateVerifier::ingest_receipt_bytes` MUST verify the submitted
-/// raw receipt bytes against this exact out-of-band digest.
+/// Mandatory out-of-band expected outer envelope SHA-256 digests per receipt slot.
+/// Every required receipt slot MUST carry an independent 64-hex expected envelope
+/// digest provided by authoritative config; empty/missing digests ALWAYS fail closed
+/// (NEVER self-derived from submitted raw JSON bytes).
 #derive(Eq, @debug.Debug)
 pub(all) struct ExpectedReceiptEnvelopes {
+  jasmin2ec_extract : String
   easycrypt_equiv : String
   jasmin_ct_doit : String
   jasmin_ct_sct : String
@@ -46,6 +48,7 @@ pub(all) struct ExpectedReceiptEnvelopes {
 ///|
 pub fn ExpectedReceiptEnvelopes::empty() -> ExpectedReceiptEnvelopes {
   {
+    jasmin2ec_extract: "",
     easycrypt_equiv: "",
     jasmin_ct_doit: "",
     jasmin_ct_sct: "",
@@ -63,12 +66,16 @@ pub(all) struct AuthoritativeReferenceConfig {
   target_arch : String
   jasminc_version : String
   pinned_jasminc_sha256 : String
+  pinned_jasmin2ec_sha256 : String
+  pinned_easycrypt_sha256 : String
   expected_tree_oid : String
   expected_toolchain_digest : String
   frozen_reference_jazz_path : String
   frozen_reference_jazz_sha256 : String
   frozen_reference_ec_path : String
   frozen_reference_ec_sha256 : String
+  expected_equiv_goal_name : String
+  expected_equiv_theorem_sha256 : String
   frozen_reference_jazz_source : String
   frozen_reference_asm_source : String
   reference_stack_zero_mode : String
@@ -91,6 +98,7 @@ pub(all) struct CandidateSubmission {
   build_artifact_sha256_1 : String
   build_env_id_2 : String
   build_artifact_sha256_2 : String
+  jasmin2ec_extract_receipt : Bytes?
   easycrypt_equiv_receipt : Bytes?
   jasmin_ct_doit_receipt : Bytes?
   jasmin_ct_sct_receipt : Bytes?

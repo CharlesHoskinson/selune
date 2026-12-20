@@ -9,18 +9,28 @@ namespace JasminRewriteGateNegControl
 open JasminRewriteGateProofs
 
 private def okObs (lv : EvidenceLevel) : SingleObs :=
-  { present := true, gateVerified := true, isEvidence := true, isPassing := true,
-    level := lv, treeMatch := true, dirtyCount := Nat.zero, slotMatch := true,
-    candDigestMatch := true }
+  { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+    isPassing := true, level := lv, treeMatch := true, dirtyCount := Nat.zero,
+    toolchainPinned := true, readsCount := Nat.succ Nat.zero, exactMethodMatch := true,
+    exitCode := Nat.zero, candDigestMatch := true }
 
 private def baseCandidate : RewriteCandidateState :=
   { arch := .x86_64
   , jasmincPinOk := true
   , refDigestsOk := true
+  , ecExtract :=
+      { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+        isPassing := true, level := .l1, treeMatch := true, dirtyCount := Nat.zero,
+        toolchainPinned := true, readsCount := Nat.succ (Nat.succ Nat.zero),
+        exactMethodMatch := true, exitCode := Nat.zero, candReadMatch := true,
+        jasmin2ecPinReadMatch := true, extractedEcRecorded := true }
   , ecEquiv :=
-      { present := true, gateVerified := true, isEvidence := true, isProved := true,
-        level := .l2, treeMatch := true, dirtyCount := Nat.zero, isJasmin2Ec := true,
-        refSubjectMatch := true, candDigestMatch := true }
+      { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
+        isProved := true, level := .l2, treeMatch := true, dirtyCount := Nat.zero,
+        toolchainPinned := true, readsCount := Nat.succ (Nat.succ (Nat.succ Nat.zero)),
+        exactMethodMatch := true, exitCode := Nat.zero, refSubjectMatch := true,
+        refEcReadMatch := true, extractedEcReadMatch := true, easycryptPinReadMatch := true,
+        candDigestMatch := true, goalContractMatch := true, parentLinksExtract := true }
   , ctDoit := okObs .l1
   , ctSct := okObs .l1
   , checkSafety := okObs .l1
@@ -45,9 +55,21 @@ theorem pos_valid_candidate_accepted :
 theorem neg_q12_04_diff_test_only_rejected :
     let cand : RewriteCandidateState :=
       { baseCandidate with
-        ecEquiv := { baseCandidate.ecEquiv with isProved := false, level := .l0, isJasmin2Ec := false } }
+        ecEquiv := { baseCandidate.ecEquiv with isProved := false, level := .l0, exactMethodMatch := false } }
     evaluateRewriteGate cand = GateDecision.rejected :=
   rfl
+
+/-- Negative control 1b (`W4-05` / `Q12-04`): extraction alone without equivalence proof,
+    empty reads, missing independent envelope, unpinned toolchain, or missing parent link
+    are each strictly rejected (never accepted). -/
+theorem neg_w4_05_synthetic_and_extraction_only_rejected :
+    evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with present := false } } = GateDecision.needsRun ∧
+    evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with parentLinksExtract := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with independentEnvelope := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with toolchainPinned := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ctDoit := { baseCandidate.ctDoit with readsCount := Nat.zero } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ecExtract := { baseCandidate.ecExtract with present := false } } = GateDecision.needsRun :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Negative control 2 (`Q12-13`): missing binary erasure receipt yields `needsRun`. -/
 theorem neg_q12_13_missing_erasure_needs_run :
@@ -99,6 +121,8 @@ theorem neg_q12_15_16_feedback_controls :
   ⟨rfl, rfl, rfl, rfl⟩
 
 #print axioms JasminRewriteGateProofs.rewriteGateRequiresEasyCryptEquiv
+#print axioms JasminRewriteGateProofs.rewriteGateRejectsExtractionWithoutProof
+#print axioms JasminRewriteGateProofs.rewriteGateRejectsSyntheticOrEmptyReads
 #print axioms JasminRewriteGateProofs.rewriteGateMissingObsIsNeedsRun
 #print axioms JasminRewriteGateProofs.rewriteGatePreservesSlhAndFlags
 #print axioms JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1
