@@ -4,9 +4,10 @@
 - **Task:** `T17-provisional-rc-integration` (single integration owner: `cell-platform`)
 - **Host / Label:** `host=tyr provisional` (per `NIGHT-RUN.md`)
 - **Release Credit Claimed:** **NO** (`release_credit_claimed: false`, `tag_created: false`, `git_push_performed: false`)
-- **Base Integration Commit:** `c4eacf6bbb03067c3ca891644802aeec9d828a81`
-- **Base Integration Tree:** `4ef69bd178c634686d7c99d24f7c072ac09aff6e`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 5127c124111cb68f4b7589eca8e90c31ef2f10ab3ec7f0c80f1bb95c93eb2729`)
+- **Base Integration Commit:** `35f3d96948d064c2b6e149a52760861dc3f040e2`
+- **Base Integration Tree:** `a3f0e583fff3b7c8e554462e9f57c0d427efb514`
+- **Evidence Scope:** `scoped_to_commit=35f3d96948d064c2b6e149a52760861dc3f040e2`, `scoped_to_tree=a3f0e583fff3b7c8e554462e9f57c0d427efb514`, `post_scope_commits_excluded=true`, `dirty_count=0`
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: de035040e15dc78ea2bfea20fbe586458b66b0bff0610221a67acfec7be5a7c4`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 
@@ -16,7 +17,7 @@
 
 ## 1. Integrated Git Lineage & Frozen-Path Integrity
 
-All five wave milestone refs and all three Wave 4 implementation commits (`T14`, `T15`, `T16`) are verified ancestors of `HEAD` (`c4eacf6b`):
+All five wave milestone refs and all three Wave 4 implementation commits (`T14`, `T15`, `T16`) are verified ancestors of `HEAD` (`35f3d969`):
 
 | Ref / Task | Commit SHA | Tree OID |
 |---|---|---|
@@ -28,7 +29,7 @@ All five wave milestone refs and all three Wave 4 implementation commits (`T14`,
 | Wave 4 `T14` (`T14-v1-scope-freeze-and-noncrypto`) | `c9b5ec4563a8b3d4ad301bb4b8a378b3840c654f` | `1dc9c6353834ff8391260dd5143230d7a512adb0` |
 | Wave 4 `T15` (`T15-jasmin-rewrite-lane`) | `e414bff6e508972e476e01f5e5024541e0a4546e` | `fef22470a073f8e4ee5d454b403ee8151bc12727` |
 | Wave 4 `T16` (`T16-formal-qa-suite`) | `32b472217c4877ab6aacdd52d00210159a528ae9` | `76f2882aeb0b9136c02d193a683ed79729dcb914` |
-| Wave 4 Base (`sf-v1/silverfire-v1`) | `c4eacf6bbb03067c3ca891644802aeec9d828a81` | `4ef69bd178c634686d7c99d24f7c072ac09aff6e` |
+| Wave 4 Base (`sf-v1/silverfire-v1`) | `35f3d96948d064c2b6e149a52760861dc3f040e2` | `a3f0e583fff3b7c8e554462e9f57c0d427efb514` |
 
 ### Frozen Paths (Zero Diff Since `refs/sf-v1/spec-freeze`)
 

@@ -28,7 +28,9 @@ const RECEIPT_REL_PATH =
 
 const MANIFEST_SCHEMA = "silverfire-provisional-rc-manifest/1";
 const RECEIPT_SCHEMA = "silverfire-provisional-rc-gate-receipt/1";
+const EXPECTED_TASK_ID = "T17-provisional-rc-integration";
 const SPEC_FREEZE_COMMIT = "5fce11014e92d2cd8b20af2d8c8cbb4f295a335d";
+const ZERO_HEX40 = "0".repeat(40);
 
 const OUTCOME_VOCABULARY = new Set([
   "proved",
@@ -259,8 +261,62 @@ function gitRefExists(repoRoot, ref) {
   return r.status === 0;
 }
 
+function isPlainObject(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
 function addDefect(defects, code, message, location = "") {
   defects.push({ code, message, location });
+}
+
+function validateEvidenceScope(scope, expectedCommit, expectedTree, location, defects) {
+  if (!isPlainObject(scope)) {
+    addDefect(
+      defects,
+      "T17_EVIDENCE_SCOPE_INVALID",
+      `${location} must be a JSON object declaring scoped_to_commit, scoped_to_tree, and post_scope_commits_excluded=true`,
+      location
+    );
+    return;
+  }
+  if (
+    typeof scope.scoped_to_commit !== "string" ||
+    !HEX40_RE.test(scope.scoped_to_commit) ||
+    scope.scoped_to_commit === ZERO_HEX40 ||
+    (expectedCommit && scope.scoped_to_commit !== expectedCommit)
+  ) {
+    addDefect(
+      defects,
+      "T17_EVIDENCE_SCOPE_INVALID",
+      `${location}.scoped_to_commit '${String(scope.scoped_to_commit)}' must match non-zero base commit '${String(
+        expectedCommit
+      )}'`,
+      `${location}.scoped_to_commit`
+    );
+  }
+  if (
+    typeof scope.scoped_to_tree !== "string" ||
+    !HEX40_RE.test(scope.scoped_to_tree) ||
+    scope.scoped_to_tree === ZERO_HEX40 ||
+    (expectedTree && scope.scoped_to_tree !== expectedTree)
+  ) {
+    addDefect(
+      defects,
+      "T17_EVIDENCE_SCOPE_INVALID",
+      `${location}.scoped_to_tree '${String(scope.scoped_to_tree)}' must match non-zero base tree '${String(
+        expectedTree
+      )}'`,
+      `${location}.scoped_to_tree`
+    );
+  }
+  if (scope.post_scope_commits_excluded !== true) {
+    addDefect(
+      defects,
+      "T17_EVIDENCE_SCOPE_INVALID",
+      `${location}.post_scope_commits_excluded must be boolean true`,
+      `${location}.post_scope_commits_excluded`
+    );
+  }
 }
 
 function checkOutcomeVocabularyRecursive(value, pathPrefix, defects) {
@@ -318,24 +374,40 @@ function extractEntriesById(collection, idKeys = ["id", "task_id", "tool", "name
   return map;
 }
 
-function validateManifest(manifest, repoRoot, defects) {
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+function validateManifest(manifest, repoRoot, defects, opts = {}) {
+  if (!isPlainObject(manifest)) {
     addDefect(
       defects,
-      "T17_MANIFEST_INVALID_JSON",
+      "T17_MANIFEST_NOT_OBJECT",
       "provisional-rc-manifest.json must be a JSON object",
       "manifest"
     );
     return;
   }
 
-  // 1. Schema & provisional/no-release-credit invariants
+  // 1. Schema, identity & provisional/no-release-credit invariants
   if (manifest.schema !== MANIFEST_SCHEMA) {
     addDefect(
       defects,
       "T17_MANIFEST_SCHEMA_MISMATCH",
       `Expected schema '${MANIFEST_SCHEMA}', got '${String(manifest.schema)}'`,
       "manifest.schema"
+    );
+  }
+  if (typeof manifest.run_id !== "string" || manifest.run_id.trim().length === 0) {
+    addDefect(
+      defects,
+      "T17_MANIFEST_RUN_ID_INVALID",
+      "manifest.run_id must be a non-empty string",
+      "manifest.run_id"
+    );
+  }
+  if (manifest.task_id !== EXPECTED_TASK_ID) {
+    addDefect(
+      defects,
+      "T17_MANIFEST_TASK_ID_INVALID",
+      `Expected manifest.task_id '${EXPECTED_TASK_ID}', got '${String(manifest.task_id)}'`,
+      "manifest.task_id"
     );
   }
   if (manifest.provisional_rc !== true) {
@@ -373,41 +445,80 @@ function validateManifest(manifest, repoRoot, defects) {
     );
   }
 
-  // 2. Base integration commit & tree
+  // 2. Base integration commit, tree & explicit evidence scope
   const baseCommit = manifest.base_integration_commit;
   const baseTree = manifest.base_integration_tree;
-  if (typeof baseCommit !== "string" || !HEX40_RE.test(baseCommit)) {
+  const validBaseCommitShape =
+    typeof baseCommit === "string" && HEX40_RE.test(baseCommit) && baseCommit !== ZERO_HEX40;
+  if (!validBaseCommitShape) {
     addDefect(
       defects,
       "T17_BASE_COMMIT_INVALID",
-      `base_integration_commit must be a 40-hex commit SHA, got '${String(baseCommit)}'`,
+      `base_integration_commit must be a non-zero 40-hex commit SHA, got '${String(baseCommit)}'`,
       "manifest.base_integration_commit"
     );
-  } else {
-    if (!gitIsAncestor(repoRoot, baseCommit)) {
+    if (baseTree === ZERO_HEX40) {
       addDefect(
         defects,
-        "T17_BASE_COMMIT_NOT_ANCESTOR",
-        `base_integration_commit ${baseCommit} is not an ancestor of HEAD`,
-        "manifest.base_integration_commit"
-      );
-    }
-    const actualBaseTree = gitRevParse(repoRoot, `${baseCommit}^{tree}`);
-    if (
-      typeof baseTree !== "string" ||
-      !HEX40_RE.test(baseTree) ||
-      actualBaseTree !== baseTree
-    ) {
-      addDefect(
-        defects,
-        "T17_BASE_TREE_MISMATCH",
-        `base_integration_tree '${String(baseTree)}' does not match live '${String(
-          actualBaseTree
-        )}' for ${baseCommit}`,
+        "T17_MANIFEST_ZERO_TREE",
+        "manifest.base_integration_tree must not be the zero tree OID",
         "manifest.base_integration_tree"
       );
     }
+  } else {
+    const resolvedBaseCommit = gitRevParse(repoRoot, `${baseCommit}^{commit}`);
+    if (resolvedBaseCommit !== baseCommit || !gitIsAncestor(repoRoot, baseCommit)) {
+      addDefect(
+        defects,
+        "T17_BASE_COMMIT_NOT_ANCESTOR",
+        `base_integration_commit ${baseCommit} is not a real ancestor commit of HEAD`,
+        "manifest.base_integration_commit"
+      );
+    }
+    if (opts.approvedBase && baseCommit !== opts.approvedBase) {
+      addDefect(
+        defects,
+        "T17_MANIFEST_BASE_MISMATCH",
+        `manifest.base_integration_commit '${baseCommit}' does not match approved base '${opts.approvedBase}'`,
+        "manifest.base_integration_commit"
+      );
+    }
+    if (baseTree === ZERO_HEX40) {
+      addDefect(
+        defects,
+        "T17_MANIFEST_ZERO_TREE",
+        "manifest.base_integration_tree must not be the zero tree OID",
+        "manifest.base_integration_tree"
+      );
+    } else {
+      const actualBaseTree = gitRevParse(repoRoot, `${baseCommit}^{tree}`);
+      if (
+        typeof baseTree !== "string" ||
+        !HEX40_RE.test(baseTree) ||
+        actualBaseTree === null ||
+        actualBaseTree === ZERO_HEX40 ||
+        actualBaseTree !== baseTree
+      ) {
+        addDefect(
+          defects,
+          "T17_BASE_TREE_MISMATCH",
+          `base_integration_tree '${String(baseTree)}' does not match live '${String(
+            actualBaseTree
+          )}' for ${baseCommit}`,
+          "manifest.base_integration_tree"
+        );
+      }
+    }
   }
+  validateEvidenceScope(
+    manifest.evidence_scope,
+    validBaseCommitShape ? baseCommit : null,
+    typeof baseTree === "string" && HEX40_RE.test(baseTree) && baseTree !== ZERO_HEX40
+      ? baseTree
+      : null,
+    "manifest.evidence_scope",
+    defects
+  );
 
   // 3. Wave refs
   const waveRefs = manifest.wave_refs;
@@ -773,11 +884,169 @@ function validateManifest(manifest, repoRoot, defects) {
   checkOutcomeVocabularyRecursive(manifest, "manifest", defects);
 }
 
-function validateReceipt(receipt, manifestSha256, defects) {
-  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
+function validateMarsCheckEntries(entries, fieldName, defects) {
+  if (!Array.isArray(entries)) {
     addDefect(
       defects,
-      "T17_RECEIPT_INVALID_JSON",
+      "T17_MARS_CHECK_MISSING",
+      `receipt.${fieldName} must be an array of MARS check entries`,
+      `receipt.${fieldName}`
+    );
+    return;
+  }
+
+  const expectedActiveSet = new Set(ACTIVE_MARS_LEDGERS);
+  const seenLedgers = new Set();
+
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    const loc = `receipt.${fieldName}[${i}]`;
+    if (!isPlainObject(entry) || typeof entry.ledger !== "string" || entry.ledger.length === 0) {
+      addDefect(
+        defects,
+        "T17_MARS_CHECK_INVALID",
+        `${loc} must be an object with a non-empty ledger path`,
+        loc
+      );
+      continue;
+    }
+
+    const ledger = entry.ledger;
+    if (seenLedgers.has(ledger)) {
+      addDefect(
+        defects,
+        "T17_MARS_CHECK_DUPLICATE",
+        `Duplicate MARS check entry for ledger '${ledger}' in receipt.${fieldName}`,
+        `${loc}.${ledger}`
+      );
+    }
+    seenLedgers.add(ledger);
+
+    if (expectedActiveSet.has(ledger)) {
+      if (entry.verdict !== "passed" || entry.exit_code !== 0) {
+        addDefect(
+          defects,
+          "T17_MARS_CHECK_FAILED",
+          `Active ledger '${ledger}' must have verdict='passed' and exit_code=0 (got verdict=${String(
+            entry.verdict
+          )}, exit_code=${String(entry.exit_code)})`,
+          `${loc}.${ledger}`
+        );
+      }
+      if (!Number.isInteger(entry.rows) || entry.rows <= 0) {
+        addDefect(
+          defects,
+          "T17_MARS_CHECK_FAILED",
+          `Active ledger '${ledger}' must record positive integer rows (got ${String(entry.rows)})`,
+          `${loc}.${ledger}.rows`
+        );
+      }
+
+      const hasDiagCount = "diagnostics_count" in entry && entry.diagnostics_count !== undefined;
+      const hasDiag = "diagnostics" in entry && entry.diagnostics !== undefined;
+      if (!hasDiagCount && !hasDiag) {
+        addDefect(
+          defects,
+          "T17_RECEIPT_LEDGER_DIAGNOSTICS",
+          `Active ledger '${ledger}' must record diagnostics=0 / diagnostics_count=0`,
+          `${loc}.${ledger}.diagnostics`
+        );
+      }
+      if (
+        hasDiagCount &&
+        (!Number.isInteger(entry.diagnostics_count) || entry.diagnostics_count !== 0)
+      ) {
+        addDefect(
+          defects,
+          "T17_RECEIPT_LEDGER_DIAGNOSTICS",
+          `Active ledger '${ledger}' reported non-zero or invalid diagnostics_count=${String(
+            entry.diagnostics_count
+          )}`,
+          `${loc}.${ledger}.diagnostics_count`
+        );
+      }
+      if (hasDiag) {
+        const diagOk =
+          (Number.isInteger(entry.diagnostics) && entry.diagnostics === 0) ||
+          (Array.isArray(entry.diagnostics) && entry.diagnostics.length === 0);
+        if (!diagOk) {
+          addDefect(
+            defects,
+            "T17_RECEIPT_LEDGER_DIAGNOSTICS",
+            `Active ledger '${ledger}' reported non-zero or invalid diagnostics=${JSON.stringify(
+              entry.diagnostics
+            )}`,
+            `${loc}.${ledger}.diagnostics`
+          );
+        }
+      }
+
+      if (!Number.isInteger(entry.stale_sources) || entry.stale_sources !== 0) {
+        addDefect(
+          defects,
+          "T17_RECEIPT_LEDGER_STALE",
+          `Active ledger '${ledger}' reported non-zero or invalid stale_sources=${String(
+            entry.stale_sources
+          )}`,
+          `${loc}.${ledger}.stale_sources`
+        );
+      }
+    } else if (ledger === FROZEN_SILVERFIRE_LEDGER) {
+      const hasE091 =
+        entry.diagnostic_code === "MARS-E091" ||
+        (Array.isArray(entry.diagnostics) &&
+          entry.diagnostics.some((d) => String(d).includes("MARS-E091"))) ||
+        (typeof entry.output_excerpt === "string" &&
+          entry.output_excerpt.includes("MARS-E091"));
+      if (
+        entry.verdict !== "failed" ||
+        !Number.isInteger(entry.exit_code) ||
+        entry.exit_code === 0 ||
+        entry.expected_frozen_failure !== true ||
+        !hasE091
+      ) {
+        addDefect(
+          defects,
+          "T17_FROZEN_SILVERFIRE_MARS_FALSE_PASS",
+          `Frozen '${FROZEN_SILVERFIRE_LEDGER}' must honestly record verdict='failed', non-zero exit_code, expected_frozen_failure=true, and MARS-E091`,
+          `${loc}.${FROZEN_SILVERFIRE_LEDGER}`
+        );
+      }
+    } else {
+      addDefect(
+        defects,
+        "T17_MARS_CHECK_UNEXPECTED",
+        `Unexpected ledger '${ledger}' in receipt.${fieldName}`,
+        `${loc}.${ledger}`
+      );
+    }
+  }
+
+  for (const ledger of ACTIVE_MARS_LEDGERS) {
+    if (!seenLedgers.has(ledger)) {
+      addDefect(
+        defects,
+        "T17_MARS_CHECK_MISSING",
+        `Missing receipt.${fieldName} entry for active ledger '${ledger}'`,
+        `receipt.${fieldName}.${ledger}`
+      );
+    }
+  }
+  if (!seenLedgers.has(FROZEN_SILVERFIRE_LEDGER)) {
+    addDefect(
+      defects,
+      "T17_FROZEN_SILVERFIRE_MARS_MISSING",
+      `Missing receipt.${fieldName} entry for frozen '${FROZEN_SILVERFIRE_LEDGER}'`,
+      `receipt.${fieldName}.${FROZEN_SILVERFIRE_LEDGER}`
+    );
+  }
+}
+
+function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, opts = {}) {
+  if (!isPlainObject(receipt)) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_NOT_OBJECT",
       "gate-verification-receipt.json must be a JSON object",
       "receipt"
     );
@@ -792,7 +1061,34 @@ function validateReceipt(receipt, manifestSha256, defects) {
       "receipt.schema"
     );
   }
-  if (receipt.manifest_sha256 !== manifestSha256) {
+  if (typeof receipt.run_id !== "string" || receipt.run_id.trim().length === 0) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_RUN_ID_MISMATCH",
+      "receipt.run_id must be a non-empty string",
+      "receipt.run_id"
+    );
+  } else if (
+    isPlainObject(manifest) &&
+    typeof manifest.run_id === "string" &&
+    receipt.run_id !== manifest.run_id
+  ) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_RUN_ID_MISMATCH",
+      `receipt.run_id '${receipt.run_id}' does not match manifest.run_id '${manifest.run_id}'`,
+      "receipt.run_id"
+    );
+  }
+  if (receipt.task_id !== EXPECTED_TASK_ID) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_TASK_ID_MISMATCH",
+      `Expected receipt.task_id '${EXPECTED_TASK_ID}', got '${String(receipt.task_id)}'`,
+      "receipt.task_id"
+    );
+  }
+  if (manifestSha256 !== null && receipt.manifest_sha256 !== manifestSha256) {
     addDefect(
       defects,
       "T17_RECEIPT_MANIFEST_SHA256_MISMATCH",
@@ -827,75 +1123,197 @@ function validateReceipt(receipt, manifestSha256, defects) {
     );
   }
 
-  // MARS fresh checks
-  const marsMap = extractEntriesById(receipt.mars_fresh_checks, ["ledger", "path", "id"]);
-  for (const ledger of ACTIVE_MARS_LEDGERS) {
-    const entry = marsMap.get(ledger);
-    if (!entry) {
+  // Independent base commit, tree, dirty_count & evidence_scope validation
+  const rCommit = receipt.base_integration_commit;
+  const rTree = receipt.base_integration_tree;
+  const validReceiptCommitShape =
+    typeof rCommit === "string" && HEX40_RE.test(rCommit) && rCommit !== ZERO_HEX40;
+  if (!validReceiptCommitShape) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_BASE_MISMATCH",
+      `receipt.base_integration_commit must be a non-zero 40-hex commit SHA, got '${String(
+        rCommit
+      )}'`,
+      "receipt.base_integration_commit"
+    );
+  } else {
+    const resolvedReceiptCommit = gitRevParse(repoRoot, `${rCommit}^{commit}`);
+    if (resolvedReceiptCommit !== rCommit || !gitIsAncestor(repoRoot, rCommit)) {
       addDefect(
         defects,
-        "T17_MARS_CHECK_MISSING",
-        `Missing mars_fresh_checks entry for active ledger '${ledger}'`,
-        `receipt.mars_fresh_checks.${ledger}`
+        "T17_RECEIPT_BASE_MISMATCH",
+        `receipt.base_integration_commit '${rCommit}' is not a real ancestor commit of HEAD`,
+        "receipt.base_integration_commit"
       );
-      continue;
     }
-    if (entry.verdict !== "passed" || entry.exit_code !== 0) {
+    if (
+      isPlainObject(manifest) &&
+      typeof manifest.base_integration_commit === "string" &&
+      rCommit !== manifest.base_integration_commit
+    ) {
       addDefect(
         defects,
-        "T17_MARS_CHECK_FAILED",
-        `Active ledger '${ledger}' must have verdict='passed' and exit_code=0 (got verdict=${String(
-          entry.verdict
-        )}, exit_code=${String(entry.exit_code)})`,
-        `receipt.mars_fresh_checks.${ledger}`
+        "T17_RECEIPT_BASE_MISMATCH",
+        `receipt.base_integration_commit '${rCommit}' does not match manifest.base_integration_commit '${manifest.base_integration_commit}'`,
+        "receipt.base_integration_commit"
+      );
+    }
+    if (opts.approvedBase && rCommit !== opts.approvedBase) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_BASE_MISMATCH",
+        `receipt.base_integration_commit '${rCommit}' does not match approved base '${opts.approvedBase}'`,
+        "receipt.base_integration_commit"
+      );
+    }
+  }
+  if ("git_commit" in receipt && receipt.git_commit !== undefined) {
+    if (
+      typeof receipt.git_commit !== "string" ||
+      !HEX40_RE.test(receipt.git_commit) ||
+      receipt.git_commit === ZERO_HEX40 ||
+      (validReceiptCommitShape && receipt.git_commit !== rCommit) ||
+      (opts.approvedBase && receipt.git_commit !== opts.approvedBase)
+    ) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_BASE_MISMATCH",
+        `receipt.git_commit '${String(receipt.git_commit)}' must match base_integration_commit '${String(
+          rCommit
+        )}'`,
+        "receipt.git_commit"
       );
     }
   }
 
-  const sfEntry = marsMap.get(FROZEN_SILVERFIRE_LEDGER);
-  if (!sfEntry) {
+  if (rTree === ZERO_HEX40) {
     addDefect(
       defects,
-      "T17_FROZEN_SILVERFIRE_MARS_MISSING",
-      `Missing mars_fresh_checks entry for frozen '${FROZEN_SILVERFIRE_LEDGER}'`,
-      `receipt.mars_fresh_checks.${FROZEN_SILVERFIRE_LEDGER}`
+      "T17_RECEIPT_ZERO_TREE",
+      "receipt.base_integration_tree must not be the zero tree OID (0000...)",
+      "receipt.base_integration_tree"
+    );
+  } else if (typeof rTree !== "string" || !HEX40_RE.test(rTree)) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_TREE_INVALID",
+      `receipt.base_integration_tree must be a non-zero 40-hex tree OID, got '${String(rTree)}'`,
+      "receipt.base_integration_tree"
     );
   } else {
-    const hasE091 =
-      sfEntry.diagnostic_code === "MARS-E091" ||
-      (Array.isArray(sfEntry.diagnostics) &&
-        sfEntry.diagnostics.some((d) => String(d).includes("MARS-E091"))) ||
-      (typeof sfEntry.output_excerpt === "string" &&
-        sfEntry.output_excerpt.includes("MARS-E091"));
     if (
-      sfEntry.verdict !== "failed" ||
-      typeof sfEntry.exit_code !== "number" ||
-      sfEntry.exit_code === 0 ||
-      sfEntry.expected_frozen_failure !== true ||
-      !hasE091
+      isPlainObject(manifest) &&
+      typeof manifest.base_integration_tree === "string" &&
+      rTree !== manifest.base_integration_tree
     ) {
       addDefect(
         defects,
-        "T17_FROZEN_SILVERFIRE_MARS_FALSE_PASS",
-        `Frozen '${FROZEN_SILVERFIRE_LEDGER}' must honestly record verdict='failed', non-zero exit_code, expected_frozen_failure=true, and MARS-E091`,
-        `receipt.mars_fresh_checks.${FROZEN_SILVERFIRE_LEDGER}`
+        "T17_RECEIPT_BASE_MISMATCH",
+        `receipt.base_integration_tree '${rTree}' does not match manifest.base_integration_tree '${manifest.base_integration_tree}'`,
+        "receipt.base_integration_tree"
       );
+    }
+    if (validReceiptCommitShape) {
+      const liveReceiptTree = gitRevParse(repoRoot, `${rCommit}^{tree}`);
+      if (liveReceiptTree === null || liveReceiptTree !== rTree) {
+        addDefect(
+          defects,
+          "T17_RECEIPT_BASE_MISMATCH",
+          `receipt.base_integration_tree '${rTree}' does not match git rev-parse '${rCommit}^{tree}' ('${String(
+            liveReceiptTree
+          )}')`,
+          "receipt.base_integration_tree"
+        );
+      }
+    }
+  }
+
+  if (!Number.isInteger(receipt.dirty_count) || receipt.dirty_count !== 0) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_DIRTY_TREE",
+      `receipt.dirty_count must be exact integer 0 (got ${String(receipt.dirty_count)})`,
+      "receipt.dirty_count"
+    );
+  }
+  if (
+    isPlainObject(receipt.warden_gate) &&
+    "dirty_count" in receipt.warden_gate &&
+    receipt.warden_gate.dirty_count !== undefined &&
+    (!Number.isInteger(receipt.warden_gate.dirty_count) ||
+      receipt.warden_gate.dirty_count !== 0)
+  ) {
+    addDefect(
+      defects,
+      "T17_RECEIPT_DIRTY_TREE",
+      `receipt.warden_gate.dirty_count must be exact integer 0 (got ${String(
+        receipt.warden_gate.dirty_count
+      )})`,
+      "receipt.warden_gate.dirty_count"
+    );
+  }
+
+  validateEvidenceScope(
+    receipt.evidence_scope,
+    validReceiptCommitShape ? rCommit : null,
+    typeof rTree === "string" && HEX40_RE.test(rTree) && rTree !== ZERO_HEX40 ? rTree : null,
+    "receipt.evidence_scope",
+    defects
+  );
+  if (
+    isPlainObject(manifest) &&
+    isPlainObject(manifest.evidence_scope) &&
+    isPlainObject(receipt.evidence_scope) &&
+    (receipt.evidence_scope.scoped_to_commit !== manifest.evidence_scope.scoped_to_commit ||
+      receipt.evidence_scope.scoped_to_tree !== manifest.evidence_scope.scoped_to_tree)
+  ) {
+    addDefect(
+      defects,
+      "T17_EVIDENCE_SCOPE_INVALID",
+      "receipt.evidence_scope does not match manifest.evidence_scope",
+      "receipt.evidence_scope"
+    );
+  }
+
+  // MARS fresh checks (strict element-by-element validation, no duplicates/omissions)
+  const hasMarsFresh = receipt.mars_fresh_checks !== undefined;
+  const hasMarsChecks = receipt.mars_checks !== undefined;
+  if (!hasMarsFresh && !hasMarsChecks) {
+    addDefect(
+      defects,
+      "T17_MARS_CHECK_MISSING",
+      "receipt must provide mars_fresh_checks (or mars_checks) covering all 4 active ledgers + frozen spec/SILVERFIRE.mars",
+      "receipt.mars_fresh_checks"
+    );
+  } else {
+    if (hasMarsFresh) {
+      validateMarsCheckEntries(receipt.mars_fresh_checks, "mars_fresh_checks", defects);
+    }
+    if (hasMarsChecks) {
+      validateMarsCheckEntries(receipt.mars_checks, "mars_checks", defects);
     }
   }
 
   // DrWatt validate
   const dw = receipt.drwatt_validate;
+  const dwHasCount = isPlainObject(dw) && "requirements_count" in dw && dw.requirements_count !== undefined;
+  const dwHasValidated =
+    isPlainObject(dw) && "requirements_validated" in dw && dw.requirements_validated !== undefined;
+  const dwCountOk =
+    (dwHasCount || dwHasValidated) &&
+    (!dwHasCount || dw.requirements_count === 333) &&
+    (!dwHasValidated || dw.requirements_validated === 333);
   if (
-    !dw ||
-    typeof dw !== "object" ||
+    !isPlainObject(dw) ||
     dw.verdict !== "passed" ||
     dw.exit_code !== 0 ||
-    dw.requirements_count !== 333
+    !dwCountOk
   ) {
     addDefect(
       defects,
       "T17_DRWATT_RECEIPT_INVALID",
-      `drwatt_validate must record verdict='passed', exit_code=0, requirements_count=333`,
+      "drwatt_validate must record verdict='passed', exit_code=0, requirements_validated=333 (and requirements_count=333 if present)",
       "receipt.drwatt_validate"
     );
   }
@@ -903,8 +1321,7 @@ function validateReceipt(receipt, manifestSha256, defects) {
   // OpenSpec validate
   const ospec = receipt.openspec_validate;
   if (
-    !ospec ||
-    typeof ospec !== "object" ||
+    !isPlainObject(ospec) ||
     ospec.change !== "silverfire-v1-0-0" ||
     ospec.verdict !== "passed" ||
     ospec.exit_code !== 0
@@ -920,8 +1337,7 @@ function validateReceipt(receipt, manifestSha256, defects) {
   // Warden gate
   const wg = receipt.warden_gate;
   if (
-    !wg ||
-    typeof wg !== "object" ||
+    !isPlainObject(wg) ||
     wg.verdict !== "passed" ||
     wg.exit_code !== 0 ||
     wg.critical !== 0 ||
@@ -939,7 +1355,7 @@ function validateReceipt(receipt, manifestSha256, defects) {
 
   // Honest per-subgate hygiene breakdown
   const hyg = receipt.hygiene_breakdown;
-  if (!hyg || typeof hyg !== "object" || !hyg.subgates || typeof hyg.subgates !== "object") {
+  if (!isPlainObject(hyg) || !isPlainObject(hyg.subgates)) {
     addDefect(
       defects,
       "T17_HYGIENE_RECEIPT_INVALID",
@@ -949,7 +1365,7 @@ function validateReceipt(receipt, manifestSha256, defects) {
   } else {
     const sg = hyg.subgates;
     for (const passingGate of ["warden_gate", "panic_wasm_gc", "wiki_sim", "b8_lint"]) {
-      if (!sg[passingGate] || sg[passingGate].verdict !== "passed") {
+      if (!isPlainObject(sg[passingGate]) || sg[passingGate].verdict !== "passed") {
         addDefect(
           defects,
           "T17_HYGIENE_SUBGATE_INVALID",
@@ -960,7 +1376,7 @@ function validateReceipt(receipt, manifestSha256, defects) {
     }
     const ms = sg.mars_repo_sweep;
     if (
-      !ms ||
+      !isPlainObject(ms) ||
       ms.verdict !== "failed" ||
       ms.total_ledgers !== 34 ||
       ms.passed_count !== 13 ||
@@ -991,8 +1407,29 @@ function validateReceipt(receipt, manifestSha256, defects) {
   checkOutcomeVocabularyRecursive(receipt, "receipt", defects);
 }
 
-function validateBundleFiles(repoRoot, manifestPath, receiptPath) {
+function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
   const defects = [];
+
+  if (opts.approvedBase) {
+    if (!HEX40_RE.test(opts.approvedBase) || opts.approvedBase === ZERO_HEX40) {
+      addDefect(
+        defects,
+        "T17_APPROVED_BASE_INVALID",
+        `approvedBase must be a non-zero 40-hex commit SHA, got '${String(opts.approvedBase)}'`,
+        "--approved-base"
+      );
+    } else {
+      const resolvedApproved = gitRevParse(repoRoot, `${opts.approvedBase}^{commit}`);
+      if (resolvedApproved !== opts.approvedBase || !gitIsAncestor(repoRoot, opts.approvedBase)) {
+        addDefect(
+          defects,
+          "T17_APPROVED_BASE_NOT_ANCESTOR",
+          `approvedBase '${opts.approvedBase}' is not a real ancestor commit of HEAD`,
+          "--approved-base"
+        );
+      }
+    }
+  }
 
   if (!fs.existsSync(manifestPath)) {
     addDefect(
@@ -1010,16 +1447,24 @@ function validateBundleFiles(repoRoot, manifestPath, receiptPath) {
       receiptPath
     );
   }
-  if (defects.length > 0) {
+  if (
+    defects.some(
+      (d) => d.code === "T17_MANIFEST_MISSING" || d.code === "T17_RECEIPT_MISSING"
+    )
+  ) {
     return { ok: false, defects, manifest: null, receipt: null, manifestSha256: null };
   }
 
-  let manifest = null;
-  let receipt = null;
+  let manifest = undefined;
+  let manifestParsed = false;
+  let receipt = undefined;
+  let receiptParsed = false;
   let manifestSha256 = null;
+
   try {
     manifestSha256 = sha256File(manifestPath);
     manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifestParsed = true;
   } catch (err) {
     addDefect(
       defects,
@@ -1030,6 +1475,7 @@ function validateBundleFiles(repoRoot, manifestPath, receiptPath) {
   }
   try {
     receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+    receiptParsed = true;
   } catch (err) {
     addDefect(
       defects,
@@ -1039,18 +1485,48 @@ function validateBundleFiles(repoRoot, manifestPath, receiptPath) {
     );
   }
 
-  if (manifest !== null) {
-    validateManifest(manifest, repoRoot, defects);
+  if (manifestParsed) {
+    if (!isPlainObject(manifest)) {
+      addDefect(
+        defects,
+        "T17_MANIFEST_NOT_OBJECT",
+        `provisional-rc-manifest.json must be a JSON object (got ${
+          manifest === null ? "null" : Array.isArray(manifest) ? "array" : typeof manifest
+        })`,
+        "manifest"
+      );
+    } else {
+      validateManifest(manifest, repoRoot, defects, opts);
+    }
   }
-  if (receipt !== null && manifestSha256 !== null) {
-    validateReceipt(receipt, manifestSha256, defects);
+
+  if (receiptParsed) {
+    if (!isPlainObject(receipt)) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_NOT_OBJECT",
+        `gate-verification-receipt.json must be a JSON object (got ${
+          receipt === null ? "null" : Array.isArray(receipt) ? "array" : typeof receipt
+        })`,
+        "receipt"
+      );
+    } else {
+      validateReceipt(
+        receipt,
+        manifestParsed && isPlainObject(manifest) ? manifest : null,
+        manifestSha256,
+        repoRoot,
+        defects,
+        opts
+      );
+    }
   }
 
   return {
     ok: defects.length === 0,
     defects,
-    manifest,
-    receipt,
+    manifest: manifestParsed ? manifest : null,
+    receipt: receiptParsed ? receipt : null,
     manifestSha256,
   };
 }
@@ -1335,31 +1811,49 @@ function runMutatedCase({
   receiptPath,
   name,
   mutate,
-  expectedCode,
+  expectedCode = null,
+  expectedCodes = null,
+  approvedBase = null,
 }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-neg-"));
   try {
-    const manifestObj = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    const receiptObj = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
-    mutate(manifestObj, receiptObj);
+    let manifestObj = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    let receiptObj = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+    let rebindSha = true;
+    let effectiveApprovedBase = approvedBase;
+    const override = mutate(manifestObj, receiptObj);
+    if (override && typeof override === "object") {
+      if ("manifest" in override) manifestObj = override.manifest;
+      if ("receipt" in override) receiptObj = override.receipt;
+      if ("rebindSha" in override) rebindSha = Boolean(override.rebindSha);
+      if ("approvedBase" in override) effectiveApprovedBase = override.approvedBase;
+    }
 
     const tmpManifest = path.join(tmpDir, "provisional-rc-manifest.json");
     const tmpReceipt = path.join(tmpDir, "gate-verification-receipt.json");
     fs.writeFileSync(tmpManifest, JSON.stringify(manifestObj, null, 2) + "\n", "utf8");
     // Re-bind receipt.manifest_sha256 unless the test intentionally mutates it
-    if (receiptObj && typeof receiptObj === "object" && !receiptObj.__keep_manifest_sha256) {
+    if (
+      rebindSha &&
+      isPlainObject(receiptObj) &&
+      !receiptObj.__keep_manifest_sha256
+    ) {
       receiptObj.manifest_sha256 = sha256File(tmpManifest);
     }
-    if (receiptObj && "__keep_manifest_sha256" in receiptObj) {
+    if (isPlainObject(receiptObj) && "__keep_manifest_sha256" in receiptObj) {
       delete receiptObj.__keep_manifest_sha256;
     }
     fs.writeFileSync(tmpReceipt, JSON.stringify(receiptObj, null, 2) + "\n", "utf8");
 
-    const res = validateBundleFiles(repoRoot, tmpManifest, tmpReceipt);
-    const matched = !res.ok && res.defects.some((d) => d.code === expectedCode);
+    const res = validateBundleFiles(repoRoot, tmpManifest, tmpReceipt, {
+      approvedBase: effectiveApprovedBase,
+    });
+    const reqCodes = expectedCodes || (expectedCode ? [expectedCode] : []);
+    const observedSet = new Set(res.defects.map((d) => d.code));
+    const matched = !res.ok && reqCodes.every((c) => observedSet.has(c));
     return {
       name,
-      expected_code: expectedCode,
+      expected_code: reqCodes.join("+"),
       caught: matched,
       observed_codes: res.defects.map((d) => d.code),
       defects: res.defects,
@@ -1454,6 +1948,100 @@ function runSelftest(repoRoot, manifestPath, receiptPath) {
   }
 
   const cases = [
+    // (w4-09.1) receipt = null
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_1_receipt_null",
+      expectedCode: "T17_RECEIPT_NOT_OBJECT",
+      mutate: (m) => ({ manifest: m, receipt: null, rebindSha: false }),
+    }),
+    // (w4-09.2) both manifest = null and receipt = null
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_2_both_null",
+      expectedCodes: ["T17_MANIFEST_NOT_OBJECT", "T17_RECEIPT_NOT_OBJECT"],
+      mutate: () => ({ manifest: null, receipt: null, rebindSha: false }),
+    }),
+    // (w4-09.3) receipt zero base tree 0000...
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_3_receipt_zero_tree",
+      expectedCode: "T17_RECEIPT_ZERO_TREE",
+      mutate: (_m, r) => {
+        r.base_integration_tree = ZERO_HEX40;
+      },
+    }),
+    // (w4-09.4) receipt mismatched base commit
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_4_receipt_mismatched_base_commit",
+      expectedCode: "T17_RECEIPT_BASE_MISMATCH",
+      mutate: (_m, r) => {
+        r.base_integration_commit = SPEC_FREEZE_COMMIT;
+      },
+    }),
+    // (w4-09.5a) receipt ledger diagnostics = 2
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_5a_receipt_ledger_diagnostics",
+      expectedCode: "T17_RECEIPT_LEDGER_DIAGNOSTICS",
+      mutate: (_m, r) => {
+        r.mars_fresh_checks[0].diagnostics_count = 2;
+      },
+    }),
+    // (w4-09.5b) receipt ledger stale_sources = 3
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_5b_receipt_ledger_stale_sources",
+      expectedCode: "T17_RECEIPT_LEDGER_STALE",
+      mutate: (_m, r) => {
+        r.mars_fresh_checks[0].stale_sources = 3;
+      },
+    }),
+    // (w4-09.6) receipt dirty_count = 2
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_6_receipt_dirty_count",
+      expectedCode: "T17_RECEIPT_DIRTY_TREE",
+      mutate: (_m, r) => {
+        r.dirty_count = 2;
+      },
+    }),
+    // (w4-09.7) --approved-base mismatch
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_7_approved_base_mismatch",
+      expectedCodes: ["T17_MANIFEST_BASE_MISMATCH", "T17_RECEIPT_BASE_MISMATCH"],
+      approvedBase: SPEC_FREEZE_COMMIT,
+      mutate: () => {},
+    }),
+    // (w4-09.8) missing evidence_scope
+    runMutatedCase({
+      repoRoot,
+      manifestPath,
+      receiptPath,
+      name: "neg_w409_8_missing_evidence_scope",
+      expectedCode: "T17_EVIDENCE_SCOPE_INVALID",
+      mutate: (_m, r) => {
+        delete r.evidence_scope;
+      },
+    }),
     // (a1) release_credit_claimed: true
     runMutatedCase({
       repoRoot,
@@ -1604,6 +2192,7 @@ function parseArgs(argv) {
     repoRoot: DEFAULT_REPO_ROOT,
     manifestPath: null,
     receiptPath: null,
+    approvedBase: null,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -1629,10 +2218,21 @@ function parseArgs(argv) {
     } else if (a === "--receipt") {
       if (i + 1 >= argv.length) throw new SetupError("--receipt requires a path");
       opts.receiptPath = path.resolve(argv[++i]);
+    } else if (a === "--approved-base") {
+      if (i + 1 >= argv.length) {
+        throw new SetupError("--approved-base requires a non-zero 40-hex commit SHA");
+      }
+      const sha = argv[++i].trim();
+      if (!HEX40_RE.test(sha) || sha === ZERO_HEX40) {
+        throw new SetupError(
+          `--approved-base must be a non-zero 40-hex commit SHA, got '${sha}'`
+        );
+      }
+      opts.approvedBase = sha;
     } else if (a === "-h" || a === "--help") {
       console.log(
         [
-          "Usage: node verify_provisional_rc.mjs [--verify] [--live-tools] [--selftest] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--json]",
+          "Usage: node verify_provisional_rc.mjs [--verify] [--live-tools] [--selftest] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--approved-base SHA40] [--json]",
           "",
           "Exit codes: 0 = pass, 1 = contract defect, 98 = setup/CLI error.",
         ].join("\n")
@@ -1705,7 +2305,8 @@ function main() {
       const vr = validateBundleFiles(
         opts.repoRoot,
         opts.manifestPath,
-        opts.receiptPath
+        opts.receiptPath,
+        { approvedBase: opts.approvedBase }
       );
       report.verify = {
         ok: vr.ok,

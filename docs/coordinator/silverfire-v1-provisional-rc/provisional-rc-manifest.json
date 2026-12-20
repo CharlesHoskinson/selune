@@ -3,7 +3,7 @@
   "run_id": "sf-v1-SF-20",
   "task_id": "T17-provisional-rc-integration",
   "integration_owner_cell": "cell-platform",
-  "generated_utc": "2026-12-20T05:42:00Z",
+  "generated_utc": "2026-12-20T07:05:00Z",
   "provisional_rc": true,
   "release_credit_claimed": false,
   "tag_created": false,
@@ -11,8 +11,13 @@
   "provisional_host_label": "host=tyr provisional",
   "integration_verdict": "passed",
   "release_credit_verdict": "unknown",
-  "base_integration_commit": "c4eacf6bbb03067c3ca891644802aeec9d828a81",
-  "base_integration_tree": "4ef69bd178c634686d7c99d24f7c072ac09aff6e",
+  "base_integration_commit": "35f3d96948d064c2b6e149a52760861dc3f040e2",
+  "base_integration_tree": "a3f0e583fff3b7c8e554462e9f57c0d427efb514",
+  "evidence_scope": {
+    "scoped_to_commit": "35f3d96948d064c2b6e149a52760861dc3f040e2",
+    "scoped_to_tree": "a3f0e583fff3b7c8e554462e9f57c0d427efb514",
+    "post_scope_commits_excluded": true
+  },
   "wave_refs": {
     "refs/sf-v1/spec-freeze": {
       "commit": "5fce11014e92d2cd8b20af2d8c8cbb4f295a335d",
@@ -232,7 +237,7 @@
       "version": "0.35.0",
       "installed": true,
       "verdict": "passed",
-      "evidence_ref": "T16-formal-qa-suite (commit 32b47221) + base commit c4eacf6b"
+      "evidence_ref": "T16-formal-qa-suite (commit 32b47221) + base commit 35f3d969"
     },
     {
       "tool": "lean4",
@@ -243,7 +248,7 @@
     },
     {
       "tool": "mars",
-      "version": "libs/mars native MoonBit 1.1 compiler (commit c4eacf6b)",
+      "version": "libs/mars native MoonBit 1.1 compiler (commit 35f3d969)",
       "installed": true,
       "verdict": "passed",
       "evidence_ref": "T17 live mars check --fresh (4/4 active ledgers passed; frozen spec/SILVERFIRE.mars failed with MARS-E091 as expected)"
