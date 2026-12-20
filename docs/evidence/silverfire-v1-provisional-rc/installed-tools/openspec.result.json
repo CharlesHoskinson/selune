@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "openspec",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
-  "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
+  "base_integration_commit": "7f79dcfdec4e3debf72443b0972ae60e27a9ee14",
+  "base_integration_tree": "4348cce4883556a932b574b48ed007c2e3ab4ed6",
   "executable": "openspec",
   "executable_path": "/home/charl/.local/lib/node_modules/@fission-ai/openspec/bin/openspec.js",
   "executable_sha256": "ca136f0e9fd4951dcf93d8ed729ebc97b2d97d3980cd9dc9d42fc80e32e797c6",
@@ -102,5 +102,5 @@
   "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "Change 'silverfire-v1-0-0' is valid",
-  "record_sha256": "7ff38e871c81f75f580344cd1cab13ef0634daa4d724c782dd8846ada927525d"
+  "record_sha256": "a599659a8f931c8097b9a05af9b764b11e028d16847b6228844da6d97ec784d1"
 }

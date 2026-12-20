@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "bitwuzla",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
-  "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
+  "base_integration_commit": "7f79dcfdec4e3debf72443b0972ae60e27a9ee14",
+  "base_integration_tree": "4348cce4883556a932b574b48ed007c2e3ab4ed6",
   "executable": "bitwuzla",
   "executable_path": "/home/charl/.cache/selune-candidates/bitwuzla-0.11.1/Bitwuzla-Linux-x86_64-static/bin/bitwuzla",
   "executable_sha256": "050b8eaa325a867150b0f0a357aa8c18f38e6dc379862bcc9c05e1aa53cc7e33",
@@ -27,5 +27,5 @@
   "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "unsat",
-  "record_sha256": "aa2a1f249cbc11daaae42c888698641b017ff2da0131cb348abb185d3fa6c947"
+  "record_sha256": "3d9e9f3ddc47d9e570afcba7866bb7ca0c71210e266b955fa45f1a0235bccb7c"
 }
