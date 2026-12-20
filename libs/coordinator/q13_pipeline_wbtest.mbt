@@ -952,6 +952,7 @@ test "Q13-21..Q13-31: benchmark config receipt, N>=21 odd, ABBA protocol, per-ca
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -1102,6 +1103,7 @@ test "Q13-32..Q13-40, Q13-43..Q13-48: retry cap, E2 3-candidate fault & reset, s
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -1986,6 +1988,12 @@ test "W3-09: stage advancement enforces envelope hash, exact tip, tree/toolchain
     named_assumptions=[],
     issuer=worker,
     provenance=q13_wb_prov(),
+    extensions=[
+      {
+        key: "x-evidence.contract-digest",
+        value: @ev.ExtString("sha256:" + q13_wb_sha("a")),
+      },
+    ],
   ).unwrap()
   let ev_core1_raw = ev_core1.to_canonical_bytes()
   let st4a_a = record_verified_obligation_evidence(
@@ -2503,7 +2511,7 @@ test "W3-10: Stage-2 contract sealing, contract-digest route back to Stage 2, an
   let ev_c1 = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result=@ev.Proved,
-    evidence_level=@ev.L2,
+    evidence_level=@ev.L3,
     tree~,
     dirty_count=0,
     row="C1",
@@ -2518,6 +2526,9 @@ test "W3-10: Stage-2 contract sealing, contract-digest route back to Stage 2, an
     named_assumptions=[],
     issuer=worker,
     provenance=q13_wb_prov(),
+    extensions=[
+      { key: "x-evidence.contract-digest", value: @ev.ExtString(dig_v1) },
+    ],
   ).unwrap()
   let ev_c1_raw = ev_c1.to_canonical_bytes()
   let st4a = record_verified_obligation_evidence(
@@ -2690,6 +2701,7 @@ test "W3-11: ABBA recomputes gain/p95/nf/ref-gain from verified samples, rejects
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: true,
@@ -2852,6 +2864,7 @@ test "W3-12: E2 tracks distinct (candidate_id, relevant_checker) once, validates
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: true,
@@ -3656,7 +3669,7 @@ test "W3-09 r3: Stage-5 unauthorized issuer discharge and self-reported done wit
   let ev_core_owed = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result=@ev.Proved,
-    evidence_level=@ev.L2,
+    evidence_level=@ev.L3,
     tree~,
     dirty_count=0,
     row="CORE-OWED-1",
@@ -3671,6 +3684,12 @@ test "W3-09 r3: Stage-5 unauthorized issuer discharge and self-reported done wit
     named_assumptions=[],
     issuer=worker,
     provenance=q13_wb_prov(),
+    extensions=[
+      {
+        key: "x-evidence.contract-digest",
+        value: @ev.ExtString("sha256:" + q13_wb_sha("a")),
+      },
+    ],
   ).unwrap()
   let ev_core_owed_raw = ev_core_owed.to_canonical_bytes()
   let st4a_verified = record_verified_obligation_evidence(
@@ -3928,6 +3947,276 @@ test "W3-09 r3: Stage-5 unauthorized issuer discharge and self-reported done wit
 }
 
 ///|
+test "W3-09 fu: Stage-2 seal derives required level, proved verdict, and contract digest; rejects L0-for-L3 and stale post-reseal credits" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let dig_a = q13_wb_sha("a")
+  let dig_b = q13_wb_sha("b")
+  let master : @ev.ReceiptIssuer = { id: "mc-w309-fu", role: @ev.MasterCoordinator }
+  let worker : @ev.ReceiptIssuer = { id: "wk-w309-fu", role: @ev.BackendLane }
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator("mc-w309-fu")
+  reg.register_backend_lane("wk-w309-fu")
+  let cat = @ev.TrustCatalog::new(
+    catalog_name="q13-w309-fu-cat",
+    catalog_sha256="sha256:" + q13_wb_sha("7"),
+  )
+  let gv = @ev.GateVerifier::new(issuers=reg, trust_catalog=cat)
+  let store = @ev.AttachmentStore::new()
+  let (st0, _) = open_pipeline_run(
+    run_id="run-w309-fu",
+    issuer=master,
+    registry=reg,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    target="T-W309-FU",
+    claim="claim",
+    budget="1h",
+    min_requirements_sha256="sha256:" + q13_wb_sha("2"),
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+
+  let nodes_a : Array[PipelineObligationNode] = [
+    {
+      ..q13_wb_node("OBL-L3-1", @ev.L3, @ev.L2, symbol_name="core::obl_l3"),
+      requires_proved: true,
+      contract_digest: dig_a,
+    },
+  ]
+  let (st_sealed_a, rep_a) = evaluate_and_seal_stage2(st0, nodes_a, None).unwrap()
+  assert_true(rep_a.passed)
+  assert_eq(compute_outstanding_obligations(st_sealed_a), ["OBL-L3-1"])
+  assert_eq(
+    st_sealed_a.sealed_obligation_requirements,
+    [
+      {
+        row_id: "OBL-L3-1",
+        contract_digest: dig_a,
+        required_level: @ev.L3,
+        requires_proved: true,
+      },
+    ],
+  )
+
+  let make_ev = fn(
+    res : @ev.EvidenceStatus,
+    lvl : @ev.EvidenceLevel,
+    exts : Array[@ev.ExtensionSlot],
+  ) -> Bytes {
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=res,
+      evidence_level=lvl,
+      tree~,
+      dirty_count=0,
+      row="OBL-L3-1",
+      method_name="lean-audit",
+      backend="lean",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer=worker,
+      provenance=q13_wb_prov(),
+      extensions=exts,
+    )
+    .unwrap()
+    .to_canonical_bytes()
+  }
+
+  // Astra bypass #1: verified Passed L0 receipt MUST NOT clear sealed L3 (requires_proved=true) obligation,
+  // even when caller leaves require_proved at its default!
+  let ev_l0_passed = make_ev(@ev.Passed, @ev.L0, [
+    { key: "x-evidence.contract-digest", value: @ev.ExtString(dig_a) },
+  ])
+  match
+    record_verified_obligation_evidence(
+      st_sealed_a,
+      ev_l0_passed,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l0_passed),
+    ) {
+    Err(e) =>
+      assert_true(
+        e.contains("Q13[obligation-requires-proved]") ||
+        e.contains("Q13[obligation-insufficient-level]"),
+      )
+    Ok(_) => assert_true(false)
+  }
+  assert_eq(st_sealed_a.verified_obligation_ids, [])
+
+  // Passed L3 receipt (wrong verdict when seal requires_proved=true) -> MUST be rejected!
+  let ev_l3_passed = make_ev(@ev.Passed, @ev.L3, [
+    { key: "x-evidence.contract-digest", value: @ev.ExtString(dig_a) },
+  ])
+  match
+    record_verified_obligation_evidence(
+      st_sealed_a,
+      ev_l3_passed,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l3_passed),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[obligation-requires-proved]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Proved L0 receipt (insufficient rank for sealed L3) -> MUST be rejected!
+  let ev_l0_proved = make_ev(@ev.Proved, @ev.L0, [
+    { key: "x-evidence.contract-digest", value: @ev.ExtString(dig_a) },
+  ])
+  match
+    record_verified_obligation_evidence(
+      st_sealed_a,
+      ev_l0_proved,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l0_proved),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[obligation-insufficient-level]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Proved L2 receipt (below sealed L3 attainable target) -> MUST be rejected!
+  let ev_l2_proved = make_ev(@ev.Proved, @ev.L2, [
+    { key: "x-evidence.contract-digest", value: @ev.ExtString(dig_a) },
+  ])
+  match
+    record_verified_obligation_evidence(
+      st_sealed_a,
+      ev_l2_proved,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l2_proved),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[obligation-insufficient-level]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Proved L3 receipt with EMPTY extensions (missing x-evidence.contract-digest) -> MUST be rejected!
+  let ev_l3_no_cd = make_ev(@ev.Proved, @ev.L3, [])
+  match
+    record_verified_obligation_evidence(
+      st_sealed_a,
+      ev_l3_no_cd,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l3_no_cd),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[obligation-contract-digest-mismatch]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Genuine Proved L3 receipt with matching dig_a -> ACCEPTED and clears OBL-L3-1!
+  let ev_l3_a = make_ev(@ev.Proved, @ev.L3, [
+    { key: "x-evidence.contract-digest", value: @ev.ExtString(dig_a) },
+  ])
+  let st_credited_a = record_verified_obligation_evidence(
+    st_sealed_a,
+    ev_l3_a,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l3_a),
+  ).unwrap()
+  assert_eq(st_credited_a.verified_obligation_ids, ["OBL-L3-1"])
+  assert_eq(compute_outstanding_obligations(st_credited_a), [])
+
+  // Astra bypass #2: contract changes a*64 -> b*64 (rollback + reseal) MUST clear prior credit
+  // AND reject re-crediting the old a*64 Proved L3 receipt!
+  let inc : HillClimbCandidate = {
+    candidate_id: "inc-a",
+    tree_oid: tree,
+    obligations: nodes_a,
+    axioms: [],
+    security_gate_results: [("ct", @ev.Passed)],
+    contract_digests: [("OBL-L3-1", dig_a)],
+    latency_ns: 1000L,
+  }
+  let cand_b : HillClimbCandidate = {
+    ..inc,
+    candidate_id: "cand-b",
+    contract_digests: [("OBL-L3-1", dig_b)],
+  }
+  let (st_rolled_back, adm) = apply_hill_climb_candidate_to_state(
+    st_credited_a, inc, cand_b,
+  )
+  assert_true(adm.contract_digest_changed)
+  assert_false(st_rolled_back.stage2_sealed)
+  assert_eq(st_rolled_back.verified_obligation_ids, [])
+
+  // Attempting to credit while unsealed (after rollback, before reseal) -> MUST fail!
+  match
+    record_verified_obligation_evidence(
+      st_rolled_back,
+      ev_l3_a,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l3_a),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[obligation-not-sealed]"))
+    Ok(_) => assert_true(false)
+  }
+
+  // Reseal with contract_digest = b*64
+  let nodes_b : Array[PipelineObligationNode] = [
+    {
+      ..q13_wb_node("OBL-L3-1", @ev.L3, @ev.L2, symbol_name="core::obl_l3"),
+      requires_proved: true,
+      contract_digest: dig_b,
+    },
+  ]
+  let (st_resealed_b, rep_b) = evaluate_and_seal_stage2(
+    st_rolled_back, nodes_b, None,
+  ).unwrap()
+  assert_true(rep_b.passed)
+  assert_eq(st_resealed_b.verified_obligation_ids, [])
+  assert_eq(compute_outstanding_obligations(st_resealed_b), ["OBL-L3-1"])
+
+  // Also test direct reseal on already-credited state clears verified_obligation_ids
+  let (st_direct_reseal_b, _) = evaluate_and_seal_stage2(
+    st_credited_a, nodes_b, None,
+  ).unwrap()
+  assert_eq(st_direct_reseal_b.verified_obligation_ids, [])
+  assert_eq(compute_outstanding_obligations(st_direct_reseal_b), ["OBL-L3-1"])
+
+  // Old Proved L3 receipt with stale a*64 digest -> MUST BE REJECTED after reseal to b*64!
+  match
+    record_verified_obligation_evidence(
+      st_resealed_b,
+      ev_l3_a,
+      gv,
+      store,
+      expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l3_a),
+    ) {
+    Err(e) => assert_true(e.contains("Q13[obligation-contract-digest-mismatch]"))
+    Ok(_) => assert_true(false)
+  }
+  assert_eq(st_resealed_b.verified_obligation_ids, [])
+
+  // New Proved L3 receipt with matching b*64 x-evidence.contract-digest -> ACCEPTED!
+  let ev_l3_b = make_ev(@ev.Proved, @ev.L3, [
+    { key: "x-evidence.contract-digest", value: @ev.ExtString(dig_b) },
+  ])
+  let st_credited_b = record_verified_obligation_evidence(
+    st_resealed_b,
+    ev_l3_b,
+    gv,
+    store,
+    expected_envelope_sha256=@ev.sha256_bytes_hex(ev_l3_b),
+  ).unwrap()
+  assert_eq(st_credited_b.verified_obligation_ids, ["OBL-L3-1"])
+  assert_eq(compute_outstanding_obligations(st_credited_b), [])
+}
+
+///|
 test "W3-11 r3: reject genuine B-vs-B A/A noise floor for incumbent A and reject receipts omitting sealed baseline-id/median/MAD stats" {
   let tree = q13_wb_tree()
   let tc = "tc:sha256:" + q13_wb_sha("c")
@@ -3970,6 +4259,7 @@ test "W3-11 r3: reject genuine B-vs-B A/A noise floor for incumbent A and reject
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: true,

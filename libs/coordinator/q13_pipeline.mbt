@@ -188,6 +188,7 @@ pub fn open_pipeline_run(
     used_backends,
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -1219,32 +1220,72 @@ pub fn evaluate_and_seal_stage2(
     return Ok((
       {
         ..state,
+        sealed_obligations: [],
+        verified_obligation_ids: [],
+        sealed_obligation_requirements: [],
+        sealed_contract_digests: [],
+        sealed_foreign_contracts: [],
         stage2_sealed: false,
       },
       report,
     ))
   }
+  let target_by_row : Map[String, @ev.EvidenceLevel] = Map([])
+  for rt in report.row_targets {
+    target_by_row[rt.row_id] = rt.attainable_target
+  }
+  let seen_rows : Map[String, Bool] = Map([])
   let sealed_obls : Array[String] = []
+  let sealed_reqs : Array[SealedObligationRequirement] = []
   let sealed_all : Array[(String, String)] = []
   let sealed_foreign : Array[(String, String)] = []
   for n in nodes {
+    if seen_rows.contains(n.row_id) {
+      return Err(
+        "Q13[stage2-duplicate-row]: duplicate Stage-2 obligation row '" +
+        n.row_id +
+        "'",
+      )
+    }
+    seen_rows[n.row_id] = true
     if report.excluded_assumptions.contains(n.row_id) {
       continue
     }
-    if !n.contract_digest.is_empty() {
-      sealed_all.push((n.row_id, n.contract_digest))
+    let cd = n.contract_digest.trim().to_owned()
+    if !cd.is_empty() {
+      sealed_all.push((n.row_id, cd))
     }
     if n.is_provisional_stage5_foreign {
-      if n.contract_digest.is_empty() {
+      if cd.is_empty() {
         return Err(
           "Q13-17/W3-09 provisional Stage 5 foreign contract '" +
           n.row_id +
           "' missing contract_digest",
         )
       }
-      sealed_foreign.push((n.row_id, n.contract_digest))
+      sealed_foreign.push((n.row_id, cd))
     } else {
+      let att_level = match target_by_row.get(n.row_id) {
+        Some(lvl) => lvl
+        None =>
+          return Err(
+            "Q13[stage2-seal-missing-target]: missing Stage-2 attainable target for '" +
+            n.row_id +
+            "'",
+          )
+      }
+      let required_level = if n.pack_floor.to_rank() > att_level.to_rank() {
+        n.pack_floor
+      } else {
+        att_level
+      }
       sealed_obls.push(n.row_id)
+      sealed_reqs.push({
+        row_id: n.row_id,
+        contract_digest: cd,
+        required_level,
+        requires_proved: n.requires_proved,
+      })
     }
   }
   Ok((
@@ -1252,6 +1293,7 @@ pub fn evaluate_and_seal_stage2(
       ..state,
       sealed_obligations: @ev.sort_strings_lex(sealed_obls, dedup=true),
       verified_obligation_ids: [],
+      sealed_obligation_requirements: sealed_reqs,
       sealed_contract_digests: sealed_all,
       sealed_foreign_contracts: sealed_foreign,
       stage2_sealed: true,
@@ -1278,8 +1320,10 @@ pub fn compute_outstanding_obligations(state : PipelineRunState) -> Array[String
 /// release obligation in controller `PipelineRunState` (`W3-09`).
 /// Enforces caller-supplied independent `expected_envelope_sha256` (never self-hashed),
 /// `GateVerifier::ingest_receipt_bytes`, exact `(state.tree_oid, state.toolchain_digest)`,
-/// `dirty_count == 0`, passing verdict (`Proved` when `require_proved`), and membership
-/// in `state.sealed_obligations`.
+/// `dirty_count == 0`, active Stage-2 seal (`stage2_sealed`), and exact Stage-2
+/// `SealedObligationRequirement` agreement (`requires_proved || require_proved`,
+/// `evidence_level.to_rank() >= required_level.to_rank()`, and `x-evidence.contract-digest`
+/// matching the sealed `contract_digest`) before crediting `verified_obligation_ids`.
 pub fn record_verified_obligation_evidence(
   state : PipelineRunState,
   evidence_receipt_bytes : Bytes,
@@ -1321,24 +1365,82 @@ pub fn record_verified_obligation_evidence(
       "Q13[obligation-evidence-unverified]: receipt tree/dirty/toolchain disagrees with controller run state",
     )
   }
-  let verdict_ok = if require_proved {
-    r.result() == @ev.Proved
-  } else {
-    q13_is_passing_verdict(r.result())
-  }
-  if !verdict_ok {
+  if !state.stage2_sealed {
     return Err(
-      "Q13[obligation-evidence-unverified]: receipt does not carry required passing/proved verdict (got " +
-      r.result().as_str() +
-      ")",
+      "Q13[obligation-not-sealed]: controller Stage 2 is not sealed",
     )
   }
   if !state.sealed_obligations.contains(r.row()) {
     return Err(
-      "Q13[obligation-evidence-unverified]: receipt row '" +
+      "Q13[obligation-not-sealed]: receipt row '" +
       r.row() +
       "' is not in controller sealed_obligations",
     )
+  }
+  let mut seal_req_opt : SealedObligationRequirement? = None
+  for req in state.sealed_obligation_requirements {
+    if req.row_id == r.row() {
+      seal_req_opt = Some(req)
+      break
+    }
+  }
+  let seal_req = match seal_req_opt {
+    Some(req) => req
+    None =>
+      return Err(
+        "Q13[obligation-not-sealed]: receipt row '" +
+        r.row() +
+        "' is not in Stage-2 sealed_obligation_requirements",
+      )
+  }
+  let must_be_proved = seal_req.requires_proved || require_proved
+  if must_be_proved {
+    if r.result() != @ev.Proved {
+      return Err(
+        "Q13[obligation-requires-proved]: receipt for '" +
+        r.row() +
+        "' must carry result=proved (got " +
+        r.result().as_str() +
+        ")",
+      )
+    }
+  } else if !q13_is_passing_verdict(r.result()) {
+    return Err(
+      "Q13[obligation-evidence-unverified]: receipt does not carry required passing verdict (got " +
+      r.result().as_str() +
+      ")",
+    )
+  }
+  if r.evidence_level().to_rank() < seal_req.required_level.to_rank() {
+    return Err(
+      "Q13[obligation-insufficient-level]: receipt for '" +
+      r.row() +
+      "' has evidence_level=" +
+      r.evidence_level().as_str() +
+      " below Stage-2 sealed required_level=" +
+      seal_req.required_level.as_str(),
+    )
+  }
+  let expected_cd = seal_req.contract_digest.trim().to_owned()
+  for scd in state.sealed_contract_digests {
+    if scd.0 == r.row() && scd.1.trim().to_owned() != expected_cd {
+      return Err(
+        "Q13[obligation-contract-digest-mismatch]: sealed_contract_digests disagrees with sealed_obligation_requirements for '" +
+        r.row() +
+        "'",
+      )
+    }
+  }
+  if !expected_cd.is_empty() {
+    if receipt_ext_string(r, "x-evidence.contract-digest") != Some(expected_cd) {
+      return Err(
+        "Q13[obligation-contract-digest-mismatch]: receipt for '" +
+        r.row() +
+        "' missing or mismatched x-evidence.contract-digest (expected '" +
+        expected_cd +
+        "')",
+      )
+    }
   }
   let next_verified : Array[String] = []
   for id in state.verified_obligation_ids {
@@ -2186,6 +2288,7 @@ pub fn apply_hill_climb_candidate_to_state(
     stage5_reference_sha256: "",
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -5446,6 +5549,7 @@ pub fn run_fixture_q13_40_done_with_retry_exhausted(
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -5555,6 +5659,7 @@ pub fn run_fixture_q13_46_three_attempts_one_candidate(
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -5641,6 +5746,7 @@ pub fn run_fixture_q13_47_three_consecutive_candidates(
     used_backends: ["lean"],
     sealed_obligations: [],
     verified_obligation_ids: [],
+    sealed_obligation_requirements: [],
     sealed_contract_digests: [],
     sealed_foreign_contracts: [],
     stage2_sealed: false,
@@ -5952,6 +6058,12 @@ pub fn run_fixture_q13_44_six_stages_foreign_and_uses(
       named_assumptions=[],
       issuer=worker,
       provenance=q13_fixture_prov("lean"),
+      extensions=[
+        {
+          key: "x-evidence.contract-digest",
+          value: @ev.ExtString("sha256:" + q13_fixture_sha("e")),
+        },
+      ],
     ) {
     Ok(r) => r
     Err(e) =>

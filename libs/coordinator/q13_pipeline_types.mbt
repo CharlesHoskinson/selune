@@ -443,6 +443,17 @@ pub(all) struct Stage6FallbackResult {
 }
 
 ///|
+/// Stage-2 sealed proof requirement for a single non-assumption,
+/// non-provisional-foreign release obligation (`W3-09`).
+#derive(Eq, Debug)
+pub(all) struct SealedObligationRequirement {
+  row_id : String
+  contract_digest : String
+  required_level : @ev.EvidenceLevel
+  requires_proved : Bool
+}
+
+///|
 /// Mutable six-stage pipeline controller state (`Q13-01`..`Q13-48`).
 #derive(Eq, Debug)
 pub(all) struct PipelineRunState {
@@ -467,6 +478,7 @@ pub(all) struct PipelineRunState {
   used_backends : Array[String]
   sealed_obligations : Array[String]
   verified_obligation_ids : Array[String]
+  sealed_obligation_requirements : Array[SealedObligationRequirement]
   sealed_contract_digests : Array[(String, String)]
   sealed_foreign_contracts : Array[(String, String)]
   stage2_sealed : Bool
