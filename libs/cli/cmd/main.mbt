@@ -74,6 +74,17 @@ struct ParsedCli {
   chain_json : String?
   stop_state_json : String?
   stop_state_file : String?
+  stage2_link_receipt_file : String?
+  stage2_link_receipt_json : String?
+  stage2_nodes_file : String?
+  stage2_nodes_json : String?
+  stage2_target : String?
+  stage2_level : String?
+  stage2_toolchain : String?
+  stage2_assumptions : String?
+  stage2_method : String?
+  stage2_backend : String?
+  stage2_tool : String?
 }
 
 ///|
@@ -147,6 +158,17 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
   let mut chain_json : String? = None
   let mut stop_state_json : String? = None
   let mut stop_state_file : String? = None
+  let mut stage2_link_receipt_file : String? = None
+  let mut stage2_link_receipt_json : String? = None
+  let mut stage2_nodes_file : String? = None
+  let mut stage2_nodes_json : String? = None
+  let mut stage2_target : String? = None
+  let mut stage2_level : String? = None
+  let mut stage2_toolchain : String? = None
+  let mut stage2_assumptions : String? = None
+  let mut stage2_method : String? = None
+  let mut stage2_backend : String? = None
+  let mut stage2_tool : String? = None
 
   let n = raw_args.length()
   let mut i = 0
@@ -156,7 +178,7 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
       return Err(
         "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics> [options]",
       )
-    } else if a == "--repo" && i + 1 < n {
+    } else if (a == "--repo" || a == "--repo-root") && i + 1 < n {
       repo = raw_args[i + 1]
       i = i + 2
     } else if a == "--traceparent" && i + 1 < n {
@@ -393,6 +415,39 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     } else if a == "--stop-state-file" && i + 1 < n {
       stop_state_file = Some(raw_args[i + 1])
       i = i + 2
+    } else if a == "--stage2-link-receipt-file" && i + 1 < n {
+      stage2_link_receipt_file = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-link-receipt-json" && i + 1 < n {
+      stage2_link_receipt_json = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-nodes-file" && i + 1 < n {
+      stage2_nodes_file = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-nodes-json" && i + 1 < n {
+      stage2_nodes_json = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-target" && i + 1 < n {
+      stage2_target = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-level" && i + 1 < n {
+      stage2_level = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-toolchain" && i + 1 < n {
+      stage2_toolchain = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-assumptions" && i + 1 < n {
+      stage2_assumptions = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-method" && i + 1 < n {
+      stage2_method = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-backend" && i + 1 < n {
+      stage2_backend = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stage2-tool" && i + 1 < n {
+      stage2_tool = Some(raw_args[i + 1])
+      i = i + 2
     } else if !a.has_prefix("-") {
       if cmd.is_empty() {
         cmd = a
@@ -485,6 +540,17 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     chain_json,
     stop_state_json,
     stop_state_file,
+    stage2_link_receipt_file,
+    stage2_link_receipt_json,
+    stage2_nodes_file,
+    stage2_nodes_json,
+    stage2_target,
+    stage2_level,
+    stage2_toolchain,
+    stage2_assumptions,
+    stage2_method,
+    stage2_backend,
+    stage2_tool,
   })
 }
 
@@ -781,6 +847,17 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       expected_stage_opt=parsed.expected_stage,
       stop_state_json_opt=parsed.stop_state_json,
       stop_state_file_opt=parsed.stop_state_file,
+      stage2_link_receipt_file_opt=parsed.stage2_link_receipt_file,
+      stage2_link_receipt_json_opt=parsed.stage2_link_receipt_json,
+      stage2_nodes_file_opt=parsed.stage2_nodes_file,
+      stage2_nodes_json_opt=parsed.stage2_nodes_json,
+      stage2_target_opt=parsed.stage2_target,
+      stage2_level_opt=parsed.stage2_level,
+      stage2_toolchain_opt=parsed.stage2_toolchain,
+      stage2_assumptions_opt=parsed.stage2_assumptions,
+      stage2_method_opt=parsed.stage2_method,
+      stage2_backend_opt=parsed.stage2_backend,
+      stage2_tool_opt=parsed.stage2_tool,
     )
   } else if parsed.cmd == "pipeline-run" {
     cmd_cli_pipeline_run(

@@ -43,6 +43,22 @@ extern "c" fn ffi_coord_resolve_repo_dirty_count(
 extern "c" fn ffi_coord_monotonic_ns() -> Int64 = "selune_coord_monotonic_ns"
 
 ///|
+#borrow(path_buf)
+extern "c" fn ffi_coord_file_size(
+  path_buf : Bytes,
+  path_len : Int,
+) -> Int64 = "selune_coord_file_size"
+
+///|
+#borrow(path_buf, out_buf)
+extern "c" fn ffi_coord_read_file(
+  path_buf : Bytes,
+  path_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "selune_coord_read_file"
+
+///|
 fn ascii_bytes_to_string(buf : FixedArray[Byte], len : Int) -> String {
   let sb = StringBuilder()
   for i in 0..<len {
@@ -177,4 +193,33 @@ pub fn host_monotonic_ns() -> Result[Int64, String] {
   } else {
     Ok(ns)
   }
+}
+
+///|
+/// Reads a UTF-8 file from the host filesystem (bounded at 16 MiB) without
+/// requiring external filesystem package dependencies.
+pub fn read_host_file_string(path : String) -> Result[String, String] {
+  let trimmed = path.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("file path must be non-empty")
+  }
+  let path_bytes = @utf8.encode(trimmed)
+  let sz = ffi_coord_file_size(path_bytes, path_bytes.length())
+  if sz < 0L || sz > 16777216L {
+    return Err("unable to stat readable file '" + trimmed + "'")
+  }
+  let cap = sz.to_int()
+  if cap == 0 {
+    return Ok("")
+  }
+  let buf = FixedArray::make(cap, b'\x00')
+  let n = ffi_coord_read_file(path_bytes, path_bytes.length(), buf, cap)
+  if n < 0 {
+    return Err("unable to read file '" + trimmed + "'")
+  }
+  let raw = Bytes::makei(n, fn(i) { buf[i] })
+  let text = @utf8.decode(raw) catch {
+    _ => return Err("file '" + trimmed + "' is not valid UTF-8")
+  }
+  Ok(text)
 }

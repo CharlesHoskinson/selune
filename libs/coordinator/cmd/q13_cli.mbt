@@ -92,6 +92,17 @@ fn dispatch_pipeline_cli(
   let mut chain_json : String? = None
   let mut expected_stage_str : String? = None
   let mut stop_state_json : String? = None
+  let mut stage2_receipt_file : String? = None
+  let mut stage2_receipt_json : String? = None
+  let mut stage2_nodes_file : String? = None
+  let mut stage2_nodes_json : String? = None
+  let mut stage2_target : String? = None
+  let mut stage2_level : String? = None
+  let mut stage2_toolchain : String? = None
+  let mut stage2_assumptions : String? = None
+  let mut stage2_method : String? = None
+  let mut stage2_backend : String? = None
+  let mut stage2_tool : String? = None
   let mut require_clean = false
   let seen : Map[String, Bool] = Map([])
   let mut i = 2
@@ -125,16 +136,40 @@ fn dispatch_pipeline_cli(
       expected_stage_str = Some(value)
     } else if flag == "--stop-state-json" && sub == "pipeline-check" {
       stop_state_json = Some(value)
+    } else if flag == "--stage2-link-receipt-file" && sub == "pipeline-check" {
+      stage2_receipt_file = Some(value)
+    } else if flag == "--stage2-link-receipt-json" && sub == "pipeline-check" {
+      stage2_receipt_json = Some(value)
+    } else if flag == "--stage2-nodes-file" && sub == "pipeline-check" {
+      stage2_nodes_file = Some(value)
+    } else if flag == "--stage2-nodes-json" && sub == "pipeline-check" {
+      stage2_nodes_json = Some(value)
+    } else if flag == "--stage2-target" && sub == "pipeline-check" {
+      stage2_target = Some(value)
+    } else if flag == "--stage2-level" && sub == "pipeline-check" {
+      stage2_level = Some(value)
+    } else if flag == "--stage2-toolchain" && sub == "pipeline-check" {
+      stage2_toolchain = Some(value)
+    } else if flag == "--stage2-assumptions" && sub == "pipeline-check" {
+      stage2_assumptions = Some(value)
+    } else if flag == "--stage2-method" && sub == "pipeline-check" {
+      stage2_method = Some(value)
+    } else if flag == "--stage2-backend" && sub == "pipeline-check" {
+      stage2_backend = Some(value)
+    } else if flag == "--stage2-tool" && sub == "pipeline-check" {
+      stage2_tool = Some(value)
     } else {
       return cli_error("unknown flag for " + sub + ": " + flag)
     }
     i += 2
   }
 
+  let has_stage2_mode = stage2_receipt_file is Some(_) ||
+    stage2_receipt_json is Some(_)
   let effective_root = repo_root.unwrap_or(".")
   let mut live_tree : String? = None
   let mut dirty_count : Int32? = None
-  if repo_root is Some(_) || receipt_json is None {
+  if repo_root is Some(_) || receipt_json is None || has_stage2_mode {
     match tree_resolver.resolve_head_tree(effective_root) {
       Ok(oid) => {
         if !@ev.is_valid_nonzero_tree_sha(oid) {
@@ -172,6 +207,114 @@ fn dispatch_pipeline_cli(
       None =>
         return cli_error(
           "Q13-05 --require-clean requires live git status --porcelain check",
+        )
+    }
+  }
+
+  // Strict Stage 2 MARS release link receipt verification mode (`W3-03`):
+  // `pipeline-check (--stage2-link-receipt-file PATH | --stage2-link-receipt-json JSON)`
+  if has_stage2_mode {
+    if receipt_json is Some(_) {
+      return cli_error(
+        "cannot combine --receipt-json with --stage2-link-receipt-file/--stage2-link-receipt-json",
+      )
+    }
+    let raw_s2_receipt = match (stage2_receipt_file, stage2_receipt_json) {
+      (Some(_), Some(_)) =>
+        return cli_error(
+          "specify at most one of --stage2-link-receipt-file or --stage2-link-receipt-json",
+        )
+      (Some(fp), None) =>
+        match @coord.read_host_file_string(fp) {
+          Ok(s) => s
+          Err(e) =>
+            return (
+              1,
+              "{\"ok\":false,\"execution_mode\":\"stage2-link-verification\",\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
+              @ev.json_string("failed to read --stage2-link-receipt-file: " + e) +
+              "}",
+            )
+        }
+      (None, Some(raw)) => raw
+      (None, None) => ""
+    }
+    let raw_s2_nodes = match (stage2_nodes_file, stage2_nodes_json) {
+      (Some(_), Some(_)) =>
+        return cli_error(
+          "specify at most one of --stage2-nodes-file or --stage2-nodes-json",
+        )
+      (Some(fp), None) =>
+        match @coord.read_host_file_string(fp) {
+          Ok(s) => s
+          Err(e) =>
+            return (
+              1,
+              "{\"ok\":false,\"execution_mode\":\"stage2-link-verification\",\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
+              @ev.json_string("failed to read --stage2-nodes-file: " + e) +
+              "}",
+            )
+        }
+      (None, Some(raw)) => raw
+      (None, None) =>
+        return cli_error(
+          "Stage 2 link verification requires --stage2-nodes-json or --stage2-nodes-file",
+        )
+    }
+    let target = match stage2_target {
+      Some(t) => t
+      None =>
+        return cli_error("Stage 2 link verification requires --stage2-target")
+    }
+    let level = match stage2_level {
+      Some(l) => l
+      None =>
+        return cli_error("Stage 2 link verification requires --stage2-level")
+    }
+    let tc = match stage2_toolchain {
+      Some(v) => v
+      None =>
+        return cli_error("Stage 2 link verification requires --stage2-toolchain")
+    }
+    match
+      @coord.verify_stage2_link_cli(
+        raw_receipt_json=raw_s2_receipt,
+        nodes_json=raw_s2_nodes,
+        release_target=target,
+        expected_level_str=level,
+        toolchain_digest=tc,
+        assumptions_csv=stage2_assumptions.unwrap_or(""),
+        live_tree~,
+        dirty_count~,
+        require_clean~,
+        expected_method_name=stage2_method.unwrap_or("release-path-link"),
+        expected_backend=stage2_backend.unwrap_or("mars-release-linker"),
+        expected_tool=stage2_tool.unwrap_or("mars1"),
+      ) {
+      Ok(res) =>
+        return (
+          0,
+          "{\"ok\":true,\"execution_mode\":\"stage2-link-verification\",\"command\":\"pipeline-check\",\"result\":\"passed\",\"receipt_sha256\":" +
+          @ev.json_string(res.receipt_sha256) +
+          ",\"release_target\":" +
+          @ev.json_string(res.release_target) +
+          ",\"tree\":" +
+          @ev.json_string(res.tree) +
+          ",\"evidence_level\":" +
+          @ev.json_string(res.evidence_level) +
+          ",\"stage2_graph_sha256\":" +
+          @ev.json_string(res.stage2_graph_sha256) +
+          ",\"excluded_assumptions\":" +
+          @ev.json_string_array(res.excluded_assumptions) +
+          ",\"row_count\":" +
+          res.row_count.to_string() +
+          "}",
+        )
+      Err(e) =>
+        return (
+          1,
+          "{\"ok\":false,\"execution_mode\":\"stage2-link-verification\",\"command\":\"pipeline-check\",\"result\":\"failed\",\"error\":" +
+          @ev.json_string(e) +
+          "}",
         )
     }
   }

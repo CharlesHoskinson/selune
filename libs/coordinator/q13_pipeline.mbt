@@ -1091,26 +1091,48 @@ fn q13_exact_string_set_eq(
 }
 
 ///|
+fn q13_is_hex64(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for c in s {
+    let ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Canonical sorted encoding of `(contract_id, contract_digest)` pairs for
 /// exact contract-digest binding in Stage 2 link/gate receipts (`W3-03`).
+/// Matches `libs/mars/src/checker/q11_contract_model.mbt` `x-release.row-contract-digests`.
 pub fn encode_stage2_contract_digests(
   pairs : Array[(String, String)],
 ) -> Array[String] {
   let raw : Array[String] = []
   for pair in pairs {
-    raw.push(pair.0 + "=" + pair.1)
+    let d = pair.1.trim().to_owned()
+    if !d.is_empty() {
+      raw.push(pair.0 + "=" + d)
+    }
   }
   @ev.sort_strings_lex(raw, dedup=false)
 }
 
 ///|
-/// Compute canonical SHA-256 digest of the Stage 2 obligation graph and target
-/// so a link receipt from one graph can never be reused on a different graph (`W3-03`).
+/// Compute canonical SHA-256 digest (raw 64-hex) of the Stage 2 obligation graph
+/// and release target, byte-for-byte identical to `x-release.stage2-graph-sha256`
+/// emitted by `mars1 link-release` (`W3-03`):
+///   domain=silverfire-stage2-release-link-graph/1\n
+///   target=<release_target>\n
+///   node=<row_id>|<contract_digest>|<fc1|fc0>|<na1|na0>|<plain_uses_json>|<uses_any_json>\n
 pub fn compute_stage2_contract_graph_digest(
   nodes : Array[PipelineObligationNode],
   release_target : String,
 ) -> String {
-  let encoded_nodes : Array[String] = []
+  let node_lines : Array[String] = []
   for n in nodes {
     let uses_sorted = @ev.sort_strings_lex(n.plain_uses, dedup=false)
     let any_encoded : Array[String] = []
@@ -1120,57 +1142,43 @@ pub fn compute_stage2_contract_graph_digest(
     }
     let any_sorted = @ev.sort_strings_lex(any_encoded, dedup=false)
     let sb = StringBuilder()
-    sb.write_string("{\"backend\":")
-    sb.write_string(@ev.json_string(n.backend))
-    sb.write_string(",\"backend_cap\":")
-    sb.write_string(@ev.json_string(n.backend_cap.as_str()))
-    sb.write_string(",\"contract_digest\":")
-    sb.write_string(@ev.json_string(n.contract_digest))
-    sb.write_string(",\"is_named_assumption\":")
-    sb.write_string(if n.is_named_assumption { "true" } else { "false" })
-    sb.write_string(",\"is_provisional_stage5_foreign\":")
-    sb.write_string(
-      if n.is_provisional_stage5_foreign { "true" } else { "false" },
-    )
-    sb.write_string(",\"pack_floor\":")
-    sb.write_string(@ev.json_string(n.pack_floor.as_str()))
-    sb.write_string(",\"plain_uses\":")
+    sb.write_string(n.row_id)
+    sb.write_char('|')
+    sb.write_string(n.contract_digest.trim().to_owned())
+    sb.write_char('|')
+    sb.write_string(if n.is_provisional_stage5_foreign { "fc1" } else { "fc0" })
+    sb.write_char('|')
+    sb.write_string(if n.is_named_assumption { "na1" } else { "na0" })
+    sb.write_char('|')
     sb.write_string(@ev.json_string_array(uses_sorted))
-    sb.write_string(",\"requires_proved\":")
-    sb.write_string(if n.requires_proved { "true" } else { "false" })
-    sb.write_string(",\"row_id\":")
-    sb.write_string(@ev.json_string(n.row_id))
-    sb.write_string(",\"uses_any_groups\":[")
-    for i in 0..<any_sorted.length() {
-      if i > 0 {
-        sb.write_char(',')
-      }
-      sb.write_string(any_sorted[i])
-    }
-    sb.write_string("]}")
-    encoded_nodes.push(sb.to_string())
+    sb.write_char('|')
+    sb.write_string(@ev.json_string_array(any_sorted))
+    node_lines.push(sb.to_string())
   }
-  let sorted_nodes = @ev.sort_strings_lex(encoded_nodes, dedup=false)
+  let sorted_nodes = @ev.sort_strings_lex(node_lines, dedup=false)
   let root = StringBuilder()
-  root.write_string("{\"release_target\":")
-  root.write_string(@ev.json_string(release_target))
-  root.write_string(",\"nodes\":[")
-  for i in 0..<sorted_nodes.length() {
-    if i > 0 {
-      root.write_char(',')
-    }
-    root.write_string(sorted_nodes[i])
+  root.write_string("domain=silverfire-stage2-release-link-graph/1\n")
+  root.write_string("target=")
+  root.write_string(release_target)
+  root.write_char('\n')
+  for ln in sorted_nodes {
+    root.write_string("node=")
+    root.write_string(ln)
+    root.write_char('\n')
   }
-  root.write_string("]}")
-  "sha256:" + @ev.sha256_utf8_hex(root.to_string())
+  @ev.sha256_utf8_hex(root.to_string())
 }
 
 ///|
 /// Verify a Stage 2 contract/link `ReceiptV2` strictly against `Stage2LinkExpectation`
-/// and the Stage 2 node graph (`W3-03`, `Q13-08`): enforces exact agreement on target,
-/// tree, toolchain, provenance, evidence level, named assumptions (rejecting extra or
-/// undeclared assumptions), unsatisfied paths, leftover premises, contract digests,
-/// and canonical graph digest.
+/// and the Stage 2 node graph (`W3-03`, `Q13-08`): directly consumes the unmodified
+/// canonical MARS `link-release` receipt fields (`x-release.target`,
+/// `x-release.evidence-level`, `x-release.graph-sha256`,
+/// `x-release.stage2-graph-sha256`, `x-release.row-contract-digests`,
+/// `x-release.expected-contracts`, `x-release.observed-contracts`,
+/// `x-release.assumptions`, `x-link.target`, `x-link.unsatisfied-paths`,
+/// `x-link.leftover-premises`, `x-link.contract-digest-ok`,
+/// `x-link.soundness-gate-ok`).
 pub fn verify_stage2_link_receipt_bytes(
   raw : Bytes,
   nodes : Array[PipelineObligationNode],
@@ -1237,11 +1245,12 @@ pub fn verify_stage2_link_receipt_bytes(
       ")",
     )
   }
-  // Exact target agreement (`row` AND `x-link.target`)
+  // Exact target agreement (`row`, `x-release.target`, AND `x-link.target`)
   if r.row() != exp.release_target ||
+    receipt_ext_string(r, "x-release.target") != Some(exp.release_target) ||
     receipt_ext_string(r, "x-link.target") != Some(exp.release_target) {
     return Err(
-      "Q13-08/W3-03 stage-2 link Receipt target mismatch: expected '" +
+      "Q13-08/W3-03 stage-2 link Receipt target mismatch (row/x-release.target/x-link.target): expected '" +
       exp.release_target +
       "'",
     )
@@ -1261,8 +1270,10 @@ pub fn verify_stage2_link_receipt_bytes(
       "Q13-08/W3-03 stage-2 link Receipt provenance mismatch (method/backend/tool/command/issuer)",
     )
   }
-  // Exact evidence level agreement
-  if r.evidence_level() != exp.expected_evidence_level {
+  // Exact evidence level agreement (`evidence_level` AND `x-release.evidence-level`)
+  if r.evidence_level() != exp.expected_evidence_level ||
+    receipt_ext_string(r, "x-release.evidence-level") !=
+    Some(exp.expected_evidence_level.as_str()) {
     return Err(
       "Q13-08/W3-03 stage-2 link Receipt evidence_level mismatch: expected " +
       exp.expected_evidence_level.as_str() +
@@ -1270,11 +1281,19 @@ pub fn verify_stage2_link_receipt_bytes(
       r.evidence_level().as_str(),
     )
   }
-  // Exact named assumption collection agreement (rejects extra, missing, or non-assumption rows)
+  // Exact named assumption collection agreement (`named_assumptions` AND `x-release.assumptions`)
   let rec_assumps = r.named_assumptions()
-  if !q13_exact_string_set_eq(rec_assumps, exp.expected_named_assumptions) {
+  let ext_assumps = match receipt_ext_string_array(r, "x-release.assumptions") {
+    Some(arr) => arr
+    None =>
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt missing x-release.assumptions",
+      )
+  }
+  if !q13_exact_string_set_eq(rec_assumps, exp.expected_named_assumptions) ||
+    !q13_exact_string_set_eq(ext_assumps, rec_assumps) {
     return Err(
-      "Q13-08/W3-03 stage-2 link Receipt named_assumptions mismatch (extra, missing, or duplicate assumption rejected)",
+      "Q13-08/W3-03 stage-2 link Receipt named_assumptions/x-release.assumptions mismatch (extra, missing, or duplicate assumption rejected)",
     )
   }
   let declared_assumps : Map[String, Bool] = Map([])
@@ -1283,8 +1302,9 @@ pub fn verify_stage2_link_receipt_bytes(
     if n.is_named_assumption {
       declared_assumps[n.row_id] = true
     }
-    if !n.contract_digest.is_empty() {
-      node_digests.push((n.row_id, n.contract_digest))
+    let cd = n.contract_digest.trim().to_owned()
+    if !cd.is_empty() {
+      node_digests.push((n.row_id, cd))
     }
   }
   for a in rec_assumps {
@@ -1299,17 +1319,22 @@ pub fn verify_stage2_link_receipt_bytes(
   let rec_unsat = match receipt_ext_string_array(r, "x-link.unsatisfied-paths") {
     Some(arr) => arr
     None =>
-      return Err("Q13-08/W3-03 stage-2 link Receipt missing x-link.unsatisfied-paths")
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt missing x-link.unsatisfied-paths",
+      )
   }
   if !q13_exact_string_set_eq(rec_unsat, exp.expected_unsatisfied_paths) {
     return Err(
       "Q13-08/W3-03 stage-2 link Receipt x-link.unsatisfied-paths collection mismatch",
     )
   }
-  let rec_leftover = match receipt_ext_string_array(r, "x-link.leftover-premises") {
+  let rec_leftover = match
+    receipt_ext_string_array(r, "x-link.leftover-premises") {
     Some(arr) => arr
     None =>
-      return Err("Q13-08/W3-03 stage-2 link Receipt missing x-link.leftover-premises")
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt missing x-link.leftover-premises",
+      )
   }
   if !q13_exact_string_set_eq(rec_leftover, exp.expected_leftover_premises) {
     return Err(
@@ -1322,7 +1347,7 @@ pub fn verify_stage2_link_receipt_bytes(
       "Q13-08/W3-03 stage-2 link Receipt failed contract-digest-ok or soundness-gate-ok gate",
     )
   }
-  // Exact contract-digest agreement across graph nodes, expectation, and receipt
+  // Exact contract-digest agreement across graph nodes, expectation, and MARS receipt
   let exp_digests_enc = encode_stage2_contract_digests(
     exp.expected_contract_digests,
   )
@@ -1332,24 +1357,63 @@ pub fn verify_stage2_link_receipt_bytes(
       "Q13-08/W3-03 stage-2 node contract digests do not match Stage2LinkExpectation",
     )
   }
-  let rec_digests = match receipt_ext_string_array(r, "x-link.contract-digests") {
+  let rec_row_digests = match
+    receipt_ext_string_array(r, "x-release.row-contract-digests") {
     Some(arr) => arr
     None =>
-      return Err("Q13-08/W3-03 stage-2 link Receipt missing x-link.contract-digests")
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt missing x-release.row-contract-digests",
+      )
   }
-  if !q13_exact_string_set_eq(rec_digests, exp_digests_enc) {
+  if !q13_exact_string_set_eq(rec_row_digests, exp_digests_enc) {
     return Err(
-      "Q13-08/W3-03 stage-2 link Receipt contract digests mismatch",
+      "Q13-08/W3-03 stage-2 link Receipt x-release.row-contract-digests mismatch",
     )
   }
-  // Exact canonical graph digest prevents reuse across two different graphs
+  // Exact MARS expected-contracts & observed-contracts presence and consistency
+  let rec_exp_contracts = match
+    receipt_ext_string_array(r, "x-release.expected-contracts") {
+    Some(arr) => arr
+    None =>
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt missing x-release.expected-contracts",
+      )
+  }
+  let rec_obs_contracts = match
+    receipt_ext_string_array(r, "x-release.observed-contracts") {
+    Some(arr) => arr
+    None =>
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt missing x-release.observed-contracts",
+      )
+  }
+  if !q13_exact_string_set_eq(rec_exp_contracts, rec_obs_contracts) {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt x-release.expected-contracts and x-release.observed-contracts mismatch",
+    )
+  }
+  if !exp_digests_enc.is_empty() && rec_exp_contracts.is_empty() {
+    return Err(
+      "Q13-08/W3-03 stage-2 link Receipt x-release.expected-contracts must be non-empty when contracts exist",
+    )
+  }
+  // Canonical MARS graph digests (`x-release.graph-sha256` present 64-hex AND
+  // `x-release.stage2-graph-sha256` exact match with Stage-2 obligation graph)
+  match receipt_ext_string(r, "x-release.graph-sha256") {
+    Some(g) if q13_is_hex64(g) => ()
+    _ =>
+      return Err(
+        "Q13-08/W3-03 stage-2 link Receipt missing valid 64-hex x-release.graph-sha256",
+      )
+  }
   let expected_graph_digest = compute_stage2_contract_graph_digest(
     nodes,
     exp.release_target,
   )
-  if receipt_ext_string(r, "x-link.graph-digest") != Some(expected_graph_digest) {
+  if receipt_ext_string(r, "x-release.stage2-graph-sha256") !=
+    Some(expected_graph_digest) {
     return Err(
-      "Q13-08/W3-03 stage-2 link Receipt graph digest mismatch (receipt reuse across graphs rejected)",
+      "Q13-08/W3-03 stage-2 link Receipt x-release.stage2-graph-sha256 mismatch (receipt reuse across graphs rejected)",
     )
   }
   Ok(@ev.sort_strings_lex(rec_assumps, dedup=true))
@@ -3965,6 +4029,409 @@ pub fn verify_pipeline_check_gate_receipt(
 }
 
 ///|
+/// Parse a comma-separated list of Stage 2 expected named assumptions (`W3-03`).
+pub fn parse_stage2_assumptions_csv(csv : String) -> Array[String] {
+  let out : Array[String] = []
+  let trimmed = csv.trim().to_owned()
+  if trimmed.is_empty() {
+    return out
+  }
+  for part in trimmed.split(",") {
+    let item = part.trim().to_owned()
+    if !item.is_empty() {
+      out.push(item)
+    }
+  }
+  out
+}
+
+///|
+/// Parse Stage 2 obligation graph nodes from JSON (`Array[PipelineObligationNode]`
+/// or an object `{ "nodes": [...] }` / `{ "rows": [...] }` matching MARS release link input).
+pub fn parse_stage2_nodes_json(
+  raw : String,
+) -> Result[Array[PipelineObligationNode], String] {
+  let parsed = @json.parse(raw) catch {
+    e =>
+      return Err("W3-03 invalid --stage2-nodes-json: " + @debug.to_string(e))
+  }
+  let items : Array[Json] = match parsed {
+    Array(arr) => arr
+    Object(m) =>
+      match m.get("nodes") {
+        Some(Array(arr)) => arr
+        _ =>
+          match m.get("rows") {
+            Some(Array(arr)) => arr
+            _ =>
+              return Err(
+                "W3-03 --stage2-nodes-json object must contain 'nodes' or 'rows' array",
+              )
+          }
+      }
+    _ => return Err("W3-03 --stage2-nodes-json must be a JSON array or object")
+  }
+  let nodes : Array[PipelineObligationNode] = []
+  for item in items {
+    let obj = match item {
+      Object(m) => m
+      _ => return Err("W3-03 Stage 2 node entry must be a JSON object")
+    }
+    let row_id = match obj.get("row_id") {
+      Some(String(s)) if !s.trim().is_empty() => s
+      _ =>
+        match obj.get("id") {
+          Some(String(s)) if !s.trim().is_empty() => s
+          _ =>
+            return Err("W3-03 Stage 2 node missing non-empty 'row_id' (or 'id')")
+        }
+    }
+    let is_named_assumption = match obj.get("is_named_assumption") {
+      Some(True) => true
+      Some(False) => false
+      None => false
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" + row_id + "' invalid boolean is_named_assumption",
+        )
+    }
+    let is_provisional_stage5_foreign = match
+      obj.get("is_provisional_stage5_foreign") {
+      Some(True) => true
+      Some(False) => false
+      None =>
+        match obj.get("is_foreign_contract") {
+          Some(True) => true
+          Some(False) => false
+          None => false
+          _ =>
+            return Err(
+              "W3-03 Stage 2 node '" + row_id + "' invalid boolean is_foreign_contract",
+            )
+        }
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" +
+          row_id +
+          "' invalid boolean is_provisional_stage5_foreign",
+        )
+    }
+    let backend = match obj.get("backend") {
+      Some(String(s)) => s
+      None => "lean"
+      _ => return Err("W3-03 Stage 2 node '" + row_id + "' invalid string backend")
+    }
+    let backend_cap : @ev.EvidenceLevel = match obj.get("backend_cap") {
+      Some(String(s)) =>
+        match @ev.EvidenceLevel::parse(s) {
+          Ok(lvl) => lvl
+          Err(_) =>
+            return Err(
+              "W3-03 Stage 2 node '" + row_id + "' invalid backend_cap: " + s,
+            )
+        }
+      None => if is_named_assumption { @ev.L0 } else { @ev.L3 }
+      _ =>
+        return Err("W3-03 Stage 2 node '" + row_id + "' invalid backend_cap")
+    }
+    let pack_floor : @ev.EvidenceLevel = match obj.get("pack_floor") {
+      Some(String(s)) =>
+        match @ev.EvidenceLevel::parse(s) {
+          Ok(lvl) => lvl
+          Err(_) =>
+            return Err(
+              "W3-03 Stage 2 node '" + row_id + "' invalid pack_floor: " + s,
+            )
+        }
+      None => @ev.L1
+      _ => return Err("W3-03 Stage 2 node '" + row_id + "' invalid pack_floor")
+    }
+    let plain_uses : Array[String] = match obj.get("plain_uses") {
+      None => []
+      Some(Array(arr)) => {
+        let u : Array[String] = []
+        for el in arr {
+          match el {
+            String(s) => u.push(s)
+            _ =>
+              return Err(
+                "W3-03 Stage 2 node '" + row_id + "' plain_uses must be strings",
+              )
+          }
+        }
+        u
+      }
+      _ => return Err("W3-03 Stage 2 node '" + row_id + "' invalid plain_uses")
+    }
+    let uses_any_groups : Array[Array[String]] = []
+    let raw_ua = match obj.get("uses_any_groups") {
+      Some(v) => Some(v)
+      None => obj.get("uses_any")
+    }
+    match raw_ua {
+      None => ()
+      Some(Array(groups)) =>
+        for grp in groups {
+          match grp {
+            Array(members) => {
+              let ms : Array[String] = []
+              for el in members {
+                match el {
+                  String(s) => ms.push(s)
+                  _ =>
+                    return Err(
+                      "W3-03 Stage 2 node '" +
+                      row_id +
+                      "' uses_any group member must be string",
+                    )
+                }
+              }
+              uses_any_groups.push(ms)
+            }
+            Object(gm) =>
+              match gm.get("members") {
+                Some(Array(members)) => {
+                  let ms : Array[String] = []
+                  for el in members {
+                    match el {
+                      String(s) => ms.push(s)
+                      _ =>
+                        return Err(
+                          "W3-03 Stage 2 node '" +
+                          row_id +
+                          "' uses_any.members element must be string",
+                        )
+                    }
+                  }
+                  uses_any_groups.push(ms)
+                }
+                _ =>
+                  return Err(
+                    "W3-03 Stage 2 node '" +
+                    row_id +
+                    "' uses_any object missing 'members' array",
+                  )
+              }
+            _ =>
+              return Err(
+                "W3-03 Stage 2 node '" + row_id + "' invalid uses_any_groups entry",
+              )
+          }
+        }
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" + row_id + "' invalid uses_any_groups",
+        )
+    }
+    let requires_proved = match obj.get("requires_proved") {
+      Some(True) => true
+      Some(False) => false
+      None => true
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" + row_id + "' invalid boolean requires_proved",
+        )
+    }
+    let observed_verdict : @ev.EvidenceStatus = match
+      obj.get("observed_verdict") {
+      Some(String(s)) =>
+        match @ev.EvidenceStatus::parse(s) {
+          Ok(st) => st
+          Err(_) =>
+            return Err(
+              "W3-03 Stage 2 node '" +
+              row_id +
+              "' invalid observed_verdict: " +
+              s,
+            )
+        }
+      None => if is_named_assumption { @ev.Unknown } else { @ev.Proved }
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" + row_id + "' invalid observed_verdict",
+        )
+    }
+    let observed_level : @ev.EvidenceLevel = match obj.get("observed_level") {
+      Some(String(s)) =>
+        match @ev.EvidenceLevel::parse(s) {
+          Ok(lvl) => lvl
+          Err(_) =>
+            return Err(
+              "W3-03 Stage 2 node '" + row_id + "' invalid observed_level: " + s,
+            )
+        }
+      None => if is_named_assumption { @ev.L0 } else { backend_cap }
+      _ =>
+        return Err("W3-03 Stage 2 node '" + row_id + "' invalid observed_level")
+    }
+    let polarity_matches = match obj.get("polarity_matches") {
+      Some(True) => true
+      Some(False) => false
+      None => true
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" + row_id + "' invalid boolean polarity_matches",
+        )
+    }
+    let contract_digest = match obj.get("contract_digest") {
+      Some(String(s)) => s.trim().to_owned()
+      None => ""
+      _ =>
+        return Err(
+          "W3-03 Stage 2 node '" + row_id + "' invalid string contract_digest",
+        )
+    }
+    nodes.push({
+      row_id,
+      backend,
+      backend_cap,
+      pack_floor,
+      plain_uses,
+      uses_any_groups,
+      is_named_assumption,
+      is_provisional_stage5_foreign,
+      requires_proved,
+      observed_verdict,
+      observed_level,
+      polarity_matches,
+      contract_digest,
+    })
+  }
+  if nodes.is_empty() {
+    return Err("W3-03 --stage2-nodes-json must contain at least one obligation node")
+  }
+  Ok(nodes)
+}
+
+///|
+/// Unified CLI verification for Stage 2 MARS release link receipts shared by
+/// BOTH `coordinator pipeline-check` AND `agentic pipeline-check` (`W3-03`).
+/// Directly calls `verify_stage2_link_receipt_bytes` + `evaluate_stage2_gate`
+/// on an unmodified `mars1 link-release` receipt JSON.
+pub fn verify_stage2_link_cli(
+  raw_receipt_json~ : String,
+  nodes_json~ : String,
+  release_target~ : String,
+  expected_level_str~ : String,
+  toolchain_digest~ : String,
+  assumptions_csv~ : String,
+  live_tree~ : String?,
+  dirty_count~ : Int32?,
+  require_clean~ : Bool,
+  expected_method_name? : String = "release-path-link",
+  expected_backend? : String = "mars-release-linker",
+  expected_tool? : String = "mars1",
+) -> Result[Stage2LinkCliResult, String] {
+  let tree = match live_tree {
+    Some(t) => {
+      match q13_validate_nonzero_tree(t) {
+        Ok(_) => t
+        Err(e) => return Err(e)
+      }
+    }
+    None =>
+      return Err(
+        "Q13-08/W3-03 Stage 2 CLI verification requires resolved live repository HEAD^{tree}",
+      )
+  }
+  if require_clean {
+    match dirty_count {
+      Some(0) => ()
+      Some(d) =>
+        return Err(
+          "Q13-05/W3-03 clean repository tree required (dirty_count=" +
+          d.to_string() +
+          ")",
+        )
+      None =>
+        return Err(
+          "Q13-05/W3-03 --require-clean requires live git status --porcelain check",
+        )
+    }
+  }
+  if release_target.trim().is_empty() {
+    return Err("Q13-08/W3-03 --stage2-target is required")
+  }
+  if toolchain_digest.trim().is_empty() {
+    return Err("Q13-08/W3-03 --stage2-toolchain is required")
+  }
+  let expected_evidence_level = match
+    @ev.EvidenceLevel::parse(expected_level_str.trim().to_owned()) {
+    Ok(lvl) => lvl
+    Err(_) =>
+      return Err(
+        "Q13-08/W3-03 invalid --stage2-level '" +
+        expected_level_str +
+        "' (expected L0|L1|L2|L3)",
+      )
+  }
+  let nodes = match parse_stage2_nodes_json(nodes_json) {
+    Ok(ns) => ns
+    Err(e) => return Err(e)
+  }
+  let expected_contract_digests : Array[(String, String)] = []
+  for n in nodes {
+    let cd = n.contract_digest.trim().to_owned()
+    if !cd.is_empty() {
+      expected_contract_digests.push((n.row_id, cd))
+    }
+  }
+  let expected_named_assumptions = parse_stage2_assumptions_csv(assumptions_csv)
+  let exp : Stage2LinkExpectation = {
+    release_target: release_target.trim().to_owned(),
+    tree_oid: tree,
+    toolchain_digest: toolchain_digest.trim().to_owned(),
+    expected_evidence_level,
+    expected_named_assumptions,
+    expected_unsatisfied_paths: [],
+    expected_leftover_premises: [],
+    expected_contract_digests,
+    expected_method_name,
+    expected_backend,
+    expected_tool,
+  }
+  let raw_bytes = @utf8.encode(raw_receipt_json)
+  let decoded = match @ev.parse_receipt_v2_bytes(raw_bytes) {
+    Ok(r) => r
+    Err(e) =>
+      return Err(
+        "Q13-08/W3-03 invalid Stage 2 link receipt JSON: " + @debug.to_string(e),
+      )
+  }
+  match verify_stage2_link_receipt_bytes(raw_bytes, nodes, exp) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let report = match
+    evaluate_stage2_gate(nodes, Some(raw_bytes), link_expectation=Some(exp)) {
+    Ok(rep) => rep
+    Err(e) => return Err(e)
+  }
+  if !report.passed {
+    return Err(
+      "Q13-08/W3-03 Stage 2 feasibility gate failed (l0_failed=" +
+      @ev.json_string_array(report.l0_failed_rows) +
+      ", floor_exceeded=" +
+      @ev.json_string_array(report.floor_exceeded_rows) +
+      ")",
+    )
+  }
+  Ok({
+    receipt_sha256: decoded.receipt_sha256(),
+    release_target: exp.release_target,
+    tree,
+    evidence_level: expected_evidence_level.as_str(),
+    stage2_graph_sha256: compute_stage2_contract_graph_digest(
+      nodes,
+      exp.release_target,
+    ),
+    excluded_assumptions: report.excluded_assumptions,
+    row_count: report.row_targets.length(),
+    report,
+  })
+}
+
+///|
 /// Q13-43: Finalize Stage 6 search. Bound explicitly to `Stage6` via
 /// `@proofs.q13_stage6_fallback_decision` so Stage 4b can NEVER invoke Stage 6
 /// fallback or overwrite the Stage 4a tree. When Stage 6 ends with 0 accepted
@@ -4188,11 +4655,14 @@ pub fn run_fixture_q13_09_assumed_given_premise(
       checker_digest=chk,
       toolchain_digest=tc,
       limits=q13_fixture_limits(),
-      reads=[],
+      reads=[
+        { path: "release-link-graph", sha256: q13_fixture_sha("9") },
+        { path: "stage2-release-link-graph", sha256: link_graph_digest },
+      ],
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=["GIVEN-ASSUMED-1"],
-      issuer={ id: "lane-mars", role: @ev.BackendLane },
+      issuer={ id: "mars-release-linker", role: @ev.BackendLane },
       provenance={
         started_at: "2026-12-19T13:00:00Z",
         finished_at: "2026-12-19T13:00:05Z",
@@ -4203,17 +4673,43 @@ pub fn run_fixture_q13_09_assumed_given_premise(
       },
       extensions=[
         { key: "x-link.target", value: @ev.ExtString("Q13-09") },
+        { key: "x-link.verdict", value: @ev.ExtString("passed") },
         { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray([]) },
         { key: "x-link.leftover-premises", value: @ev.ExtStringArray([]) },
         { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
         { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+        { key: "x-release.target", value: @ev.ExtString("Q13-09") },
+        { key: "x-release.evidence-level", value: @ev.ExtString("L3") },
         {
-          key: "x-link.contract-digests",
+          key: "x-release.graph-sha256",
+          value: @ev.ExtString(q13_fixture_sha("9")),
+        },
+        {
+          key: "x-release.stage2-graph-sha256",
+          value: @ev.ExtString(link_graph_digest),
+        },
+        {
+          key: "x-release.row-contract-digests",
           value: @ev.ExtStringArray(
             encode_stage2_contract_digests(link_contract_digests),
           ),
         },
-        { key: "x-link.graph-digest", value: @ev.ExtString(link_graph_digest) },
+        {
+          key: "x-release.expected-contracts",
+          value: @ev.ExtStringArray(
+            encode_stage2_contract_digests(link_contract_digests),
+          ),
+        },
+        {
+          key: "x-release.observed-contracts",
+          value: @ev.ExtStringArray(
+            encode_stage2_contract_digests(link_contract_digests),
+          ),
+        },
+        {
+          key: "x-release.assumptions",
+          value: @ev.ExtStringArray(["GIVEN-ASSUMED-1"]),
+        },
       ],
     ) {
     Ok(r) => r

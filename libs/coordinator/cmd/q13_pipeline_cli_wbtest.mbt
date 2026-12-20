@@ -352,3 +352,189 @@ test "W3-10: coordinator pipeline-check strictly rejects evidence receipt (Astra
   assert_eq(rc_ev_live, 1)
   assert_true(out_ev_live.contains("kind='gate'"))
 }
+
+///|
+test "W3-03 r3: coordinator pipeline-check Stage 2 verifies unmodified MARS link-release receipt and rejects mutations" {
+  let live_tree = @coord.resolve_repo_tree_oid(".").unwrap()
+  let make_hex = fn(ch : Char) -> String {
+    let sb = StringBuilder()
+    for _ in 0..<64 {
+      sb.write_char(ch)
+    }
+    sb.to_string()
+  }
+  let tc = "tc:sha256:" + make_hex('c')
+  let chk = "sha256:" + make_hex('d')
+  let d1 = make_hex('1')
+  let d2 = make_hex('2')
+  let gsha = make_hex('9')
+  let nodes_json = "[{\"row_id\":\"GIVEN-ASSUMED-1\",\"backend\":\"lean\",\"backend_cap\":\"L0\",\"pack_floor\":\"L1\",\"plain_uses\":[],\"uses_any_groups\":[],\"is_named_assumption\":true,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"unknown\",\"observed_level\":\"L0\",\"polarity_matches\":true,\"contract_digest\":\"" +
+    d1 +
+    "\"},{\"row_id\":\"OBL-CORE-1\",\"backend\":\"lean\",\"backend_cap\":\"L3\",\"pack_floor\":\"L2\",\"plain_uses\":[\"GIVEN-ASSUMED-1\"],\"uses_any_groups\":[],\"is_named_assumption\":false,\"is_provisional_stage5_foreign\":false,\"requires_proved\":true,\"observed_verdict\":\"proved\",\"observed_level\":\"L3\",\"polarity_matches\":true,\"contract_digest\":\"" +
+    d2 +
+    "\"}]"
+  let nodes = @coord.parse_stage2_nodes_json(nodes_json).unwrap()
+  let s2_sha = @coord.compute_stage2_contract_graph_digest(nodes, "REL-CLI-1")
+  let row_digs = @coord.encode_stage2_contract_digests([
+    ("GIVEN-ASSUMED-1", d1),
+    ("OBL-CORE-1", d2),
+  ])
+  let sym_contracts = ["core::obl=" + d2]
+  let mars_rcpt = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L3,
+    tree=live_tree,
+    dirty_count=0,
+    row="REL-CLI-1",
+    method_name="release-path-link",
+    backend="mars-release-linker",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits={ timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(1) },
+    reads=[
+      { path: "release-link-graph", sha256: gsha },
+      { path: "stage2-release-link-graph", sha256: s2_sha },
+    ],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=["GIVEN-ASSUMED-1"],
+    issuer={ id: "mars-release-linker", role: @ev.BackendLane },
+    provenance={
+      started_at: "2026-12-19T00:00:00Z",
+      finished_at: "2026-12-19T00:00:01Z",
+      exit_code: 0,
+      tool: "mars1",
+      command: ["mars1", "link-release", "REL-CLI-1"],
+      host: "local",
+    },
+    extensions=[
+      { key: "x-link.target", value: @ev.ExtString("REL-CLI-1") },
+      { key: "x-link.verdict", value: @ev.ExtString("passed") },
+      { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray([]) },
+      { key: "x-link.leftover-premises", value: @ev.ExtStringArray([]) },
+      { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
+      { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+      { key: "x-release.target", value: @ev.ExtString("REL-CLI-1") },
+      { key: "x-release.evidence-level", value: @ev.ExtString("L3") },
+      { key: "x-release.graph-sha256", value: @ev.ExtString(gsha) },
+      { key: "x-release.stage2-graph-sha256", value: @ev.ExtString(s2_sha) },
+      { key: "x-release.row-contract-digests", value: @ev.ExtStringArray(row_digs) },
+      { key: "x-release.expected-contracts", value: @ev.ExtStringArray(sym_contracts) },
+      { key: "x-release.observed-contracts", value: @ev.ExtStringArray(sym_contracts) },
+      { key: "x-release.assumptions", value: @ev.ExtStringArray(["GIVEN-ASSUMED-1"]) },
+    ],
+  ).unwrap()
+  let rcpt_json = mars_rcpt.to_canonical_json()
+
+  // 1. Positive: genuine unmodified MARS receipt passes CLI Stage-2 verification
+  let (rc_ok, out_ok) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--stage2-link-receipt-json",
+    rcpt_json,
+    "--stage2-nodes-json",
+    nodes_json,
+    "--stage2-target",
+    "REL-CLI-1",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+    "--stage2-assumptions",
+    "GIVEN-ASSUMED-1",
+  ])
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"ok\":true"))
+  assert_true(out_ok.contains("\"execution_mode\":\"stage2-link-verification\""))
+  assert_true(out_ok.contains(s2_sha))
+
+  // 2. Negative: mutated target rejected
+  let (rc_t, _) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--stage2-link-receipt-json",
+    rcpt_json,
+    "--stage2-nodes-json",
+    nodes_json,
+    "--stage2-target",
+    "WRONG-TARGET",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+    "--stage2-assumptions",
+    "GIVEN-ASSUMED-1",
+  ])
+  assert_eq(rc_t, 1)
+
+  // 3. Negative: mutated graph (changed plain_uses) rejected
+  let alt_nodes_json = nodes_json.replace(
+    old="[\"GIVEN-ASSUMED-1\"]",
+    new="[]",
+  )
+  let (rc_g, _) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--stage2-link-receipt-json",
+    rcpt_json,
+    "--stage2-nodes-json",
+    alt_nodes_json,
+    "--stage2-target",
+    "REL-CLI-1",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+    "--stage2-assumptions",
+    "GIVEN-ASSUMED-1",
+  ])
+  assert_eq(rc_g, 1)
+
+  // 4. Negative: extra assumption expectation mismatch rejected
+  let (rc_a, _) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--stage2-link-receipt-json",
+    rcpt_json,
+    "--stage2-nodes-json",
+    nodes_json,
+    "--stage2-target",
+    "REL-CLI-1",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+    "--stage2-assumptions",
+    "GIVEN-ASSUMED-1,EXTRA-ASSUMP",
+  ])
+  assert_eq(rc_a, 1)
+
+  // 5. Negative: missing file path fails cleanly with exit 1
+  let (rc_mf, out_mf) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--stage2-link-receipt-file",
+    "/tmp/nonexistent-w3r3-stage2-receipt.json",
+    "--stage2-nodes-json",
+    nodes_json,
+    "--stage2-target",
+    "REL-CLI-1",
+    "--stage2-level",
+    "L3",
+    "--stage2-toolchain",
+    tc,
+  ])
+  assert_eq(rc_mf, 1)
+  assert_true(out_mf.contains("\"ok\":false"))
+}

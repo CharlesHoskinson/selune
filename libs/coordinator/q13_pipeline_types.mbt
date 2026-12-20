@@ -222,6 +222,20 @@ pub(all) struct Stage2LinkExpectation {
 }
 
 ///|
+/// Structured CLI verification result for Stage 2 MARS release link receipt checking (`W3-03`).
+#derive(Eq, Debug)
+pub(all) struct Stage2LinkCliResult {
+  receipt_sha256 : String
+  release_target : String
+  tree : String
+  evidence_level : String
+  stage2_graph_sha256 : String
+  excluded_assumptions : Array[String]
+  row_count : Int
+  report : Stage2GateReport
+}
+
+///|
 /// Hill-climb candidate snapshot evaluated in Stage 4a, 4b, or 6 (`Q13-12`..`Q13-20`, `Q13-42`).
 #derive(Eq, Debug)
 pub(all) struct HillClimbCandidate {

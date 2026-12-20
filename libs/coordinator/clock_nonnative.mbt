@@ -37,3 +37,9 @@ pub fn resolve_repo_dirty_count(repo_root : String) -> Result[Int32, String] {
 pub fn host_monotonic_ns() -> Result[Int64, String] {
   Err("host CLOCK_MONOTONIC unavailable on non-native target")
 }
+
+///|
+pub fn read_host_file_string(path : String) -> Result[String, String] {
+  let _ = path
+  Err("host file reading unavailable on non-native target")
+}

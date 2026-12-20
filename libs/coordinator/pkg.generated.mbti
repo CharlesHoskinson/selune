@@ -169,6 +169,10 @@ pub fn parse_independent_stop_state_json(String) -> Result[IndependentStopState,
 
 pub fn parse_receipt_chain_json_array(String) -> Result[Array[Bytes], String]
 
+pub fn parse_stage2_assumptions_csv(String) -> Array[String]
+
+pub fn parse_stage2_nodes_json(String) -> Result[Array[PipelineObligationNode], String]
+
 pub fn parse_unified_cell_json(String) -> Result[UnifiedCell, String]
 
 pub fn parse_utc_iso8601_s(String) -> Result[Int64, String]
@@ -194,6 +198,8 @@ pub fn q13_median_odd_i64(Array[Int64]) -> Result[Int64, String]
 pub fn q13_p95_i64(Array[Int64]) -> Result[Int64, String]
 
 pub fn ram_budget_safe(Int32, Int32, Int32) -> Bool
+
+pub fn read_host_file_string(String) -> Result[String, String]
 
 pub fn receipt_ext_bool(@agentic_evidence.ReceiptV2, String) -> Bool?
 
@@ -270,6 +276,8 @@ pub fn verify_pipeline_check_gate_receipt(raw_json~ : String, live_tree~ : Strin
 pub fn verify_pipeline_gate_chain_bytes(Array[Bytes]) -> Result[Array[String], String]
 
 pub fn verify_production_calls_cited_kernels(Array[(String, String)], Array[String]) -> Array[CoordFinding]
+
+pub fn verify_stage2_link_cli(raw_receipt_json~ : String, nodes_json~ : String, release_target~ : String, expected_level_str~ : String, toolchain_digest~ : String, assumptions_csv~ : String, live_tree~ : String?, dirty_count~ : Int32?, require_clean~ : Bool, expected_method_name? : String, expected_backend? : String, expected_tool? : String) -> Result[Stage2LinkCliResult, String]
 
 pub fn verify_stage2_link_receipt_bytes(Bytes, Array[PipelineObligationNode], Stage2LinkExpectation) -> Result[Array[String], String]
 
@@ -800,6 +808,18 @@ pub(all) struct Stage2GateReport {
   excluded_assumptions : Array[String]
   l0_failed_rows : Array[String]
   floor_exceeded_rows : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stage2LinkCliResult {
+  receipt_sha256 : String
+  release_target : String
+  tree : String
+  evidence_level : String
+  stage2_graph_sha256 : String
+  excluded_assumptions : Array[String]
+  row_count : Int32
+  report : Stage2GateReport
 }
 
 #derive(Eq, @debug.Debug)

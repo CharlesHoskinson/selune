@@ -1319,11 +1319,14 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
       checker_digest=chk,
       toolchain_digest=tc,
       limits=q13_wb_limits(),
-      reads=[],
+      reads=[
+        { path: "release-link-graph", sha256: q13_wb_sha("9") },
+        { path: "stage2-release-link-graph", sha256: graph_dig },
+      ],
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=assumps,
-      issuer={ id: "lane-mars", role: @ev.BackendLane },
+      issuer={ id: "mars-release-linker", role: @ev.BackendLane },
       provenance={
         started_at: "2026-12-19T13:00:00Z",
         finished_at: "2026-12-19T13:00:02Z",
@@ -1334,22 +1337,54 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
       },
       extensions=[
         { key: "x-link.target", value: @ev.ExtString(target) },
+        { key: "x-link.verdict", value: @ev.ExtString("passed") },
         { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray(unsat) },
         { key: "x-link.leftover-premises", value: @ev.ExtStringArray(leftover) },
         { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
         { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+        { key: "x-release.target", value: @ev.ExtString(target) },
+        { key: "x-release.evidence-level", value: @ev.ExtString(level.as_str()) },
+        { key: "x-release.graph-sha256", value: @ev.ExtString(q13_wb_sha("9")) },
+        { key: "x-release.stage2-graph-sha256", value: @ev.ExtString(graph_dig) },
         {
-          key: "x-link.contract-digests",
+          key: "x-release.row-contract-digests",
           value: @ev.ExtStringArray(encode_stage2_contract_digests(digs)),
         },
-        { key: "x-link.graph-digest", value: @ev.ExtString(graph_dig) },
+        {
+          key: "x-release.expected-contracts",
+          value: @ev.ExtStringArray(encode_stage2_contract_digests(digs)),
+        },
+        {
+          key: "x-release.observed-contracts",
+          value: @ev.ExtStringArray(encode_stage2_contract_digests(digs)),
+        },
+        { key: "x-release.assumptions", value: @ev.ExtStringArray(assumps) },
       ],
     )
     .unwrap()
     .to_canonical_bytes()
   }
 
-  // 1. Arbitrary nonzero-tree receipt without expectation rejected
+  // 1. Positive FIRST: genuine MARS-format link receipt excludes GIVEN-ASSUMED-1 and passes Stage 2
+  let valid_raw = make_link_rcpt(
+    "REL-TARGET-1",
+    @ev.L3,
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    cdigs,
+    gdig,
+    "mars1",
+  )
+  let ok_rep = evaluate_stage2_gate(
+    nodes,
+    Some(valid_raw),
+    link_expectation=Some(exp),
+  ).unwrap()
+  assert_true(ok_rep.passed)
+  assert_eq(ok_rep.excluded_assumptions, ["GIVEN-ASSUMED-1"])
+
+  // 2. Negative: arbitrary nonzero-tree receipt without expectation rejected
   let bogus = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result=@ev.Passed,
@@ -1372,25 +1407,6 @@ test "W3-03: Stage 2 link receipt requires exact target, provenance, level, assu
   assert_true(
     evaluate_stage2_gate(nodes, Some(bogus.to_canonical_bytes())) is Err(_),
   )
-
-  // 2. Positive: exact matching link receipt excludes GIVEN-ASSUMED-1 and passes Stage 2
-  let valid_raw = make_link_rcpt(
-    "REL-TARGET-1",
-    @ev.L3,
-    ["GIVEN-ASSUMED-1"],
-    [],
-    [],
-    cdigs,
-    gdig,
-    "mars1",
-  )
-  let ok_rep = evaluate_stage2_gate(
-    nodes,
-    Some(valid_raw),
-    link_expectation=Some(exp),
-  ).unwrap()
-  assert_true(ok_rep.passed)
-  assert_eq(ok_rep.excluded_assumptions, ["GIVEN-ASSUMED-1"])
 
   // 3. Negative: mismatched target rejected
   let bad_target = make_link_rcpt(
@@ -2845,4 +2861,256 @@ test "W3-12: E2 tracks distinct (candidate_id, relevant_checker) once, validates
   assert_eq(stop_eval.applied, Some(StopSoundnessBlock))
   assert_false(stop_eval.holding_triggers.contains(StopDone))
   assert_false(stage4a_can_exit_done(0, st_3.soundness_ledger, st_3.used_backends))
+}
+
+///|
+test "W3-03 r3: Stage 2 verifies genuine unmodified MARS link-release receipt format and rejects mutations" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("c")
+  let chk = "sha256:" + q13_wb_sha("d")
+  let d1 = q13_wb_sha("1")
+  let d2 = q13_wb_sha("2")
+  let d3 = q13_wb_sha("3")
+  let d4 = q13_wb_sha("4")
+  let nodes : Array[PipelineObligationNode] = [
+    {
+      ..q13_wb_node("ALT-A", @ev.L3, @ev.L2),
+      contract_digest: d3,
+    },
+    {
+      ..q13_wb_node("ALT-B", @ev.L3, @ev.L2),
+      contract_digest: d4,
+    },
+    {
+      ..q13_wb_node(
+        "GIVEN-ASSUMED-1",
+        @ev.L0,
+        @ev.L1,
+        is_named_assumption=true,
+        verdict=@ev.Unknown,
+        obs_level=@ev.L0,
+      ),
+      contract_digest: d1,
+    },
+    {
+      ..q13_wb_node(
+        "OBL-CORE-1",
+        @ev.L3,
+        @ev.L2,
+        plain_uses=["GIVEN-ASSUMED-1"],
+        uses_any_groups=[["ALT-B", "ALT-A"]],
+      ),
+      contract_digest: d2,
+    },
+  ]
+  let cdigs : Array[(String, String)] = [
+    ("ALT-A", d3),
+    ("ALT-B", d4),
+    ("GIVEN-ASSUMED-1", d1),
+    ("OBL-CORE-1", d2),
+  ]
+  let exp : Stage2LinkExpectation = {
+    release_target: "REL-MARS-1",
+    tree_oid: tree,
+    toolchain_digest: tc,
+    expected_evidence_level: @ev.L3,
+    expected_named_assumptions: ["GIVEN-ASSUMED-1"],
+    expected_unsatisfied_paths: [],
+    expected_leftover_premises: [],
+    expected_contract_digests: cdigs,
+    expected_method_name: "release-path-link",
+    expected_backend: "mars-release-linker",
+    expected_tool: "mars1",
+  }
+  // Exact canonical Stage-2 graph digest matching libs/mars/src/checker/q11_contract_model.mbt
+  let canonical_s2_preimage = "domain=silverfire-stage2-release-link-graph/1\n" +
+    "target=REL-MARS-1\n" +
+    "node=ALT-A|" + d3 + "|fc0|na0|[]|[]\n" +
+    "node=ALT-B|" + d4 + "|fc0|na0|[]|[]\n" +
+    "node=GIVEN-ASSUMED-1|" + d1 + "|fc0|na1|[]|[]\n" +
+    "node=OBL-CORE-1|" + d2 + "|fc0|na0|[\"GIVEN-ASSUMED-1\"]|[\"[\\\"ALT-A\\\",\\\"ALT-B\\\"]\"]\n"
+  let expected_s2_sha = @ev.sha256_utf8_hex(canonical_s2_preimage)
+  assert_eq(compute_stage2_contract_graph_digest(nodes, "REL-MARS-1"), expected_s2_sha)
+
+  let make_mars_receipt = fn(
+    target : String,
+    rel_target : String,
+    level : @ev.EvidenceLevel,
+    rel_level : String,
+    assumps : Array[String],
+    ext_assumps : Array[String],
+    unsat : Array[String],
+    leftover : Array[String],
+    row_digs : Array[String],
+    exp_contracts : Array[String],
+    obs_contracts : Array[String],
+    s2_graph_sha : String,
+    method_name : String,
+    backend : String,
+    tool : String,
+  ) -> Bytes {
+    @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=level,
+      tree~,
+      dirty_count=0,
+      row=target,
+      method_name~,
+      backend~,
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=q13_wb_limits(),
+      reads=[
+        { path: "release-link-graph", sha256: q13_wb_sha("9") },
+        { path: "stage2-release-link-graph", sha256: s2_graph_sha },
+      ],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=assumps,
+      issuer={ id: "mars-release-linker", role: @ev.BackendLane },
+      provenance={
+        started_at: "2026-12-19T00:00:00Z",
+        finished_at: "2026-12-19T00:00:01Z",
+        exit_code: 0,
+        tool,
+        command: [tool, "link-release", target],
+        host: "local",
+      },
+      extensions=[
+        { key: "x-link.target", value: @ev.ExtString(target) },
+        { key: "x-link.verdict", value: @ev.ExtString("passed") },
+        { key: "x-link.unsatisfied-paths", value: @ev.ExtStringArray(unsat) },
+        { key: "x-link.leftover-premises", value: @ev.ExtStringArray(leftover) },
+        { key: "x-link.contract-digest-ok", value: @ev.ExtBool(true) },
+        { key: "x-link.soundness-gate-ok", value: @ev.ExtBool(true) },
+        { key: "x-release.target", value: @ev.ExtString(rel_target) },
+        { key: "x-release.evidence-level", value: @ev.ExtString(rel_level) },
+        { key: "x-release.graph-sha256", value: @ev.ExtString(q13_wb_sha("9")) },
+        { key: "x-release.stage2-graph-sha256", value: @ev.ExtString(s2_graph_sha) },
+        { key: "x-release.row-contract-digests", value: @ev.ExtStringArray(row_digs) },
+        { key: "x-release.expected-contracts", value: @ev.ExtStringArray(exp_contracts) },
+        { key: "x-release.observed-contracts", value: @ev.ExtStringArray(obs_contracts) },
+        { key: "x-release.assumptions", value: @ev.ExtStringArray(ext_assumps) },
+      ],
+    )
+    .unwrap()
+    .to_canonical_bytes()
+  }
+
+  let row_digs = encode_stage2_contract_digests(cdigs)
+  let sym_contracts = ["core::obl=" + d2]
+  let genuine_raw = make_mars_receipt(
+    "REL-MARS-1",
+    "REL-MARS-1",
+    @ev.L3,
+    "L3",
+    ["GIVEN-ASSUMED-1"],
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    row_digs,
+    sym_contracts,
+    sym_contracts,
+    expected_s2_sha,
+    "release-path-link",
+    "mars-release-linker",
+    "mars1",
+  )
+
+  // Genuine unmodified MARS link-release receipt MUST succeed first
+  let verified_assumps = verify_stage2_link_receipt_bytes(genuine_raw, nodes, exp).unwrap()
+  assert_eq(verified_assumps, ["GIVEN-ASSUMED-1"])
+  let s2_ok = evaluate_stage2_gate(nodes, Some(genuine_raw), link_expectation=Some(exp)).unwrap()
+  assert_true(s2_ok.passed)
+  assert_eq(s2_ok.excluded_assumptions, ["GIVEN-ASSUMED-1"])
+
+  // Mutate x-release.target -> MUST fail
+  let bad_rel_target = make_mars_receipt(
+    "REL-MARS-1",
+    "OTHER-TARGET",
+    @ev.L3,
+    "L3",
+    ["GIVEN-ASSUMED-1"],
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    row_digs,
+    sym_contracts,
+    sym_contracts,
+    expected_s2_sha,
+    "release-path-link",
+    "mars-release-linker",
+    "mars1",
+  )
+  assert_true(verify_stage2_link_receipt_bytes(bad_rel_target, nodes, exp) is Err(_))
+
+  // Mutate graph structure (reuse genuine receipt on modified graph with same contract digests) -> MUST fail
+  let alt_nodes : Array[PipelineObligationNode] = [
+    nodes[0],
+    nodes[1],
+    nodes[2],
+    { ..nodes[3], uses_any_groups: [["ALT-A", "ALT-C"]] },
+  ]
+  assert_true(verify_stage2_link_receipt_bytes(genuine_raw, alt_nodes, exp) is Err(_))
+
+  // Mutate x-release.assumptions (extra assumption) -> MUST fail
+  let extra_assump_raw = make_mars_receipt(
+    "REL-MARS-1",
+    "REL-MARS-1",
+    @ev.L3,
+    "L3",
+    ["GIVEN-ASSUMED-1"],
+    ["GIVEN-ASSUMED-1", "UNLISTED-ASSUMP"],
+    [],
+    [],
+    row_digs,
+    sym_contracts,
+    sym_contracts,
+    expected_s2_sha,
+    "release-path-link",
+    "mars-release-linker",
+    "mars1",
+  )
+  assert_true(verify_stage2_link_receipt_bytes(extra_assump_raw, nodes, exp) is Err(_))
+
+  // Mutate x-release.expected-contracts vs x-release.observed-contracts -> MUST fail
+  let bad_contracts = make_mars_receipt(
+    "REL-MARS-1",
+    "REL-MARS-1",
+    @ev.L3,
+    "L3",
+    ["GIVEN-ASSUMED-1"],
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    row_digs,
+    sym_contracts,
+    ["core::obl=" + q13_wb_sha("f")],
+    expected_s2_sha,
+    "release-path-link",
+    "mars-release-linker",
+    "mars1",
+  )
+  assert_true(verify_stage2_link_receipt_bytes(bad_contracts, nodes, exp) is Err(_))
+
+  // Mutate x-release.evidence-level -> MUST fail
+  let bad_rel_level = make_mars_receipt(
+    "REL-MARS-1",
+    "REL-MARS-1",
+    @ev.L3,
+    "L2",
+    ["GIVEN-ASSUMED-1"],
+    ["GIVEN-ASSUMED-1"],
+    [],
+    [],
+    row_digs,
+    sym_contracts,
+    sym_contracts,
+    expected_s2_sha,
+    "release-path-link",
+    "mars-release-linker",
+    "mars1",
+  )
+  assert_true(verify_stage2_link_receipt_bytes(bad_rel_level, nodes, exp) is Err(_))
 }

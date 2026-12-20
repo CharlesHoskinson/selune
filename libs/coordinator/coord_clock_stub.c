@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -250,4 +251,51 @@ int64_t selune_coord_monotonic_ns(void) {
     return -1;
   }
   return ((int64_t)ts.tv_sec) * 1000000000LL + (int64_t)ts.tv_nsec;
+}
+
+MOONBIT_FFI_EXPORT
+int64_t selune_coord_file_size(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  if (copy_cstr_checked(path_buf, path_len, path, sizeof(path)) != 0) {
+    return -1;
+  }
+  struct stat st;
+  if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+    return -1;
+  }
+  if (st.st_size < 0 || st.st_size > 16 * 1024 * 1024) {
+    return -1;
+  }
+  return (int64_t)st.st_size;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t selune_coord_read_file(
+    const uint8_t *path_buf, int32_t path_len, uint8_t *out_buf, int32_t out_cap) {
+  char path[PATH_MAX];
+  if (out_cap < 0 || copy_cstr_checked(path_buf, path_len, path, sizeof(path)) != 0) {
+    return -1;
+  }
+  int fd = open(path, O_RDONLY);
+  if (fd < 0) {
+    return -1;
+  }
+  int32_t total = 0;
+  while (total < out_cap) {
+    ssize_t r = read(fd, out_buf + total, (size_t)(out_cap - total));
+    if (r < 0) {
+      if (errno == EINTR) continue;
+      close(fd);
+      return -1;
+    }
+    if (r == 0) break;
+    total += (int32_t)r;
+  }
+  uint8_t extra = 0;
+  ssize_t more = read(fd, &extra, 1);
+  close(fd);
+  if (more > 0) {
+    return -2;
+  }
+  return total;
 }

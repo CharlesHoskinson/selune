@@ -38,7 +38,153 @@ pub fn cmd_cli_pipeline_check(
   expected_stage_opt? : String? = None,
   stop_state_json_opt? : String? = None,
   stop_state_file_opt? : String? = None,
+  stage2_link_receipt_file_opt? : String? = None,
+  stage2_link_receipt_json_opt? : String? = None,
+  stage2_nodes_file_opt? : String? = None,
+  stage2_nodes_json_opt? : String? = None,
+  stage2_target_opt? : String? = None,
+  stage2_level_opt? : String? = None,
+  stage2_toolchain_opt? : String? = None,
+  stage2_assumptions_opt? : String? = None,
+  stage2_method_opt? : String? = None,
+  stage2_backend_opt? : String? = None,
+  stage2_tool_opt? : String? = None,
 ) -> Result[Json, String] {
+  let has_stage2_mode = stage2_link_receipt_file_opt is Some(_) ||
+    stage2_link_receipt_json_opt is Some(_)
+  if has_stage2_mode {
+    if receipt_file_opt is Some(_) || receipt_json_opt is Some(_) {
+      return Err(
+        "Q13 pipeline-check cannot combine gate receipt flags with --stage2-link-receipt-file/--stage2-link-receipt-json",
+      )
+    }
+    let raw_s2_receipt = match
+      (stage2_link_receipt_file_opt, stage2_link_receipt_json_opt) {
+      (Some(_), Some(_)) =>
+        return Err(
+          "Q13 pipeline-check specify at most one of --stage2-link-receipt-file or --stage2-link-receipt-json",
+        )
+      (Some(fp), None) =>
+        @fs.read_file_to_string(fp) catch {
+          e =>
+            return Err(
+              "failed to read --stage2-link-receipt-file '" +
+              fp +
+              "': " +
+              @debug.to_string(e),
+            )
+        }
+      (None, Some(raw)) => raw
+      (None, None) => ""
+    }
+    let raw_s2_nodes = match (stage2_nodes_file_opt, stage2_nodes_json_opt) {
+      (Some(_), Some(_)) =>
+        return Err(
+          "Q13 pipeline-check specify at most one of --stage2-nodes-file or --stage2-nodes-json",
+        )
+      (Some(fp), None) =>
+        @fs.read_file_to_string(fp) catch {
+          e =>
+            return Err(
+              "failed to read --stage2-nodes-file '" +
+              fp +
+              "': " +
+              @debug.to_string(e),
+            )
+        }
+      (None, Some(raw)) => raw
+      (None, None) =>
+        return Err(
+          "Q13 pipeline-check Stage 2 link verification requires --stage2-nodes-json or --stage2-nodes-file",
+        )
+    }
+    let target = match stage2_target_opt {
+      Some(t) => t
+      None =>
+        return Err(
+          "Q13 pipeline-check Stage 2 link verification requires --stage2-target",
+        )
+    }
+    let level = match stage2_level_opt {
+      Some(l) => l
+      None =>
+        return Err(
+          "Q13 pipeline-check Stage 2 link verification requires --stage2-level",
+        )
+    }
+    let tc = match stage2_toolchain_opt {
+      Some(v) => v
+      None =>
+        return Err(
+          "Q13 pipeline-check Stage 2 link verification requires --stage2-toolchain",
+        )
+    }
+    let tree = match @coord.resolve_repo_tree_oid(repo) {
+      Ok(t) => t
+      Err(e) =>
+        return Err("Q13 pipeline-check failed to resolve HEAD^{tree}: " + e)
+    }
+    let dirty = match @coord.resolve_repo_dirty_count(repo) {
+      Ok(d) => d
+      Err(e) =>
+        if require_clean {
+          return Err(
+            "Q13 pipeline-check failed to check git status --porcelain: " + e,
+          )
+        } else {
+          0
+        }
+    }
+    let tree_ok = @ev.is_valid_nonzero_tree_sha(tree)
+    if !@cproofs.q13_cli_pipeline_gate_admissible(
+        tree_ok, require_clean, dirty, 1, 0,
+      ) {
+      return Err(
+        "Q13 pipeline-check Stage 2 gate failed (tree_ok=" +
+        tree_ok.to_string() +
+        ", require_clean=" +
+        require_clean.to_string() +
+        ", dirty=" +
+        dirty.to_string() +
+        ")",
+      )
+    }
+    let res = match
+      @coord.verify_stage2_link_cli(
+        raw_receipt_json=raw_s2_receipt,
+        nodes_json=raw_s2_nodes,
+        release_target=target,
+        expected_level_str=level,
+        toolchain_digest=tc,
+        assumptions_csv=stage2_assumptions_opt.unwrap_or(""),
+        live_tree=Some(tree),
+        dirty_count=Some(dirty),
+        require_clean~,
+        expected_method_name=stage2_method_opt.unwrap_or("release-path-link"),
+        expected_backend=stage2_backend_opt.unwrap_or("mars-release-linker"),
+        expected_tool=stage2_tool_opt.unwrap_or("mars1"),
+      ) {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    return Ok(
+      jobj([
+        ("ok", jbool(true)),
+        ("execution_mode", jstr("stage2-link-verification")),
+        ("result", jstr("passed")),
+        ("receipt_sha256", jstr(res.receipt_sha256)),
+        ("release_target", jstr(res.release_target)),
+        ("tree", jstr(res.tree)),
+        ("evidence_level", jstr(res.evidence_level)),
+        ("stage2_graph_sha256", jstr(res.stage2_graph_sha256)),
+        (
+          "excluded_assumptions",
+          Json::array(res.excluded_assumptions.map(jstr)),
+        ),
+        ("row_count", Json::number(res.row_count.to_double())),
+      ]),
+    )
+  }
   let raw_receipt_opt : String? = match (receipt_file_opt, receipt_json_opt) {
     (Some(fp), _) => {
       let raw = @fs.read_file_to_string(fp) catch {
