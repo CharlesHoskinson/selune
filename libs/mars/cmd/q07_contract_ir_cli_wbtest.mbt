@@ -374,11 +374,18 @@ test "W3-07 CLI: qualified MoonBit Foo::a/Foo::b, @dep populated, and spoofed Ja
   @fs.write_string_to_file(p_spoof, "export fn sfj_k1_fp_mul() { }\n") catch {
     _ => fail("write spoof failed")
   }
+  let git_out = tmp + "/git.out"
+  let git_err = tmp + "/git.err"
+  assert_eq(host_run_cmd(["git", "init", "-q"], tmp, [], git_out, git_err), 0)
+  ignore(host_run_cmd(["git", "config", "user.name", "Test"], tmp, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "config", "user.email", "test@example.com"], tmp, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "add", "qual.mbt", "caller.mbt", "spoof.jazz"], tmp, [], git_out, git_err))
+  assert_eq(host_run_cmd(["git", "commit", "-q", "-m", "fixtures"], tmp, [], git_out, git_err), 0)
 
   // Example 1: Foo::a and Foo::b emit distinct qualified identities & goal aliases
   let (rc_q, out_q) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--source", p_qual, "--language", "moonbit",
-    "--repo-root", "../..", "--format", "json",
+    "--repo-root", tmp, "--format", "json",
   ])
   if rc_q != 0 {
     host_rm_rf(tmp)
@@ -392,7 +399,7 @@ test "W3-07 CLI: qualified MoonBit Foo::a/Foo::b, @dep populated, and spoofed Ja
   // Example 2: @dep populates dependencies[]
   let (rc_d, out_d) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--source", p_dep, "--language", "moonbit",
-    "--repo-root", "../..", "--format", "json",
+    "--repo-root", tmp, "--format", "json",
   ])
   if rc_d != 0 {
     host_rm_rf(tmp)
@@ -406,7 +413,7 @@ test "W3-07 CLI: qualified MoonBit Foo::a/Foo::b, @dep populated, and spoofed Ja
   let (rc_s, out_s) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--source", p_spoof, "--language", "jasmin",
     "--ffi-contracts", "../crypto_jasmin/ffi_contracts.json", "--repo-root",
-    "../..", "--format", "json",
+    tmp, "--format", "json",
   ])
   assert_eq(rc_s, 1)
   assert_true(out_s.contains("\"verdict\":\"failed\""))
@@ -421,7 +428,9 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
     Some(p) => p
     None => fail("host_mkdtemp failed")
   }
-  let p_src = tmp + "/sample.mbt"
+  let p_repo = tmp + "/repo"
+  assert_true(host_mkdir_p(p_repo))
+  let p_src = p_repo + "/sample.mbt"
   let p_row = tmp + "/row.json"
   let p_bad_tree_row = tmp + "/bad_tree_row.json"
   let p_goal = tmp + "/goal.json"
@@ -432,21 +441,28 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
   ) catch {
     _ => fail("write sample.mbt failed")
   }
+  let git_out = tmp + "/git.out"
+  let git_err = tmp + "/git.err"
+  assert_eq(host_run_cmd(["git", "init", "-q"], p_repo, [], git_out, git_err), 0)
+  ignore(host_run_cmd(["git", "config", "user.name", "Test"], p_repo, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "config", "user.email", "test@example.com"], p_repo, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "add", "sample.mbt"], p_repo, [], git_out, git_err))
+  assert_eq(host_run_cmd(["git", "commit", "-q", "-m", "track sample"], p_repo, [], git_out, git_err), 0)
 
-  // Emit live-tree row from real source
+  // Emit live-tree row from real tracked source
   let (rc_emit, out_emit) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--source", p_src, "--language", "moonbit",
-    "--repo-root", "../..", "--emit-out", p_row, "--format", "json",
+    "--repo-root", p_repo, "--emit-out", p_row, "--format", "json",
   ])
   if rc_emit != 0 {
     host_rm_rf(tmp)
     fail("emit row failed: " + out_emit)
   }
 
-  // Live-tree row validates cleanly against --repo-root ../.. and --source p_src
+  // Live-tree row validates cleanly against --repo-root p_repo and --source p_src
   let (rc_ok, out_ok) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--row", p_row, "--source", p_src,
-    "--repo-root", "../..", "--format", "json",
+    "--repo-root", p_repo, "--format", "json",
   ])
   if rc_ok != 0 {
     host_rm_rf(tmp)
@@ -466,7 +482,7 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
   }
   let (rc_bt, out_bt) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--row", p_bad_tree_row, "--repo-root",
-    "../..", "--format", "json",
+    p_repo, "--format", "json",
   ])
   assert_eq(rc_bt, 1)
   assert_true(out_bt.contains("\"verdict\":\"failed\""))
@@ -475,7 +491,7 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
   // Project live goal and tamper to weakened goal keeping strings only in comments with refreshed check digests
   let (rc_pg, out_pg) = exec_mars_inproc([
     "mars1", "project-contract-goal", "--row", p_row, "--source", p_src,
-    "--backend", "lean4", "--repo-root", "../..", "--output", p_goal,
+    "--backend", "lean4", "--repo-root", p_repo, "--output", p_goal,
     "--format", "json",
   ])
   if rc_pg != 0 {
@@ -510,7 +526,7 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
   }
   let (rc_wg, out_wg) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--row", p_row, "--projected", p_weak_goal,
-    "--repo-root", "../..", "--format", "json",
+    "--repo-root", p_repo, "--format", "json",
   ])
   assert_eq(rc_wg, 1)
   assert_true(out_wg.contains("\"verdict\":\"failed\""))
@@ -524,29 +540,27 @@ test "W3-07 r3 CLI: check-contract-ir rejects conflicting @foreign-contract anno
     Some(p) => p
     None => fail("host_mkdtemp failed")
   }
-  let jazz_dir = tmp + "/libs/crypto_jasmin/jazz/x86_64"
+  let repo_dir = tmp + "/repo"
+  let jazz_dir = repo_dir + "/libs/crypto_jasmin/jazz/x86_64"
   assert_true(host_mkdir_p(jazz_dir))
   let jazz_path = jazz_dir + "/secp256k1_fp.jazz"
-  let ffi_path = tmp + "/ffi_contracts.json"
-  let real_ffi = @fs.read_file_to_string("../crypto_jasmin/ffi_contracts.json") catch {
-    _ => fail("read real ffi_contracts.json")
-  }
-  let adapted_ffi = real_ffi.replace(
-    old="libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
-    new=jazz_path,
-  )
-  @fs.write_string_to_file(ffi_path, adapted_ffi) catch {
-    _ => fail("write adapted ffi")
-  }
+  let ffi_path = "../crypto_jasmin/ffi_contracts.json"
+  let git_out = tmp + "/git.out"
+  let git_err = tmp + "/git.err"
   let bad_jazz =
     #|// @foreign-contract fc.UNRELATED
     #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }
   @fs.write_string_to_file(jazz_path, bad_jazz) catch {
     _ => fail("write bad_jazz")
   }
+  assert_eq(host_run_cmd(["git", "init", "-q"], repo_dir, [], git_out, git_err), 0)
+  ignore(host_run_cmd(["git", "config", "user.name", "Test"], repo_dir, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "config", "user.email", "test@example.com"], repo_dir, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "add", "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz"], repo_dir, [], git_out, git_err))
+  assert_eq(host_run_cmd(["git", "commit", "-q", "-m", "bad jazz"], repo_dir, [], git_out, git_err), 0)
   let (rc_bad, out_bad) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--source", jazz_path, "--language", "jasmin",
-    "--ffi-contracts", ffi_path, "--repo-root", "../..", "--format", "json",
+    "--ffi-contracts", ffi_path, "--repo-root", repo_dir, "--format", "json",
   ])
   assert_eq(rc_bad, 1)
   assert_true(
@@ -561,9 +575,11 @@ test "W3-07 r3 CLI: check-contract-ir rejects conflicting @foreign-contract anno
   @fs.write_string_to_file(jazz_path, ok_jazz) catch {
     _ => fail("write ok_jazz")
   }
+  ignore(host_run_cmd(["git", "add", "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz"], repo_dir, [], git_out, git_err))
+  assert_eq(host_run_cmd(["git", "commit", "-q", "-m", "ok jazz"], repo_dir, [], git_out, git_err), 0)
   let (rc_ok, out_ok) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--source", jazz_path, "--language", "jasmin",
-    "--ffi-contracts", ffi_path, "--repo-root", "../..", "--format", "json",
+    "--ffi-contracts", ffi_path, "--repo-root", repo_dir, "--format", "json",
   ])
   if rc_ok != 0 {
     host_rm_rf(tmp)
@@ -671,13 +687,13 @@ test "W3-08 r3 CLI: default live repo resolution and live declaration binding wi
   assert_true(out_4.contains("\"mode\":\"offline-structural-only\""))
   assert_true(out_4.contains("\"release_eligible\":false"))
 
-  // 5. Empty --source file MUST NOT skip live declaration comparison -> FAILS (rc=1, missing-live-declaration)!
+  // 5. Outside empty --source file MUST fail with Q07[source-outside-repo] (never skip live declaration check)!
   let (rc_5, out_5) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--row", p_row, "--source", p_empty_src,
     "--format", "json",
   ])
   assert_eq(rc_5, 1)
-  assert_true(out_5.contains("Q07[missing-live-declaration]"))
+  assert_true(out_5.contains("Q07[source-outside-repo]"))
 
   // 6. project-contract-goal --row <40-b tree> WITHOUT --repo-root -> FAILS (rc=1, tree-oid-mismatch)!
   let (rc_6, out_6) = exec_mars_inproc([
@@ -697,5 +713,247 @@ test "W3-08 r3 CLI: default live repo resolution and live declaration binding wi
     fail("W3-08 default live project-contract-goal failed: " + out_7)
   }
   assert_true(out_7.contains("\"schema\":\"silverfire-prover-goal/1\""))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W3-08 fu CLI: reject outside/fd/symlink/untracked --source in live check-contract-ir and project-contract-goal, accept tracked in-repo source with --require-clean, and keep offline mode release_eligible=false" {
+  let tmp = match host_mkdtemp("mars-w308-fu-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let git_out = tmp + "/git.out"
+  let git_err = tmp + "/git.err"
+
+  // Create a clean temporary git repo containing tracked libs/formal_bridge/proofs/kernel.mbt
+  let clean_repo = tmp + "/clean_repo"
+  assert_true(host_mkdir_p(clean_repo + "/libs/formal_bridge/proofs"))
+  let real_kernel = @fs.read_file_to_string("../formal_bridge/proofs/kernel.mbt") catch {
+    _ => fail("read real kernel.mbt")
+  }
+  let tracked_kernel = clean_repo + "/libs/formal_bridge/proofs/kernel.mbt"
+  @fs.write_string_to_file(tracked_kernel, real_kernel) catch {
+    _ => fail("write tracked kernel.mbt")
+  }
+  assert_eq(host_run_cmd(["git", "init", "-q"], clean_repo, [], git_out, git_err), 0)
+  ignore(host_run_cmd(["git", "config", "user.name", "Test"], clean_repo, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "config", "user.email", "test@example.com"], clean_repo, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "add", "libs/formal_bridge/proofs/kernel.mbt"], clean_repo, [], git_out, git_err))
+  assert_eq(host_run_cmd(["git", "commit", "-q", "-m", "track kernel"], clean_repo, [], git_out, git_err), 0)
+
+  let (_, clean_tree, clean_dirty) = match
+    q07_cli_resolve_and_verify_git(clean_repo, "", None, true) {
+    Ok(v) => v
+    Err(e) => fail("clean_repo git resolve failed: " + e)
+  }
+  assert_eq(clean_dirty, 0)
+
+  // Outside source file in /tmp (NOT inside clean_repo)
+  let outside_src = tmp + "/outside.mbt"
+  let outside_body =
+    #|/// @requires x >= 0
+    #|/// @ensures res == x + 1
+    #|pub fn outside_forged(x : Int) -> Int { x + 1 }
+    #|
+  @fs.write_string_to_file(outside_src, outside_body) catch {
+    _ => fail("write outside.mbt")
+  }
+  // Build a structurally valid row matching outside_src and clean_repo's live HEAD^{tree}
+  let reg = @checker.q07_default_release_language_adapter_registry().unwrap()
+  let outside_rows = reg.parse_contract_rows(
+    "moonbit", outside_src, outside_body, clean_tree,
+  ).unwrap()
+  let p_outside_row = tmp + "/outside_row.json"
+  @fs.write_string_to_file(p_outside_row, outside_rows[0].to_canonical_json()) catch {
+    _ => fail("write outside_row")
+  }
+  // Also build a row generated for an anonymous /proc/self/fd/5 source path
+  let fd_rows = reg.parse_contract_rows(
+    "moonbit", "/proc/self/fd/5", outside_body, clean_tree,
+  ).unwrap()
+  let p_fd_row = tmp + "/fd_row.json"
+  @fs.write_string_to_file(p_fd_row, fd_rows[0].to_canonical_json()) catch {
+    _ => fail("write fd_row")
+  }
+
+  // 1. Astra exact bypass: check-contract-ir --source <outside> --row <outside_row> --require-clean -> MUST FAIL (Q07[source-outside-repo])!
+  let (rc_out_row, out_out_row) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", outside_src, "--row",
+    p_outside_row, "--repo-root", clean_repo, "--require-clean", "--format",
+    "json",
+  ])
+  assert_eq(rc_out_row, 1)
+  assert_true(out_out_row.contains("Q07[source-outside-repo]"))
+  assert_true(out_out_row.contains("\"release_eligible\":false"))
+
+  // 2. Astra exact bypass: /proc/self/fd/5 and /proc/self/fd/0 --source with --row and --require-clean -> MUST FAIL (Q07[source-outside-repo])!
+  let (rc_fd_row, out_fd_row) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", "/proc/self/fd/5", "--row",
+    p_fd_row, "--repo-root", clean_repo, "--require-clean", "--format", "json",
+  ])
+  assert_eq(rc_fd_row, 1)
+  assert_true(out_fd_row.contains("Q07[source-outside-repo]"))
+
+  let (rc_fd0_row, out_fd0_row) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", "/proc/self/fd/0", "--row",
+    p_fd_row, "--repo-root", clean_repo, "--require-clean", "--format", "json",
+  ])
+  assert_eq(rc_fd0_row, 1)
+  assert_true(out_fd0_row.contains("Q07[source-outside-repo]"))
+
+  // 3. Mode 3 emit on outside source without --offline-structural-only -> MUST FAIL (Q07[source-outside-repo])!
+  let (rc_emit_out, out_emit_out) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", outside_src, "--language",
+    "moonbit", "--repo-root", clean_repo, "--require-clean", "--format", "json",
+  ])
+  assert_eq(rc_emit_out, 1)
+  assert_true(out_emit_out.contains("Q07[source-outside-repo]"))
+
+  // 4. project-contract-goal on outside source (--row + --source AND --source only) -> MUST FAIL (Q07[source-outside-repo])!
+  let (rc_proj_row, out_proj_row) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--source", outside_src, "--row",
+    p_outside_row, "--backend", "lean4", "--repo-root", clean_repo,
+    "--require-clean", "--format", "json",
+  ])
+  assert_eq(rc_proj_row, 1)
+  assert_true(out_proj_row.contains("Q07[source-outside-repo]"))
+
+  let (rc_proj_src, out_proj_src) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--source", outside_src, "--language",
+    "moonbit", "--backend", "lean4", "--repo-root", clean_repo,
+    "--require-clean", "--format", "json",
+  ])
+  assert_eq(rc_proj_src, 1)
+  assert_true(out_proj_src.contains("Q07[source-outside-repo]"))
+
+  // 5. Escaping symlink inside repo pointing to /tmp/outside.mbt -> MUST FAIL (Q07[source-outside-repo])!
+  let escape_link = clean_repo + "/escape_link.mbt"
+  assert_eq(
+    host_run_cmd(["ln", "-s", outside_src, escape_link], clean_repo, [], git_out, git_err),
+    0,
+  )
+  let (rc_sym, out_sym) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", escape_link, "--language",
+    "moonbit", "--repo-root", clean_repo, "--format", "json",
+  ])
+  assert_eq(rc_sym, 1)
+  assert_true(out_sym.contains("Q07[source-outside-repo]"))
+  assert_eq(host_run_cmd(["rm", "-f", escape_link], clean_repo, [], git_out, git_err), 0)
+
+  // 6. Untracked file inside repo -> MUST FAIL (Q07[source-untracked-in-tree])!
+  let untracked_src = clean_repo + "/untracked_local.mbt"
+  @fs.write_string_to_file(untracked_src, outside_body) catch {
+    _ => fail("write untracked_local.mbt")
+  }
+  let untrk_rows = reg.parse_contract_rows(
+    "moonbit", "untracked_local.mbt", outside_body, clean_tree,
+  ).unwrap()
+  let p_untrk_row = tmp + "/untrk_row.json"
+  @fs.write_string_to_file(p_untrk_row, untrk_rows[0].to_canonical_json()) catch {
+    _ => fail("write untrk_row")
+  }
+  let (rc_untrk_emit, out_untrk_emit) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", untracked_src, "--language",
+    "moonbit", "--repo-root", clean_repo, "--format", "json",
+  ])
+  assert_eq(rc_untrk_emit, 1)
+  assert_true(out_untrk_emit.contains("Q07[source-untracked-in-tree]"))
+
+  let (rc_untrk_row, out_untrk_row) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", untracked_src, "--row",
+    p_untrk_row, "--repo-root", clean_repo, "--format", "json",
+  ])
+  assert_eq(rc_untrk_row, 1)
+  assert_true(out_untrk_row.contains("Q07[source-untracked-in-tree]"))
+  assert_eq(host_run_cmd(["rm", "-f", untracked_src], clean_repo, [], git_out, git_err), 0)
+
+  // 7. Offline mode on outside source -> emits mode=offline-structural-only, release_eligible=false!
+  let (rc_off, out_off) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", outside_src, "--language",
+    "moonbit", "--offline-structural-only", "--repo-root", clean_repo,
+    "--format", "json",
+  ])
+  if rc_off != 0 {
+    host_rm_rf(tmp)
+    fail("W3-08 offline --source failed: " + out_off)
+  }
+  assert_true(out_off.contains("\"mode\":\"offline-structural-only\""))
+  assert_true(out_off.contains("\"release_eligible\":false"))
+
+  // 8. Genuine tracked libs/formal_bridge/proofs/kernel.mbt with --source + --row + --require-clean -> PASSES (release_eligible=true)!
+  let p_kernel_rows = tmp + "/kernel_rows.json"
+  let p_kernel_row = tmp + "/kernel_row.json"
+  let (rc_k_emit, out_k_emit) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", tracked_kernel, "--language",
+    "moonbit", "--repo-root", clean_repo, "--require-clean", "--emit-out",
+    p_kernel_rows, "--format", "json",
+  ])
+  if rc_k_emit != 0 {
+    host_rm_rf(tmp)
+    fail("W3-08 tracked kernel emit failed: " + out_k_emit)
+  }
+  assert_true(out_k_emit.contains("\"release_eligible\":true"))
+  let raw_k_arr = @fs.read_file_to_string(p_kernel_rows) catch {
+    _ => fail("read kernel_rows")
+  }
+  let first_k_row = match @json.parse(raw_k_arr) {
+    Array(xs) => xs[0].stringify()
+    other => other.stringify()
+  }
+  @fs.write_string_to_file(p_kernel_row, first_k_row) catch {
+    _ => fail("write kernel_row")
+  }
+  let (rc_k_ok, out_k_ok) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", tracked_kernel, "--row",
+    p_kernel_row, "--repo-root", clean_repo, "--require-clean", "--format",
+    "json",
+  ])
+  if rc_k_ok != 0 {
+    host_rm_rf(tmp)
+    fail("W3-08 tracked kernel live verify failed: " + out_k_ok)
+  }
+  assert_true(out_k_ok.contains("\"ok\":true"))
+  assert_true(out_k_ok.contains("\"release_eligible\":true"))
+
+  // Also verify project-contract-goal on tracked kernel.mbt with --source + --row + --require-clean -> PASSES!
+  let (rc_kp_ok, out_kp_ok) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--source", tracked_kernel, "--row",
+    p_kernel_row, "--backend", "lean4", "--repo-root", clean_repo,
+    "--require-clean", "--format", "json",
+  ])
+  if rc_kp_ok != 0 {
+    host_rm_rf(tmp)
+    fail("W3-08 tracked kernel project-contract-goal failed: " + out_kp_ok)
+  }
+  assert_true(out_kp_ok.contains("\"schema\":\"silverfire-prover-goal/1\""))
+
+  // 9. Uncommitted working-tree edit to tracked kernel.mbt CANNOT forge a live declaration under HEAD^{tree}!
+  let modified_kernel = real_kernel +
+    "\n/// @ensures res == 42\npub fn uncommitted_forged() -> Int { 42 }\n"
+  @fs.write_string_to_file(tracked_kernel, modified_kernel) catch {
+    _ => fail("write modified kernel")
+  }
+  let mod_rows = reg.parse_contract_rows(
+    "moonbit", "libs/formal_bridge/proofs/kernel.mbt", modified_kernel,
+    clean_tree,
+  ).unwrap()
+  let mut forged_uncomm_json = ""
+  for mr in mod_rows {
+    if mr.symbol == "uncommitted_forged" {
+      forged_uncomm_json = mr.to_canonical_json()
+      break
+    }
+  }
+  assert_true(forged_uncomm_json != "")
+  let p_uncomm_row = tmp + "/uncomm_row.json"
+  @fs.write_string_to_file(p_uncomm_row, forged_uncomm_json) catch {
+    _ => fail("write uncomm_row")
+  }
+  let (rc_uncomm, out_uncomm) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", tracked_kernel, "--row",
+    p_uncomm_row, "--repo-root", clean_repo, "--format", "json",
+  ])
+  assert_eq(rc_uncomm, 1)
+  assert_true(out_uncomm.contains("Q07[missing-live-declaration]"))
   host_rm_rf(tmp)
 }

@@ -156,6 +156,139 @@ fn q07_cli_json_str_arr(items : Array[String]) -> String {
 }
 
 ///|
+/// W3-08: Resolve a source path strictly inside the active git repository
+/// (`realpath(live_root) + "/"`), verify it is tracked in BOTH the git index
+/// (`git ls-files --error-unmatch`) AND the committed HEAD tree
+/// (`git cat-file -e HEAD:<rel>`), and read its bytes directly from the active
+/// git tree (`git cat-file blob HEAD:<rel>`).
+/// Blocks `/proc/self/fd/*`, `/dev/fd/*`, `/tmp/*`, escaping symlinks
+/// (`Q07[source-outside-repo]`), and untracked files (`Q07[source-untracked-in-tree]`).
+fn q07_cli_resolve_tracked_repo_source(
+  live_root : String,
+  source_path : String,
+) -> Result[(String, String), String] {
+  let raw_src = trim_str(source_path)
+  if raw_src == "" ||
+    raw_src.has_prefix("/proc/") ||
+    raw_src.has_prefix("/dev/fd/") ||
+    raw_src == "/dev/stdin" {
+    return Err(
+      "Q07[source-outside-repo]: source '" +
+      source_path +
+      "' is a pseudo-fd or empty path outside active repository '" +
+      live_root +
+      "'",
+    )
+  }
+  let real_root = host_realpath(live_root)
+  let real_src = host_realpath(raw_src)
+  if real_root == "" || real_src == "" {
+    return Err(
+      "Q07[source-outside-repo]: source '" +
+      source_path +
+      "' cannot be resolved inside active repository '" +
+      live_root +
+      "'",
+    )
+  }
+  let prefix = if real_root.has_suffix("/") {
+    real_root
+  } else {
+    real_root + "/"
+  }
+  if !real_src.has_prefix(prefix) {
+    return Err(
+      "Q07[source-outside-repo]: source '" +
+      source_path +
+      "' (resolved '" +
+      real_src +
+      "') is outside active repository '" +
+      real_root +
+      "'",
+    )
+  }
+  let rel_path = real_src[prefix.length():real_src.length()].to_owned()
+  if rel_path == "" ||
+    rel_path.has_prefix("/") ||
+    rel_path.contains("..") ||
+    rel_path == ".git" ||
+    rel_path.has_prefix(".git/") {
+    return Err(
+      "Q07[source-outside-repo]: invalid repository-relative source path '" +
+      rel_path +
+      "'",
+    )
+  }
+  let (rc_ls, _, _) = run_capture(
+    ["git", "-C", real_root, "ls-files", "--error-unmatch", "--", rel_path],
+    "",
+    [],
+  )
+  if rc_ls != 0 {
+    return Err(
+      "Q07[source-untracked-in-tree]: source '" +
+      rel_path +
+      "' is not tracked in git index of '" +
+      real_root +
+      "'",
+    )
+  }
+  let (rc_cat, _, _) = run_capture(
+    ["git", "-C", real_root, "cat-file", "-e", "HEAD:" + rel_path],
+    "",
+    [],
+  )
+  if rc_cat != 0 {
+    return Err(
+      "Q07[source-untracked-in-tree]: source '" +
+      rel_path +
+      "' is not present in HEAD tree of '" +
+      real_root +
+      "'",
+    )
+  }
+  let (rc_blob, blob_bytes, blob_err) = run_capture(
+    ["git", "-C", real_root, "cat-file", "blob", "HEAD:" + rel_path],
+    "",
+    [],
+  )
+  if rc_blob != 0 {
+    return Err(
+      "Q07[source-untracked-in-tree]: failed reading HEAD:" +
+      rel_path +
+      ": " +
+      trim_str(blob_err),
+    )
+  }
+  Ok((rel_path, bytes_to_string_lossy(blob_bytes)))
+}
+
+///|
+fn q07_cli_resolve_git_for_source(
+  repo_root_arg : String,
+  source_path : String,
+  tree_override : String,
+  dirty_override : Int?,
+  require_clean : Bool,
+) -> Result[(String, String, Int), String] {
+  if repo_root_arg != "" {
+    return q07_cli_resolve_and_verify_git(
+      repo_root_arg, tree_override, dirty_override, require_clean,
+    )
+  }
+  match
+    q07_cli_resolve_and_verify_git(
+      source_path, tree_override, dirty_override, require_clean,
+    ) {
+    Ok(v) => Ok(v)
+    Err(_) =>
+      q07_cli_resolve_and_verify_git(
+        ".", tree_override, dirty_override, require_clean,
+      )
+  }
+}
+
+///|
 fn q07_cli_error_json(
   cmd : String,
   code : String,
@@ -163,7 +296,7 @@ fn q07_cli_error_json(
 ) -> String {
   "{\"command\":" +
   t10_json_escape(cmd) +
-  ",\"ok\":false,\"verdict\":\"failed\",\"error_code\":" +
+  ",\"ok\":false,\"release_eligible\":false,\"verdict\":\"failed\",\"error_code\":" +
   t10_json_escape(code) +
   ",\"reasons\":[" +
   t10_json_escape(detail) +
@@ -205,8 +338,23 @@ fn q07_cli_verify_row_against_live_source(
   explicit_lang : String,
   explicit_ffi_path : String,
 ) -> Result[Unit, String] {
-  let effective_source_path = if explicit_source_path != "" {
-    explicit_source_path
+  let (canon_src, src_text) = if explicit_source_path != "" {
+    match q07_cli_resolve_tracked_repo_source(live_root, explicit_source_path) {
+      Err(e) => return Err(e)
+      Ok((rel_path, head_text)) => {
+        let row_mp = trim_str(row.module_path)
+        if row_mp == "" || rel_path != row_mp {
+          return Err(
+            "Q07[source-declaration-mismatch]: --source '" +
+            rel_path +
+            "' does not match row module_path '" +
+            row.module_path +
+            "'",
+          )
+        }
+        (rel_path, head_text)
+      }
+    }
   } else {
     let mp = trim_str(row.module_path)
     if mp == "" || mp.has_prefix("/") || mp.contains("..") {
@@ -218,32 +366,26 @@ fn q07_cli_verify_row_against_live_source(
         "'",
       )
     }
-    q07_cli_join_path(live_root, mp)
-  }
-  let exists = @fs.is_file(effective_source_path) catch { _ => false }
-  if !exists {
-    return Err(
-      "Q07[missing-live-declaration]: live source '" +
-      effective_source_path +
-      "' not found in active repository for row '" +
-      row.id +
-      "'",
-    )
-  }
-  let src_text = @fs.read_file_to_string(effective_source_path) catch {
-    _ =>
+    let joined = q07_cli_join_path(live_root, mp)
+    let exists = @fs.is_file(joined) catch { _ => false }
+    if !exists {
       return Err(
-        "Q07[missing-live-declaration]: cannot read live source '" +
-        effective_source_path +
-        "' for row '" +
+        "Q07[missing-live-declaration]: live source '" +
+        joined +
+        "' not found in active repository for row '" +
         row.id +
         "'",
       )
+    }
+    match q07_cli_resolve_tracked_repo_source(live_root, joined) {
+      Err(e) => return Err(e)
+      Ok((rel_path, head_text)) => (rel_path, head_text)
+    }
   }
   if trim_str(src_text) == "" {
     return Err(
       "Q07[missing-live-declaration]: live source '" +
-      effective_source_path +
+      canon_src +
       "' is empty for row '" +
       row.id +
       "'",
@@ -279,9 +421,6 @@ fn q07_cli_verify_row_against_live_source(
     Ok(r) => r
     Err(e) => return Err("source-adapter-error: " + e.to_string())
   }
-  let canon_src = q07_cli_canonical_source_path(
-    live_root, effective_source_path,
-  )
   let parsed_rows = match
     reg.parse_contract_rows(lang, canon_src, src_text, live_tree) {
     Ok(rs) => rs
@@ -310,12 +449,13 @@ fn q07_cli_verify_row_against_live_source(
         "' symbol '" +
         row.symbol +
         "' not found in live source '" +
-        effective_source_path +
+        canon_src +
         "'",
       )
     Some(pr) =>
       if pr.id != row.id ||
         pr.symbol != row.symbol ||
+        pr.module_path != row.module_path ||
         pr.interface_digest != row.interface_digest ||
         pr.contract_digest != row.contract_digest ||
         pr.source_digest != row.source_digest ||
@@ -324,7 +464,7 @@ fn q07_cli_verify_row_against_live_source(
           "Q07[source-declaration-mismatch]: row '" +
           row.id +
           "' contradicts independently parsed live declaration from '" +
-          effective_source_path +
+          canon_src +
           "'",
         )
       } else {
@@ -568,45 +708,90 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
     return (if ok { 0 } else { 1 }, out)
   }
 
-  // Mode 3: Parse real source file through LanguageAdapterRegistry (Q07-02/03/04/05/09)
+  // Mode 3: Parse real source file through LanguageAdapterRegistry (Q07-02/03/04/05/09, W3-08)
   if source_path != "" && row_path == "" {
     if language == "" {
       return (2, "error: --source requires --language <moonbit|jasmin>")
     }
-    let hint_dir = if repo_root_arg != "" { repo_root_arg } else { source_path }
-    let (live_root, live_tree, live_dirty) = match
-      q07_cli_resolve_and_verify_git(
-        hint_dir, tree_override, dirty_override, require_clean,
-      ) {
-      Ok(v) => v
-      Err(e) =>
-        return (
-          2,
-          if json_mode {
-            q07_cli_error_json("check-contract-ir", "git-workspace-error", e)
+    let (live_root, live_tree, live_dirty, canon_source_path, src_text) = if !offline_structural_only {
+      let (lr, lt, ld) = match
+        q07_cli_resolve_git_for_source(
+          repo_root_arg, source_path, tree_override, dirty_override, require_clean,
+        ) {
+        Ok(v) => v
+        Err(e) =>
+          return (
+            2,
+            if json_mode {
+              q07_cli_error_json("check-contract-ir", "git-workspace-error", e)
+            } else {
+              "verdict: failed\n" + e
+            },
+          )
+      }
+      let (rel_path, head_text) = match
+        q07_cli_resolve_tracked_repo_source(lr, source_path) {
+        Ok(v) => v
+        Err(e) => {
+          let err_code = if e.contains("source-outside-repo") {
+            "source-outside-repo"
           } else {
-            "verdict: failed\n" + e
-          },
-        )
-    }
-    let canon_source_path = q07_cli_canonical_source_path(
-      live_root, source_path,
-    )
-    let src_text = @fs.read_file_to_string(source_path) catch {
-      _ =>
-        return (
-          2,
-          if json_mode {
-            q07_cli_error_json(
-              "check-contract-ir",
-              "io-error",
-              "cannot read --source '" + source_path + "'",
+            "source-untracked-in-tree"
+          }
+          return (
+            1,
+            if json_mode {
+              q07_cli_error_json("check-contract-ir", err_code, e)
+            } else {
+              "verdict: failed\n" + e
+            },
+          )
+        }
+      }
+      (lr, lt, ld, rel_path, head_text)
+    } else {
+      let (lr, lt, ld) = match
+        q07_cli_resolve_git_for_source(
+          repo_root_arg, source_path, tree_override, dirty_override, false,
+        ) {
+        Ok(v) => v
+        Err(e) =>
+          if tree_override != "" && mars_is_valid_nonzero_tree_oid(tree_override) {
+            ("", tree_override, dirty_override.unwrap_or(0))
+          } else {
+            return (
+              2,
+              if json_mode {
+                q07_cli_error_json("check-contract-ir", "git-workspace-error", e)
+              } else {
+                "verdict: failed\n" + e
+              },
             )
-          } else {
-            "error: cannot read --source '" + source_path + "'"
-          },
-        )
+          }
+      }
+      let canon_p = if lr != "" {
+        q07_cli_canonical_source_path(lr, source_path)
+      } else {
+        source_path
+      }
+      let raw_s = @fs.read_file_to_string(source_path) catch {
+        _ =>
+          return (
+            2,
+            if json_mode {
+              q07_cli_error_json(
+                "check-contract-ir",
+                "io-error",
+                "cannot read --source '" + source_path + "'",
+              )
+            } else {
+              "error: cannot read --source '" + source_path + "'"
+            },
+          )
+      }
+      (lr, lt, ld, canon_p, raw_s)
     }
+    ignore(live_root)
     let reg = match
       @checker.q07_default_release_language_adapter_registry(
         ffi_contracts_json=ffi_json,
@@ -669,9 +854,19 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
         _ => return (2, "error: cannot write --emit-out '" + emit_out_path + "'")
       }
     }
+    let mode_name = if offline_structural_only {
+      "offline-structural-only"
+    } else {
+      "source"
+    }
+    let rel_elig = !offline_structural_only
     let out = if json_mode {
       let sb = StringBuilder(capacity=1024)
-      sb.write_string("{\"command\":\"check-contract-ir\",\"mode\":\"source\",\"ok\":true,\"verdict\":\"passed\",\"language\":")
+      sb.write_string("{\"command\":\"check-contract-ir\",\"mode\":")
+      sb.write_string(t10_json_escape(mode_name))
+      sb.write_string(",\"ok\":true,\"release_eligible\":")
+      sb.write_string(if rel_elig { "true" } else { "false" })
+      sb.write_string(",\"verdict\":\"passed\",\"language\":")
       sb.write_string(t10_json_escape(language))
       sb.write_string(",\"tree_oid\":")
       sb.write_string(t10_json_escape(live_tree))
@@ -689,7 +884,11 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
       sb.write_string("]}")
       sb.to_string()
     } else {
-      "mode: source\nverdict: passed\nlanguage: " +
+      "mode: " +
+      mode_name +
+      "\nrelease_eligible: " +
+      (if rel_elig { "true" } else { "false" }) +
+      "\nverdict: passed\nlanguage: " +
       language +
       "\ntree_oid: " +
       live_tree +
@@ -1173,7 +1372,11 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
                 return (
                   1,
                   if json_mode {
-                    let err_code = if msg.contains("missing-live-declaration") {
+                    let err_code = if msg.contains("source-outside-repo") {
+                      "source-outside-repo"
+                    } else if msg.contains("source-untracked-in-tree") {
+                      "source-untracked-in-tree"
+                    } else if msg.contains("missing-live-declaration") {
                       "missing-live-declaration"
                     } else {
                       "source-declaration-mismatch"
@@ -1203,25 +1406,87 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
     if language == "" {
       return (2, "error: --source requires --language <moonbit|jasmin>")
     }
-    let hint_dir = if repo_root_arg != "" { repo_root_arg } else { source_path }
-    let (live_root, live_tree, _) = match
-      q07_cli_resolve_and_verify_git(
-        hint_dir, tree_override, dirty_override, require_clean,
-      ) {
-      Ok(v) => v
-      Err(e) =>
-        return (
-          2,
-          if json_mode {
-            q07_cli_error_json("project-contract-goal", "git-workspace-error", e)
+    let (live_root, live_tree, canon_source_path, src_text) = if !offline_structural_only {
+      let (lr, lt, _) = match
+        q07_cli_resolve_git_for_source(
+          repo_root_arg, source_path, tree_override, dirty_override, require_clean,
+        ) {
+        Ok(v) => v
+        Err(e) =>
+          return (
+            2,
+            if json_mode {
+              q07_cli_error_json("project-contract-goal", "git-workspace-error", e)
+            } else {
+              "verdict: failed\n" + e
+            },
+          )
+      }
+      let (rel_path, head_text) = match
+        q07_cli_resolve_tracked_repo_source(lr, source_path) {
+        Ok(v) => v
+        Err(e) => {
+          let err_code = if e.contains("source-outside-repo") {
+            "source-outside-repo"
           } else {
-            "verdict: failed\n" + e
-          },
-        )
+            "source-untracked-in-tree"
+          }
+          return (
+            1,
+            if json_mode {
+              q07_cli_error_json("project-contract-goal", err_code, e)
+            } else {
+              "verdict: failed\n" + e
+            },
+          )
+        }
+      }
+      (lr, lt, rel_path, head_text)
+    } else {
+      let (lr, lt) = match
+        q07_cli_resolve_git_for_source(
+          repo_root_arg, source_path, tree_override, dirty_override, false,
+        ) {
+        Ok((r, t, _)) => (r, t)
+        Err(e) =>
+          if tree_override != "" && mars_is_valid_nonzero_tree_oid(tree_override) {
+            ("", tree_override)
+          } else {
+            return (
+              2,
+              if json_mode {
+                q07_cli_error_json(
+                  "project-contract-goal", "git-workspace-error", e,
+                )
+              } else {
+                "verdict: failed\n" + e
+              },
+            )
+          }
+      }
+      let canon_p = if lr != "" {
+        q07_cli_canonical_source_path(lr, source_path)
+      } else {
+        source_path
+      }
+      let raw_s = @fs.read_file_to_string(source_path) catch {
+        _ =>
+          return (
+            2,
+            if json_mode {
+              q07_cli_error_json(
+                "project-contract-goal",
+                "io-error",
+                "cannot read --source '" + source_path + "'",
+              )
+            } else {
+              "error: cannot read --source '" + source_path + "'"
+            },
+          )
+      }
+      (lr, lt, canon_p, raw_s)
     }
-    let canon_source_path = q07_cli_canonical_source_path(
-      live_root, source_path,
-    )
+    ignore(live_root)
     let ffi_json = if ffi_contracts_path != "" {
       @fs.read_file_to_string(ffi_contracts_path) catch {
         _ =>
@@ -1240,21 +1505,6 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
       }
     } else {
       ""
-    }
-    let src_text = @fs.read_file_to_string(source_path) catch {
-      _ =>
-        return (
-          2,
-          if json_mode {
-            q07_cli_error_json(
-              "project-contract-goal",
-              "io-error",
-              "cannot read --source '" + source_path + "'",
-            )
-          } else {
-            "error: cannot read --source '" + source_path + "'"
-          },
-        )
     }
     let reg = match
       @checker.q07_default_release_language_adapter_registry(
