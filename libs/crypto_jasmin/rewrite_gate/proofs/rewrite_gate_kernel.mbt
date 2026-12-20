@@ -40,6 +40,8 @@ pub fn q12_jasmin2ec_extract_admissible(
   cand_read_match : Bool,
   jasmin2ec_pin_read_match : Bool,
   extracted_ec_recorded : Bool,
+  command_invocation_valid : Bool,
+  execution_log_attested : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(!receipt_verified ||
       !independent_envelope ||
@@ -56,7 +58,9 @@ pub fn q12_jasmin2ec_extract_admissible(
       !q12_exit_ok(exit_code) ||
       !cand_read_match ||
       !jasmin2ec_pin_read_match ||
-      !extracted_ec_recorded) ||
+      !extracted_ec_recorded ||
+      !command_invocation_valid ||
+      !execution_log_attested) ||
       !res) &&
     (!(receipt_verified &&
       independent_envelope &&
@@ -72,7 +76,9 @@ pub fn q12_jasmin2ec_extract_admissible(
       q12_exit_ok(exit_code) &&
       cand_read_match &&
       jasmin2ec_pin_read_match &&
-      extracted_ec_recorded) ||
+      extracted_ec_recorded &&
+      command_invocation_valid &&
+      execution_log_attested) ||
       res),
 } {
   receipt_verified &&
@@ -89,7 +95,9 @@ pub fn q12_jasmin2ec_extract_admissible(
   exit_code == 0 &&
   cand_read_match &&
   jasmin2ec_pin_read_match &&
-  extracted_ec_recorded
+  extracted_ec_recorded &&
+  command_invocation_valid &&
+  execution_log_attested
 }
 
 ///|
@@ -121,6 +129,8 @@ pub fn q12_easycrypt_equiv_admissible(
   cand_digest_match : Bool,
   goal_contract_match : Bool,
   parent_links_extract : Bool,
+  command_invocation_valid : Bool,
+  execution_log_attested : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(!extract_ok ||
       !receipt_verified ||
@@ -142,7 +152,9 @@ pub fn q12_easycrypt_equiv_admissible(
       !easycrypt_pin_read_match ||
       !cand_digest_match ||
       !goal_contract_match ||
-      !parent_links_extract) ||
+      !parent_links_extract ||
+      !command_invocation_valid ||
+      !execution_log_attested) ||
       !res) &&
     (!(extract_ok &&
       receipt_verified &&
@@ -163,7 +175,9 @@ pub fn q12_easycrypt_equiv_admissible(
       easycrypt_pin_read_match &&
       cand_digest_match &&
       goal_contract_match &&
-      parent_links_extract) ||
+      parent_links_extract &&
+      command_invocation_valid &&
+      execution_log_attested) ||
       res),
 } {
   extract_ok &&
@@ -185,7 +199,9 @@ pub fn q12_easycrypt_equiv_admissible(
   easycrypt_pin_read_match &&
   cand_digest_match &&
   goal_contract_match &&
-  parent_links_extract
+  parent_links_extract &&
+  command_invocation_valid &&
+  execution_log_attested
 }
 
 ///|
@@ -208,6 +224,8 @@ pub fn q12_observation_admissible(
   exact_method_match : Bool,
   exit_code : Int,
   cand_digest_match : Bool,
+  command_invocation_valid : Bool,
+  execution_log_attested : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(!receipt_verified ||
       !independent_envelope ||
@@ -220,7 +238,11 @@ pub fn q12_observation_admissible(
       !toolchain_pinned ||
       !q12_nonempty_reads(reads_count)) ||
       !res) &&
-    (!(!exact_method_match || !q12_exit_ok(exit_code) || !cand_digest_match) ||
+    (!(!exact_method_match ||
+      !q12_exit_ok(exit_code) ||
+      !cand_digest_match ||
+      !command_invocation_valid ||
+      !execution_log_attested) ||
       !res) &&
     (!(receipt_verified &&
       independent_envelope &&
@@ -234,7 +256,9 @@ pub fn q12_observation_admissible(
       q12_nonempty_reads(reads_count) &&
       exact_method_match &&
       q12_exit_ok(exit_code) &&
-      cand_digest_match) ||
+      cand_digest_match &&
+      command_invocation_valid &&
+      execution_log_attested) ||
       res),
 } {
   receipt_verified &&
@@ -250,7 +274,9 @@ pub fn q12_observation_admissible(
   reads_count > 0 &&
   exact_method_match &&
   exit_code == 0 &&
-  cand_digest_match
+  cand_digest_match &&
+  command_invocation_valid &&
+  execution_log_attested
 }
 
 ///|

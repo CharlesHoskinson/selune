@@ -3,7 +3,7 @@
   and Crypto Pack AArch64 L1 Cap — Lean 4.36.0 Kernel Proofs
   (`proofs/jasmin/lean/JasminRewriteGateProofs.lean`).
 
-  Proves all 9 Wave-4 R2 T15 L3 theorems:
+  Proves all 10 Wave-4 R3 T15 L3 theorems:
     1. `JasminRewriteGateProofs.rewriteGateRequiresEasyCryptEquiv` (`Q12-04`)
     2. `JasminRewriteGateProofs.rewriteGateRejectsExtractionWithoutProof` (`Q12-04`)
     3. `JasminRewriteGateProofs.rewriteGateRejectsSyntheticOrEmptyReads` (`Q12-04..07, 10`)
@@ -13,6 +13,7 @@
     7. `JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1` (`Q12-20`)
     8. `JasminRewriteGateProofs.rewriteGateRejectsUnreproducedCounterexample` (`Q12-15`)
     9. `JasminRewriteGateProofs.rewriteGateRejectsProofGoalAsCounterexample` (`Q12-16`)
+   10. `JasminRewriteGateProofs.rewriteGateRejectsVersionOnlyCommand` (`W4-05` / `Q12-04..10`)
 
   Faithfully mirrors the production MoonBit checker in
   `libs/crypto_jasmin/rewrite_gate/` and dual-prelude kernel
@@ -192,6 +193,8 @@ structure Jasmin2EcExtractObs where
   candReadMatch : Bool
   jasmin2ecPinReadMatch : Bool
   extractedEcRecorded : Bool
+  commandInvocationValid : Bool
+  executionLogAttested : Bool
 
 /-- Stage 2 of `Q12-04` chain: EasyCrypt relational equivalence receipt observation. -/
 structure EasyCryptEquivObs where
@@ -214,6 +217,8 @@ structure EasyCryptEquivObs where
   candDigestMatch : Bool
   goalContractMatch : Bool
   parentLinksExtract : Bool
+  commandInvocationValid : Bool
+  executionLogAttested : Bool
 
 /-- Single observation receipt (`Q12-05`, `Q12-06`, `Q12-07`, `Q12-10`, `Q12-14`). -/
 structure SingleObs where
@@ -230,6 +235,8 @@ structure SingleObs where
   exactMethodMatch : Bool
   exitCode : Nat
   candDigestMatch : Bool
+  commandInvocationValid : Bool
+  executionLogAttested : Bool
 
 /-- Observed reproducible build receipt (`Q12-09`, `Q12-11`, `Q12-12`). -/
 structure BuildObs where
@@ -325,7 +332,9 @@ def jasmin2ecExtractAdmissible (e : Jasmin2EcExtractObs) : Bool :=
   isZeroNat e.exitCode &&
   e.candReadMatch &&
   e.jasmin2ecPinReadMatch &&
-  e.extractedEcRecorded
+  e.extractedEcRecorded &&
+  e.commandInvocationValid &&
+  e.executionLogAttested
 
 /-- `Q12-04` (Stage 2): Chained EasyCrypt relational equivalence admissibility mirroring
     `@proofs.q12_easycrypt_equiv_admissible`. -/
@@ -349,7 +358,9 @@ def easyCryptEquivAdmissible (ext : Jasmin2EcExtractObs) (o : EasyCryptEquivObs)
   o.easycryptPinReadMatch &&
   o.candDigestMatch &&
   o.goalContractMatch &&
-  o.parentLinksExtract
+  o.parentLinksExtract &&
+  o.commandInvocationValid &&
+  o.executionLogAttested
 
 /-- `Q12-05`, `Q12-06`, `Q12-07`, `Q12-10`, `Q12-14`: Observation admissibility mirroring
     `@proofs.q12_observation_admissible`. -/
@@ -366,7 +377,9 @@ def singleObsAdmissible (requireL1 : Bool) (o : SingleObs) : Bool :=
   isPosNat o.readsCount &&
   o.exactMethodMatch &&
   isZeroNat o.exitCode &&
-  o.candDigestMatch
+  o.candDigestMatch &&
+  o.commandInvocationValid &&
+  o.executionLogAttested
 
 /-- `Q12-12`: Single observed build receipt admissibility mirroring
     `@proofs.q12_build_obs_admissible`. -/
@@ -509,7 +522,45 @@ private theorem allChecks_implies_ctDoit (c : RewriteCandidateState)
   have h6 := (and_split h7).1
   exact (and_split h6).2
 
-/-! ## Main L3 Soundness Theorems (9 Core Theorems) -/
+private theorem allChecks_implies_ctSct (c : RewriteCandidateState)
+    (hall : allGateChecksPass c = true) :
+    singleObsAdmissible true c.ctSct = true := by
+  unfold allGateChecksPass at hall
+  have h11 := (and_split hall).1
+  have h10 := (and_split h11).1
+  have h9 := (and_split h10).1
+  have h8 := (and_split h9).1
+  have h7 := (and_split h8).1
+  exact (and_split h7).2
+
+private theorem allChecks_implies_checkSafety (c : RewriteCandidateState)
+    (hall : allGateChecksPass c = true) :
+    singleObsAdmissible true c.checkSafety = true := by
+  unfold allGateChecksPass at hall
+  have h11 := (and_split hall).1
+  have h10 := (and_split h11).1
+  have h9 := (and_split h10).1
+  have h8 := (and_split h9).1
+  exact (and_split h8).2
+
+private theorem allChecks_implies_binaryErasure (c : RewriteCandidateState)
+    (hall : allGateChecksPass c = true) :
+    singleObsAdmissible false c.binaryErasure = true := by
+  unfold allGateChecksPass at hall
+  have h11 := (and_split hall).1
+  have h10 := (and_split h11).1
+  have h9 := (and_split h10).1
+  exact (and_split h9).2
+
+private theorem singleObs_implies_cmd_and_log {reqL1 : Bool} {o : SingleObs}
+    (h : singleObsAdmissible reqL1 o = true) :
+    o.commandInvocationValid = true ∧ o.executionLogAttested = true := by
+  unfold singleObsAdmissible at h
+  have s14 := and_split h
+  have s13 := and_split s14.1
+  exact ⟨s13.2, s14.2⟩
+
+/-! ## Main L3 Soundness Theorems (10 Core Theorems) -/
 
 /-- Theorem 1 (`Q12-04`): The rewrite gate accepts a candidate ONLY with a chained
     verified `jasmin2ec` extraction receipt AND `GateVerifier`-verified `Proved` `L2+`
@@ -547,7 +598,9 @@ theorem rewriteGateRequiresEasyCryptEquiv (c : RewriteCandidateState)
     c.ecEquiv.parentLinksExtract = true := by
   have hec := allChecks_implies_ecEquiv c (accepted_implies_allChecks c hacc).2
   unfold easyCryptEquivAdmissible at hec
-  have e19 := and_split hec
+  have e21 := and_split hec
+  have e20 := and_split e21.1
+  have e19 := and_split e20.1
   have e18 := and_split e19.1
   have e17 := and_split e18.1
   have e16 := and_split e17.1
@@ -568,7 +621,9 @@ theorem rewriteGateRequiresEasyCryptEquiv (c : RewriteCandidateState)
   have e1 := and_split e2.1
   have hext : jasmin2ecExtractAdmissible c.ecExtract = true := e1.1
   unfold jasmin2ecExtractAdmissible at hext
-  have x14 := and_split hext
+  have x16 := and_split hext
+  have x15 := and_split x16.1
+  have x14 := and_split x15.1
   have x13 := and_split x14.1
   have x12 := and_split x13.1
   have x11 := and_split x12.1
@@ -629,7 +684,9 @@ theorem rewriteGateRejectsSyntheticOrEmptyReads (c : RewriteCandidateState)
   have req := rewriteGateRequiresEasyCryptEquiv c hacc
   have hdoit := allChecks_implies_ctDoit c hall
   unfold singleObsAdmissible at hdoit
-  have d12 := and_split hdoit
+  have d14 := and_split hdoit
+  have d13 := and_split d14.1
+  have d12 := and_split d13.1
   have d11 := and_split d12.1
   have d10 := and_split d11.1
   have d9 := and_split d10.1
@@ -787,7 +844,7 @@ theorem rewriteGateRejectsUnreproducedCounterexample (f : SearchFeedback)
   · simp only [isCounterexample, hd, Bool.and_false, Bool.false_and]
   · simp only [isCounterexample, hb, Bool.and_false]
 
-/-- Theorem 8 (`Q12-16`): The search feedback validator strictly rejects any
+/-- Theorem 9 (`Q12-16`): The search feedback validator strictly rejects any
     failed EasyCrypt proof goal misclassified as a counterexample. -/
 theorem rewriteGateRejectsProofGoalAsCounterexample (f : SearchFeedback)
     (hgoal : f.origin = FeedbackOrigin.easyCryptProofGoal)
@@ -797,13 +854,79 @@ theorem rewriteGateRejectsProofGoalAsCounterexample (f : SearchFeedback)
   rw [hgoal, hce]
   rfl
 
+/-- Theorem 10 (`W4-05` / `Q12-04..10`): Any observation receipt with an invalid /
+    version-only command invocation (`commandInvocationValid = false`) or missing /
+    unattested execution log (`executionLogAttested = false`) can NEVER be accepted. -/
+theorem rewriteGateRejectsVersionOnlyCommand (c : RewriteCandidateState)
+    (hbad :
+      c.ecExtract.commandInvocationValid = false ∨
+      c.ecExtract.executionLogAttested = false ∨
+      c.ecEquiv.commandInvocationValid = false ∨
+      c.ecEquiv.executionLogAttested = false ∨
+      c.ctDoit.commandInvocationValid = false ∨
+      c.ctDoit.executionLogAttested = false ∨
+      c.ctSct.commandInvocationValid = false ∨
+      c.ctSct.executionLogAttested = false ∨
+      c.checkSafety.commandInvocationValid = false ∨
+      c.checkSafety.executionLogAttested = false ∨
+      c.binaryErasure.commandInvocationValid = false ∨
+      c.binaryErasure.executionLogAttested = false) :
+    evaluateRewriteGate c ≠ GateDecision.accepted := by
+  intro hacc
+  have hall := (accepted_implies_allChecks c hacc).2
+  have hec := allChecks_implies_ecEquiv c hall
+  unfold easyCryptEquivAdmissible at hec
+  have e21 := and_split hec
+  have e20 := and_split e21.1
+  have e19 := and_split e20.1
+  have e18 := and_split e19.1
+  have e17 := and_split e18.1
+  have e16 := and_split e17.1
+  have e15 := and_split e16.1
+  have e14 := and_split e15.1
+  have e13 := and_split e14.1
+  have e12 := and_split e13.1
+  have e11 := and_split e12.1
+  have e10 := and_split e11.1
+  have e9 := and_split e10.1
+  have e8 := and_split e9.1
+  have e7 := and_split e8.1
+  have e6 := and_split e7.1
+  have e5 := and_split e6.1
+  have e4 := and_split e5.1
+  have e3 := and_split e4.1
+  have e2 := and_split e3.1
+  have e1 := and_split e2.1
+  have hext : jasmin2ecExtractAdmissible c.ecExtract = true := e1.1
+  unfold jasmin2ecExtractAdmissible at hext
+  have x16 := and_split hext
+  have x15 := and_split x16.1
+  have hdoit := singleObs_implies_cmd_and_log (allChecks_implies_ctDoit c hall)
+  have hsct := singleObs_implies_cmd_and_log (allChecks_implies_ctSct c hall)
+  have hsafe := singleObs_implies_cmd_and_log (allChecks_implies_checkSafety c hall)
+  have her := singleObs_implies_cmd_and_log (allChecks_implies_binaryErasure c hall)
+  rcases hbad with h1 | h2 | h3 | h4 | h5 | h6 | h7 | h8 | h9 | h10 | h11 | h12
+  · exact false_eq_true_absurd (Eq.trans h1.symm x15.2)
+  · exact false_eq_true_absurd (Eq.trans h2.symm x16.2)
+  · exact false_eq_true_absurd (Eq.trans h3.symm e20.2)
+  · exact false_eq_true_absurd (Eq.trans h4.symm e21.2)
+  · exact false_eq_true_absurd (Eq.trans h5.symm hdoit.1)
+  · exact false_eq_true_absurd (Eq.trans h6.symm hdoit.2)
+  · exact false_eq_true_absurd (Eq.trans h7.symm hsct.1)
+  · exact false_eq_true_absurd (Eq.trans h8.symm hsct.2)
+  · exact false_eq_true_absurd (Eq.trans h9.symm hsafe.1)
+  · exact false_eq_true_absurd (Eq.trans h10.symm hsafe.2)
+  · exact false_eq_true_absurd (Eq.trans h11.symm her.1)
+  · exact false_eq_true_absurd (Eq.trans h12.symm her.2)
+
 /-! ## Non-Vacuity Witnesses (`*_witness`) & Premise-Drop Counterexamples (`*_drop_*`) -/
 
 private def samplePassingObs (lv : EvidenceLevel) : SingleObs :=
   { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
     isPassing := true, level := lv, treeMatch := true, dirtyCount := Nat.zero,
     toolchainPinned := true, readsCount := Nat.succ Nat.zero, exactMethodMatch := true,
-    exitCode := Nat.zero, candDigestMatch := true }
+    exitCode := Nat.zero, candDigestMatch := true, commandInvocationValid := true,
+    executionLogAttested := true }
 
 private def sampleBuildObs : BuildObs :=
   { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
@@ -822,14 +945,16 @@ private def sampleValidCandidate : RewriteCandidateState :=
         isPassing := true, level := .l1, treeMatch := true, dirtyCount := Nat.zero,
         toolchainPinned := true, readsCount := Nat.succ (Nat.succ Nat.zero),
         exactMethodMatch := true, exitCode := Nat.zero, candReadMatch := true,
-        jasmin2ecPinReadMatch := true, extractedEcRecorded := true }
+        jasmin2ecPinReadMatch := true, extractedEcRecorded := true,
+        commandInvocationValid := true, executionLogAttested := true }
   , ecEquiv :=
       { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
         isProved := true, level := .l2, treeMatch := true, dirtyCount := Nat.zero,
         toolchainPinned := true, readsCount := Nat.succ (Nat.succ (Nat.succ Nat.zero)),
         exactMethodMatch := true, exitCode := Nat.zero, refSubjectMatch := true,
         refEcReadMatch := true, extractedEcReadMatch := true, easycryptPinReadMatch := true,
-        candDigestMatch := true, goalContractMatch := true, parentLinksExtract := true }
+        candDigestMatch := true, goalContractMatch := true, parentLinksExtract := true,
+        commandInvocationValid := true, executionLogAttested := true }
   , ctDoit := samplePassingObs .l1
   , ctSct := samplePassingObs .l1
   , checkSafety := samplePassingObs .l1
@@ -973,5 +1098,21 @@ theorem rewriteGateRejectsProofGoalAsCounterexample_drop_hce :
   ⟨{ origin := .easyCryptProofGoal, kind := .diagnostic, reproduced := false,
      validHexInput := false, validHexOutputs := false, outputsDiverge := false,
      replayBound := false }, ⟨rfl, rfl⟩⟩
+
+/-- Witness for Theorem 10 (`W4-05`): a candidate whose EasyCrypt command is
+    version-only (`commandInvocationValid := false`) satisfies `hbad`. -/
+theorem rewriteGateRejectsVersionOnlyCommand_witness :
+    ∃ c : RewriteCandidateState,
+      c.ecEquiv.commandInvocationValid = false ∧
+      evaluateRewriteGate c = GateDecision.rejected :=
+  ⟨{ sampleValidCandidate with
+      ecEquiv := { sampleValidCandidate.ecEquiv with commandInvocationValid := false } },
+    ⟨rfl, rfl⟩⟩
+
+/-- Premise-drop counterexample for Theorem 10 (`W4-05`): dropping `hbad` allows
+    `sampleValidCandidate` (with valid invocations and attested logs) to be accepted. -/
+theorem rewriteGateRejectsVersionOnlyCommand_drop_hbad :
+    ∃ c : RewriteCandidateState, evaluateRewriteGate c = GateDecision.accepted :=
+  ⟨sampleValidCandidate, rfl⟩
 
 end JasminRewriteGateProofs

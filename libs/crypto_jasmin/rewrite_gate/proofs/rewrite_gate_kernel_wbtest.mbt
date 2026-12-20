@@ -34,77 +34,114 @@ test "q12 kernels: extract, equiv, obs, slh, flags, repro, new-instr, feedback, 
   assert_true(
     q12_jasmin2ec_extract_admissible(
       true, true, true, true, 1, true, 0, true, 2, true, 0, true, true, true,
+      true, true,
     ),
   )
   assert_false(
     q12_jasmin2ec_extract_admissible(
       true, false, true, true, 1, true, 0, true, 2, true, 0, true, true, true,
+      true, true,
     ),
   )
   assert_false(
     q12_jasmin2ec_extract_admissible(
       true, true, true, true, 1, true, 0, true, 0, true, 0, true, true, true,
+      true, true,
+    ),
+  )
+  assert_false(
+    q12_jasmin2ec_extract_admissible(
+      true, true, true, true, 1, true, 0, true, 2, true, 0, true, true, true,
+      false, true,
+    ),
+  )
+  assert_false(
+    q12_jasmin2ec_extract_admissible(
+      true, true, true, true, 1, true, 0, true, 2, true, 0, true, true, true,
+      true, false,
     ),
   )
   assert_true(
     q12_easycrypt_equiv_admissible(
       true, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
-      true, true, true, true,
+      true, true, true, true, true, true,
     ),
   )
   assert_false(
     q12_easycrypt_equiv_admissible(
       false, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
-      true, true, true, true,
+      true, true, true, true, true, true,
     ),
   )
   assert_false(
     q12_easycrypt_equiv_admissible(
       true, true, true, true, true, 1, true, 0, true, 3, true, 0, true, true, true,
-      true, true, true, true,
+      true, true, true, true, true, true,
     ),
   )
   assert_false(
     q12_easycrypt_equiv_admissible(
       true, true, true, true, false, 2, true, 0, true, 3, true, 0, true, true, true,
-      true, true, true, true,
+      true, true, true, true, true, true,
     ),
   )
   assert_false(
     q12_easycrypt_equiv_admissible(
       true, true, true, true, true, 2, true, 0, true, 0, true, 0, true, true, true,
-      true, true, true, true,
+      true, true, true, true, true, true,
     ),
   )
   assert_false(
     q12_easycrypt_equiv_admissible(
       true, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
-      true, true, true, false,
+      true, true, true, false, true, true,
+    ),
+  )
+  assert_false(
+    q12_easycrypt_equiv_admissible(
+      true, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
+      true, true, true, true, false, true,
+    ),
+  )
+  assert_false(
+    q12_easycrypt_equiv_admissible(
+      true, true, true, true, true, 2, true, 0, true, 3, true, 0, true, true, true,
+      true, true, true, true, true, false,
     ),
   )
   assert_true(
     q12_observation_admissible(
-      true, true, true, true, 1, 1, true, 0, true, 1, true, 0, true,
+      true, true, true, true, 1, 1, true, 0, true, 1, true, 0, true, true, true,
     ),
   )
   assert_false(
     q12_observation_admissible(
-      true, true, true, true, 0, 1, true, 0, true, 1, true, 0, true,
+      true, true, true, true, 0, 1, true, 0, true, 1, true, 0, true, true, true,
     ),
   )
   assert_false(
     q12_observation_admissible(
-      true, true, true, true, 1, 1, true, 0, true, 0, true, 0, true,
+      true, true, true, true, 1, 1, true, 0, true, 0, true, 0, true, true, true,
     ),
   )
   assert_false(
     q12_observation_admissible(
-      true, false, true, true, 1, 1, true, 0, true, 1, true, 0, true,
+      true, false, true, true, 1, 1, true, 0, true, 1, true, 0, true, true, true,
     ),
   )
   assert_false(
     q12_observation_admissible(
-      true, true, true, true, 1, 1, true, 0, false, 1, true, 0, true,
+      true, true, true, true, 1, 1, true, 0, false, 1, true, 0, true, true, true,
+    ),
+  )
+  assert_false(
+    q12_observation_admissible(
+      true, true, true, true, 1, 1, true, 0, true, 1, true, 0, true, false, true,
+    ),
+  )
+  assert_false(
+    q12_observation_admissible(
+      true, true, true, true, 1, 1, true, 0, true, 1, true, 0, true, true, false,
     ),
   )
   assert_true(q12_slh_preserved(0, 0, true))

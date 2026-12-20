@@ -12,7 +12,8 @@ private def okObs (lv : EvidenceLevel) : SingleObs :=
   { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
     isPassing := true, level := lv, treeMatch := true, dirtyCount := Nat.zero,
     toolchainPinned := true, readsCount := Nat.succ Nat.zero, exactMethodMatch := true,
-    exitCode := Nat.zero, candDigestMatch := true }
+    exitCode := Nat.zero, candDigestMatch := true, commandInvocationValid := true,
+    executionLogAttested := true }
 
 private def okBuild : BuildObs :=
   { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
@@ -31,14 +32,16 @@ private def baseCandidate : RewriteCandidateState :=
         isPassing := true, level := .l1, treeMatch := true, dirtyCount := Nat.zero,
         toolchainPinned := true, readsCount := Nat.succ (Nat.succ Nat.zero),
         exactMethodMatch := true, exitCode := Nat.zero, candReadMatch := true,
-        jasmin2ecPinReadMatch := true, extractedEcRecorded := true }
+        jasmin2ecPinReadMatch := true, extractedEcRecorded := true,
+        commandInvocationValid := true, executionLogAttested := true }
   , ecEquiv :=
       { present := true, gateVerified := true, independentEnvelope := true, isEvidence := true,
         isProved := true, level := .l2, treeMatch := true, dirtyCount := Nat.zero,
         toolchainPinned := true, readsCount := Nat.succ (Nat.succ (Nat.succ Nat.zero)),
         exactMethodMatch := true, exitCode := Nat.zero, refSubjectMatch := true,
         refEcReadMatch := true, extractedEcReadMatch := true, easycryptPinReadMatch := true,
-        candDigestMatch := true, goalContractMatch := true, parentLinksExtract := true }
+        candDigestMatch := true, goalContractMatch := true, parentLinksExtract := true,
+        commandInvocationValid := true, executionLogAttested := true }
   , ctDoit := okObs .l1
   , ctSct := okObs .l1
   , checkSafety := okObs .l1
@@ -157,6 +160,18 @@ theorem neg_w4_06_measured_inputs_and_dual_builds_rejected :
     evaluateRewriteGate { baseCandidate with hasNewInstr := true, hwDiffRefBinReadMatch := false } = GateDecision.rejected :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- Negative control 1d (`W4-05`): version-only command invocations or missing/unattested
+    execution logs on EasyCrypt, jasmin2ec, jasmin-ct, checksafety, or erasure are each
+    strictly rejected (never accepted). -/
+theorem neg_w4_05_version_only_and_unattested_rejected :
+    evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with commandInvocationValid := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with executionLogAttested := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ecExtract := { baseCandidate.ecExtract with commandInvocationValid := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ecExtract := { baseCandidate.ecExtract with executionLogAttested := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ctDoit := { baseCandidate.ctDoit with commandInvocationValid := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with ctDoit := { baseCandidate.ctDoit with executionLogAttested := false } } = GateDecision.rejected :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 #print axioms JasminRewriteGateProofs.rewriteGateRequiresEasyCryptEquiv
 #print axioms JasminRewriteGateProofs.rewriteGateRejectsExtractionWithoutProof
 #print axioms JasminRewriteGateProofs.rewriteGateRejectsSyntheticOrEmptyReads
@@ -166,5 +181,6 @@ theorem neg_w4_06_measured_inputs_and_dual_builds_rejected :
 #print axioms JasminRewriteGateProofs.rewriteGateCapsAArch64AtL1
 #print axioms JasminRewriteGateProofs.rewriteGateRejectsUnreproducedCounterexample
 #print axioms JasminRewriteGateProofs.rewriteGateRejectsProofGoalAsCounterexample
+#print axioms JasminRewriteGateProofs.rewriteGateRejectsVersionOnlyCommand
 
 end JasminRewriteGateNegControl

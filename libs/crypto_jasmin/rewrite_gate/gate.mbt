@@ -226,6 +226,298 @@ fn is_repro_build_slot(backend : String, method_name : String) -> Bool {
 }
 
 ///|
+fn path_basename(raw : String) -> String {
+  let s = raw.trim().to_owned()
+  let mut last_sep = -1
+  for i = 0; i < s.length(); i = i + 1 {
+    let ch = s[i]
+    if ch == '/' || ch == '\\' {
+      last_sep = i
+    }
+  }
+  if last_sep < 0 {
+    s
+  } else {
+    s[last_sep + 1:].to_owned()
+  }
+}
+
+///|
+fn is_version_or_help_token(tok : String) -> Bool {
+  let low = ascii_lower(tok.trim().to_owned())
+  low == "--version" ||
+  low == "-version" ||
+  low == "-v" ||
+  low == "version" ||
+  low == "--help" ||
+  low == "-help" ||
+  low == "-h" ||
+  low == "help" ||
+  low == "-?" ||
+  low == "--usage" ||
+  low == "usage"
+}
+
+///|
+fn command_base_valid(prov : @ev.ReceiptProvenance) -> Bool {
+  if prov.tool.trim().to_owned() == "" {
+    return false
+  }
+  if prov.command.length() < 2 {
+    return false
+  }
+  if path_basename(prov.command[0]) == "" {
+    return false
+  }
+  for tok in prov.command {
+    let t = tok.trim().to_owned()
+    if t == "" || is_version_or_help_token(t) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn command_args_contain_path(cmd : Array[String], path : String) -> Bool {
+  if path == "" {
+    return false
+  }
+  for i = 1; i < cmd.length(); i = i + 1 {
+    let arg = cmd[i]
+    if arg == path || arg.has_suffix("=" + path) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn command_args_contain_flag(cmd : Array[String], flag : String) -> Bool {
+  for i = 1; i < cmd.length(); i = i + 1 {
+    if cmd[i] == flag {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn line_has_execution_signal(low : String) -> Bool {
+  low.contains("proved") ||
+  low.contains("passed") ||
+  low.contains("checked") ||
+  low.contains("verified") ||
+  low.contains("discharged") ||
+  low.contains("extracted") ||
+  low.contains("compiled") ||
+  low.contains("emitted") ||
+  low.contains("wrote") ||
+  low.contains("erasure") ||
+  low.contains("constant-time") ||
+  low.contains("safety") ||
+  low.contains("diff") ||
+  low.contains("qed") ||
+  low.contains(".ec") ||
+  low.contains(".jazz") ||
+  low.contains(".s") ||
+  low.contains(".o")
+}
+
+///|
+fn is_version_or_help_only_text(text : String) -> Bool {
+  if text.trim().to_owned() == "" {
+    return true
+  }
+  let mut nonempty_lines = 0
+  let mut all_vh = true
+  for raw_line in text.split("\n") {
+    let t = raw_line.trim().to_owned()
+    if t == "" {
+      continue
+    }
+    nonempty_lines = nonempty_lines + 1
+    let low = ascii_lower(t)
+    let has_sig = line_has_execution_signal(low)
+    let is_vh = low.has_prefix("usage:") ||
+      low.has_prefix("options:") ||
+      low.contains("--version") ||
+      low.contains("-version") ||
+      low.contains("--help") ||
+      low.contains("-help") ||
+      (low.contains("version") && !has_sig) ||
+      ((low.has_prefix("easycrypt ") ||
+      low.has_prefix("jasminc ") ||
+      low.has_prefix("jasmin-ct ") ||
+      low.has_prefix("jasmin2ec ") ||
+      low.has_prefix("jasmin-checksafety ") ||
+      low.has_prefix("the jasmin compiler")) &&
+      !has_sig)
+    if !is_vh {
+      all_vh = false
+    }
+  }
+  nonempty_lines == 0 || all_vh
+}
+
+///|
+fn attachment_name_matches_log(name : String, allow_build_log : Bool) -> Bool {
+  let low = ascii_lower(path_basename(name))
+  low == "execution_log" ||
+  low == "execution_log.txt" ||
+  low == "execution.log" ||
+  (allow_build_log &&
+  (low == "build_log" || low == "build_log.txt" || low == "build.log"))
+}
+
+///|
+fn verify_execution_log_attachment(
+  r : @ev.ReceiptV2,
+  attachment_store : @ev.AttachmentStore,
+  allow_build_log : Bool,
+) -> String? {
+  for att in r.attachments() {
+    if attachment_name_matches_log(att.name, allow_build_log) {
+      match attachment_store.verify_ref(att) {
+        Ok(raw_bytes) => {
+          let decoded = @utf8.decode(raw_bytes) catch { _ => return None }
+          if is_version_or_help_only_text(decoded) {
+            return None
+          }
+          return Some(decoded)
+        }
+        Err(_) => return None
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Strip nested EasyCrypt `(* ... *)` comments. Returns `None` on unclosed or
+/// unbalanced comment delimiters (fail-closed).
+fn strip_easycrypt_comments(src : String) -> String? {
+  let n = src.length()
+  let sb = StringBuilder(capacity=n)
+  let mut i = 0
+  let mut depth = 0
+  while i < n {
+    if i + 1 < n && src[i] == '(' && src[i + 1] == '*' {
+      if depth == 0 {
+        sb.write_char(' ')
+      }
+      depth = depth + 1
+      i = i + 2
+    } else if i + 1 < n && src[i] == '*' && src[i + 1] == ')' {
+      if depth == 0 {
+        return None
+      }
+      depth = depth - 1
+      i = i + 2
+    } else if depth == 0 {
+      sb.write_char(Int::unsafe_to_char(src[i].to_int()))
+      i = i + 1
+    } else {
+      i = i + 1
+    }
+  }
+  if depth != 0 {
+    return None
+  }
+  Some(sb.to_string())
+}
+
+///|
+fn text_contains_ident_exact(text : String, target : String) -> Bool {
+  if target == "" {
+    return false
+  }
+  let n = text.length()
+  let mut i = 0
+  while i < n {
+    if is_ident_start(text[i]) {
+      let start = i
+      i = i + 1
+      while i < n && is_ident_char(text[i]) {
+        i = i + 1
+      }
+      let tok = text[start:i].to_owned()
+      if tok == target {
+        return true
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  false
+}
+
+///|
+fn easycrypt_source_has_forbidden_unproved_token(
+  stripped : String,
+  goal_name : String,
+) -> Bool {
+  let n = stripped.length()
+  let mut i = 0
+  let mut prev_low = ""
+  while i < n {
+    if is_ident_start(stripped[i]) {
+      let start = i
+      i = i + 1
+      while i < n && is_ident_char(stripped[i]) {
+        i = i + 1
+      }
+      let tok = stripped[start:i].to_owned()
+      let low = ascii_lower(tok)
+      if low == "admit" || low == "admitted" || low == "sorry" || low == "abort" {
+        return true
+      }
+      if prev_low == "axiom" && tok == goal_name {
+        return true
+      }
+      prev_low = low
+    } else {
+      if stripped[i] != ' ' &&
+        stripped[i] != '\t' &&
+        stripped[i] != '\n' &&
+        stripped[i] != '\r' {
+        prev_low = ""
+      }
+      i = i + 1
+    }
+  }
+  false
+}
+
+///|
+fn find_verified_read_in_command(
+  r : @ev.ReceiptV2,
+  expected_sha : String,
+  required_suffix : String,
+  cmd : Array[String],
+  read_store : @ev.ReadStore?,
+) -> (String, Bytes)? {
+  let rs = match read_store {
+    Some(s) => s
+    None => return None
+  }
+  if normalize_sha256_strict(expected_sha) is None {
+    return None
+  }
+  for rd in r.reads() {
+    if sha256_ct_eq(rd.sha256, expected_sha) &&
+      (required_suffix == "" || ascii_lower(rd.path).has_suffix(required_suffix)) &&
+      command_args_contain_path(cmd, rd.path) {
+      match rs.verify_entry(rd) {
+        Ok(raw_bytes) => return Some((rd.path, raw_bytes))
+        Err(_) => ()
+      }
+    }
+  }
+  None
+}
+
+///|
 fn resolve_measured_bytes(
   direct_bytes : Bytes?,
   path : String,
@@ -696,6 +988,47 @@ pub fn evaluate_rewrite_gate(
           let jasmin2ec_pin_ok = jasmin2ec_bin_measured_ok &&
             normalize_sha256_strict(cfg.pinned_jasmin2ec_sha256) is Some(_) &&
             receipt_reads_contain_sha(r, cfg.pinned_jasmin2ec_sha256)
+          let prov = r.provenance()
+          let tool_base = path_basename(prov.tool)
+          let cmd0_base = if prov.command.length() > 0 {
+            path_basename(prov.command[0])
+          } else {
+            ""
+          }
+          let j2ec_exec_ok = (tool_base == "jasmin2ec" &&
+            cmd0_base == "jasmin2ec") ||
+            ((tool_base == "jasminc" || tool_base == "jasmin2ec") &&
+            cmd0_base == "jasminc" &&
+            (command_args_contain_flag(prov.command, "-ec") ||
+            command_args_contain_flag(prov.command, "--ec")))
+          let j2ec_jazz_rd = find_verified_read_in_command(
+            r, cand_src_sha, ".jazz", prov.command, read_store,
+          )
+          let j2ec_cmd_ok = command_base_valid(prov) &&
+            j2ec_exec_ok &&
+            j2ec_jazz_rd is Some(_)
+          if !j2ec_cmd_ok {
+            diagnostics.push(
+              "Q12-04[invalid-observation-command]: jasmin2ec-extract receipt requires valid jasmin2ec (or jasminc -ec) command referencing verified candidate .jazz path in reads with zero version/help tokens",
+            )
+          }
+          let j2ec_log_ok = match
+            verify_execution_log_attachment(r, attachment_store, false) {
+            Some(log_txt) => {
+              let low = ascii_lower(log_txt)
+              low.contains(".ec") ||
+              low.contains("extract") ||
+              low.contains("wrote") ||
+              low.contains("emitted") ||
+              (ext_ec_hex != "" && low.contains(ext_ec_hex))
+            }
+            None => false
+          }
+          if !j2ec_log_ok {
+            diagnostics.push(
+              "Q12-04[missing-execution-attestation]: jasmin2ec-extract receipt requires verified non-empty execution_log attachment confirming extraction output",
+            )
+          }
           let ok = @proofs.q12_jasmin2ec_extract_admissible(
             true,
             true,
@@ -711,6 +1044,8 @@ pub fn evaluate_rewrite_gate(
             receipt_binds_candidate_sha(r, cand_src_sha),
             jasmin2ec_pin_ok,
             ext_ec_valid,
+            j2ec_cmd_ok,
+            j2ec_log_ok,
           )
           if !ok {
             diagnostics.push(
@@ -806,6 +1141,69 @@ pub fn evaluate_rewrite_gate(
             goal_thm_match
           let parent_links_extract = extract_env_sha != "" &&
             receipt_parent_digests_contain(r, extract_env_sha)
+          let prov = r.provenance()
+          let ec_exec_ok = path_basename(prov.tool) == "easycrypt" &&
+            prov.command.length() >= 2 &&
+            path_basename(prov.command[0]) == "easycrypt"
+          let ec_thm_in_cmd = find_verified_read_in_command(
+            r,
+            cfg.expected_equiv_theorem_sha256,
+            ".ec",
+            prov.command,
+            read_store,
+          )
+          let ec_cmd_ok = command_base_valid(prov) &&
+            ec_exec_ok &&
+            ec_thm_in_cmd is Some(_)
+          if !ec_cmd_ok {
+            diagnostics.push(
+              "Q12-04[invalid-observation-command]: easycrypt-equiv-proof receipt requires valid easycrypt command referencing verified .ec theorem file in reads with zero version/help tokens",
+            )
+          }
+          let ec_thm_content_ok = match ec_thm_in_cmd {
+            Some((_, thm_bytes)) => {
+              let decoded = @utf8.decode(thm_bytes) catch { _ => "" }
+              if decoded == "" {
+                false
+              } else {
+                match strip_easycrypt_comments(decoded) {
+                  Some(stripped) =>
+                    cfg.expected_equiv_goal_name != "" &&
+                    text_contains_ident_exact(
+                      stripped,
+                      cfg.expected_equiv_goal_name,
+                    ) &&
+                    !easycrypt_source_has_forbidden_unproved_token(
+                      stripped,
+                      cfg.expected_equiv_goal_name,
+                    )
+                  None => false
+                }
+              }
+            }
+            None => false
+          }
+          if ec_cmd_ok && !ec_thm_content_ok {
+            diagnostics.push(
+              "Q12-04[invalid-equiv-theorem]: easycrypt-equiv-proof .ec theorem file in ReadStore must contain uncommented goal '" +
+              cfg.expected_equiv_goal_name +
+              "' with zero admit/sorry/abort/axiom",
+            )
+          }
+          let ec_log_ok = match
+            verify_execution_log_attachment(r, attachment_store, false) {
+            Some(log_txt) =>
+              cfg.expected_equiv_goal_name != "" &&
+              text_contains_ident_exact(log_txt, cfg.expected_equiv_goal_name)
+            None => false
+          }
+          if !ec_log_ok {
+            diagnostics.push(
+              "Q12-04[missing-execution-attestation]: easycrypt-equiv-proof receipt requires verified execution_log attachment attesting discharged goal '" +
+              cfg.expected_equiv_goal_name +
+              "'",
+            )
+          }
           let ok = @proofs.q12_easycrypt_equiv_admissible(
             extract_ok,
             true,
@@ -824,8 +1222,10 @@ pub fn evaluate_rewrite_gate(
             extracted_ec_read_ok,
             easycrypt_pin_ok,
             cand_ext_ok,
-            goal_name_ok && goal_thm_ok,
+            goal_name_ok && goal_thm_ok && ec_thm_content_ok,
             parent_links_extract,
+            ec_cmd_ok,
+            ec_log_ok,
           )
           if !ok {
             if extract_ok &&
@@ -895,6 +1295,8 @@ pub fn evaluate_rewrite_gate(
             is_doit_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
+            true,
+            true,
           )
           if !ok {
             diagnostics.push(
@@ -958,6 +1360,8 @@ pub fn evaluate_rewrite_gate(
             is_sct_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
+            true,
+            true,
           )
           if !ok {
             diagnostics.push(
@@ -1021,6 +1425,8 @@ pub fn evaluate_rewrite_gate(
             is_checksafety_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
+            true,
+            true,
           )
           if !ok {
             diagnostics.push(
@@ -1253,6 +1659,8 @@ pub fn evaluate_rewrite_gate(
             is_erasure_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             emitted_art_bound,
+            true,
+            true,
           )
           if !ok {
             diagnostics.push(
@@ -1355,6 +1763,8 @@ pub fn evaluate_rewrite_gate(
               is_hw_diff_slot(r.backend(), r.method_name()),
               r.provenance().exit_code,
               both_binaries_bound,
+              true,
+              true,
             )
             let covered_set : Map[String, Bool] = Map([])
             match

@@ -163,6 +163,17 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     sha256: wb_sha64("wrong-reference-jazz"),
     kind: "jasmin-reference",
   }
+  let equiv_thm_rd : @ev.ReadEntry = {
+    path: "candidate/equiv_proof.ec",
+    sha256: cfg.expected_equiv_theorem_sha256,
+  }
+  let ec_log_ok = att.store_utf8(
+    name="execution_log",
+    media_type="text/plain",
+    "easycrypt: checked candidate/equiv_proof.ec — proved " +
+    cfg.expected_equiv_goal_name +
+    " (0 admits)",
+  )
   let (bad_ec, bad_ec_env) = wb_make_obs_receipt(
     row="Q12-04",
     backend="easycrypt",
@@ -174,8 +185,11 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=cand_src_sha,
     reference_subject=Some(bad_ref_sub),
-    reads=[ref_ec_rd, extracted_ec_rd, ec_bin_rd],
+    reads=[ref_ec_rd, extracted_ec_rd, equiv_thm_rd, ec_bin_rd],
+    attachments=[ec_log_ok],
     parent_digests=[cfg.expected_envelopes.jasmin2ec_extract],
+    tool_override=Some("easycrypt"),
+    command_override=Some(["easycrypt", "-check", "candidate/equiv_proof.ec"]),
     extra_extensions=[
       {
         key: "x-jasmin.equiv-goal-name",
