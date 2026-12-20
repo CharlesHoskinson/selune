@@ -76,6 +76,7 @@ fn q14_wb_make_run_open(
   tree : String,
   tc_digest : String,
   min_req_sha : String,
+  run_id? : String = "run-q14-wb",
 ) -> (Bytes, String, String) {
   let r = @ev.issue_run_open_receipt(
     issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
@@ -90,6 +91,10 @@ fn q14_wb_make_run_open(
     min_requirements_sha256=min_req_sha,
     limits=q14_wb_limits(),
     provenance=q14_wb_prov("mars1"),
+    extensions=[
+      { key: "x-pipeline.run-id", value: @ev.ExtString(run_id) },
+      { key: "x-pipeline.stage", value: @ev.ExtString("run-open") },
+    ],
   ).unwrap()
   let raw = r.to_canonical_bytes()
   let env_sha = @ev.sha256_bytes_hex(raw)
@@ -248,6 +253,11 @@ fn q14_wb_make_stage_gate_receipt(
   evidence_level? : @ev.EvidenceLevel = @ev.L1,
   result? : @ev.EvidenceStatus = @ev.Passed,
   command? : Array[String] = [],
+  run_id? : String = "run-q14-wb",
+  advancing? : Bool = true,
+  applied_stop_reason? : String? = None,
+  holding_triggers? : Array[String]? = None,
+  unsatisfied_rows? : Array[String] = [],
 ) -> (Bytes, String, String) {
   let row = "STAGE-" + stage_id
   let report_bytes = @utf8.encode(
@@ -287,8 +297,46 @@ fn q14_wb_make_stage_gate_receipt(
   }
   let exts : Array[@ev.ExtensionSlot] = [
     { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
+    { key: "x-pipeline.run-id", value: @ev.ExtString(run_id) },
+    { key: "x-pipeline.advancing", value: @ev.ExtBool(advancing) },
     { key: "x-pipeline.stop_reason", value: @ev.ExtString("done") },
   ]
+  let default_applied = match stage_id {
+    "stage-4a" => "done"
+    "stage-4b" | "stage-6" => "budget"
+    _ => ""
+  }
+  let eff_applied = match applied_stop_reason {
+    Some(s) => s
+    None => default_applied
+  }
+  let eff_holds = match holding_triggers {
+    Some(h) => h
+    None =>
+      if default_applied != "" {
+        [default_applied]
+      } else {
+        []
+      }
+  }
+  if eff_applied != "" {
+    exts.push({
+      key: "x-pipeline.applied-stop-reason",
+      value: @ev.ExtString(eff_applied),
+    })
+  }
+  if !eff_holds.is_empty() {
+    exts.push({
+      key: "x-pipeline.holding-triggers",
+      value: @ev.ExtStringArray(eff_holds),
+    })
+  }
+  if !unsatisfied_rows.is_empty() {
+    exts.push({
+      key: "x-pipeline.unsatisfied-rows",
+      value: @ev.ExtStringArray(unsatisfied_rows),
+    })
+  }
   if subject_id != "" {
     exts.push({ key: "x-stage.subject-id", value: @ev.ExtString(subject_id) })
   }
@@ -5027,4 +5075,377 @@ test "SF90-05: positive round-trip from REAL coordinator gate issuer through BOT
     .iter()
     .any(fn(r) { r.contains("evidence-envelope-association") }),
   )
+}
+
+///|
+test "SF90-01: Q14 crypto and non-crypto stage checks enforce coordinator Q13 transitions and credit zero downstream stages on stopped 4a or mixed run-id at stage 3" {
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  issuers.register_backend_lane("lane-v1")
+  let tree = q14_wb_tree40("1")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("sf90-01-tc")
+  let att = @ev.AttachmentStore::new()
+  let rs = @ev.ReadStore::new()
+  let gv = @ev.GateVerifier::new(
+    issuers~,
+    trust_catalog=@ev.TrustCatalog::new(
+      catalog_name="sf90-01",
+      catalog_sha256=q14_wb_sha64("sf90-01-cat"),
+    ),
+  )
+
+  // --- Crypto 7-stage fixture ---
+  let ec_path = "libs/silverfire_mt/proofs/sf90_01_equiv.ec"
+  let ec_bytes = @utf8.encode(
+    "require import AllCore.\nlemma sf90_01_goal (x y : int) : x + y = y + x.\nproof. smt(). qed.\n",
+  )
+  let ec_sha = @ev.sha256_bytes_hex(ec_bytes)
+  rs.put_unverified_raw(ec_path, ec_bytes)
+  let pack_prefix =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "selune-crypto-mt",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "evidence_kinds": [
+    #|    { "name": "x-ecdsa.mt-parity", "backend": "differential-test", "level": "L0", "compatible_lanes": ["sim-parity"] },
+    #|    { "name": "x-ecdsa.mt-cbmc", "backend": "cbmc", "level": "L1", "compatible_lanes": ["cbmc"] },
+    #|    { "name": "x-ecdsa.mt-stage3-prove", "backend": "moon_prove", "level": "L2", "compatible_lanes": ["moon-prove"] },
+    #|    { "name": "x-ecdsa.mt-stage5-ec", "backend": "easycrypt", "level": "L2", "compatible_lanes": ["easycrypt"] },
+    #|    { "name": "x-ecdsa.mt-stage6-bench", "backend": "benchmark", "level": "L0", "compatible_lanes": ["benchmark"] }
+    #|  ],
+    #|  "gates": [
+    #|    { "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-parity"] },
+    #|    { "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "required_evidence_kinds": ["x-ecdsa.mt-cbmc"] },
+    #|    { "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] },
+    #|    { "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage5-ec"] },
+    #|    { "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] }
+    #|  ],
+    #|  "pipeline_stages": [
+    #|    { "stage_id": "stage-1", "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "parent_stage": "run-open", "required": true },
+    #|    { "stage_id": "stage-2", "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "parent_stage": "stage-1", "required": true },
+    #|    { "stage_id": "stage-3", "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-2", "required": true },
+    #|    { "stage_id": "stage-4a", "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-3", "required": true },
+    #|    { "stage_id": "stage-4b", "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-4a", "required": true },
+    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true, "contract_path": "libs/silverfire_mt/proofs/sf90_01_equiv.ec", "contract_sha256": "__EC_SHA__", "expected_goal": "sf90_01_goal" },
+    #|    { "stage_id": "stage-6", "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-5", "required": true }
+    #|  ]
+    #|}
+  let pack_json = pack_prefix.replace_all(old="__EC_SHA__", new=ec_sha)
+  let pack_bytes = @utf8.encode(pack_json)
+  let pack_sha = compute_v1_crypto_pack_subject_digest(pack_json)
+  rs.put_unverified_raw("libs/silverfire_mt/crypto-domain-pack.json", pack_bytes)
+  let (ro_c_raw, ro_c_env, ro_c_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+    run_id="sf90-01-crypto-run",
+  )
+
+  fn build_crypto_chain(
+    stop_4a : Bool,
+    bad_run_s3 : Bool,
+  ) -> Array[V1StageReceiptSubmission] {
+    let subs : Array[V1StageReceiptSubmission] = []
+    let mut prev_dig = ro_c_dig
+    let mut prev_env = ro_c_env
+    for st in v1_crypto_six_stage_ids() {
+      let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+      let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+      let rds : Array[@ev.ReadEntry] = [
+        { path: "libs/silverfire_mt/crypto-domain-pack.json", sha256: pack_sha },
+      ]
+      let mut cmd = [tl, "verify", st]
+      let mut eq_goal : String? = None
+      if st == "stage-5" {
+        rds.push({ path: ec_path, sha256: ec_sha })
+        cmd = ["easycrypt", "check", ec_path]
+        eq_goal = Some("sf90_01_goal")
+      }
+      let ev_env = q14_wb_make_stage_evidence_receipt(
+        st,
+        tree,
+        tc_dig,
+        att,
+        "selune-crypto-mt",
+        pack_sha,
+        ro_c_env,
+        bk,
+        tl,
+        rds,
+        lvl,
+        res_st,
+        command=cmd,
+        equiv_goal=eq_goal,
+      )
+      let st_run_id = if bad_run_s3 && st == "stage-3" {
+        "sf90-01-foreign-run"
+      } else {
+        "sf90-01-crypto-run"
+      }
+      let st_adv = !(stop_4a && st == "stage-4a")
+      let st_app : String? = if stop_4a && st == "stage-4a" {
+        Some("budget")
+      } else {
+        None
+      }
+      let st_holds : Array[String]? = if stop_4a && st == "stage-4a" {
+        Some(["budget"])
+      } else {
+        None
+      }
+      let st_unsat : Array[String] = if stop_4a && st == "stage-4a" {
+        ["R1"]
+      } else {
+        []
+      }
+      let (g_raw, g_env, g_dig) = q14_wb_make_stage_gate_receipt(
+        st,
+        prev_dig,
+        ev_env,
+        tree,
+        tc_dig,
+        att,
+        subject_id="selune-crypto-mt",
+        subject_sha256=pack_sha,
+        run_open_env=ro_c_env,
+        parent_env=prev_env,
+        reads=rds,
+        evidence_level=lvl,
+        result=res_st,
+        run_id=st_run_id,
+        advancing=st_adv,
+        applied_stop_reason=st_app,
+        holding_triggers=st_holds,
+        unsatisfied_rows=st_unsat,
+      )
+      subs.push({
+        stage_id: st,
+        receipt_bytes: g_raw,
+        expected_envelope_sha256: g_env,
+      })
+      prev_dig = g_dig
+      prev_env = g_env
+    }
+    subs
+  }
+
+  let res_c_ok = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_c_raw),
+    ro_c_env,
+    build_crypto_chain(false, false),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(pack_bytes),
+    require_committed_git_pack=true,
+    supplied_pack_bytes=Some(pack_bytes),
+  )
+  if !res_c_ok.ok {
+    fail("SF90-01 res_c_ok failed: " + res_c_ok.reasons.join(" | "))
+  }
+  assert_eq(res_c_ok.verified_stages.length(), 7)
+
+  // Crypto: stage-4a stopped -> reject BEFORE counting stage-4a, stage-4b, stage-5, stage-6
+  let res_c_stop = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_c_raw),
+    ro_c_env,
+    build_crypto_chain(true, false),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(pack_bytes),
+    require_committed_git_pack=true,
+    supplied_pack_bytes=Some(pack_bytes),
+  )
+  assert_false(res_c_stop.ok)
+  assert_eq(res_c_stop.verified_stages, ["stage-1", "stage-2", "stage-3"])
+  assert_false(res_c_stop.verified_stages.contains("stage-4a"))
+  assert_false(res_c_stop.verified_stages.contains("stage-4b"))
+  assert_false(res_c_stop.verified_stages.contains("stage-5"))
+  assert_false(res_c_stop.verified_stages.contains("stage-6"))
+
+  // Crypto: stage-3 mixed run-id -> reject BEFORE counting stage-3..stage-6
+  let res_c_mix = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_c_raw),
+    ro_c_env,
+    build_crypto_chain(false, true),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+    committed_git_pack_bytes=Some(pack_bytes),
+    require_committed_git_pack=true,
+    supplied_pack_bytes=Some(pack_bytes),
+  )
+  assert_false(res_c_mix.ok)
+  assert_eq(res_c_mix.verified_stages, ["stage-1", "stage-2"])
+  assert_false(res_c_mix.verified_stages.contains("stage-3"))
+  assert_false(res_c_mix.verified_stages.contains("stage-4a"))
+  assert_false(res_c_mix.verified_stages.contains("stage-4b"))
+  assert_false(res_c_mix.verified_stages.contains("stage-5"))
+  assert_false(res_c_mix.verified_stages.contains("stage-6"))
+
+  // --- Non-crypto 5-stage fixture ---
+  let nc_node : V1ModuleGraphNode = {
+    rel_dir: "examples/sf90_01_nc",
+    module_name: "hoskinson/sf90_01_nc",
+    moon_mod_content: "name = \"hoskinson/sf90_01_nc\"\nversion = \"0.1.0\"\n",
+    moon_work_content: "",
+    moon_pkg_contents: ["proof_enabled = true\n"],
+  }
+  let nc_subj_bytes = compute_v1_noncrypto_subject_manifest_bytes(nc_node)
+  let nc_subj_sha = compute_v1_noncrypto_subject_digest(nc_node)
+  rs.put_unverified_raw("subject-manifest", nc_subj_bytes)
+  let (ro_nc_raw, ro_nc_env, ro_nc_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+    run_id="sf90-01-nc-run",
+  )
+
+  fn build_nc_chain(
+    stop_4a : Bool,
+    bad_run_s3 : Bool,
+  ) -> Array[V1StageReceiptSubmission] {
+    let subs : Array[V1StageReceiptSubmission] = []
+    let mut prev_dig = ro_nc_dig
+    let mut prev_env = ro_nc_env
+    for st in ["stage-1", "stage-2", "stage-3", "stage-4a", "stage-4b"] {
+      let (bk, tl) = q14_wb_stage_backend_tool_noncrypto(st)
+      let (lvl, res_st) = q14_wb_stage_floor_noncrypto(st)
+      let rds : Array[@ev.ReadEntry] = [
+        { path: "subject-manifest", sha256: nc_subj_sha },
+      ]
+      let ev_env = q14_wb_make_stage_evidence_receipt(
+        st,
+        tree,
+        tc_dig,
+        att,
+        "hoskinson/sf90_01_nc",
+        nc_subj_sha,
+        ro_nc_env,
+        bk,
+        tl,
+        rds,
+        lvl,
+        res_st,
+        command=[tl, "verify", "hoskinson/sf90_01_nc"],
+      )
+      let st_run_id = if bad_run_s3 && st == "stage-3" {
+        "sf90-01-nc-foreign"
+      } else {
+        "sf90-01-nc-run"
+      }
+      let st_adv = !(stop_4a && st == "stage-4a")
+      let st_app : String? = if stop_4a && st == "stage-4a" {
+        Some("budget")
+      } else {
+        None
+      }
+      let st_holds : Array[String]? = if stop_4a && st == "stage-4a" {
+        Some(["budget"])
+      } else {
+        None
+      }
+      let st_unsat : Array[String] = if stop_4a && st == "stage-4a" {
+        ["R1"]
+      } else {
+        []
+      }
+      let (g_raw, g_env, g_dig) = q14_wb_make_stage_gate_receipt(
+        st,
+        prev_dig,
+        ev_env,
+        tree,
+        tc_dig,
+        att,
+        subject_id="hoskinson/sf90_01_nc",
+        subject_sha256=nc_subj_sha,
+        run_open_env=ro_nc_env,
+        parent_env=prev_env,
+        reads=rds,
+        evidence_level=lvl,
+        result=res_st,
+        run_id=st_run_id,
+        advancing=st_adv,
+        applied_stop_reason=st_app,
+        holding_triggers=st_holds,
+        unsatisfied_rows=st_unsat,
+      )
+      subs.push({
+        stage_id: st,
+        receipt_bytes: g_raw,
+        expected_envelope_sha256: g_env,
+      })
+      prev_dig = g_dig
+      prev_env = g_env
+    }
+    subs
+  }
+
+  let res_nc_ok = check_v1_noncrypto_stages_1_to_4(
+    nc_node,
+    Some(ro_nc_raw),
+    ro_nc_env,
+    build_nc_chain(false, false),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_true(res_nc_ok.ok)
+  assert_eq(res_nc_ok.verified_stages.length(), 5)
+
+  let res_nc_stop = check_v1_noncrypto_stages_1_to_4(
+    nc_node,
+    Some(ro_nc_raw),
+    ro_nc_env,
+    build_nc_chain(true, false),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_nc_stop.ok)
+  assert_eq(res_nc_stop.verified_stages, ["stage-1", "stage-2", "stage-3"])
+  assert_false(res_nc_stop.verified_stages.contains("stage-4a"))
+  assert_false(res_nc_stop.verified_stages.contains("stage-4b"))
+
+  let res_nc_mix = check_v1_noncrypto_stages_1_to_4(
+    nc_node,
+    Some(ro_nc_raw),
+    ro_nc_env,
+    build_nc_chain(false, true),
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_nc_mix.ok)
+  assert_eq(res_nc_mix.verified_stages, ["stage-1", "stage-2"])
+  assert_false(res_nc_mix.verified_stages.contains("stage-3"))
+  assert_false(res_nc_mix.verified_stages.contains("stage-4a"))
+  assert_false(res_nc_mix.verified_stages.contains("stage-4b"))
 }

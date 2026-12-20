@@ -691,7 +691,15 @@ pub fn verify_pipeline_gate_chain_bytes(
       run_open_count += 1
       expected_tree = r.tree()
       expected_tc = r.toolchain_digest()
-      expected_run_id = receipt_ext_string(r, "x-pipeline.run-id").unwrap_or("")
+      expected_run_id = receipt_ext_string(r, "x-pipeline.run-id")
+        .unwrap_or("")
+        .trim()
+        .to_owned()
+      if expected_run_id.is_empty() {
+        return Err(
+          "Q13-05/SF90-01 chain run-open Receipt missing non-empty x-pipeline.run-id",
+        )
+      }
       prev_sha = sha
       prev_stage_code = 0
     } else {
@@ -719,15 +727,14 @@ pub fn verify_pipeline_gate_chain_bytes(
           "Q13-05/W3-09 chain gate toolchain_digest disagrees with run-open toolchain",
         )
       }
-      let step_run_id = receipt_ext_string(r, "x-pipeline.run-id").unwrap_or("")
-      if !expected_run_id.is_empty() {
-        if step_run_id != expected_run_id {
-          return Err(
-            "Q13-05/W3-09 chain gate run-id disagrees with run-open run-id",
-          )
-        }
-      } else if !step_run_id.is_empty() {
-        expected_run_id = step_run_id
+      let step_run_id = receipt_ext_string(r, "x-pipeline.run-id")
+        .unwrap_or("")
+        .trim()
+        .to_owned()
+      if step_run_id.is_empty() || step_run_id != expected_run_id {
+        return Err(
+          "Q13-05/W3-09/SF90-01 chain gate run-id disagrees with run-open run-id",
+        )
       }
       if r.parent_digests() != [prev_sha] {
         return Err(

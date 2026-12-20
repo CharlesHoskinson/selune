@@ -2,13 +2,10 @@ import {
   "hoskinson/agentic_evidence" @ev,
   "hoskinson/agentic_mars/src/syntax",
   "hoskinson/agentic_mars/src/checker/proofs",
+  "hoskinson/selune_coordinator" @coord,
   "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/x/crypto",
 }
-
-import {
-  "hoskinson/selune_coordinator" @coord,
-} for "wbtest"

@@ -3624,6 +3624,7 @@ fn q14_verify_stage_receipt_chain(
   let verified_stages : Array[String] = []
   let chain_receipts : Array[@ev.ReceiptV2] = []
   let stage_to_receipt : Map[String, @ev.ReceiptV2] = Map([])
+  let stage_to_vr : Map[String, @ev.VerifiedReceipt] = Map([])
   let stage_to_env : Map[String, String] = Map([])
 
   let tree_valid = t08_is_valid_tree_oid(expected_tree_oid)
@@ -3646,6 +3647,7 @@ fn q14_verify_stage_receipt_chain(
 
   let norm_ro_env = q14_normalize_sha256(expected_run_open_envelope_sha256)
   let mut run_open_digest = ""
+  let mut run_open_vr : @ev.VerifiedReceipt? = None
   match run_open_receipt_bytes {
     None =>
       reasons.push(diag_prefix + ": run-open root receipt is missing")
@@ -3693,6 +3695,7 @@ fn q14_verify_stage_receipt_chain(
               )
             } else {
               run_open_digest = r.receipt_sha256()
+              run_open_vr = Some(vr)
               chain_receipts.push(r)
             }
           }
@@ -4317,6 +4320,7 @@ fn q14_verify_stage_receipt_chain(
 
         if stage_binding_ok {
           stage_to_receipt[sub.stage_id] = r
+          stage_to_vr[sub.stage_id] = vr
           stage_to_env[sub.stage_id] = env_sha
           chain_receipts.push(r)
         }
@@ -4324,42 +4328,116 @@ fn q14_verify_stage_receipt_chain(
     }
   }
 
-  // Verify linear parent-digest chain: run-open -> stage[0] -> stage[1] -> ...
+  // Verify linear parent-digest chain AND coordinator Q13 transition rules
+  // (SF90-01 / Q13-41: run-id consistency, advancing flag, stop-trigger
+  // precedence, and unsatisfied-rows constraints) prefix-by-prefix BEFORE
+  // crediting any downstream stage.
   let missing_stages : Array[String] = []
+  let verified_prefix : Array[@ev.VerifiedReceipt] = []
   let mut expected_parent = run_open_digest
   let mut expected_parent_env = norm_ro_env
-  let mut linear_ok = run_open_digest != ""
+  let mut linear_ok = false
+  match run_open_vr {
+    Some(ro_vr) =>
+      match
+        @coord.verify_verified_pipeline_gate_chain(
+          [ro_vr],
+          gate_verifier~,
+          expected_tree_oid=Some(expected_tree_oid),
+          expected_toolchain_digest=Some(expected_toolchain_digest),
+        ) {
+        Ok(_) => {
+          verified_prefix.push(ro_vr)
+          linear_ok = true
+        }
+        Err(msg) => {
+          linear_ok = false
+          reasons.push(
+            diag_code_id +
+            "[pipeline-transition-rejected]: run-open rejected by coordinator Q13 chain verifier: " +
+            msg,
+          )
+        }
+      }
+    None => linear_ok = false
+  }
+  let mut chain_broken = !linear_ok
   for st in required_stages {
-    match stage_to_receipt.get(st) {
+    match stage_to_vr.get(st) {
       None => {
         missing_stages.push(st)
         linear_ok = false
-        reasons.push(diag_prefix + ": missing verified gate receipt for '" + st + "'")
+        chain_broken = true
+        reasons.push(
+          diag_prefix + ": missing verified gate receipt for '" + st + "'",
+        )
       }
-      Some(r) => {
-        let p_env_ext = q14_ext_string(r, "x-stage.parent-envelope")
-          .unwrap_or("")
-          .trim()
-          .to_owned()
-        let p_env_ok = p_env_ext == "" ||
-          q14_normalize_sha256(p_env_ext) == expected_parent_env
-        if expected_parent == "" ||
-          !r.parent_digests().contains(expected_parent) ||
-          !p_env_ok {
+      Some(st_vr) => {
+        let r = st_vr.receipt()
+        if chain_broken {
+          missing_stages.push(st)
           linear_ok = false
           reasons.push(
-            diag_prefix +
-            ": stage '" +
+            diag_code_id +
+            "[pipeline-transition-blocked]: stage '" +
             st +
-            "' parent link does not chain from predecessor '" +
-            expected_parent +
-            "'",
+            "' not credited because an earlier stage in the pipeline chain failed Q13 transition verification",
           )
         } else {
-          verified_stages.push(st)
+          let p_env_ext = q14_ext_string(r, "x-stage.parent-envelope")
+            .unwrap_or("")
+            .trim()
+            .to_owned()
+          let p_env_ok = p_env_ext == "" ||
+            q14_normalize_sha256(p_env_ext) == expected_parent_env
+          if expected_parent == "" ||
+            !r.parent_digests().contains(expected_parent) ||
+            !p_env_ok {
+            linear_ok = false
+            chain_broken = true
+            missing_stages.push(st)
+            reasons.push(
+              diag_prefix +
+              ": stage '" +
+              st +
+              "' parent link does not chain from predecessor '" +
+              expected_parent +
+              "'",
+            )
+          } else {
+            let candidate_prefix : Array[@ev.VerifiedReceipt] = []
+            for p in verified_prefix {
+              candidate_prefix.push(p)
+            }
+            candidate_prefix.push(st_vr)
+            match
+              @coord.verify_verified_pipeline_gate_chain(
+                candidate_prefix,
+                gate_verifier~,
+                expected_tree_oid=Some(expected_tree_oid),
+                expected_toolchain_digest=Some(expected_toolchain_digest),
+              ) {
+              Ok(_) => {
+                verified_prefix.push(st_vr)
+                verified_stages.push(st)
+                expected_parent = r.receipt_sha256()
+                expected_parent_env = stage_to_env.get(st).unwrap_or("")
+              }
+              Err(msg) => {
+                linear_ok = false
+                chain_broken = true
+                missing_stages.push(st)
+                reasons.push(
+                  diag_code_id +
+                  "[pipeline-transition-rejected]: stage '" +
+                  st +
+                  "' rejected by coordinator Q13 transition verifier: " +
+                  msg,
+                )
+              }
+            }
+          }
         }
-        expected_parent = r.receipt_sha256()
-        expected_parent_env = stage_to_env.get(st).unwrap_or("")
       }
     }
   }
@@ -4376,6 +4454,7 @@ fn q14_verify_stage_receipt_chain(
         )
     }
   }
+  ignore(stage_to_receipt)
   (verified_stages, missing_stages, linear_ok && graph_ok, reasons)
 }
 
