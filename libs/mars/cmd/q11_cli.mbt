@@ -69,6 +69,21 @@ fn q11_cli_measure_tool_digests(
 }
 
 ///|
+fn q11_cli_is_hex64(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for i = 0; i < 64; i = i + 1 {
+    let c = s.code_unit_at(i).to_int()
+    let ok = (c >= 48 && c <= 57) || (c >= 97 && c <= 102)
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn q11_cli_json_str(s : String) -> String {
   @ev.json_string(s)
 }
@@ -369,14 +384,28 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
       trusted_issuers_cli.push(args[i + 1])
       i = i + 2
     } else if a == "--expected-envelope" && i + 1 < args.length() {
-      match args[i + 1].split_once("=") {
-        Some((k, v)) =>
-          expected_envelopes_cli.push((trim_str(k.to_owned()), trim_str(v.to_owned())))
+      let raw_env = trim_str(args[i + 1])
+      match raw_env.split_once("=") {
+        Some((k, v)) => {
+          let kt = trim_str(k.to_owned())
+          let vt = trim_str(v.to_owned())
+          if kt == "" || !q11_cli_is_hex64(vt) {
+            return (
+              2,
+              "error: --expected-envelope must be '<key>=<64-hex-sha256>' or '<64-hex-sha256>'",
+            )
+          }
+          expected_envelopes_cli.push((kt, vt))
+        }
         None =>
-          return (
-            2,
-            "error: --expected-envelope must be '<key>=<64-hex-sha256>'",
-          )
+          if q11_cli_is_hex64(raw_env) {
+            expected_envelopes_cli.push(("", raw_env))
+          } else {
+            return (
+              2,
+              "error: --expected-envelope must be '<key>=<64-hex-sha256>' or '<64-hex-sha256>'",
+            )
+          }
       }
       i = i + 2
     } else if a == "--verify-receipt" && i + 1 < args.length() {
@@ -406,7 +435,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256|sha256>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for link-release")

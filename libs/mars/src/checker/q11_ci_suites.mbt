@@ -66,16 +66,18 @@ pub fn q11_fixture_e4_failed_given_precedence(
     closure: Failed,
     receipt_verdict: Some(Failed),
   }
+  let rows = [target, owed_sib, failed_given]
   let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
-    rows: [target, owed_sib, failed_given],
+    rows,
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows),
   }
 }
 
@@ -120,16 +122,18 @@ pub fn q11_fixture_e4_owed_given_unknown(
     closure: Owed,
     receipt_verdict: None,
   }
+  let rows = [target, owed_given]
   let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
-    rows: [target, owed_given],
+    rows,
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows),
   }
 }
 
@@ -160,10 +164,11 @@ pub fn q11_fixture_e4_authorized_assumption_pass(
     closure: Assumed,
     receipt_verdict: None,
   }
+  let rows = [target, dep_ok, auth_assump]
   let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
-    rows: [target, dep_ok, auth_assump],
+    rows,
     authorized_named_assumptions: ["A_discrete_log_hardness"],
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
@@ -171,6 +176,7 @@ pub fn q11_fixture_e4_authorized_assumption_pass(
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows),
   }
 }
 
@@ -205,10 +211,11 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
     closure: Assumed,
     receipt_verdict: None,
   }
+  let rows = [target, dep_owed, auth_assump]
   let l0 = @ev.SoundnessRecordLedger::empty()
   {
     ..ReleaseLinkRequest::empty("R_target", tree_oid),
-    rows: [target, dep_owed, auth_assump],
+    rows,
     authorized_named_assumptions: ["A_discrete_log_hardness"],
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
@@ -216,6 +223,7 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows),
   }
 }
 
@@ -717,16 +725,18 @@ fn q11_execute_single_planted_fault(
         closure: Failed,
         receipt_verdict: Some(Failed),
       }
+      let rows = [target, m1, m2]
       let l0 = @ev.SoundnessRecordLedger::empty()
       let req : ReleaseLinkRequest = {
         ..ReleaseLinkRequest::empty("R_target", tree_oid),
-        rows: [target, m1, m2],
+        rows,
         expected_contract_digests: [
           { symbol_name: "sym_t", expected_digest: q11_ci_digest_a },
         ],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
         trusted_issuers: ["mars-ci-backend"],
+        expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows),
       }
       let res = link_release_target(req)
       let has_code = res.error_codes.contains(
@@ -760,6 +770,7 @@ fn q11_execute_single_planted_fault(
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
         trusted_issuers: ["mars-ci-backend"],
+        expected_receipt_envelopes: q11_fixture_receipt_envelopes([target]),
       }
       let res = link_release_target(req)
       (
@@ -784,6 +795,7 @@ fn q11_execute_single_planted_fault(
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
         trusted_issuers: ["mars-ci-backend"],
+        expected_receipt_envelopes: q11_fixture_receipt_envelopes([target]),
       }
       let res = link_release_target(req)
       (
@@ -893,6 +905,7 @@ fn q11_execute_single_planted_fault(
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l1),
         trusted_issuers: ["mars-ci-backend"],
+        expected_receipt_envelopes: q11_fixture_receipt_envelopes([target]),
       }
       let res = link_release_target(req)
       (
@@ -1283,15 +1296,17 @@ pub fn run_forged_and_honest_verifier_suite(
     backend="easycrypt",
   )
   let l0_link = @ev.SoundnessRecordLedger::empty()
+  let link_rows = [fc_target, fc_row]
   let link_req : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_caller", tree_oid),
-    rows: [fc_target, fc_row],
+    rows: link_rows,
     expected_contract_digests: [
       { symbol_name: "sym_caller", expected_digest: q11_ci_digest_a },
     ],
     prior_soundness_ledger: Some(l0_link),
     soundness_ledger: Some(l0_link),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(link_rows),
   }
   let link_res = link_release_target(link_req)
   let honest_link_rec = link_res.link_receipt

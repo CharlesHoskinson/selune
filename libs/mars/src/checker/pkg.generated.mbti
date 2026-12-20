@@ -377,6 +377,8 @@ pub fn q11_fixture_e4_failed_given_precedence(String) -> ReleaseLinkRequest
 
 pub fn q11_fixture_e4_owed_given_unknown(String) -> ReleaseLinkRequest
 
+pub fn q11_fixture_receipt_envelopes(Array[ReleaseLinkRow]) -> Array[(String, String)]
+
 pub fn receipt_is_current(Q02EvidenceReceipt, String, String) -> Bool
 
 pub fn release_blocker_count(CheckResult) -> Int32
@@ -1818,13 +1820,14 @@ pub(all) struct ReleaseLinkRow {
   backend : String
   symbol_name : String
   contract_digest : String
+  foreign_contract_ref : String?
   evidence_receipt_json : String?
   foreign_discharge_receipt_json : String?
   item_witness_receipt_json : String?
   joint_given_witness_receipt_json : String?
 }
 pub fn ReleaseLinkRow::satisfied_formal(String, EvidenceLevel, backend? : String) -> Self
-pub fn ReleaseLinkRow::verified_foreign_discharged(String, EvidenceLevel, tree_oid~ : String, proposition~ : String, concrete_value~ : String, backend? : String, symbol_name? : String, contract_digest? : String, issuer_id? : String, checker_digest? : String, toolchain_digest? : String) -> Self
+pub fn ReleaseLinkRow::verified_foreign_discharged(String, EvidenceLevel, tree_oid~ : String, proposition~ : String, concrete_value~ : String, backend? : String, symbol_name? : String, contract_digest? : String, foreign_contract_ref? : String, issuer_id? : String, checker_digest? : String, toolchain_digest? : String) -> Self
 pub fn ReleaseLinkRow::verified_formal(String, EvidenceLevel, tree_oid~ : String, backend? : String, symbol_name? : String, contract_digest? : String, issuer_id? : String, checker_digest? : String, toolchain_digest? : String) -> Self
 
 #derive(Eq, @debug.Debug)

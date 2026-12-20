@@ -411,15 +411,17 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     receipt_verdict: Some(Failed),
   }
   let l0 = @ev.SoundnessRecordLedger::empty()
+  let rows_07 = [target, r_plain, g_ok, s_ok, f_unselected, l0_obs]
   let req_07 : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_target", q11_t_tree),
-    rows: [target, r_plain, g_ok, s_ok, f_unselected, l0_obs],
+    rows: rows_07,
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows_07),
   }
   let res_07 = link_release_target(req_07)
   assert_eq(res_07.verdict, Passed)
@@ -455,6 +457,9 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      target_ref, g_refuted,
+    ]),
   })
   assert_eq(res_ref.verdict, Failed)
   assert_true(res_ref.error_codes.contains("refuted-given-premise:G_refuted"))
@@ -495,6 +500,9 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      target_u, u1, u2, u3,
+    ]),
   })
   assert_eq(res_mixed.verdict, Unknown)
   assert_true(res_mixed.traversed_rows.contains("U1_fail"))
@@ -552,6 +560,9 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      target_allf, af1, af2, u2,
+    ]),
   })
   assert_eq(res_allf.verdict, Failed)
 }
@@ -628,9 +639,10 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     receipt_verdict: None,
   }
   let l0 = @ev.SoundnessRecordLedger::empty()
+  let rows13 = [t13, b1, b2, u_left, u_right, a_named, g_owed]
   let req13 : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_root", q11_t_tree),
-    rows: [t13, b1, b2, u_left, u_right, a_named, g_owed],
+    rows: rows13,
     authorized_named_assumptions: ["A_named"],
     expected_contract_digests: [
       { symbol_name: "sym_root", expected_digest: q11_t_dig1 },
@@ -638,6 +650,7 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows13),
   }
   let res13 = link_release_target(req13)
   assert_eq(res13.verdict, Unknown)
@@ -684,15 +697,17 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     concrete_value="limbs = 10",
     backend="easycrypt",
   )
+  let rows15 = [caller, pure_l3, fc_l2]
   let req15 : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("R_caller", q11_t_tree),
-    rows: [caller, pure_l3, fc_l2],
+    rows: rows15,
     expected_contract_digests: [
       { symbol_name: "sym_caller", expected_digest: q11_t_dig1 },
     ],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes(rows15),
   }
   let res15 = link_release_target(req15)
   assert_eq(res15.verdict, Passed)
@@ -900,6 +915,7 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([target_cbmc]),
   })
   assert_eq(res25_block.verdict, Failed)
   assert_false(res25_block.soundness_gate_ok)
@@ -914,6 +930,7 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([target_lean]),
   })
   assert_eq(res25_allow.verdict, Passed)
   assert_true(res25_allow.soundness_gate_ok)
@@ -1126,6 +1143,9 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      t_sel_fail, m_fail, m_owed,
+    ]),
   })
   assert_eq(r_sf.verdict, Failed)
   assert_true(
@@ -1153,6 +1173,9 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      t_sel_owed, m_fail, m_owed,
+    ]),
   })
   assert_eq(r_so.verdict, Failed)
   assert_true(
@@ -1180,6 +1203,9 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      t_unsel, m_fail, m_owed,
+    ]),
   })
   assert_eq(r_unsel.verdict, Unknown)
   assert_true(r_unsel.traversed_rows.contains("M_fail"))
@@ -1208,6 +1234,9 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      t_allf, m_fail, m_fail2,
+    ]),
   })
   assert_eq(r_allf.verdict, Failed)
 
@@ -1230,6 +1259,9 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      t_qual, m_ok, m_fail,
+    ]),
   })
   assert_eq(r_qual.verdict, Passed)
   assert_true(r_qual.traversed_rows.contains("M_ok"))
@@ -1258,6 +1290,9 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      t_ind, m_ind, m_owed, m_fail,
+    ]),
   })
   assert_eq(r_ind.verdict, Failed)
   assert_true(
@@ -1326,6 +1361,7 @@ test "W3-05: mandatory SoundnessRecord history rejects omitted history, shorter 
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([t]),
   }
   // (a) omitted history (neither ledger nor prior, or only one supplied) -> rejected!
   let r_omit_both = link_release_target(base)
@@ -1433,6 +1469,7 @@ test "W3-01: linker rejects duplicate IDs, unverified proof claims, unbacked for
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([t_fc, unbacked_u]),
   })
   assert_eq(r3.verdict, Failed)
   assert_true(r3.error_codes.contains("Q11[unverified-foreign-discharge]:U"))
@@ -1453,6 +1490,9 @@ test "W3-01: linker rejects duplicate IDs, unverified proof claims, unbacked for
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([
+      t_no_jw, g_non_exempt,
+    ]),
   })
   assert_eq(r4.verdict, Failed)
   assert_true(
@@ -1469,6 +1509,7 @@ test "W3-01: linker rejects duplicate IDs, unverified proof claims, unbacked for
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["other-issuer-only"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([verified_t]),
   })
   assert_eq(r5.verdict, Failed)
 }
@@ -1499,6 +1540,7 @@ test "W3-03: release link receipt binds canonical graph, expected/observed contr
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([row_a]),
   }
   let req_b : ReleaseLinkRequest = {
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
@@ -1509,6 +1551,7 @@ test "W3-03: release link receipt binds canonical graph, expected/observed contr
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([row_b]),
   }
   let res_a = link_release_target(req_a)
   let res_b = link_release_target(req_b)
@@ -1540,6 +1583,7 @@ test "W3-03: release link receipt binds canonical graph, expected/observed contr
     ..req_a,
     release_target: "T_other",
     rows: [row_other],
+    expected_receipt_envelopes: q11_fixture_receipt_envelopes([row_other]),
   }
   let rec_other = match link_release_target(req_other).link_receipt {
     Some(r) => r
@@ -1684,4 +1728,259 @@ test "W3-06: CI suites execute real MARS fresh checking, measure hits/invalidati
   )
   assert_false(bad_iso.ok)
   assert_eq(bad_iso.error_code, "module-isolation-error")
+}
+
+///|
+test "W3-01 r3: reject smoke/test/passed discharge, foreign_contract_ref mismatch, L0 dirty smoke receipt, nonzero exit, omitted envelope; accept valid EasyCrypt discharge + direct envelope" {
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "audit"],
+    host: "tyr",
+  }
+  let dig_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = "tc:sha256:" + chk
+
+  let rec_t = create_q11_evidence_receipt_v2(
+    row_id="T",
+    result=Proved,
+    evidence_level=L3,
+    symbol_name="x",
+    contract_digest=dig_a,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let good_u_dis = create_q11_foreign_discharge_receipt_v2(
+    row_id="U",
+    foreign_contract_ref="fc.U",
+    evidence_level=L2,
+    tree_oid=q11_t_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let bad_u_dis = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L2,
+    tree=q11_t_tree,
+    dirty_count=0,
+    row="U",
+    method_name="smoke",
+    backend="test",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits={ timeout_s: 60, memory_mb: Some(512), cpu_cores: Some(1) },
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer~,
+    provenance=prov,
+    extensions=[
+      { key: "x-discharge.kind", value: @ev.ExtString(Q11_DISCHARGE_KIND_FOREIGN) },
+      { key: "x-discharge.target-row", value: @ev.ExtString("U") },
+      { key: "x-discharge.foreign-contract-ref", value: @ev.ExtString("fc.U") },
+    ],
+  ).unwrap().to_canonical_json()
+  let wrong_ref_u_dis = create_q11_foreign_discharge_receipt_v2(
+    row_id="U",
+    foreign_contract_ref="fc.UNRELATED",
+    evidence_level=L2,
+    tree_oid=q11_t_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let rec_u_wit = create_q11_witness_receipt_v2(
+    row_id="U",
+    witness_kind=Q11_WITNESS_KIND_ITEM,
+    provenance=FormalInhabitation,
+    concrete_value="limbs = 16",
+    item_kind=Some(ForeignContractItem),
+    proposition="limbs < 2^29",
+    tree_oid=q11_t_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let row_t : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3, backend="lean"),
+    symbol_name: "x",
+    contract_digest: dig_a,
+    plain_uses: ["U"],
+  }
+  let row_u : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U", L2, backend="easycrypt"),
+    is_foreign_contract: true,
+    foreign_discharged: false,
+    foreign_contract_ref: Some("fc.U"),
+    proposition: "limbs < 2^29",
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let env_t = @ev.sha256_bytes_hex(@utf8.encode(rec_t))
+  let env_u_good = @ev.sha256_bytes_hex(@utf8.encode(good_u_dis))
+  let env_u_bad = @ev.sha256_bytes_hex(@utf8.encode(bad_u_dis))
+  let env_u_wrong_ref = @ev.sha256_bytes_hex(@utf8.encode(wrong_ref_u_dis))
+  let env_u_wit = @ev.sha256_bytes_hex(@utf8.encode(rec_u_wit))
+
+  // (a) Smoke/test/passed discharge -> REJECTED!
+  let res_a = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, bad_u_dis, rec_u_wit],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("discharge:U", env_u_bad),
+      ("witness:U", env_u_wit),
+    ],
+  })
+  assert_eq(res_a.verdict, Failed)
+  assert_true(
+    res_a.error_codes.contains("Q11[unverified-foreign-discharge]:U:policy-violation"),
+  )
+
+  // (a2) EasyCrypt discharge for WRONG foreign_contract_ref -> REJECTED!
+  let res_a2 = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, wrong_ref_u_dis, rec_u_wit],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("discharge:U", env_u_wrong_ref),
+      ("witness:U", env_u_wit),
+    ],
+  })
+  assert_eq(res_a2.verdict, Failed)
+  assert_true(
+    res_a2.error_codes.contains("Q11[unverified-foreign-discharge]:U:policy-violation"),
+  )
+
+  // (b) L0 smoke receipt with dirty_count=3 and result=Passed -> REJECTED!
+  let bad_l0_rec = create_q11_evidence_receipt_v2(
+    row_id="T_l0",
+    result=Passed,
+    evidence_level=L0,
+    symbol_name="y",
+    contract_digest=dig_a,
+    tree_oid=q11_t_tree,
+    dirty_count=3,
+    backend="test",
+    method_name="smoke",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let row_t_l0 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T_l0", L0, backend=""),
+    symbol_name: "y",
+    contract_digest: dig_a,
+  }
+  let env_l0 = @ev.sha256_bytes_hex(@utf8.encode(bad_l0_rec))
+  let res_b = link_release_target({
+    ..ReleaseLinkRequest::empty("T_l0", q11_t_tree),
+    rows: [row_t_l0],
+    expected_contract_digests: [{ symbol_name: "y", expected_digest: dig_a }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [bad_l0_rec],
+    expected_receipt_envelopes: [("T_l0", env_l0)],
+  })
+  assert_eq(res_b.verdict, Failed)
+  assert_true(res_b.error_codes.contains("Q11[dirty-receipt-rejected]:T_l0"))
+  assert_true(
+    res_b.error_codes.contains(
+      "Q11[proof-policy-violation]:T_l0:result-passed-cannot-grant-proof-credit",
+    ),
+  )
+
+  // (b2) Clean L3 receipt with result=Proved but nonzero exit_code -> REJECTED!
+  let bad_exit_rec = create_q11_evidence_receipt_v2(
+    row_id="T",
+    result=Proved,
+    evidence_level=L3,
+    symbol_name="x",
+    contract_digest=dig_a,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance={ ..prov, exit_code: 1 },
+  ).unwrap().to_canonical_json()
+  let row_t_only : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3, backend="lean"),
+    symbol_name: "x",
+    contract_digest: dig_a,
+  }
+  let res_b2 = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t_only],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [bad_exit_rec],
+    expected_receipt_envelopes: [
+      ("T", @ev.sha256_bytes_hex(@utf8.encode(bad_exit_rec))),
+    ],
+  })
+  assert_eq(res_b2.verdict, Failed)
+  assert_true(res_b2.error_codes.contains("Q11[nonzero-receipt-exit-code]:T"))
+
+  // (c) Omitted expected envelope for valid trusted receipt -> REJECTED!
+  let res_c = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t_only],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t],
+    expected_receipt_envelopes: [],
+  })
+  assert_eq(res_c.verdict, Failed)
+  assert_true(res_c.error_codes.contains("Q11[missing-expected-envelope]"))
+
+  // (d) Genuine positive control using direct unkeyed envelope list ("", sha256) -> PASSED!
+  let res_ok = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, good_u_dis, rec_u_wit],
+    expected_receipt_envelopes: [("", env_t), ("", env_u_good), ("", env_u_wit)],
+  })
+  assert_eq(res_ok.verdict, Passed)
 }
