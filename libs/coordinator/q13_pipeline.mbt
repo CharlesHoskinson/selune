@@ -685,6 +685,139 @@ pub fn verify_pipeline_gate_chain_bytes(
           " is not advancing",
         )
       }
+      // W3-10: Enforce gate_binding validity on EVERY gate entry in the chain
+      match r.gate_binding() {
+        None =>
+          return Err(
+            "Q13-06/W3-10 chain gate at " +
+            step_stage.to_tag() +
+            " missing gate_binding",
+          )
+        Some(gb) =>
+          if gb.evidence_digests.is_empty() ||
+            gb.audit_approval.validate() is Err(_) ||
+            gb.audit_approval.decision != @ev.Approved ||
+            gb.audit_approval.subject != r.row() ||
+            gb.audit_approval.tree_oid != r.tree() {
+            return Err(
+              "Q13-04/Q13-06/W3-10 chain gate at " +
+              step_stage.to_tag() +
+              " has invalid gate_binding or non-APPROVED audit_approval",
+            )
+          }
+      }
+      // W3-10: Run full stage-specific stop validation on EVERY gate entry in the chain
+      let step_hold_tags = receipt_ext_string_array(
+        r,
+        "x-pipeline.holding-triggers",
+      ).unwrap_or([])
+      let step_applied_opt = receipt_ext_string(
+        r,
+        "x-pipeline.applied-stop-reason",
+      )
+      if step_hold_tags.contains("soundness block") ||
+        step_applied_opt == Some("soundness block") {
+        return Err(
+          "Q13-37/W3-10 chain gate at " +
+          step_stage.to_tag() +
+          " rejected: advancing=true with soundness block",
+        )
+      }
+      if step_stage == Stage4a || step_stage == Stage4b || step_stage == Stage6 {
+        if step_hold_tags.is_empty() {
+          return Err(
+            "Q13-38/W3-10 search-stage chain gate at " +
+            step_stage.to_tag() +
+            " missing x-pipeline.holding-triggers",
+          )
+        }
+        let parsed_holding : Array[StopTrigger] = []
+        for tag in step_hold_tags {
+          match StopTrigger::from_tag(tag) {
+            Some(t) => parsed_holding.push(t)
+            None =>
+              return Err(
+                "Q13-38/W3-10 chain gate at " +
+                step_stage.to_tag() +
+                " has invalid holding trigger: " +
+                tag,
+              )
+          }
+        }
+        let parsed_applied = match step_applied_opt {
+          Some(s) if !s.is_empty() =>
+            match StopTrigger::from_tag(s) {
+              Some(t) => t
+              None =>
+                return Err(
+                  "Q13-39/W3-10 chain gate at " +
+                  step_stage.to_tag() +
+                  " has invalid applied stop reason: " +
+                  s,
+                )
+            }
+          _ =>
+            return Err(
+              "Q13-39/W3-10 search-stage chain gate at " +
+              step_stage.to_tag() +
+              " missing x-pipeline.applied-stop-reason",
+            )
+        }
+        if parsed_holding.contains(StopSoundnessBlock) ||
+          parsed_applied == StopSoundnessBlock {
+          return Err(
+            "Q13-37/W3-10 chain gate at " +
+            step_stage.to_tag() +
+            " rejected: advancing=true with soundness block",
+          )
+        }
+        let exp_code = @proofs.q13_resolve_stop_trigger_code(
+          step_stage == Stage4a,
+          parsed_holding.contains(StopSoundnessBlock),
+          parsed_holding.contains(StopDone),
+          parsed_holding.contains(StopTargetMet),
+          parsed_holding.contains(StopBudget),
+          parsed_holding.contains(StopPlateau),
+        )
+        if parsed_applied.code() != exp_code {
+          return Err(
+            "Q13-39/W3-10 chain gate at " +
+            step_stage.to_tag() +
+            " applied stop reason violates precedence order for holding triggers",
+          )
+        }
+        if step_stage == Stage4a && parsed_applied != StopDone {
+          return Err(
+            "Q13-14/Q13-41/W3-10 advancing stage-4a chain gate requires applied stop reason 'done'",
+          )
+        }
+        if (step_stage == Stage4b || step_stage == Stage6) &&
+          parsed_applied != StopTargetMet &&
+          parsed_applied != StopBudget &&
+          parsed_applied != StopPlateau {
+          return Err(
+            "Q13-39/W3-10 advancing " +
+            step_stage.to_tag() +
+            " chain gate has invalid applied stop reason '" +
+            parsed_applied.to_tag() +
+            "'",
+          )
+        }
+        let step_unsat = receipt_ext_string_array(
+          r,
+          "x-pipeline.unsatisfied-rows",
+        ).unwrap_or([])
+        if (parsed_applied == StopDone || parsed_applied == StopTargetMet) &&
+          !step_unsat.is_empty() {
+          return Err(
+            "Q13[done-with-unsatisfied-rows]: chain gate at " +
+            step_stage.to_tag() +
+            " claims '" +
+            parsed_applied.to_tag() +
+            "' with non-empty x-pipeline.unsatisfied-rows",
+          )
+        }
+      }
       if step_stage == Stage1 {
         seen_stage1 = true
       }
@@ -3843,10 +3976,18 @@ pub fn verify_stage_stop_receipt_bytes(
       "Q13-38/W3-10 advancing stop Receipt must carry passing verdict",
     )
   }
-  if stage == Stage4a && applied != StopDone {
-    let rec_unsat = receipt_ext_string_array(r, "x-pipeline.unsatisfied-rows").unwrap_or(
-      [],
-    )
+  let rec_unsat = receipt_ext_string_array(r, "x-pipeline.unsatisfied-rows").unwrap_or(
+    [],
+  )
+  if applied == StopDone || applied == StopTargetMet {
+    if !rec_unsat.is_empty() || !expected_unsatisfied_rows.is_empty() {
+      return Err(
+        "Q13[done-with-unsatisfied-rows]: '" +
+        applied.to_tag() +
+        "' stop Receipt requires empty unsatisfied_rows in both receipt and independent state",
+      )
+    }
+  } else if stage == Stage4a {
     if !q13_exact_string_set_eq(rec_unsat, expected_unsatisfied_rows) {
       return Err(
         "Q13-41/W3-10 non-done stage-4a Receipt x-pipeline.unsatisfied-rows mismatch",
@@ -3854,6 +3995,23 @@ pub fn verify_stage_stop_receipt_bytes(
     }
   }
   Ok((stage, applied, recorded_triggers))
+}
+
+///|
+fn q13_distinct_nonempty_rows(
+  rows : Array[String],
+) -> Result[Array[String], String] {
+  let clean : Array[String] = []
+  for row in rows {
+    let trimmed = row.trim().to_owned()
+    if trimmed.is_empty() {
+      return Err(
+        "Q13[unsatisfied-count-row-mismatch]: unsatisfied_rows contains empty row identifier",
+      )
+    }
+    clean.push(trimmed)
+  }
+  Ok(@ev.sort_strings_lex(clean, dedup=true))
 }
 
 ///|
@@ -4141,6 +4299,24 @@ pub fn verify_pipeline_check_gate_receipt(
     Ok(d) => d
     Err(e) => return Err(e)
   }
+  // Validate independent_stop_state exact unsatisfied_u == distinct(unsatisfied_rows).length() ALWAYS (`W3-10`)
+  match independent_stop_state {
+    Some(st) => {
+      let distinct_rows = match q13_distinct_nonempty_rows(st.unsatisfied_rows) {
+        Ok(rs) => rs
+        Err(e) => return Err(e)
+      }
+      if st.unsatisfied_u != distinct_rows.length() {
+        return Err(
+          "Q13[unsatisfied-count-row-mismatch]: independent stop state unsatisfied_u=" +
+          st.unsatisfied_u.to_string() +
+          " disagrees with distinct(unsatisfied_rows).length()=" +
+          distinct_rows.length().to_string(),
+        )
+      }
+    }
+    None => ()
+  }
   // Recompute COMPLETE stop-trigger set from independent state (`W3-10`)
   let is_search_stage = stage == Stage4a || stage == Stage4b || stage == Stage6
   let mut applied_reason = ""
@@ -4156,7 +4332,10 @@ pub fn verify_pipeline_check_gate_receipt(
     let recomputed = resolve_pipeline_stop_triggers(
       stage,
       st.soundness_block,
-      stage == Stage4a && st.unsatisfied_u == 0 && !st.soundness_block,
+      stage == Stage4a &&
+      st.unsatisfied_u == 0 &&
+      st.unsatisfied_rows.is_empty() &&
+      !st.soundness_block,
       stage != Stage4a && st.target_met,
       st.budget_exhausted,
       st.plateau_holds,
@@ -4183,6 +4362,21 @@ pub fn verify_pipeline_check_gate_receipt(
           return Err(
             "Q13-14/Q13-41/W3-10 stage-4a advancing gate requires independent stop 'done'",
           )
+        }
+        if app == StopDone || app == StopTargetMet {
+          let rec_unsat = receipt_ext_string_array(
+            decoded,
+            "x-pipeline.unsatisfied-rows",
+          ).unwrap_or([])
+          if st.unsatisfied_u != 0 ||
+            !rec_unsat.is_empty() ||
+            !st.unsatisfied_rows.is_empty() {
+            return Err(
+              "Q13[done-with-unsatisfied-rows]: '" +
+              app.to_tag() +
+              "' gate requires unsatisfied_u == 0 and empty unsatisfied_rows",
+            )
+          }
         }
         applied_reason = app.to_tag()
         holding_out = holds.map(fn(t) { t.to_tag() })

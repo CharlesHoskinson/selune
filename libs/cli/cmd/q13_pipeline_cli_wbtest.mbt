@@ -383,3 +383,273 @@ test "W3-03 r3: agentic pipeline-check Stage 2 verifies unmodified MARS link-rel
   ])
   assert_eq(rc_bad_g, 1)
 }
+
+///|
+test "W3-10 r3: agentic pipeline-check rejects tainted stage-4a soundness-block entry in full chain and done/target-met with unsatisfied rows or u/row mismatch" {
+  let live_tree = @coord.resolve_repo_tree_oid("..").unwrap()
+  let sb = StringBuilder()
+  for _ in 0..<64 {
+    sb.write_char('a')
+  }
+  let hex64 = sb.to_string()
+  let tc = "tc:sha256:" + hex64
+  let chk = "sha256:" + hex64
+  let master : @ev.ReceiptIssuer = { id: "mc", role: @ev.MasterCoordinator }
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator("mc")
+  let store = @ev.AttachmentStore::new()
+  let lim : @ev.ReceiptLimits = {
+    timeout_s: 300,
+    memory_mb: Some(4096),
+    cpu_cores: Some(2),
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T13:00:00Z",
+    finished_at: "2026-12-19T13:00:01Z",
+    exit_code: 0,
+    tool: "coordinator",
+    command: ["coordinator", "pipeline-run"],
+    host: "tyr",
+  }
+  let appr = store
+    .store_audit_approval({
+      approval_id: "appr-cli-w310-r3",
+      subject: "W310-CLI-ROW",
+      tree_oid: live_tree,
+      decision: @ev.Approved,
+      auditor_id: "astra",
+      round: 3,
+      report_sha256: hex64,
+    })
+    .unwrap()
+  let appr_rec : @ev.AuditApprovalRecord = {
+    approval_id: "appr-cli-w310-r3",
+    subject: "W310-CLI-ROW",
+    tree_oid: live_tree,
+    decision: @ev.Approved,
+    auditor_id: "astra",
+    round: 3,
+    report_sha256: hex64,
+  }
+  let gb : @ev.GateBinding = {
+    evidence_digests: [hex64],
+    replay_log_sha256: hex64,
+    audit_approval_sha256: appr.sha256,
+    audit_approval: appr_rec,
+  }
+  let (_st0, ro) = @coord.open_pipeline_run(
+    run_id="run-cli-w310-r3",
+    issuer=master,
+    registry=reg,
+    tree=live_tree,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    target="sf",
+    claim="Q13",
+    budget="4h",
+    min_requirements_sha256=hex64,
+    limits=lim,
+    provenance=prov,
+  ).unwrap()
+  let make_gate = fn(
+    stage_tag : String,
+    parent_sha : String,
+    applied : String,
+    holding : Array[String],
+    unsat : Array[String],
+  ) -> @ev.ReceiptV2 {
+    let exts : Array[@ev.ExtensionSlot] = [
+      { key: "x-pipeline.run-id", value: @ev.ExtString("run-cli-w310-r3") },
+      { key: "x-pipeline.stage", value: @ev.ExtString(stage_tag) },
+      { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+      { key: "x-pipeline.unsatisfied-rows", value: @ev.ExtStringArray(unsat) },
+    ]
+    if !applied.is_empty() {
+      exts.push({
+        key: "x-pipeline.applied-stop-reason",
+        value: @ev.ExtString(applied),
+      })
+    }
+    if !holding.is_empty() {
+      exts.push({
+        key: "x-pipeline.holding-triggers",
+        value: @ev.ExtStringArray(holding),
+      })
+    }
+    @ev.ReceiptV2::create(
+      kind=@ev.Gate,
+      result=@ev.Passed,
+      evidence_level=@ev.L2,
+      tree=live_tree,
+      dirty_count=0,
+      row="W310-CLI-ROW",
+      method_name="master-stage-gate-" + stage_tag,
+      backend="coordinator",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      limits=lim,
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      parent_digests=[parent_sha],
+      gate_binding=Some(gb),
+      issuer=master,
+      provenance=prov,
+      extensions=exts,
+    ).unwrap()
+  }
+  let g1 = make_gate("stage-1", ro.receipt_sha256(), "", [], [])
+  let g2 = make_gate("stage-2", g1.receipt_sha256(), "", [], [])
+  let g3 = make_gate("stage-3", g2.receipt_sha256(), "", [], [])
+
+  // Astra exact example #1 on agentic pipeline-check
+  let g4a_tainted = make_gate(
+    "stage-4a",
+    g3.receipt_sha256(),
+    "soundness block",
+    ["soundness block"],
+    [],
+  )
+  let g4b_after_tainted = make_gate(
+    "stage-4b",
+    g4a_tainted.receipt_sha256(),
+    "budget",
+    ["budget"],
+    [],
+  )
+  let tainted_chain = "[" +
+    ro.to_canonical_json() +
+    "," +
+    g1.to_canonical_json() +
+    "," +
+    g2.to_canonical_json() +
+    "," +
+    g3.to_canonical_json() +
+    "," +
+    g4a_tainted.to_canonical_json() +
+    "," +
+    g4b_after_tainted.to_canonical_json() +
+    "]"
+  let (rc_ex1, out_ex1) = dispatch_cli([
+    "--repo",
+    "..",
+    "--read-only",
+    "pipeline-check",
+    "--receipt-json",
+    g4b_after_tainted.to_canonical_json(),
+    "--chain-json",
+    tainted_chain,
+    "--expected-stage",
+    "stage-4b",
+    "--stop-state-json",
+    "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":true,\"plateau_holds\":false,\"unsatisfied_rows\":[]}",
+  ])
+  assert_eq(rc_ex1, 1)
+  assert_true(out_ex1.contains("Q13-37/W3-10"))
+
+  // Astra exact example #2 on agentic pipeline-check
+  let g4a_owed = make_gate(
+    "stage-4a",
+    g3.receipt_sha256(),
+    "done",
+    ["done"],
+    ["R_OWED"],
+  )
+  let owed_chain = "[" +
+    ro.to_canonical_json() +
+    "," +
+    g1.to_canonical_json() +
+    "," +
+    g2.to_canonical_json() +
+    "," +
+    g3.to_canonical_json() +
+    "," +
+    g4a_owed.to_canonical_json() +
+    "]"
+  let (rc_ex2, out_ex2) = dispatch_cli([
+    "--repo",
+    "..",
+    "--read-only",
+    "pipeline-check",
+    "--receipt-json",
+    g4a_owed.to_canonical_json(),
+    "--chain-json",
+    owed_chain,
+    "--expected-stage",
+    "stage-4a",
+    "--stop-state-json",
+    "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":false,\"plateau_holds\":false,\"unsatisfied_rows\":[\"R_OWED\"]}",
+  ])
+  assert_eq(rc_ex2, 1)
+  assert_true(out_ex2.contains("Q13[done-with-unsatisfied-rows]"))
+
+  // Clean stage-4a done receipt + mismatched independent state (unsatisfied_u=0, unsatisfied_rows=["R_OWED"])
+  let g4a_clean = make_gate("stage-4a", g3.receipt_sha256(), "done", ["done"], [])
+  let clean_4a_chain = "[" +
+    ro.to_canonical_json() +
+    "," +
+    g1.to_canonical_json() +
+    "," +
+    g2.to_canonical_json() +
+    "," +
+    g3.to_canonical_json() +
+    "," +
+    g4a_clean.to_canonical_json() +
+    "]"
+  let (rc_ex2b, out_ex2b) = dispatch_cli([
+    "--repo",
+    "..",
+    "--read-only",
+    "pipeline-check",
+    "--receipt-json",
+    g4a_clean.to_canonical_json(),
+    "--chain-json",
+    clean_4a_chain,
+    "--expected-stage",
+    "stage-4a",
+    "--stop-state-json",
+    "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":false,\"plateau_holds\":false,\"unsatisfied_rows\":[\"R_OWED\"]}",
+  ])
+  assert_eq(rc_ex2b, 1)
+  assert_true(out_ex2b.contains("Q13[unsatisfied-count-row-mismatch]"))
+
+  // Positive control: clean full chain through stage-4b passes on agentic pipeline-check!
+  let g4b_budget = make_gate(
+    "stage-4b",
+    g4a_clean.receipt_sha256(),
+    "budget",
+    ["budget"],
+    [],
+  )
+  let clean_4b_chain = "[" +
+    ro.to_canonical_json() +
+    "," +
+    g1.to_canonical_json() +
+    "," +
+    g2.to_canonical_json() +
+    "," +
+    g3.to_canonical_json() +
+    "," +
+    g4a_clean.to_canonical_json() +
+    "," +
+    g4b_budget.to_canonical_json() +
+    "]"
+  let (rc_ok, out_ok) = dispatch_cli([
+    "--repo",
+    "..",
+    "--read-only",
+    "pipeline-check",
+    "--receipt-json",
+    g4b_budget.to_canonical_json(),
+    "--chain-json",
+    clean_4b_chain,
+    "--expected-stage",
+    "stage-4b",
+    "--stop-state-json",
+    "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":true,\"plateau_holds\":false,\"unsatisfied_rows\":[]}",
+  ])
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"result\": \"passed\""))
+}
