@@ -33,10 +33,10 @@ fn q16_fb_neg_diag(tool : String) -> String {
   match tool {
     "moon-prove" => "goal failed: proof_ensure"
     "quint" => "[violation] invariant inv_all"
-    "lean4" => "unsolved goals"
-    "mars" => "MARS-E014"
-    "drwatt" => "DRWATT-E001"
-    "openspec" => "OPENSPEC-E002"
+    "lean4" => "sorryAx"
+    "mars" => "MARS-E091"
+    "drwatt" => "SEL-001: statement must match a supported EARS sentence"
+    "openspec" => "Scenario"
     "z3" => "sat: counterexample model"
     "cvc5" => "sat: counterexample model"
     "bitwuzla" => "sat: counterexample model"
@@ -346,4 +346,61 @@ test "W4-08 r3 formal_bridge negative: joint unrelated diagnostic relabeling, un
       r.contains("Q16[nominal-or-missing-command]")
     }),
   )
+}
+
+///|
+test "W4-08 fu formal_bridge: reject MARS-E001, MARS-E0910, DRWATT-E001, OPENSPEC-E001, and non-sorryAx lean4" {
+  let tree = q16_fb_tree40("e")
+
+  let probe = fn(tool_id : String, diag : String) -> Q16BridgeValidationReport {
+    let m = q16_fb_valid_manifest(tree)
+    for i in 0..<m.installed_tool_controls.length() {
+      if m.installed_tool_controls[i].tool_id == tool_id &&
+        m.installed_tool_controls[i].control_kind == "negative" {
+        m.installed_tool_controls[i] = {
+          ..m.installed_tool_controls[i],
+          expected_diagnostic: diag,
+          diagnostic_excerpt: diag,
+        }
+      }
+    }
+    validate_q16_qa_manifest(m, tree, 0)
+  }
+
+  // Astra exact probe: BOTH expected and observed on mars set to "MARS-E001: unrelated parse error"
+  let rep_e001 = probe("mars", "MARS-E001: unrelated parse error")
+  assert_false(rep_e001.ok)
+  assert_eq(rep_e001.installed_tools_covered, 9)
+  assert_true(
+    rep_e001.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+  )
+
+  // Digit boundary probe: MARS-E0910 must NOT match MARS-E091
+  let rep_e0910 = probe("mars", "MARS-E0910: wrong code")
+  assert_false(rep_e0910.ok)
+  assert_eq(rep_e0910.installed_tools_covered, 9)
+  assert_true(
+    rep_e0910.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+  )
+
+  // Removed generic prefixes & lean4 sorryAx pin
+  for pair in [
+    ("drwatt", "DRWATT-E001: unrelated"),
+    ("openspec", "OPENSPEC-E001: unrelated"),
+    ("lean4", "type mismatch"),
+  ] {
+    let (tool_id, diag) = pair
+    let rep = probe(tool_id, diag)
+    assert_false(rep.ok)
+    assert_eq(rep.installed_tools_covered, 9)
+    assert_true(
+      rep.reasons
+      .iter()
+      .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+    )
+  }
 }

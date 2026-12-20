@@ -70,10 +70,10 @@ fn q16_wb_expected_neg_diag(tool_id : String) -> String {
   match tool_id {
     "moon-prove" => "goal failed: proof_ensure"
     "quint" => "[violation] invariant inv_all"
-    "lean4" => "unsolved goals"
-    "mars" => "MARS-E014"
-    "drwatt" => "DRWATT-E001"
-    "openspec" => "OPENSPEC-E002"
+    "lean4" => "sorryAx"
+    "mars" => "MARS-E091"
+    "drwatt" => "SEL-001: statement must match a supported EARS sentence"
+    "openspec" => "Scenario"
     "z3" => "sat: counterexample model"
     "cvc5" => "sat: counterexample model"
     "bitwuzla" => "sat: counterexample model"
@@ -1237,5 +1237,122 @@ test "W4-08 r3: reject joint expected+observed unrelated diagnostic relabeling, 
     rep_ver.reasons.iter().any(fn(r) {
       r.contains("Q16[nominal-or-missing-command]")
     }),
+  )
+}
+
+///|
+test "W4-08 fu: reject MARS-E001, MARS-E0910 digit-boundary bypass, DRWATT-E001, OPENSPEC-E001, and non-sorryAx lean4" {
+  let (_, gv, att) = q16_wb_make_verifier()
+  let tree = q16_wb_tree40("e")
+  let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-w408-fu")
+
+  let run_neg_diag_probe = fn(
+    tool_id : String,
+    diag : String,
+    verdict : @ev.EvidenceStatus,
+  ) -> Q16FormalQaReport {
+    let (subs, rs) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+    let ec = if tool_id == "drwatt" { 2 } else { 1 }
+    let (rb, re) = q16_wb_make_control_receipt(
+      tool_id,
+      "negative",
+      verdict,
+      tree,
+      tc_digest,
+      rs,
+      exit_code=ec,
+      expected_exit_override=Some(ec),
+      expected_diag_override=Some(diag),
+      observed_diag_override=Some(diag),
+    )
+    for idx in 0..<subs.length() {
+      if subs[idx].tool_id == tool_id && subs[idx].control_kind == "negative" {
+        subs[idx] = {
+          tool_id,
+          control_kind: "negative",
+          receipt_bytes: rb,
+          expected_envelope_sha256: re,
+        }
+      }
+    }
+    evaluate_q16_formal_qa_suite(
+      subs,
+      q16_wb_honest_uninstalled_claims(),
+      gv,
+      att,
+      expected_tree_oid=tree,
+      expected_dirty_count=0,
+      expected_toolchain_digest=tc_digest,
+      read_store=Some(rs),
+      run_ci_oracle=true,
+    )
+  }
+
+  // Astra exact probe: BOTH expected and observed on mars set to "MARS-E001: unrelated parse error"
+  let rep_e001 = run_neg_diag_probe(
+    "mars",
+    "MARS-E001: unrelated parse error",
+    @ev.Failed,
+  )
+  assert_false(rep_e001.ok)
+  assert_eq(rep_e001.installed_verified_count, 9)
+  assert_true(
+    rep_e001.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+  )
+
+  // Digit boundary probe: "MARS-E0910: wrong code" must NOT match "MARS-E091"
+  let rep_e0910 = run_neg_diag_probe(
+    "mars",
+    "MARS-E0910: wrong code",
+    @ev.Failed,
+  )
+  assert_false(rep_e0910.ok)
+  assert_eq(rep_e0910.installed_verified_count, 9)
+  assert_true(
+    rep_e0910.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+  )
+
+  // Generic prefix removal: DRWATT-E001, OPENSPEC-E001, lean4 type mismatch
+  let rep_dw = run_neg_diag_probe(
+    "drwatt",
+    "DRWATT-E001: unrelated failure",
+    @ev.Failed,
+  )
+  assert_false(rep_dw.ok)
+  assert_eq(rep_dw.installed_verified_count, 9)
+  assert_true(
+    rep_dw.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+  )
+
+  let rep_os = run_neg_diag_probe(
+    "openspec",
+    "OPENSPEC-E001: unrelated failure",
+    @ev.Failed,
+  )
+  assert_false(rep_os.ok)
+  assert_eq(rep_os.installed_verified_count, 9)
+  assert_true(
+    rep_os.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+  )
+
+  let rep_lean = run_neg_diag_probe(
+    "lean4",
+    "type mismatch",
+    @ev.Failed,
+  )
+  assert_false(rep_lean.ok)
+  assert_eq(rep_lean.installed_verified_count, 9)
+  assert_true(
+    rep_lean.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
   )
 }

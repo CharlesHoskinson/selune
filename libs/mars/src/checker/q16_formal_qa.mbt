@@ -199,28 +199,77 @@ fn q16_allowed_negative_verdicts(tool_id : String) -> Array[String] {
 }
 
 ///|
+fn q16_is_ascii_alnum_or_underscore(ch : Char) -> Bool {
+  (ch >= 'a' && ch <= 'z') ||
+  (ch >= 'A' && ch <= 'Z') ||
+  (ch >= '0' && ch <= '9') ||
+  ch == '_'
+}
+
+///|
+fn q16_contains_bounded_code(text : String, code : String) -> Bool {
+  let t = text.to_array()
+  let c = code.to_array()
+  let tn = t.length()
+  let cn = c.length()
+  if cn == 0 || cn > tn {
+    return false
+  }
+  for i in 0..=(tn - cn) {
+    let mut matched = true
+    for j in 0..<cn {
+      if t[i + j] != c[j] {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      let left_ok = i == 0 || !q16_is_ascii_alnum_or_underscore(t[i - 1])
+      let right_ok = i + cn == tn ||
+        !q16_is_ascii_alnum_or_underscore(t[i + cn])
+      if left_ok && right_ok {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
 fn q16_authorized_negative_diagnostic_markers(
   tool_id : String,
+  fault_id : String,
 ) -> Array[String] {
-  match tool_id {
-    "moon-prove" => ["Failed goals:", "goal failed", "proof_ensure"]
-    "quint" => ["[violation]"]
-    "lean4" =>
-      ["sorryAx", "unsolved goals", "not definitionally equal", "type mismatch"]
-    "mars" => ["MARS-E"]
-    "drwatt" => ["statement must match a supported EARS sentence", "DRWATT-E"]
-    "openspec" => ["Scenario", "OPENSPEC-E"]
-    "z3" => ["check annotation that says unsat", "sat: counterexample model"]
-    "cvc5" => ["Expected result unsat but got sat", "sat: counterexample model"]
-    "bitwuzla" => ["'sat' but status is 'unsat'", "sat: counterexample model"]
-    "cbmc" => ["VERIFICATION FAILED"]
+  match (tool_id, fault_id) {
+    ("moon-prove", "Q16-NEG-MOON-PROVE") =>
+      ["Failed goals:", "goal failed", "proof_ensure"]
+    ("quint", "Q16-NEG-QUINT") => ["[violation]"]
+    ("lean4", "Q16-NEG-LEAN4") => ["sorryAx"]
+    ("mars", "Q16-NEG-MARS") => ["MARS-E091"]
+    ("drwatt", "Q16-NEG-DRWATT") =>
+      ["statement must match a supported EARS sentence"]
+    ("openspec", "Q16-NEG-OPENSPEC") => ["Scenario"]
+    ("z3", "Q16-NEG-Z3") =>
+      ["check annotation that says unsat", "sat: counterexample model"]
+    ("cvc5", "Q16-NEG-CVC5") =>
+      ["Expected result unsat but got sat", "sat: counterexample model"]
+    ("bitwuzla", "Q16-NEG-BITWUZLA") =>
+      ["'sat' but status is 'unsat'", "sat: counterexample model"]
+    ("cbmc", "Q16-NEG-CBMC") => ["VERIFICATION FAILED"]
     _ => []
   }
 }
 
 ///|
-fn q16_has_authorized_negative_marker(tool_id : String, text : String) -> Bool {
-  q16_authorized_negative_diagnostic_markers(tool_id)
+fn q16_has_authorized_negative_marker(
+  tool_id : String,
+  fault_id : String,
+  text : String,
+) -> Bool {
+  if tool_id == "mars" && fault_id == "Q16-NEG-MARS" {
+    return q16_contains_bounded_code(text, "MARS-E091")
+  }
+  q16_authorized_negative_diagnostic_markers(tool_id, fault_id)
   .iter()
   .any(fn(m) { text.contains(m) })
 }
@@ -976,10 +1025,12 @@ fn q16_verify_single_control_submission(
           None => ""
         }
         let obs_has_marker = q16_has_authorized_negative_marker(
-          tool_id, obs_diag,
+          tool_id, observed_fault_id, obs_diag,
         )
         let exp_has_marker = if exp_diag != "" {
-          q16_has_authorized_negative_marker(tool_id, exp_diag)
+          q16_has_authorized_negative_marker(
+            tool_id, observed_fault_id, exp_diag,
+          )
         } else {
           false
         }

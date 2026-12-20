@@ -27,10 +27,10 @@ fn q16_cli_wb_expected_neg_diag(tool : String) -> String {
   match tool {
     "moon-prove" => "goal failed: proof_ensure"
     "quint" => "[violation] invariant inv_all"
-    "lean4" => "unsolved goals"
-    "mars" => "MARS-E014"
-    "drwatt" => "DRWATT-E001"
-    "openspec" => "OPENSPEC-E002"
+    "lean4" => "sorryAx"
+    "mars" => "MARS-E091"
+    "drwatt" => "SEL-001: statement must match a supported EARS sentence"
+    "openspec" => "Scenario"
     "z3" => "sat: counterexample model"
     "cvc5" => "sat: counterexample model"
     "bitwuzla" => "sat: counterexample model"
@@ -571,6 +571,129 @@ test "W4-08 r3 CLI: reject joint unrelated diagnostic relabeling and unauthorize
   assert_eq(rc_ex2, 1)
   assert_true(out_ex2.contains("Q16[negative-control-exit-mismatch]"))
   assert_true(out_ex2.contains("\"installed_verified_count\":9"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "W4-08 fu CLI: reject MARS-E001: unrelated parse error and MARS-E0910 on mars negative control" {
+  let tmp = match host_mkdtemp("mars-q16-w408-fu-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let rcpt_dir = tmp + "/receipts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
+  let (tree, tc_dig) = q16_cli_wb_init_repo(repo_dir)
+  let manifest_path = tmp + "/qa_manifest.json"
+  q16_cli_wb_write_manifest(manifest_path, tree, false)
+  let base_args : Array[String] = [
+    "mars1", "qa-suite", "--manifest", manifest_path, "--trusted-issuer",
+    "backend:qa-cli-lane", "--repo-root", repo_dir, "--run-ci-oracle",
+    "--format", "json",
+  ]
+  let mut mars_neg_path_idx = -1
+  let mut mars_neg_env_idx = -1
+  for tool in @checker.q16_required_installed_tools() {
+    let pos_res = if tool == "moon-prove" ||
+      tool == "lean4" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Proved
+    } else {
+      @ev.Passed
+    }
+    let neg_res = if tool == "quint" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Counterexample
+    } else if tool == "moon-prove" {
+      @ev.Disproved
+    } else {
+      @ev.Failed
+    }
+    let (pp, pe) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir, repo_dir, tool, "positive", pos_res, tree, tc_dig,
+    )
+    let (np, ne) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "negative",
+      neg_res,
+      tree,
+      tc_dig,
+      exit_code=q16_cli_wb_expected_neg_exit(tool),
+    )
+    base_args.push("--trusted-receipt")
+    base_args.push(pp)
+    base_args.push("--expected-envelope")
+    base_args.push(pe)
+    base_args.push("--trusted-receipt")
+    if tool == "mars" {
+      mars_neg_path_idx = base_args.length()
+    }
+    base_args.push(np)
+    base_args.push("--expected-envelope")
+    if tool == "mars" {
+      mars_neg_env_idx = base_args.length()
+    }
+    base_args.push(ne)
+  }
+  assert_true(mars_neg_path_idx > 0 && mars_neg_env_idx > 0)
+
+  // Baseline passes with rc=0 and 10/10 verified
+  let (rc_base, out_base) = exec_mars_inproc(base_args)
+  assert_eq(rc_base, 0)
+  assert_true(out_base.contains("\"installed_verified_count\":10"))
+
+  // Astra exact probe: BOTH expected and observed on mars set to "MARS-E001: unrelated parse error"
+  let (e001_p, e001_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "mars",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_dig,
+    exit_code=1,
+    file_suffix="_e001",
+    expected_diag_override=Some("MARS-E001: unrelated parse error"),
+    observed_diag_override=Some("MARS-E001: unrelated parse error"),
+  )
+  let args_e001 = base_args.copy()
+  args_e001[mars_neg_path_idx] = e001_p
+  args_e001[mars_neg_env_idx] = e001_e
+  let (rc_e001, out_e001) = exec_mars_inproc(args_e001)
+  assert_eq(rc_e001, 1)
+  assert_true(out_e001.contains("Q16[negative-control-diagnostic-mismatch]"))
+  assert_true(out_e001.contains("\"installed_verified_count\":9"))
+
+  // Digit boundary probe: MARS-E0910 must NOT match MARS-E091
+  let (e0910_p, e0910_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "mars",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_dig,
+    exit_code=1,
+    file_suffix="_e0910",
+    expected_diag_override=Some("MARS-E0910: wrong code"),
+    observed_diag_override=Some("MARS-E0910: wrong code"),
+  )
+  let args_e0910 = base_args.copy()
+  args_e0910[mars_neg_path_idx] = e0910_p
+  args_e0910[mars_neg_env_idx] = e0910_e
+  let (rc_e0910, out_e0910) = exec_mars_inproc(args_e0910)
+  assert_eq(rc_e0910, 1)
+  assert_true(out_e0910.contains("Q16[negative-control-diagnostic-mismatch]"))
+  assert_true(out_e0910.contains("\"installed_verified_count\":9"))
 
   host_rm_rf(tmp)
 }
