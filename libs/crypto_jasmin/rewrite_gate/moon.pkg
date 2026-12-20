@@ -1,0 +1,20 @@
+pkgtype(kind: "library")
+supported_targets = "native+wasm+js"
+
+import {
+  "hoskinson/agentic_evidence" @ev,
+  "hoskinson/crypto_jasmin_rewrite_gate/proofs" @proofs,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "os_ro_stub.c" ],
+  targets: {
+    "os_ro_native.mbt": [ "native" ],
+    "os_ro_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
+    "security_wbtest.mbt": [ "native" ],
+  },
+)

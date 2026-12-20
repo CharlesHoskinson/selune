@@ -1,0 +1,33 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 Stage 5/6
+/// Jasmin Rewrite Gate and AArch64 L1 Cap (`Q12-04`..`Q12-20`).
+
+///|
+/// Clean git worktree predicate (`dirty_count == 0`).
+predicate q12_clean_tree(dirty_count : Int) {
+  dirty_count == 0
+}
+
+///|
+/// Zero-violation / zero-missing count predicate.
+predicate q12_zero_count(n : Int) {
+  n == 0
+}
+
+///|
+/// Valid evidence lattice rank (`0 = L0`, `1 = L1`, `2 = L2`, `3 = L3`).
+predicate q12_valid_level_rank(rank : Int) {
+  0 <= rank && rank <= 3
+}
+
+///|
+/// AArch64 assurance ceiling predicate (`Q12-20`: strictly `<= L1`).
+predicate q12_aarch64_capped_at_l1(rank : Int) {
+  0 <= rank && rank <= 1
+}
+
+///|
+/// Gate decision code constants: `0 = Accepted`, `1 = NeedsRun`, `2 = Rejected`.
+predicate q12_valid_gate_code(code : Int) {
+  code == 0 || code == 1 || code == 2
+}

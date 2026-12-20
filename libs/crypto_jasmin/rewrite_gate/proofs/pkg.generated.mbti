@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/crypto_jasmin_rewrite_gate/proofs"
+
+// Values
+pub const GATE_CODE_ACCEPTED : Int32 = 0
+
+pub const GATE_CODE_NEEDS_RUN : Int32 = 1
+
+pub const GATE_CODE_REJECTED : Int32 = 2
+
+pub fn q12_aarch64_entry_admissible(Bool, Int32, Bool) -> Bool
+
+pub fn q12_checker_cell_ro_ok(Bool, Bool, Int32, Int32, Bool) -> Bool
+
+pub fn q12_easycrypt_equiv_admissible(Bool, Bool, Bool, Int32, Bool, Int32, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q12_feedback_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q12_flags_and_stack_zero_admissible(Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q12_lane_arch_and_jasminc_ok(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q12_new_instructions_admissible(Int32, Bool, Bool, Int32) -> Bool
+
+pub fn q12_observation_admissible(Bool, Bool, Bool, Int32, Int32, Bool, Int32, Bool, Bool, Bool) -> Bool
+
+pub fn q12_reference_digests_ok(Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q12_reproducible_build_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q12_rewrite_gate_decision(Int32, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn q12_slh_preserved(Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

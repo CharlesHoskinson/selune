@@ -1,0 +1,209 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/crypto_jasmin_rewrite_gate"
+
+import {
+  "hoskinson/agentic_evidence",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const REQUIRED_JASMINC_VERSION : String = "2026.09.1"
+
+pub const REQUIRED_REWRITE_TARGET_ARCH : String = "x86-64"
+
+pub fn classify_search_feedback(origin~ : FeedbackOrigin, reproduced~ : Bool, concrete_input~ : String, reference_output~ : String, candidate_output~ : String, detail~ : String) -> SearchFeedbackPayload
+
+pub fn compute_new_instructions(String, String, String, String) -> Array[String]
+
+pub fn diff_slh_operators(String, String) -> (Array[String], Array[String])
+
+pub fn evaluate_rewrite_gate(AuthoritativeReferenceConfig, CandidateSubmission, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> RewriteGateResult
+
+pub fn extract_asm_mnemonics(String) -> Array[String]
+
+pub fn extract_slh_operator_counts(String) -> Map[String, Int32]
+
+pub fn extract_x86_64_instructions(String, String) -> Array[String]
+
+pub fn has_diagnostic_prefix(Array[String], String) -> Bool
+
+pub fn is_slh_operator_name(String) -> Bool
+
+pub fn strip_jazz_comments_and_strings(String) -> String
+
+pub fn validate_crypto_pack_aarch64_cap(String) -> Aarch64PackCheckResult
+
+pub fn validate_crypto_pack_aarch64_cap_file(String) -> Aarch64PackCheckResult
+
+pub fn validate_feedback_json(String) -> FeedbackValidationResult
+
+pub fn validate_feedback_payload(SearchFeedbackPayload) -> FeedbackValidationResult
+
+pub fn verify_checker_cell_readonly(String) -> CheckerCellCheckResult
+
+pub fn verify_frozen_reference_bytes(Bytes?, String, Bytes?, String) -> ReferenceDigestCheckResult
+
+pub fn verify_frozen_reference_digests_on_disk(String, String, String, String) -> ReferenceDigestCheckResult
+
+pub fn verify_rewrite_lane_config(String, String, Bytes?, String) -> LanePinCheckResult
+
+pub fn verify_rewrite_lane_config_on_disk(String, String, String, String) -> LanePinCheckResult
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Aarch64PackCheckResult {
+  ok : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  pack_name : String
+  entries_inspected : Int32
+  aarch64_entries_checked : Int32
+  diagnostics : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthoritativeReferenceConfig {
+  target_arch : String
+  jasminc_version : String
+  pinned_jasminc_sha256 : String
+  expected_tree_oid : String
+  expected_toolchain_digest : String
+  frozen_reference_jazz_path : String
+  frozen_reference_jazz_sha256 : String
+  frozen_reference_ec_path : String
+  frozen_reference_ec_sha256 : String
+  frozen_reference_jazz_source : String
+  frozen_reference_asm_source : String
+  reference_stack_zero_mode : String
+  reference_compile_flags : Array[String]
+  build_env_id : String
+  expected_envelopes : ExpectedReceiptEnvelopes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CandidateSubmission {
+  candidate_id : String
+  candidate_jazz_source : String
+  candidate_asm_source : String
+  candidate_artifact_sha256 : String
+  candidate_stack_zero_mode : String
+  candidate_compile_flags : Array[String]
+  build_env_id_1 : String
+  build_artifact_sha256_1 : String
+  build_env_id_2 : String
+  build_artifact_sha256_2 : String
+  easycrypt_equiv_receipt : Bytes?
+  jasmin_ct_doit_receipt : Bytes?
+  jasmin_ct_sct_receipt : Bytes?
+  jasmin_checksafety_receipt : Bytes?
+  binary_erasure_receipt : Bytes?
+  hw_diff_test_receipt : Bytes?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckerCellCheckResult {
+  ok : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  dir_path : String
+  dir_write_bits : Int32
+  file_write_bits : Int32
+  write_probe_denied : Bool
+  probe_errno : Int32
+  diagnostics : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpectedReceiptEnvelopes {
+  easycrypt_equiv : String
+  jasmin_ct_doit : String
+  jasmin_ct_sct : String
+  jasmin_checksafety : String
+  binary_erasure : String
+  hw_diff_test : String
+}
+pub fn ExpectedReceiptEnvelopes::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FeedbackKind {
+  FeedbackCounterexample
+  FeedbackDiagnostic
+}
+pub fn FeedbackKind::as_str(Self) -> String
+pub fn FeedbackKind::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FeedbackOrigin {
+  DifferentialTest
+  EasyCryptProofGoal
+  AbstractSolverFailure
+  IrreproducibleTrace
+}
+pub fn FeedbackOrigin::as_str(Self) -> String
+pub fn FeedbackOrigin::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FeedbackValidationResult {
+  valid : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  diagnostics : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LanePinCheckResult {
+  ok : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  target_arch : String
+  jasminc_version : String
+  actual_jasminc_sha256 : String
+  diagnostics : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+type OsRoProbeResult
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReferenceDigestCheckResult {
+  ok : Bool
+  verdict : @agentic_evidence.EvidenceStatus
+  actual_jazz_sha256 : String
+  actual_ec_sha256 : String
+  diagnostics : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RewriteGateResult {
+  accepted : Bool
+  status : RewriteGateStatus
+  verdict : @agentic_evidence.EvidenceStatus
+  evidence_level : @agentic_evidence.EvidenceLevel
+  candidate_source_sha256 : String
+  candidate_artifact_sha256 : String
+  missing_observations : Array[String]
+  new_instructions : Array[String]
+  missing_slh_operators : Array[String]
+  diagnostics : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RewriteGateStatus {
+  GateAccepted
+  GateNeedsRun
+  GateRejected
+}
+pub fn RewriteGateStatus::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SearchFeedbackPayload {
+  origin : FeedbackOrigin
+  kind : FeedbackKind
+  reproduced : Bool
+  concrete_input : String
+  reference_output : String
+  candidate_output : String
+  detail : String
+}
+
+// Type aliases
+
+// Traits

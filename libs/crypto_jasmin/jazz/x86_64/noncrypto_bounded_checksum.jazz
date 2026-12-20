@@ -1,0 +1,118 @@
+// Silverfire v1.0.0 Non-Crypto Straight-Line Bounded Checksum Kernel (<= 200 lines)
+// Target: x86-64 (SysV AMD64 ABI), jasminc 2026.09.1, -stack-zero loopSCT
+//
+// Functional contract (matches examples/silverfire-noncrypto/checksum.mbt and
+// proofs/jasmin/proofs/NonCrypto_bounded_checksum_spec.ec):
+//   - Prime modulus ADLER16_MOD = 251 (2 * 251 = 502).
+//   - Preconditions: 0 <= s1_in < 251, 0 <= s2_in < 251, 0 <= byte_in <= 255.
+//   - Postconditions:
+//       n1 = (s1_in + byte_in) mod 251 in [0, 250]
+//       n2 = (s2_in + n1) mod 251 in [0, 250]
+//       [outp + 0] = n1, [outp + 8] = n2
+//       return rax = (n2 << 8) | n1 = n2 * 256 + n1 in [0, 64250] < 65536.
+//
+// SysV AMD64 ABI:
+//   - sfj_noncrypto_adler16_step(rdi=outp, rsi=s1_in, rdx=s2_in, rcx=byte_in) -> rax=packed
+//   - sfj_noncrypto_adler16_block4(rdi=outp, rsi=s1_in, rdx=s2_in, rcx=bufp) -> rax=packed
+//   - Memory footprint:
+//       step:   read:none; write:outp[0..16]; stack_zero:loopSCT
+//       block4: read:bufp[0..4]; write:outp[0..16]; stack_zero:loopSCT
+//   - Speculative Constant-Time / SLH:
+//       Every exported entry initializes msf = #init_msf() and protects every
+//       pointer operand via #protect(ptr, msf). Pure straight-line, zero loops,
+//       zero secret-dependent branches, zero division instructions.
+
+param int ADLER16_MOD  = 251;
+param int ADLER16_MOD2 = 502;
+
+// Branchless straight-line modular reduction modulo 251 for sums x in [0, 506].
+// Because 506 < 3 * 251 = 753, two conditional subtractions normalize x into [0, 250].
+inline fn adler16_reduce_u64(reg u64 x) -> reg u64 {
+  reg u64 r sub1 sub2;
+  reg bool cf1 cf2;
+
+  r = x;
+
+  _, cf1, _, _, _ = #CMP_64(x, ADLER16_MOD);
+  sub1 = x - ADLER16_MOD;
+  r = sub1 if !cf1;
+
+  _, cf2, _, _, _ = #CMP_64(x, ADLER16_MOD2);
+  sub2 = x - ADLER16_MOD2;
+  r = sub2 if !cf2;
+
+  return r;
+}
+
+// Single straight-line Adler-16 step matching checksum.mbt::adler16_step.
+inline fn adler16_step_u64(reg u64 s1, reg u64 s2, reg u64 byte_val) -> reg u64, reg u64 {
+  reg u64 raw1 n1 raw2 n2;
+
+  raw1 = s1 + byte_val;
+  n1 = adler16_reduce_u64(raw1);
+  raw2 = s2 + n1;
+  n2 = adler16_reduce_u64(raw2);
+
+  return n1, n2;
+}
+
+// Pack canonical (n1, n2) lanes into 16-bit checksum n2 * 256 + n1 = (n2 << 8) | n1.
+inline fn adler16_pack_u64(reg u64 n1, reg u64 n2) -> reg u64 {
+  reg u64 hi packed;
+
+  hi = n2 << 8;
+  packed = hi | n1;
+  return packed;
+}
+
+#[ct = "public * secret * secret * secret -> secret", sct = "transient * secret * secret * secret -> secret"]
+export fn sfj_noncrypto_adler16_step(
+  reg u64 outp,
+  reg u64 s1_in,
+  reg u64 s2_in,
+  reg u64 byte_in
+) -> reg u64 {
+  reg u64 msf n1 n2 packed;
+
+  msf = #init_msf();
+  outp = #protect(outp, msf);
+
+  n1, n2 = adler16_step_u64(s1_in, s2_in, byte_in);
+  [outp + 0] = n1;
+  [outp + 8] = n2;
+
+  packed = adler16_pack_u64(n1, n2);
+  return packed;
+}
+
+#[ct = "public * secret * secret * public -> secret", sct = "transient * secret * secret * transient -> secret"]
+export fn sfj_noncrypto_adler16_block4(
+  reg u64 outp,
+  reg u64 s1_in,
+  reg u64 s2_in,
+  reg u64 bufp
+) -> reg u64 {
+  reg u64 msf s1 s2 b0 b1 b2 b3 packed;
+
+  msf = #init_msf();
+  outp = #protect(outp, msf);
+  bufp = #protect(bufp, msf);
+
+  b0 = (64u) (u8) [bufp + 0];
+  s1, s2 = adler16_step_u64(s1_in, s2_in, b0);
+
+  b1 = (64u) (u8) [bufp + 1];
+  s1, s2 = adler16_step_u64(s1, s2, b1);
+
+  b2 = (64u) (u8) [bufp + 2];
+  s1, s2 = adler16_step_u64(s1, s2, b2);
+
+  b3 = (64u) (u8) [bufp + 3];
+  s1, s2 = adler16_step_u64(s1, s2, b3);
+
+  [outp + 0] = s1;
+  [outp + 8] = s2;
+
+  packed = adler16_pack_u64(s1, s2);
+  return packed;
+}

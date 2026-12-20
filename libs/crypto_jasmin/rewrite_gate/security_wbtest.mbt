@@ -1,0 +1,339 @@
+///|
+/// Additional Wave 1-3 security, boundary, assembly-diff, and live OS `Q12-17`
+/// whitebox tests for `hoskinson/crypto_jasmin_rewrite_gate`.
+
+///|
+#borrow(path_buf)
+extern "c" fn wb_sf_q12_chmod_path(
+  path_buf : Bytes,
+  path_len : Int,
+  mode : Int,
+) -> Int = "sf_q12_chmod_path"
+
+///|
+fn wb_chmod_path(path : String, mode : Int) -> Bool {
+  let b = @utf8.encode(path)
+  wb_sf_q12_chmod_path(b, b.length(), mode) == 0
+}
+
+///|
+test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, stale/dirty tree, cross-slot replay, wrong candidate/ref digest, SLH count drop, asm new instr" {
+  let (cfg, cand, gv, att) = wb_make_valid_pair(wb_cand_jazz_same_instr())
+  let cand_src_sha = @ev.sha256_utf8_hex(cand.candidate_jazz_source)
+
+  // 1. Out-of-band expected envelope SHA-256 mismatch rejected by GateVerifier
+  let res_env = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        easycrypt_equiv: wb_sha64("different-expected-envelope"),
+      },
+    },
+    cand,
+    gv,
+    att,
+  )
+  assert_false(res_env.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_env.diagnostics, "Q12-04[missing-easycrypt-equivalence]"),
+  )
+
+  // 2. Untrusted issuer rejected by GateVerifier before payload read
+  let (untrusted_raw, untrusted_env) = wb_make_obs_receipt(
+    row="Q12-05",
+    backend="jasmin-ct",
+    method_name="jasmin-ct-doit",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    issuer_id="rogue-untrusted-lane",
+  )
+  let res_issuer = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        jasmin_ct_doit: untrusted_env,
+      },
+    },
+    { ..cand, jasmin_ct_doit_receipt: Some(untrusted_raw) },
+    gv,
+    att,
+  )
+  assert_false(res_issuer.accepted)
+  assert_true(has_diagnostic_prefix(res_issuer.diagnostics, "Q12-05[jasmin-ct-doit-failed]"))
+
+  // 3. Stale git tree OID rejected
+  let (stale_raw, stale_env) = wb_make_obs_receipt(
+    row="Q12-06",
+    backend="jasmin-ct",
+    method_name="jasmin-ct-sct",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree=wb_tree40("b"),
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+  )
+  let res_stale = evaluate_rewrite_gate(
+    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, jasmin_ct_sct: stale_env } },
+    { ..cand, jasmin_ct_sct_receipt: Some(stale_raw) },
+    gv,
+    att,
+  )
+  assert_false(res_stale.accepted)
+  assert_true(has_diagnostic_prefix(res_stale.diagnostics, "Q12-06[jasmin-ct-sct-failed]"))
+
+  // 4. Dirty tree (dirty_count == 1) rejected
+  let (dirty_raw, dirty_env) = wb_make_obs_receipt(
+    row="Q12-07",
+    backend="jasmin-checksafety",
+    method_name="jasmin-checksafety",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree=cfg.expected_tree_oid,
+    dirty_count=1,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+  )
+  let res_dirty = evaluate_rewrite_gate(
+    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, jasmin_checksafety: dirty_env } },
+    { ..cand, jasmin_checksafety_receipt: Some(dirty_raw) },
+    gv,
+    att,
+  )
+  assert_false(res_dirty.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_dirty.diagnostics, "Q12-07[jasmin-checksafety-failed]"),
+  )
+
+  // 5. Cross-slot replay: jasmin-ct-doit receipt submitted into jasmin-ct-sct slot rejected
+  let res_replay = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        jasmin_ct_sct: cfg.expected_envelopes.jasmin_ct_doit,
+      },
+    },
+    { ..cand, jasmin_ct_sct_receipt: cand.jasmin_ct_doit_receipt },
+    gv,
+    att,
+  )
+  assert_false(res_replay.accepted)
+  assert_true(has_diagnostic_prefix(res_replay.diagnostics, "Q12-06[jasmin-ct-sct-failed]"))
+
+  // 6. Wrong reference_subject SHA-256 on EasyCrypt equivalence rejected
+  let bad_ref_sub : @ev.ReferenceSubject = {
+    artifact_id: "other.jazz",
+    sha256: wb_sha64("wrong-reference-jazz"),
+    kind: "jasmin-reference",
+  }
+  let (bad_ec, bad_ec_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="jasmin2ec-equiv",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reference_subject=Some(bad_ref_sub),
+  )
+  let res_ref = evaluate_rewrite_gate(
+    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: bad_ec_env } },
+    { ..cand, easycrypt_equiv_receipt: Some(bad_ec) },
+    gv,
+    att,
+  )
+  assert_false(res_ref.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_ref.diagnostics, "Q12-04[missing-easycrypt-equivalence]"),
+  )
+
+  // 7. Wrong candidate digest on binary erasure receipt rejected
+  let (bad_er, bad_er_env) = wb_make_obs_receipt(
+    row="Q12-10",
+    backend="binary-erasure",
+    method_name="binary-erasure",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=wb_sha64("some-other-binary"),
+  )
+  let res_er = evaluate_rewrite_gate(
+    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, binary_erasure: bad_er_env } },
+    { ..cand, binary_erasure_receipt: Some(bad_er) },
+    gv,
+    att,
+  )
+  assert_false(res_er.accepted)
+  assert_true(has_diagnostic_prefix(res_er.diagnostics, "Q12-10[binary-erasure-failed]"))
+
+  // 8. Q12-14 .s assembly new instruction detection + wrong covered instruction rejected
+  let ref_asm =
+    #|.text
+    #|.globl f
+    #|f:
+    #|  movq %rsi, %rax
+    #|  addq %rdx, %rax
+    #|  ret
+  let cand_asm =
+    #|.text
+    #|.globl f
+    #|f:
+    #|  movq %rsi, %rax
+    #|  vpaddq %xmm0, %xmm1, %xmm2
+    #|  ret
+  let added_asm = compute_new_instructions("", ref_asm, "", cand_asm)
+  assert_eq(added_asm, ["VPADDQ"])
+  let (hw_wrong, hw_wrong_env) = wb_make_obs_receipt(
+    row="Q12-14",
+    backend="hardware-diff-test",
+    method_name="hw-diff-test",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand.candidate_artifact_sha256,
+    extra_extensions=[
+      { key: "x-jasmin.covered_instructions", value: @ev.ExtStringArray(["MULX"]) },
+    ],
+  )
+  let res_asm_uncov = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      frozen_reference_asm_source: ref_asm,
+      expected_envelopes: { ..cfg.expected_envelopes, hw_diff_test: hw_wrong_env },
+    },
+    { ..cand, candidate_asm_source: cand_asm, hw_diff_test_receipt: Some(hw_wrong) },
+    gv,
+    att,
+  )
+  assert_false(res_asm_uncov.accepted)
+  assert_eq(res_asm_uncov.status, GateRejected)
+  assert_true(
+    has_diagnostic_prefix(res_asm_uncov.diagnostics, "Q12-14[missing-hw-diff-test]"),
+  )
+
+  // 9. Q12-08 SLH count shortfall (reference has 2 #protect, candidate has only 1)
+  let (miss_s, short_s) = diff_slh_operators(
+    "msf = #init_msf(); a = #protect(a, msf); b = #protect(b, msf);",
+    "msf = #init_msf(); a = #protect(a, msf);",
+  )
+  assert_eq(miss_s.length(), 0)
+  assert_eq(short_s, ["#protect"])
+
+  // 10. Q12-15/Q12-16 JSON validation + abstract solver failure refusal
+  let abs_ce = classify_search_feedback(
+    origin=AbstractSolverFailure,
+    reproduced=false,
+    concrete_input="",
+    reference_output="",
+    candidate_output="",
+    detail="z3 unknown",
+  )
+  assert_eq(abs_ce.kind, FeedbackDiagnostic)
+  let bad_json_q16 =
+    #|{"origin":"easycrypt-proof-goal","kind":"counterexample","reproduced":true,"concrete_input":"x=1","reference_output":"0","candidate_output":"1","detail":"subgoal failed"}
+  let r_json16 = validate_feedback_json(bad_json_q16)
+  assert_false(r_json16.valid)
+  assert_true(has_diagnostic_prefix(r_json16.diagnostics, "Q12-16[proof-goal-misclassified]"))
+
+  // 11. ReadStore content-addressed verification through GateVerifier
+  let rs = @ev.ReadStore::new()
+  let rd_entry = rs.store_utf8(path="candidate.jazz", cand.candidate_jazz_source)
+  let (ec_with_rd, ec_with_rd_env) = wb_make_obs_receipt(
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="jasmin2ec-equiv",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reference_subject=Some({
+      artifact_id: cfg.frozen_reference_jazz_path,
+      sha256: cfg.frozen_reference_jazz_sha256,
+      kind: "jasmin-reference",
+    }),
+    reads=[rd_entry],
+  )
+  let res_rs_ok = evaluate_rewrite_gate(
+    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: ec_with_rd_env } },
+    { ..cand, easycrypt_equiv_receipt: Some(ec_with_rd) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_true(res_rs_ok.accepted)
+  // Tamper read_store bytes -> GateVerifier rejects before payload read
+  let rs_bad = @ev.ReadStore::new()
+  rs_bad.put_unverified_raw("candidate.jazz", @utf8.encode("tampered"))
+  let res_rs_bad = evaluate_rewrite_gate(
+    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, easycrypt_equiv: ec_with_rd_env } },
+    { ..cand, easycrypt_equiv_receipt: Some(ec_with_rd) },
+    gv,
+    att,
+    read_store=Some(rs_bad),
+  )
+  assert_false(res_rs_bad.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_rs_bad.diagnostics, "Q12-04[missing-easycrypt-equivalence]"),
+  )
+}
+
+///|
+test "Q12-17 live OS read-only checker-cell check and Q12-20 live crypto-domain-pack.json check" {
+  // Q12-20 against actual tracked libs/silverfire_mt/crypto-domain-pack.json
+  let live_pack = validate_crypto_pack_aarch64_cap_file(
+    "../../silverfire_mt/crypto-domain-pack.json",
+  )
+  assert_true(live_pack.ok)
+  assert_eq(live_pack.pack_name, "selune-crypto-mt")
+  assert_true(live_pack.entries_inspected >= 12)
+
+  // Q12-17 real OS read-only directory verification using scratch dir
+  let base_dir = "/home/charl/.cache/ai-scratch/w4-t15-cache/q12_17_wb_cell"
+  let ref_file = base_dir + "/ref.jazz"
+  let _ = @fs.create_dir("/home/charl/.cache/ai-scratch/w4-t15-cache") catch {
+    _ => ()
+  }
+  let _ = @fs.create_dir(base_dir) catch { _ => () }
+  let _ = wb_chmod_path(base_dir, 0o755)
+  let _ = wb_chmod_path(ref_file, 0o644)
+  @fs.write_string_to_file(ref_file, wb_ref_jazz()) catch {
+    _ => abort("failed to write test checker file")
+  }
+
+  // Writable checker cell MUST be rejected
+  let writable_res = verify_checker_cell_readonly(base_dir)
+  assert_false(writable_res.ok)
+  assert_true(
+    has_diagnostic_prefix(writable_res.diagnostics, "Q12-17[checker-cell-writable]"),
+  )
+
+  // Make file and directory read-only (0o444 file, 0o555 dir) -> MUST pass
+  assert_true(wb_chmod_path(ref_file, 0o444))
+  assert_true(wb_chmod_path(base_dir, 0o555))
+  let ro_res = verify_checker_cell_readonly(base_dir)
+  assert_true(ro_res.ok)
+  assert_eq(ro_res.dir_write_bits, 0)
+  assert_eq(ro_res.file_write_bits, 0)
+  assert_true(ro_res.write_probe_denied)
+
+  // Restore write bits and clean up temp dir
+  let _ = wb_chmod_path(base_dir, 0o755)
+  let _ = wb_chmod_path(ref_file, 0o644)
+  let _ = @fs.remove_file(ref_file) catch { _ => () }
+  let _ = @fs.remove_dir(base_dir) catch { _ => () }
+}

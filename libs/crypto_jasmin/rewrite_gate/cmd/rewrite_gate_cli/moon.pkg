@@ -1,0 +1,8 @@
+pkgtype(kind: "executable")
+supported_targets = "native"
+
+import {
+  "hoskinson/crypto_jasmin_rewrite_gate" @rg,
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+}
