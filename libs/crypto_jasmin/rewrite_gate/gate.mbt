@@ -743,9 +743,14 @@ fn line_contains_failure_signal(raw_line : String) -> Bool {
   let phrases : Array[String] = [
     "timed out", "timed-out", "not proved", "not verified", "not passed",
     "not checked", "not discharged", "not erased", "not safe",
-    "not constant-time", "not constant time", "no check ran", "no build ran",
-    "no proof ran", "did not run", "did not pass", "did not prove", "failed to",
-    "unable to", "could not", "non-zero", "nonzero",
+    "not constant-time", "not constant time", "not ok", "not clean",
+    "not compiled", "not assembled", "not emitted", "not built",
+    "not succeeded", "not extracted", "not matched", "not sct", "not doit",
+    "not qed", "no check ran", "no build ran", "no proof ran", "no test ran",
+    "no diff ran", "no extraction ran", "did not run", "did not pass",
+    "did not prove", "did not match", "did not compile", "did not build",
+    "did not extract", "did not verify", "did not succeed", "did not check",
+    "failed to", "unable to", "could not", "non-zero", "nonzero",
   ]
   for phrase in phrases {
     if text_contains_word_phrase(cleaned, phrase) {
@@ -903,26 +908,65 @@ fn find_read_path_by_sha(
 }
 
 ///|
-fn verify_execution_log_attachment(
-  r : @ev.ReceiptV2,
-  attachment_store : @ev.AttachmentStore,
-  allow_build_log : Bool,
-) -> String? {
-  for att in r.attachments() {
-    if attachment_name_matches_log(att.name, allow_build_log) {
-      match attachment_store.verify_ref(att) {
-        Ok(raw_bytes) => {
-          let decoded = @utf8.decode(raw_bytes) catch { _ => return None }
-          if is_version_or_help_only_text(decoded) {
-            return None
-          }
-          return Some(decoded)
-        }
-        Err(_) => return None
+fn command_output_path_with_suffix(
+  cmd : Array[String],
+  required_suffix : String,
+) -> String {
+  for i = 1; i < cmd.length(); i = i + 1 {
+    if cmd[i] == "-o" && i + 1 < cmd.length() {
+      let out_p = cmd[i + 1].trim().to_owned()
+      if out_p != "" &&
+        !out_p.has_prefix("-") &&
+        ascii_lower(out_p).has_suffix(required_suffix) {
+        return out_p
+      }
+    } else if cmd[i].has_prefix("-o=") {
+      let out_p = cmd[i][3:].trim().to_owned()
+      if out_p != "" &&
+        !out_p.has_prefix("-") &&
+        ascii_lower(out_p).has_suffix(required_suffix) {
+        return out_p
       }
     }
   }
-  None
+  ""
+}
+
+///|
+fn evaluate_slot_log_outcome(
+  r : @ev.ReceiptV2,
+  attachment_store : @ev.AttachmentStore,
+  allow_build_log : Bool,
+  target_paths : Array[String],
+  require_target_path : Bool,
+  allowed_markers : Array[String],
+) -> (Bool, Bool) {
+  match
+    verify_all_execution_log_attachments(r, attachment_store, allow_build_log) {
+    NoLogAttachment =>
+      (@proofs.q12_log_outcome_admissible(false, false, false, false), false)
+    InvalidOrFailedLog =>
+      (@proofs.q12_log_outcome_admissible(true, true, false, false), true)
+    VerifiedLogText(log_txt) => {
+      let has_fail = log_contains_failure_signal(log_txt)
+      let target_ok = if !require_target_path {
+        true
+      } else {
+        let mut matched = false
+        for p in target_paths {
+          if p != "" && log_references_path(log_txt, p) {
+            matched = true
+          }
+        }
+        matched
+      }
+      let pos_ok = log_has_positive_marker(log_txt, allowed_markers)
+      let admitted = @proofs.q12_log_outcome_admissible(
+        true, has_fail, target_ok, pos_ok,
+      )
+      (admitted, !admitted)
+    }
+  }
 }
 
 ///|
@@ -1216,9 +1260,10 @@ fn verify_build_receipt(
           let build_exec_ok = path_basename(prov.tool) == "jasminc" &&
             prov.command.length() >= 2 &&
             path_basename(prov.command[0]) == "jasminc"
-          let build_jazz_in_cmd = find_verified_read_in_command(
+          let build_jazz_rd = find_verified_read_in_command(
             r, cand_src_sha, ".jazz", prov.command, read_store,
-          ) is Some(_)
+          )
+          let build_jazz_in_cmd = build_jazz_rd is Some(_)
           let build_cmd_ok = command_base_valid(prov) &&
             build_exec_ok &&
             command_contains_required_flags(
@@ -1240,19 +1285,42 @@ fn verify_build_receipt(
               " requires jasminc command with frozen compile_flags, -stack-zero, -o <.s>, verified candidate .jazz path in reads, and zero version/help tokens",
             )
           }
-          let build_log_ok = verify_execution_log_attachment(
-            r, attachment_store, true,
-          ) is Some(_)
+          let build_jazz_path = match build_jazz_rd {
+            Some((p, _)) => p
+            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+          }
+          let build_asm_path = command_output_path_with_suffix(
+            prov.command,
+            ".s",
+          )
+          let (build_log_ok, build_log_failed) = evaluate_slot_log_outcome(
+            r,
+            attachment_store,
+            true,
+            [build_jazz_path, build_asm_path],
+            true,
+            [
+              "compiled", "assembled", "emitted", "built", "succeeded", "passed",
+              "ok",
+            ],
+          )
+          if build_log_failed {
+            diagnostics.push(
+              "Q12-12[failed-build-log]: " +
+              slot_label +
+              " build_log/execution_log reported failure or lacked verified candidate .jazz/.s build completion attestation",
+            )
+          }
           if !build_log_ok {
             diagnostics.push(
               "Q12-12[missing-build-attestation]: " +
               slot_label +
-              " requires verified non-empty build_log or execution_log attachment",
+              " requires verified build_log or execution_log attachment with zero failure signals, verified .jazz/.s target reference, and positive build marker",
             )
             diagnostics.push(
               "Q12-04[missing-execution-attestation]: " +
               slot_label +
-              " missing verified build/execution log",
+              " missing verified build/execution log attestation",
             )
           }
           let ok = @proofs.q12_build_obs_admissible(
@@ -1589,21 +1657,30 @@ pub fn evaluate_rewrite_gate(
               "Q12-04[invalid-observation-command]: jasmin2ec-extract receipt requires valid jasmin2ec (or jasminc -ec) command referencing verified candidate .jazz path in reads with zero version/help tokens",
             )
           }
-          let j2ec_log_ok = match
-            verify_execution_log_attachment(r, attachment_store, false) {
-            Some(log_txt) => {
-              let low = ascii_lower(log_txt)
-              low.contains(".ec") ||
-              low.contains("extract") ||
-              low.contains("wrote") ||
-              low.contains("emitted") ||
-              (ext_ec_hex != "" && low.contains(ext_ec_hex))
-            }
-            None => false
+          let j2ec_jazz_path = match j2ec_jazz_rd {
+            Some((p, _)) => p
+            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+          }
+          let j2ec_ec_path = command_output_path_with_suffix(
+            prov.command,
+            ".ec",
+          )
+          let (j2ec_log_ok, j2ec_log_failed) = evaluate_slot_log_outcome(
+            r,
+            attachment_store,
+            false,
+            [j2ec_jazz_path, j2ec_ec_path],
+            true,
+            ["extracted", "wrote", "emitted", "ok", "passed", "succeeded"],
+          )
+          if j2ec_log_failed {
+            diagnostics.push(
+              "Q12-04[failed-execution-log]: jasmin2ec-extract execution_log reported failure or lacked verified candidate .jazz/.ec extraction attestation",
+            )
           }
           if !j2ec_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin2ec-extract receipt requires verified non-empty execution_log attachment confirming extraction output",
+              "Q12-04[missing-execution-attestation]: jasmin2ec-extract receipt requires verified execution_log attachment with zero failure signals, candidate .jazz/.ec reference, and positive extraction marker",
             )
           }
           let ok = @proofs.q12_jasmin2ec_extract_admissible(
@@ -1905,9 +1982,10 @@ pub fn evaluate_rewrite_gate(
             cmd0_base == "jasminc" &&
             (command_args_contain_flag(prov.command, "-ct") ||
             command_args_contain_flag(prov.command, "--ct")))
-          let doit_jazz_in_cmd = find_verified_read_in_command(
+          let doit_jazz_rd = find_verified_read_in_command(
             r, cand_src_sha, ".jazz", prov.command, read_store,
-          ) is Some(_)
+          )
+          let doit_jazz_in_cmd = doit_jazz_rd is Some(_)
           let doit_cmd_ok = command_base_valid(prov) &&
             doit_exec_ok &&
             doit_jazz_in_cmd
@@ -1919,12 +1997,29 @@ pub fn evaluate_rewrite_gate(
               "Q12-07[invalid-ct-command]: jasmin-ct-doit requires jasmin-ct (or jasminc -ct) referencing verified candidate .jazz path in reads with zero version/help tokens",
             )
           }
-          let doit_log_ok = verify_execution_log_attachment(
-            r, attachment_store, false,
-          ) is Some(_)
+          let doit_jazz_path = match doit_jazz_rd {
+            Some((p, _)) => p
+            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+          }
+          let (doit_log_ok, doit_log_failed) = evaluate_slot_log_outcome(
+            r,
+            attachment_store,
+            false,
+            [doit_jazz_path],
+            true,
+            [
+              "constant-time", "doit", "passed", "verified", "ok", "clean",
+              "safe",
+            ],
+          )
+          if doit_log_failed {
+            diagnostics.push(
+              "Q12-05[failed-ct-log]: jasmin-ct-doit execution_log reported failure or lacked verified candidate .jazz constant-time attestation",
+            )
+          }
           if !doit_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin-ct-doit requires verified non-empty execution_log attachment",
+              "Q12-04[missing-execution-attestation]: jasmin-ct-doit requires verified execution_log attachment with zero failure signals, verified candidate .jazz reference, and positive CT marker",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2007,9 +2102,10 @@ pub fn evaluate_rewrite_gate(
             command_args_contain_flag(prov.command, "--ct")))) &&
             (command_args_contain_flag(prov.command, "--sct") ||
             command_args_contain_flag(prov.command, "-sct"))
-          let sct_jazz_in_cmd = find_verified_read_in_command(
+          let sct_jazz_rd = find_verified_read_in_command(
             r, cand_src_sha, ".jazz", prov.command, read_store,
-          ) is Some(_)
+          )
+          let sct_jazz_in_cmd = sct_jazz_rd is Some(_)
           let sct_cmd_ok = command_base_valid(prov) &&
             sct_exec_ok &&
             sct_jazz_in_cmd
@@ -2021,12 +2117,29 @@ pub fn evaluate_rewrite_gate(
               "Q12-07[invalid-ct-command]: jasmin-ct-sct requires jasmin-ct --sct (or jasminc -ct -sct) referencing verified candidate .jazz path in reads with zero version/help tokens",
             )
           }
-          let sct_log_ok = verify_execution_log_attachment(
-            r, attachment_store, false,
-          ) is Some(_)
+          let sct_jazz_path = match sct_jazz_rd {
+            Some((p, _)) => p
+            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+          }
+          let (sct_log_ok, sct_log_failed) = evaluate_slot_log_outcome(
+            r,
+            attachment_store,
+            false,
+            [sct_jazz_path],
+            true,
+            [
+              "speculative", "sct", "constant-time", "passed", "verified", "ok",
+              "clean", "safe",
+            ],
+          )
+          if sct_log_failed {
+            diagnostics.push(
+              "Q12-06[failed-sct-log]: jasmin-ct-sct execution_log reported failure or lacked verified candidate .jazz speculative constant-time attestation",
+            )
+          }
           if !sct_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin-ct-sct requires verified non-empty execution_log attachment",
+              "Q12-04[missing-execution-attestation]: jasmin-ct-sct requires verified execution_log attachment with zero failure signals, verified candidate .jazz reference, and positive SCT marker",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2107,9 +2220,10 @@ pub fn evaluate_rewrite_gate(
             cmd0_base == "jasminc" &&
             (command_args_contain_flag(prov.command, "-checksafety") ||
             command_args_contain_flag(prov.command, "--checksafety")))
-          let safe_jazz_in_cmd = find_verified_read_in_command(
+          let safe_jazz_rd = find_verified_read_in_command(
             r, cand_src_sha, ".jazz", prov.command, read_store,
-          ) is Some(_)
+          )
+          let safe_jazz_in_cmd = safe_jazz_rd is Some(_)
           let safe_cmd_ok = command_base_valid(prov) &&
             safe_exec_ok &&
             safe_jazz_in_cmd
@@ -2121,12 +2235,26 @@ pub fn evaluate_rewrite_gate(
               "Q12-07[invalid-safety-command]: jasmin-checksafety requires jasmin-checksafety (or jasminc -checksafety) referencing verified candidate .jazz path in reads with zero version/help tokens",
             )
           }
-          let safe_log_ok = verify_execution_log_attachment(
-            r, attachment_store, false,
-          ) is Some(_)
+          let safe_jazz_path = match safe_jazz_rd {
+            Some((p, _)) => p
+            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+          }
+          let (safe_log_ok, safe_log_failed) = evaluate_slot_log_outcome(
+            r,
+            attachment_store,
+            false,
+            [safe_jazz_path],
+            true,
+            ["safety", "safe", "passed", "verified", "ok", "clean"],
+          )
+          if safe_log_failed {
+            diagnostics.push(
+              "Q12-07[failed-safety-log]: jasmin-checksafety execution_log reported failure or lacked verified candidate .jazz safety attestation",
+            )
+          }
           if !safe_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin-checksafety requires verified non-empty execution_log attachment",
+              "Q12-04[missing-execution-attestation]: jasmin-checksafety requires verified execution_log attachment with zero failure signals, verified candidate .jazz reference, and positive safety marker",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2364,9 +2492,10 @@ pub fn evaluate_rewrite_gate(
           let emitted_art_bound = verified_emitted_binary_sha != "" &&
             receipt_binds_candidate_sha(r, verified_emitted_binary_sha)
           let prov = r.provenance()
-          let erase_bin_in_cmd = find_verified_read_in_command(
+          let erase_bin_rd = find_verified_read_in_command(
             r, verified_emitted_binary_sha, "", prov.command, read_store,
-          ) is Some(_)
+          )
+          let erase_bin_in_cmd = erase_bin_rd is Some(_)
           let erase_cmd_ok = command_base_valid(prov) && erase_bin_in_cmd
           if !erase_cmd_ok {
             diagnostics.push(
@@ -2376,12 +2505,26 @@ pub fn evaluate_rewrite_gate(
               "Q12-10[invalid-erasure-command]: binary-erasure-check requires non-version command referencing verified emitted candidate binary path in reads",
             )
           }
-          let erase_log_ok = verify_execution_log_attachment(
-            r, attachment_store, false,
-          ) is Some(_)
+          let erase_bin_path = match erase_bin_rd {
+            Some((p, _)) => p
+            None => find_read_path_by_sha(r, verified_emitted_binary_sha, "")
+          }
+          let (erase_log_ok, erase_log_failed) = evaluate_slot_log_outcome(
+            r,
+            attachment_store,
+            false,
+            [erase_bin_path],
+            true,
+            ["erasure", "verified", "passed", "clean", "ok"],
+          )
+          if erase_log_failed {
+            diagnostics.push(
+              "Q12-10[failed-erasure-log]: binary-erasure-check execution_log reported failure or lacked verified candidate binary erasure attestation",
+            )
+          }
           if !erase_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: binary-erasure-check requires verified non-empty execution_log attachment",
+              "Q12-04[missing-execution-attestation]: binary-erasure-check requires verified execution_log attachment with zero failure signals, verified candidate binary reference, and positive erasure marker",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2506,12 +2649,22 @@ pub fn evaluate_rewrite_gate(
                 "Q12-14[invalid-hw-diff-command]: hardware-diff-test requires non-version command referencing BOTH verified reference binary and emitted candidate binary paths in reads",
               )
             }
-            let hw_log_ok = verify_execution_log_attachment(
-              r, attachment_store, false,
-            ) is Some(_)
+            let (hw_log_ok, hw_log_failed) = evaluate_slot_log_outcome(
+              r,
+              attachment_store,
+              false,
+              [],
+              false,
+              ["diff", "matched", "passed", "verified", "ok"],
+            )
+            if hw_log_failed {
+              diagnostics.push(
+                "Q12-11[failed-diff-log]: hardware-diff-test execution_log reported failure or lacked positive diff-test completion attestation",
+              )
+            }
             if !hw_log_ok {
               diagnostics.push(
-                "Q12-04[missing-execution-attestation]: hardware-diff-test requires verified non-empty execution_log attachment",
+                "Q12-04[missing-execution-attestation]: hardware-diff-test requires verified execution_log attachment with zero failure signals and positive diff marker",
               )
             }
             let obs_ok = @proofs.q12_observation_admissible(

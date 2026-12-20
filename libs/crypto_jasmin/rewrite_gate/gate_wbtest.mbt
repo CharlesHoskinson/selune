@@ -181,3 +181,533 @@ test "W4-05 fu negative controls: reject failed EasyCrypt execution_log, multi-l
   assert_eq(res_ok.verdict, @ev.Proved)
   assert_eq(res_ok.evidence_level, @ev.L2)
 }
+
+///|
+test "W4-06 fu negative controls: reject failed/unattested logs across doit, build_1, build_2, sct, checksafety, erasure, jasmin2ec, and hardware-diff-test" {
+  let (cfg, cand, gv, att, rs) = wb_make_valid_pair(wb_cand_jazz_same_instr())
+  let cand_src_sha = @ev.sha256_utf8_hex(cand.candidate_jazz_source)
+  let cand_asm_sha = @ev.sha256_utf8_hex(cand.candidate_asm_source)
+  let extracted_ec_sha = match rs.get_raw("candidate/extracted.ec") {
+    Some(b) => @ev.sha256_bytes_hex(b)
+    None => abort("missing candidate/extracted.ec in fixture")
+  }
+  let cand_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.jazz",
+    sha256: cand_src_sha,
+  }
+  let cand_bin_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand.candidate_artifact_sha256,
+  }
+  let jasminc_rd : @ev.ReadEntry = {
+    path: cfg.pinned_jasminc_binary_path,
+    sha256: cfg.pinned_jasminc_sha256,
+  }
+  let j2ec_bin_rd : @ev.ReadEntry = {
+    path: cfg.pinned_jasmin2ec_binary_path,
+    sha256: cfg.pinned_jasmin2ec_sha256,
+  }
+  let ok_build_cmd = [
+    "jasminc", "-arch", "x86-64", "-stack-zero", "loopSCT", "-wall", "-o",
+    "candidate/rewrite.s", "candidate/rewrite.jazz",
+  ]
+
+  // 1. Astra exact W4-06 probe 1: jasmin-ct --doit log = "FAILED: no check ran" (+ command-echo, negation & wrong path)
+  for bad_doit_txt in [
+    "FAILED: no check ran",
+    "jasmin-ct --doit candidate/rewrite.jazz",
+    "jasmin-ct: --doit candidate/rewrite.jazz not ok",
+    "jasmin-ct: --doit candidate/other.jazz constant-time passed",
+    "jasmin-ct: --doit candidate/rewrite.jazz constant-time passed\nexit_code=1",
+  ] {
+    let log_ref = att.store_utf8(
+      name="execution_log",
+      media_type="text/plain",
+      bad_doit_txt,
+    )
+    let (raw, env) = wb_make_obs_receipt(
+      row="Q12-05",
+      backend="jasmin-ct",
+      method_name="jasmin-ct-doit",
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=cfg.expected_tree_oid,
+      dirty_count=0,
+      toolchain_digest=cfg.expected_toolchain_digest,
+      candidate_sha256=cand_src_sha,
+      reads=[cand_rd],
+      attachments=[log_ref],
+      tool_override=Some("jasmin-ct"),
+      command_override=Some(["jasmin-ct", "--doit", "candidate/rewrite.jazz"]),
+    )
+    let res = evaluate_rewrite_gate(
+      {
+        ..cfg,
+        expected_envelopes: { ..cfg.expected_envelopes, jasmin_ct_doit: env },
+      },
+      { ..cand, jasmin_ct_doit_receipt: Some(raw) },
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+    assert_false(res.accepted)
+    assert_eq(res.status, GateRejected)
+    assert_eq(res.evidence_level, @ev.L0)
+    assert_true(has_diagnostic_prefix(res.diagnostics, "Q12-05[failed-ct-log]"))
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-04[missing-execution-attestation]",
+      ),
+    )
+  }
+
+  // 1b. Multi-attachment log smuggling (passing execution_log + failing execution_log.txt) MUST fail closed
+  let ok_doit_att = att.store_utf8(
+    name="execution_log",
+    media_type="text/plain",
+    "jasmin-ct: --doit candidate/rewrite.jazz constant-time passed",
+  )
+  let bad_doit_att2 = att.store_utf8(
+    name="execution_log.txt",
+    media_type="text/plain",
+    "FAILED: no check ran",
+  )
+  let (smug_raw, smug_env) = wb_make_obs_receipt(
+    row="Q12-05",
+    backend="jasmin-ct",
+    method_name="jasmin-ct-doit",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree=cfg.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    reads=[cand_rd],
+    attachments=[ok_doit_att, bad_doit_att2],
+    tool_override=Some("jasmin-ct"),
+    command_override=Some(["jasmin-ct", "--doit", "candidate/rewrite.jazz"]),
+  )
+  let res_smug = evaluate_rewrite_gate(
+    {
+      ..cfg,
+      expected_envelopes: {
+        ..cfg.expected_envelopes,
+        jasmin_ct_doit: smug_env,
+      },
+    },
+    { ..cand, jasmin_ct_doit_receipt: Some(smug_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_smug.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_smug.diagnostics, "Q12-05[failed-ct-log]"),
+  )
+
+  // 2. Astra exact W4-06 probe 2: build_1 log = "FAILED: no build ran" (+ command-echo & wrong path)
+  for bad_b1_txt in [
+    "FAILED: no build ran",
+    "jasminc -o candidate/rewrite.s candidate/rewrite.jazz",
+    "jasminc: compiled candidate/other.jazz -> candidate/other.s",
+    "jasminc: compiled candidate/rewrite.jazz -> candidate/rewrite.s\nERROR: abort",
+  ] {
+    let log_ref = att.store_utf8(
+      name="build_log",
+      media_type="text/plain",
+      bad_b1_txt,
+    )
+    let (raw, env) = wb_make_build_receipt(
+      tree=cfg.expected_tree_oid,
+      toolchain_digest=cfg.expected_toolchain_digest,
+      candidate_sha256=cand_src_sha,
+      cand_rd,
+      jasminc_rd,
+      build_env_id=cfg.build_env_id,
+      stack_zero_mode=cfg.reference_stack_zero_mode,
+      compile_flags=cfg.reference_compile_flags,
+      emitted_asm_sha256=cand_asm_sha,
+      emitted_binary_sha256=cand.candidate_artifact_sha256,
+      run_id="build-1-bad-log",
+      nonce="nonce-b1-bad",
+      started_at="2026-12-20T04:10:01Z",
+      attachments=[log_ref],
+      tool_override=Some("jasminc"),
+      command_override=Some(ok_build_cmd),
+    )
+    let res = evaluate_rewrite_gate(
+      { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, build_1: env } },
+      { ..cand, build_receipt_1: Some(raw) },
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+    assert_false(res.accepted)
+    assert_eq(res.status, GateRejected)
+    assert_eq(res.evidence_level, @ev.L0)
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-12[failed-build-log]"),
+    )
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-12[missing-build-attestation]",
+      ),
+    )
+  }
+
+  // 3. build_2 failed log -> Q12-12[failed-build-log] + Q12-12[missing-build-attestation]
+  let bad_b2_log = att.store_utf8(
+    name="build_log",
+    media_type="text/plain",
+    "jasminc: compiled candidate/rewrite.jazz -> candidate/rewrite.s\nexit 1",
+  )
+  let (b2_raw, b2_env) = wb_make_build_receipt(
+    tree=cfg.expected_tree_oid,
+    toolchain_digest=cfg.expected_toolchain_digest,
+    candidate_sha256=cand_src_sha,
+    cand_rd,
+    jasminc_rd,
+    build_env_id=cfg.build_env_id,
+    stack_zero_mode=cfg.reference_stack_zero_mode,
+    compile_flags=cfg.reference_compile_flags,
+    emitted_asm_sha256=cand_asm_sha,
+    emitted_binary_sha256=cand.candidate_artifact_sha256,
+    run_id="build-2-bad-log",
+    nonce="nonce-b2-bad",
+    started_at="2026-12-20T04:10:09Z",
+    attachments=[bad_b2_log],
+    tool_override=Some("jasminc"),
+    command_override=Some(ok_build_cmd),
+  )
+  let res_b2 = evaluate_rewrite_gate(
+    { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, build_2: b2_env } },
+    { ..cand, build_receipt_2: Some(b2_raw) },
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_b2.accepted)
+  assert_true(
+    has_diagnostic_prefix(res_b2.diagnostics, "Q12-12[failed-build-log]"),
+  )
+  assert_true(
+    has_diagnostic_prefix(
+      res_b2.diagnostics,
+      "Q12-12[missing-build-attestation]",
+    ),
+  )
+
+  // 4. jasmin-ct --sct failed/unattested logs -> Q12-06[failed-sct-log] + Q12-04[missing-execution-attestation]
+  for bad_sct_txt in [
+    "FAILED: speculative leak violation",
+    "jasmin-ct --sct candidate/rewrite.jazz",
+    "jasmin-ct: --sct candidate/other.jazz speculative passed",
+  ] {
+    let log_ref = att.store_utf8(
+      name="execution_log",
+      media_type="text/plain",
+      bad_sct_txt,
+    )
+    let (raw, env) = wb_make_obs_receipt(
+      row="Q12-06",
+      backend="jasmin-ct",
+      method_name="jasmin-ct-sct",
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=cfg.expected_tree_oid,
+      dirty_count=0,
+      toolchain_digest=cfg.expected_toolchain_digest,
+      candidate_sha256=cand_src_sha,
+      reads=[cand_rd],
+      attachments=[log_ref],
+      tool_override=Some("jasmin-ct"),
+      command_override=Some(["jasmin-ct", "--sct", "candidate/rewrite.jazz"]),
+    )
+    let res = evaluate_rewrite_gate(
+      {
+        ..cfg,
+        expected_envelopes: { ..cfg.expected_envelopes, jasmin_ct_sct: env },
+      },
+      { ..cand, jasmin_ct_sct_receipt: Some(raw) },
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+    assert_false(res.accepted)
+    assert_true(has_diagnostic_prefix(res.diagnostics, "Q12-06[failed-sct-log]"))
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-04[missing-execution-attestation]",
+      ),
+    )
+  }
+
+  // 5. jasmin-checksafety failed/unattested logs -> Q12-07[failed-safety-log] + Q12-04[missing-execution-attestation]
+  for bad_safe_txt in [
+    "FAILED: out-of-bounds memory violation",
+    "jasmin-checksafety candidate/rewrite.jazz",
+    "jasmin-checksafety: candidate/other.jazz safety passed",
+  ] {
+    let log_ref = att.store_utf8(
+      name="execution_log",
+      media_type="text/plain",
+      bad_safe_txt,
+    )
+    let (raw, env) = wb_make_obs_receipt(
+      row="Q12-07",
+      backend="jasmin-checksafety",
+      method_name="jasmin-checksafety",
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=cfg.expected_tree_oid,
+      dirty_count=0,
+      toolchain_digest=cfg.expected_toolchain_digest,
+      candidate_sha256=cand_src_sha,
+      reads=[cand_rd],
+      attachments=[log_ref],
+      tool_override=Some("jasmin-checksafety"),
+      command_override=Some(["jasmin-checksafety", "candidate/rewrite.jazz"]),
+    )
+    let res = evaluate_rewrite_gate(
+      {
+        ..cfg,
+        expected_envelopes: {
+          ..cfg.expected_envelopes,
+          jasmin_checksafety: env,
+        },
+      },
+      { ..cand, jasmin_checksafety_receipt: Some(raw) },
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+    assert_false(res.accepted)
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-07[failed-safety-log]"),
+    )
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-04[missing-execution-attestation]",
+      ),
+    )
+  }
+
+  // 6. binary-erasure-check failed/unattested logs -> Q12-10[failed-erasure-log] + Q12-04[missing-execution-attestation]
+  for bad_erase_txt in [
+    "ERROR: stack secret not erased",
+    "binary-erasure candidate/rewrite.o",
+    "binary-erasure: candidate/other.o erasure verified",
+  ] {
+    let log_ref = att.store_utf8(
+      name="execution_log",
+      media_type="text/plain",
+      bad_erase_txt,
+    )
+    let (raw, env) = wb_make_obs_receipt(
+      row="Q12-10",
+      backend="binary-erasure",
+      method_name="binary-erasure-check",
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree=cfg.expected_tree_oid,
+      dirty_count=0,
+      toolchain_digest=cfg.expected_toolchain_digest,
+      candidate_sha256=cand.candidate_artifact_sha256,
+      reads=[cand_bin_rd],
+      attachments=[log_ref],
+      tool_override=Some("binary-erasure"),
+      command_override=Some(["binary-erasure", "--check", "candidate/rewrite.o"]),
+    )
+    let res = evaluate_rewrite_gate(
+      {
+        ..cfg,
+        expected_envelopes: { ..cfg.expected_envelopes, binary_erasure: env },
+      },
+      { ..cand, binary_erasure_receipt: Some(raw) },
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+    assert_false(res.accepted)
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-10[failed-erasure-log]"),
+    )
+    assert_true(
+      has_diagnostic_prefix(
+        res.diagnostics,
+        "Q12-04[missing-execution-attestation]",
+      ),
+    )
+  }
+
+  // 7. jasmin2ec-extract failed/unattested logs -> Q12-04[failed-execution-log]
+  for bad_j2ec_txt in [
+    "FAILED: extraction aborted",
+    "jasmin2ec: extracted candidate/rewrite.jazz -> candidate/extracted.ec\nerr: exit 1",
+    "jasmin2ec candidate/rewrite.jazz",
+    "jasmin2ec: extracted candidate/other.jazz -> candidate/other.ec",
+  ] {
+    let log_ref = att.store_utf8(
+      name="execution_log",
+      media_type="text/plain",
+      bad_j2ec_txt,
+    )
+    let (raw, env) = wb_make_obs_receipt(
+      row="Q12-04",
+      backend="jasmin2ec",
+      method_name="jasmin2ec-extract",
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=cfg.expected_tree_oid,
+      dirty_count=0,
+      toolchain_digest=cfg.expected_toolchain_digest,
+      candidate_sha256=cand_src_sha,
+      reads=[cand_rd, j2ec_bin_rd],
+      attachments=[log_ref],
+      tool_override=Some("jasmin2ec"),
+      command_override=Some([
+        "jasmin2ec", "-o", "candidate/extracted.ec", "candidate/rewrite.jazz",
+      ]),
+      extra_extensions=[
+        {
+          key: "x-jasmin.extracted-ec-sha256",
+          value: @ev.ExtString(extracted_ec_sha),
+        },
+      ],
+    )
+    let res = evaluate_rewrite_gate(
+      {
+        ..cfg,
+        expected_envelopes: {
+          ..cfg.expected_envelopes,
+          jasmin2ec_extract: env,
+        },
+      },
+      { ..cand, jasmin2ec_extract_receipt: Some(raw) },
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+    assert_false(res.accepted)
+    assert_true(
+      has_diagnostic_prefix(res.diagnostics, "Q12-04[failed-execution-log]"),
+    )
+  }
+
+  // 8. hardware-diff-test failed/unattested logs -> Q12-11[failed-diff-log]
+  let (cfg_ni, cand_ni, gv_ni, att_ni, rs_ni) = wb_make_valid_pair(
+    wb_cand_jazz_new_instr(),
+  )
+  let ni_ref_rd : @ev.ReadEntry = {
+    path: cfg_ni.frozen_reference_binary_path,
+    sha256: cfg_ni.frozen_reference_binary_sha256,
+  }
+  let ni_cand_rd : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand_ni.candidate_artifact_sha256,
+  }
+  for bad_hw_txt in [
+    "FAILED: counterexample mismatch on RORX_64",
+    "hardware-diff-test candidate/rewrite.o",
+    "hardware-diff-test: passed 10000 vectors\nstatus=1",
+  ] {
+    let hw_log = att_ni.store_utf8(
+      name="execution_log",
+      media_type="text/plain",
+      bad_hw_txt,
+    )
+    let (hw_raw, hw_env) = wb_make_obs_receipt(
+      row="Q12-14",
+      backend="hardware-diff-test",
+      method_name="hardware-diff-test",
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree=cfg_ni.expected_tree_oid,
+      dirty_count=0,
+      toolchain_digest=cfg_ni.expected_toolchain_digest,
+      candidate_sha256=cand_ni.candidate_artifact_sha256,
+      reads=[ni_ref_rd, ni_cand_rd],
+      attachments=[hw_log],
+      tool_override=Some("hardware-diff-test"),
+      command_override=Some([
+        "hardware-diff-test",
+        cfg_ni.frozen_reference_binary_path,
+        "candidate/rewrite.o",
+      ]),
+      extra_extensions=[
+        {
+          key: "x-jasmin.covered_instructions",
+          value: @ev.ExtStringArray(["RORX_64"]),
+        },
+      ],
+    )
+    let res_hw = evaluate_rewrite_gate(
+      {
+        ..cfg_ni,
+        expected_envelopes: {
+          ..cfg_ni.expected_envelopes,
+          hw_diff_test: hw_env,
+        },
+      },
+      { ..cand_ni, hw_diff_test_receipt: Some(hw_raw) },
+      gv_ni,
+      att_ni,
+      read_store=Some(rs_ni),
+    )
+    assert_false(res_hw.accepted)
+    assert_true(
+      has_diagnostic_prefix(res_hw.diagnostics, "Q12-11[failed-diff-log]"),
+    )
+  }
+
+  // 9. hardware-diff-test positive control passes at L2
+  let hw_ok_log = att_ni.store_utf8(
+    name="execution_log",
+    media_type="text/plain",
+    "hardware-diff-test: reference/noncrypto_bounded_checksum.o vs candidate/rewrite.o matched passed (RORX_64)",
+  )
+  let (hw_ok_raw, hw_ok_env) = wb_make_obs_receipt(
+    row="Q12-14",
+    backend="hardware-diff-test",
+    method_name="hardware-diff-test",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree=cfg_ni.expected_tree_oid,
+    dirty_count=0,
+    toolchain_digest=cfg_ni.expected_toolchain_digest,
+    candidate_sha256=cand_ni.candidate_artifact_sha256,
+    reads=[ni_ref_rd, ni_cand_rd],
+    attachments=[hw_ok_log],
+    tool_override=Some("hardware-diff-test"),
+    command_override=Some([
+      "hardware-diff-test",
+      cfg_ni.frozen_reference_binary_path,
+      "candidate/rewrite.o",
+    ]),
+    extra_extensions=[
+      {
+        key: "x-jasmin.covered_instructions",
+        value: @ev.ExtStringArray(["RORX_64"]),
+      },
+    ],
+  )
+  let res_hw_ok = evaluate_rewrite_gate(
+    {
+      ..cfg_ni,
+      expected_envelopes: {
+        ..cfg_ni.expected_envelopes,
+        hw_diff_test: hw_ok_env,
+      },
+    },
+    { ..cand_ni, hw_diff_test_receipt: Some(hw_ok_raw) },
+    gv_ni,
+    att_ni,
+    read_store=Some(rs_ni),
+  )
+  assert_true(res_hw_ok.accepted)
+  assert_eq(res_hw_ok.evidence_level, @ev.L2)
+}
