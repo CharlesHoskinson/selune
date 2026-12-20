@@ -1131,3 +1131,76 @@ test "W2-13 r3: consumer pin completeness against discovered Silverfire core imp
     Err(e) => fail("expected explicitly bound aggregate consumer manifest to pass: " + e)
   }
 }
+
+///|
+test "W4-07 (Q12-20): domain pack validation rejects AArch64 > L1 and AArch64 rewrite lane separately, and accepts honest x86_64 L2 + aarch64 L1 lanes" {
+  // (a) L2 evidence kind with compatible_lanes: ["jasmin-aarch64"] -> MUST REJECT with Q12-20[aarch64-level-cap-exceeded]!
+  let bad_l2_arm64 =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "bad-arm64-l2",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "evidence_kinds": [
+    #|    {
+    #|      "name": "x-ecdsa.stage5-ec",
+    #|      "backend": "easycrypt",
+    #|      "level": "L2",
+    #|      "compatible_lanes": ["jasmin-aarch64"]
+    #|    }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(bad_l2_arm64) {
+    Ok(_) => fail("expected L2 evidence kind with compatible_lanes=[\"jasmin-aarch64\"] to fail Q12-20")
+    Err(e) => assert_true(e.contains("Q12-20[aarch64-level-cap-exceeded]"))
+  }
+
+  // (b) Enabled aarch64 L1 jasmin_lanes entry with lane_id: "rewrite" -> MUST REJECT with Q12-20[aarch64-rewrite-lane-forbidden]!
+  let bad_rw_arm64 =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "bad-arm64-rw",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "jasmin_lanes": [
+    #|    {
+    #|      "lane_id": "rewrite",
+    #|      "arch": "aarch64",
+    #|      "max_level": "L1",
+    #|      "enabled": true,
+    #|      "rewrite_lane_enabled": false
+    #|    }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(bad_rw_arm64) {
+    Ok(_) => fail("expected aarch64 L1 jasmin_lanes entry with lane_id=\"rewrite\" to fail Q12-20")
+    Err(e) => assert_true(e.contains("Q12-20[aarch64-rewrite-lane-forbidden]"))
+  }
+
+  // (c) Positive: honest x86_64 L2 rewrite lane + aarch64 L1 non-rewrite lane -> PASS!
+  let ok_pack =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "honest-jasmin-pack",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "jasmin_lanes": [
+    #|    {
+    #|      "lane_id": "jasmin-x86_64-rewrite",
+    #|      "arch": "x86_64",
+    #|      "max_level": "L2",
+    #|      "rewrite_lane_enabled": true
+    #|    },
+    #|    {
+    #|      "lane_id": "jasmin-aarch64-l1",
+    #|      "arch": "aarch64",
+    #|      "max_level": "L1",
+    #|      "rewrite_lane_enabled": false
+    #|    }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(ok_pack) {
+    Ok(_) => ()
+    Err(e) => fail("expected honest x86_64 L2 + aarch64 L1 jasmin_lanes pack to pass: " + e)
+  }
+}

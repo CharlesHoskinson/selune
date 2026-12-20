@@ -173,6 +173,20 @@ pub fn sfmt_crypto_domain_pack_json() -> String {
     #|      "required": true
     #|    }
     #|  ],
+    #|  "jasmin_lanes": [
+    #|    {
+    #|      "lane_id": "jasmin-x86_64-rewrite",
+    #|      "arch": "x86_64",
+    #|      "max_level": "L2",
+    #|      "rewrite_lane_enabled": true
+    #|    },
+    #|    {
+    #|      "lane_id": "jasmin-aarch64-l1",
+    #|      "arch": "aarch64",
+    #|      "max_level": "L1",
+    #|      "rewrite_lane_enabled": false
+    #|    }
+    #|  ],
     #|  "ext_fields": [
     #|    {
     #|      "name": "x-ecdsa.assumption",

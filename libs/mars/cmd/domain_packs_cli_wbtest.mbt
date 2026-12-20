@@ -949,3 +949,61 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
 
   cleanup()
 }
+
+///|
+test "W4-07 CLI (Q12-20): mars1 validate-pack rejects AArch64 L2 evidence kind and AArch64 L1 lane_id=rewrite separately, and accepts shipped crypto-domain-pack.json" {
+  let tmp = match host_mkdtemp("mars-w407-pack-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  // (a) L2 evidence kind with compatible_lanes: ["jasmin-aarch64"] -> REJECT!
+  let bad_l2_path = tmp + "/bad_l2_aarch64.json"
+  @fs.write_string_to_file(
+    bad_l2_path,
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"bad-l2\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"evidence_kinds\":[{\"name\":\"x-ecdsa.mt-stage5-ec\",\"backend\":\"easycrypt\",\"level\":\"L2\",\"compatible_lanes\":[\"jasmin-aarch64\"]}]}",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write bad_l2_path failed")
+    }
+  }
+  let (rc_l2, out_l2) = exec_mars_inproc([
+    "mars1", "validate-pack", bad_l2_path, "--format", "json",
+  ])
+  assert_true(rc_l2 != 0)
+  assert_true(out_l2.contains("Q12-20[aarch64-level-cap-exceeded]"))
+
+  // (b) Enabled aarch64 L1 jasmin_lanes entry with lane_id: "rewrite" -> REJECT!
+  let bad_rw_path = tmp + "/bad_rw_aarch64.json"
+  @fs.write_string_to_file(
+    bad_rw_path,
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"bad-rw\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"jasmin_lanes\":[{\"lane_id\":\"rewrite\",\"arch\":\"aarch64\",\"max_level\":\"L1\",\"enabled\":true,\"rewrite_lane_enabled\":false}]}",
+  ) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("write bad_rw_path failed")
+    }
+  }
+  let (rc_rw, out_rw) = exec_mars_inproc([
+    "mars1", "validate-pack", bad_rw_path, "--format", "json",
+  ])
+  assert_true(rc_rw != 0)
+  assert_true(out_rw.contains("Q12-20[aarch64-rewrite-lane-forbidden]"))
+
+  // (c) Shipped libs/silverfire_mt/crypto-domain-pack.json has honest jasmin_lanes (x86_64 L2 + aarch64 L1) and passes validate-pack!
+  let mt_pack = "../silverfire_mt/crypto-domain-pack.json"
+  let mt_raw = @fs.read_file_to_string(mt_pack) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("read mt_pack failed")
+    }
+  }
+  assert_true(mt_raw.contains("\"jasmin_lanes\""))
+  assert_true(mt_raw.contains("\"jasmin-aarch64-l1\""))
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "validate-pack", mt_pack, "--format", "json",
+  ])
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"ok\":true"))
+  host_rm_rf(tmp)
+}

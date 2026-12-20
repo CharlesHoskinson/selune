@@ -719,5 +719,11 @@ test "Q14-07: sfmt_crypto_domain_pack_json wires complete 6-stage pipeline (stag
   assert_true(raw.contains("\"parent_stage\": \"stage-5\""))
   assert_true(raw.contains("\"control_id\": \"NC-MT-OMIT-STAGE-4B\""))
   assert_true(raw.contains("\"control_id\": \"NC-MT-OMIT-STAGE-6\""))
+  assert_true(raw.contains("\"jasmin_lanes\""))
+  assert_true(raw.contains("\"lane_id\": \"jasmin-x86_64-rewrite\""))
+  assert_true(raw.contains("\"lane_id\": \"jasmin-aarch64-l1\""))
+  assert_true(raw.contains("\"arch\": \"aarch64\""))
+  assert_true(raw.contains("\"max_level\": \"L1\""))
+  assert_true(raw.contains("\"rewrite_lane_enabled\": false"))
   assert_false(raw.contains("\"level\": \"L3\""))
 }
