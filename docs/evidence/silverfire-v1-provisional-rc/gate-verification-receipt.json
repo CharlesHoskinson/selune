@@ -17,7 +17,7 @@
     "post_scope_commits_excluded": true
   },
   "manifest_path": "docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json",
-  "manifest_sha256": "307b95bba5c6010749ed253c08f50a8473dd31553e775ab9d3c870734a364f7d",
+  "manifest_sha256": "83861a1e87c656cb2a48b978945cb76c56cbe7d9f299b353877596e7f7389371",
   "mars_fresh_checks": [
     {
       "ledger": "libs/coordinator/obligations.mars",

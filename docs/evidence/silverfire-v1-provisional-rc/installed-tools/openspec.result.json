@@ -1,0 +1,22 @@
+{
+  "schema": "silverfire-tool-result-record/1",
+  "tool": "openspec",
+  "run_id": "sf-v1-SF-20",
+  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
+  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "executable": "openspec",
+  "command": [
+    "openspec",
+    "validate",
+    "silverfire-v1-0-0",
+    "--strict",
+    "--no-interactive"
+  ],
+  "input_path": "openspec/changes/silverfire-v1-0-0/proposal.md",
+  "input_sha256": "f6056dbff2459ce60812d24f01f2da039ca5422c8075a5519b04d33eef9a0cc6",
+  "exit_code": 0,
+  "verdict": "passed",
+  "release_credit": false,
+  "output_excerpt": "Change 'silverfire-v1-0-0' is valid",
+  "record_sha256": "55164fc2c691731bd1d4f515a3247df14f17ac350f9fbee2884dbaa5fd66952c"
+}

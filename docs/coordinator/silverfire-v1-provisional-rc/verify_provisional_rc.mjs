@@ -29,6 +29,7 @@ const GAMEPLAN_REL_PATH = "coordinator/silverfire-v1/gameplan.json";
 
 const MANIFEST_SCHEMA = "silverfire-provisional-rc-manifest/1";
 const RECEIPT_SCHEMA = "silverfire-provisional-rc-gate-receipt/1";
+const TOOL_RESULT_RECORD_SCHEMA = "silverfire-tool-result-record/1";
 const EXPECTED_TASK_ID = "T17-provisional-rc-integration";
 const SPEC_FREEZE_COMMIT = "5fce11014e92d2cd8b20af2d8c8cbb4f295a335d";
 const ZERO_HEX40 = "0".repeat(40);
@@ -169,6 +170,253 @@ const ACTIVE_MARS_LEDGERS = [
 ];
 
 const FROZEN_SILVERFIRE_LEDGER = "spec/SILVERFIRE.mars";
+
+const FORBIDDEN_VERSION_HELP_TOKENS = new Set([
+  "--version",
+  "-version",
+  "-V",
+  "-v",
+  "version",
+  "--help",
+  "-help",
+  "-h",
+  "help",
+]);
+
+function cmdReferencesPath(cmd, inputPath) {
+  return cmd.slice(1).includes(inputPath);
+}
+
+const INSTALLED_TOOL_POLICIES = {
+  "moon-prove": {
+    allowedExecutables: new Set(["moon"]),
+    expectedVerdict: "proved",
+    inputPathPattern: /\.mbt$/,
+    outputMarker: /\b[1-9]\d*\s+goals?\s+proved\b/i,
+    forbiddenOutput: /\b0\s+goals?\s+proved\b|\bfailed\b|\berror\b/i,
+    validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
+      if (!args.includes("prove")) {
+        return { ok: false, reason: "moon-prove command must invoke 'prove' subcommand" };
+      }
+      if (cmdReferencesPath(cmd, inputPath)) {
+        return { ok: true };
+      }
+      for (let i = 0; i < args.length - 1; i += 1) {
+        if (args[i] === "-C") {
+          const baseDir = args[i + 1];
+          for (const tok of args) {
+            if (tok === "-C" || tok === baseDir || tok.startsWith("-")) continue;
+            if (path.posix.normalize(path.posix.join(baseDir, tok)) === inputPath) {
+              return { ok: true };
+            }
+          }
+        }
+      }
+      return {
+        ok: false,
+        reason: `moon-prove command does not reference input_path '${inputPath}'`,
+      };
+    },
+  },
+  quint: {
+    allowedExecutables: new Set(["quint"]),
+    expectedVerdict: "passed",
+    inputPathPattern: /\.qnt$/,
+    outputMarker: /\[ok\]/i,
+    forbiddenOutput: /\[violation\]|\[error\]/i,
+    validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
+      if (!args.some((t) => t === "run" || t === "verify" || t === "test")) {
+        return { ok: false, reason: "quint command must invoke run/verify/test subcommand" };
+      }
+      if (!cmdReferencesPath(cmd, inputPath)) {
+        return {
+          ok: false,
+          reason: `quint command does not reference input_path '${inputPath}'`,
+        };
+      }
+      return { ok: true };
+    },
+  },
+  lean4: {
+    allowedExecutables: new Set(["elan", "lean"]),
+    expectedVerdict: "proved",
+    inputPathPattern: /\.lean$/,
+    outputMarker: /number of imported modules:\s*[1-9]\d*/i,
+    forbiddenOutput: /\bsorry\b|\berror:/i,
+    validateCommand(cmd, inputPath) {
+      const exeBase = path.posix.basename(cmd[0].replace(/\\/g, "/"));
+      if (exeBase === "elan") {
+        if (cmd[1] !== "run" || !cmd.slice(2).includes("lean")) {
+          return {
+            ok: false,
+            reason: "lean4 elan command must invoke 'elan run <toolchain> lean ...'",
+          };
+        }
+      }
+      if (!cmdReferencesPath(cmd, inputPath)) {
+        return {
+          ok: false,
+          reason: `lean4 command does not reference input_path '${inputPath}'`,
+        };
+      }
+      return { ok: true };
+    },
+  },
+  mars: {
+    allowedExecutables: new Set(["mars1"]),
+    expectedVerdict: "passed",
+    inputPathPattern: /\.mars$/,
+    outputMarker: /\bdiagnostics=0\b.*\bstale_sources=0\b|\bstale_sources=0\b.*\bdiagnostics=0\b/,
+    forbiddenOutput: /\berror\[/i,
+    validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
+      if (!args.includes("check") || !args.includes("--fresh")) {
+        return { ok: false, reason: "mars command must invoke 'check ... --fresh'" };
+      }
+      if (!cmdReferencesPath(cmd, inputPath)) {
+        return {
+          ok: false,
+          reason: `mars command does not reference input_path '${inputPath}'`,
+        };
+      }
+      return { ok: true };
+    },
+  },
+  drwatt: {
+    allowedExecutables: new Set(["drwatt"]),
+    expectedVerdict: "passed",
+    inputPathPattern: /(^|\/)requirements\.json$/,
+    outputMarker: /Validated\s+[1-9]\d*\s+requirements\./,
+    forbiddenOutput: /\berror\b|\bfailed\b/i,
+    validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
+      if (!args.includes("validate")) {
+        return { ok: false, reason: "drwatt command must invoke 'validate'" };
+      }
+      if (cmdReferencesPath(cmd, inputPath)) {
+        return { ok: true };
+      }
+      const rootIdx = args.indexOf("--root");
+      if (inputPath === "requirements.json" && rootIdx >= 0 && args[rootIdx + 1] === ".") {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        reason: `drwatt command does not reference input_path '${inputPath}' (or '--root .' for requirements.json)`,
+      };
+    },
+  },
+  openspec: {
+    allowedExecutables: new Set(["openspec"]),
+    expectedVerdict: "passed",
+    inputPathPattern: /^openspec\/changes\/[^/]+\//,
+    outputMarker: /Change\s+'[^']+'\s+is\s+valid/,
+    forbiddenOutput: /\binvalid\b|\bfailed\b|\berror\b/i,
+    validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
+      if (!args.includes("validate")) {
+        return { ok: false, reason: "openspec command must invoke 'validate'" };
+      }
+      if (cmdReferencesPath(cmd, inputPath)) {
+        return { ok: true };
+      }
+      const m = /^openspec\/changes\/([^/]+)\//.exec(inputPath);
+      if (m && args.includes(m[1])) {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        reason: `openspec command does not reference input_path '${inputPath}' or its change id`,
+      };
+    },
+  },
+  z3: {
+    allowedExecutables: new Set(["z3"]),
+    expectedVerdict: "proved",
+    inputPathPattern: /\.smt2$/,
+    outputMarker: /\bunsat\b/,
+    forbiddenOutput: /\bsat\b|\bunknown\b|\berror\b/i,
+    validateCommand(cmd, inputPath) {
+      if (!cmdReferencesPath(cmd, inputPath)) {
+        return { ok: false, reason: `z3 command does not reference input_path '${inputPath}'` };
+      }
+      return { ok: true };
+    },
+  },
+  cvc5: {
+    allowedExecutables: new Set(["cvc5"]),
+    expectedVerdict: "proved",
+    inputPathPattern: /\.smt2$/,
+    outputMarker: /\bunsat\b/,
+    forbiddenOutput: /\bsat\b|\bunknown\b|\berror\b/i,
+    validateCommand(cmd, inputPath) {
+      if (!cmdReferencesPath(cmd, inputPath)) {
+        return { ok: false, reason: `cvc5 command does not reference input_path '${inputPath}'` };
+      }
+      return { ok: true };
+    },
+  },
+  bitwuzla: {
+    allowedExecutables: new Set(["bitwuzla"]),
+    expectedVerdict: "proved",
+    inputPathPattern: /\.smt2$/,
+    outputMarker: /\bunsat\b/,
+    forbiddenOutput: /\bsat\b|\bunknown\b|\berror\b/i,
+    validateCommand(cmd, inputPath) {
+      if (!cmdReferencesPath(cmd, inputPath)) {
+        return {
+          ok: false,
+          reason: `bitwuzla command does not reference input_path '${inputPath}'`,
+        };
+      }
+      return { ok: true };
+    },
+  },
+  cbmc: {
+    allowedExecutables: new Set(["cbmc"]),
+    expectedVerdict: "passed",
+    inputPathPattern: /\.c$/,
+    outputMarker: /VERIFICATION SUCCESSFUL/,
+    forbiddenOutput: /VERIFICATION FAILED/i,
+    validateCommand(cmd, inputPath) {
+      if (!cmdReferencesPath(cmd, inputPath)) {
+        return { ok: false, reason: `cbmc command does not reference input_path '${inputPath}'` };
+      }
+      return { ok: true };
+    },
+  },
+};
+
+function canonicalizeJson(value) {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return "[" + value.map((item) => canonicalizeJson(item)).join(",") + "]";
+  }
+  const keys = Object.keys(value).sort();
+  return (
+    "{" +
+    keys
+      .map((k) => `${JSON.stringify(k)}:${canonicalizeJson(value[k])}`)
+      .join(",") +
+    "}"
+  );
+}
+
+function computeToolRecordSha256(recordObj) {
+  const body = {};
+  for (const [k, v] of Object.entries(recordObj)) {
+    if (k === "record_sha256") continue;
+    body[k] = v;
+  }
+  return crypto
+    .createHash("sha256")
+    .update(canonicalizeJson(body), "utf8")
+    .digest("hex");
+}
 
 const HEX40_RE = /^[0-9a-f]{40}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -1211,6 +1459,8 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
   const seenInstalled = new Set();
   const seenUninstalled = new Set();
   const seenAllTools = new Set();
+  const seenInstalledEvidenceRefs = new Set();
+  const seenInstalledEvidenceRealPaths = new Set();
 
   if (!Array.isArray(manifest.installed_tools_verified)) {
     addDefect(
@@ -1317,6 +1567,340 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
           `Installed tool '${String(toolId)}' has invalid evidence_ref: ${evCheck.reason}`,
           `${loc}.evidence_ref`
         );
+      } else {
+        const normEvRef = normalizePath(entry.evidence_ref);
+        if (
+          seenInstalledEvidenceRefs.has(normEvRef) ||
+          seenInstalledEvidenceRealPaths.has(evCheck.resolved)
+        ) {
+          addDefect(
+            defects,
+            "T17_INSTALLED_EVIDENCE_DUPLICATE",
+            `Installed tool '${String(toolId)}' reuses evidence_ref '${entry.evidence_ref}' already cited by another tool`,
+            `${loc}.evidence_ref`
+          );
+        }
+        seenInstalledEvidenceRefs.add(normEvRef);
+        seenInstalledEvidenceRealPaths.add(evCheck.resolved);
+
+        // Internal-only selftest overlay (never exposed via CLI/env)
+        const targetRecordPath =
+          opts._selftestEvidenceOverrides instanceof Map &&
+          opts._selftestEvidenceOverrides.has(entry.evidence_ref)
+            ? opts._selftestEvidenceOverrides.get(entry.evidence_ref)
+            : evCheck.resolved;
+
+        const liveEvidenceSha = sha256File(targetRecordPath);
+        if (
+          typeof entry.evidence_sha256 !== "string" ||
+          !HEX64_RE.test(entry.evidence_sha256) ||
+          entry.evidence_sha256 !== liveEvidenceSha
+        ) {
+          addDefect(
+            defects,
+            "T17_INSTALLED_EVIDENCE_SHA_MISMATCH",
+            `Installed tool '${String(toolId)}' evidence_sha256 '${String(
+              entry.evidence_sha256
+            )}' does not match live sha256 '${liveEvidenceSha}' of '${entry.evidence_ref}'`,
+            `${loc}.evidence_sha256`
+          );
+        }
+
+        let record = null;
+        let recordParsed = false;
+        try {
+          record = JSON.parse(fs.readFileSync(targetRecordPath, "utf8"));
+          recordParsed = true;
+        } catch (err) {
+          addDefect(
+            defects,
+            "T17_INSTALLED_EVIDENCE_INVALID",
+            `Installed tool '${String(toolId)}' evidence_ref '${entry.evidence_ref}' is not valid JSON (${err.message})`,
+            `${loc}.evidence_ref`
+          );
+        }
+
+        if (recordParsed) {
+          if (!isPlainObject(record) || record.schema !== TOOL_RESULT_RECORD_SCHEMA) {
+            addDefect(
+              defects,
+              "T17_INSTALLED_EVIDENCE_INVALID",
+              `Installed tool '${String(toolId)}' evidence_ref '${entry.evidence_ref}' must be a JSON object with schema '${TOOL_RESULT_RECORD_SCHEMA}' (got '${String(
+                isPlainObject(record) ? record.schema : typeof record
+              )}')`,
+              `${loc}.evidence_ref`
+            );
+          } else {
+            // 1) Tool identity binding
+            if (typeof record.tool !== "string" || (toolId && record.tool !== toolId)) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_TOOL_MISMATCH",
+                `Evidence record '${entry.evidence_ref}' declares tool '${String(
+                  record.tool
+                )}' instead of '${String(toolId)}'`,
+                `${loc}.evidence_ref.tool`
+              );
+            }
+
+            // 2) Scope binding (approved run_id, base commit, base tree)
+            const expectedRecRunId = opts.approvedRunId || opts.committedRunId || null;
+            const expectedRecBase = opts.approvedBaseValid ? opts.approvedBase : null;
+            const expectedRecTree = opts.approvedTree || null;
+            const scopeProblems = [];
+            if (typeof record.run_id !== "string" || record.run_id.trim().length === 0) {
+              scopeProblems.push(`missing run_id`);
+            } else if (expectedRecRunId && record.run_id !== expectedRecRunId) {
+              scopeProblems.push(`run_id '${record.run_id}' != approved '${expectedRecRunId}'`);
+            } else if (typeof manifest.run_id === "string" && record.run_id !== manifest.run_id) {
+              scopeProblems.push(`run_id '${record.run_id}' != manifest '${manifest.run_id}'`);
+            }
+            if (
+              typeof record.base_integration_commit !== "string" ||
+              !HEX40_RE.test(record.base_integration_commit) ||
+              record.base_integration_commit === ZERO_HEX40
+            ) {
+              scopeProblems.push(
+                `invalid base_integration_commit '${String(record.base_integration_commit)}'`
+              );
+            } else if (expectedRecBase && record.base_integration_commit !== expectedRecBase) {
+              scopeProblems.push(
+                `base_integration_commit '${record.base_integration_commit}' != approved '${expectedRecBase}'`
+              );
+            } else if (
+              typeof manifest.base_integration_commit === "string" &&
+              record.base_integration_commit !== manifest.base_integration_commit
+            ) {
+              scopeProblems.push(
+                `base_integration_commit '${record.base_integration_commit}' != manifest '${manifest.base_integration_commit}'`
+              );
+            }
+            if (
+              typeof record.base_integration_tree !== "string" ||
+              !HEX40_RE.test(record.base_integration_tree) ||
+              record.base_integration_tree === ZERO_HEX40
+            ) {
+              scopeProblems.push(
+                `invalid base_integration_tree '${String(record.base_integration_tree)}'`
+              );
+            } else if (expectedRecTree && record.base_integration_tree !== expectedRecTree) {
+              scopeProblems.push(
+                `base_integration_tree '${record.base_integration_tree}' != approved tree '${expectedRecTree}'`
+              );
+            } else if (
+              typeof manifest.base_integration_tree === "string" &&
+              record.base_integration_tree !== manifest.base_integration_tree
+            ) {
+              scopeProblems.push(
+                `base_integration_tree '${record.base_integration_tree}' != manifest tree '${manifest.base_integration_tree}'`
+              );
+            }
+            if (scopeProblems.length > 0) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_SCOPE_MISMATCH",
+                `Evidence record '${entry.evidence_ref}' scope mismatch: ${scopeProblems.join("; ")}`,
+                `${loc}.evidence_ref`
+              );
+            }
+
+            // 3) Input path & live input SHA-256 binding
+            const policy = toolId ? INSTALLED_TOOL_POLICIES[toolId] : null;
+            const inputCheck = verifyRepoEvidenceFile(repoRoot, record.input_path);
+            if (!inputCheck.ok) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
+                `Evidence record '${entry.evidence_ref}' has invalid input_path '${String(
+                  record.input_path
+                )}': ${inputCheck.reason}`,
+                `${loc}.evidence_ref.input_path`
+              );
+            } else {
+              const trackedInput = gitRun(repoRoot, [
+                "ls-files",
+                "--error-unmatch",
+                "--",
+                record.input_path,
+              ]);
+              if (trackedInput.status !== 0) {
+                addDefect(
+                  defects,
+                  "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
+                  `Evidence record '${entry.evidence_ref}' input_path '${record.input_path}' is not git-tracked in repository`,
+                  `${loc}.evidence_ref.input_path`
+                );
+              }
+              if (policy && policy.inputPathPattern && !policy.inputPathPattern.test(record.input_path)) {
+                addDefect(
+                  defects,
+                  "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
+                  `Evidence record '${entry.evidence_ref}' input_path '${record.input_path}' does not match expected file pattern for '${toolId}'`,
+                  `${loc}.evidence_ref.input_path`
+                );
+              }
+              const liveInputSha = sha256File(inputCheck.resolved);
+              if (
+                typeof record.input_sha256 !== "string" ||
+                !HEX64_RE.test(record.input_sha256) ||
+                record.input_sha256 !== liveInputSha
+              ) {
+                addDefect(
+                  defects,
+                  "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
+                  `Evidence record '${entry.evidence_ref}' input_sha256 '${String(
+                    record.input_sha256
+                  )}' does not match live sha256 '${liveInputSha}' of '${record.input_path}'`,
+                  `${loc}.evidence_ref.input_sha256`
+                );
+              }
+            }
+
+            // 4) Executable allowlist & real non-version command binding
+            if (policy) {
+              const exeValid =
+                typeof record.executable === "string" &&
+                record.executable.length > 0 &&
+                !record.executable.includes("/") &&
+                !record.executable.includes("\\") &&
+                policy.allowedExecutables.has(record.executable);
+              if (!exeValid) {
+                addDefect(
+                  defects,
+                  "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
+                  `Evidence record '${entry.evidence_ref}' executable '${String(
+                    record.executable
+                  )}' not in checker allowlist for '${toolId}'`,
+                  `${loc}.evidence_ref.executable`
+                );
+              }
+              if (
+                !Array.isArray(record.command) ||
+                record.command.length < 2 ||
+                !record.command.every((tok) => typeof tok === "string" && tok.trim().length > 0)
+              ) {
+                addDefect(
+                  defects,
+                  "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
+                  `Evidence record '${entry.evidence_ref}' command must be an array of >= 2 non-empty strings`,
+                  `${loc}.evidence_ref.command`
+                );
+              } else {
+                const cmdExeBase = path.posix.basename(record.command[0].replace(/\\/g, "/"));
+                if (typeof record.executable === "string" && cmdExeBase !== record.executable) {
+                  addDefect(
+                    defects,
+                    "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
+                    `Evidence record '${entry.evidence_ref}' command[0] basename '${cmdExeBase}' does not match executable '${record.executable}'`,
+                    `${loc}.evidence_ref.command`
+                  );
+                }
+                const badTok = record.command.find((tok) =>
+                  FORBIDDEN_VERSION_HELP_TOKENS.has(tok.trim())
+                );
+                if (badTok !== undefined) {
+                  addDefect(
+                    defects,
+                    "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
+                    `Evidence record '${entry.evidence_ref}' command contains forbidden version/help token '${badTok}'`,
+                    `${loc}.evidence_ref.command`
+                  );
+                } else if (typeof record.input_path === "string" && record.input_path.length > 0) {
+                  const cmdCheck = policy.validateCommand(record.command, record.input_path);
+                  if (!cmdCheck.ok) {
+                    addDefect(
+                      defects,
+                      "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
+                      `Evidence record '${entry.evidence_ref}' command invalid: ${cmdCheck.reason}`,
+                      `${loc}.evidence_ref.command`
+                    );
+                  }
+                }
+              }
+            }
+
+            // 5) Exit code, verdict, release_credit, positive output marker, and canonical record_sha256
+            if (!Number.isInteger(record.exit_code) || record.exit_code !== 0) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_INVALID",
+                `Evidence record '${entry.evidence_ref}' exit_code must be integer 0 (got ${String(
+                  record.exit_code
+                )})`,
+                `${loc}.evidence_ref.exit_code`
+              );
+            }
+            if (
+              typeof record.verdict !== "string" ||
+              !PASSING_OUTCOMES.has(record.verdict) ||
+              record.verdict !== entry.verdict ||
+              (policy && record.verdict !== policy.expectedVerdict)
+            ) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_INVALID",
+                `Evidence record '${entry.evidence_ref}' verdict '${String(
+                  record.verdict
+                )}' must match entry verdict '${String(entry.verdict)}'${
+                  policy ? ` and tool expected verdict '${policy.expectedVerdict}'` : ""
+                }`,
+                `${loc}.evidence_ref.verdict`
+              );
+            }
+            if (!("release_credit" in record) || record.release_credit !== false) {
+              addDefect(
+                defects,
+                record.release_credit === true
+                  ? "T17_OWNER_CREDIT_FORBIDDEN"
+                  : "T17_INSTALLED_EVIDENCE_INVALID",
+                `Evidence record '${entry.evidence_ref}' must explicitly set release_credit=false (got ${String(
+                  record.release_credit
+                )})`,
+                `${loc}.evidence_ref.release_credit`
+              );
+            }
+            if (
+              typeof record.output_excerpt !== "string" ||
+              record.output_excerpt.trim().length === 0
+            ) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_INVALID",
+                `Evidence record '${entry.evidence_ref}' output_excerpt must be a non-empty string`,
+                `${loc}.evidence_ref.output_excerpt`
+              );
+            } else if (policy) {
+              if (
+                !policy.outputMarker.test(record.output_excerpt) ||
+                (policy.forbiddenOutput && policy.forbiddenOutput.test(record.output_excerpt))
+              ) {
+                addDefect(
+                  defects,
+                  "T17_INSTALLED_EVIDENCE_INVALID",
+                  `Evidence record '${entry.evidence_ref}' output_excerpt '${record.output_excerpt}' does not satisfy positive output marker for '${toolId}'`,
+                  `${loc}.evidence_ref.output_excerpt`
+                );
+              }
+            }
+            const expectedRecordSha = computeToolRecordSha256(record);
+            if (
+              typeof record.record_sha256 !== "string" ||
+              !HEX64_RE.test(record.record_sha256) ||
+              record.record_sha256 !== expectedRecordSha
+            ) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_INVALID",
+                `Evidence record '${entry.evidence_ref}' record_sha256 '${String(
+                  record.record_sha256
+                )}' does not match canonical body hash '${expectedRecordSha}'`,
+                `${loc}.evidence_ref.record_sha256`
+              );
+            }
+            checkCreditFieldsRecursive(record, `${loc}.evidence_record`, defects);
+            checkOutcomeVocabularyRecursive(record, `${loc}.evidence_record`, defects);
+          }
+        }
       }
     }
   }
@@ -2614,7 +3198,13 @@ function runMutatedCase({
     let rebindSha = true;
     let effectiveApprovedBase = approvedBase;
     let effectiveApprovedRunId = approvedRunId;
-    const override = mutate(manifestObj, receiptObj, { tmpDir });
+    const selftestEvidenceOverrides = new Map();
+    const override = mutate(manifestObj, receiptObj, {
+      tmpDir,
+      overrideEvidenceFile(relPath, absPath) {
+        selftestEvidenceOverrides.set(relPath, absPath);
+      },
+    });
     if (override && typeof override === "object") {
       if ("manifest" in override) manifestObj = override.manifest;
       if ("receipt" in override) receiptObj = override.receipt;
@@ -2642,6 +3232,8 @@ function runMutatedCase({
     const res = validateBundleFiles(repoRoot, tmpManifest, tmpReceipt, {
       approvedBase: effectiveApprovedBase,
       approvedRunId: effectiveApprovedRunId,
+      _selftestEvidenceOverrides:
+        selftestEvidenceOverrides.size > 0 ? selftestEvidenceOverrides : null,
     });
     if (expectPass) {
       return {
@@ -3080,6 +3672,102 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
       mutate: (m, r) => {
         m.run_id = "unrelated-run";
         r.run_id = "unrelated-run";
+      },
+    }),
+    // (23) replace all 10 installed tool evidence_ref values with unrelated file toolchain.lock
+    runCase({
+      name: "neg_23_installed_evidence_unrelated_file",
+      expectedCode: "T17_INSTALLED_EVIDENCE_INVALID",
+      mutate: (m) => {
+        const lockSha = sha256File(path.join(repoRoot, "toolchain.lock"));
+        for (const entry of m.installed_tools_verified) {
+          entry.evidence_ref = "toolchain.lock";
+          entry.evidence_sha256 = lockSha;
+        }
+      },
+    }),
+    // (24) swap tool evidence_ref (point z3 to cvc5.result.json)
+    runCase({
+      name: "neg_24_installed_evidence_swapped_tool",
+      expectedCodes: [
+        "T17_INSTALLED_EVIDENCE_TOOL_MISMATCH",
+        "T17_INSTALLED_EVIDENCE_DUPLICATE",
+      ],
+      mutate: (m) => {
+        const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
+        const cvc5 = m.installed_tools_verified.find((t) => t && t.tool === "cvc5");
+        if (z3 && cvc5) {
+          z3.evidence_ref = cvc5.evidence_ref;
+          z3.evidence_sha256 = cvc5.evidence_sha256;
+        }
+      },
+    }),
+    // (25) tamper base_integration_commit inside a tool result record copy
+    runCase({
+      name: "neg_25_installed_evidence_scope_mismatch",
+      expectedCode: "T17_INSTALLED_EVIDENCE_SCOPE_MISMATCH",
+      mutate: (m, _r, ctx) => {
+        const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
+        if (!z3 || typeof z3.evidence_ref !== "string") return;
+        const origAbs = path.join(repoRoot, z3.evidence_ref);
+        if (!fs.existsSync(origAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        rec.base_integration_commit = altBaseCommit;
+        rec.base_integration_tree = altBaseTree;
+        rec.record_sha256 = computeToolRecordSha256(rec);
+        const copyPath = path.join(ctx.tmpDir, "z3-scope-tampered.result.json");
+        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(copyPath);
+        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+      },
+    }),
+    // (26) tamper input_sha256 inside a tool result record copy
+    runCase({
+      name: "neg_26_installed_evidence_input_mismatch",
+      expectedCode: "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
+      mutate: (m, _r, ctx) => {
+        const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
+        if (!z3 || typeof z3.evidence_ref !== "string") return;
+        const origAbs = path.join(repoRoot, z3.evidence_ref);
+        if (!fs.existsSync(origAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        rec.input_sha256 =
+          (rec.input_sha256[0] === "0" ? "1" : "0") + rec.input_sha256.slice(1);
+        rec.record_sha256 = computeToolRecordSha256(rec);
+        const copyPath = path.join(ctx.tmpDir, "z3-input-tampered.result.json");
+        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(copyPath);
+        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+      },
+    }),
+    // (27) version-only command inside a tool result record copy
+    runCase({
+      name: "neg_27_installed_evidence_version_only_command",
+      expectedCode: "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
+      mutate: (m, _r, ctx) => {
+        const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
+        if (!z3 || typeof z3.evidence_ref !== "string") return;
+        const origAbs = path.join(repoRoot, z3.evidence_ref);
+        if (!fs.existsSync(origAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        rec.command = ["z3", "--version"];
+        rec.record_sha256 = computeToolRecordSha256(rec);
+        const copyPath = path.join(ctx.tmpDir, "z3-version-cmd.result.json");
+        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(copyPath);
+        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+      },
+    }),
+    // (28) tampered entry.evidence_sha256 in manifest
+    runCase({
+      name: "neg_28_installed_evidence_sha_mismatch",
+      expectedCode: "T17_INSTALLED_EVIDENCE_SHA_MISMATCH",
+      mutate: (m) => {
+        const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
+        if (z3 && typeof z3.evidence_sha256 === "string" && z3.evidence_sha256.length === 64) {
+          z3.evidence_sha256 =
+            (z3.evidence_sha256[0] === "0" ? "1" : "0") + z3.evidence_sha256.slice(1);
+        }
       },
     }),
   ];

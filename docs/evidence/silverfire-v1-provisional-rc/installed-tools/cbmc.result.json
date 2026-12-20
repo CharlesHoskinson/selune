@@ -1,0 +1,24 @@
+{
+  "schema": "silverfire-tool-result-record/1",
+  "tool": "cbmc",
+  "run_id": "sf-v1-SF-20",
+  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
+  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "executable": "cbmc",
+  "command": [
+    "cbmc",
+    "--bitwuzla",
+    "--bounds-check",
+    "--pointer-check",
+    "--signed-overflow-check",
+    "--unwinding-assertions",
+    "libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c"
+  ],
+  "input_path": "libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c",
+  "input_sha256": "698864d9455087e1bad914776af83eae33516de74ce3ee6136ee688504cba31c",
+  "exit_code": 0,
+  "verdict": "passed",
+  "release_credit": false,
+  "output_excerpt": "** 0 of 75 failed (1 iterations) | VERIFICATION SUCCESSFUL",
+  "record_sha256": "0d2bc2d3f29ef976a11502a043d0251c6a7f50c0d674c014eafda3f2ea6e61d9"
+}

@@ -1,0 +1,26 @@
+{
+  "schema": "silverfire-tool-result-record/1",
+  "tool": "quint",
+  "run_id": "sf-v1-SF-20",
+  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
+  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "executable": "quint",
+  "command": [
+    "quint",
+    "run",
+    "--backend=rust",
+    "--verbosity=1",
+    "--seed=0x2a",
+    "--max-samples=200",
+    "--max-steps=20",
+    "--invariant=inv_all",
+    "libs/mars/spec/v1_scope_freeze.qnt"
+  ],
+  "input_path": "libs/mars/spec/v1_scope_freeze.qnt",
+  "input_sha256": "d3e68a66d522b151a3163bb066be28f691f280da8713ff00564d734afe4d6011",
+  "exit_code": 0,
+  "verdict": "passed",
+  "release_credit": false,
+  "output_excerpt": "[ok] No violation found (94ms at 2128 traces/second).",
+  "record_sha256": "ae050f099f329108bcc4b9c630876b4899243799f0fc377c5ebc90aaaa39738f"
+}

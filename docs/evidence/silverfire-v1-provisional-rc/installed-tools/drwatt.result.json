@@ -1,0 +1,21 @@
+{
+  "schema": "silverfire-tool-result-record/1",
+  "tool": "drwatt",
+  "run_id": "sf-v1-SF-20",
+  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
+  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "executable": "drwatt",
+  "command": [
+    "drwatt",
+    "--root",
+    ".",
+    "validate"
+  ],
+  "input_path": "requirements.json",
+  "input_sha256": "2774c4f522edff692111e97965b6b687aacba129788631fb17b903c57a776a5a",
+  "exit_code": 0,
+  "verdict": "passed",
+  "release_credit": false,
+  "output_excerpt": "Validated 333 requirements.",
+  "record_sha256": "e96839b5856fb6920ee8b0667a6a8ae29b9ee4072af35824203f9bb8fae61624"
+}

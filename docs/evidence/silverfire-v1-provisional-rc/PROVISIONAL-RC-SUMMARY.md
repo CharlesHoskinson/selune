@@ -7,7 +7,7 @@
 - **Base Integration Commit:** `a6cd75dea910449284fcd3dd6dc7cffd00ac62d1`
 - **Base Integration Tree:** `024ac558809c5675967c8c13d0eccbf3cefc980f`
 - **Evidence Scope:** `scoped_to_commit=a6cd75dea910449284fcd3dd6dc7cffd00ac62d1`, `scoped_to_tree=024ac558809c5675967c8c13d0eccbf3cefc980f`, `post_scope_commits_excluded=true`, `dirty_count=0`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 307b95bba5c6010749ed253c08f50a8473dd31553e775ab9d3c870734a364f7d`)
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 83861a1e87c656cb2a48b978945cb76c56cbe7d9f299b353877596e7f7389371`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 
@@ -81,7 +81,7 @@ Repo-wide `./bin/selune hygiene` is recorded honestly as **`failed`** solely bec
 
 ## 3. Tool Inventory Status
 
-- **Installed Tools (10/10, `release_credit: false`, repo-file `evidence_ref`):** `moon-prove`, `quint`, `lean4`, `mars`, `drwatt`, `openspec`, `z3`, `cvc5`, `bitwuzla`, `cbmc`.
+- **Installed Tools (10/10, `release_credit: false`, bound `silverfire-tool-result-record/1` records under `docs/evidence/silverfire-v1-provisional-rc/installed-tools/<tool>.result.json` with SHA-256 pinning):** `moon-prove` (`proved`), `quint` (`passed`), `lean4` (`proved`), `mars` (`passed`), `drwatt` (`passed`), `openspec` (`passed`), `z3` (`proved`), `cvc5` (`proved`), `bitwuzla` (`proved`), `cbmc` (`passed`). Generated live via `docs/coordinator/silverfire-v1-provisional-rc/generate_tool_records.mjs`.
 - **Uninstalled / `NEEDS-RUN` Held Tools (7/7, zero credit):** `apalache`, `jasminc`, `jasmin-ct`, `jasmin2ec`, `easycrypt`, `binsec`, `why3` (`installed: false`, `status: "NEEDS-RUN"`, `release_credit: false`, `verdict: "unsupported"`). Under `T-OWN-02-jasmin-recheck-compute`: `jasminc`, `jasmin-ct`, `jasmin2ec`, `easycrypt`; under `T18-release-credit-gate`: `apalache`, `binsec`, `why3`.
 
 ---
@@ -108,12 +108,25 @@ Repo-wide `./bin/selune hygiene` is recorded honestly as **`failed`** solely bec
 
 ## 5. Verification & Reproducibility
 
-Run the fail-closed verifier (read-only, zero Python; `--live-tools` builds `mars1` and `selune_warden` with `moon build --frozen --deny-warn --target native --release` into an isolated temp slot bound to `(HEAD, HEAD^{tree}, sha256(bin))` with zero env-var overrides or `_build` mtime heuristics):
+Run the fail-closed verifier (read-only, zero Python; `--verify` requires independent `--approved-base <40-hex>` and `--approved-run-id <run_id>` cross-checked against committed `coordinator/silverfire-v1/gameplan.json`; `--live-tools` builds `mars1` and `selune_warden` with `moon build --frozen --deny-warn --target native --release` into an isolated temp slot bound to `(HEAD, HEAD^{tree}, sha256(bin))` with zero env-var overrides or `_build` mtime heuristics):
 
 ```bash
 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \
 node docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs \
-  --verify --live-tools --selftest
+  --verify \
+  --approved-base a6cd75dea910449284fcd3dd6dc7cffd00ac62d1 \
+  --approved-run-id sf-v1-SF-20 \
+  --live-tools --selftest
+```
+
+To regenerate all 10 live `silverfire-tool-result-record/1` evidence files for an approved base commit and run ID:
+
+```bash
+SELUNE_WARDEN_SCRATCH_DIR=/dev/shm \
+node docs/coordinator/silverfire-v1-provisional-rc/generate_tool_records.mjs \
+  --base-commit a6cd75dea910449284fcd3dd6dc7cffd00ac62d1 \
+  --run-id sf-v1-SF-20 \
+  --out-dir docs/evidence/silverfire-v1-provisional-rc/installed-tools
 ```
 
 To observe the raw fail-closed rejection on forged release credit (`rc=1`, `T17_OWNER_CREDIT_FORBIDDEN`):

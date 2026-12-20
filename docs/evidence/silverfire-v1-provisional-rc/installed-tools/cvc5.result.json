@@ -1,0 +1,21 @@
+{
+  "schema": "silverfire-tool-result-record/1",
+  "tool": "cvc5",
+  "run_id": "sf-v1-SF-20",
+  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
+  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
+  "executable": "cvc5",
+  "command": [
+    "cvc5",
+    "--lang",
+    "smt2",
+    "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2"
+  ],
+  "input_path": "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
+  "input_sha256": "adbc69832b0ed9fc46dbcca326eddc259243d99fa7e70c57ebc04da8c763e7d3",
+  "exit_code": 0,
+  "verdict": "proved",
+  "release_credit": false,
+  "output_excerpt": "unsat",
+  "record_sha256": "0052d8c37ec2b5f7801ffbc7778fe219e3402c1ce250bd6d479e74ea14c3515f"
+}
