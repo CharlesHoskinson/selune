@@ -3340,6 +3340,97 @@ function validateMarsCheckEntries(entries, fieldName, defects) {
   }
 }
 
+const OFFLINE_FRESHNESS_DETAIL_RE =
+  /\boffline\b|\bno upstream\b|\bnot performed\b|\bresult=unknown\b|\bupstream lookup not performed\b/i;
+
+function validateVerifiedUpstreamFreshnessEvidence(tf, repoRoot, manifest, opts) {
+  const approvedSha =
+    typeof opts.approvedFreshnessReceiptSha256 === "string"
+      ? opts.approvedFreshnessReceiptSha256.trim()
+      : "";
+  if (!HEX64_RE.test(approvedSha)) {
+    return {
+      ok: false,
+      reason:
+        "upgrading toolchain_freshness_nonstrict from 'unknown' to 'passed' requires an independently verified out-of-band approvedFreshnessReceiptSha256",
+    };
+  }
+  const ev = tf.upstream_freshness_evidence;
+  if (!isPlainObject(ev)) {
+    return {
+      ok: false,
+      reason: "missing upstream_freshness_evidence object for verdict='passed'",
+    };
+  }
+  if (ev.lookup_mode !== "online_verified") {
+    return {
+      ok: false,
+      reason: `upstream_freshness_evidence.lookup_mode must be 'online_verified' (got '${String(
+        ev.lookup_mode
+      )}')`,
+    };
+  }
+  if (typeof ev.evidence_sha256 !== "string" || ev.evidence_sha256 !== approvedSha) {
+    return {
+      ok: false,
+      reason: "upstream_freshness_evidence.evidence_sha256 does not match independently verified approvedFreshnessReceiptSha256",
+    };
+  }
+  const refCheck = verifyRepoEvidenceFile(repoRoot, ev.evidence_ref);
+  if (!refCheck.ok) {
+    return {
+      ok: false,
+      reason: `upstream_freshness_evidence.evidence_ref invalid: ${refCheck.reason}`,
+    };
+  }
+  const liveEvSha = sha256File(refCheck.resolved);
+  if (liveEvSha !== approvedSha) {
+    return {
+      ok: false,
+      reason: `upstream_freshness_evidence file sha256 '${liveEvSha}' != approved '${approvedSha}'`,
+    };
+  }
+  const tracked = gitRun(repoRoot, ["ls-files", "--error-unmatch", "--", ev.evidence_ref]);
+  if (tracked.status !== 0) {
+    return {
+      ok: false,
+      reason: `upstream_freshness_evidence.evidence_ref '${ev.evidence_ref}' is not git-tracked`,
+    };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(refCheck.resolved, "utf8"));
+  } catch (err) {
+    return { ok: false, reason: `upstream freshness receipt invalid JSON: ${err.message}` };
+  }
+  if (!isPlainObject(parsed)) {
+    return { ok: false, reason: "upstream freshness receipt must be a JSON object" };
+  }
+  const lockAbs = path.join(repoRoot, "toolchain.lock");
+  const liveLockSha = fs.existsSync(lockAbs) ? sha256File(lockAbs) : null;
+  if (
+    parsed.schema !== "silverfire-toolchain-freshness-receipt/1" ||
+    parsed.lookup_performed !== true ||
+    parsed.offline !== false ||
+    parsed.verdict !== "passed" ||
+    !liveLockSha ||
+    parsed.toolchain_lock_sha256 !== liveLockSha ||
+    typeof parsed.upstream_digest_sha256 !== "string" ||
+    !HEX64_RE.test(parsed.upstream_digest_sha256) ||
+    typeof parsed.verified_utc !== "string" ||
+    parsed.verified_utc.trim().length === 0 ||
+    (manifest && parsed.base_integration_commit !== manifest.base_integration_commit) ||
+    (manifest && parsed.base_integration_tree !== manifest.base_integration_tree)
+  ) {
+    return {
+      ok: false,
+      reason:
+        "upstream freshness receipt failed independent schema/online/lock/scope verification",
+    };
+  }
+  return { ok: true };
+}
+
 function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, opts = {}) {
   if (!isPlainObject(receipt)) {
     addDefect(
@@ -3705,6 +3796,60 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
         );
       }
     }
+    // SF90-10: Explicitly require hygiene_breakdown.subgates.toolchain_freshness_nonstrict
+    // and enforce verdict='unknown' for offline provisional scope unless independently
+    // verified upstream freshness evidence proves an online lookup.
+    const tf = sg.toolchain_freshness_nonstrict;
+    if (!isPlainObject(tf)) {
+      addDefect(
+        defects,
+        "T17_HYGIENE_FRESHNESS_INVALID",
+        "hygiene_breakdown.subgates.toolchain_freshness_nonstrict must be present",
+        "receipt.hygiene_breakdown.subgates.toolchain_freshness_nonstrict"
+      );
+    } else {
+      const detailStr = typeof tf.detail === "string" ? tf.detail.trim() : "";
+      if (!Number.isInteger(tf.exit_code) || tf.exit_code !== 0 || detailStr.length === 0) {
+        addDefect(
+          defects,
+          "T17_HYGIENE_FRESHNESS_INVALID",
+          `hygiene_breakdown.subgates.toolchain_freshness_nonstrict must record exit_code=0 and non-empty detail (got exit_code=${String(
+            tf.exit_code
+          )})`,
+          "receipt.hygiene_breakdown.subgates.toolchain_freshness_nonstrict"
+        );
+      } else if (tf.verdict === "unknown") {
+        // Honest offline measurement accepted for provisional scope
+      } else if (tf.verdict === "passed") {
+        if (OFFLINE_FRESHNESS_DETAIL_RE.test(detailStr)) {
+          addDefect(
+            defects,
+            "T17_HYGIENE_FRESHNESS_INVALID",
+            "hygiene_breakdown.subgates.toolchain_freshness_nonstrict cannot claim verdict='passed' when detail reports an offline/no-upstream-lookup measurement",
+            "receipt.hygiene_breakdown.subgates.toolchain_freshness_nonstrict.verdict"
+          );
+        } else {
+          const evCheck = validateVerifiedUpstreamFreshnessEvidence(tf, repoRoot, manifest, opts);
+          if (!evCheck.ok) {
+            addDefect(
+              defects,
+              "T17_HYGIENE_FRESHNESS_INVALID",
+              `hygiene_breakdown.subgates.toolchain_freshness_nonstrict verdict='passed' rejected: ${evCheck.reason}`,
+              "receipt.hygiene_breakdown.subgates.toolchain_freshness_nonstrict"
+            );
+          }
+        }
+      } else {
+        addDefect(
+          defects,
+          "T17_HYGIENE_FRESHNESS_INVALID",
+          `hygiene_breakdown.subgates.toolchain_freshness_nonstrict.verdict must be 'unknown' for offline provisional scope (got '${String(
+            tf.verdict
+          )}')`,
+          "receipt.hygiene_breakdown.subgates.toolchain_freshness_nonstrict.verdict"
+        );
+      }
+    }
     const ms = sg.mars_repo_sweep;
     if (
       !isPlainObject(ms) ||
@@ -3832,6 +3977,11 @@ function validateApprovalAndParseBundle(repoRoot, manifestPath, receiptPath, opt
         ? rawApprovedRunId
         : null,
     committedRunId,
+    approvedFreshnessReceiptSha256:
+      typeof opts.approvedFreshnessReceiptSha256 === "string" &&
+      HEX64_RE.test(opts.approvedFreshnessReceiptSha256.trim())
+        ? opts.approvedFreshnessReceiptSha256.trim()
+        : null,
   };
 
   if (!fs.existsSync(manifestPath)) {
@@ -3986,6 +4136,8 @@ function verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts = {}) {
       validateApprovalAndParseBundle(repoRoot, manifestPath, receiptPath, {
         approvedBase: opts && typeof opts === "object" ? opts.approvedBase : undefined,
         approvedRunId: opts && typeof opts === "object" ? opts.approvedRunId : undefined,
+        approvedFreshnessReceiptSha256:
+          opts && typeof opts === "object" ? opts.approvedFreshnessReceiptSha256 : undefined,
       });
 
     // Phase 2: Unconditional live tool replay of every verified installed-tool record
@@ -5214,6 +5366,38 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         mp.evidence_sha256 = sha256File(targetAbs);
       },
     }),
+    // (41) SF90-10 Astra Probe: relabel toolchain_freshness_nonstrict verdict unknown -> passed with offline detail
+    runCase({
+      name: "neg_41_sf90_10_freshness_relabelled_passed",
+      expectedCode: "T17_HYGIENE_FRESHNESS_INVALID",
+      mutate: (_m, r) => {
+        if (r?.hygiene_breakdown?.subgates?.toolchain_freshness_nonstrict) {
+          r.hygiene_breakdown.subgates.toolchain_freshness_nonstrict.verdict = "passed";
+        }
+      },
+    }),
+    // (42) SF90-10: omit toolchain_freshness_nonstrict subgate completely
+    runCase({
+      name: "neg_42_sf90_10_freshness_subgate_omitted",
+      expectedCode: "T17_HYGIENE_FRESHNESS_INVALID",
+      mutate: (_m, r) => {
+        if (r?.hygiene_breakdown?.subgates) {
+          delete r.hygiene_breakdown.subgates.toolchain_freshness_nonstrict;
+        }
+      },
+    }),
+    // (43) SF90-10: relabel verdict='passed' AND rewrite detail without independently verified upstream evidence
+    runCase({
+      name: "neg_43_sf90_10_freshness_passed_without_verified_evidence",
+      expectedCode: "T17_HYGIENE_FRESHNESS_INVALID",
+      mutate: (_m, r) => {
+        if (r?.hygiene_breakdown?.subgates?.toolchain_freshness_nonstrict) {
+          r.hygiene_breakdown.subgates.toolchain_freshness_nonstrict.verdict = "passed";
+          r.hygiene_breakdown.subgates.toolchain_freshness_nonstrict.detail =
+            "Upstream lookup completed online with fresh registry response.";
+        }
+      },
+    }),
   ];
 
   const positiveCases = [
@@ -5242,6 +5426,12 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
           "utf8"
         );
       },
+    }),
+    // Positive SF90-10 control: honest offline toolchain_freshness_nonstrict verdict='unknown' accepted
+    runCase({
+      name: "pos_14_sf90_10_honest_offline_unknown_accepted",
+      expectPass: true,
+      mutate: () => {},
     }),
   ];
 
