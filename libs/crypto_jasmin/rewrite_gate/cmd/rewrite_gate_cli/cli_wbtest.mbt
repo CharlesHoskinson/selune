@@ -1700,3 +1700,284 @@ test "W4-05 fu2 CLI: reject Astra ExitCode: 1, Proof unsuccessful, signal 9, dup
 
   cli_test_rm_rec(root)
 }
+
+///|
+test "W4-06 fu2 CLI: reject Astra ExitCode: 1 and signal 9 across all 8 remaining observation slots" {
+  let env_vars = @env.get_env_vars()
+  let scratch_base = match env_vars.get("TMPDIR") {
+    Some(d) => if d != "" { d } else { "/tmp" }
+    None => "/tmp"
+  }
+  let root = scratch_base + "/rg_cli_w406_fu2_wbtest"
+  cli_test_rm_rec(root)
+  cli_test_mkdir(root)
+  let reads_dir = root + "/reads"
+  let att_dir = root + "/attachments"
+  let rcpt_dir = root + "/receipts"
+  cli_test_mkdir(reads_dir)
+  cli_test_mkdir(reads_dir + "/reference")
+  cli_test_mkdir(reads_dir + "/candidate")
+  cli_test_mkdir(reads_dir + "/toolchains")
+  cli_test_mkdir(att_dir)
+  cli_test_mkdir(rcpt_dir)
+
+  let tree = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  let tc = "tc:sha256:" + @ev.sha256_utf8_hex("toolchain.lock-jasmin-2026.09.1")
+  let ref_jazz =
+    #|export fn f(reg u64 p, reg u64 x) -> reg u64 {
+    #|  reg u64 msf;
+    #|  msf = #init_msf();
+    #|  p = #protect(p, msf);
+    #|  return x;
+    #|}
+  let cand_jazz =
+    #|// candidate w4-06 fu2 with new instruction RORX_64
+    #|export fn f(reg u64 p, reg u64 x) -> reg u64 {
+    #|  reg u64 msf;
+    #|  msf = #init_msf();
+    #|  p = #protect(p, msf);
+    #|  x = #RORX_64(x, 3);
+    #|  return x;
+    #|}
+  let ref_asm = ".text\n.globl f\nf:\n  movq %rsi, %rax\n  ret\n"
+  let cand_asm = ".text\n.globl f\nf:\n  rorxq $3, %rsi, %rax\n  ret\n"
+  let ref_ec = "theory RefSpec.\n"
+  let goal_name = "noncrypto_bounded_checksum_step_equiv"
+
+  let ref_jazz_sha = cli_test_write_utf8(reads_dir + "/reference/ref.jazz", ref_jazz)
+  let _ = cli_test_write_utf8(reads_dir + "/reference/ref.s", ref_asm)
+  let ref_ec_sha = cli_test_write_utf8(reads_dir + "/reference/ref.ec", ref_ec)
+  let ref_bin_sha = cli_test_write_utf8(reads_dir + "/reference/ref.o", "reference-elf-bytes")
+  let cand_jazz_sha = cli_test_write_utf8(reads_dir + "/candidate/rewrite.jazz", cand_jazz)
+  let cand_asm_sha = cli_test_write_utf8(reads_dir + "/candidate/rewrite.s", cand_asm)
+  let cand_bin_sha = cli_test_write_utf8(reads_dir + "/candidate/rewrite.o", "candidate-elf-bytes")
+  let ext_ec_sha = cli_test_write_utf8(reads_dir + "/candidate/extracted.ec", "module CandExtracted = {}.\n")
+  let equiv_thm_sha = cli_test_write_utf8(
+    reads_dir + "/candidate/equiv_proof.ec",
+    "equiv " + goal_name + " : true. proof. trivial. qed.\n",
+  )
+  let jasminc_sha = cli_test_write_utf8(reads_dir + "/toolchains/jasminc", "pinned-jasminc-2026.09.1")
+  let jasmin2ec_sha = cli_test_write_utf8(reads_dir + "/toolchains/jasmin2ec", "pinned-jasmin2ec-2026.09.1")
+  let easycrypt_sha = cli_test_write_utf8(reads_dir + "/toolchains/easycrypt", "pinned-easycrypt-2026.10")
+
+  let rd_cand_jazz : @ev.ReadEntry = { path: "candidate/rewrite.jazz", sha256: cand_jazz_sha }
+  let rd_ref_bin : @ev.ReadEntry = { path: "reference/ref.o", sha256: ref_bin_sha }
+  let rd_cand_bin : @ev.ReadEntry = { path: "candidate/rewrite.o", sha256: cand_bin_sha }
+  let rd_ref_ec : @ev.ReadEntry = { path: "reference/ref.ec", sha256: ref_ec_sha }
+  let rd_ext_ec : @ev.ReadEntry = { path: "candidate/extracted.ec", sha256: ext_ec_sha }
+  let rd_equiv_thm : @ev.ReadEntry = { path: "candidate/equiv_proof.ec", sha256: equiv_thm_sha }
+  let rd_jasminc : @ev.ReadEntry = { path: "toolchains/jasminc", sha256: jasminc_sha }
+  let rd_jasmin2ec : @ev.ReadEntry = { path: "toolchains/jasmin2ec", sha256: jasmin2ec_sha }
+  let rd_easycrypt : @ev.ReadEntry = { path: "toolchains/easycrypt", sha256: easycrypt_sha }
+
+  let flags = ["-arch", "x86-64", "-stack-zero", "loopSCT", "-wall"]
+  let jasminc_cmd = ["jasminc", "-arch", "x86-64", "-stack-zero", "loopSCT", "-wall", "-o", "candidate/rewrite.s", "candidate/rewrite.jazz"]
+  let build_env = "x86_64-linux-jasmin-2026.09.1"
+  let ref_sub : @ev.ReferenceSubject = { artifact_id: "reference/ref.jazz", sha256: ref_jazz_sha, kind: "jasmin-reference" }
+
+  let j2ec_ok_txt = "jasmin2ec: extracted candidate/rewrite.jazz -> candidate/extracted.ec"
+  let ec_ok_txt = "easycrypt: checked candidate/equiv_proof.ec proved " + goal_name
+  let doit_ok_txt = "jasmin-ct --doit candidate/rewrite.jazz constant-time passed"
+  let sct_ok_txt = "jasmin-ct --sct candidate/rewrite.jazz speculative constant-time passed"
+  let safe_ok_txt = "jasmin-checksafety candidate/rewrite.jazz safety passed"
+  let erase_ok_txt = "binary-erasure candidate/rewrite.o erasure verified"
+  let b1_ok_txt = "jasminc: compiled candidate/rewrite.jazz -> candidate/rewrite.s (run 1)"
+  let b2_ok_txt = "jasminc: compiled candidate/rewrite.jazz -> candidate/rewrite.s (run 2)"
+  let hw_ok_txt = "hardware-diff candidate/rewrite.o diff passed"
+
+  let run_slot_case = fn(
+    tag : String,
+    slot_name : String,
+    override_log : String,
+  ) -> (Int, String) {
+    let j2_txt = if slot_name == "j2ec" { override_log } else { j2ec_ok_txt }
+    let d_txt = if slot_name == "doit" { override_log } else { doit_ok_txt }
+    let s_txt = if slot_name == "sct" { override_log } else { sct_ok_txt }
+    let sf_txt = if slot_name == "safe" { override_log } else { safe_ok_txt }
+    let er_txt = if slot_name == "erase" { override_log } else { erase_ok_txt }
+    let u1_txt = if slot_name == "b1" { override_log } else { b1_ok_txt }
+    let u2_txt = if slot_name == "b2" { override_log } else { b2_ok_txt }
+    let hw_txt = if slot_name == "hw" { override_log } else { hw_ok_txt }
+
+    let a_j2 = cli_test_write_att(att_dir, "j2_" + tag + ".log", "execution_log", j2_txt)
+    let a_ec = cli_test_write_att(att_dir, "ec_" + tag + ".log", "execution_log", ec_ok_txt)
+    let a_d = cli_test_write_att(att_dir, "d_" + tag + ".log", "execution_log", d_txt)
+    let a_s = cli_test_write_att(att_dir, "s_" + tag + ".log", "execution_log", s_txt)
+    let a_sf = cli_test_write_att(att_dir, "sf_" + tag + ".log", "execution_log", sf_txt)
+    let a_er = cli_test_write_att(att_dir, "er_" + tag + ".log", "execution_log", er_txt)
+    let a_u1 = cli_test_write_att(att_dir, "u1_" + tag + ".log", "build_log", u1_txt)
+    let a_u2 = cli_test_write_att(att_dir, "u2_" + tag + ".log", "build_log", u2_txt)
+    let a_hw = cli_test_write_att(att_dir, "hw_" + tag + ".log", "execution_log", hw_txt)
+
+    let ext_e = cli_test_make_receipt(
+      rcpt_dir + "/j2_" + tag + ".json", row="Q12-04", backend="jasmin2ec", method_name="jasmin2ec-extract",
+      result=@ev.Passed, evidence_level=@ev.L1, tree~, toolchain_digest=tc, candidate_sha256=cand_jazz_sha,
+      reads=[rd_cand_jazz, rd_jasmin2ec], attachments=[a_j2], tool="jasmin2ec",
+      command=["jasmin2ec", "-o", "candidate/extracted.ec", "candidate/rewrite.jazz"],
+      extra_extensions=[{ key: "x-jasmin.extracted-ec-sha256", value: @ev.ExtString(ext_ec_sha) }],
+    )
+    let ec_e = cli_test_make_receipt(
+      rcpt_dir + "/ec_" + tag + ".json", row="Q12-04", backend="easycrypt", method_name="easycrypt-equiv-proof",
+      result=@ev.Proved, evidence_level=@ev.L2, tree~, toolchain_digest=tc, candidate_sha256=cand_jazz_sha,
+      reads=[rd_ref_ec, rd_ext_ec, rd_equiv_thm, rd_easycrypt], attachments=[a_ec], tool="easycrypt",
+      command=["easycrypt", "-check", "candidate/equiv_proof.ec"], reference_subject=Some(ref_sub),
+      parent_digests=[ext_e],
+      extra_extensions=[
+        { key: "x-jasmin.equiv-goal-name", value: @ev.ExtString(goal_name) },
+        { key: "x-jasmin.equiv-theorem-sha256", value: @ev.ExtString(equiv_thm_sha) },
+      ],
+    )
+    let d_e = cli_test_make_receipt(
+      rcpt_dir + "/d_" + tag + ".json", row="Q12-05", backend="jasmin-ct", method_name="jasmin-ct-doit",
+      result=@ev.Passed, evidence_level=@ev.L1, tree~, toolchain_digest=tc, candidate_sha256=cand_jazz_sha,
+      reads=[rd_cand_jazz], attachments=[a_d], tool="jasmin-ct",
+      command=["jasmin-ct", "--doit", "candidate/rewrite.jazz"],
+    )
+    let s_e = cli_test_make_receipt(
+      rcpt_dir + "/s_" + tag + ".json", row="Q12-06", backend="jasmin-ct", method_name="jasmin-ct-sct",
+      result=@ev.Passed, evidence_level=@ev.L1, tree~, toolchain_digest=tc, candidate_sha256=cand_jazz_sha,
+      reads=[rd_cand_jazz], attachments=[a_s], tool="jasmin-ct",
+      command=["jasmin-ct", "--sct", "candidate/rewrite.jazz"],
+    )
+    let sf_e = cli_test_make_receipt(
+      rcpt_dir + "/sf_" + tag + ".json", row="Q12-07", backend="jasmin-checksafety", method_name="jasmin-checksafety",
+      result=@ev.Passed, evidence_level=@ev.L1, tree~, toolchain_digest=tc, candidate_sha256=cand_jazz_sha,
+      reads=[rd_cand_jazz], attachments=[a_sf], tool="jasmin-checksafety",
+      command=["jasmin-checksafety", "candidate/rewrite.jazz"],
+    )
+    let er_e = cli_test_make_receipt(
+      rcpt_dir + "/er_" + tag + ".json", row="Q12-10", backend="binary-erasure", method_name="binary-erasure-check",
+      result=@ev.Passed, evidence_level=@ev.L0, tree~, toolchain_digest=tc, candidate_sha256=cand_bin_sha,
+      reads=[rd_cand_bin], attachments=[a_er], tool="binary-erasure",
+      command=["binary-erasure", "--check", "candidate/rewrite.o"],
+    )
+    let u1_e = cli_test_make_receipt(
+      rcpt_dir + "/u1_" + tag + ".json", row="Q12-12", backend="jasminc", method_name="jasminc-repro-build",
+      result=@ev.Passed, evidence_level=@ev.L0, tree~, toolchain_digest=tc, candidate_sha256=cand_jazz_sha,
+      reads=[rd_cand_jazz, rd_jasminc], attachments=[a_u1], tool="jasminc", command=jasminc_cmd,
+      started_at="2026-12-20T05:20:01Z",
+      extra_extensions=[
+        { key: "x-jasmin.build-env-id", value: @ev.ExtString(build_env) },
+        { key: "x-jasmin.stack-zero-mode", value: @ev.ExtString("loopSCT") },
+        { key: "x-jasmin.compile-flags", value: @ev.ExtStringArray(flags) },
+        { key: "x-jasmin.emitted-asm-sha256", value: @ev.ExtString(cand_asm_sha) },
+        { key: "x-jasmin.emitted-binary-sha256", value: @ev.ExtString(cand_bin_sha) },
+        { key: "x-jasmin.build-run-id", value: @ev.ExtString("run-1") },
+        { key: "x-jasmin.build-nonce", value: @ev.ExtString("nonce-1") },
+      ],
+    )
+    let u2_e = cli_test_make_receipt(
+      rcpt_dir + "/u2_" + tag + ".json", row="Q12-12", backend="jasminc", method_name="jasminc-repro-build",
+      result=@ev.Passed, evidence_level=@ev.L0, tree~, toolchain_digest=tc, candidate_sha256=cand_jazz_sha,
+      reads=[rd_cand_jazz, rd_jasminc], attachments=[a_u2], tool="jasminc", command=jasminc_cmd,
+      started_at="2026-12-20T05:20:09Z",
+      extra_extensions=[
+        { key: "x-jasmin.build-env-id", value: @ev.ExtString(build_env) },
+        { key: "x-jasmin.stack-zero-mode", value: @ev.ExtString("loopSCT") },
+        { key: "x-jasmin.compile-flags", value: @ev.ExtStringArray(flags) },
+        { key: "x-jasmin.emitted-asm-sha256", value: @ev.ExtString(cand_asm_sha) },
+        { key: "x-jasmin.emitted-binary-sha256", value: @ev.ExtString(cand_bin_sha) },
+        { key: "x-jasmin.build-run-id", value: @ev.ExtString("run-2") },
+        { key: "x-jasmin.build-nonce", value: @ev.ExtString("nonce-2") },
+      ],
+    )
+    let hw_e = cli_test_make_receipt(
+      rcpt_dir + "/hw_" + tag + ".json", row="Q12-14", backend="hardware-diff-test", method_name="hardware-diff-test",
+      result=@ev.Passed, evidence_level=@ev.L0, tree~, toolchain_digest=tc, candidate_sha256=cand_bin_sha,
+      reads=[rd_ref_bin, rd_cand_bin], attachments=[a_hw], tool="hardware-diff-test",
+      command=["hardware-diff-test", "reference/ref.o", "candidate/rewrite.o"],
+      extra_extensions=[
+        { key: "x-jasmin.covered_instructions", value: @ev.ExtStringArray(["RORX_64", "RORXQ"]) },
+      ],
+    )
+    let pol_p = root + "/pol_" + tag + ".json"
+    let bun_p = root + "/bun_" + tag + ".json"
+    let pol_json =
+      "{" +
+      "\"schema\":\"silverfire-jasmin-rewrite-policy/1\"," +
+      "\"trusted_issuers\":{\"backend_lanes\":[\"jasmin-lane-v1\"],\"master_coordinators\":[\"coord-v1\"]}," +
+      "\"trust_catalog\":{\"catalog_name\":\"jasmin-rewrite-v1\",\"catalog_sha256\":" +
+      json_escape(@ev.sha256_utf8_hex("jasmin-rewrite-v1")) + "}," +
+      "\"config\":{" +
+      "\"target_arch\":\"x86-64\",\"jasminc_version\":\"2026.09.1\"," +
+      "\"pinned_jasminc_sha256\":" + json_escape(jasminc_sha) + ",\"pinned_jasminc_binary_path\":\"toolchains/jasminc\"," +
+      "\"pinned_jasmin2ec_sha256\":" + json_escape(jasmin2ec_sha) + ",\"pinned_jasmin2ec_binary_path\":\"toolchains/jasmin2ec\"," +
+      "\"pinned_easycrypt_sha256\":" + json_escape(easycrypt_sha) + ",\"pinned_easycrypt_binary_path\":\"toolchains/easycrypt\"," +
+      "\"expected_tree_oid\":" + json_escape(tree) + ",\"expected_toolchain_digest\":" + json_escape(tc) + "," +
+      "\"frozen_reference_jazz_path\":\"reference/ref.jazz\",\"frozen_reference_jazz_sha256\":" + json_escape(ref_jazz_sha) + "," +
+      "\"frozen_reference_ec_path\":\"reference/ref.ec\",\"frozen_reference_ec_sha256\":" + json_escape(ref_ec_sha) + "," +
+      "\"frozen_reference_binary_path\":\"reference/ref.o\",\"frozen_reference_binary_sha256\":" + json_escape(ref_bin_sha) + "," +
+      "\"frozen_reference_asm_path\":\"reference/ref.s\"," +
+      "\"expected_equiv_goal_name\":" + json_escape(goal_name) + ",\"expected_equiv_theorem_sha256\":" + json_escape(equiv_thm_sha) + "," +
+      "\"reference_stack_zero_mode\":\"loopSCT\",\"reference_compile_flags\":[\"-arch\",\"x86-64\",\"-stack-zero\",\"loopSCT\",\"-wall\"]," +
+      "\"build_env_id\":" + json_escape(build_env) + "," +
+      "\"expected_envelopes\":{" +
+      "\"jasmin2ec_extract\":" + json_escape(ext_e) + ",\"easycrypt_equiv\":" + json_escape(ec_e) + "," +
+      "\"jasmin_ct_doit\":" + json_escape(d_e) + ",\"jasmin_ct_sct\":" + json_escape(s_e) + "," +
+      "\"jasmin_checksafety\":" + json_escape(sf_e) + ",\"build_1\":" + json_escape(u1_e) + "," +
+      "\"build_2\":" + json_escape(u2_e) + ",\"binary_erasure\":" + json_escape(er_e) + "," +
+      "\"hw_diff_test\":" + json_escape(hw_e) + "}" +
+      "}}"
+    let _ = cli_test_write_utf8(pol_p, pol_json)
+    let bun_json =
+      "{" +
+      "\"schema\":\"silverfire-jasmin-rewrite-bundle/1\"," +
+      "\"candidate\":{" +
+      "\"candidate_id\":\"cand-w406-fu2\",\"candidate_jazz_path\":\"candidate/rewrite.jazz\"," +
+      "\"candidate_asm_path\":\"candidate/rewrite.s\",\"candidate_artifact_sha256\":" + json_escape(cand_bin_sha) + "," +
+      "\"candidate_stack_zero_mode\":\"loopSCT\",\"candidate_compile_flags\":[\"-arch\",\"x86-64\",\"-stack-zero\",\"loopSCT\",\"-wall\"]," +
+      "\"build_env_id_1\":" + json_escape(build_env) + ",\"build_artifact_sha256_1\":" + json_escape(cand_bin_sha) + "," +
+      "\"build_env_id_2\":" + json_escape(build_env) + ",\"build_artifact_sha256_2\":" + json_escape(cand_bin_sha) + "," +
+      "\"receipts\":{" +
+      "\"build_1_path\":" + json_escape("receipts/u1_" + tag + ".json") + "," +
+      "\"build_2_path\":" + json_escape("receipts/u2_" + tag + ".json") + "," +
+      "\"jasmin2ec_extract_path\":" + json_escape("receipts/j2_" + tag + ".json") + "," +
+      "\"easycrypt_equiv_path\":" + json_escape("receipts/ec_" + tag + ".json") + "," +
+      "\"jasmin_ct_doit_path\":" + json_escape("receipts/d_" + tag + ".json") + "," +
+      "\"jasmin_ct_sct_path\":" + json_escape("receipts/s_" + tag + ".json") + "," +
+      "\"jasmin_checksafety_path\":" + json_escape("receipts/sf_" + tag + ".json") + "," +
+      "\"binary_erasure_path\":" + json_escape("receipts/er_" + tag + ".json") + "," +
+      "\"hw_diff_test_path\":" + json_escape("receipts/hw_" + tag + ".json") + "}" +
+      "}}"
+    let _ = cli_test_write_utf8(bun_p, bun_json)
+    run_cli([
+      "rewrite_gate_cli", "check-candidate", "--policy", pol_p,
+      "--bundle", bun_p, "--reads-dir", reads_dir, "--attachments-dir", att_dir,
+    ])
+  }
+
+  // Positive control with all 9 slots passes at L2
+  let (rc_ok, out_ok) = run_slot_case("ok", "", "")
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"accepted\":true"))
+  assert_true(out_ok.contains("\"awarded_level\":\"L2\""))
+
+  // Astra W4-06 probes: ExitCode: 1 AND Process terminated by signal 9 across EVERY remaining slot
+  let slot_specs : Array[(String, String, String)] = [
+    ("j2ec", j2ec_ok_txt, "Q12-04[failed-execution-log]"),
+    ("doit", doit_ok_txt, "Q12-05[failed-ct-log]"),
+    ("sct", sct_ok_txt, "Q12-06[failed-sct-log]"),
+    ("safe", safe_ok_txt, "Q12-07[failed-safety-log]"),
+    ("b1", b1_ok_txt, "Q12-12[failed-build-log]"),
+    ("b2", b2_ok_txt, "Q12-12[failed-build-log]"),
+    ("erase", erase_ok_txt, "Q12-10[failed-erasure-log]"),
+    ("hw", hw_ok_txt, "Q12-11[failed-diff-log]"),
+  ]
+  for spec in slot_specs {
+    let (rc1, out1) = run_slot_case(spec.0 + "_ec1", spec.0, spec.1 + "\nExitCode: 1")
+    assert_eq(rc1, 1)
+    assert_true(out1.contains("\"accepted\":false"))
+    assert_true(out1.contains("\"awarded_level\":\"L0\""))
+    assert_true(out1.contains(spec.2))
+    assert_true(out1.contains("Q12-04[unrecognized-log-record]"))
+
+    let (rc2, out2) = run_slot_case(spec.0 + "_sig9", spec.0, spec.1 + "\nProcess terminated by signal 9")
+    assert_eq(rc2, 1)
+    assert_true(out2.contains("\"accepted\":false"))
+    assert_true(out2.contains("\"awarded_level\":\"L0\""))
+    assert_true(out2.contains(spec.2))
+    assert_true(out2.contains("Q12-04[unrecognized-log-record]"))
+  }
+
+  cli_test_rm_rec(root)
+}

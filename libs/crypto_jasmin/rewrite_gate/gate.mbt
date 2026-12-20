@@ -399,64 +399,6 @@ fn command_has_output_asm(cmd : Array[String]) -> Bool {
 }
 
 ///|
-fn line_has_execution_signal(low : String) -> Bool {
-  low.contains("proved") ||
-  low.contains("passed") ||
-  low.contains("checked") ||
-  low.contains("verified") ||
-  low.contains("discharged") ||
-  low.contains("extracted") ||
-  low.contains("compiled") ||
-  low.contains("emitted") ||
-  low.contains("wrote") ||
-  low.contains("erasure") ||
-  low.contains("constant-time") ||
-  low.contains("safety") ||
-  low.contains("diff") ||
-  low.contains("qed") ||
-  low.contains(".ec") ||
-  low.contains(".jazz") ||
-  low.contains(".s") ||
-  low.contains(".o")
-}
-
-///|
-fn is_version_or_help_only_text(text : String) -> Bool {
-  if text.trim().to_owned() == "" {
-    return true
-  }
-  let mut nonempty_lines = 0
-  let mut all_vh = true
-  for raw_line in text.split("\n") {
-    let t = raw_line.trim().to_owned()
-    if t == "" {
-      continue
-    }
-    nonempty_lines = nonempty_lines + 1
-    let low = ascii_lower(t)
-    let has_sig = line_has_execution_signal(low)
-    let is_vh = low.has_prefix("usage:") ||
-      low.has_prefix("options:") ||
-      low.contains("--version") ||
-      low.contains("-version") ||
-      low.contains("--help") ||
-      low.contains("-help") ||
-      (low.contains("version") && !has_sig) ||
-      ((low.has_prefix("easycrypt ") ||
-      low.has_prefix("jasminc ") ||
-      low.has_prefix("jasmin-ct ") ||
-      low.has_prefix("jasmin2ec ") ||
-      low.has_prefix("jasmin-checksafety ") ||
-      low.has_prefix("the jasmin compiler")) &&
-      !has_sig)
-    if !is_vh {
-      all_vh = false
-    }
-  }
-  nonempty_lines == 0 || all_vh
-}
-
-///|
 fn attachment_name_matches_log(name : String, allow_build_log : Bool) -> Bool {
   let low = ascii_lower(path_basename(name))
   low == "execution_log" ||
@@ -467,444 +409,22 @@ fn attachment_name_matches_log(name : String, allow_build_log : Bool) -> Bool {
 }
 
 ///|
-fn is_ascii_alpha(ch : UInt16) -> Bool {
-  (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
-}
-
-///|
 fn is_ascii_digit(ch : UInt16) -> Bool {
   ch >= '0' && ch <= '9'
 }
 
 ///|
-fn is_ascii_alnum(ch : UInt16) -> Bool {
-  is_ascii_alpha(ch) || is_ascii_digit(ch)
-}
-
-///|
-fn is_path_ident_char(ch : UInt16) -> Bool {
-  is_ascii_alnum(ch) || ch == '_' || ch == '-' || ch == '.'
-}
-
-///|
-fn is_marker_token_char(ch : UInt16) -> Bool {
-  is_ascii_alnum(ch) || ch == '_' || ch == '-'
-}
-
-///|
-fn string_match_at(s : String, pos : Int, needle : String) -> Bool {
-  let nlen = needle.length()
-  if pos < 0 || pos + nlen > s.length() {
+fn is_positive_ascii_digits(s : String) -> Bool {
+  let n = s.length()
+  if n == 0 || s[0] < '1' || s[0] > '9' {
     return false
   }
-  for k = 0; k < nlen; k = k + 1 {
-    if s[pos + k] != needle[k] {
+  for i = 0; i < n; i = i + 1 {
+    if !is_ascii_digit(s[i]) {
       return false
     }
   }
   true
-}
-
-///|
-fn normalize_line_spaces(low : String) -> String {
-  let n = low.length()
-  let sb = StringBuilder(capacity=n)
-  let mut in_space = false
-  for i = 0; i < n; i = i + 1 {
-    let ch = low[i]
-    if ch == ' ' || ch == '\t' || ch == '\r' {
-      if !in_space {
-        sb.write_char(' ')
-        in_space = true
-      }
-    } else {
-      sb.write_char(Int::unsafe_to_char(ch.to_int()))
-      in_space = false
-    }
-  }
-  sb.to_string()
-}
-
-///|
-fn strip_zero_count_phrases(low : String) -> String {
-  let norm = normalize_line_spaces(low)
-  let n = norm.length()
-  let sb = StringBuilder(capacity=n)
-  let zero_prefixes : Array[String] = ["0 ", "zero ", "no "]
-  let countables : Array[String] = [
-    "counterexamples", "counterexample", "violations", "violation", "failures",
-    "failure", "warnings", "warning", "sorries", "errors", "admits", "axioms",
-    "failed", "error", "admit", "axiom", "sorry",
-  ]
-  let mut i = 0
-  while i < n {
-    let prev_ok = i == 0 ||
-      (!is_ascii_alnum(norm[i - 1]) &&
-      norm[i - 1] != '-' &&
-      norm[i - 1] != '_')
-    let mut matched_end = -1
-    if prev_ok {
-      for pref in zero_prefixes {
-        if matched_end < 0 && string_match_at(norm, i, pref) {
-          let after_pref = i + pref.length()
-          for word in countables {
-            if matched_end < 0 && string_match_at(norm, after_pref, word) {
-              let end_pos = after_pref + word.length()
-              let next_ok = end_pos == n ||
-                (!is_ascii_alnum(norm[end_pos]) &&
-                norm[end_pos] != '_' &&
-                norm[end_pos] != '-')
-              if next_ok {
-                matched_end = end_pos
-              }
-            }
-          }
-        }
-      }
-      if matched_end < 0 {
-        for word in countables {
-          if matched_end < 0 && string_match_at(norm, i, word) {
-            let mut p = i + word.length()
-            if p < n && norm[p] == ' ' {
-              p = p + 1
-            }
-            if p < n && (norm[p] == ':' || norm[p] == '=') {
-              p = p + 1
-              if p < n && norm[p] == ' ' {
-                p = p + 1
-              }
-              if p < n && norm[p] == '0' {
-                let end_pos = p + 1
-                let next_ok = end_pos == n ||
-                  (!is_ascii_alnum(norm[end_pos]) && norm[end_pos] != '.')
-                if next_ok {
-                  matched_end = end_pos
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    if matched_end >= 0 {
-      sb.write_char(' ')
-      i = matched_end
-    } else {
-      sb.write_char(Int::unsafe_to_char(norm[i].to_int()))
-      i = i + 1
-    }
-  }
-  sb.to_string()
-}
-
-///|
-fn line_has_nonzero_exit_signal(low : String) -> Bool {
-  let norm = normalize_line_spaces(low)
-  let n = norm.length()
-  let keywords : Array[String] = [
-    "exited with status", "exited with code", "exited with", "return_code",
-    "return-code", "return code", "returncode", "exit_code", "exit-code",
-    "exit code", "exited", "exit", "status", "rc",
-  ]
-  for i = 0; i < n; i = i + 1 {
-    let left_ok = i == 0 ||
-      (!is_ascii_alnum(norm[i - 1]) &&
-      norm[i - 1] != '_' &&
-      norm[i - 1] != '-')
-    if !left_ok {
-      continue
-    }
-    for kw in keywords {
-      if string_match_at(norm, i, kw) {
-        let mut p = i + kw.length()
-        if p < n && (norm[p] == ' ' || norm[p] == ':' || norm[p] == '=') {
-          while p < n && norm[p] == ' ' {
-            p = p + 1
-          }
-          if p < n && (norm[p] == ':' || norm[p] == '=') {
-            p = p + 1
-          }
-          while p < n && norm[p] == ' ' {
-            p = p + 1
-          }
-          if p < n && (norm[p] == '-' || norm[p] == '+') {
-            p = p + 1
-          }
-          if p < n && is_ascii_digit(norm[p]) {
-            let mut any_nonzero = false
-            while p < n && is_ascii_digit(norm[p]) {
-              if norm[p] != '0' {
-                any_nonzero = true
-              }
-              p = p + 1
-            }
-            let right_ok = p == n || !is_ascii_alnum(norm[p])
-            if right_ok && any_nonzero {
-              return true
-            }
-          }
-        }
-      }
-    }
-  }
-  false
-}
-
-///|
-fn text_contains_word_phrase(cleaned : String, phrase : String) -> Bool {
-  let n = cleaned.length()
-  let plen = phrase.length()
-  if plen == 0 || plen > n {
-    return false
-  }
-  for i = 0; i + plen <= n; i = i + 1 {
-    if string_match_at(cleaned, i, phrase) {
-      let left_ok = i == 0 || !is_ascii_alnum(cleaned[i - 1])
-      let right_ok = i + plen == n || !is_ascii_alnum(cleaned[i + plen])
-      if left_ok && right_ok {
-        return true
-      }
-    }
-  }
-  false
-}
-
-///|
-fn is_failure_word_token(tok : String) -> Bool {
-  tok == "failed" ||
-  tok == "fail" ||
-  tok == "failure" ||
-  tok == "failures" ||
-  tok == "error" ||
-  tok == "errors" ||
-  tok == "exception" ||
-  tok == "exceptions" ||
-  tok == "abort" ||
-  tok == "aborted" ||
-  tok == "admit" ||
-  tok == "admitted" ||
-  tok == "admits" ||
-  tok == "sorry" ||
-  tok == "sorries" ||
-  tok == "axiom" ||
-  tok == "axioms" ||
-  tok == "refuted" ||
-  tok == "disproved" ||
-  tok == "falsified" ||
-  tok == "unsound" ||
-  tok == "violated" ||
-  tok == "violation" ||
-  tok == "violations" ||
-  tok == "counterexample" ||
-  tok == "counterexamples" ||
-  tok == "timeout" ||
-  tok == "cancelled" ||
-  tok == "canceled" ||
-  tok == "unsupported" ||
-  tok == "unknown" ||
-  tok == "unproved" ||
-  tok == "unproven" ||
-  tok == "unverified" ||
-  tok == "rejected" ||
-  tok == "panic" ||
-  tok == "panicked" ||
-  tok == "fatal" ||
-  tok == "skipped" ||
-  tok == "mismatch" ||
-  tok == "mismatched" ||
-  tok == "segfault" ||
-  tok == "crashed" ||
-  tok == "killed"
-}
-
-///|
-fn line_contains_failure_signal(raw_line : String) -> Bool {
-  let t = raw_line.trim().to_owned()
-  if t == "" {
-    return false
-  }
-  for i = 0; i < t.length(); i = i + 1 {
-    if t[i] == '\u{0}' {
-      return true
-    }
-  }
-  let low = ascii_lower(t)
-  if line_has_nonzero_exit_signal(low) {
-    return true
-  }
-  let cleaned = strip_zero_count_phrases(low)
-  let cn = cleaned.length()
-  for i = 0; i + 4 <= cn; i = i + 1 {
-    if string_match_at(cleaned, i, "err:") &&
-      (i == 0 || !is_ascii_alnum(cleaned[i - 1])) {
-      return true
-    }
-  }
-  let phrases : Array[String] = [
-    "timed out", "timed-out", "not proved", "not verified", "not passed",
-    "not checked", "not discharged", "not erased", "not safe",
-    "not constant-time", "not constant time", "not ok", "not clean",
-    "not compiled", "not assembled", "not emitted", "not built",
-    "not succeeded", "not extracted", "not matched", "not sct", "not doit",
-    "not qed", "no check ran", "no build ran", "no proof ran", "no test ran",
-    "no diff ran", "no extraction ran", "did not run", "did not pass",
-    "did not prove", "did not match", "did not compile", "did not build",
-    "did not extract", "did not verify", "did not succeed", "did not check",
-    "failed to", "unable to", "could not", "non-zero", "nonzero",
-  ]
-  for phrase in phrases {
-    if text_contains_word_phrase(cleaned, phrase) {
-      return true
-    }
-  }
-  let mut i = 0
-  while i < cn {
-    if is_ascii_alnum(cleaned[i]) {
-      let start = i
-      i = i + 1
-      while i < cn && is_ascii_alnum(cleaned[i]) {
-        i = i + 1
-      }
-      if is_failure_word_token(cleaned[start:i].to_owned()) {
-        return true
-      }
-    } else {
-      i = i + 1
-    }
-  }
-  false
-}
-
-///|
-fn log_contains_failure_signal(log_txt : String) -> Bool {
-  for raw_line in log_txt.split("\n") {
-    if line_contains_failure_signal(raw_line.to_owned()) {
-      return true
-    }
-  }
-  false
-}
-
-///|
-fn text_contains_path_token(haystack : String, needle : String) -> Bool {
-  let n = haystack.length()
-  let nlen = needle.length()
-  if nlen == 0 || nlen > n {
-    return false
-  }
-  for i = 0; i + nlen <= n; i = i + 1 {
-    if string_match_at(haystack, i, needle) {
-      let left_ok = i == 0 || !is_path_ident_char(haystack[i - 1])
-      let right_ok = i + nlen == n || !is_path_ident_char(haystack[i + nlen])
-      if left_ok && right_ok {
-        return true
-      }
-    }
-  }
-  false
-}
-
-///|
-fn log_references_path(log_txt : String, verified_path : String) -> Bool {
-  let p = verified_path.trim().to_owned()
-  if p == "" {
-    return false
-  }
-  if text_contains_path_token(log_txt, p) {
-    return true
-  }
-  let base = path_basename(p)
-  base != "" && text_contains_path_token(log_txt, base)
-}
-
-///|
-fn log_has_positive_marker(
-  log_txt : String,
-  allowed_markers : Array[String],
-) -> Bool {
-  let low = ascii_lower(log_txt)
-  let n = low.length()
-  let mut i = 0
-  while i < n {
-    if is_marker_token_char(low[i]) {
-      let start = i
-      i = i + 1
-      while i < n && is_marker_token_char(low[i]) {
-        i = i + 1
-      }
-      let tok = low[start:i].to_owned()
-      for m in allowed_markers {
-        if tok == m {
-          return true
-        }
-      }
-    } else {
-      i = i + 1
-    }
-  }
-  false
-}
-
-///|
-priv enum LogAttachmentLookup {
-  NoLogAttachment
-  InvalidOrFailedLog
-  VerifiedLogText(String)
-}
-
-///|
-fn verify_all_execution_log_attachments(
-  r : @ev.ReceiptV2,
-  attachment_store : @ev.AttachmentStore,
-  allow_build_log : Bool,
-) -> LogAttachmentLookup {
-  let sb = StringBuilder()
-  let mut found = 0
-  for att in r.attachments() {
-    if attachment_name_matches_log(att.name, allow_build_log) {
-      found = found + 1
-      match attachment_store.verify_ref(att) {
-        Ok(raw_bytes) => {
-          let decoded = @utf8.decode(raw_bytes) catch {
-            _ => return InvalidOrFailedLog
-          }
-          if found > 1 {
-            sb.write_char('\n')
-          }
-          sb.write_string(decoded)
-        }
-        Err(_) => return InvalidOrFailedLog
-      }
-    }
-  }
-  if found == 0 {
-    return NoLogAttachment
-  }
-  let combined = sb.to_string()
-  if log_contains_failure_signal(combined) ||
-    is_version_or_help_only_text(combined) {
-    return InvalidOrFailedLog
-  }
-  VerifiedLogText(combined)
-}
-
-///|
-fn find_read_path_by_sha(
-  r : @ev.ReceiptV2,
-  expected_sha : String,
-  required_suffix : String,
-) -> String {
-  if normalize_sha256_strict(expected_sha) is None {
-    return ""
-  }
-  for rd in r.reads() {
-    if sha256_ct_eq(rd.sha256, expected_sha) &&
-      (required_suffix == "" ||
-      ascii_lower(rd.path).has_suffix(required_suffix)) {
-      return rd.path
-    }
-  }
-  ""
 }
 
 ///|
@@ -1190,59 +710,135 @@ fn find_verified_read_path_by_sha(
 }
 
 ///|
-fn evaluate_slot_log_outcome(
-  r : @ev.ReceiptV2,
-  attachment_store : @ev.AttachmentStore,
-  allow_build_log : Bool,
-  target_paths : Array[String],
-  require_target_path : Bool,
-  allowed_markers : Array[String],
-) -> (Bool, Bool) {
-  match
-    verify_all_execution_log_attachments(r, attachment_store, allow_build_log) {
-    NoLogAttachment =>
-      (
-        @proofs.q12_log_outcome_admissible(false, 0, 0, false, false, false),
-        false,
-      )
-    InvalidOrFailedLog =>
-      (
-        @proofs.q12_log_outcome_admissible(true, 0, 1, false, false, false),
-        true,
-      )
-    VerifiedLogText(log_txt) => {
-      let has_fail = log_contains_failure_signal(log_txt)
-      let target_ok = if !require_target_path {
-        true
-      } else {
-        let mut matched = false
-        for p in target_paths {
-          if p != "" && log_references_path(log_txt, p) {
-            matched = true
-          }
-        }
-        matched
-      }
-      let pos_ok = log_has_positive_marker(log_txt, allowed_markers)
-      let admitted = @proofs.q12_log_outcome_admissible(
-        true,
-        if pos_ok {
-          1
-        } else {
-          0
-        },
-        if has_fail {
-          1
-        } else {
-          0
-        },
-        pos_ok && !has_fail,
-        target_ok,
-        pos_ok,
-      )
-      (admitted, !admitted)
+fn match_jasmin2ec_terminal_success(
+  line : String,
+  verified_cand_jazz : String,
+  verified_extracted_ec : String,
+) -> Bool {
+  if verified_cand_jazz == "" || verified_extracted_ec == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  core == "jasmin2ec: extracted " +
+  verified_cand_jazz +
+  " -> " +
+  verified_extracted_ec
+}
+
+///|
+fn match_doit_terminal_success(
+  line : String,
+  verified_cand_jazz : String,
+) -> Bool {
+  if verified_cand_jazz == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  core == "jasmin-ct --doit " + verified_cand_jazz + " constant-time passed"
+}
+
+///|
+fn match_sct_terminal_success(
+  line : String,
+  verified_cand_jazz : String,
+) -> Bool {
+  if verified_cand_jazz == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  core == "jasmin-ct --sct " +
+  verified_cand_jazz +
+  " speculative constant-time passed"
+}
+
+///|
+fn match_checksafety_terminal_success(
+  line : String,
+  verified_cand_jazz : String,
+) -> Bool {
+  if verified_cand_jazz == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  core == "jasmin-checksafety " + verified_cand_jazz + " safety passed"
+}
+
+///|
+fn match_jasminc_build_terminal_success(
+  line : String,
+  verified_cand_jazz : String,
+  verified_cand_asm : String,
+) -> Bool {
+  if verified_cand_jazz == "" || verified_cand_asm == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  let base = "jasminc: compiled " +
+    verified_cand_jazz +
+    " -> " +
+    verified_cand_asm
+  if core == base {
+    return true
+  }
+  let run_prefix = base + " (run "
+  if core.has_prefix(run_prefix) && core.has_suffix(")") {
+    let digits = core[run_prefix.length():core.length() - 1].to_owned()
+    return is_positive_ascii_digits(digits)
+  }
+  false
+}
+
+///|
+fn match_erasure_terminal_success(
+  line : String,
+  verified_cand_bin : String,
+) -> Bool {
+  if verified_cand_bin == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  core == "binary-erasure " + verified_cand_bin + " erasure verified"
+}
+
+///|
+fn match_hw_diff_for_target(core : String, target : String) -> Bool {
+  if target == "" {
+    return false
+  }
+  if core == "hardware-diff " + target + " diff passed" {
+    return true
+  }
+  let prefix = "hardware-diff: " + target + " matched "
+  let suffix = " vectors"
+  if core.has_prefix(prefix) &&
+    core.has_suffix(suffix) &&
+    core.length() > prefix.length() + suffix.length() {
+    let digits = core[prefix.length():core.length() - suffix.length()].to_owned()
+    return is_positive_ascii_digits(digits)
+  }
+  false
+}
+
+///|
+fn match_hw_diff_terminal_success(
+  line : String,
+  verified_ref_bin : String,
+  verified_cand_bin : String,
+) -> Bool {
+  if verified_cand_bin == "" {
+    return false
+  }
+  let core = strip_optional_exit_code_zero(line)
+  if match_hw_diff_for_target(core, verified_cand_bin) {
+    return true
+  }
+  if verified_ref_bin != "" {
+    let pair_target = verified_ref_bin + " vs " + verified_cand_bin
+    if match_hw_diff_for_target(core, pair_target) {
+      return true
     }
   }
+  false
 }
 
 ///|
@@ -1563,35 +1159,44 @@ fn verify_build_receipt(
           }
           let build_jazz_path = match build_jazz_rd {
             Some((p, _)) => p
-            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+            None =>
+              find_verified_read_path_by_sha(r, cand_src_sha, ".jazz", read_store)
           }
           let build_asm_path = command_output_path_with_suffix(
             prov.command,
             ".s",
           )
-          let (build_log_ok, build_log_failed) = evaluate_slot_log_outcome(
+          let build_log_res = evaluate_closed_log_outcome(
             r,
             attachment_store,
             true,
             [build_jazz_path, build_asm_path],
-            true,
-            [
-              "compiled", "assembled", "emitted", "built", "succeeded", "passed",
-              "ok",
-            ],
+            fn(line) {
+              match_jasminc_build_terminal_success(
+                line, build_jazz_path, build_asm_path,
+              )
+            },
           )
-          if build_log_failed {
+          let build_log_ok = build_log_res.ok
+          if build_log_res.failed {
             diagnostics.push(
               "Q12-12[failed-build-log]: " +
               slot_label +
-              " build_log/execution_log reported failure or lacked verified candidate .jazz/.s build completion attestation",
+              " build_log/execution_log failed closed allow-list verification for candidate .jazz/.s build completion",
+            )
+          }
+          if build_log_res.unrecognized_or_bad_terminal {
+            diagnostics.push(
+              "Q12-04[unrecognized-log-record]: " +
+              slot_label +
+              " build_log/execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
             )
           }
           if !build_log_ok {
             diagnostics.push(
               "Q12-12[missing-build-attestation]: " +
               slot_label +
-              " requires verified build_log or execution_log attachment with zero failure signals, verified .jazz/.s target reference, and positive build marker",
+              " requires verified build_log or execution_log matching exact closed allow-list grammar for verified .jazz -> .s build completion",
             )
             diagnostics.push(
               "Q12-04[missing-execution-attestation]: " +
@@ -1935,28 +1540,42 @@ pub fn evaluate_rewrite_gate(
           }
           let j2ec_jazz_path = match j2ec_jazz_rd {
             Some((p, _)) => p
-            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+            None =>
+              find_verified_read_path_by_sha(r, cand_src_sha, ".jazz", read_store)
           }
-          let j2ec_ec_path = command_output_path_with_suffix(
-            prov.command,
-            ".ec",
-          )
-          let (j2ec_log_ok, j2ec_log_failed) = evaluate_slot_log_outcome(
+          let j2ec_ec_path = {
+            let from_cmd = command_output_path_with_suffix(prov.command, ".ec")
+            if from_cmd != "" {
+              from_cmd
+            } else {
+              find_verified_read_path_by_sha(r, ext_ec_hex, ".ec", read_store)
+            }
+          }
+          let j2ec_log_res = evaluate_closed_log_outcome(
             r,
             attachment_store,
             false,
             [j2ec_jazz_path, j2ec_ec_path],
-            true,
-            ["extracted", "wrote", "emitted", "ok", "passed", "succeeded"],
+            fn(line) {
+              match_jasmin2ec_terminal_success(
+                line, j2ec_jazz_path, j2ec_ec_path,
+              )
+            },
           )
-          if j2ec_log_failed {
+          let j2ec_log_ok = j2ec_log_res.ok
+          if j2ec_log_res.failed {
             diagnostics.push(
-              "Q12-04[failed-execution-log]: jasmin2ec-extract execution_log reported failure or lacked verified candidate .jazz/.ec extraction attestation",
+              "Q12-04[failed-execution-log]: jasmin2ec-extract execution_log failed closed allow-list verification for candidate .jazz -> .ec extraction",
+            )
+          }
+          if j2ec_log_res.unrecognized_or_bad_terminal {
+            diagnostics.push(
+              "Q12-04[unrecognized-log-record]: jasmin2ec-extract execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
             )
           }
           if !j2ec_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin2ec-extract receipt requires verified execution_log attachment with zero failure signals, candidate .jazz/.ec reference, and positive extraction marker",
+              "Q12-04[missing-execution-attestation]: jasmin2ec-extract receipt requires verified execution_log matching exact closed allow-list grammar for candidate .jazz -> .ec extraction",
             )
           }
           let ok = @proofs.q12_jasmin2ec_extract_admissible(
@@ -2274,27 +1893,30 @@ pub fn evaluate_rewrite_gate(
           }
           let doit_jazz_path = match doit_jazz_rd {
             Some((p, _)) => p
-            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+            None =>
+              find_verified_read_path_by_sha(r, cand_src_sha, ".jazz", read_store)
           }
-          let (doit_log_ok, doit_log_failed) = evaluate_slot_log_outcome(
+          let doit_log_res = evaluate_closed_log_outcome(
             r,
             attachment_store,
             false,
             [doit_jazz_path],
-            true,
-            [
-              "constant-time", "doit", "passed", "verified", "ok", "clean",
-              "safe",
-            ],
+            fn(line) { match_doit_terminal_success(line, doit_jazz_path) },
           )
-          if doit_log_failed {
+          let doit_log_ok = doit_log_res.ok
+          if doit_log_res.failed {
             diagnostics.push(
-              "Q12-05[failed-ct-log]: jasmin-ct-doit execution_log reported failure or lacked verified candidate .jazz constant-time attestation",
+              "Q12-05[failed-ct-log]: jasmin-ct-doit execution_log failed closed allow-list verification for verified candidate .jazz constant-time check",
+            )
+          }
+          if doit_log_res.unrecognized_or_bad_terminal {
+            diagnostics.push(
+              "Q12-04[unrecognized-log-record]: jasmin-ct-doit execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
             )
           }
           if !doit_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin-ct-doit requires verified execution_log attachment with zero failure signals, verified candidate .jazz reference, and positive CT marker",
+              "Q12-04[missing-execution-attestation]: jasmin-ct-doit requires verified execution_log matching exact closed allow-list grammar for verified candidate .jazz",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2394,27 +2016,30 @@ pub fn evaluate_rewrite_gate(
           }
           let sct_jazz_path = match sct_jazz_rd {
             Some((p, _)) => p
-            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+            None =>
+              find_verified_read_path_by_sha(r, cand_src_sha, ".jazz", read_store)
           }
-          let (sct_log_ok, sct_log_failed) = evaluate_slot_log_outcome(
+          let sct_log_res = evaluate_closed_log_outcome(
             r,
             attachment_store,
             false,
             [sct_jazz_path],
-            true,
-            [
-              "speculative", "sct", "constant-time", "passed", "verified", "ok",
-              "clean", "safe",
-            ],
+            fn(line) { match_sct_terminal_success(line, sct_jazz_path) },
           )
-          if sct_log_failed {
+          let sct_log_ok = sct_log_res.ok
+          if sct_log_res.failed {
             diagnostics.push(
-              "Q12-06[failed-sct-log]: jasmin-ct-sct execution_log reported failure or lacked verified candidate .jazz speculative constant-time attestation",
+              "Q12-06[failed-sct-log]: jasmin-ct-sct execution_log failed closed allow-list verification for verified candidate .jazz speculative constant-time check",
+            )
+          }
+          if sct_log_res.unrecognized_or_bad_terminal {
+            diagnostics.push(
+              "Q12-04[unrecognized-log-record]: jasmin-ct-sct execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
             )
           }
           if !sct_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin-ct-sct requires verified execution_log attachment with zero failure signals, verified candidate .jazz reference, and positive SCT marker",
+              "Q12-04[missing-execution-attestation]: jasmin-ct-sct requires verified execution_log matching exact closed allow-list grammar for verified candidate .jazz",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2512,24 +2137,30 @@ pub fn evaluate_rewrite_gate(
           }
           let safe_jazz_path = match safe_jazz_rd {
             Some((p, _)) => p
-            None => find_read_path_by_sha(r, cand_src_sha, ".jazz")
+            None =>
+              find_verified_read_path_by_sha(r, cand_src_sha, ".jazz", read_store)
           }
-          let (safe_log_ok, safe_log_failed) = evaluate_slot_log_outcome(
+          let safe_log_res = evaluate_closed_log_outcome(
             r,
             attachment_store,
             false,
             [safe_jazz_path],
-            true,
-            ["safety", "safe", "passed", "verified", "ok", "clean"],
+            fn(line) { match_checksafety_terminal_success(line, safe_jazz_path) },
           )
-          if safe_log_failed {
+          let safe_log_ok = safe_log_res.ok
+          if safe_log_res.failed {
             diagnostics.push(
-              "Q12-07[failed-safety-log]: jasmin-checksafety execution_log reported failure or lacked verified candidate .jazz safety attestation",
+              "Q12-07[failed-safety-log]: jasmin-checksafety execution_log failed closed allow-list verification for verified candidate .jazz safety check",
+            )
+          }
+          if safe_log_res.unrecognized_or_bad_terminal {
+            diagnostics.push(
+              "Q12-04[unrecognized-log-record]: jasmin-checksafety execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
             )
           }
           if !safe_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: jasmin-checksafety requires verified execution_log attachment with zero failure signals, verified candidate .jazz reference, and positive safety marker",
+              "Q12-04[missing-execution-attestation]: jasmin-checksafety requires verified execution_log matching exact closed allow-list grammar for verified candidate .jazz",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2782,24 +2413,32 @@ pub fn evaluate_rewrite_gate(
           }
           let erase_bin_path = match erase_bin_rd {
             Some((p, _)) => p
-            None => find_read_path_by_sha(r, verified_emitted_binary_sha, "")
+            None =>
+              find_verified_read_path_by_sha(
+                r, verified_emitted_binary_sha, "", read_store,
+              )
           }
-          let (erase_log_ok, erase_log_failed) = evaluate_slot_log_outcome(
+          let erase_log_res = evaluate_closed_log_outcome(
             r,
             attachment_store,
             false,
             [erase_bin_path],
-            true,
-            ["erasure", "verified", "passed", "clean", "ok"],
+            fn(line) { match_erasure_terminal_success(line, erase_bin_path) },
           )
-          if erase_log_failed {
+          let erase_log_ok = erase_log_res.ok
+          if erase_log_res.failed {
             diagnostics.push(
-              "Q12-10[failed-erasure-log]: binary-erasure-check execution_log reported failure or lacked verified candidate binary erasure attestation",
+              "Q12-10[failed-erasure-log]: binary-erasure-check execution_log failed closed allow-list verification for verified candidate binary erasure",
+            )
+          }
+          if erase_log_res.unrecognized_or_bad_terminal {
+            diagnostics.push(
+              "Q12-04[unrecognized-log-record]: binary-erasure-check execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
             )
           }
           if !erase_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: binary-erasure-check requires verified execution_log attachment with zero failure signals, verified candidate binary reference, and positive erasure marker",
+              "Q12-04[missing-execution-attestation]: binary-erasure-check requires verified execution_log matching exact closed allow-list grammar for verified candidate binary",
             )
           }
           let ok = @proofs.q12_observation_admissible(
@@ -2907,12 +2546,14 @@ pub fn evaluate_rewrite_gate(
               receipt_reads_contain_sha(r, measured_ref_binary_sha) &&
               receipt_binds_candidate_sha(r, verified_emitted_binary_sha)
             let prov = r.provenance()
-            let hw_ref_in_cmd = find_verified_read_in_command(
+            let hw_ref_rd = find_verified_read_in_command(
               r, measured_ref_binary_sha, "", prov.command, read_store,
-            ) is Some(_)
-            let hw_cand_in_cmd = find_verified_read_in_command(
+            )
+            let hw_cand_rd = find_verified_read_in_command(
               r, verified_emitted_binary_sha, "", prov.command, read_store,
-            ) is Some(_)
+            )
+            let hw_ref_in_cmd = hw_ref_rd is Some(_)
+            let hw_cand_in_cmd = hw_cand_rd is Some(_)
             let hw_cmd_ok = command_base_valid(prov) &&
               hw_ref_in_cmd &&
               hw_cand_in_cmd
@@ -2924,22 +2565,43 @@ pub fn evaluate_rewrite_gate(
                 "Q12-14[invalid-hw-diff-command]: hardware-diff-test requires non-version command referencing BOTH verified reference binary and emitted candidate binary paths in reads",
               )
             }
-            let (hw_log_ok, hw_log_failed) = evaluate_slot_log_outcome(
+            let hw_ref_path = match hw_ref_rd {
+              Some((p, _)) => p
+              None =>
+                find_verified_read_path_by_sha(
+                  r, measured_ref_binary_sha, "", read_store,
+                )
+            }
+            let hw_cand_path = match hw_cand_rd {
+              Some((p, _)) => p
+              None =>
+                find_verified_read_path_by_sha(
+                  r, verified_emitted_binary_sha, "", read_store,
+                )
+            }
+            let hw_log_res = evaluate_closed_log_outcome(
               r,
               attachment_store,
               false,
-              [],
-              false,
-              ["diff", "matched", "passed", "verified", "ok"],
+              [hw_cand_path, hw_ref_path],
+              fn(line) {
+                match_hw_diff_terminal_success(line, hw_ref_path, hw_cand_path)
+              },
             )
-            if hw_log_failed {
+            let hw_log_ok = hw_log_res.ok
+            if hw_log_res.failed {
               diagnostics.push(
-                "Q12-11[failed-diff-log]: hardware-diff-test execution_log reported failure or lacked positive diff-test completion attestation",
+                "Q12-11[failed-diff-log]: hardware-diff-test execution_log failed closed allow-list verification for diff-test completion",
+              )
+            }
+            if hw_log_res.unrecognized_or_bad_terminal {
+              diagnostics.push(
+                "Q12-04[unrecognized-log-record]: hardware-diff-test execution_log contained unrecognized lines, missing/duplicate terminal success record, or non-final terminal record",
               )
             }
             if !hw_log_ok {
               diagnostics.push(
-                "Q12-04[missing-execution-attestation]: hardware-diff-test requires verified execution_log attachment with zero failure signals and positive diff marker",
+                "Q12-04[missing-execution-attestation]: hardware-diff-test requires verified execution_log matching exact closed allow-list grammar for diff-test completion",
               )
             }
             let obs_ok = @proofs.q12_observation_admissible(

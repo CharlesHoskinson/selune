@@ -377,9 +377,7 @@ fn wb_make_valid_pair(
   let j2ec_log_ref = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "jasmin2ec: extracted candidate/rewrite.jazz -> candidate/extracted.ec (sha256:" +
-    extracted_ec_sha +
-    ")",
+    "jasmin2ec: extracted candidate/rewrite.jazz -> candidate/extracted.ec",
   )
   let ec_log_ref = att.store_utf8(
     name="execution_log",
@@ -399,22 +397,22 @@ fn wb_make_valid_pair(
   let doit_log_ref = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "jasmin-ct: --doit candidate/rewrite.jazz constant-time passed",
+    "jasmin-ct --doit candidate/rewrite.jazz constant-time passed",
   )
   let sct_log_ref = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "jasmin-ct: --sct candidate/rewrite.jazz speculative constant-time passed",
+    "jasmin-ct --sct candidate/rewrite.jazz speculative constant-time passed",
   )
   let safety_log_ref = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "jasmin-checksafety: candidate/rewrite.jazz memory safety passed",
+    "jasmin-checksafety candidate/rewrite.jazz safety passed",
   )
   let erasure_log_ref = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "binary-erasure: candidate/rewrite.o stack erasure verified",
+    "binary-erasure candidate/rewrite.o erasure verified",
   )
   let flags = ["-arch", "x86-64", "-stack-zero", "loopSCT", "-wall"]
   let jasminc_cmd = [
@@ -928,7 +926,7 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
   let hw_log_ok = att_ni.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "hardware-diff-test: reference/noncrypto_bounded_checksum.o vs candidate/rewrite.o passed (RORX_64)",
+    "hardware-diff reference/noncrypto_bounded_checksum.o vs candidate/rewrite.o diff passed",
   )
   let (hw_raw, hw_env) = wb_make_obs_receipt(
     row="Q12-14",
@@ -2374,7 +2372,7 @@ test "W4-06 r3 negative controls: reject version-only jasmin-ct, jasminc dual bu
   let ct_log = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "jasmin-ct: candidate/rewrite.jazz constant-time passed",
+    "jasmin-ct --doit candidate/rewrite.jazz constant-time passed",
   )
   let build_log = att.store_utf8(
     name="build_log",
@@ -2621,7 +2619,7 @@ test "W4-06 r3 negative controls: reject version-only jasmin-ct, jasminc dual bu
   let safe_log = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "jasmin-checksafety: candidate/rewrite.jazz safety passed",
+    "jasmin-checksafety candidate/rewrite.jazz safety passed",
   )
   let (sf_ver_raw, sf_ver_env) = wb_make_obs_receipt(
     row="Q12-07",
@@ -2699,7 +2697,7 @@ test "W4-06 r3 negative controls: reject version-only jasmin-ct, jasminc dual bu
   let er_log = att.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "binary-erasure: candidate/rewrite.o erasure verified",
+    "binary-erasure candidate/rewrite.o erasure verified",
   )
   let cand_art_rd : @ev.ReadEntry = {
     path: "candidate/rewrite.o",
@@ -2756,7 +2754,7 @@ test "W4-06 r3 negative controls: reject version-only jasmin-ct, jasminc dual bu
   let hw_log = att_ni.store_utf8(
     name="execution_log",
     media_type="text/plain",
-    "hardware-diff-test: passed 10000 vectors (RORX_64)",
+    "hardware-diff: candidate/rewrite.o matched 10000 vectors",
   )
   for bad_hw_cmd in [
     ["hardware-diff-test", "--version"],
