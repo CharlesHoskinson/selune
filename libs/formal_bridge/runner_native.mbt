@@ -2470,6 +2470,210 @@ pub fn run_silverfire_dogfood_bundle(
 }
 
 ///|
+/// Reproducibly execute every positive obligation, negative control, and external
+/// backend probe declared in an arbitrary checked-in `ReleaseManifest`
+/// (`selune.formal_bridge.release_manifest.v1`), emitting a canonical
+/// `selune.formal_bridge.impl_receipt_bundle.v2` bound to `manifest_sha256`.
+pub fn run_manifest_bundle(
+  manifest : ReleaseManifest,
+  manifest_sha256 : String,
+  paths : ToolPaths,
+  repo_root : String,
+) -> Result[ImplReceiptBundle, String] {
+  let effective_paths = resolve_effective_paths(paths)
+  let probes = probe_all_host_tools(effective_paths)
+  let positive_proofs : Array[BundleReceiptEntry] = []
+  let negative_controls : Array[BundleReceiptEntry] = []
+  let external_backend_probes : Array[BundleReceiptEntry] = []
+
+  for i = 0; i < manifest.positive_obligations.length(); i = i + 1 {
+    let ob = manifest.positive_obligations[i]
+    match ob.lane {
+      LeanBvDecide => {
+        let (rec, raw_lvl, ax_audit) = if !is_blank_string(ob.expected_theorem_type) {
+          run_lean_file_with_expected_type_on_disk(
+            ob.obligation_id,
+            ob.target_path,
+            repo_root,
+            ob.target_symbol,
+            ob.expected_theorem_type,
+            ob.required_property,
+            effective_paths,
+          )
+        } else {
+          run_lean_file_on_disk(
+            ob.obligation_id,
+            ob.target_path,
+            repo_root,
+            ob.target_symbol,
+            ob.required_property,
+            effective_paths,
+          )
+        }
+        let capped_lvl = match (ob.max_evidence_level, raw_lvl) {
+          (L2, L3) => L2
+          (_, lvl) => lvl
+        }
+        positive_proofs.push({
+          evidence_level: capped_lvl,
+          expected_outcome: "proved",
+          upgradable_to_l3: false,
+          ir_only: false,
+          target_symbol: ob.target_symbol,
+          solver_name: ob.solver,
+          axioms_audit: ax_audit,
+          receipt: rec,
+        })
+      }
+      LlvmCtSmt => {
+        let rec = run_c_file_ct_verification(
+          ob.obligation_id,
+          ob.target_path,
+          repo_root,
+          ob.target_symbol,
+          ob.secret_param_indices,
+          ob.required_property,
+          ob.solver,
+          effective_paths,
+        )
+        positive_proofs.push({
+          evidence_level: L2,
+          expected_outcome: "proved",
+          upgradable_to_l3: false,
+          ir_only: true,
+          target_symbol: ob.target_symbol,
+          solver_name: ob.solver,
+          axioms_audit: "",
+          receipt: rec,
+        })
+      }
+      _ => {
+        cleanup_empty_work_dir(effective_paths.work_dir)
+        return Err(
+          "run_manifest_bundle: unsupported positive lane `\{ob.lane.canonical_name()}` for `\{ob.obligation_id}`",
+        )
+      }
+    }
+  }
+
+  for i = 0; i < manifest.negative_controls.length(); i = i + 1 {
+    let nc = manifest.negative_controls[i]
+    let expected_norm = match nc.expected_status {
+      "refuted" | "counterexample" => "disproved"
+      "tool_unavailable" => "tool-error"
+      "budget_exceeded" => "timeout"
+      other => other
+    }
+    match nc.lane {
+      LeanBvDecide => {
+        let (rec, _, ax_audit) = run_lean_file_on_disk(
+          nc.obligation_id,
+          nc.target_path,
+          repo_root,
+          nc.target_symbol,
+          nc.required_property,
+          effective_paths,
+        )
+        negative_controls.push({
+          evidence_level: L2,
+          expected_outcome: expected_norm,
+          upgradable_to_l3: false,
+          ir_only: false,
+          target_symbol: nc.target_symbol,
+          solver_name: nc.solver,
+          axioms_audit: ax_audit,
+          receipt: rec,
+        })
+      }
+      LlvmCtSmt => {
+        let rec = run_c_file_ct_verification(
+          nc.obligation_id,
+          nc.target_path,
+          repo_root,
+          nc.target_symbol,
+          nc.secret_param_indices,
+          nc.required_property,
+          nc.solver,
+          effective_paths,
+        )
+        negative_controls.push({
+          evidence_level: L2,
+          expected_outcome: expected_norm,
+          upgradable_to_l3: false,
+          ir_only: true,
+          target_symbol: nc.target_symbol,
+          solver_name: nc.solver,
+          axioms_audit: "",
+          receipt: rec,
+        })
+      }
+      _ => {
+        cleanup_empty_work_dir(effective_paths.work_dir)
+        return Err(
+          "run_manifest_bundle: unsupported negative control lane `\{nc.lane.canonical_name()}` for `\{nc.obligation_id}`",
+        )
+      }
+    }
+  }
+
+  for i = 0; i < manifest.external_probes.length(); i = i + 1 {
+    let ep = manifest.external_probes[i]
+    let spec = external_tool_spec(ep.lane)
+    let abs_target = join_repo_path(repo_root, ep.target_path)
+    let target_text = match read_text_file(abs_target) {
+      Ok(s) => s
+      Err(e) => {
+        cleanup_empty_work_dir(effective_paths.work_dir)
+        return Err(
+          "run_manifest_bundle: failed to read external probe target `\{ep.target_path}`: \{e}",
+        )
+      }
+    }
+    let mut entry_fn = ""
+    for j = 0; j < manifest.positive_obligations.length(); j = j + 1 {
+      let ob = manifest.positive_obligations[j]
+      if ob.lane == LlvmCtSmt && ob.target_path == ep.target_path {
+        entry_fn = ob.target_symbol
+        break
+      }
+    }
+    let rec0 = run_external_backend(
+      ep.obligation_id,
+      ep.lane,
+      abs_target,
+      target_text,
+      entry_fn,
+      [],
+      effective_paths,
+    )
+    let rec = { ..rec0, target_path: ep.target_path }
+    external_backend_probes.push({
+      evidence_level: L2,
+      expected_outcome: "proved",
+      upgradable_to_l3: false,
+      ir_only: true,
+      target_symbol: if entry_fn.length() > 0 { entry_fn } else { ep.obligation_id },
+      solver_name: spec.default_binary,
+      axioms_audit: "",
+      receipt: rec,
+    })
+  }
+
+  let shipped_symbols_covered = compute_shipped_symbols_covered(positive_proofs)
+  cleanup_empty_work_dir(effective_paths.work_dir)
+  Ok({
+    schema_version: RECEIPT_BUNDLE_SCHEMA_V1,
+    generated_utc: current_utc_timestamp(),
+    manifest_sha256,
+    shipped_symbols_covered,
+    tool_probes: probes,
+    positive_proofs,
+    negative_controls,
+    external_backend_probes,
+  })
+}
+
+///|
 /// Detect `module <Name>` from a Quint `.qnt` source file; falls back to
 /// `fallback_module` if not found.
 fn detect_quint_module_name_host(

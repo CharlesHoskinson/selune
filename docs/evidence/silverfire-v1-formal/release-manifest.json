@@ -1,0 +1,436 @@
+{
+  "schema_version": "selune.formal_bridge.release_manifest.v1",
+  "description": "Silverfire v1.0.0 independent formal release manifest pinning 24 Silverfire-v1-specific formal obligations (5 kernel-checked Lean 4 L3 proofs for Q04/Q07/Q14-08, 8 LLVM-IR relational CT L2 proofs via Z3 and cvc5, 6 live-refuted negative controls, and 5 fail-closed external backend probes) AND 10 genuine Silverfire v1.0.0 production source files outside all frozen paths.",
+  "positive_obligations": [
+    {
+      "obligation_id": "SFV1-L3-Q04-PLUGIN-MAX",
+      "target_path": "libs/formal_bridge/lean/FormalBridgeProofs.lean",
+      "expected_target_sha256": "6a3b577672b26c5e2e65853b0bcd03bc5433152a5e465d499a316f261ffcb47a",
+      "target_symbol": "FormalBridgeProofs.pluginManifestMaxLevel",
+      "expected_theorem_type": "∀ (familyCode planMode recordedMode pluginMax coreCap claimed : Nat) (hasExhFields strictAuditOk auditedGoalsNonempty bvAuditOk : Bool), claimed ≤ FormalBridgeProofs.effectiveRunCap familyCode planMode recordedMode hasExhFields strictAuditOk auditedGoalsNonempty bvAuditOk pluginMax coreCap → claimed ≤ pluginMax ∧ FormalBridgeProofs.effectiveRunCap familyCode planMode recordedMode hasExhFields strictAuditOk auditedGoalsNonempty bvAuditOk pluginMax coreCap ≤ pluginMax ∧ claimed ≤ 3",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_silverfire_q04_plugin_manifest_max",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SFV1-L3-Q04-GATE-NEEDS-RUN",
+      "target_path": "libs/formal_bridge/lean/FormalBridgeProofs.lean",
+      "expected_target_sha256": "6a3b577672b26c5e2e65853b0bcd03bc5433152a5e465d499a316f261ffcb47a",
+      "target_symbol": "FormalBridgeProofs.gateRejectNeedsRun",
+      "expected_theorem_type": "∀ (hasReceipt isNeedsRun : Bool) (receiptKindCode issuerRoleCode verdictCode : Nat) (treeMatches levelWithinCap isReleaseGate : Bool) (reqDirtyCount reqDirtyPaths recDirtyCount recDirtyPaths : Nat), (isNeedsRun = true ∨ hasReceipt = false) → FormalBridgeProofs.gateCheckPasses hasReceipt isNeedsRun receiptKindCode issuerRoleCode verdictCode treeMatches levelWithinCap isReleaseGate reqDirtyCount reqDirtyPaths recDirtyCount recDirtyPaths = false",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_silverfire_q04_gate_rejects_needs_run",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SFV1-L3-Q07-CONTRACT-IDENTITY",
+      "target_path": "libs/formal_bridge/lean/ContractIRProofs.lean",
+      "expected_target_sha256": "65f0b9bb26160aa40e3e9cf2ee388e92a82c342af3b1fc73ecd6fea3a78e3fe7",
+      "target_symbol": "ContractIRProofs.contractRowIdentityFields",
+      "expected_theorem_type": "∀ (isCanonicalSchema hasWhyML : Bool) (id : ContractIRProofs.ContractRowIdentity) (sem : ContractIRProofs.ContractRowSemantics), ContractIRProofs.contractRowAdmissible isCanonicalSchema hasWhyML id sem = true → isCanonicalSchema = true ∧ hasWhyML = false ∧ id.hasTarget = true ∧ id.targetEqLanguage = true ∧ id.hasRowId = true ∧ id.hasModulePath = true ∧ id.hasSymbol = true ∧ id.hasStableGoalAlias = true ∧ id.interfaceDigestValid = true ∧ id.sourceDigestValid = true ∧ id.treeOidValidNonZero = true ∧ id.contractDigestValid = true ∧ id.contractDigestMatches = true",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_silverfire_q07_contract_ir_identity",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SFV1-L3-Q07-CALLER-INTERFACE",
+      "target_path": "libs/formal_bridge/lean/ContractIRProofs.lean",
+      "expected_target_sha256": "65f0b9bb26160aa40e3e9cf2ee388e92a82c342af3b1fc73ecd6fea3a78e3fe7",
+      "target_symbol": "ContractIRProofs.callerBindsInterfaceDigest",
+      "expected_theorem_type": "∀ (dep : ContractIRProofs.CallerDepRef) (callee : ContractIRProofs.CalleeRecord) (newBodyDigest newSourceDigest : Nat), ContractIRProofs.callerDepAdmissible dep callee = true → callee.valid = true ∧ dep.calleeRowId = callee.rowId ∧ dep.usesInterfaceDigestKind = true ∧ dep.usesBodyDigestKind = false ∧ dep.hasNonEmptyDigests = true ∧ dep.citedInterfaceDigest = callee.interfaceDigest ∧ dep.citedContractDigest = callee.contractDigest ∧ ContractIRProofs.callerDepAdmissible dep (ContractIRProofs.bodyOnlyEdit callee newBodyDigest newSourceDigest) = true",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_silverfire_q07_caller_interface_digest",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SFV1-L3-Q14-ADLER16-PACK",
+      "target_path": "docs/evidence/silverfire-v1-formal/lean/silverfire_v1_adler16_bv.lean",
+      "expected_target_sha256": "c86eb056c0b64d785808c171db16a185ac03fc5c7c29bc87427814c8a83650ed",
+      "target_symbol": "silverfire_v1_adler16_pack_bounds",
+      "expected_theorem_type": "∀ (s1 s2 : BitVec 32), s1.toNat < 251 → s2.toNat < 251 → (let packed : BitVec 32 := (s2 <<< 8) + s1; packed.toNat = s2.toNat * 256 + s1.toNat ∧ packed.toNat < 65536 ∧ (packed &&& 0xFF#32) = s1 ∧ ((packed >>> 8) &&& 0xFF#32) = s2)",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_silverfire_q14_adler16_pack_bounds",
+      "max_evidence_level": "L3",
+      "require_zero_custom_axioms": true,
+      "require_ir_only": false
+    },
+    {
+      "obligation_id": "SFV1-CT-ADLER16-PACK-Z3",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_adler16_pack_ct",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [
+        0,
+        1
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SFV1-CT-ADLER16-PACK-CVC5",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_adler16_pack_ct",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [
+        0,
+        1
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SFV1-CT-ADLER16-STEP-Z3",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_adler16_step_ct",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SFV1-CT-ADLER16-STEP-CVC5",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_adler16_step_ct",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SFV1-CT-SELECT-U64-Z3",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_ct_select_u64",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SFV1-CT-SELECT-U64-CVC5",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_ct_select_u64",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [
+        0,
+        1,
+        2
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SFV1-CT-PUB-DISPATCH-Z3",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_public_flag_dispatch",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [
+        0
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    },
+    {
+      "obligation_id": "SFV1-CT-PUB-DISPATCH-CVC5",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "target_symbol": "sfv1_public_flag_dispatch",
+      "expected_theorem_type": "",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [
+        0
+      ],
+      "required_property": "llvm_ir_silverfire_v1_relational_ct",
+      "max_evidence_level": "L2",
+      "require_zero_custom_axioms": false,
+      "require_ir_only": true
+    }
+  ],
+  "negative_controls": [
+    {
+      "obligation_id": "SFV1-NEG-BV-ADLER16-BROKEN-PACK",
+      "target_path": "docs/evidence/silverfire-v1-formal/neg_controls/sfv1_adler16_broken_pack_neg.lean",
+      "expected_target_sha256": "4a3abad11d3a042a319860361da4b02cb141565b8e86c0af7ea2d65fe2d035d6",
+      "target_symbol": "sfv1_adler16_broken_pack_neg",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_silverfire_v1_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SFV1-NEG-BV-Q04-BROKEN-CAP",
+      "target_path": "docs/evidence/silverfire-v1-formal/neg_controls/sfv1_q04_broken_cap_clamp_neg.lean",
+      "expected_target_sha256": "f1dfcdcd8e4ca4f2ba24bec6b6a2540f6665492bd8e825eeec565f896e15ee62",
+      "target_symbol": "sfv1_q04_broken_cap_clamp_neg",
+      "lane": "lean_bv_decide",
+      "solver": "lean",
+      "secret_param_indices": [],
+      "required_property": "bv_silverfire_v1_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SFV1-NEG-CT-ADLER16-BRANCH-Z3",
+      "target_path": "docs/evidence/silverfire-v1-formal/neg_controls/sfv1_adler16_secret_branch_mutant.c",
+      "expected_target_sha256": "d99bd550d776ea4ab8099151c3d44a841b37edea656349b35a6fccd6ae2ce605",
+      "target_symbol": "sfv1_adler16_secret_branch_mutant",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [
+        0,
+        1
+      ],
+      "required_property": "llvm_ir_silverfire_v1_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SFV1-NEG-CT-ADLER16-BRANCH-CVC5",
+      "target_path": "docs/evidence/silverfire-v1-formal/neg_controls/sfv1_adler16_secret_branch_mutant.c",
+      "expected_target_sha256": "d99bd550d776ea4ab8099151c3d44a841b37edea656349b35a6fccd6ae2ce605",
+      "target_symbol": "sfv1_adler16_secret_branch_mutant",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [
+        0,
+        1
+      ],
+      "required_property": "llvm_ir_silverfire_v1_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SFV1-NEG-CT-SECRET-LEAK-Z3",
+      "target_path": "docs/evidence/silverfire-v1-formal/neg_controls/sfv1_ct_secret_leak_mutant.c",
+      "expected_target_sha256": "ab044cc477e73000006626dd5baeabbebe6ee65242235c554d91214232061ffd",
+      "target_symbol": "sfv1_ct_secret_leak_mutant",
+      "lane": "llvm_ct_smt",
+      "solver": "z3",
+      "secret_param_indices": [
+        0,
+        1
+      ],
+      "required_property": "llvm_ir_silverfire_v1_negative_control",
+      "expected_status": "refuted"
+    },
+    {
+      "obligation_id": "SFV1-NEG-CT-SECRET-LEAK-CVC5",
+      "target_path": "docs/evidence/silverfire-v1-formal/neg_controls/sfv1_ct_secret_leak_mutant.c",
+      "expected_target_sha256": "ab044cc477e73000006626dd5baeabbebe6ee65242235c554d91214232061ffd",
+      "target_symbol": "sfv1_ct_secret_leak_mutant",
+      "lane": "llvm_ct_smt",
+      "solver": "cvc5",
+      "secret_param_indices": [
+        0,
+        1
+      ],
+      "required_property": "llvm_ir_silverfire_v1_negative_control",
+      "expected_status": "refuted"
+    }
+  ],
+  "external_probes": [
+    {
+      "obligation_id": "SFV1-EXT-PROBE-cbmc",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "lane": "cbmc",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SFV1-EXT-PROBE-bitwuzla",
+      "target_path": "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
+      "expected_target_sha256": "adbc69832b0ed9fc46dbcca326eddc259243d99fa7e70c57ebc04da8c763e7d3",
+      "lane": "bitwuzla",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SFV1-EXT-PROBE-binsec_rel",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "lane": "binsec_rel",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SFV1-EXT-PROBE-cryptoline",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "lane": "cryptoline",
+      "max_evidence_level": "L2"
+    },
+    {
+      "obligation_id": "SFV1-EXT-PROBE-saw",
+      "target_path": "docs/evidence/silverfire-v1-formal/kernels/silverfire_v1_ct_kernels.c",
+      "expected_target_sha256": "9da2a78a37fe730f230cc7c16309541c089b4570932039778cdf5ca6e4fdbe56",
+      "lane": "saw",
+      "max_evidence_level": "L2"
+    }
+  ],
+  "production_sources": [
+    {
+      "source_id": "PROD-SFV1-BACKEND-IFACE",
+      "target_path": "libs/formal_bridge/backend_interface.mbt",
+      "expected_sha256": "3907c4a0c2361893774523f4428c3b523b36c942b7a10c8604d5aaf4b740e66b",
+      "covered_by_obligations": [
+        "SFV1-L3-Q04-PLUGIN-MAX",
+        "SFV1-L3-Q04-GATE-NEEDS-RUN"
+      ],
+      "description": "Silverfire v1.0.0 Q04 uniform backend plugin interface and fail-closed evidence level clamping"
+    },
+    {
+      "source_id": "PROD-SFV1-CONTRACT-IR",
+      "target_path": "libs/formal_bridge/contract_ir.mbt",
+      "expected_sha256": "2ff5d5f86415e788d47888f302b2300fa21ad88c5374d9e594213ea9b1a7741c",
+      "covered_by_obligations": [
+        "SFV1-L3-Q07-CONTRACT-IDENTITY",
+        "SFV1-L3-Q07-CALLER-INTERFACE"
+      ],
+      "description": "Silverfire v1.0.0 Q07 host-language neutral ContractRowIR validator and interface digest binder"
+    },
+    {
+      "source_id": "PROD-SFV1-PROVE-ALL",
+      "target_path": "libs/formal_bridge/prove_all.mbt",
+      "expected_sha256": "d842e10dd9dac7905f831eb9d9aafdda244ef3ecda9a389cb1a98bf4e8cc8a9d",
+      "covered_by_obligations": [
+        "SFV1-L3-Q04-PLUGIN-MAX",
+        "SFV1-L3-Q04-GATE-NEEDS-RUN"
+      ],
+      "description": "Silverfire v1.0.0 Q04/Q14 prove-all orchestrator and release gate evaluator"
+    },
+    {
+      "source_id": "PROD-SFV1-Q16-QA-BRIDGE",
+      "target_path": "libs/formal_bridge/q16_qa_bridge.mbt",
+      "expected_sha256": "8146d1ada3e75ead586f3200e9f175c2cca86f02bc9fcb7397271d8ccd0eb655",
+      "covered_by_obligations": [
+        "SFV1-L3-Q04-GATE-NEEDS-RUN"
+      ],
+      "description": "Silverfire v1.0.0 Q16 formal QA bridge verifier"
+    },
+    {
+      "source_id": "PROD-SFV1-CT-DOMAIN-PACK",
+      "target_path": "libs/silverfire_ct/crypto_domain_pack.mbt",
+      "expected_sha256": "f8dd0dad60dd81d7fe1714639ea8b4f838d503b8ae7a891070e0a1ba0e94c4e9",
+      "covered_by_obligations": [
+        "SFV1-CT-SELECT-U64-Z3",
+        "SFV1-CT-SELECT-U64-CVC5"
+      ],
+      "description": "Silverfire v1.0.0 Q12 cryptographic domain pack admission and CT evidence policy"
+    },
+    {
+      "source_id": "PROD-SFV1-CT-STATS",
+      "target_path": "libs/silverfire_ct/stats.mbt",
+      "expected_sha256": "92f126b31688ada193160e940083477836850a908c98d1d060027f164dcad18e",
+      "covered_by_obligations": [
+        "SFV1-CT-SELECT-U64-Z3",
+        "SFV1-CT-SELECT-U64-CVC5",
+        "SFV1-CT-PUB-DISPATCH-Z3",
+        "SFV1-CT-PUB-DISPATCH-CVC5"
+      ],
+      "description": "Silverfire v1.0.0 constant-time Welch t-test statistical harness"
+    },
+    {
+      "source_id": "PROD-SFV1-JASMIN-REWRITE-GATE",
+      "target_path": "libs/crypto_jasmin/rewrite_gate/gate.mbt",
+      "expected_sha256": "cf6192831d58d9aa5ce171adb11a8f322e89e7843c17133f77806e25ed8b875e",
+      "covered_by_obligations": [
+        "SFV1-CT-SELECT-U64-Z3",
+        "SFV1-CT-SELECT-U64-CVC5"
+      ],
+      "description": "Silverfire v1.0.0 Q15 Jasmin rewrite lane admission gate"
+    },
+    {
+      "source_id": "PROD-SFV1-NONCRYPTO-CHECKSUM",
+      "target_path": "examples/silverfire-noncrypto/checksum.mbt",
+      "expected_sha256": "cf78877400b228455373d75db412013baade231d0761060ed19725a80e8ce398",
+      "covered_by_obligations": [
+        "SFV1-L3-Q14-ADLER16-PACK",
+        "SFV1-CT-ADLER16-PACK-Z3",
+        "SFV1-CT-ADLER16-PACK-CVC5",
+        "SFV1-CT-ADLER16-STEP-Z3",
+        "SFV1-CT-ADLER16-STEP-CVC5"
+      ],
+      "description": "Silverfire v1.0.0 Q14-06/Q14-08 non-crypto bounded Adler-16 checksum MoonBit kernel"
+    },
+    {
+      "source_id": "PROD-SFV1-NONCRYPTO-SPEC",
+      "target_path": "examples/silverfire-noncrypto/checksum_spec.mbtp",
+      "expected_sha256": "e583efc3fd4789472743e5de76de0f2091bb0fc084e61b28fd3847c129c4c6b2",
+      "covered_by_obligations": [
+        "SFV1-L3-Q14-ADLER16-PACK"
+      ],
+      "description": "Silverfire v1.0.0 Q14-08 dual-prelude MoonBit specification for bounded Adler-16 checksum"
+    },
+    {
+      "source_id": "PROD-SFV1-NONCRYPTO-JAZZ",
+      "target_path": "libs/crypto_jasmin/jazz/x86_64/noncrypto_bounded_checksum.jazz",
+      "expected_sha256": "fe9f6aebc18894b77b1e081c8635c1bb8064e37e098ca1ece6cf51127ae36fec",
+      "covered_by_obligations": [
+        "SFV1-CT-ADLER16-PACK-Z3",
+        "SFV1-CT-ADLER16-STEP-Z3"
+      ],
+      "description": "Silverfire v1.0.0 Q14-09 non-crypto Jasmin x86-64 bounded Adler-16 checksum kernel"
+    }
+  ]
+}

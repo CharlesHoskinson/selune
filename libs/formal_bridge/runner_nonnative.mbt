@@ -317,6 +317,16 @@ pub fn run_silverfire_dogfood_bundle(
 }
 
 ///|
+pub fn run_manifest_bundle(
+  _manifest : ReleaseManifest,
+  _manifest_sha256 : String,
+  _paths : ToolPaths,
+  _repo_root : String,
+) -> Result[ImplReceiptBundle, String] {
+  Err("run_manifest_bundle requires native target")
+}
+
+///|
 pub fn execute_quint_plugin_live(
   _cfg : QuintPluginConfig,
   _req : BackendRequest,

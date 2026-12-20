@@ -942,3 +942,123 @@ test "W2-17 fu: independently resolve canonical git roots of --model, every --mu
 
   ignore(exec_subproc(["rm", "-rf", base], 5000L))
 }
+
+///|
+test "SF90-12 silverfire-v1 formal release manifest and receipt replay plus tamper rejection" {
+  let paths = live_test_paths()
+  let root = live_repo_root()
+  let sf_manifest_path = "\{root}/docs/evidence/silverfire-v1-formal/release-manifest.json"
+  let sf_receipt_path = "\{root}/docs/evidence/silverfire-v1-formal/formal-bridge-impl-receipt.json"
+  let ecdsa_manifest_path = "\{root}/\{DEFAULT_RELEASE_MANIFEST_PATH}"
+
+  let manifest = match load_release_manifest_from_disk(sf_manifest_path) {
+    Ok(m) => m
+    Err(e) => fail("failed to load Silverfire v1 formal manifest: \{e}")
+  }
+  let manifest_sha = match sha256_file_host(sf_manifest_path) {
+    Ok(h) => h
+    Err(e) => fail("failed to hash Silverfire v1 formal manifest: \{e}")
+  }
+  let receipt_json = match read_text_file_host(sf_receipt_path) {
+    Ok(s) => s
+    Err(e) => fail("failed to read Silverfire v1 formal receipt: \{e}")
+  }
+
+  // Receipt binds exact manifest_sha256
+  match verify_receipt_manifest_sha256(receipt_json, manifest_sha) {
+    Ok(_) => ()
+    Err(e) => fail("Silverfire v1 receipt manifest_sha256 mismatch: \{e}")
+  }
+
+  // Negative control 1: unrelated ECDSA manifest MUST be rejected against Silverfire v1 receipt
+  let ecdsa_manifest = match load_release_manifest_from_disk(ecdsa_manifest_path) {
+    Ok(m) => m
+    Err(e) => fail("failed to load ECDSA fixture manifest: \{e}")
+  }
+  let ecdsa_sha = match sha256_file_host(ecdsa_manifest_path) {
+    Ok(h) => h
+    Err(e) => fail("failed to hash ECDSA fixture manifest: \{e}")
+  }
+  assert_true(verify_receipt_manifest_sha256(receipt_json, ecdsa_sha) is Err(_))
+  assert_true(
+    verify_receipt_bundle_on_disk_with_manifest(receipt_json, ecdsa_manifest, root)
+    is Err(_),
+  )
+
+  let missing_tools : Array[String] = []
+  if !is_tool_available(paths.lean_bin) { missing_tools.push("lean") }
+  if !is_tool_available(paths.clang_bin) { missing_tools.push("clang") }
+  if !is_tool_available(paths.z3_bin) { missing_tools.push("z3") }
+  if !is_tool_available(paths.cvc5_bin) { missing_tools.push("cvc5") }
+  if !missing_tools.is_empty() {
+    let missing_list = missing_tools.join(", ")
+    if live_require_lean() || live_require_all_provers() {
+      fail("required provers missing for SF90-12 replay test: \{missing_list}")
+    }
+    println("[SKIP] SF90-12 live replay: host missing provers [\{missing_list}]")
+    return
+  }
+
+  // Positive full replay against Silverfire v1 manifest
+  let summary = match verify_and_replay_bundle(receipt_json, manifest, root, paths) {
+    Ok(s) => s
+    Err(e) => fail("SF90-12 Silverfire v1 formal replay failed: \{e}")
+  }
+  assert_eq(summary.positive_total, 13)
+  assert_eq(summary.positive_proved, 13)
+  assert_eq(summary.lean_l3_proved, 5)
+  assert_eq(summary.llvm_ct_l2_proved, 8)
+  assert_eq(summary.negative_total, 6)
+  assert_eq(summary.negative_refuted, 6)
+  assert_eq(summary.external_total, 5)
+  assert_eq(summary.disk_hashes_verified, 24)
+  assert_eq(summary.manifest_obligations_verified, 24)
+  assert_eq(summary.production_sources_verified, 10)
+  assert_eq(summary.replayed_obligations, 19)
+
+  // Negative control 2: tampering a pinned Silverfire production source digest MUST fail closed
+  let tampered_prod_sources : Array[ManifestProductionSource] = []
+  for i = 0; i < manifest.production_sources.length(); i = i + 1 {
+    let ps = manifest.production_sources[i]
+    if i == 0 {
+      tampered_prod_sources.push({
+        ..ps,
+        expected_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      })
+    } else {
+      tampered_prod_sources.push(ps)
+    }
+  }
+  let tampered_prod_manifest : ReleaseManifest = {
+    ..manifest,
+    production_sources: tampered_prod_sources,
+  }
+  assert_true(
+    verify_and_replay_bundle(receipt_json, tampered_prod_manifest, root, paths)
+    is Err(_),
+  )
+
+  // Negative control 3: tampering a manifest obligation target SHA-256 MUST fail closed
+  let tampered_pos : Array[ManifestPositiveObligation] = []
+  for i = 0; i < manifest.positive_obligations.length(); i = i + 1 {
+    let ob = manifest.positive_obligations[i]
+    if i == 0 {
+      tampered_pos.push({
+        ..ob,
+        expected_target_sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      })
+    } else {
+      tampered_pos.push(ob)
+    }
+  }
+  let tampered_ob_manifest : ReleaseManifest = {
+    ..manifest,
+    positive_obligations: tampered_pos,
+  }
+  assert_true(
+    verify_and_replay_bundle(receipt_json, tampered_ob_manifest, root, paths)
+    is Err(_),
+  )
+
+  cleanup_empty_work_dir(paths.work_dir)
+}

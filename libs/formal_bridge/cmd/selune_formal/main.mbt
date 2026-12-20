@@ -2,7 +2,8 @@
 /// Native CLI (`selune_formal`) for `hoskinson/formal_bridge`.
 /// Commands:
 ///   selune_formal probe [--json] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH]
-///   selune_formal dogfood [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH]
+///   selune_formal dogfood [--manifest PATH] [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH]
+///   selune_formal run-manifest --manifest PATH [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH]
 ///   selune_formal verify --manifest PATH [--replay] [--repo-root DIR] [--work-dir DIR] [--lean-bin PATH] [--cbmc-bin PATH] [--clang-bin PATH] [--z3-bin PATH] [--cvc5-bin PATH] <receipt.json>
 ///   selune_formal refresh-production-pins [--manifest PATH] [--repo-root DIR]
 ///   selune_formal quint-run --model PATH --main MOD --invariant INV [--invariant ...] [--witness WIT ...] [--mutant PATH ...] --seed N [--max-samples N] [--max-steps N] [--row ROW] [--tree SHA] [--quint-bin BIN] [--strict-mutants|--no-strict-mutants] [--dirty-count N] [--release-gate]
@@ -15,7 +16,10 @@ fn print_usage() -> Unit {
     "  selune_formal probe [--json] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN]",
   )
   @fb.write_stderr_line(
-    "  selune_formal dogfood [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN]",
+    "  selune_formal dogfood [--manifest PATH] [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN]",
+  )
+  @fb.write_stderr_line(
+    "  selune_formal run-manifest --manifest PATH [--out PATH] [--repo-root DIR] [--work-dir DIR] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN]",
   )
   @fb.write_stderr_line(
     "  selune_formal verify --manifest PATH [--replay] [--repo-root DIR] [--work-dir DIR] [--lean-bin BIN] [--cbmc-bin BIN] [--clang-bin BIN] [--z3-bin BIN] [--cvc5-bin BIN] <receipt.json>",
@@ -126,14 +130,22 @@ fn default_manifest_full_path(repo_root : String) -> String {
 }
 
 ///|
-fn cmd_dogfood(args : Array[String]) -> Int {
+fn cmd_run_manifest(args : Array[String], require_manifest : Bool) -> Int {
+  let mut manifest_path = ""
   let mut out_path = ""
   let mut repo_root = ""
   let mut paths = @fb.default_tool_paths_host()
   let mut work_dir_explicit = false
   let mut i = 2
   while i < args.length() {
-    if args[i] == "--out" {
+    if args[i] == "--manifest" {
+      if i + 1 >= args.length() {
+        @fb.write_stderr_line("missing PATH after --manifest")
+        return 2
+      }
+      manifest_path = args[i + 1]
+      i = i + 2
+    } else if args[i] == "--out" {
       if i + 1 >= args.length() {
         @fb.write_stderr_line("missing PATH after --out")
         return 2
@@ -161,16 +173,21 @@ fn cmd_dogfood(args : Array[String]) -> Int {
             paths = next_paths
             i = i + consumed
           } else {
-            @fb.write_stderr_line("unknown option for dogfood: \{args[i]}")
+            @fb.write_stderr_line("unknown option for \{args[1]}: \{args[i]}")
             return 2
           }
       }
     }
   }
+  if require_manifest && manifest_path.length() == 0 {
+    @fb.write_stderr_line("run-manifest requires --manifest <path>")
+    return 2
+  }
   let resolved_root = if repo_root.length() > 0 {
     repo_root
   } else {
-    match @fb.detect_repo_root(out_path) {
+    let hint = if manifest_path.length() > 0 { manifest_path } else { out_path }
+    match @fb.detect_repo_root(hint) {
       Ok(r) => r
       Err(e) => {
         @fb.write_stderr_line("FAIL: \{e}")
@@ -183,17 +200,53 @@ fn cmd_dogfood(args : Array[String]) -> Int {
   } else {
     { ..paths, work_dir: @fb.default_work_dir("selune-formal-work") }
   }
-  let bundle = @fb.run_silverfire_dogfood_bundle(eff_paths, resolved_root)
-  let json = bundle.to_canonical_json()
-  let def_manifest = default_manifest_full_path(resolved_root)
-  let verify_res = if @fb.file_exists_host(def_manifest) {
-    match @fb.load_release_manifest_from_disk(def_manifest) {
-      Ok(manifest) =>
-        @fb.verify_receipt_bundle_on_disk_with_manifest(json, manifest, resolved_root)
+  let (json, verify_res) = if manifest_path.length() > 0 {
+    let manifest = match @fb.load_release_manifest_from_disk(manifest_path) {
+      Ok(m) => m
+      Err(e) => {
+        @fb.write_stderr_line("FAIL loading manifest \{manifest_path}: \{e}")
+        return 1
+      }
+    }
+    let manifest_disk_sha = match @fb.sha256_file_host(manifest_path) {
+      Ok(h) => h
+      Err(e) => {
+        @fb.write_stderr_line("FAIL hashing manifest \{manifest_path}: \{e}")
+        return 1
+      }
+    }
+    let bundle = match @fb.run_manifest_bundle(
+      manifest,
+      manifest_disk_sha,
+      eff_paths,
+      resolved_root,
+    ) {
+      Ok(b) => b
+      Err(e) => {
+        @fb.write_stderr_line("FAIL running manifest \{manifest_path}: \{e}")
+        return 1
+      }
+    }
+    let j = bundle.to_canonical_json()
+    let vr = match @fb.verify_receipt_manifest_sha256(j, manifest_disk_sha) {
+      Ok(_) => @fb.verify_receipt_bundle_on_disk_with_manifest(j, manifest, resolved_root)
       Err(e) => Err(e)
     }
+    (j, vr)
   } else {
-    @fb.verify_receipt_bundle_on_disk(json, resolved_root)
+    let bundle = @fb.run_silverfire_dogfood_bundle(eff_paths, resolved_root)
+    let j = bundle.to_canonical_json()
+    let def_manifest = default_manifest_full_path(resolved_root)
+    let vr = if @fb.file_exists_host(def_manifest) {
+      match @fb.load_release_manifest_from_disk(def_manifest) {
+        Ok(manifest) =>
+          @fb.verify_receipt_bundle_on_disk_with_manifest(j, manifest, resolved_root)
+        Err(e) => Err(e)
+      }
+    } else {
+      @fb.verify_receipt_bundle_on_disk(j, resolved_root)
+    }
+    (j, vr)
   }
   if out_path.length() > 0 {
     match @fb.write_text_file_host(out_path, json) {
@@ -217,10 +270,15 @@ fn cmd_dogfood(args : Array[String]) -> Int {
       0
     }
     Err(e) => {
-      @fb.write_stderr_line("FAIL dogfood verification rejected: \{e}")
+      @fb.write_stderr_line("FAIL verification rejected: \{e}")
       1
     }
   }
+}
+
+///|
+fn cmd_dogfood(args : Array[String]) -> Int {
+  cmd_run_manifest(args, false)
 }
 
 ///|
@@ -781,6 +839,8 @@ fn main {
     cmd_probe(args)
   } else if sub == "dogfood" {
     cmd_dogfood(args)
+  } else if sub == "run-manifest" {
+    cmd_run_manifest(args, true)
   } else if sub == "verify" {
     cmd_verify(args)
   } else if sub == "refresh-production-pins" || sub == "--refresh-production-pins" {
