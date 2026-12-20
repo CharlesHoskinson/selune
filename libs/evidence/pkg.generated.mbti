@@ -432,7 +432,6 @@ pub struct ReceiptCacheV2 {
 }
 pub fn ReceiptCacheV2::lookup(Self, String, current_reads~ : Array[ReadEntry], required_inputs~ : Array[String]) -> CacheLookupResult
 pub fn ReceiptCacheV2::new() -> Self
-pub fn ReceiptCacheV2::put_poisoned(Self, String, VerifiedReceipt) -> Unit
 pub fn ReceiptCacheV2::size(Self) -> Int32
 pub fn ReceiptCacheV2::store(Self, String, VerifiedReceipt) -> Result[Unit, ReceiptError]
 

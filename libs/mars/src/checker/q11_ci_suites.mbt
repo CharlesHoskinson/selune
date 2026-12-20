@@ -1576,7 +1576,60 @@ pub fn run_cache_agreement_suite(
 }
 
 ///|
-/// Execute the CI cached-against-fresh oracle comparator (`Q11-21`, `W3-06`) by
+/// Private CI-only fault-injection test double wrapping production
+/// `@ev.ReceiptCacheV2` (`W3-16`). Honest runs delegate 100% of lookups to the
+/// real `ReceiptCacheV2` (which always verifies freshness and evicts stale
+/// entries). Only when `inject_stale_fault` is explicitly called inside this
+/// CI negative-control suite does the test double return a stale entry so the
+/// cached-vs-fresh comparator must catch the divergence.
+priv struct CiCachedOracleCacheDouble {
+  inner : @ev.ReceiptCacheV2
+  stale_faults : Map[String, @ev.VerifiedReceipt]
+}
+
+///|
+fn CiCachedOracleCacheDouble::new() -> CiCachedOracleCacheDouble {
+  { inner: @ev.ReceiptCacheV2::new(), stale_faults: Map([]) }
+}
+
+///|
+fn CiCachedOracleCacheDouble::store(
+  self : CiCachedOracleCacheDouble,
+  cache_key : String,
+  verified : @ev.VerifiedReceipt,
+) -> Result[Unit, @ev.ReceiptError] {
+  self.inner.store(cache_key, verified)
+}
+
+///|
+fn CiCachedOracleCacheDouble::inject_stale_fault(
+  self : CiCachedOracleCacheDouble,
+  cache_key : String,
+  stale_verified : @ev.VerifiedReceipt,
+) -> Unit {
+  self.stale_faults[cache_key] = stale_verified
+}
+
+///|
+fn CiCachedOracleCacheDouble::lookup(
+  self : CiCachedOracleCacheDouble,
+  cache_key : String,
+  current_reads~ : Array[@ev.ReadEntry],
+  required_inputs~ : Array[String],
+) -> @ev.CacheLookupResult {
+  match self.stale_faults.get(cache_key) {
+    Some(stale) => @ev.CacheHit(stale)
+    None =>
+      self.inner.lookup(
+        cache_key,
+        current_reads~,
+        required_inputs~,
+      )
+  }
+}
+
+///|
+/// Q11-21: Run cached-vs-fresh oracle comparison (`W3-06` + `W3-16`) by
 /// running real MARS obligations through BOTH `@ev.ReceiptCacheV2` (warm path)
 /// and independent clean `@syntax.parse_mars` + `check_document` execution
 /// (fresh path), measuring `cache_hits` and `cache_invalidations`.
@@ -1585,9 +1638,10 @@ pub fn run_cache_agreement_suite(
 ///   source (`cache_invalidations == 1`) and re-executes fresh independently;
 ///   both paths agree (`divergence_count == 0`, `passed`).
 /// - Poisoned cache (`inject_stale_cache_poisoning == true`): injects the stale
-///   verified entry directly into `ReceiptCacheV2` via `put_poisoned`; lookup
-///   serves stale `Passed` while fresh MARS checking returns `Failed` ->
-///   comparator catches divergence (`divergence_count == 1`, `failed`).
+///   verified entry strictly into the private CI-only `CiCachedOracleCacheDouble`
+///   wrapper (never in production `libs/evidence`); lookup serves stale `Passed`
+///   while fresh MARS checking returns `Failed` -> comparator catches divergence
+///   (`divergence_count == 1`, `failed`).
 pub fn run_cached_against_fresh_oracle(
   tree_oid : String,
   inject_stale_cache_poisoning? : Bool = false,
@@ -1600,7 +1654,7 @@ pub fn run_cached_against_fresh_oracle(
   )
   let verifier = @ev.GateVerifier::new(issuers~, trust_catalog=catalog)
   let att_store = @ev.AttachmentStore::new()
-  let cache = @ev.ReceiptCacheV2::new()
+  let cache = CiCachedOracleCacheDouble::new()
 
   // Obligation 1: real valid MARS obligation unchanged between warm & fresh checks
   let ob1_path = "proofs/ob1.mars"
@@ -1765,9 +1819,10 @@ pub fn run_cached_against_fresh_oracle(
         violations: ["cache-store-error-vr2"],
       }
   }
-  // When negative-control poisoning is requested, poison the ReceiptCacheV2 store entry itself!
+  // When negative-control poisoning is requested, inject the stale entry into
+  // the private CI-only cache test double (never into production ReceiptCacheV2).
   if inject_stale_cache_poisoning {
-    cache.put_poisoned("OB_2", vr2)
+    cache.inject_stale_fault("OB_2", vr2)
   }
 
   // Modified read for OB_2: broken MARS document (duplicate requirement ID -> MARS check_document error)

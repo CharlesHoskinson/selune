@@ -2456,7 +2456,7 @@ test "W1-06b: unrelated subject and changed tree_oid rejected; exact matching Au
 }
 
 ///|
-test "W3-06: ReceiptCacheV2::put_poisoned serves stale verified entry despite changed read set" {
+test "W3-16: production ReceiptCacheV2 invalidates stale entry on read change and never grants stale hit" {
   let issuers = IssuerRegistry::new()
   issuers.register_backend_lane("mars-ci-backend")
   let catalog = TrustCatalog::new(
@@ -2466,7 +2466,10 @@ test "W3-06: ReceiptCacheV2::put_poisoned serves stale verified entry despite ch
   let gate = GateVerifier::new(issuers~, trust_catalog=catalog)
   let store = AttachmentStore::new()
   let rs_orig = ReadStore::new()
-  let r_orig = rs_orig.store_utf8(path="ob2.mars", "mars 1.0\nmodule Ob2 version 1.0.0\n")
+  let r_orig = rs_orig.store_utf8(
+    path="ob2.mars",
+    "mars 1.0\nmodule Ob2 version 1.0.0\n",
+  )
   let rec = match
     ReceiptV2::create(
       kind=Evidence,
@@ -2515,16 +2518,26 @@ test "W3-06: ReceiptCacheV2::put_poisoned serves stale verified entry despite ch
     Ok(_) => ()
     Err(e) => fail("store failed: " + @debug.to_string(e))
   }
-  // Honest cache invalidates on modified read
-  assert_true(
-    cache.lookup("OB_2", current_reads=[r_mod], required_inputs=["ob2.mars"])
-    is CacheInvalidated(_),
-  )
-  // Poisoned cache serves stale Passed entry directly from the cache store
-  cache.put_poisoned("OB_2", vr)
+  // Unchanged read produces CacheHit
+  match
+    cache.lookup("OB_2", current_reads=[r_orig], required_inputs=["ob2.mars"]) {
+    CacheHit(hit) => assert_eq(hit.receipt().result(), Passed)
+    other => fail("expected fresh CacheHit, got: " + @debug.to_string(other))
+  }
+  // Production cache MUST invalidate and evict on modified read (never grant stale CacheHit)
   match
     cache.lookup("OB_2", current_reads=[r_mod], required_inputs=["ob2.mars"]) {
-    CacheHit(hit) => assert_eq(hit.receipt().result(), Passed)
-    other => fail("expected poisoned CacheHit, got: " + @debug.to_string(other))
+    CacheInvalidated(_) => ()
+    other =>
+      fail(
+        "expected CacheInvalidated after read change, got: " +
+        @debug.to_string(other),
+      )
   }
+  assert_eq(cache.size(), 0)
+  // Evicted entry is a CacheMiss on subsequent lookup
+  assert_true(
+    cache.lookup("OB_2", current_reads=[r_mod], required_inputs=["ob2.mars"])
+    is CacheMiss(_),
+  )
 }
