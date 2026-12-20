@@ -2453,6 +2453,9 @@ pub(all) struct ReleaseLinkRequest {
   rows : Array[ReleaseLinkRow]
   authorized_named_assumptions : Array[String]
   expected_contract_digests : Array[ExpectedContractDigest]
+  expected_foreign_contracts : Array[(String, String)]
+  expected_checker_digests : Array[String]
+  expected_toolchain_digests : Array[String]
   prior_soundness_ledger : @ev.SoundnessRecordLedger?
   soundness_ledger : @ev.SoundnessRecordLedger?
   trusted_issuers : Array[String]
@@ -2475,6 +2478,9 @@ pub fn ReleaseLinkRequest::empty(
     rows: [],
     authorized_named_assumptions: [],
     expected_contract_digests: [],
+    expected_foreign_contracts: [],
+    expected_checker_digests: [],
+    expected_toolchain_digests: [],
     prior_soundness_ledger: None,
     soundness_ledger: None,
     trusted_issuers: [],
@@ -2695,6 +2701,8 @@ priv struct LinkWalkState {
   verifier : @ev.GateVerifier
   env_map : Map[String, String]
   direct_env_set : Map[String, Bool]
+  expected_checker_set : Map[String, Bool]
+  expected_toolchain_set : Map[String, Bool]
   item_witness_map : Map[String, String]
   joint_witness_map : Map[String, String]
   verified_input_receipts_set : Map[String, Bool]
@@ -2917,8 +2925,24 @@ fn q11_walk_node(
           match item_wit_opt {
             Some(wj) =>
               match @ev.parse_receipt_v2_json(wj) {
-                Ok(wr) => st.verified_input_receipts_set[wr.receipt_sha256()] = true
-                Err(_) => ()
+                Ok(wr) =>
+                  if q11_check_receipt_tool_digests(
+                    wr,
+                    row.id,
+                    st.expected_checker_set,
+                    st.expected_toolchain_set,
+                    st.error_codes,
+                  ) {
+                    st.verified_input_receipts_set[wr.receipt_sha256()] = true
+                  } else {
+                    st.invalid_input = true
+                  }
+                Err(_) => {
+                  st.invalid_input = true
+                  st.error_codes.push(
+                    "Q11[item-witness-failed]:" + row.id + ":decode-failed",
+                  )
+                }
               }
             None => ()
           }
@@ -2953,8 +2977,23 @@ fn q11_walk_node(
             } else {
               match @ev.parse_receipt_v2_json(wj) {
                 Ok(wr) =>
-                  st.verified_input_receipts_set[wr.receipt_sha256()] = true
-                Err(_) => ()
+                  if q11_check_receipt_tool_digests(
+                    wr,
+                    row.id,
+                    st.expected_checker_set,
+                    st.expected_toolchain_set,
+                    st.error_codes,
+                  ) {
+                    st.verified_input_receipts_set[wr.receipt_sha256()] = true
+                  } else {
+                    st.invalid_input = true
+                  }
+                Err(_) => {
+                  st.invalid_input = true
+                  st.error_codes.push(
+                    "Q11[item-witness-failed]:" + row.id + ":decode-failed",
+                  )
+                }
               }
             }
           }
@@ -3020,8 +3059,24 @@ fn q11_walk_node(
         match jw_opt {
           Some(jw) =>
             match @ev.parse_receipt_v2_json(jw) {
-              Ok(jr) => st.verified_input_receipts_set[jr.receipt_sha256()] = true
-              Err(_) => ()
+              Ok(jr) =>
+                if q11_check_receipt_tool_digests(
+                  jr,
+                  row.id,
+                  st.expected_checker_set,
+                  st.expected_toolchain_set,
+                  st.error_codes,
+                ) {
+                  st.verified_input_receipts_set[jr.receipt_sha256()] = true
+                } else {
+                  st.invalid_input = true
+                }
+              Err(_) => {
+                st.invalid_input = true
+                st.error_codes.push(
+                  "Q11[joint-given-witness-failed]:" + row.id + ":decode-failed",
+                )
+              }
             }
           None => ()
         }
@@ -3359,6 +3414,31 @@ fn q11_resolve_expected_envelope(
 }
 
 ///|
+/// Require independently specified acceptable `checker_digest` and
+/// `toolchain_digest` allowlists for EVERY credited input receipt (`W3-01`).
+/// NEVER borrows digests from input receipts or falls back when empty.
+fn q11_check_receipt_tool_digests(
+  rec : @ev.ReceiptV2,
+  row_id : String,
+  expected_checker_set : Map[String, Bool],
+  expected_toolchain_set : Map[String, Bool],
+  error_codes : Array[String],
+) -> Bool {
+  let mut ok = true
+  let cd = q11_trim(rec.checker_digest())
+  if expected_checker_set.is_empty() || !expected_checker_set.contains(cd) {
+    ok = false
+    error_codes.push("Q11[untrusted-checker-digest]:" + row_id)
+  }
+  let td = q11_trim(rec.toolchain_digest())
+  if expected_toolchain_set.is_empty() || !expected_toolchain_set.contains(td) {
+    ok = false
+    error_codes.push("Q11[untrusted-toolchain-digest]:" + row_id)
+  }
+  ok
+}
+
+///|
 fn q11_verify_receipt_with_gate(
   gv : @ev.GateVerifier,
   raw_json : String,
@@ -3467,6 +3547,48 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
   let auth_set : Map[String, Bool] = Map([])
   for a in req.authorized_named_assumptions {
     auth_set[a] = true
+  }
+
+  // W3-01: Independently specified expected foreign contract identities and
+  // acceptable checker/toolchain digest allowlists for credited input receipts.
+  let expected_fc_map : Map[String, String] = Map([])
+  for pair in req.expected_foreign_contracts {
+    let (rid_raw, fc_raw) = pair
+    let rid = q11_trim(rid_raw)
+    let fc = q11_trim(fc_raw)
+    if rid == "" || fc == "" || fc.to_lower() == "none" {
+      invalid_input = true
+      error_codes.push("Q11[invalid-expected-foreign-contract]:" + rid)
+      continue
+    }
+    match expected_fc_map.get(rid) {
+      Some(prev) =>
+        if prev != fc {
+          invalid_input = true
+          error_codes.push("Q11[conflicting-expected-foreign-contract]:" + rid)
+        }
+      None => expected_fc_map[rid] = fc
+    }
+  }
+  let expected_checker_set : Map[String, Bool] = Map([])
+  for cd_raw in req.expected_checker_digests {
+    let cd = q11_trim(cd_raw)
+    if !@ev.is_valid_sha256_digest(cd) {
+      invalid_input = true
+      error_codes.push("Q11[invalid-expected-checker-digest]:" + cd)
+    } else {
+      expected_checker_set[cd] = true
+    }
+  }
+  let expected_toolchain_set : Map[String, Bool] = Map([])
+  for td_raw in req.expected_toolchain_digests {
+    let td = q11_trim(td_raw)
+    if !@ev.is_valid_sha256_digest(td) {
+      invalid_input = true
+      error_codes.push("Q11[invalid-expected-toolchain-digest]:" + td)
+    } else {
+      expected_toolchain_set[td] = true
+    }
   }
 
   if !@ev.is_valid_nonzero_tree_sha(req.tree_oid) {
@@ -3590,7 +3712,41 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
       }
       continue
     }
+    if !r.is_foreign_contract && expected_fc_map.contains(r.id) {
+      invalid_input = true
+      error_codes.push("Q11[foreign-contract-ref-mismatch]:" + r.id)
+    }
     if r.is_foreign_contract {
+      // W3-01: Require independently specified non-empty foreign contract identity
+      // for EVERY foreign contract row, matching both row.foreign_contract_ref
+      // and the verified EasyCrypt discharge receipt's x-discharge.foreign-contract-ref.
+      let expected_fc_opt : String? = match expected_fc_map.get(r.id) {
+        Some(efc) =>
+          if q11_trim(efc) != "" && q11_trim(efc).to_lower() != "none" {
+            Some(q11_trim(efc))
+          } else {
+            None
+          }
+        None => None
+      }
+      let row_fc_ref = match r.foreign_contract_ref {
+        Some(s) => q11_trim(s)
+        None => ""
+      }
+      let mut fc_identity_ok = true
+      match expected_fc_opt {
+        None => {
+          fc_identity_ok = false
+          invalid_input = true
+          error_codes.push("Q11[missing-expected-foreign-contract]:" + r.id)
+        }
+        Some(expected_fc) =>
+          if row_fc_ref == "" || row_fc_ref != expected_fc {
+            fc_identity_ok = false
+            invalid_input = true
+            error_codes.push("Q11[foreign-contract-ref-mismatch]:" + r.id)
+          }
+      }
       let dis_vr_opt : @ev.VerifiedReceipt? = match
         r.foreign_discharge_receipt_json {
         Some(raw_dis) => {
@@ -3629,6 +3785,12 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
               false
             }
           }
+          let digests_ok = q11_check_receipt_tool_digests(
+            rec, r.id, expected_checker_set, expected_toolchain_set, error_codes,
+          )
+          if !digests_ok {
+            invalid_input = true
+          }
           let kind_ok = q11_ext_string(exts, "x-discharge.kind") ==
             Some(Q11_DISCHARGE_KIND_FOREIGN) &&
             q11_ext_string(exts, "x-discharge.target-row") == Some(r.id)
@@ -3637,13 +3799,11 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
               "",
             ),
           )
-          let fc_ref_ok = fc_ref_val != "" &&
-            (match r.foreign_contract_ref {
-              Some(expected_fc) =>
-                q11_trim(expected_fc) == "" ||
-                fc_ref_val == q11_trim(expected_fc)
-              None => true
-            })
+          let fc_ref_ok = match expected_fc_opt {
+            Some(expected_fc) =>
+              fc_identity_ok && fc_ref_val != "" && fc_ref_val == expected_fc
+            None => false
+          }
           let backend_ok = q11_trim(rec.backend()).to_lower() == "easycrypt"
           let method_ok = q11_trim(rec.method_name()) ==
             "foreign-contract-discharge"
@@ -3655,6 +3815,7 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
             rec, r, req.tree_oid, "x-discharge.contract-digest", "x-discharge.symbol",
           )
           if clean_ok &&
+            digests_ok &&
             kind_ok &&
             fc_ref_ok &&
             backend_ok &&
@@ -3796,6 +3957,12 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
               backend: rec.backend(),
             }
           } else if rec.result() == @ev.Proved {
+            let digests_ok = q11_check_receipt_tool_digests(
+              rec, r.id, expected_checker_set, expected_toolchain_set, error_codes,
+            )
+            if !digests_ok {
+              invalid_input = true
+            }
             let method_ok = q11_is_allowed_formal_proof_method(rec.method_name())
             let backend_allowed = q11_is_allowed_formal_backend(rec.backend())
             let declared_backend = q11_trim(r.backend).to_lower()
@@ -3831,6 +3998,7 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
               error_codes.push("Q11[unverified-evidence-level]:" + r.id)
             }
             if clean_ok &&
+              digests_ok &&
               method_ok &&
               backend_allowed &&
               backend_matches &&
@@ -3952,6 +4120,8 @@ pub fn link_release_target(req : ReleaseLinkRequest) -> ReleaseLinkResult {
     verifier: gv,
     env_map,
     direct_env_set,
+    expected_checker_set,
+    expected_toolchain_set,
     item_witness_map,
     joint_witness_map,
     verified_input_receipts_set,
@@ -5107,6 +5277,9 @@ pub fn parse_release_link_request_json(
     rows,
     authorized_named_assumptions: [],
     expected_contract_digests: [],
+    expected_foreign_contracts: [],
+    expected_checker_digests: [],
+    expected_toolchain_digests: [],
     prior_soundness_ledger: None,
     soundness_ledger: None,
     trusted_issuers: [],

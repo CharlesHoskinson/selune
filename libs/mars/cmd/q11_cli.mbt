@@ -467,6 +467,9 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   let trusted_receipt_paths : Array[String] = []
   let trusted_issuers_cli : Array[String] = []
   let expected_envelopes_cli : Array[(String, String)] = []
+  let expected_foreign_contracts_cli : Array[(String, String)] = []
+  let expected_checker_digests_cli : Array[String] = []
+  let expected_toolchain_digests_cli : Array[String] = []
   let mut verify_receipt_path = ""
   let mut output_path = ""
   let mut repo_root_hint = ""
@@ -541,6 +544,47 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
           }
       }
       i = i + 2
+    } else if a == "--expected-foreign-contract" && i + 1 < args.length() {
+      let raw_fc = trim_str(args[i + 1])
+      match raw_fc.split_once("=") {
+        Some((k, v)) => {
+          let kt = trim_str(k.to_owned())
+          let vt = trim_str(v.to_owned())
+          if kt == "" || vt == "" || vt.to_lower() == "none" {
+            return (
+              2,
+              "error: --expected-foreign-contract must be '<row_id>=<non-empty-foreign-contract-ref>'",
+            )
+          }
+          expected_foreign_contracts_cli.push((kt, vt))
+        }
+        None =>
+          return (
+            2,
+            "error: --expected-foreign-contract must be '<row_id>=<non-empty-foreign-contract-ref>'",
+          )
+      }
+      i = i + 2
+    } else if a == "--expected-checker-digest" && i + 1 < args.length() {
+      let cd = trim_str(args[i + 1])
+      if !@ev.is_valid_sha256_digest(cd) {
+        return (
+          2,
+          "error: --expected-checker-digest must be a valid sha256 digest",
+        )
+      }
+      expected_checker_digests_cli.push(cd)
+      i = i + 2
+    } else if a == "--expected-toolchain-digest" && i + 1 < args.length() {
+      let td = trim_str(args[i + 1])
+      if !@ev.is_valid_sha256_digest(td) {
+        return (
+          2,
+          "error: --expected-toolchain-digest must be a valid sha256 digest",
+        )
+      }
+      expected_toolchain_digests_cli.push(td)
+      i = i + 2
     } else if a == "--verify-receipt" && i + 1 < args.length() {
       verify_receipt_path = args[i + 1]
       i = i + 2
@@ -568,7 +612,7 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     } else if a == "--help" || a == "-h" {
       return (
         0,
-        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-prior-head <64-hex|genesis>] [--bootstrap-genesis] [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256|sha256>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
+        "Usage: mars1 link-release (--input <graph.json> | --fixture <q11-26|q11-27|q11-28-pass|q11-28-mixed|q11-28-unlisted>) --soundness-record <ledger.json> --prior-ledger <anchor.json> [--expected-prior-head <64-hex|genesis>] [--bootstrap-genesis] [--expected-contracts <contracts.json>] [--sealed-target <sealed.json>] [--authorized-assumptions <auth.json>] [--trusted-receipt <receipt.json>]... [--trusted-issuer <id>]... [--expected-envelope <key=sha256|sha256>]... [--expected-foreign-contract <row_id=fc_ref>]... [--expected-checker-digest <hex>]... [--expected-toolchain-digest <tc:...>]... [--verify-receipt <link_receipt.json>] [--output <link_receipt.json>] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for link-release")
@@ -631,6 +675,9 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     }
   }
   let expected_contracts : Array[@checker.ExpectedContractDigest] = base_req.expected_contract_digests.copy()
+  let expected_foreign_contracts : Array[(String, String)] = base_req.expected_foreign_contracts.copy()
+  let expected_checker_digests : Array[String] = base_req.expected_checker_digests.copy()
+  let expected_toolchain_digests : Array[String] = base_req.expected_toolchain_digests.copy()
   let auth_assumptions : Array[String] = base_req.authorized_named_assumptions.copy()
   let trusted_issuers : Array[String] = base_req.trusted_issuers.copy()
   let trusted_receipts : Array[String] = base_req.trusted_receipt_jsons.copy()
@@ -715,6 +762,15 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
   for ee in expected_envelopes_cli {
     expected_envelopes.push(ee)
   }
+  for efc in expected_foreign_contracts_cli {
+    expected_foreign_contracts.push(efc)
+  }
+  for ecd in expected_checker_digests_cli {
+    expected_checker_digests.push(ecd)
+  }
+  for etd in expected_toolchain_digests_cli {
+    expected_toolchain_digests.push(etd)
+  }
 
   let is_pure_builtin_fixture = fixture_name != "" &&
     prior_soundness_path == "" &&
@@ -785,6 +841,9 @@ fn exec_link_release(args : Array[String]) -> (Int32, String) {
     ..base_req,
     authorized_named_assumptions: auth_assumptions,
     expected_contract_digests: expected_contracts,
+    expected_foreign_contracts,
+    expected_checker_digests,
+    expected_toolchain_digests,
     trusted_issuers,
     expected_receipt_envelopes: expected_envelopes,
     trusted_receipt_jsons: trusted_receipts,

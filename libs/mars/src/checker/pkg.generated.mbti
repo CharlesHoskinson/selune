@@ -1770,6 +1770,9 @@ pub(all) struct ReleaseLinkRequest {
   rows : Array[ReleaseLinkRow]
   authorized_named_assumptions : Array[String]
   expected_contract_digests : Array[ExpectedContractDigest]
+  expected_foreign_contracts : Array[(String, String)]
+  expected_checker_digests : Array[String]
+  expected_toolchain_digests : Array[String]
   prior_soundness_ledger : @agentic_evidence.SoundnessRecordLedger?
   soundness_ledger : @agentic_evidence.SoundnessRecordLedger?
   trusted_issuers : Array[String]

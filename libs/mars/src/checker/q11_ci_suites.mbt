@@ -74,6 +74,8 @@ pub fn q11_fixture_e4_failed_given_precedence(
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    expected_checker_digests: [q11_ci_digest_checker],
+    expected_toolchain_digests: [q11_ci_toolchain],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -130,6 +132,8 @@ pub fn q11_fixture_e4_owed_given_unknown(
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    expected_checker_digests: [q11_ci_digest_checker],
+    expected_toolchain_digests: [q11_ci_toolchain],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -173,6 +177,8 @@ pub fn q11_fixture_e4_authorized_assumption_pass(
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    expected_checker_digests: [q11_ci_digest_checker],
+    expected_toolchain_digests: [q11_ci_toolchain],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -220,6 +226,8 @@ pub fn q11_fixture_e4_authorized_assumption_mixed_owed(
     expected_contract_digests: [
       { symbol_name: "sym_target", expected_digest: q11_ci_digest_a },
     ],
+    expected_checker_digests: [q11_ci_digest_checker],
+    expected_toolchain_digests: [q11_ci_toolchain],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -733,6 +741,8 @@ fn q11_execute_single_planted_fault(
         expected_contract_digests: [
           { symbol_name: "sym_t", expected_digest: q11_ci_digest_a },
         ],
+        expected_checker_digests: [q11_ci_digest_checker],
+        expected_toolchain_digests: [q11_ci_toolchain],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
         trusted_issuers: ["mars-ci-backend"],
@@ -767,6 +777,8 @@ fn q11_execute_single_planted_fault(
         expected_contract_digests: [
           { symbol_name: "sym_t", expected_digest: q11_ci_digest_a },
         ],
+        expected_checker_digests: [q11_ci_digest_checker],
+        expected_toolchain_digests: [q11_ci_toolchain],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
         trusted_issuers: ["mars-ci-backend"],
@@ -792,6 +804,8 @@ fn q11_execute_single_planted_fault(
         ..ReleaseLinkRequest::empty("R_target", tree_oid),
         rows: [target],
         expected_contract_digests: [],
+        expected_checker_digests: [q11_ci_digest_checker],
+        expected_toolchain_digests: [q11_ci_toolchain],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l0),
         trusted_issuers: ["mars-ci-backend"],
@@ -902,6 +916,8 @@ fn q11_execute_single_planted_fault(
         expected_contract_digests: [
           { symbol_name: "sym_t", expected_digest: q11_ci_digest_a },
         ],
+        expected_checker_digests: [q11_ci_digest_checker],
+        expected_toolchain_digests: [q11_ci_toolchain],
         prior_soundness_ledger: Some(l0),
         soundness_ledger: Some(l1),
         trusted_issuers: ["mars-ci-backend"],
@@ -1303,6 +1319,9 @@ pub fn run_forged_and_honest_verifier_suite(
     expected_contract_digests: [
       { symbol_name: "sym_caller", expected_digest: q11_ci_digest_a },
     ],
+    expected_foreign_contracts: [("FC_discharged", "fc.FC_discharged")],
+    expected_checker_digests: [q11_ci_digest_checker],
+    expected_toolchain_digests: [q11_ci_toolchain],
     prior_soundness_ledger: Some(l0_link),
     soundness_ledger: Some(l0_link),
     trusted_issuers: ["mars-ci-backend"],

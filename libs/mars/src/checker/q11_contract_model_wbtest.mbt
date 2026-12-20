@@ -418,6 +418,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -454,6 +456,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -497,6 +501,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -557,6 +563,8 @@ test "Q11-07..Q11-12: E4/E5 release path traversal, discharged vs undischarged U
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -647,6 +655,8 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     expected_contract_digests: [
       { symbol_name: "sym_root", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -704,6 +714,9 @@ test "Q11-13..Q11-18: link Receipt unsatisfied paths, leftover premises & assump
     expected_contract_digests: [
       { symbol_name: "sym_caller", expected_digest: q11_t_dig1 },
     ],
+    expected_foreign_contracts: [("FC_l2", "fc.FC_l2")],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -912,6 +925,8 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
     trusted_issuers: ["mars-ci-backend"],
@@ -927,6 +942,8 @@ test "Q11-25..Q11-28: SoundnessRecord release blocker integration and Erratum E4
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l_open_cbmc),
     trusted_issuers: ["mars-ci-backend"],
@@ -1140,6 +1157,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_sel_fail, m_fail, m_owed],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1170,6 +1189,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_sel_owed, m_fail, m_owed],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1200,6 +1221,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_unsel, m_fail, m_owed],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1231,6 +1254,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_allf, m_fail, m_fail2],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1256,6 +1281,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_qual, m_ok, m_fail],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1287,6 +1314,8 @@ test "W3-04: unqualified USES ANY selected_member rejected without hiding siblin
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [t_ind, m_ind, m_owed, m_fail],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: q11_t_dig1 }],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1360,6 +1389,8 @@ test "W3-05: mandatory SoundnessRecord history rejects omitted history, shorter 
     expected_contract_digests: [
       { symbol_name: "sym_t", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     trusted_issuers: ["mars-ci-backend"],
     expected_receipt_envelopes: q11_fixture_receipt_envelopes([t]),
   }
@@ -1537,6 +1568,8 @@ test "W3-03: release link receipt binds canonical graph, expected/observed contr
     expected_contract_digests: [
       { symbol_name: "x", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1548,6 +1581,8 @@ test "W3-03: release link receipt binds canonical graph, expected/observed contr
     expected_contract_digests: [
       { symbol_name: "x", expected_digest: q11_t_dig2 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -1976,6 +2011,9 @@ test "W3-01 r3: reject smoke/test/passed discharge, foreign_contract_ref mismatc
     ..ReleaseLinkRequest::empty("T", q11_t_tree),
     rows: [row_t, row_u],
     expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_foreign_contracts: [("U", "fc.U")],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -2135,6 +2173,8 @@ test "W3-03 r3: MARS release link receipt emits and validates byte-exact stage2-
     expected_contract_digests: [
       { symbol_name: "x", expected_digest: q11_t_dig1 },
     ],
+    expected_checker_digests: [q11_t_chk],
+    expected_toolchain_digests: [q11_t_tc],
     prior_soundness_ledger: Some(l0),
     soundness_ledger: Some(l0),
     trusted_issuers: ["mars-ci-backend"],
@@ -2250,4 +2290,348 @@ test "W3-03 r3: MARS release link receipt emits and validates byte-exact stage2-
   assert_true(
     v_bad_rcd.violations.contains("link-receipt-row-contract-digests-mismatch"),
   )
+}
+
+///|
+test "W3-01 fu: reject omitted foreign_contract_ref with fc.UNRELATED discharge and reject untrusted checker/toolchain digests" {
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "audit"],
+    host: "tyr",
+  }
+  let dig_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = "tc:sha256:" + chk
+  let fake_chk = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  let fake_tc = "tc:sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+
+  let rec_t = create_q11_evidence_receipt_v2(
+    row_id="T",
+    result=Proved,
+    evidence_level=L3,
+    symbol_name="x",
+    contract_digest=dig_a,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let rec_u_unrelated = create_q11_foreign_discharge_receipt_v2(
+    row_id="U",
+    foreign_contract_ref="fc.UNRELATED",
+    evidence_level=L2,
+    tree_oid=q11_t_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let rec_u_wit = create_q11_witness_receipt_v2(
+    row_id="U",
+    witness_kind=Q11_WITNESS_KIND_ITEM,
+    provenance=FormalInhabitation,
+    concrete_value="limbs = 16",
+    item_kind=Some(ForeignContractItem),
+    proposition="limbs < 2^29",
+    tree_oid=q11_t_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let env_t = @ev.sha256_bytes_hex(@utf8.encode(rec_t))
+  let env_u_unrel = @ev.sha256_bytes_hex(@utf8.encode(rec_u_unrelated))
+  let env_u_wit = @ev.sha256_bytes_hex(@utf8.encode(rec_u_wit))
+
+  // Astra bypass 1a: U omits foreign_contract_ref + no expected_foreign_contracts + pinned fc.UNRELATED EasyCrypt discharge -> MUST FAIL!
+  let row_t : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3, backend="lean"),
+    symbol_name: "x",
+    contract_digest: dig_a,
+    plain_uses: ["U"],
+  }
+  let row_u_no_ref : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("U", L2, backend="easycrypt"),
+    is_foreign_contract: true,
+    foreign_discharged: false,
+    foreign_contract_ref: None,
+    proposition: "limbs < 2^29",
+    closure: Owed,
+    receipt_verdict: None,
+  }
+  let res_bypass1a = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u_no_ref],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, rec_u_unrelated, rec_u_wit],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("discharge:U", env_u_unrel),
+      ("witness:U", env_u_wit),
+    ],
+  })
+  assert_eq(res_bypass1a.verdict, Failed)
+  assert_true(
+    res_bypass1a.error_codes.contains("Q11[missing-expected-foreign-contract]:U"),
+  )
+
+  // Astra bypass 1b: U omits foreign_contract_ref WITH expected_foreign_contracts=[("U","fc.U")] + pinned fc.UNRELATED discharge -> MUST FAIL!
+  let res_bypass1b = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u_no_ref],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_foreign_contracts: [("U", "fc.U")],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, rec_u_unrelated, rec_u_wit],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("discharge:U", env_u_unrel),
+      ("witness:U", env_u_wit),
+    ],
+  })
+  assert_eq(res_bypass1b.verdict, Failed)
+  assert_true(
+    res_bypass1b.error_codes.contains("Q11[foreign-contract-ref-mismatch]:U"),
+  )
+  assert_true(
+    res_bypass1b.error_codes.contains(
+      "Q11[unverified-foreign-discharge]:U:policy-violation",
+    ),
+  )
+
+  // Astra bypass 1c: U sets foreign_contract_ref="fc.UNRELATED" while expected is "fc.U" -> MUST FAIL!
+  let row_u_unrel_ref : ReleaseLinkRow = {
+    ..row_u_no_ref,
+    foreign_contract_ref: Some("fc.UNRELATED"),
+  }
+  let res_bypass1c = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u_unrel_ref],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_foreign_contracts: [("U", "fc.U")],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, rec_u_unrelated, rec_u_wit],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("discharge:U", env_u_unrel),
+      ("witness:U", env_u_wit),
+    ],
+  })
+  assert_eq(res_bypass1c.verdict, Failed)
+  assert_true(
+    res_bypass1c.error_codes.contains("Q11[foreign-contract-ref-mismatch]:U"),
+  )
+
+  // Astra bypass 2a & 2b: Single L3 row T with forged toolchain_digest (tc:sha256:f*64) and checker_digest (e*64) -> MUST FAIL!
+  let rec_t_forged = create_q11_evidence_receipt_v2(
+    row_id="T",
+    result=Proved,
+    evidence_level=L3,
+    symbol_name="x",
+    contract_digest=dig_a,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    checker_digest=fake_chk,
+    toolchain_digest=fake_tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let env_t_forged = @ev.sha256_bytes_hex(@utf8.encode(rec_t_forged))
+  let row_t_single : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("T", L3, backend="lean"),
+    symbol_name: "x",
+    contract_digest: dig_a,
+  }
+  let res_bypass2a = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t_single],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t_forged],
+    expected_receipt_envelopes: [("T", env_t_forged)],
+  })
+  assert_eq(res_bypass2a.verdict, Failed)
+  assert_true(res_bypass2a.error_codes.contains("Q11[untrusted-checker-digest]:T"))
+  assert_true(
+    res_bypass2a.error_codes.contains("Q11[untrusted-toolchain-digest]:T"),
+  )
+
+  let res_bypass2b = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t_single],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t_forged],
+    expected_receipt_envelopes: [("T", env_t_forged)],
+  })
+  assert_eq(res_bypass2b.verdict, Failed)
+  assert_true(res_bypass2b.error_codes.contains("Q11[untrusted-checker-digest]:T"))
+  assert_true(
+    res_bypass2b.error_codes.contains("Q11[untrusted-toolchain-digest]:T"),
+  )
+
+  // Untrusted digests on foreign discharge & item witness & joint-GIVEN witness -> MUST FAIL!
+  let rec_u_good = create_q11_foreign_discharge_receipt_v2(
+    row_id="U",
+    foreign_contract_ref="fc.U",
+    evidence_level=L2,
+    tree_oid=q11_t_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let env_u_good = @ev.sha256_bytes_hex(@utf8.encode(rec_u_good))
+  let rec_u_wit_forged = create_q11_witness_receipt_v2(
+    row_id="U",
+    witness_kind=Q11_WITNESS_KIND_ITEM,
+    provenance=FormalInhabitation,
+    concrete_value="limbs = 16",
+    item_kind=Some(ForeignContractItem),
+    proposition="limbs < 2^29",
+    tree_oid=q11_t_tree,
+    backend="easycrypt",
+    checker_digest=fake_chk,
+    toolchain_digest=fake_tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let env_u_wit_forged = @ev.sha256_bytes_hex(@utf8.encode(rec_u_wit_forged))
+  let row_u_good : ReleaseLinkRow = {
+    ..row_u_no_ref,
+    foreign_contract_ref: Some("fc.U"),
+  }
+  let res_forged_wit = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u_good],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_foreign_contracts: [("U", "fc.U")],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, rec_u_good, rec_u_wit_forged],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("discharge:U", env_u_good),
+      ("witness:U", env_u_wit_forged),
+    ],
+  })
+  assert_eq(res_forged_wit.verdict, Failed)
+  assert_true(
+    res_forged_wit.error_codes.contains("Q11[untrusted-checker-digest]:U"),
+  )
+  assert_true(
+    res_forged_wit.error_codes.contains("Q11[untrusted-toolchain-digest]:U"),
+  )
+
+  // Forged checker/toolchain digest on joint-GIVEN witness -> MUST FAIL!
+  let rec_jw_forged = create_q11_witness_receipt_v2(
+    row_id="T",
+    witness_kind=Q11_WITNESS_KIND_JOINT_GIVEN,
+    provenance=FormalInhabitation,
+    concrete_value="x = 5",
+    covered_premises=["G1"],
+    premise_propositions=[("G1", "x > 0")],
+    tree_oid=q11_t_tree,
+    backend="lean",
+    checker_digest=fake_chk,
+    toolchain_digest=fake_tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let env_jw_forged = @ev.sha256_bytes_hex(@utf8.encode(rec_jw_forged))
+  let rec_g1 = create_q11_evidence_receipt_v2(
+    row_id="G1",
+    result=Proved,
+    evidence_level=L3,
+    tree_oid=q11_t_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let env_g1 = @ev.sha256_bytes_hex(@utf8.encode(rec_g1))
+  let row_t_given : ReleaseLinkRow = { ..row_t_single, given: ["G1"] }
+  let row_g1 : ReleaseLinkRow = {
+    ..ReleaseLinkRow::satisfied_formal("G1", L3, backend="lean"),
+    proposition: "x > 0",
+  }
+  let res_forged_jw = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t_given, row_g1],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, rec_g1, rec_jw_forged],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("G1", env_g1),
+      ("joint:T", env_jw_forged),
+    ],
+  })
+  assert_eq(res_forged_jw.verdict, Failed)
+  assert_true(
+    res_forged_jw.error_codes.contains("Q11[untrusted-checker-digest]:T"),
+  )
+  assert_true(
+    res_forged_jw.error_codes.contains("Q11[untrusted-toolchain-digest]:T"),
+  )
+
+  // Genuine positive control with explicit expected_foreign_contracts + checker/toolchain digests -> PASS!
+  let res_pass = link_release_target({
+    ..ReleaseLinkRequest::empty("T", q11_t_tree),
+    rows: [row_t, row_u_good],
+    expected_contract_digests: [{ symbol_name: "x", expected_digest: dig_a }],
+    expected_foreign_contracts: [("U", "fc.U")],
+    expected_checker_digests: [chk],
+    expected_toolchain_digests: [tc],
+    prior_soundness_ledger: Some(l0),
+    soundness_ledger: Some(l0),
+    trusted_issuers: ["mars-ci-backend"],
+    trusted_receipt_jsons: [rec_t, rec_u_good, rec_u_wit],
+    expected_receipt_envelopes: [
+      ("T", env_t),
+      ("discharge:U", env_u_good),
+      ("witness:U", env_u_wit),
+    ],
+  })
+  assert_eq(res_pass.verdict, Passed)
 }

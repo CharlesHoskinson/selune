@@ -503,7 +503,7 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
     a64 +
     "\"}],\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
     a64 +
-    "\",\"evidence_level\":\"L3\",\"plain_uses\":[\"U\"]},{\"id\":\"U\",\"closure\":\"owed\",\"is_foreign_contract\":true,\"foreign_discharged\":true,\"evidence_level\":\"L2\",\"proposition\":\"limbs < 2^29\"}]}",
+    "\",\"evidence_level\":\"L3\",\"plain_uses\":[\"U\"]},{\"id\":\"U\",\"closure\":\"owed\",\"is_foreign_contract\":true,\"foreign_contract_ref\":\"fc.U\",\"foreign_discharged\":true,\"evidence_level\":\"L2\",\"proposition\":\"limbs < 2^29\"}]}",
   ) catch {
     _ => fail("write p3")
   }
@@ -591,12 +591,14 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
   let env_u_wit = @ev.sha256_bytes_hex(@utf8.encode(rec_u_wit))
   let (rc_ok, out_ok) = exec_mars_inproc([
     "mars1", "link-release", "--input", p3, "--expected-contracts", p_exp,
-    "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
-    p_rw, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
-    "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u_dis,
-    "--expected-envelope", "witness:U=" + env_u_wit, "--soundness-record",
-    p_sr, "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
-    "--repo-root", "../..", "--format", "json",
+    "--expected-foreign-contract", "U=fc.U", "--expected-checker-digest",
+    chk_hex, "--expected-toolchain-digest", tc_dig, "--trusted-receipt", p_rt,
+    "--trusted-receipt", p_ru, "--trusted-receipt", p_rw, "--trusted-issuer",
+    "mars-ci-backend", "--expected-envelope", "T=" + env_t,
+    "--expected-envelope", "discharge:U=" + env_u_dis, "--expected-envelope",
+    "witness:U=" + env_u_wit, "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
   ])
   if rc_ok != 0 {
     host_rm_rf(tmp)
@@ -607,11 +609,13 @@ test "W3-01 CLI: untrusted graph JSON cannot earn release credit without verifie
   // Positive control 2: direct unkeyed --expected-envelope <64-hex> list -> PASSES!
   let (rc_dir, out_dir) = exec_mars_inproc([
     "mars1", "link-release", "--input", p3, "--expected-contracts", p_exp,
-    "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
-    p_rw, "--trusted-issuer", "mars-ci-backend", "--expected-envelope", env_t,
-    "--expected-envelope", env_u_dis, "--expected-envelope", env_u_wit,
-    "--soundness-record", p_sr, "--prior-ledger", p_sr, "--bootstrap-genesis",
-    "--repo-root", "../..", "--format", "json",
+    "--expected-foreign-contract", "U=fc.U", "--expected-checker-digest",
+    chk_hex, "--expected-toolchain-digest", tc_dig, "--trusted-receipt", p_rt,
+    "--trusted-receipt", p_ru, "--trusted-receipt", p_rw, "--trusted-issuer",
+    "mars-ci-backend", "--expected-envelope", env_t, "--expected-envelope",
+    env_u_dis, "--expected-envelope", env_u_wit, "--soundness-record", p_sr,
+    "--prior-ledger", p_sr, "--bootstrap-genesis", "--repo-root", "../..",
+    "--format", "json",
   ])
   if rc_dir != 0 {
     host_rm_rf(tmp)
@@ -834,6 +838,7 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
   let (gb, eb, rb, envb, outb) = mk_case("b", b64)
   let (rca, ja) = exec_mars_inproc([
     "mars1", "link-release", "--input", ga, "--expected-contracts", ea,
+    "--expected-checker-digest", chk_hex, "--expected-toolchain-digest", tc_dig,
     "--trusted-receipt", ra, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + enva, "--soundness-record", p_sr,
     "--prior-ledger", p_sr, "--expected-prior-head", "genesis", "--output",
@@ -845,6 +850,7 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
   }
   let (rcb, jb) = exec_mars_inproc([
     "mars1", "link-release", "--input", gb, "--expected-contracts", eb,
+    "--expected-checker-digest", chk_hex, "--expected-toolchain-digest", tc_dig,
     "--trusted-receipt", rb, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + envb, "--soundness-record", p_sr,
     "--prior-ledger", p_sr, "--expected-prior-head", "genesis", "--output",
@@ -878,6 +884,7 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
   // Reusing receipt a on graph b MUST FAIL --verify-receipt!
   let (rc_reuse, out_reuse) = exec_mars_inproc([
     "mars1", "link-release", "--input", gb, "--expected-contracts", eb,
+    "--expected-checker-digest", chk_hex, "--expected-toolchain-digest", tc_dig,
     "--trusted-receipt", rb, "--trusted-issuer", "mars-ci-backend",
     "--expected-envelope", "T=" + envb, "--soundness-record", p_sr,
     "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
@@ -985,12 +992,14 @@ test "W3-02 CLI: exact BigInt witness evaluation rejects Int64::MAX+1, x+1<0, an
   let env_w_bad = @ev.sha256_bytes_hex(@utf8.encode(bad_wit))
   let (rc_ovf, out_ovf) = exec_mars_inproc([
     "mars1", "link-release", "--input", p_g, "--expected-contracts", p_exp,
-    "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
-    p_rw_bad, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
-    "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u,
-    "--expected-envelope", "witness:U=" + env_w_bad, "--soundness-record",
-    p_sr, "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
-    "--repo-root", "../..", "--format", "json",
+    "--expected-foreign-contract", "U=fc.U", "--expected-checker-digest",
+    chk_hex, "--expected-toolchain-digest", tc_dig, "--trusted-receipt", p_rt,
+    "--trusted-receipt", p_ru, "--trusted-receipt", p_rw_bad,
+    "--trusted-issuer", "mars-ci-backend", "--expected-envelope", "T=" + env_t,
+    "--expected-envelope", "discharge:U=" + env_u, "--expected-envelope",
+    "witness:U=" + env_w_bad, "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
   ])
   assert_eq(rc_ovf, 1)
   assert_true(
@@ -1017,12 +1026,14 @@ test "W3-02 CLI: exact BigInt witness evaluation rejects Int64::MAX+1, x+1<0, an
   let env_w_good = @ev.sha256_bytes_hex(@utf8.encode(good_wit))
   let (rc_good, out_good) = exec_mars_inproc([
     "mars1", "link-release", "--input", p_g, "--expected-contracts", p_exp,
-    "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
-    p_rw_good, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
-    "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u,
-    "--expected-envelope", "witness:U=" + env_w_good, "--soundness-record",
-    p_sr, "--prior-ledger", p_sr, "--expected-prior-head", "genesis",
-    "--repo-root", "../..", "--format", "json",
+    "--expected-foreign-contract", "U=fc.U", "--expected-checker-digest",
+    chk_hex, "--expected-toolchain-digest", tc_dig, "--trusted-receipt", p_rt,
+    "--trusted-receipt", p_ru, "--trusted-receipt", p_rw_good,
+    "--trusted-issuer", "mars-ci-backend", "--expected-envelope", "T=" + env_t,
+    "--expected-envelope", "discharge:U=" + env_u, "--expected-envelope",
+    "witness:U=" + env_w_good, "--soundness-record", p_sr, "--prior-ledger",
+    p_sr, "--expected-prior-head", "genesis", "--repo-root", "../..",
+    "--format", "json",
   ])
   if rc_good != 0 {
     host_rm_rf(tmp)
@@ -1215,5 +1226,232 @@ test "W3-05 r3 CLI: tracked repo anchor + --expected-prior-head reject dual-gene
   ])
   assert_eq(rc_e, 1)
   assert_true(out_e.contains("Q11-24/25[prior-anchor-mismatch]"))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W3-01 fu CLI: reject omitted foreign_contract_ref + fc.UNRELATED discharge and reject forged checker/toolchain digests" {
+  let tmp = "/tmp/mars_w301_fu_cli_test"
+  host_rm_rf(tmp)
+  ignore(host_mkdir_p(tmp))
+  let (_, live_tree, _) = match q07_cli_resolve_and_verify_git("../..", "", None, false) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  let a64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = "tc:sha256:" + chk
+  let fake_chk = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  let fake_tc = "tc:sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "audit"],
+    host: "tyr",
+  }
+  let p_exp = tmp + "/exp.json"
+  @fs.write_string_to_file(
+    p_exp,
+    "[{\"symbol_name\":\"x\",\"expected_digest\":\"" + a64 + "\"}]",
+  ) catch {
+    _ => fail("write exp")
+  }
+  let p_sr = tmp + "/sr.json"
+  @fs.write_string_to_file(
+    p_sr,
+    @ev.SoundnessRecordLedger::empty().to_canonical_json(),
+  ) catch {
+    _ => fail("write sr")
+  }
+  let rec_t = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let rec_u_unrel = @checker.create_q11_foreign_discharge_receipt_v2(
+    row_id="U",
+    foreign_contract_ref="fc.UNRELATED",
+    evidence_level=@checker.L2,
+    tree_oid=live_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let rec_u_wit = @checker.create_q11_witness_receipt_v2(
+    row_id="U",
+    witness_kind=@checker.Q11_WITNESS_KIND_ITEM,
+    provenance=@checker.FormalInhabitation,
+    concrete_value="limbs = 16",
+    item_kind=Some(@checker.ForeignContractItem),
+    proposition="limbs < 2^29",
+    tree_oid=live_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let p_rt = tmp + "/rt.json"
+  let p_ru_unrel = tmp + "/ru_unrel.json"
+  let p_rw = tmp + "/rw.json"
+  @fs.write_string_to_file(p_rt, rec_t) catch { _ => fail("write rt") }
+  @fs.write_string_to_file(p_ru_unrel, rec_u_unrel) catch {
+    _ => fail("write ru_unrel")
+  }
+  @fs.write_string_to_file(p_rw, rec_u_wit) catch { _ => fail("write rw") }
+  let env_t = @ev.sha256_bytes_hex(@utf8.encode(rec_t))
+  let env_u_unrel = @ev.sha256_bytes_hex(@utf8.encode(rec_u_unrel))
+  let env_u_wit = @ev.sha256_bytes_hex(@utf8.encode(rec_u_wit))
+
+  // Astra CLI bypass 1a: U omits foreign_contract_ref + no --expected-foreign-contract + pinned fc.UNRELATED discharge -> MUST FAIL!
+  let p_g_noref = tmp + "/g_noref.json"
+  @fs.write_string_to_file(
+    p_g_noref,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\",\"plain_uses\":[\"U\"]},{\"id\":\"U\",\"closure\":\"owed\",\"is_foreign_contract\":true,\"evidence_level\":\"L2\",\"proposition\":\"limbs < 2^29\"}]}",
+  ) catch {
+    _ => fail("write g_noref")
+  }
+  let (rc1a, out1a) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_g_noref, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-receipt", p_ru_unrel,
+    "--trusted-receipt", p_rw, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--expected-envelope",
+    "discharge:U=" + env_u_unrel, "--expected-envelope",
+    "witness:U=" + env_u_wit, "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
+  ])
+  assert_eq(rc1a, 1)
+  assert_true(out1a.contains("Q11[missing-expected-foreign-contract]:U"))
+
+  // Astra CLI bypass 1b: U omits foreign_contract_ref WITH --expected-foreign-contract U=fc.U + pinned fc.UNRELATED discharge -> MUST FAIL!
+  let (rc1b, out1b) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_g_noref, "--expected-contracts", p_exp,
+    "--expected-foreign-contract", "U=fc.U", "--expected-checker-digest", chk,
+    "--expected-toolchain-digest", tc, "--trusted-receipt", p_rt,
+    "--trusted-receipt", p_ru_unrel, "--trusted-receipt", p_rw,
+    "--trusted-issuer", "mars-ci-backend", "--expected-envelope", "T=" + env_t,
+    "--expected-envelope", "discharge:U=" + env_u_unrel, "--expected-envelope",
+    "witness:U=" + env_u_wit, "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
+  ])
+  assert_eq(rc1b, 1)
+  assert_true(out1b.contains("Q11[foreign-contract-ref-mismatch]:U"))
+  assert_true(
+    out1b.contains("Q11[unverified-foreign-discharge]:U:policy-violation"),
+  )
+
+  // Astra CLI bypass 2a & 2b: Single L3 row T with forged toolchain_digest (tc:sha256:f*64) and checker_digest (e*64) -> MUST FAIL!
+  let rec_t_forged = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=fake_chk,
+    toolchain_digest=fake_tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let p_rt_forged = tmp + "/rt_forged.json"
+  @fs.write_string_to_file(p_rt_forged, rec_t_forged) catch {
+    _ => fail("write rt_forged")
+  }
+  let env_t_forged = @ev.sha256_bytes_hex(@utf8.encode(rec_t_forged))
+  let p_g_single = tmp + "/g_single.json"
+  @fs.write_string_to_file(
+    p_g_single,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\"}]}",
+  ) catch {
+    _ => fail("write g_single")
+  }
+  let (rc2a, out2a) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_g_single, "--expected-contracts",
+    p_exp, "--trusted-receipt", p_rt_forged, "--trusted-issuer",
+    "mars-ci-backend", "--expected-envelope", "T=" + env_t_forged,
+    "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
+  ])
+  assert_eq(rc2a, 1)
+  assert_true(out2a.contains("Q11[untrusted-checker-digest]:T"))
+  assert_true(out2a.contains("Q11[untrusted-toolchain-digest]:T"))
+
+  let (rc2b, out2b) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_g_single, "--expected-contracts",
+    p_exp, "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt_forged, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t_forged, "--soundness-record", p_sr,
+    "--prior-ledger", p_sr, "--expected-prior-head", "genesis", "--repo-root",
+    "../..", "--format", "json",
+  ])
+  assert_eq(rc2b, 1)
+  assert_true(out2b.contains("Q11[untrusted-checker-digest]:T"))
+  assert_true(out2b.contains("Q11[untrusted-toolchain-digest]:T"))
+
+  // Positive CLI control: explicit --expected-foreign-contract U=fc.U + --expected-checker-digest + --expected-toolchain-digest -> PASS!
+  let rec_u_good = @checker.create_q11_foreign_discharge_receipt_v2(
+    row_id="U",
+    foreign_contract_ref="fc.U",
+    evidence_level=@checker.L2,
+    tree_oid=live_tree,
+    backend="easycrypt",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let p_ru_good = tmp + "/ru_good.json"
+  @fs.write_string_to_file(p_ru_good, rec_u_good) catch {
+    _ => fail("write ru_good")
+  }
+  let env_u_good = @ev.sha256_bytes_hex(@utf8.encode(rec_u_good))
+  let p_g_good = tmp + "/g_good.json"
+  @fs.write_string_to_file(
+    p_g_good,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\",\"plain_uses\":[\"U\"]},{\"id\":\"U\",\"closure\":\"owed\",\"is_foreign_contract\":true,\"foreign_contract_ref\":\"fc.U\",\"evidence_level\":\"L2\",\"proposition\":\"limbs < 2^29\"}]}",
+  ) catch {
+    _ => fail("write g_good")
+  }
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_g_good, "--expected-contracts", p_exp,
+    "--expected-foreign-contract", "U=fc.U", "--expected-checker-digest", chk,
+    "--expected-toolchain-digest", tc, "--trusted-receipt", p_rt,
+    "--trusted-receipt", p_ru_good, "--trusted-receipt", p_rw,
+    "--trusted-issuer", "mars-ci-backend", "--expected-envelope", "T=" + env_t,
+    "--expected-envelope", "discharge:U=" + env_u_good, "--expected-envelope",
+    "witness:U=" + env_u_wit, "--soundness-record", p_sr, "--prior-ledger", p_sr,
+    "--expected-prior-head", "genesis", "--repo-root", "../..", "--format",
+    "json",
+  ])
+  if rc_ok != 0 {
+    host_rm_rf(tmp)
+    fail("W3-01 fu CLI positive failed: " + out_ok)
+  }
+  assert_true(out_ok.contains("\"verdict\":\"passed\""))
   host_rm_rf(tmp)
 }
