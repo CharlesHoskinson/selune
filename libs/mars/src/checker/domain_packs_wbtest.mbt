@@ -1204,3 +1204,103 @@ test "W4-07 (Q12-20): domain pack validation rejects AArch64 > L1 and AArch64 re
     Err(e) => fail("expected honest x86_64 L2 + aarch64 L1 jasmin_lanes pack to pass: " + e)
   }
 }
+
+///|
+test "W4-07 r3 (Q12-20): reject targets aarch64 ceiling=L2, rewrite_lanes contradictory enabled=false+rewrite_lane_enabled=true, all level aliases, and non-aarch64 contradictory flags" {
+  // Astra reproducer 1: targets: [{"arch": "aarch64", "ceiling": "L2"}]
+  let bad_ceiling =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "bad-ceiling",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "targets": [
+    #|    { "arch": "aarch64", "ceiling": "L2" }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(bad_ceiling) {
+    Ok(_) => fail("expected targets aarch64 ceiling=L2 to fail Q12-20")
+    Err(e) => assert_true(e.contains("Q12-20[aarch64-level-cap-exceeded]"))
+  }
+
+  // Astra reproducer 2: rewrite_lanes: [{"arch":"aarch64","level":"L1","enabled":false,"rewrite_lane_enabled":true}]
+  let bad_contra_arm64 =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "bad-contra-arm64",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_lane_enabled": true }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(bad_contra_arm64) {
+    Ok(_) =>
+      fail(
+        "expected rewrite_lanes aarch64 enabled=false + rewrite_lane_enabled=true to fail Q12-20",
+      )
+    Err(e) => assert_true(e.contains("Q12-20[aarch64-rewrite-lane-forbidden]"))
+  }
+
+  // All additional level field aliases (max_assurance_level, level_cap, cap, min_level) even with enabled=false
+  let level_alias_cases : Array[String] = [
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"alias-1\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"targets\":[{\"arch\":\"aarch64\",\"max_assurance_level\":\"L2\",\"enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"alias-2\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"lanes\":[{\"arch\":\"aarch64\",\"level_cap\":\"L2\",\"enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"alias-3\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"architectures\":[{\"arch\":\"aarch64\",\"cap\":\"L3\"}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"alias-4\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"stages\":[{\"arch\":\"aarch64\",\"min_level\":\"L2\"}]}",
+  ]
+  for raw in level_alias_cases {
+    match parse_and_validate_domain_pack_json(raw) {
+      Ok(_) => fail("expected aarch64 > L1 alias case to fail Q12-20: " + raw)
+      Err(e) => assert_true(e.contains("Q12-20[aarch64-level-cap-exceeded]"))
+    }
+  }
+
+  // Disabled aarch64 entry with rewrite_enabled=true -> REJECT with Q12-20[aarch64-rewrite-lane-forbidden]
+  let bad_rw_en =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "bad-rw-en",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "jasmin_lanes": [
+    #|    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_enabled": true }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(bad_rw_en) {
+    Ok(_) => fail("expected aarch64 rewrite_enabled=true to fail Q12-20")
+    Err(e) => assert_true(e.contains("Q12-20[aarch64-rewrite-lane-forbidden]"))
+  }
+
+  // Non-AArch64 contradictory flags (enabled=false && rewrite_lane_enabled=true) -> REJECT with Q12-20[contradictory-lane-flags]
+  let bad_contra_x64 =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "bad-contra-x64",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "x86_64", "level": "L1", "enabled": false, "rewrite_lane_enabled": true }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(bad_contra_x64) {
+    Ok(_) => fail("expected x86_64 contradictory flags to fail Q12-20")
+    Err(e) => assert_true(e.contains("Q12-20[contradictory-lane-flags]"))
+  }
+
+  // Non-AArch64 rewrite_lanes enabled=true && rewrite_lane_enabled=false -> REJECT with Q12-20[contradictory-lane-flags]
+  let bad_contra_x64_2 =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "bad-contra-x64-2",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "x86_64", "level": "L1", "enabled": true, "rewrite_lane_enabled": false }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(bad_contra_x64_2) {
+    Ok(_) => fail("expected x86_64 rewrite_lanes enabled=true + rewrite_lane_enabled=false to fail Q12-20")
+    Err(e) => assert_true(e.contains("Q12-20[contradictory-lane-flags]"))
+  }
+}

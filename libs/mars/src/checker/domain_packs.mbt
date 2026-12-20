@@ -1024,52 +1024,63 @@ fn dp_json_str_array(obj : Map[String, Json], key : String) -> Array[String] {
 fn dp_entry_is_aarch64(obj : Map[String, Json]) -> Bool {
   let fields = [
     "arch", "target_arch", "target", "architecture", "name", "gate_id",
-    "stage_id", "lane_id", "id", "description", "backend",
+    "stage_id", "lane_id", "id", "kind", "lane_type", "description", "backend",
   ]
   for f in fields {
     if dp_str_mentions_aarch64(dp_json_str(obj, f)) {
       return true
     }
   }
-  for lane in dp_json_str_array(obj, "compatible_lanes") {
-    if dp_str_mentions_aarch64(lane) {
-      return true
-    }
-  }
-  for arch in dp_json_str_array(obj, "architectures") {
-    if dp_str_mentions_aarch64(arch) {
-      return true
+  for arr_key in ["compatible_lanes", "architectures", "targets", "arches"] {
+    for item in dp_json_str_array(obj, arr_key) {
+      if dp_str_mentions_aarch64(item) {
+        return true
+      }
     }
   }
   false
 }
 
 ///|
-fn dp_entry_defines_rewrite_lane(
-  section : String,
+fn dp_json_opt_bool(
   obj : Map[String, Json],
-) -> Bool {
-  if section == "rewrite_lanes" {
-    match obj.get("enabled") {
-      Some(False) => return false
-      _ => return true
-    }
+  key : String,
+) -> Result[Bool?, String] {
+  match obj.get(key) {
+    None => Ok(None)
+    Some(True) => Ok(Some(true))
+    Some(False) => Ok(Some(false))
+    Some(_) => Err("non-boolean flag '" + key + "'")
   }
-  match obj.get("rewrite_lane_enabled") {
-    Some(True) => return true
-    _ => ()
-  }
+}
+
+///|
+fn dp_entry_has_rewrite_lane_truthy(obj : Map[String, Json]) -> Bool {
   match obj.get("rewrite_lane") {
-    Some(True) => return true
-    Some(Object(_)) => return true
+    Some(True) => true
+    Some(Object(_)) => true
     Some(String(s)) => {
       let low = s.trim().to_owned().to_lower()
-      if low != "" && low != "none" && low != "false" {
-        return true
-      }
+      low != "" && low != "none" && low != "false"
     }
-    _ => ()
+    _ => false
   }
+}
+
+///|
+fn dp_entry_has_rewrite_lane_falsy(obj : Map[String, Json]) -> Bool {
+  match obj.get("rewrite_lane") {
+    Some(False) => true
+    Some(String(s)) => {
+      let low = s.trim().to_owned().to_lower()
+      low == "none" || low == "false"
+    }
+    _ => false
+  }
+}
+
+///|
+fn dp_entry_names_rewrite_lane(obj : Map[String, Json]) -> Bool {
   let rw_fields = [
     "lane_id", "id", "kind", "lane_type", "backend", "lane_kind", "name",
     "gate_id", "stage_id",
@@ -1088,9 +1099,49 @@ fn dp_entry_defines_rewrite_lane(
 }
 
 ///|
+fn dp_entry_check_rewrite_flags(
+  section : String,
+  obj : Map[String, Json],
+) -> Result[(Bool, Bool), String] {
+  // Returns (contradictory, defines_rewrite_lane)
+  let enabled_val = match dp_json_opt_bool(obj, "enabled") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let rw_lane_en = match dp_json_opt_bool(obj, "rewrite_lane_enabled") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let rw_en = match dp_json_opt_bool(obj, "rewrite_enabled") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let rw_lane_true = dp_entry_has_rewrite_lane_truthy(obj)
+  let rw_lane_false = dp_entry_has_rewrite_lane_falsy(obj)
+  let any_rw_true = rw_lane_en == Some(true) ||
+    rw_en == Some(true) ||
+    rw_lane_true
+  let any_rw_false = rw_lane_en == Some(false) ||
+    rw_en == Some(false) ||
+    rw_lane_false
+  let contradictory = (enabled_val == Some(false) && any_rw_true) ||
+    (section == "rewrite_lanes" && enabled_val == Some(true) && any_rw_false) ||
+    (rw_lane_en == Some(true) && rw_en == Some(false)) ||
+    (rw_lane_en == Some(false) && rw_en == Some(true))
+  let names_rw = dp_entry_names_rewrite_lane(obj)
+  let defines_rw = contradictory ||
+    any_rw_true ||
+    names_rw ||
+    (section == "rewrite_lanes" && enabled_val != Some(false))
+  Ok((contradictory, defines_rw))
+}
+
+///|
 fn dp_entry_max_level_rank(obj : Map[String, Json]) -> Result[Int, String] {
   let level_fields = [
-    "level", "lattice_floor", "max_level", "evidence_ceiling", "assurance_level",
+    "level", "lattice_floor", "max_level", "evidence_ceiling",
+    "assurance_level", "max_assurance_level", "ceiling", "level_cap", "cap",
+    "min_level",
   ]
   let mut found = false
   let mut max_rank = 0
@@ -1149,11 +1200,37 @@ fn dp_validate_q12_20_aarch64_policy(
           match items[i] {
             Object(obj) => {
               let is_arm64 = dp_entry_is_aarch64(obj)
+              let lbl = dp_entry_label(section, i, obj)
+              let (contradictory, defines_rw) = match
+                dp_entry_check_rewrite_flags(section, obj) {
+                Ok(v) => v
+                Err(fe) =>
+                  return Err(
+                    (if is_arm64 {
+                      "Q12-20[aarch64-rewrite-lane-forbidden]: domain pack '"
+                    } else {
+                      "Q12-20[contradictory-lane-flags]: domain pack '"
+                    }) +
+                    pack_name +
+                    "' entry " +
+                    lbl +
+                    ": " +
+                    fe,
+                  )
+              }
               if !is_arm64 {
+                if contradictory {
+                  return Err(
+                    "Q12-20[contradictory-lane-flags]: domain pack '" +
+                    pack_name +
+                    "' entry " +
+                    lbl +
+                    " declares contradictory enabled/rewrite lane flags",
+                  )
+                }
                 continue
               }
               aarch64_checked = aarch64_checked + 1
-              let lbl = dp_entry_label(section, i, obj)
               match dp_entry_max_level_rank(obj) {
                 Err(le) =>
                   return Err(
@@ -1177,13 +1254,13 @@ fn dp_validate_q12_20_aarch64_policy(
                     )
                   }
               }
-              if dp_entry_defines_rewrite_lane(section, obj) {
+              if defines_rw {
                 return Err(
                   "Q12-20[aarch64-rewrite-lane-forbidden]: domain pack '" +
                   pack_name +
                   "' entry " +
                   lbl +
-                  " defines or enables a forbidden AArch64 rewrite lane",
+                  " defines, enables, or declares contradictory flags for a forbidden AArch64 rewrite lane",
                 )
               }
             }

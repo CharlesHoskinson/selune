@@ -1007,3 +1007,72 @@ test "W4-07 CLI (Q12-20): mars1 validate-pack rejects AArch64 L2 evidence kind a
   assert_true(out_ok.contains("\"ok\":true"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W4-07 r3 CLI (Q12-20): mars1 validate-pack rejects Astra reproducers on mutated real crypto-domain-pack.json" {
+  let tmp = match host_mkdtemp("mars-w407-r3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let mt_pack = "../silverfire_mt/crypto-domain-pack.json"
+  let mt_raw = @fs.read_file_to_string(mt_pack) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("read mt_pack failed")
+    }
+  }
+  let parsed_root = match (@json.parse(mt_raw) catch { _ => Json::null() }) {
+    Object(m) => m
+    _ => {
+      host_rm_rf(tmp)
+      fail("crypto-domain-pack.json root must be object")
+    }
+  }
+
+  // Astra reproducer 1: add targets: [{"arch": "aarch64", "ceiling": "L2"}] to real crypto-domain-pack.json
+  let mut_map_1 : Map[String, Json] = Map([])
+  for kv in parsed_root {
+    let (k, v) = kv
+    mut_map_1[k] = v
+  }
+  mut_map_1["targets"] = Json::array([
+    Json::object({
+      "arch": Json::string("aarch64"),
+      "ceiling": Json::string("L2"),
+    }),
+  ])
+  let path_1 = tmp + "/crypto_targets_ceiling_l2.json"
+  @fs.write_string_to_file(path_1, Json::object(mut_map_1).stringify()) catch {
+    _ => ()
+  }
+  let (rc_1, out_1) = exec_mars_inproc([
+    "mars1", "validate-pack", path_1, "--format", "json",
+  ])
+  assert_true(rc_1 != 0)
+  assert_true(out_1.contains("Q12-20[aarch64-level-cap-exceeded]"))
+
+  // Astra reproducer 2: add rewrite_lanes: [{"arch":"aarch64","level":"L1","enabled":false,"rewrite_lane_enabled":true}] to real crypto-domain-pack.json
+  let mut_map_2 : Map[String, Json] = Map([])
+  for kv in parsed_root {
+    let (k, v) = kv
+    mut_map_2[k] = v
+  }
+  mut_map_2["rewrite_lanes"] = Json::array([
+    Json::object({
+      "arch": Json::string("aarch64"),
+      "level": Json::string("L1"),
+      "enabled": Json::boolean(false),
+      "rewrite_lane_enabled": Json::boolean(true),
+    }),
+  ])
+  let path_2 = tmp + "/crypto_rewrite_lanes_contra.json"
+  @fs.write_string_to_file(path_2, Json::object(mut_map_2).stringify()) catch {
+    _ => ()
+  }
+  let (rc_2, out_2) = exec_mars_inproc([
+    "mars1", "validate-pack", path_2, "--format", "json",
+  ])
+  assert_true(rc_2 != 0)
+  assert_true(out_2.contains("Q12-20[aarch64-rewrite-lane-forbidden]"))
+  host_rm_rf(tmp)
+}
