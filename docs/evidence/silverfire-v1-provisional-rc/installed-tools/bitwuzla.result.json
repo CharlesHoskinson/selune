@@ -5,6 +5,12 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "bitwuzla",
+  "executable_path": "/home/charl/.cache/selune-candidates/bitwuzla-0.11.1/Bitwuzla-Linux-x86_64-static/bin/bitwuzla",
+  "executable_sha256": "050b8eaa325a867150b0f0a357aa8c18f38e6dc379862bcc9c05e1aa53cc7e33",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "pinned_verified",
+  "verified_pinned_execution": false,
+  "q05_detail": "binary sha256 matches lock pin, but Q05 lock resolution rejected lock: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "bitwuzla",
     "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2"
@@ -18,8 +24,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "proved",
+  "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "unsat",
-  "record_sha256": "337ddebfcc45b69a52a8f8aba8b87011b11478797afef23908b9fde0cb781956"
+  "record_sha256": "aa2a1f249cbc11daaae42c888698641b017ff2da0131cb348abb185d3fa6c947"
 }

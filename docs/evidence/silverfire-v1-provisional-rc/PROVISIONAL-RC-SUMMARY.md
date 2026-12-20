@@ -7,7 +7,7 @@
 - **Base Integration Commit:** `78936de62496f8d203a2e276a3dfd8d76f61160e`
 - **Base Integration Tree:** `1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272`
 - **Evidence Scope:** `scoped_to_commit=78936de62496f8d203a2e276a3dfd8d76f61160e`, `scoped_to_tree=1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272`, `post_scope_commits_excluded=true`, `dirty_count=0`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 95de6c5cdc77f57a6f0fa8bd0bf7eea82b0868a58f35f82b6f657becddd1387f`)
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 0ecd967e1da3f723abb27b528ce4b5384b612a2a008dddda19e0fb8fac615e74`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 
@@ -81,7 +81,10 @@ Repo-wide `./bin/selune hygiene` is recorded honestly as **`failed`** solely bec
 
 ## 3. Tool Inventory Status
 
-- **Installed Tools (10/10, `release_credit: false`, bound `silverfire-tool-result-record/1` records under `docs/evidence/silverfire-v1-provisional-rc/installed-tools/<tool>.result.json` with SHA-256 pinning):** `moon-prove` (`proved`), `quint` (`passed`), `lean4` (`proved`), `mars` (`passed`), `drwatt` (`passed`), `openspec` (`passed`), `z3` (`proved`), `cvc5` (`proved`), `bitwuzla` (`proved`), `cbmc` (`passed`). Generated live via `docs/coordinator/silverfire-v1-provisional-rc/generate_tool_records.mjs`.
+- **Installed Tools (10/10, `release_credit: false`, bound `silverfire-tool-result-record/1` records under `docs/evidence/silverfire-v1-provisional-rc/installed-tools/<tool>.result.json` with complete `input_files` and Q05 executable SHA-256 identity binding):**
+  - **Binary SHA-256 matches frozen `toolchain.lock` (`lock_pin_status: "pinned_verified"`, `verified_pinned_execution: false`, `verdict: "unsupported"` pending Q03-03 `[reader_conformance.drwatt]` in frozen `toolchain.lock`, 5/10):** `drwatt` (`7b88abcc17e7...`), `z3` (`22c543de90fc...`), `cvc5` (`f8ddc08a292b...`), `bitwuzla` (`050b8eaa325a...`), `cbmc` (`a62af25d2742...`).
+  - **Unpinned provisional observations (`lock_pin_status: "unpinned_provisional"`, `verified_pinned_execution: false`, `verdict: "unsupported"`, `release_credit: false`, 5/10 — NOT credited as verified pinned execution against frozen `toolchain.lock`):** `moon-prove` (`moon` `82b2248c851c...`), `quint` (`4e8e20625162...`), `lean4` (`elan` `e0f4b30b29c5...`), `mars` (content-bound `mars1` built by unpinned `moon`), `openspec` (`ca136f0e9fd4...`).
+  - Generated live via `docs/coordinator/silverfire-v1-provisional-rc/generate_tool_records.mjs`. Live `--verify` against frozen `toolchain.lock` fails closed (`rc=1`, `T17_TOOL_BINARY_UNPINNED` + `T17_TOOLCHAIN_LOCK_Q05_REJECTED`); positive Q05 fixture verification passes 10/10 with a pinned scratch lock (`--lock <path>`).
 - **Uninstalled / `NEEDS-RUN` Held Tools (7/7, zero credit):** `apalache`, `jasminc`, `jasmin-ct`, `jasmin2ec`, `easycrypt`, `binsec`, `why3` (`installed: false`, `status: "NEEDS-RUN"`, `release_credit: false`, `verdict: "unsupported"`). Under `T-OWN-02-jasmin-recheck-compute`: `jasminc`, `jasmin-ct`, `jasmin2ec`, `easycrypt`; under `T18-release-credit-gate`: `apalache`, `binsec`, `why3`.
 
 ---
@@ -103,6 +106,7 @@ Repo-wide `./bin/selune hygiene` is recorded honestly as **`failed`** solely bec
 1. **`OWN-FROZEN-SPEC-01`:** Authorize thawing `spec/SILVERFIRE.mars` to add the Q14-19 versioned TrustCatalog `import ... sha256 "..."` required to clear `MARS-E091`.
 2. **`OWN-LEGACY-MARS-02`:** Decide disposition of the 20 pre-existing non-Silverfire Selune `.mars` ledgers failing repo-wide `hygiene` under Wave 2–4 Q10-10/Q14-20 checker rules.
 3. **`OWN-STALE-BRANCHES-03`:** Decide disposal of unmerged local Silverfire branches `sf-v1/cell-engine` (`af0e2d06f2582905226ee7e8cf59d07f1cd6748e`, 2 commits ahead) and `sf-v1/w3-t11-parked` (`1fd6a6f68b58271e028faa2079a887f4e19d0c90`, 1 commit ahead), which `git branch -d` refuses (`-D` forbidden).
+4. **`OWN-FROZEN-LOCK-PINS-04`:** Authorize thawing frozen `toolchain.lock` to add active-architecture `linux-x86_64` binary SHA-256 pins for `moon` (`82b2248c851c1ed56862c022da0c73a6addd11b1c5738552574ad759baf12164`), `quint`, `elan`, and `openspec`, and to add the Q03-03 `[reader_conformance.drwatt]` conformance record required by `libs/toolchain` Q05 lock resolution. Until then, real-tree `--verify` fails closed with `T17_TOOL_BINARY_UNPINNED` and `T17_TOOLCHAIN_LOCK_Q05_REJECTED`, and unpinned tool observations receive zero verified execution credit.
 
 ---
 

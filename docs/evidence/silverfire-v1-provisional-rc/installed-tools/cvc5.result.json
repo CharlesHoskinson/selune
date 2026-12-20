@@ -5,6 +5,12 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "cvc5",
+  "executable_path": "/home/charl/.cache/selune-candidates/cvc5-1.5.0/cvc5-Linux-x86_64-static/bin/cvc5",
+  "executable_sha256": "f8ddc08a292b0d21ff0ec68371c742c14abe09df3a118ba913ec7e47459b602c",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "pinned_verified",
+  "verified_pinned_execution": false,
+  "q05_detail": "binary sha256 matches lock pin, but Q05 lock resolution rejected lock: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "cvc5",
     "--lang",
@@ -20,8 +26,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "proved",
+  "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "unsat",
-  "record_sha256": "6a6083a8e4625d1c4eda56463105c0d0a117fc78ee56f0590f115ec1f125668e"
+  "record_sha256": "7daae3443d6183115c8e830e2fb688f8e4599019aec03487c00d27e5bdaee5f7"
 }

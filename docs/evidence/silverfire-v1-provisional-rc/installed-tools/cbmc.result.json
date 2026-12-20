@@ -5,6 +5,12 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "cbmc",
+  "executable_path": "/home/charl/.local/share/silverfire-audit/toolchains/cbmc-6.11.0/usr/bin/cbmc",
+  "executable_sha256": "a62af25d27425610608221d79c202f993efe1d5a85cece186119bec196382995",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "pinned_verified",
+  "verified_pinned_execution": false,
+  "q05_detail": "binary sha256 matches lock pin, but Q05 lock resolution rejected lock: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "cbmc",
     "--bitwuzla",
@@ -23,8 +29,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "passed",
+  "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "** 0 of 75 failed (1 iterations) | VERIFICATION SUCCESSFUL",
-  "record_sha256": "37d062b32232826c3edef285fdc68d87db23c79833c4ba5d0314e04c74b14a59"
+  "record_sha256": "14cba34c7173450e71783bda24df00bee8769166ff0d9a49ad0f7c95531cfb11"
 }

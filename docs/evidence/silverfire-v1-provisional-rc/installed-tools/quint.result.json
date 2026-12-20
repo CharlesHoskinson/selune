@@ -5,6 +5,12 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "quint",
+  "executable_path": "/home/charl/.local/share/silverfire-audit/toolchains/quint-0.35.0/lib/node_modules/@informalsystems/quint/dist/src/cli.js",
+  "executable_sha256": "4e8e20625162401e2934d8c7e8789a53c057fb578a8f0f47d2883a5e44b4d009",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "unpinned_provisional",
+  "verified_pinned_execution": false,
+  "q05_detail": "no active-arch sha256 pin for 'quint' in lock; lock resolution detail: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "quint",
     "run",
@@ -25,8 +31,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "passed",
+  "verdict": "unsupported",
   "release_credit": false,
-  "output_excerpt": "[ok] No violation found (111ms at 1802 traces/second).",
-  "record_sha256": "8a83050d4a8a36d62ed8c3a064a4317b7321d758e68a904635b74b0f8daf8c82"
+  "output_excerpt": "[ok] No violation found (81ms at 2469 traces/second).",
+  "record_sha256": "215d583fe511fc5ac658da78beadffb1e2752e303cf47e3494f4aad942ff3812"
 }

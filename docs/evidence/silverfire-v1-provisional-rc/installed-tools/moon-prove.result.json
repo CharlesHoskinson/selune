@@ -5,6 +5,12 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "moon",
+  "executable_path": "/home/charl/.moon/bin/moon",
+  "executable_sha256": "82b2248c851c1ed56862c022da0c73a6addd11b1c5738552574ad759baf12164",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "unpinned_provisional",
+  "verified_pinned_execution": false,
+  "q05_detail": "no active-arch sha256 pin for 'moon' in lock; lock resolution detail: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "moon",
     "-C",
@@ -15,7 +21,7 @@
     "--jobs",
     "4",
     "--target-dir",
-    "/tmp/sf-t17-tool-records-XscZuR/moon-prove-target",
+    "/tmp/sf-t17-tool-records-W9QOzM/moon-prove-target",
     "checksum.mbt"
   ],
   "input_path": "examples/silverfire-noncrypto/checksum.mbt",
@@ -59,8 +65,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "proved",
+  "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "Succeeded: 6 goals proved",
-  "record_sha256": "72f91b43282c955a4cf59991c13148ce55f1439456e1d7539fb3ff67cd4c0c02"
+  "record_sha256": "43cd83d904e8e2fff605cb572f78ef80fcb885c2f5195c9eba7a20ce3f6ee7f0"
 }

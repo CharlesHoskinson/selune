@@ -5,6 +5,12 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "z3",
+  "executable_path": "/home/charl/.cache/selune-candidates/z3-5.5.0/z3-5.5.0-x64-glibc-2.43/bin/z3",
+  "executable_sha256": "22c543de90fc2b0b46f41677bd06e1c1404ea3ba844b3e8c3f4c18eecd5434c9",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "pinned_verified",
+  "verified_pinned_execution": false,
+  "q05_detail": "binary sha256 matches lock pin, but Q05 lock resolution rejected lock: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "z3",
     "-smt2",
@@ -19,8 +25,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "proved",
+  "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "unsat",
-  "record_sha256": "b13ef19c253f68f4acbe3bf43fa8c36ba758410105307213e46bb033fb1106c1"
+  "record_sha256": "719de07dd78d63c30a114481dfc78a50321626c4a48a5a29a75896ba2062254f"
 }

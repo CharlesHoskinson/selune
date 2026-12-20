@@ -5,6 +5,14 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "mars1",
+  "executable_path": "content-bound:libs/mars/cmd",
+  "executable_sha256": "63df27311ac60f971398a32abb92c52a4b64dad1ca6e38cc9aba1813d5cf4a40",
+  "builder_executable_path": "/home/charl/.moon/bin/moon",
+  "builder_executable_sha256": "82b2248c851c1ed56862c022da0c73a6addd11b1c5738552574ad759baf12164",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "unpinned_provisional",
+  "verified_pinned_execution": false,
+  "q05_detail": "no active-arch sha256 pin for 'mars1' in lock; lock resolution detail: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "mars1",
     "check",
@@ -24,8 +32,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "passed",
+  "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "OK module=SilverfireNonCrypto rows=5 diagnostics=0 stale_sources=0",
-  "record_sha256": "5e0e1fcdd20fffec496bbab3dde5c48545d08cb5389243a04911260b0265d168"
+  "record_sha256": "298d88eaf5bd02cbcce9b8494ece6e3058cd2f100e907b67e2f1dd2e1dd72dbc"
 }

@@ -5,6 +5,12 @@
   "base_integration_commit": "78936de62496f8d203a2e276a3dfd8d76f61160e",
   "base_integration_tree": "1c3ffaabb8d56e773cf174ffe6e93fe3e9d45272",
   "executable": "drwatt",
+  "executable_path": "/home/charl/tools/software-factory/tools/drwatt/drwatt",
+  "executable_sha256": "7b88abcc17e7befe2ed2629a72104d4102a30d2091d0b1514f89d457c16d2dce",
+  "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
+  "lock_pin_status": "pinned_verified",
+  "verified_pinned_execution": false,
+  "q05_detail": "binary sha256 matches lock pin, but Q05 lock resolution rejected lock: reader conformance rejected for 'drwatt': missing verified reader conformance record for 'drwatt' (linux-x86_64) bound to published EARS vectors corpus",
   "command": [
     "drwatt",
     "--root",
@@ -88,8 +94,8 @@
     }
   ],
   "exit_code": 0,
-  "verdict": "passed",
+  "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "Validated 333 requirements.",
-  "record_sha256": "a7bc7a3ae3b92e223b2f08a721c81897b93394a50cc6e92169492595f29a0455"
+  "record_sha256": "21a2c6a6887f1d2fa5a0954b7649bef4064371d36a456f459bd25b1cabadb0da"
 }
