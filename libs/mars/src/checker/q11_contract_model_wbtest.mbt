@@ -1984,3 +1984,124 @@ test "W3-01 r3: reject smoke/test/passed discharge, foreign_contract_ref mismatc
   })
   assert_eq(res_ok.verdict, Passed)
 }
+
+///|
+test "W3-02 r3: exact BigInt arithmetic prevents Int64 overflow in item witness, joint GIVEN witness, JSON witness, and DoS guards" {
+  // 1. Direct evaluator checks: zero wraparound on Int64::MAX + 1, Int64::MAX + 1 arithmetic, 2^63, and -Int64::MIN
+  assert_eq(
+    eval_q11_witness_proposition("x < 3", "x = 9223372036854775808"),
+    Ok(false),
+  )
+  assert_eq(
+    eval_q11_witness_proposition("x < 3", "{\"x\": 9223372036854775808}"),
+    Ok(false),
+  )
+  assert_eq(
+    eval_q11_witness_proposition("x + 1 < 0", "x = 9223372036854775807"),
+    Ok(false),
+  )
+  assert_eq(
+    eval_q11_witness_proposition("2^63 < 0", "x = 0"),
+    Ok(false),
+  )
+  assert_eq(
+    eval_q11_witness_proposition("x == 2^63", "x = 9223372036854775808"),
+    Ok(true),
+  )
+  assert_eq(
+    eval_q11_witness_proposition("-x < 0", "x = -9223372036854775808"),
+    Ok(false),
+  )
+  assert_eq(
+    eval_q11_witness_proposition("-x > 0", "x = -9223372036854775808"),
+    Ok(true),
+  )
+  assert_eq(
+    eval_q11_witness_proposition("x * x > 0", "x = 9223372036854775807"),
+    Ok(true),
+  )
+  // DoS guards: >128 digit literal, exponent > 1024, negative exponent -> Err
+  let huge_digits = "1" + "0".repeat(128)
+  assert_true(eval_q11_witness_proposition("x > 0", "x = " + huge_digits) is Err(_))
+  assert_true(eval_q11_witness_proposition("2^1025 > 0", "x = 0") is Err(_))
+  assert_true(eval_q11_witness_proposition("2^-1 > 0", "x = 0") is Err(_))
+
+  // 2. Item witness checks through check_item_witness for all 3 overflow vectors
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "witness"],
+    host: "tyr",
+  }
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = "tc:sha256:" + chk
+
+  let item_cases : Array[(String, String)] = [
+    ("x < 3", "x = 9223372036854775808"),
+    ("x + 1 < 0", "x = 9223372036854775807"),
+    ("-x < 0", "x = -9223372036854775808"),
+  ]
+  for pair in item_cases {
+    let (prop, val) = pair
+    let wit_json = create_q11_witness_receipt_v2(
+      row_id="U",
+      witness_kind=Q11_WITNESS_KIND_ITEM,
+      provenance=FormalInhabitation,
+      concrete_value=val,
+      item_kind=Some(ForeignContractItem),
+      proposition=prop,
+      tree_oid=q11_t_tree,
+      backend="easycrypt",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      issuer~,
+      receipt_provenance=prov,
+    ).unwrap().to_canonical_json()
+    let wres = check_item_witness(
+      {
+        row_id: "U",
+        item_kind: ForeignContractItem,
+        states_program_value_prop: true,
+        proposition: prop,
+        witness_receipt_json: Some(wit_json),
+      },
+      expected_tree=q11_t_tree,
+    )
+    assert_false(wres.ok)
+    assert_eq(wres.rejection_code, "witness-proposition-unsatisfied")
+  }
+
+  // 3. Joint-GIVEN witness checks through check_row_joint_given_witness for all 3 overflow vectors
+  for pair in item_cases {
+    let (prop, val) = pair
+    let jw_json = create_q11_witness_receipt_v2(
+      row_id="T",
+      witness_kind=Q11_WITNESS_KIND_JOINT_GIVEN,
+      provenance=FormalInhabitation,
+      concrete_value=val,
+      covered_premises=["G1"],
+      premise_propositions=[("G1", prop)],
+      tree_oid=q11_t_tree,
+      backend="lean",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      issuer~,
+      receipt_provenance=prov,
+    ).unwrap().to_canonical_json()
+    let jres = check_row_joint_given_witness(
+      row_id="T",
+      given_premises=["G1"],
+      premise_propositions=[("G1", prop)],
+      joint_witness_receipt_json=Some(jw_json),
+      expected_tree=q11_t_tree,
+    )
+    assert_false(jres.ok)
+    assert_eq(jres.rejection_code, "joint-witness-inconsistent")
+  }
+}

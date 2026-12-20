@@ -331,17 +331,17 @@ pub fn WitnessItemKind::parse(raw : String) -> WitnessItemKind? {
 /// evaluation (`W3-02`, `Q11-01`..`Q11-06`).
 #derive(Eq)
 priv enum Q11WitnessVal {
-  WInt(Int64)
+  WInt(@bigint.BigInt)
   WBool(Bool)
   WStr(String)
-  WIntArray(Array[Int64])
+  WIntArray(Array[@bigint.BigInt])
 }
 
 ///|
 #derive(Eq)
 priv enum Q11ExprTok {
   TIdent(String)
-  TInt(Int64)
+  TInt(@bigint.BigInt)
   TStr(String)
   TBool(Bool)
   TAnd
@@ -391,7 +391,9 @@ fn q11_is_ident_cont_cu(cu : Int) -> Bool {
 }
 
 ///|
-fn q11_parse_int64_str(raw : String) -> Result[Int64, String] {
+/// Parse an exact arbitrary-precision decimal integer (`W3-02`), rejecting
+/// non-digits and decimal literals exceeding 128 digits (DoS guard).
+fn q11_parse_bigint_str(raw : String) -> Result[@bigint.BigInt, String] {
   let s = q11_trim(raw)
   if s == "" {
     return Err("empty-integer")
@@ -407,40 +409,82 @@ fn q11_parse_int64_str(raw : String) -> Result[Int64, String] {
   if idx >= s.length() {
     return Err("invalid-integer:" + raw)
   }
-  let mut acc : Int64 = 0
+  let digit_count = s.length() - idx
+  if digit_count > 128 {
+    return Err("integer-literal-too-long:" + raw)
+  }
+  let ten = @bigint.BigInt::from_int(10)
+  let mut acc = @bigint.BigInt::from_int(0)
   while idx < s.length() {
     let cu = s.code_unit_at(idx).to_int()
     if !q11_is_digit_cu(cu) {
       return Err("invalid-integer:" + raw)
     }
-    let d = (cu - 0x30).to_int64()
-    if acc > 922337203685477580L {
-      return Err("integer-overflow:" + raw)
-    }
-    acc = acc * 10L + d
+    let d = @bigint.BigInt::from_int(cu - 0x30)
+    acc = acc * ten + d
     idx = idx + 1
   }
   Ok(if neg { -acc } else { acc })
 }
 
 ///|
-fn q11_pow_int64(base : Int64, exp : Int64) -> Result[Int64, String] {
-  if exp < 0L || exp > 62L {
+/// Exact arbitrary-precision integer exponentiation (`W3-02`) with DoS guards:
+/// rejects negative exponents, exponents > 1024, and results exceeding 16384 bits.
+fn q11_pow_bigint(
+  base : @bigint.BigInt,
+  exp : @bigint.BigInt,
+) -> Result[@bigint.BigInt, String] {
+  let zero = @bigint.BigInt::from_int(0)
+  let max_exp = @bigint.BigInt::from_int(1024)
+  if exp < zero {
+    return Err("negative-exponent")
+  }
+  if exp > max_exp {
     return Err("exponent-out-of-range")
   }
-  let mut res : Int64 = 1L
+  let e_int = exp.to_int()
+  let one = @bigint.BigInt::from_int(1)
+  let neg_one = @bigint.BigInt::from_int(-1)
+  if base != zero && base != one && base != neg_one {
+    let est_bits = base.bit_length().to_int64() * e_int.to_int64()
+    if est_bits > 16384L {
+      return Err("power-result-too-large")
+    }
+  }
+  let mut res = one
   let mut b = base
-  let mut e = exp
-  while e > 0L {
-    if e % 2L == 1L {
+  let mut e = e_int
+  while e > 0 {
+    if e % 2 == 1 {
       res = res * b
     }
-    e = e / 2L
-    if e > 0L {
+    e = e / 2
+    if e > 0 {
       b = b * b
     }
   }
   Ok(res)
+}
+
+///|
+fn q11_parse_json_bigint(
+  n : Double,
+  repr : String?,
+  key : String,
+) -> Result[@bigint.BigInt, String] {
+  match repr {
+    Some(rs) => q11_parse_bigint_str(rs)
+    None => {
+      if n < -9007199254740991.0 || n > 9007199254740991.0 {
+        return Err("unsafe-json-number:" + key)
+      }
+      let i64 = n.to_int64()
+      if i64.to_double() != n {
+        return Err("non-integer-number:" + key)
+      }
+      Ok(@bigint.BigInt::from_int64(i64))
+    }
+  }
 }
 
 ///|
@@ -460,10 +504,10 @@ fn q11_parse_val_literal(raw : String) -> Result[Q11WitnessVal, String] {
   }
   if s.has_prefix("[") && s.has_suffix("]") {
     let inner = q11_trim(s[1:s.length() - 1].to_owned())
-    let arr : Array[Int64] = []
+    let arr : Array[@bigint.BigInt] = []
     if inner != "" {
       for part in inner.split(",") {
-        match q11_parse_int64_str(part.to_owned()) {
+        match q11_parse_bigint_str(part.to_owned()) {
           Ok(v) => arr.push(v)
           Err(e) => return Err(e)
         }
@@ -474,9 +518,12 @@ fn q11_parse_val_literal(raw : String) -> Result[Q11WitnessVal, String] {
   match s.split_once("^") {
     Some((lhs, rhs)) =>
       match
-        (q11_parse_int64_str(lhs.to_owned()), q11_parse_int64_str(rhs.to_owned())) {
+        (
+          q11_parse_bigint_str(lhs.to_owned()),
+          q11_parse_bigint_str(rhs.to_owned()),
+        ) {
         (Ok(b), Ok(e)) =>
-          match q11_pow_int64(b, e) {
+          match q11_pow_bigint(b, e) {
             Ok(v) => return Ok(WInt(v))
             Err(err) => return Err(err)
           }
@@ -484,7 +531,7 @@ fn q11_parse_val_literal(raw : String) -> Result[Q11WitnessVal, String] {
       }
     None => ()
   }
-  match q11_parse_int64_str(s) {
+  match q11_parse_bigint_str(s) {
     Ok(v) => Ok(WInt(v))
     Err(e) => Err(e)
   }
@@ -621,27 +668,23 @@ fn q11_parse_witness_assignment(
       Some(Object(m)) => {
         for k, v in m {
           let wv = match v {
-            Number(n, ..) => {
-              let i64 = n.to_int64()
-              if i64.to_double() != n {
-                return Err("non-integer-number:" + k)
+            Number(n, repr~) =>
+              match q11_parse_json_bigint(n, repr, k) {
+                Ok(bi) => WInt(bi)
+                Err(e) => return Err(e)
               }
-              WInt(i64)
-            }
             True => WBool(true)
             False => WBool(false)
             String(sv) => WStr(sv)
             Array(xs) => {
-              let arr : Array[Int64] = []
+              let arr : Array[@bigint.BigInt] = []
               for x in xs {
                 match x {
-                  Number(n, ..) => {
-                    let i64 = n.to_int64()
-                    if i64.to_double() != n {
-                      return Err("non-integer-array-item:" + k)
+                  Number(n, repr~) =>
+                    match q11_parse_json_bigint(n, repr, k) {
+                      Ok(bi) => arr.push(bi)
+                      Err(e) => return Err(e)
                     }
-                    arr.push(i64)
-                  }
                   _ => return Err("unsupported-array-item:" + k)
                 }
               }
@@ -833,7 +876,7 @@ fn q11_tokenize_prop(raw : String) -> Result[Array[Q11ExprTok], String] {
       while i < n && q11_is_digit_cu(raw.code_unit_at(i).to_int()) {
         i = i + 1
       }
-      match q11_parse_int64_str(raw[start:i].to_owned()) {
+      match q11_parse_bigint_str(raw[start:i].to_owned()) {
         Ok(v) => toks.push(TInt(v))
         Err(e) => return Err(e)
       }
@@ -894,7 +937,7 @@ fn q11_expect_bool(v : Q11WitnessVal) -> Result[Bool, String] {
 }
 
 ///|
-fn q11_expect_int(v : Q11WitnessVal) -> Result[Int64, String] {
+fn q11_expect_int(v : Q11WitnessVal) -> Result[@bigint.BigInt, String] {
   match v {
     WInt(n) => Ok(n)
     _ => Err("expected-int")
@@ -965,7 +1008,7 @@ fn Q11PropParser::parse_atom(
     }
     TLBracket => {
       ignore(self.bump())
-      let arr : Array[Int64] = []
+      let arr : Array[@bigint.BigInt] = []
       if self.peek() != TRBracket {
         while true {
           let elem = match self.parse_add() {
@@ -1003,8 +1046,8 @@ fn Q11PropParser::parse_atom(
         }
         ignore(self.bump())
         match inner {
-          WIntArray(xs) => Ok(WInt(xs.length().to_int64()))
-          WStr(s) => Ok(WInt(s.length().to_int64()))
+          WIntArray(xs) => Ok(WInt(@bigint.BigInt::from_int(xs.length())))
+          WStr(s) => Ok(WInt(@bigint.BigInt::from_int(s.length())))
           _ => Err("len-unsupported-type")
         }
       } else {
@@ -1053,7 +1096,7 @@ fn Q11PropParser::parse_pow(
     }
     match (q11_expect_int(base), q11_expect_int(exp)) {
       (Ok(b), Ok(e)) =>
-        match q11_pow_int64(b, e) {
+        match q11_pow_bigint(b, e) {
           Ok(r) => Ok(WInt(r))
           Err(err) => Err(err)
         }
@@ -1085,13 +1128,13 @@ fn Q11PropParser::parse_mul(
         match op {
           TStar => acc = WInt(a * b)
           TSlash =>
-            if b == 0L {
+            if b.is_zero() {
               return Err("div-by-zero")
             } else {
               acc = WInt(a / b)
             }
           TPercent =>
-            if b == 0L {
+            if b.is_zero() {
               return Err("mod-by-zero")
             } else {
               acc = WInt(a % b)

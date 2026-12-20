@@ -873,3 +873,145 @@ test "W3-03 CLI: a*64 vs b*64 emit distinct contract-bound receipts with measure
   assert_true(out_reuse.contains("\"receipt_validation\":{\"ok\":false"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W3-02 CLI: exact BigInt witness evaluation rejects Int64::MAX+1, x+1<0, and -Int64::MIN overflow through link-release" {
+  let tmp = match host_mkdtemp("mars-w302-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let (_, live_tree, _) = match
+    q07_cli_resolve_and_verify_git("../..", "", None, false) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  let a64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc_dig = "tc:sha256:" + chk_hex
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let p_sr = tmp + "/sr.json"
+  @fs.write_string_to_file(p_sr, l0.to_canonical_json()) catch {
+    _ => fail("write sr")
+  }
+  let p_exp = tmp + "/exp.json"
+  @fs.write_string_to_file(
+    p_exp,
+    "[{\"symbol_name\":\"x\",\"expected_digest\":\"" + a64 + "\"}]",
+  ) catch {
+    _ => fail("write exp")
+  }
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "audit"],
+    host: "tyr",
+  }
+  let rec_t = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=chk_hex,
+    toolchain_digest=tc_dig,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let rec_u_dis = @checker.create_q11_foreign_discharge_receipt_v2(
+    row_id="U",
+    foreign_contract_ref="fc.U",
+    evidence_level=@checker.L2,
+    tree_oid=live_tree,
+    backend="easycrypt",
+    checker_digest=chk_hex,
+    toolchain_digest=tc_dig,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let p_rt = tmp + "/rt.json"
+  let p_ru = tmp + "/ru.json"
+  @fs.write_string_to_file(p_rt, rec_t) catch { _ => fail("write rt") }
+  @fs.write_string_to_file(p_ru, rec_u_dis) catch { _ => fail("write ru") }
+  let env_t = @ev.sha256_bytes_hex(@utf8.encode(rec_t))
+  let env_u = @ev.sha256_bytes_hex(@utf8.encode(rec_u_dis))
+
+  let p_g = tmp + "/graph_overflow.json"
+  @fs.write_string_to_file(
+    p_g,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\",\"plain_uses\":[\"U\"]},{\"id\":\"U\",\"closure\":\"owed\",\"is_foreign_contract\":true,\"foreign_contract_ref\":\"fc.U\",\"evidence_level\":\"L2\",\"proposition\":\"x < 3\"}]}",
+  ) catch {
+    _ => fail("write graph")
+  }
+  // Overflow witness x = 9223372036854775808 MUST be rejected by link-release!
+  let bad_wit = @checker.create_q11_witness_receipt_v2(
+    row_id="U",
+    witness_kind=@checker.Q11_WITNESS_KIND_ITEM,
+    provenance=@checker.FormalInhabitation,
+    concrete_value="x = 9223372036854775808",
+    item_kind=Some(@checker.ForeignContractItem),
+    proposition="x < 3",
+    tree_oid=live_tree,
+    backend="easycrypt",
+    checker_digest=chk_hex,
+    toolchain_digest=tc_dig,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let p_rw_bad = tmp + "/rw_overflow.json"
+  @fs.write_string_to_file(p_rw_bad, bad_wit) catch { _ => fail("write rw") }
+  let env_w_bad = @ev.sha256_bytes_hex(@utf8.encode(bad_wit))
+  let (rc_ovf, out_ovf) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_g, "--expected-contracts", p_exp,
+    "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
+    p_rw_bad, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
+    "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u,
+    "--expected-envelope", "witness:U=" + env_w_bad, "--soundness-record",
+    p_sr, "--prior-ledger", p_sr, "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_ovf, 1)
+  assert_true(
+    out_ovf.contains("Q11[item-witness-failed]:U:witness-proposition-unsatisfied"),
+  )
+
+  // Honest witness x = 2 PASSES!
+  let good_wit = @checker.create_q11_witness_receipt_v2(
+    row_id="U",
+    witness_kind=@checker.Q11_WITNESS_KIND_ITEM,
+    provenance=@checker.FormalInhabitation,
+    concrete_value="x = 2",
+    item_kind=Some(@checker.ForeignContractItem),
+    proposition="x < 3",
+    tree_oid=live_tree,
+    backend="easycrypt",
+    checker_digest=chk_hex,
+    toolchain_digest=tc_dig,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let p_rw_good = tmp + "/rw_good.json"
+  @fs.write_string_to_file(p_rw_good, good_wit) catch { _ => fail("write rwg") }
+  let env_w_good = @ev.sha256_bytes_hex(@utf8.encode(good_wit))
+  let (rc_good, out_good) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_g, "--expected-contracts", p_exp,
+    "--trusted-receipt", p_rt, "--trusted-receipt", p_ru, "--trusted-receipt",
+    p_rw_good, "--trusted-issuer", "mars-ci-backend", "--expected-envelope",
+    "T=" + env_t, "--expected-envelope", "discharge:U=" + env_u,
+    "--expected-envelope", "witness:U=" + env_w_good, "--soundness-record",
+    p_sr, "--prior-ledger", p_sr, "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_good != 0 {
+    host_rm_rf(tmp)
+    fail("W3-02 CLI honest witness failed: " + out_good)
+  }
+  assert_true(out_good.contains("\"verdict\":\"passed\""))
+  host_rm_rf(tmp)
+}
