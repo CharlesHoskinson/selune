@@ -55,6 +55,10 @@ pub const Q11_WITNESS_KIND_ITEM : String = "item-witness"
 
 pub const Q11_WITNESS_KIND_JOINT_GIVEN : String = "joint-given-witness"
 
+pub const V1_CANONICAL_MIN_REQ_SET_COUNT : Int32 = 121
+
+pub const V1_CANONICAL_MIN_REQ_SET_SHA256 : String = "fbe51f99bec9f18df5ed910da30bd297090e8d738323c8ab89d327fe5d93c894"
+
 pub fn aggregate_used_silverfire_modules(Array[(String, Array[String])]) -> Array[String]
 
 pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
@@ -104,6 +108,16 @@ pub fn check_module_import_isolation(Array[ModuleImportSpec]) -> ModuleIsolation
 pub fn check_moonbit_ffi_source(String, String, FFIBoundaryManifest) -> FFISourceCheckReport
 
 pub fn check_row_joint_given_witness(row_id~ : String, given_premises~ : Array[String], joint_witness_receipt_json~ : String?, expected_tree~ : String, premise_propositions? : Array[(String, String)], verifier? : @agentic_evidence.GateVerifier?, expected_envelope_sha256? : String) -> JointGivenWitnessResult
+
+pub fn check_v1_core_zero_crypto_closure(Array[String], Array[V1ModuleGraphNode]) -> V1CoreClosureResult
+
+pub fn check_v1_crypto_pack_six_stages(String, Bytes?, String, Array[V1StageReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1CryptoPackStagesResult
+
+pub fn check_v1_noncrypto_stage5_easycrypt_spec(String, String, Bool, String, String?, V1ModuleGraphNode) -> V1Stage5EasyCryptSpecResult
+
+pub fn check_v1_noncrypto_stages_1_to_4(V1ModuleGraphNode, Bytes?, String, Array[V1StageReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1NonCryptoStages1To4Result
+
+pub fn check_v1_release_plan_completeness(Array[String], Array[String]) -> V1PlanCompletenessResult
 
 pub fn checker_handled_core_ext_fields() -> Array[String]
 
@@ -175,6 +189,8 @@ pub fn default_silverfire_core_dirs() -> Array[String]
 
 pub fn default_silverfire_core_module_names() -> Array[String]
 
+pub fn default_v1_shipped_core_dirs() -> Array[String]
+
 pub fn detect_q02_dependency_cycle(Array[Q02RowInput]) -> String?
 
 pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[String]
@@ -222,6 +238,12 @@ pub fn evaluate_q02_graph(Array[Q02RowInput], Array[String]) -> Q02GraphResult
 pub fn evaluate_q04_gate(String, Array[(String, String)], Array[(String, String, Q04CoordinatorRowReport)], Map[String, Q04ClampedPlugin], Bool) -> Q04GateVerdict
 
 pub fn evaluate_release_frozen_builds(Array[String], Array[FrozenBuildReceipt], String, String, expected_moon_binary_sha256? : String) -> FrozenBuildGateResult
+
+pub fn evaluate_v1_clean_install_gate(Array[V1CleanInstallTargetOutcome]) -> V1CleanInstallGateResult
+
+pub fn evaluate_v1_freeze_gate(Bytes?, Bytes?, String, String, Array[String], Array[V1RequirementReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1FreezeGateResult
+
+pub fn evaluate_v1_release_path_credits(Array[V1ReleasePathRecord], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1PathCreditResult
 
 pub fn evidence_verdict_from_code(Int32) -> EvidenceVerdict
 
@@ -317,6 +339,8 @@ pub fn parse_registered_core_backend(String) -> BackendKind?
 
 pub fn parse_release_link_request_json(String, tree_oid~ : String, dirty_count~ : Int32) -> Result[ReleaseLinkRequest, String]
 
+pub fn parse_v1_min_requirement_set_bytes(Bytes) -> Result[(Array[String], String), String]
+
 pub fn paths_refer_to_same_file(String, String) -> Bool
 
 pub fn pkg_resolve_rel_dir(String, String) -> String
@@ -405,6 +429,10 @@ pub fn to_evidence_receipt_v2(EasyCryptDischargeReceipt) -> Result[@agentic_evid
 
 pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
 
+pub fn v1_crypto_six_stage_ids() -> Array[String]
+
+pub fn v1_noncrypto_stage1to4_ids() -> Array[String]
+
 pub fn validate_and_clamp_q04_plugin(Q04PluginManifest) -> Result[Q04ClampedPlugin, String]
 
 pub fn validate_consumer_module_pins(ConsumerPinManifest, Map[String, ResolvedCoreModulePin], used_silverfire_modules? : Array[String]) -> Result[Unit, String]
@@ -442,6 +470,8 @@ pub fn verify_release_receipt(String, ReleaseLinkRequest) -> LinkReceiptValidati
 pub fn verify_source_symbol(String, String) -> SymbolMatchResult
 
 pub fn verify_source_symbol_in_file(String, String, String) -> SymbolMatchResult
+
+pub fn verify_v1_min_requirement_set(Bytes?, Bytes?, String, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?, expected_tree_oid? : String, expected_toolchain_digest? : String) -> V1MinReqSetCheckResult
 
 // Errors
 
@@ -2024,6 +2054,150 @@ pub(all) struct UsesAnySelection {
   selected_member : String
   selected_level : EvidenceLevel
   selected_premises : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1CleanInstallGateResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  targets_checked : Int32
+  failed_targets : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1CleanInstallTargetOutcome {
+  target_dir : String
+  copied_clean : Bool
+  no_local_cache_copied : Bool
+  frozen_build_ok : Bool
+  network_fetch_count : Int32
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1CoreClosureResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  checked_core_modules : Array[String]
+  crypto_edges : Array[String]
+  cardano_edges : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1CryptoPackStagesResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  pack_name : String
+  declared_stages : Array[String]
+  verified_stages : Array[String]
+  missing_stages : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1FreezeGateResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  min_set_check : V1MinReqSetCheckResult
+  plan_check : V1PlanCompletenessResult
+  verified_passed_ids : Array[String]
+  missing_or_failed_ids : Array[String]
+  disabled_path_ids : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1MinReqSetCheckResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  req_ids : Array[String]
+  file_sha256 : String
+  run_open_sha256 : String
+  expected_sha256 : String
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1ModuleGraphNode {
+  rel_dir : String
+  module_name : String
+  moon_mod_content : String
+  moon_work_content : String
+  moon_pkg_contents : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1NonCryptoStages1To4Result {
+  ok : Bool
+  verdict : EvidenceVerdict
+  package_dir : String
+  forbidden_imports : Array[String]
+  verified_stages : Array[String]
+  missing_stages : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1PathCreditResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  credited_obligations : Array[String]
+  unsatisfied_obligations : Array[String]
+  rejected_disabled_paths : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1PlanCompletenessResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  min_set_count : Int32
+  plan_count : Int32
+  missing_ids : Array[String]
+  extra_ids : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1ReleasePathRecord {
+  path_id : String
+  obligations : Array[String]
+  disabled : Bool
+  stubbed : Bool
+  omitted_from_active : Bool
+  receipt_bytes : Bytes?
+  expected_envelope_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1RequirementReceiptSubmission {
+  expected_req_id : String
+  receipt_bytes : Bytes
+  expected_envelope_sha256 : String
+  path_id : String
+  disabled : Bool
+  stubbed : Bool
+  omitted_from_active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1Stage5EasyCryptSpecResult {
+  ok : Bool
+  verdict : EvidenceVerdict
+  package_dir : String
+  kernel_name : String
+  ec_spec_path : String
+  stage5_gate_allowed : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V1StageReceiptSubmission {
+  stage_id : String
+  receipt_bytes : Bytes
+  expected_envelope_sha256 : String
 }
 
 #derive(Eq, @debug.Debug)

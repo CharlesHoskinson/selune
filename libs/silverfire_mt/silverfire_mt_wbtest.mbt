@@ -697,3 +697,27 @@ test "Q10-11: sfmt_crypto_domain_pack_json declares schema, x-ecdsa.assumption, 
   assert_false(raw.contains("\"level\": \"L3\""))
   assert_false(raw.contains("\"disables_core_check\": true"))
 }
+
+///|
+test "Q14-07: sfmt_crypto_domain_pack_json wires complete 6-stage pipeline (stage-1..stage-6)" {
+  let raw = sfmt_crypto_domain_pack_json()
+  let stages = sfmt_crypto_pipeline_stage_ids()
+  assert_eq(stages.length(), 7)
+  assert_eq(
+    stages,
+    [
+      "stage-1", "stage-2", "stage-3", "stage-4a", "stage-4b", "stage-5", "stage-6",
+    ],
+  )
+  assert_true(raw.contains("\"pipeline_stages\""))
+  for st in stages {
+    assert_true(raw.contains("\"stage_id\": \"" + st + "\""))
+  }
+  assert_true(raw.contains("\"parent_stage\": \"run-open\""))
+  assert_true(raw.contains("\"parent_stage\": \"stage-4a\""))
+  assert_true(raw.contains("\"parent_stage\": \"stage-4b\""))
+  assert_true(raw.contains("\"parent_stage\": \"stage-5\""))
+  assert_true(raw.contains("\"control_id\": \"NC-MT-OMIT-STAGE-4B\""))
+  assert_true(raw.contains("\"control_id\": \"NC-MT-OMIT-STAGE-6\""))
+  assert_false(raw.contains("\"level\": \"L3\""))
+}

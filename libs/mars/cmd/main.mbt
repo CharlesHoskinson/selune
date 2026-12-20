@@ -3453,6 +3453,8 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "link-release" => exec_link_release(args)
     "check-soundness-record" => exec_check_soundness_record(args)
     "run-ci-fault-suite" => exec_run_ci_fault_suite(args)
+    "check-v1-freeze" => exec_check_v1_freeze(args)
+    "check-v1-scope" => exec_check_v1_scope(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -5566,6 +5568,12 @@ fn print_usage() -> Unit {
   println(
     "  mars1 run-ci-fault-suite [--suite all|planted-faults|forged-honest|cached-vs-fresh|module-isolation] [--expected-tsv <path>] [--modules <modules.json>] [--inject-unguarded <fault_id>] [--inject-poisoned-cache] [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]",
   )
+  println(
+    "  mars1 check-v1-freeze --min-req-set <file> --expected-min-set-sha256 <64-hex> --run-open <receipt.json> --expected-run-open-envelope <64-hex> --plan <file> --trusted-issuer <coordinator:id|backend:id>... [--trusted-receipt <req_id>=<path>=<64-hex>]... [--receipt-dir <dir> --expected-envelopes <trusted.tsv>] [--disabled-path <path_id>=<req_id>]... [--toolchain-lock <path>] [--repo-root <dir>] [--format json|text]",
+  )
+  println(
+    "  mars1 check-v1-scope (--check-core-closure [--repo-root <dir>] [--core-dir <rel>]... | --clean-install --target <dir>... [--repo-root <dir>] | --check-crypto-pack-stages --pack <json> --run-open <file> --expected-run-open-envelope <64-hex> --stage-receipt <stage>=<file>=<64-hex>... --trusted-issuer <role:id>... | --check-noncrypto-stages --package <dir> ... | --check-stage5-ec --package <dir> --kernel-name <name> [--ec-spec <rel>]) [--format json|text]",
+  )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println(
@@ -5629,6 +5637,8 @@ fn main {
     | "link-release"
     | "check-soundness-record"
     | "run-ci-fault-suite"
+    | "check-v1-freeze"
+    | "check-v1-scope"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

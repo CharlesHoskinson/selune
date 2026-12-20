@@ -1,0 +1,49 @@
+mars 1.0
+module SilverfireNonCrypto version 1.0.0
+import NonCryptoTrustCatalog from "trust_catalog.mars" sha256 "41c3e5f3c4531ab1b0a84f0f518443d6e785bf8933741d0b4d0dac25fe4b5898"
+
+constants ChecksumBounds:
+  math 0, 1, 251, 255, 256, 502, 506, 65536
+end
+
+requirement Adler16StepBounds:
+  status signature
+  scope implementation
+  priority MUST
+  subject s1 : `Nat`
+  subject s2 : `Nat`
+  subject byte_val : `Nat`
+  WHERE s1_bounded : `s1 < 251`
+  WHERE s2_bounded : `s2 < 251`
+  WHERE byte_bounded : `byte_val ≤ 255`
+  THE `adler16_step` SHALL PROVE `(s1 + byte_val) % 251 < 251 ∧ (s2 + ((s1 + byte_val) % 251)) % 251 < 251`
+  conclusion `(s1 + byte_val) % 251 < 251 ∧ (s2 + ((s1 + byte_val) % 251)) % 251 < 251`
+  note "Checked at MoonBit implementation level via dual-prelude moon prove in checksum.mbt::adler16_step (Q14-08) and specified for Stage 5 in stage5/bounded_checksum_spec.ec (Q14-10)."
+end
+
+requirement Adler16PackBounds:
+  status signature
+  scope implementation
+  priority MUST
+  subject s1 : `Nat`
+  subject s2 : `Nat`
+  WHERE s1_bounded : `s1 < 251`
+  WHERE s2_bounded : `s2 < 251`
+  THE `adler16_pack` SHALL PROVE `s2 * 256 + s1 < 65536`
+  conclusion `s2 * 256 + s1 < 65536`
+  note "Checked at MoonBit implementation level via dual-prelude moon prove in checksum.mbt::adler16_pack (Q14-08)."
+end
+
+requirement SaturatingCounterBounds:
+  status signature
+  scope implementation
+  priority MUST
+  subject cur : `Nat`
+  subject delta : `Nat`
+  subject cap : `Nat`
+  WHERE cur_bounded : `cur ≤ cap`
+  WHERE fits : `delta ≤ cap - cur`
+  THE `saturating_counter_add` SHALL PROVE `cur + delta ≤ cap`
+  conclusion `cur + delta ≤ cap`
+  note "Checked at MoonBit implementation level via dual-prelude moon prove in checksum.mbt::saturating_counter_add."
+end

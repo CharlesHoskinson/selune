@@ -134,6 +134,8 @@ pub fn sfmt_bytes_to_hex(Bytes) -> String
 
 pub fn sfmt_crypto_domain_pack_json() -> String
 
+pub fn sfmt_crypto_pipeline_stage_ids() -> Array[String]
+
 pub fn sfmt_hex_to_bytes(String) -> Result[Bytes, MtBatchError]
 
 pub fn sfmt_sha256_bytes(Bytes) -> Bytes

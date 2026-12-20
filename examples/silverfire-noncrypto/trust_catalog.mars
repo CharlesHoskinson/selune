@@ -1,0 +1,10 @@
+mars 1.0
+module NonCryptoTrustCatalog version 1.0.0
+
+trust NatArithmetic:
+  note "Minimal Lean 4 Nat arithmetic hooks for SilverfireNonCrypto signature checks."
+  flag extern `Nat.add`
+  flag extern `Nat.mul`
+  flag extern `Nat.mod`
+  flag extern `Nat.sub`
+end

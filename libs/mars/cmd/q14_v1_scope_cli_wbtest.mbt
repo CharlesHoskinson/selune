@@ -1,0 +1,675 @@
+///|
+/// Native CLI integration whitebox tests for T14 (`Q14-01`..`Q14-08`, `Q14-10`, `Q14-11`):
+/// exercises `mars1 check-v1-freeze` and `mars1 check-v1-scope` end-to-end via
+/// `exec_mars_inproc` on real `spec/minimum-requirement-set.txt` (121 IDs), real
+/// `libs/silverfire_mt/crypto-domain-pack.json`, real `examples/silverfire-noncrypto/`,
+/// and live clean git workspaces with out-of-band trusted digests and `GateVerifier`.
+
+///|
+fn q14_cli_wb_init_clean_git_repo(
+  tmp : String,
+  lock_src_path : String,
+) -> (String, String) {
+  let lock_bytes = @fs.read_file_to_bytes(lock_src_path) catch {
+    _ => @utf8.encode("fallback-lock\n")
+  }
+  @fs.write_bytes_to_file(tmp + "/toolchain.lock", lock_bytes) catch {
+    _ => ()
+  }
+  ignore(run_capture(["git", "init", "-q"], tmp, []))
+  ignore(run_capture(["git", "config", "user.name", "Test"], tmp, []))
+  ignore(
+    run_capture(["git", "config", "user.email", "test@example.com"], tmp, []),
+  )
+  ignore(run_capture(["git", "add", "toolchain.lock"], tmp, []))
+  ignore(run_capture(["git", "commit", "-q", "-m", "init"], tmp, []))
+  let (_, tree_b, _) = run_capture(["git", "rev-parse", "HEAD^{tree}"], tmp, [])
+  let tree = trim_str(@utf8.decode_lossy(tree_b))
+  let tc_dig = "tc:sha256:" + @ev.sha256_bytes_hex(lock_bytes)
+  (tree, tc_dig)
+}
+
+///|
+fn q14_cli_wb_limits() -> @ev.ReceiptLimits {
+  { timeout_s: 60, memory_mb: Some(1024), cpu_cores: Some(2) }
+}
+
+///|
+fn q14_cli_wb_prov(tool : String) -> @ev.ReceiptProvenance {
+  {
+    started_at: "2026-12-20T00:00:00Z",
+    finished_at: "2026-12-20T00:00:01Z",
+    exit_code: 0,
+    tool,
+    command: [tool, "check"],
+    host: "tyr-cli-wbtest",
+  }
+}
+
+///|
+fn q14_cli_wb_write_stage_gate(
+  out_dir : String,
+  att_dir : String,
+  stage_id : String,
+  parent_digest : String,
+  ev_digest : String,
+  tree : String,
+  tc_dig : String,
+) -> (String, String, String) {
+  let row = "STAGE-" + stage_id
+  let report_bytes = @utf8.encode("audit-report-" + stage_id)
+  let approval : @ev.AuditApprovalRecord = {
+    approval_id: "appr-" + stage_id,
+    subject: row,
+    tree_oid: tree,
+    decision: @ev.Approved,
+    auditor_id: "auditor-v1",
+    round: 1,
+    report_sha256: @ev.sha256_bytes_hex(report_bytes),
+  }
+  let appr_bytes = approval.to_canonical_bytes()
+  let appr_sha = approval.digest_sha256()
+  let replay_bytes = @utf8.encode("replay-log-" + stage_id)
+  let replay_sha = @ev.sha256_bytes_hex(replay_bytes)
+  @fs.write_bytes_to_file(att_dir + "/" + appr_sha + ".bin", appr_bytes) catch {
+    _ => ()
+  }
+  @fs.write_bytes_to_file(att_dir + "/" + replay_sha + ".bin", replay_bytes) catch {
+    _ => ()
+  }
+  let r = @ev.ReceiptV2::create(
+    kind=@ev.Gate,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row~,
+    method_name="stage-gate",
+    backend="mars1",
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    toolchain_digest=tc_dig,
+    limits=q14_cli_wb_limits(),
+    reads=[],
+    attachments=[
+      {
+        name: "audit_approval",
+        media_type: "application/json",
+        sha256: appr_sha,
+        byte_length: appr_bytes.length(),
+      },
+      {
+        name: "replay_log",
+        media_type: "text/plain",
+        sha256: replay_sha,
+        byte_length: replay_bytes.length(),
+      },
+    ],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    provenance=q14_cli_wb_prov("mars1"),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
+      { key: "x-pipeline.stop_reason", value: @ev.ExtString("done") },
+    ],
+    parent_digests=[parent_digest],
+    gate_binding=Some({
+      evidence_digests: [ev_digest],
+      replay_log_sha256: replay_sha,
+      audit_approval: approval,
+      audit_approval_sha256: appr_sha,
+    }),
+  ).unwrap()
+  let raw = r.to_canonical_bytes()
+  let env_sha = @ev.sha256_bytes_hex(raw)
+  let path = out_dir + "/" + stage_id + ".json"
+  @fs.write_bytes_to_file(path, raw) catch {
+    _ => ()
+  }
+  (path, env_sha, r.receipt_sha256())
+}
+
+///|
+test "T14 CLI: check-v1-freeze and check-v1-scope subcommands are wired and fail closed on missing args" {
+  let (rc1, out1) = exec_mars_inproc(["mars1", "check-v1-freeze"])
+  assert_true(rc1 != 0)
+  assert_false(out1.contains("unknown subcommand"))
+
+  let (rc2, out2) = exec_mars_inproc(["mars1", "check-v1-scope"])
+  assert_true(rc2 != 0)
+  assert_false(out2.contains("unknown subcommand"))
+}
+
+///|
+test "T14 CLI (Q14-01..Q14-05): real 121-ID minimum-requirement-set freeze gate + all negative controls" {
+  let tmp = match host_mkdtemp("mars-t14-freeze-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let rcpt_dir = tmp + "/receipts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
+  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
+    repo_dir, "../../toolchain.lock",
+  )
+
+  let min_set_path = "../../spec/minimum-requirement-set.txt"
+  let min_set_bytes = @fs.read_file_to_bytes(min_set_path) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read spec/minimum-requirement-set.txt")
+    }
+  }
+  let (ids, actual_sha) = match
+    @checker.parse_v1_min_requirement_set_bytes(min_set_bytes) {
+    Ok(v) => v
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail(e)
+    }
+  }
+  assert_eq(ids.length(), 121)
+  assert_eq(actual_sha, @checker.V1_CANONICAL_MIN_REQ_SET_SHA256)
+
+  // Issue real run-open ReceiptV2 binding the exact 121-ID SHA-256
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  let ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree~,
+    toolchain_digest=tc_dig,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    row="RUN-OPEN-V1",
+    target="silverfire-v1.0.0",
+    claim="v1-freeze-121",
+    budget="fixed-budget",
+    min_requirements_sha256=actual_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let ro_bytes = ro.to_canonical_bytes()
+  let ro_env = @ev.sha256_bytes_hex(ro_bytes)
+  let ro_path = tmp + "/run_open.json"
+  @fs.write_bytes_to_file(ro_path, ro_bytes) catch {
+    _ => ()
+  }
+
+  // Generate 121 verified Evidence ReceiptV2 files + out-of-band trusted envelopes TSV
+  let env_tsv = StringBuilder(capacity=8192)
+  let plan_sb = StringBuilder(capacity=2048)
+  for id in ids {
+    plan_sb.write_string(id + "\n")
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree~,
+      dirty_count=0,
+      row=id,
+      method_name="check-v1",
+      backend="mars1",
+      checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+      toolchain_digest=tc_dig,
+      limits=q14_cli_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=q14_cli_wb_prov("mars1"),
+    ).unwrap()
+    let raw = r.to_canonical_bytes()
+    let env_sha = @ev.sha256_bytes_hex(raw)
+    @fs.write_bytes_to_file(rcpt_dir + "/" + id + ".json", raw) catch {
+      _ => ()
+    }
+    env_tsv.write_string(id + "\t" + env_sha + "\n")
+  }
+  let plan_exact_path = tmp + "/plan_121.txt"
+  let plan_super_path = tmp + "/plan_123.txt"
+  let plan_omit_path = tmp + "/plan_120.txt"
+  let env_tsv_path = tmp + "/trusted_envelopes.tsv"
+  @fs.write_string_to_file(plan_exact_path, plan_sb.to_string()) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    plan_super_path,
+    plan_sb.to_string() + "PROJ-EXTRA-1\nPROJ-EXTRA-2\n",
+  ) catch {
+    _ => ()
+  }
+  let omit_sb = StringBuilder(capacity=2048)
+  for id in ids {
+    if id != "Q14-30" {
+      omit_sb.write_string(id + "\n")
+    }
+  }
+  @fs.write_string_to_file(plan_omit_path, omit_sb.to_string()) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(env_tsv_path, env_tsv.to_string()) catch {
+    _ => ()
+  }
+
+  // 1. Positive (Q14-01..Q14-05): exact 121-ID plan + all 121 verified receipts on clean live tree -> PASS!
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", @checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    "--run-open", ro_path, "--expected-run-open-envelope", ro_env, "--plan",
+    plan_exact_path, "--trusted-issuer", "coordinator:coord-v1",
+    "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
+    "--expected-envelopes", env_tsv_path, "--repo-root", repo_dir,
+  ])
+  if rc_ok != 0 {
+    host_rm_rf(tmp)
+    fail("Q14 121-ID freeze positive failed: " + out_ok)
+  }
+  assert_true(out_ok.contains("\"ok\":true"))
+  assert_true(out_ok.contains("\"verified_passed_count\":121"))
+
+  // 2. Positive (Q14-03): superset 121 + 2 plan -> PASS!
+  let (rc_sup, out_sup) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", @checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    "--run-open", ro_path, "--expected-run-open-envelope", ro_env, "--plan",
+    plan_super_path, "--trusted-issuer", "coordinator:coord-v1",
+    "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
+    "--expected-envelopes", env_tsv_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_sup, 0)
+  assert_true(out_sup.contains("\"ok\":true"))
+
+  // 3. Negative control (Q14-02): edited min-req-set file + matching rogue run-open vs out-of-band approved digest -> REJECT!
+  let edited_set = tmp + "/edited_min_set.txt"
+  @fs.write_string_to_file(edited_set, "Q01-01\nQ01-10\n") catch { _ => () }
+  let edited_sha = @ev.sha256_bytes_hex(@utf8.encode("Q01-01\nQ01-10\n"))
+  let rogue_ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree~,
+    toolchain_digest=tc_dig,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    row="RUN-OPEN-V1",
+    target="silverfire-v1.0.0",
+    claim="v1-freeze-rogue",
+    budget="fixed-budget",
+    min_requirements_sha256=edited_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let rogue_bytes = rogue_ro.to_canonical_bytes()
+  let rogue_env = @ev.sha256_bytes_hex(rogue_bytes)
+  let rogue_path = tmp + "/rogue_ro.json"
+  @fs.write_bytes_to_file(rogue_path, rogue_bytes) catch { _ => () }
+  let (rc_q02, out_q02) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", edited_set,
+    "--expected-min-set-sha256", @checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    "--run-open", rogue_path, "--expected-run-open-envelope", rogue_env,
+    "--plan", plan_exact_path, "--trusted-issuer", "coordinator:coord-v1",
+    "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
+    "--expected-envelopes", env_tsv_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_q02, 1)
+  assert_true(out_q02.contains("Q14-02[unapproved-min-set-digest]"))
+
+  // 4. Negative control (Q14-03): plan omitting 1 ID (Q14-30) -> REJECT!
+  let (rc_q03, out_q03) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", @checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    "--run-open", ro_path, "--expected-run-open-envelope", ro_env, "--plan",
+    plan_omit_path, "--trusted-issuer", "coordinator:coord-v1",
+    "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
+    "--expected-envelopes", env_tsv_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_q03, 1)
+  assert_true(out_q03.contains("Q14-03[plan-missing-req-id]"))
+  assert_true(out_q03.contains("Q14-30"))
+
+  // 5. Negative control (Q14-05): disabled path flag awards ZERO credit -> REJECT!
+  let (rc_q05, out_q05) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", @checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    "--run-open", ro_path, "--expected-run-open-envelope", ro_env, "--plan",
+    plan_exact_path, "--trusted-issuer", "coordinator:coord-v1",
+    "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
+    "--expected-envelopes", env_tsv_path, "--disabled-path",
+    "native-disabled=Q14-12", "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_q05, 1)
+  assert_true(out_q05.contains("Q14-05[disabled-path-no-credit]"))
+  assert_true(out_q05.contains("Q14-12"))
+
+  // 6. Negative control (Q14-04): dirty git workspace (dirty_count == 1) -> REJECT!
+  @fs.write_string_to_file(repo_dir + "/untracked_dirty.txt", "dirty\n") catch {
+    _ => ()
+  }
+  let (rc_dirty, out_dirty) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", @checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    "--run-open", ro_path, "--expected-run-open-envelope", ro_env, "--plan",
+    plan_exact_path, "--trusted-issuer", "coordinator:coord-v1",
+    "--trusted-issuer", "backend:lane-v1", "--receipt-dir", rcpt_dir,
+    "--expected-envelopes", env_tsv_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_dirty, 1)
+  assert_true(out_dirty.contains("Q14-04[missing-passed-receipt]"))
+  assert_true(out_dirty.contains("\"dirty_count\":1"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "T14 CLI (Q14-11): live core zero-crypto closure passes 10 shipped core modules and rejects crypto/cardano edges" {
+  // Positive: 10 shipped core modules on the live Selune repo -> PASS!
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", "../..",
+  ])
+  if rc_ok != 0 {
+    fail("Q14-11 live core closure failed: " + out_ok)
+  }
+  assert_true(out_ok.contains("\"ok\":true"))
+  assert_true(out_ok.contains("hoskinson/agentic_mars"))
+  assert_true(out_ok.contains("hoskinson/silverfire_mt"))
+  assert_true(out_ok.contains("hoskinson/silverfire_ct"))
+  assert_true(out_ok.contains("hoskinson/silverfire_cat"))
+
+  // Live negative control: libs/silverfire_mt_web (outside core per SILVERFIRE.mars:3327)
+  // imports hoskinson/agentic_crypto_* -> MUST REJECT with Q14-11[core-crypto-edge]!
+  let (rc_web, out_web) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", "../..",
+    "--core-dir", "libs/silverfire_mt_web",
+  ])
+  assert_eq(rc_web, 1)
+  assert_true(out_web.contains("Q14-11[core-crypto-edge]"))
+  assert_true(out_web.contains("hoskinson/agentic_crypto"))
+
+  // Synthetic negative control: core module with transitive 2-hop crypto edge
+  let tmp = match host_mkdtemp("mars-t14-closure-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  ignore(
+    run_capture(
+      ["mkdir", "-p", tmp + "/libs/core_a", tmp + "/libs/core_b"],
+      ".",
+      [],
+    ),
+  )
+  @fs.write_string_to_file(
+    tmp + "/libs/core_a/moon.mod",
+    "name = \"selune/core_a\"\nversion = \"1.0.0\"\nimport {\n  \"selune/core_b@1.0.0\",\n}\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    tmp + "/libs/core_a/moon.work",
+    "members = [\".\", \"../core_b\"]\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    tmp + "/libs/core_b/moon.mod",
+    "name = \"selune/core_b\"\nversion = \"1.0.0\"\nimport {\n  \"hoskinson/cardano_cek@0.1.0\",\n}\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc_syn, out_syn) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", tmp,
+    "--core-dir", "libs/core_a",
+  ])
+  assert_eq(rc_syn, 1)
+  assert_true(out_syn.contains("Q14-11[core-crypto-edge]"))
+  assert_true(out_syn.contains("selune/core_a -> selune/core_b -> hoskinson/cardano_cek"))
+  host_rm_rf(tmp)
+}
+
+///|
+test "T14 CLI (Q14-06): live cacheless clean-install passes silverfire_mt & noncrypto example and rejects local-cache-dependent package" {
+  // Positive: live cacheless clean-install build of BOTH libs/silverfire_mt and examples/silverfire-noncrypto
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--clean-install", "--repo-root", "../..",
+    "--target", "libs/silverfire_mt", "--target",
+    "examples/silverfire-noncrypto",
+  ])
+  if rc_ok != 0 {
+    fail("Q14-06 live clean-install failed: " + out_ok)
+  }
+  assert_true(out_ok.contains("\"ok\":true"))
+  assert_true(out_ok.contains("\"targets_checked\":2"))
+
+  // Negative control: package relying on uncommitted local .mooncakes cache absent from clean install -> REJECT!
+  let tmp = match host_mkdtemp("mars-t14-cleanneg-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let bad_pkg = tmp + "/pkg_cache_only"
+  ignore(
+    run_capture(
+      ["mkdir", "-p", bad_pkg + "/.mooncakes/local/ghost"],
+      ".",
+      [],
+    ),
+  )
+  @fs.write_string_to_file(
+    bad_pkg + "/moon.mod",
+    "name = \"selune/cache_only\"\nversion = \"0.1.0\"\nimport {\n  \"local/ghost@0.1.0\",\n}\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    bad_pkg + "/moon.pkg",
+    "import {\n  \"local/ghost\",\n}\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    bad_pkg + "/lib.mbt",
+    "pub fn x() -> Int { 1 }\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    bad_pkg + "/.mooncakes/local/ghost/moon.mod",
+    "name = \"local/ghost\"\nversion = \"0.1.0\"\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc_bad, out_bad) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--clean-install", "--repo-root", tmp,
+    "--target", "pkg_cache_only",
+  ])
+  assert_eq(rc_bad, 1)
+  assert_true(out_bad.contains("Q14-06[clean-install-build-failed]"))
+  host_rm_rf(tmp)
+}
+
+///|
+test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto stages 1-4, and Stage 5 EasyCrypt spec gate" {
+  let tmp = match host_mkdtemp("mars-t14-stages-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let stages_dir = tmp + "/stages"
+  let att_dir = tmp + "/atts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, stages_dir, att_dir], ".", []))
+  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
+    repo_dir, "../../toolchain.lock",
+  )
+
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  let ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree~,
+    toolchain_digest=tc_dig,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    row="RUN-OPEN-STAGES",
+    target="silverfire-v1.0.0",
+    claim="stages-chain",
+    budget="fixed-budget",
+    min_requirements_sha256=@checker.V1_CANONICAL_MIN_REQ_SET_SHA256,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let ro_bytes = ro.to_canonical_bytes()
+  let ro_env = @ev.sha256_bytes_hex(ro_bytes)
+  let ro_path = tmp + "/run_open.json"
+  @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
+
+  let ev_dig = @ev.sha256_utf8_hex("stage-evidence-receipt")
+  let stage_triples : Array[String] = []
+  let stage_triples_no_4b : Array[String] = []
+  let stage_triples_no_6 : Array[String] = []
+  let nc_triples : Array[String] = []
+  let mut parent = ro.receipt_sha256()
+  for st in @checker.v1_crypto_six_stage_ids() {
+    let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
+      stages_dir, att_dir, st, parent, ev_dig, tree, tc_dig,
+    )
+    let triple = st + "=" + sp + "=" + senv
+    stage_triples.push(triple)
+    if st != "stage-4b" {
+      stage_triples_no_4b.push(triple)
+    }
+    if st != "stage-6" {
+      stage_triples_no_6.push(triple)
+    }
+    if st != "stage-5" && st != "stage-6" {
+      nc_triples.push(triple)
+    }
+    parent = sdig
+  }
+
+  // Q14-07 positive: live libs/silverfire_mt/crypto-domain-pack.json + all 7 stages -> PASS!
+  let args_q07_ok : Array[String] = [
+    "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
+    "../silverfire_mt/crypto-domain-pack.json", "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--trusted-issuer",
+    "coordinator:coord-v1", "--attachments-dir", att_dir, "--repo-root",
+    repo_dir,
+  ]
+  for tr in stage_triples {
+    args_q07_ok.push("--stage-receipt")
+    args_q07_ok.push(tr)
+  }
+  let (rc_07_ok, out_07_ok) = exec_mars_inproc(args_q07_ok)
+  if rc_07_ok != 0 {
+    host_rm_rf(tmp)
+    fail("Q14-07 live crypto pack 6-stage failed: " + out_07_ok)
+  }
+  assert_true(out_07_ok.contains("\"ok\":true"))
+
+  // Q14-07 negative control: omit stage-4b -> REJECT!
+  let args_q07_no4b : Array[String] = [
+    "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
+    "../silverfire_mt/crypto-domain-pack.json", "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--trusted-issuer",
+    "coordinator:coord-v1", "--attachments-dir", att_dir, "--repo-root",
+    repo_dir,
+  ]
+  for tr in stage_triples_no_4b {
+    args_q07_no4b.push("--stage-receipt")
+    args_q07_no4b.push(tr)
+  }
+  let (rc_no4b, out_no4b) = exec_mars_inproc(args_q07_no4b)
+  assert_eq(rc_no4b, 1)
+  assert_true(out_no4b.contains("Q14-07[incomplete-stage-chain]"))
+
+  // Q14-07 negative control: omit stage-6 -> REJECT!
+  let args_q07_no6 : Array[String] = [
+    "mars1", "check-v1-scope", "--check-crypto-pack-stages", "--pack",
+    "../silverfire_mt/crypto-domain-pack.json", "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--trusted-issuer",
+    "coordinator:coord-v1", "--attachments-dir", att_dir, "--repo-root",
+    repo_dir,
+  ]
+  for tr in stage_triples_no_6 {
+    args_q07_no6.push("--stage-receipt")
+    args_q07_no6.push(tr)
+  }
+  let (rc_no6, out_no6) = exec_mars_inproc(args_q07_no6)
+  assert_eq(rc_no6, 1)
+  assert_true(out_no6.contains("Q14-07[incomplete-stage-chain]"))
+
+  // Q14-08 positive: live examples/silverfire-noncrypto + stages 1..4b -> PASS!
+  let args_q08_ok : Array[String] = [
+    "mars1", "check-v1-scope", "--check-noncrypto-stages", "--package",
+    "../../examples/silverfire-noncrypto", "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--trusted-issuer",
+    "coordinator:coord-v1", "--attachments-dir", att_dir, "--repo-root",
+    repo_dir,
+  ]
+  for tr in nc_triples {
+    args_q08_ok.push("--stage-receipt")
+    args_q08_ok.push(tr)
+  }
+  let (rc_08_ok, out_08_ok) = exec_mars_inproc(args_q08_ok)
+  if rc_08_ok != 0 {
+    host_rm_rf(tmp)
+    fail("Q14-08 live noncrypto stages 1-4 failed: " + out_08_ok)
+  }
+  assert_true(out_08_ok.contains("\"ok\":true"))
+
+  // Q14-08 negative control: example moon.mod adds crypto import -> REJECT!
+  let bad_ex = tmp + "/tainted_noncrypto"
+  ignore(run_capture(["mkdir", "-p", bad_ex], ".", []))
+  @fs.write_string_to_file(
+    bad_ex + "/moon.mod",
+    "name = \"selune/tainted\"\nversion = \"1.0.0\"\nimport {\n  \"hoskinson/agentic_crypto_core@0.3.0\",\n}\n",
+  ) catch {
+    _ => ()
+  }
+  let args_q08_bad : Array[String] = [
+    "mars1", "check-v1-scope", "--check-noncrypto-stages", "--package", bad_ex,
+    "--run-open", ro_path, "--expected-run-open-envelope", ro_env,
+    "--trusted-issuer", "coordinator:coord-v1", "--attachments-dir", att_dir,
+    "--repo-root", repo_dir,
+  ]
+  for tr in nc_triples {
+    args_q08_bad.push("--stage-receipt")
+    args_q08_bad.push(tr)
+  }
+  let (rc_08_bad, out_08_bad) = exec_mars_inproc(args_q08_bad)
+  assert_eq(rc_08_bad, 1)
+  assert_true(out_08_bad.contains("Q14-08[noncrypto-imports-crypto]"))
+
+  // Q14-10 positive: live examples/silverfire-noncrypto Stage 5 EasyCrypt spec -> PASS!
+  let (rc_10_ok, out_10_ok) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-stage5-ec", "--package",
+    "../../examples/silverfire-noncrypto", "--kernel-name", "adler16_step",
+  ])
+  if rc_10_ok != 0 {
+    host_rm_rf(tmp)
+    fail("Q14-10 live Stage 5 EasyCrypt spec failed: " + out_10_ok)
+  }
+  assert_true(out_10_ok.contains("\"ok\":true"))
+  assert_true(out_10_ok.contains("\"stage5_gate_allowed\":true"))
+
+  // Q14-10 negative control: non-crypto package WITHOUT .ec file -> blocks Stage 5 gate!
+  let no_ec_dir = tmp + "/noncrypto_no_ec"
+  ignore(run_capture(["mkdir", "-p", no_ec_dir], ".", []))
+  @fs.write_string_to_file(
+    no_ec_dir + "/moon.mod",
+    "name = \"selune/noncrypto_no_ec\"\nversion = \"1.0.0\"\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    no_ec_dir + "/checksum.mbt",
+    "pub fn adler16_step(s1 : Int, s2 : Int, b : Int) -> (Int, Int) { (s1, s2 + b) }\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc_10_bad, out_10_bad) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-stage5-ec", "--package", no_ec_dir,
+    "--kernel-name", "adler16_step",
+  ])
+  assert_eq(rc_10_bad, 1)
+  assert_true(out_10_bad.contains("\"stage5_gate_allowed\":false"))
+  assert_true(out_10_bad.contains("Q14-10[missing-easycrypt-spec]"))
+
+  host_rm_rf(tmp)
+}

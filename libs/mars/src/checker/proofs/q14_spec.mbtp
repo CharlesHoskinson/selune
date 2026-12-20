@@ -1,0 +1,52 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 Q14
+/// Scope Freeze Gate, Disabled-Path Credit Refusal, Core Zero-Crypto Closure,
+/// Clean-Install Build Gate, Crypto 6-Stage Wireup, Non-Crypto Example Stages 1-4,
+/// and Non-Crypto Stage 5 EasyCrypt Functional Specification (`Q14-01`..`Q14-08`,
+/// `Q14-10`, `Q14-11`).
+
+///|
+/// Positive minimum requirement set cardinality check (`Q14-01`, `Q14-03`, `Q14-04`).
+predicate q14_positive_count(n : Int) {
+  n > 0
+}
+
+///|
+/// Clean git tree predicate (`dirty_count == 0`, `Q14-04`).
+predicate q14_clean_tree(dirty_count : Int) {
+  dirty_count == 0
+}
+
+///|
+/// Non-negative error/violation count (`Q14-03`, `Q14-04`, `Q14-11`).
+predicate q14_zero_violations(n : Int) {
+  n == 0
+}
+
+///|
+/// Full 6-stage crypto pipeline stage count (`stage-1`, `stage-2`, `stage-3`,
+/// `stage-4a`, `stage-4b`, `stage-5`, `stage-6` = 7 stage checkpoints, `Q14-07`).
+predicate q14_all_crypto_stages_present(
+  has_s1 : Bool,
+  has_s2 : Bool,
+  has_s3 : Bool,
+  has_s4a : Bool,
+  has_s4b : Bool,
+  has_s5 : Bool,
+  has_s6 : Bool,
+) {
+  has_s1 && has_s2 && has_s3 && has_s4a && has_s4b && has_s5 && has_s6
+}
+
+///|
+/// Full non-crypto stages 1..4 checkpoints (`stage-1`, `stage-2`, `stage-3`,
+/// `stage-4a`, `stage-4b` = 5 stage checkpoints, `Q14-08`).
+predicate q14_all_noncrypto_s1_to_s4_present(
+  has_s1 : Bool,
+  has_s2 : Bool,
+  has_s3 : Bool,
+  has_s4a : Bool,
+  has_s4b : Bool,
+) {
+  has_s1 && has_s2 && has_s3 && has_s4a && has_s4b
+}

@@ -1,0 +1,31 @@
+///|
+/// Formally verified specification predicates for the Silverfire v1.0.0
+/// non-crypto bounded Adler-16 rolling checksum example (`Q14-08`, `Q14-10`).
+/// Prime modulus 251 (largest prime < 256) keeps every intermediate sum strictly
+/// within `[0, 505]` so there is zero 32-bit overflow in both math-int and
+/// machine-int preludes.
+
+///|
+predicate valid_adler16_lane(x : Int) {
+  0 <= x && x < 251
+}
+
+///|
+predicate valid_byte_val(b : Int) {
+  0 <= b && b <= 255
+}
+
+///|
+predicate valid_unreduced_sum(x : Int) {
+  0 <= x && x <= 506
+}
+
+///|
+predicate valid_adler16_packed(v : Int) {
+  0 <= v && v < 65536
+}
+
+///|
+predicate valid_bounded_counter(cur : Int, cap : Int) {
+  0 <= cur && cur <= cap && cap <= 1000000000
+}

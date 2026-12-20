@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "selune/silverfire_noncrypto"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ADLER16_MOD : Int32 = 251
+
+pub fn adler16_pack(Int32, Int32) -> Int32
+
+pub fn adler16_reduce(Int32) -> Int32
+
+pub fn adler16_step(Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn bounded_checksum(Array[Int32]) -> Int32
+
+pub fn bounded_checksum_step(Int32, Int32, Int32) -> Int32
+
+pub fn clamp_byte(Int32) -> Int32
+
+pub fn saturating_counter_add(Int32, Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct ChecksumAcc {
+  s1 : Int32
+  s2 : Int32
+  count : Int32
+}
+pub fn ChecksumAcc::digest(Self) -> Int32
+pub fn ChecksumAcc::feed_byte(Self, Int32) -> Self
+pub fn ChecksumAcc::new() -> Self
+
+// Type aliases
+
+// Traits
