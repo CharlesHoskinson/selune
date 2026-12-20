@@ -4681,12 +4681,9 @@ test "SF90-03: inconclusive run-open (timeout/unknown/unsupported/cancelled) and
         { key: "x-pipeline.run-id", value: @ev.ExtString("run-sf90-03-bad") },
       ],
     ).unwrap()
+    let g1_bad_raw = g1_bad_anchor.to_canonical_bytes()
     assert_true(
-      verify_pipeline_gate_chain_bytes([
-        bad_ro_raw,
-        g1_bad_anchor.to_canonical_bytes(),
-      ])
-      is Err(_),
+      verify_pipeline_gate_chain_bytes([bad_ro_raw, g1_bad_raw]) is Err(_),
     )
     assert_true(
       verify_pipeline_check_gate_receipt(
@@ -4695,8 +4692,15 @@ test "SF90-03: inconclusive run-open (timeout/unknown/unsupported/cancelled) and
         dirty_count=Some(0),
         require_clean=true,
         expected_stage=Some(Stage1),
-        chain_receipt_bytes=[bad_ro_raw, g1_bad_anchor.to_canonical_bytes()],
+        chain_receipt_bytes=[bad_ro_raw, g1_bad_raw],
         independent_stop_state=None,
+        gate_verifier=Some(gv),
+        attachment_store=Some(att),
+        expected_receipt_envelope_sha256=Some(@ev.sha256_bytes_hex(g1_bad_raw)),
+        expected_chain_envelopes=Some([
+          bad_ro_env,
+          @ev.sha256_bytes_hex(g1_bad_raw),
+        ]),
       )
       is Err(_),
     )
@@ -4784,6 +4788,10 @@ test "SF90-03: inconclusive run-open (timeout/unknown/unsupported/cancelled) and
       expected_stage=Some(Stage1),
       chain_receipt_bytes=[ro_ok_raw, g1_nz_raw],
       independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att),
+      expected_receipt_envelope_sha256=Some(g1_nz_env),
+      expected_chain_envelopes=Some([@ev.sha256_bytes_hex(ro_ok_raw), g1_nz_env]),
     )
     is Err(_),
   )
@@ -4817,4 +4825,375 @@ test "SF90-03: inconclusive run-open (timeout/unknown/unsupported/cancelled) and
     is Ok(_),
   )
   assert_true(verify_pipeline_gate_chain_bytes([ro_ok_raw, g1_ok_raw]) is Ok(_))
+}
+
+///|
+test "SF90-04: verify_pipeline_check_gate_receipt requires trusted issuer registry, external envelope pins, and verified replay/approval/attachment/read stores" {
+  let tree = q13_wb_tree()
+  let tc = "tc:sha256:" + q13_wb_sha("a")
+  let chk = q13_wb_sha("b")
+  let master : @ev.ReceiptIssuer = {
+    id: "master-coord-sf90-04",
+    role: @ev.MasterCoordinator,
+  }
+  let unregistered_master : @ev.ReceiptIssuer = {
+    id: "unregistered-worker",
+    role: @ev.MasterCoordinator,
+  }
+  let reg = @ev.IssuerRegistry::new()
+  reg.register_master_coordinator(master.id)
+  let gv = @ev.GateVerifier::new(
+    issuers=reg,
+    trust_catalog=@ev.TrustCatalog::new(
+      catalog_name="sf90-04",
+      catalog_sha256=q13_wb_sha("c"),
+    ),
+  )
+  let att_full = @ev.AttachmentStore::new()
+  let appr : @ev.AuditApprovalRecord = {
+    approval_id: "appr-sf90-04",
+    decision: @ev.Approved,
+    subject: "Q13-01",
+    tree_oid: tree,
+    auditor_id: "auditor-sf90-04",
+    round: 1,
+    report_sha256: q13_wb_sha("d"),
+  }
+  let appr_ref = att_full.store_audit_approval(appr).unwrap()
+  let replay_bytes = @utf8.encode("replay-log-sf90-04-bytes")
+  let replay_ref = att_full.store_bytes(
+    name="replay_log",
+    media_type="text/plain",
+    replay_bytes,
+  )
+  let extra_att_bytes = @utf8.encode("proof-artifact-sf90-04")
+  let extra_att_ref = att_full.store_bytes(
+    name="proof.log",
+    media_type="text/plain",
+    extra_att_bytes,
+  )
+  let read_bytes = @utf8.encode("tracked-read-sf90-04-content\n")
+  let read_entry : @ev.ReadEntry = {
+    path: "src/spec.mbt",
+    sha256: @ev.sha256_bytes_hex(read_bytes),
+  }
+  let rs_good = @ev.ReadStore::new()
+  rs_good.put_unverified_raw("src/spec.mbt", read_bytes)
+  let rs_tampered = @ev.ReadStore::new()
+  rs_tampered.put_unverified_raw(
+    "src/spec.mbt",
+    @utf8.encode("tampered-read-content\n"),
+  )
+
+  let (_, ro) = open_pipeline_run(
+    run_id="run-sf90-04",
+    issuer=master,
+    registry=reg,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    checker_digest=chk,
+    target="T",
+    claim="C",
+    budget="B",
+    min_requirements_sha256=q13_wb_sha("e"),
+    limits=q13_wb_limits(),
+    provenance=q13_wb_prov(),
+  ).unwrap()
+  let ro_raw = ro.to_canonical_bytes()
+  let ro_env = @ev.sha256_bytes_hex(ro_raw)
+
+  let g1 = @ev.ReceiptV2::create(
+    kind=@ev.Gate,
+    result=@ev.Passed,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="Q13-01",
+    method_name="pipeline-stage-gate",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[read_entry],
+    attachments=[extra_att_ref],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=q13_wb_prov(),
+    parent_digests=[ro.receipt_sha256()],
+    gate_binding=Some({
+      evidence_digests: [q13_wb_sha("f")],
+      replay_log_sha256: replay_ref.sha256,
+      audit_approval_sha256: appr_ref.sha256,
+      audit_approval: appr,
+    }),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+      { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+      { key: "x-pipeline.run-id", value: @ev.ExtString("run-sf90-04") },
+    ],
+  ).unwrap()
+  let g1_raw = g1.to_canonical_bytes()
+  let g1_env = @ev.sha256_bytes_hex(g1_raw)
+
+  // 1. Positive control: all trusted inputs + verified stores -> PASSES!
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_full),
+      read_store=Some(rs_good),
+      expected_receipt_envelope_sha256=Some(g1_env),
+      expected_chain_envelopes=Some([ro_env, g1_env]),
+    )
+    is Ok(_),
+  )
+
+  // 2. Omitting gate_verifier, attachment_store, or external envelope pins -> FAILS CLOSED!
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+    )
+    is Err(_),
+  )
+
+  // 3. Astra probe A: unregistered issuer ID preserving master-coordinator role -> REJECTED!
+  let g1_unreg = @ev.ReceiptV2::create(
+    kind=@ev.Gate,
+    result=@ev.Passed,
+    evidence_level=@ev.L2,
+    tree~,
+    dirty_count=0,
+    row="Q13-01",
+    method_name="pipeline-stage-gate",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits=q13_wb_limits(),
+    reads=[read_entry],
+    attachments=[extra_att_ref],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=unregistered_master,
+    provenance=q13_wb_prov(),
+    parent_digests=[ro.receipt_sha256()],
+    gate_binding=Some({
+      evidence_digests: [q13_wb_sha("f")],
+      replay_log_sha256: replay_ref.sha256,
+      audit_approval_sha256: appr_ref.sha256,
+      audit_approval: appr,
+    }),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+      { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+      { key: "x-pipeline.run-id", value: @ev.ExtString("run-sf90-04") },
+    ],
+  ).unwrap()
+  let g1_unreg_raw = g1_unreg.to_canonical_bytes()
+  let g1_unreg_env = @ev.sha256_bytes_hex(g1_unreg_raw)
+  match
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1_unreg.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_unreg_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_full),
+      read_store=Some(rs_good),
+      expected_receipt_envelope_sha256=Some(g1_unreg_env),
+      expected_chain_envelopes=Some([ro_env, g1_unreg_env]),
+    ) {
+    Err(e) => assert_true(e.contains("UnauthorizedIssuer"))
+    Ok(_) => fail("unregistered issuer must fail closed")
+  }
+
+  // 4. Missing replay log bytes -> REJECTED!
+  let att_no_replay = @ev.AttachmentStore::new()
+  ignore(att_no_replay.store_audit_approval(appr).unwrap())
+  ignore(
+    att_no_replay.store_bytes(
+      name="proof.log",
+      media_type="text/plain",
+      extra_att_bytes,
+    ),
+  )
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_no_replay),
+      read_store=Some(rs_good),
+      expected_receipt_envelope_sha256=Some(g1_env),
+      expected_chain_envelopes=Some([ro_env, g1_env]),
+    )
+    is Err(_),
+  )
+
+  // 5. Altered replay log bytes -> REJECTED!
+  let att_bad_replay = @ev.AttachmentStore::new()
+  ignore(att_bad_replay.store_audit_approval(appr).unwrap())
+  ignore(
+    att_bad_replay.store_bytes(
+      name="proof.log",
+      media_type="text/plain",
+      extra_att_bytes,
+    ),
+  )
+  att_bad_replay.put_unverified_raw(replay_ref.sha256, @utf8.encode("tampered"))
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_bad_replay),
+      read_store=Some(rs_good),
+      expected_receipt_envelope_sha256=Some(g1_env),
+      expected_chain_envelopes=Some([ro_env, g1_env]),
+    )
+    is Err(_),
+  )
+
+  // 6. Missing approval bytes -> REJECTED!
+  let att_no_appr = @ev.AttachmentStore::new()
+  ignore(
+    att_no_appr.store_bytes(
+      name="replay_log",
+      media_type="text/plain",
+      replay_bytes,
+    ),
+  )
+  ignore(
+    att_no_appr.store_bytes(
+      name="proof.log",
+      media_type="text/plain",
+      extra_att_bytes,
+    ),
+  )
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_no_appr),
+      read_store=Some(rs_good),
+      expected_receipt_envelope_sha256=Some(g1_env),
+      expected_chain_envelopes=Some([ro_env, g1_env]),
+    )
+    is Err(_),
+  )
+
+  // 7. Missing declared attachment bytes -> REJECTED!
+  let att_no_extra = @ev.AttachmentStore::new()
+  ignore(att_no_extra.store_audit_approval(appr).unwrap())
+  ignore(
+    att_no_extra.store_bytes(
+      name="replay_log",
+      media_type="text/plain",
+      replay_bytes,
+    ),
+  )
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_no_extra),
+      read_store=Some(rs_good),
+      expected_receipt_envelope_sha256=Some(g1_env),
+      expected_chain_envelopes=Some([ro_env, g1_env]),
+    )
+    is Err(_),
+  )
+
+  // 8. Missing read store / altered read bytes -> REJECTED!
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_full),
+      read_store=None,
+      expected_receipt_envelope_sha256=Some(g1_env),
+      expected_chain_envelopes=Some([ro_env, g1_env]),
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_full),
+      read_store=Some(rs_tampered),
+      expected_receipt_envelope_sha256=Some(g1_env),
+      expected_chain_envelopes=Some([ro_env, g1_env]),
+    )
+    is Err(_),
+  )
+
+  // 9. Mismatched external envelope pin -> REJECTED!
+  assert_true(
+    verify_pipeline_check_gate_receipt(
+      raw_json=g1.to_canonical_json(),
+      live_tree=Some(tree),
+      dirty_count=Some(0),
+      require_clean=true,
+      expected_stage=Some(Stage1),
+      chain_receipt_bytes=[ro_raw, g1_raw],
+      independent_stop_state=None,
+      gate_verifier=Some(gv),
+      attachment_store=Some(att_full),
+      read_store=Some(rs_good),
+      expected_receipt_envelope_sha256=Some(q13_wb_sha("9")),
+      expected_chain_envelopes=Some([ro_env, q13_wb_sha("9")]),
+    )
+    is Err(_),
+  )
 }

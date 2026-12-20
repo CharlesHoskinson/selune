@@ -1,6 +1,35 @@
 ///|
 /// Native CLI tests for `coordinator pipeline-check` and `coordinator pipeline-run`
 /// (`Q13-01`..`Q13-48`, Errata E2 & E3, W3-10).
+///|
+fn q13_cli_wb_mkdir(dir : String) -> Unit {
+  if !(@fs.path_exists(dir)) {
+    @fs.create_dir(dir) catch { _ => () }
+  }
+}
+
+///|
+fn q13_cli_wb_rm_rf(path : String) -> Unit {
+  if !@fs.path_exists(path) {
+    return
+  }
+  if (@fs.is_dir(path) catch { _ => false }) {
+    let entries = @fs.read_dir(path) catch { _ => [] }
+    for e in entries {
+      q13_cli_wb_rm_rf(path + "/" + e)
+    }
+    @fs.remove_dir(path) catch { _ => () }
+  } else {
+    @fs.remove_file(path) catch { _ => () }
+  }
+}
+
+///|
+fn q13_cli_wb_write_bytes(path : String, data : Bytes) -> Unit {
+  @fs.write_bytes_to_file(path, data) catch { _ => () }
+}
+
+///|
 test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict gate ReceiptV2 + chain + independent stop state, and reject forged receipts" {
   // 1. pipeline-run --fixture all executes all 9 named Q13 fixtures and explicitly marks simulated-fixture
   let (rc_all, out_all) = dispatch_cli([
@@ -120,6 +149,10 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
     report_sha256: hex64,
   }).unwrap().sha256
   let chain_jsons : Array[String] = [ro.to_canonical_json()]
+  let chain_envs : Array[String] = [@ev.sha256_bytes_hex(ro_raw)]
+  let tmp_att = "/dev/shm/sf90-04-t13-cli-att"
+  q13_cli_wb_rm_rf(tmp_att)
+  q13_cli_wb_mkdir(tmp_att)
   let stages : Array[(@coord.PipelineStage, String, Array[String])] = [
     (@coord.Stage1, "", []),
     (@coord.Stage2, "", []),
@@ -128,6 +161,7 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
     (@coord.Stage4b, "budget", ["budget", "plateau"]),
   ]
   let mut g4b_json = ""
+  let mut g4b_env = ""
   for st in stages {
     let (s, app, holds) = st
     let g = @coord.issue_pipeline_stage_gate_receipt(
@@ -148,22 +182,39 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
       holding_triggers=holds,
       run_id="cli-run-1",
     ).unwrap()
+    match g.gate_binding() {
+      Some(gb) => {
+        match store.get_raw(gb.replay_log_sha256) {
+          Some(rb) => q13_cli_wb_write_bytes(tmp_att + "/" + gb.replay_log_sha256, rb)
+          None => ()
+        }
+        match store.get_raw(gb.audit_approval_sha256) {
+          Some(ab) => q13_cli_wb_write_bytes(tmp_att + "/" + gb.audit_approval_sha256, ab)
+          None => ()
+        }
+      }
+      None => ()
+    }
     let g_raw = g.to_canonical_bytes()
+    let g_env = @ev.sha256_bytes_hex(g_raw)
     prev_v = gv.ingest_receipt_bytes(
       g_raw,
       attachment_store=store,
-      expected_envelope_sha256=@ev.sha256_bytes_hex(g_raw),
+      expected_envelope_sha256=g_env,
     ).unwrap()
     let gj = g.to_canonical_json()
     chain_jsons.push(gj)
+    chain_envs.push(g_env)
     if s == @coord.Stage4b {
       g4b_json = gj
+      g4b_env = g_env
     }
   }
   let full_chain_json = "[" + chain_jsons.join(",") + "]"
+  let full_chain_envs = chain_envs.join(",")
   let valid_stop_state = "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":true,\"plateau_holds\":true,\"unsatisfied_rows\":[]}"
 
-  // Positive: valid Stage 4b gate + full chain + expected stage + matching live tree + independent stop state
+  // Positive: valid Stage 4b gate + full chain + expected stage + matching live tree + independent stop state + Q01 trust/envelope/stores
   let (rc_rcpt_ok, out_rcpt_ok) = dispatch_cli([
     "coordinator",
     "pipeline-check",
@@ -175,6 +226,14 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
     g4b_json,
     "--chain-json",
     full_chain_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g4b_env,
+    "--expected-chain-envelopes",
+    full_chain_envs,
+    "--attachments-dir",
+    tmp_att,
     "--stop-state-json",
     valid_stop_state,
   ])
@@ -197,6 +256,14 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
     g4b_json,
     "--chain-json",
     full_chain_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g4b_env,
+    "--expected-chain-envelopes",
+    full_chain_envs,
+    "--attachments-dir",
+    tmp_att,
   ])
   assert_eq(rc_nostop, 1)
 
@@ -213,6 +280,14 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
     g4b_json,
     "--chain-json",
     full_chain_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g4b_env,
+    "--expected-chain-envelopes",
+    full_chain_envs,
+    "--attachments-dir",
+    tmp_att,
     "--stop-state-json",
     contra_stop_state,
   ])
@@ -230,6 +305,14 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
     g4b_json,
     "--chain-json",
     full_chain_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g4b_env,
+    "--expected-chain-envelopes",
+    full_chain_envs,
+    "--attachments-dir",
+    tmp_att,
     "--stop-state-json",
     valid_stop_state,
   ])
@@ -245,10 +328,17 @@ test "T13 CLI: pipeline-check and pipeline-run execute fixtures, verify strict g
     "stage-4b",
     "--receipt-json",
     g4b_json,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    g4b_env,
+    "--attachments-dir",
+    tmp_att,
     "--stop-state-json",
     valid_stop_state,
   ])
   assert_eq(rc_nochain, 1)
+  q13_cli_wb_rm_rf(tmp_att)
 
   // 4e. Tampered / zero-OID ReceiptV2 JSON rejected (`rc=1`)
   let bad_zero_json = g4b_json.replace(
@@ -341,6 +431,11 @@ test "W3-10: coordinator pipeline-check strictly rejects evidence receipt (Astra
       host: "tyr",
     },
   ).unwrap()
+  let ev_live_raw = ev_live.to_canonical_bytes()
+  let ev_live_env = @ev.sha256_bytes_hex(ev_live_raw)
+  let tmp_ev_att = "/dev/shm/sf90-04-w310-ev-att"
+  q13_cli_wb_rm_rf(tmp_ev_att)
+  q13_cli_wb_mkdir(tmp_ev_att)
   let (rc_ev_live, out_ev_live) = dispatch_cli([
     "coordinator",
     "pipeline-check",
@@ -348,7 +443,18 @@ test "W3-10: coordinator pipeline-check strictly rejects evidence receipt (Astra
     ".",
     "--receipt-json",
     ev_live.to_canonical_json(),
+    "--chain-json",
+    "[" + ev_live.to_canonical_json() + "]",
+    "--trusted-issuer",
+    "backend:mars-release-linker",
+    "--expected-envelope",
+    ev_live_env,
+    "--expected-chain-envelope",
+    ev_live_env,
+    "--attachments-dir",
+    tmp_ev_att,
   ])
+  q13_cli_wb_rm_rf(tmp_ev_att)
   assert_eq(rc_ev_live, 1)
   assert_true(out_ev_live.contains("kind='gate'"))
 }
@@ -822,9 +928,23 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     round: 3,
     report_sha256: hex64,
   }
+  let replay_bytes = @utf8.encode("w310-r3-replay-log")
+  let replay_ref = store.store_bytes(
+    name="replay_log",
+    media_type="text/plain",
+    replay_bytes,
+  )
+  let tmp_w310_att = "/dev/shm/sf90-04-w310-r3-att"
+  q13_cli_wb_rm_rf(tmp_w310_att)
+  q13_cli_wb_mkdir(tmp_w310_att)
+  q13_cli_wb_write_bytes(tmp_w310_att + "/" + replay_ref.sha256, replay_bytes)
+  q13_cli_wb_write_bytes(
+    tmp_w310_att + "/" + appr.sha256,
+    appr_rec.to_canonical_bytes(),
+  )
   let gb : @ev.GateBinding = {
     evidence_digests: [hex64],
-    replay_log_sha256: hex64,
+    replay_log_sha256: replay_ref.sha256,
     audit_approval_sha256: appr.sha256,
     audit_approval: appr_rec,
   }
@@ -911,6 +1031,12 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     ["budget"],
     [],
   )
+  let env_of = fn(r : @ev.ReceiptV2) -> String {
+    @ev.sha256_bytes_hex(r.to_canonical_bytes())
+  }
+  let pins_of = fn(rs : Array[@ev.ReceiptV2]) -> String {
+    rs.map(env_of).join(",")
+  }
   let tainted_chain = "[" +
     ro.to_canonical_json() +
     "," +
@@ -933,6 +1059,14 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     g4b_after_tainted.to_canonical_json(),
     "--chain-json",
     tainted_chain,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    env_of(g4b_after_tainted),
+    "--expected-chain-envelopes",
+    pins_of([ro, g1, g2, g3, g4a_tainted, g4b_after_tainted]),
+    "--attachments-dir",
+    tmp_w310_att,
     "--expected-stage",
     "stage-4b",
     "--stop-state-json",
@@ -972,6 +1106,14 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     g4a_owed.to_canonical_json(),
     "--chain-json",
     owed_chain,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    env_of(g4a_owed),
+    "--expected-chain-envelopes",
+    pins_of([ro, g1, g2, g3, g4a_owed]),
+    "--attachments-dir",
+    tmp_w310_att,
     "--expected-stage",
     "stage-4a",
     "--stop-state-json",
@@ -1003,6 +1145,14 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     g4a_clean.to_canonical_json(),
     "--chain-json",
     clean_4a_chain,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    env_of(g4a_clean),
+    "--expected-chain-envelopes",
+    pins_of([ro, g1, g2, g3, g4a_clean]),
+    "--attachments-dir",
+    tmp_w310_att,
     "--expected-stage",
     "stage-4a",
     "--stop-state-json",
@@ -1041,6 +1191,14 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     g4b_tm_owed.to_canonical_json(),
     "--chain-json",
     tm_owed_chain,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    env_of(g4b_tm_owed),
+    "--expected-chain-envelopes",
+    pins_of([ro, g1, g2, g3, g4a_clean, g4b_tm_owed]),
+    "--attachments-dir",
+    tmp_w310_att,
     "--expected-stage",
     "stage-4b",
     "--stop-state-json",
@@ -1079,6 +1237,14 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     g4b_budget.to_canonical_json(),
     "--chain-json",
     clean_4b_chain,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    env_of(g4b_budget),
+    "--expected-chain-envelopes",
+    pins_of([ro, g1, g2, g3, g4a_clean, g4b_budget]),
+    "--attachments-dir",
+    tmp_w310_att,
     "--expected-stage",
     "stage-4b",
     "--stop-state-json",
@@ -1097,11 +1263,20 @@ test "W3-10 r3: coordinator pipeline-check rejects tainted stage-4a soundness-bl
     g4b_budget.to_canonical_json(),
     "--chain-json",
     clean_4b_chain,
+    "--trusted-issuer",
+    "coordinator:mc",
+    "--expected-envelope",
+    env_of(g4b_budget),
+    "--expected-chain-envelopes",
+    pins_of([ro, g1, g2, g3, g4a_clean, g4b_budget]),
+    "--attachments-dir",
+    tmp_w310_att,
     "--expected-stage",
     "stage-4b",
     "--stop-state-json",
     "{\"soundness_block\":false,\"unsatisfied_u\":0,\"target_met\":false,\"budget_exhausted\":true,\"plateau_holds\":false,\"unsatisfied_rows\":[]}",
   ])
+  q13_cli_wb_rm_rf(tmp_w310_att)
   assert_eq(rc_ok, 0)
   assert_true(out_ok.contains("\"ok\":true"))
 }
@@ -1139,8 +1314,14 @@ test "SF90-03 CLI: pipeline-check rejects all 4 inconclusive run-open outcomes a
     report_sha256: "f".repeat(64),
   }
   let appr_sha = appr.digest_sha256()
-  let replay_sha = @ev.sha256_utf8_hex("cli-sf90-03-replay")
+  let replay_bytes = @utf8.encode("cli-sf90-03-replay")
+  let replay_sha = @ev.sha256_bytes_hex(replay_bytes)
   let ev_sha = "e".repeat(64)
+  let tmp_sf03 = "/dev/shm/sf90-03-cli-att"
+  q13_cli_wb_rm_rf(tmp_sf03)
+  q13_cli_wb_mkdir(tmp_sf03)
+  q13_cli_wb_write_bytes(tmp_sf03 + "/" + replay_sha, replay_bytes)
+  q13_cli_wb_write_bytes(tmp_sf03 + "/" + appr_sha, appr.to_canonical_bytes())
 
   for bad_st in [@ev.Timeout, @ev.Unknown, @ev.Unsupported, @ev.Cancelled] {
     let ro_bad = @ev.ReceiptV2::create(
@@ -1204,6 +1385,8 @@ test "SF90-03 CLI: pipeline-check rejects all 4 inconclusive run-open outcomes a
       ],
     ).unwrap()
     let chain = "[" + ro_bad.to_canonical_json() + "," + g1.to_canonical_json() + "]"
+    let ro_env = @ev.sha256_bytes_hex(ro_bad.to_canonical_bytes())
+    let g1_env = @ev.sha256_bytes_hex(g1.to_canonical_bytes())
     let (rc, out) = dispatch_cli([
       "coordinator",
       "pipeline-check",
@@ -1213,11 +1396,19 @@ test "SF90-03 CLI: pipeline-check rejects all 4 inconclusive run-open outcomes a
       g1.to_canonical_json(),
       "--chain-json",
       chain,
+      "--trusted-issuer",
+      "coordinator:master-coord-cli-sf90-03",
+      "--expected-envelope",
+      g1_env,
+      "--expected-chain-envelopes",
+      ro_env + "," + g1_env,
+      "--attachments-dir",
+      tmp_sf03,
       "--expected-stage",
       "stage-1",
     ])
     assert_eq(rc, 1)
-    assert_true(out.contains("\"ok\":false"))
+    assert_true(out.contains("SF90-03"))
   }
 
   let ro_ok = @ev.ReceiptV2::create(
@@ -1281,6 +1472,8 @@ test "SF90-03 CLI: pipeline-check rejects all 4 inconclusive run-open outcomes a
     ],
   ).unwrap()
   let chain_nz = "[" + ro_ok.to_canonical_json() + "," + g1_nz.to_canonical_json() + "]"
+  let ro_ok_env = @ev.sha256_bytes_hex(ro_ok.to_canonical_bytes())
+  let g1_nz_env = @ev.sha256_bytes_hex(g1_nz.to_canonical_bytes())
   let (rc_nz, out_nz) = dispatch_cli([
     "coordinator",
     "pipeline-check",
@@ -1290,9 +1483,356 @@ test "SF90-03 CLI: pipeline-check rejects all 4 inconclusive run-open outcomes a
     g1_nz.to_canonical_json(),
     "--chain-json",
     chain_nz,
+    "--trusted-issuer",
+    "coordinator:master-coord-cli-sf90-03",
+    "--expected-envelope",
+    g1_nz_env,
+    "--expected-chain-envelopes",
+    ro_ok_env + "," + g1_nz_env,
+    "--attachments-dir",
+    tmp_sf03,
     "--expected-stage",
     "stage-1",
   ])
+  q13_cli_wb_rm_rf(tmp_sf03)
   assert_eq(rc_nz, 1)
-  assert_true(out_nz.contains("\"ok\":false"))
+  assert_true(out_nz.contains("SF90-03"))
+}
+
+///|
+test "SF90-04 CLI: pipeline-check rejects unregistered issuer, missing/altered replay/approval/attachment/read bytes, and missing/bad envelope pins" {
+  let live_tree = @coord.resolve_repo_tree_oid(".").unwrap()
+  let tc = "tc:sha256:" + "a".repeat(64)
+  let chk = "b".repeat(64)
+  let master : @ev.ReceiptIssuer = {
+    id: "master-coord-sf90-04-cli",
+    role: @ev.MasterCoordinator,
+  }
+  let unreg : @ev.ReceiptIssuer = {
+    id: "unregistered-worker",
+    role: @ev.MasterCoordinator,
+  }
+  let limits : @ev.ReceiptLimits = {
+    timeout_s: 300,
+    memory_mb: Some(8192),
+    cpu_cores: Some(4),
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-20T00:00:00Z",
+    finished_at: "2026-12-20T00:00:01Z",
+    exit_code: 0,
+    tool: "coordinator",
+    command: ["coordinator", "pipeline-check"],
+    host: "tyr",
+  }
+  let tmp = "/dev/shm/sf90-04-cli-suite"
+  q13_cli_wb_rm_rf(tmp)
+  q13_cli_wb_mkdir(tmp)
+  let att_dir = tmp + "/att"
+  let reads_dir = tmp + "/reads"
+  q13_cli_wb_mkdir(att_dir)
+  q13_cli_wb_mkdir(reads_dir)
+  q13_cli_wb_mkdir(reads_dir + "/src")
+
+  let appr : @ev.AuditApprovalRecord = {
+    approval_id: "appr-sf90-04-cli",
+    decision: @ev.Approved,
+    subject: "Q13-01",
+    tree_oid: live_tree,
+    auditor_id: "auditor-sf90-04",
+    round: 1,
+    report_sha256: "c".repeat(64),
+  }
+  let appr_bytes = appr.to_canonical_bytes()
+  let appr_sha = appr.digest_sha256()
+  let replay_bytes = @utf8.encode("sf90-04-cli-replay-bytes")
+  let replay_sha = @ev.sha256_bytes_hex(replay_bytes)
+  let extra_bytes = @utf8.encode("sf90-04-cli-attachment-bytes")
+  let extra_sha = @ev.sha256_bytes_hex(extra_bytes)
+  let read_bytes = @utf8.encode("sf90-04-cli-tracked-read\n")
+  let read_sha = @ev.sha256_bytes_hex(read_bytes)
+
+  q13_cli_wb_write_bytes(att_dir + "/" + appr_sha, appr_bytes)
+  q13_cli_wb_write_bytes(att_dir + "/" + replay_sha, replay_bytes)
+  q13_cli_wb_write_bytes(att_dir + "/" + extra_sha, extra_bytes)
+  q13_cli_wb_write_bytes(reads_dir + "/src/contract.mbt", read_bytes)
+
+  let ro = @ev.ReceiptV2::create(
+    kind=@ev.RunOpen,
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree=live_tree,
+    dirty_count=0,
+    row="Q13-05",
+    method_name="run-open",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits~,
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=prov,
+    run_open_binding=Some({
+      target: "T",
+      claim: "C",
+      budget: "B",
+      min_requirements_sha256: "d".repeat(64),
+    }),
+    extensions=[
+      { key: "x-pipeline.run-id", value: @ev.ExtString("sf90-04-cli-run") },
+      { key: "x-pipeline.stage", value: @ev.ExtString("run-open") },
+    ],
+  ).unwrap()
+  let g1 = @ev.ReceiptV2::create(
+    kind=@ev.Gate,
+    result=@ev.Passed,
+    evidence_level=@ev.L2,
+    tree=live_tree,
+    dirty_count=0,
+    row="Q13-01",
+    method_name="pipeline-stage-gate",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits~,
+    reads=[{ path: "src/contract.mbt", sha256: read_sha }],
+    attachments=[
+      {
+        name: "proof.log",
+        media_type: "text/plain",
+        sha256: extra_sha,
+        byte_length: extra_bytes.length(),
+      },
+    ],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=master,
+    provenance=prov,
+    parent_digests=[ro.receipt_sha256()],
+    gate_binding=Some({
+      evidence_digests: ["e".repeat(64)],
+      replay_log_sha256: replay_sha,
+      audit_approval_sha256: appr_sha,
+      audit_approval: appr,
+    }),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+      { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+      { key: "x-pipeline.run-id", value: @ev.ExtString("sf90-04-cli-run") },
+    ],
+  ).unwrap()
+  let ro_env = @ev.sha256_bytes_hex(ro.to_canonical_bytes())
+  let g1_env = @ev.sha256_bytes_hex(g1.to_canonical_bytes())
+  let chain = "[" + ro.to_canonical_json() + "," + g1.to_canonical_json() + "]"
+
+  // 1. Positive control with all verified inputs -> PASSES!
+  let (rc_ok, out_ok) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--receipt-json",
+    g1.to_canonical_json(),
+    "--chain-json",
+    chain,
+    "--trusted-issuer",
+    "coordinator:master-coord-sf90-04-cli",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelopes",
+    ro_env + "," + g1_env,
+    "--attachments-dir",
+    att_dir,
+    "--reads-dir",
+    reads_dir,
+    "--expected-stage",
+    "stage-1",
+  ])
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"ok\":true"))
+
+  // 2. Astra probe 1: unregistered issuer preserving master-coordinator role -> REJECTED!
+  let g1_unreg = @ev.ReceiptV2::create(
+    kind=@ev.Gate,
+    result=@ev.Passed,
+    evidence_level=@ev.L2,
+    tree=live_tree,
+    dirty_count=0,
+    row="Q13-01",
+    method_name="pipeline-stage-gate",
+    backend="master-coordinator",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    limits~,
+    reads=[{ path: "src/contract.mbt", sha256: read_sha }],
+    attachments=[
+      {
+        name: "proof.log",
+        media_type: "text/plain",
+        sha256: extra_sha,
+        byte_length: extra_bytes.length(),
+      },
+    ],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer=unreg,
+    provenance=prov,
+    parent_digests=[ro.receipt_sha256()],
+    gate_binding=Some({
+      evidence_digests: ["e".repeat(64)],
+      replay_log_sha256: replay_sha,
+      audit_approval_sha256: appr_sha,
+      audit_approval: appr,
+    }),
+    extensions=[
+      { key: "x-pipeline.stage", value: @ev.ExtString("stage-1") },
+      { key: "x-pipeline.advancing", value: @ev.ExtBool(true) },
+      { key: "x-pipeline.run-id", value: @ev.ExtString("sf90-04-cli-run") },
+    ],
+  ).unwrap()
+  let g1_unreg_env = @ev.sha256_bytes_hex(g1_unreg.to_canonical_bytes())
+  let (rc_unreg, out_unreg) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--receipt-json",
+    g1_unreg.to_canonical_json(),
+    "--chain-json",
+    "[" + ro.to_canonical_json() + "," + g1_unreg.to_canonical_json() + "]",
+    "--trusted-issuer",
+    "coordinator:master-coord-sf90-04-cli",
+    "--expected-envelope",
+    g1_unreg_env,
+    "--expected-chain-envelopes",
+    ro_env + "," + g1_unreg_env,
+    "--attachments-dir",
+    att_dir,
+    "--reads-dir",
+    reads_dir,
+    "--expected-stage",
+    "stage-1",
+  ])
+  assert_eq(rc_unreg, 1)
+  assert_true(out_unreg.contains("UnauthorizedIssuer"))
+
+  // 3. Altered read file on disk -> ReadDigestMismatch -> REJECTED!
+  q13_cli_wb_write_bytes(
+    reads_dir + "/src/contract.mbt",
+    @utf8.encode("altered-read-bytes\n"),
+  )
+  let (rc_bad_read, out_bad_read) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--receipt-json",
+    g1.to_canonical_json(),
+    "--chain-json",
+    chain,
+    "--trusted-issuer",
+    "coordinator:master-coord-sf90-04-cli",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelopes",
+    ro_env + "," + g1_env,
+    "--attachments-dir",
+    att_dir,
+    "--reads-dir",
+    reads_dir,
+    "--expected-stage",
+    "stage-1",
+  ])
+  assert_eq(rc_bad_read, 1)
+  assert_true(out_bad_read.contains("ReadDigestMismatch"))
+  // Restore read bytes
+  q13_cli_wb_write_bytes(reads_dir + "/src/contract.mbt", read_bytes)
+
+  // 4. Altered replay log bytes -> AttachmentDigestMismatch -> REJECTED!
+  q13_cli_wb_write_bytes(att_dir + "/" + replay_sha, @utf8.encode("bad-replay"))
+  let (rc_bad_rep, out_bad_rep) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--receipt-json",
+    g1.to_canonical_json(),
+    "--chain-json",
+    chain,
+    "--trusted-issuer",
+    "coordinator:master-coord-sf90-04-cli",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelopes",
+    ro_env + "," + g1_env,
+    "--attachments-dir",
+    att_dir,
+    "--reads-dir",
+    reads_dir,
+    "--expected-stage",
+    "stage-1",
+  ])
+  assert_eq(rc_bad_rep, 1)
+  assert_true(out_bad_rep.contains("AttachmentDigestMismatch"))
+  q13_cli_wb_write_bytes(att_dir + "/" + replay_sha, replay_bytes)
+
+  // 5. Missing approval bytes -> AttachmentMissing -> REJECTED!
+  @fs.remove_file(att_dir + "/" + appr_sha) catch { _ => () }
+  let (rc_no_appr, out_no_appr) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--receipt-json",
+    g1.to_canonical_json(),
+    "--chain-json",
+    chain,
+    "--trusted-issuer",
+    "coordinator:master-coord-sf90-04-cli",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelopes",
+    ro_env + "," + g1_env,
+    "--attachments-dir",
+    att_dir,
+    "--reads-dir",
+    reads_dir,
+    "--expected-stage",
+    "stage-1",
+  ])
+  assert_eq(rc_no_appr, 1)
+  assert_true(out_no_appr.contains("AttachmentMissing"))
+  q13_cli_wb_write_bytes(att_dir + "/" + appr_sha, appr_bytes)
+
+  // 6. Missing attachment bytes -> AttachmentMissing -> REJECTED!
+  @fs.remove_file(att_dir + "/" + extra_sha) catch { _ => () }
+  let (rc_no_att, out_no_att) = dispatch_cli([
+    "coordinator",
+    "pipeline-check",
+    "--repo-root",
+    ".",
+    "--receipt-json",
+    g1.to_canonical_json(),
+    "--chain-json",
+    chain,
+    "--trusted-issuer",
+    "coordinator:master-coord-sf90-04-cli",
+    "--expected-envelope",
+    g1_env,
+    "--expected-chain-envelopes",
+    ro_env + "," + g1_env,
+    "--attachments-dir",
+    att_dir,
+    "--reads-dir",
+    reads_dir,
+    "--expected-stage",
+    "stage-1",
+  ])
+  assert_eq(rc_no_att, 1)
+  assert_true(out_no_att.contains("AttachmentMissing"))
+
+  q13_cli_wb_rm_rf(tmp)
 }

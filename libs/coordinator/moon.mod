@@ -7,4 +7,5 @@ description = "Standalone pure MoonBit 1.0 RC1 typed Coordinator Gameplan, DAG/o
 import {
   "hoskinson/agentic_evidence@0.1.0",
   "hoskinson/agentic_toolchain@0.1.0",
+  "moonbitlang/x@0.5.9",
 }

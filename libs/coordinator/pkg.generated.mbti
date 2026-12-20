@@ -173,6 +173,8 @@ pub fn parse_independent_stop_state_json(String) -> Result[IndependentStopState,
 
 pub fn parse_receipt_chain_json_array(String) -> Result[Array[Bytes], String]
 
+pub fn parse_receipt_chain_json_array_raw(String) -> Result[Array[Bytes], String]
+
 pub fn parse_stage2_assumptions_csv(String) -> Array[String]
 
 pub fn parse_stage2_nodes_json(String) -> Result[Array[PipelineObligationNode], String]
@@ -277,9 +279,11 @@ pub fn verify_benchmark_config_receipt_bytes(Bytes) -> Result[(String, Int32, In
 
 pub fn verify_incumbent_update_receipt_bytes(Bytes) -> Result[Int32, String]
 
-pub fn verify_pipeline_check_gate_receipt(raw_json~ : String, live_tree~ : String?, dirty_count~ : Int32?, require_clean~ : Bool, expected_stage~ : PipelineStage?, chain_receipt_bytes~ : Array[Bytes], independent_stop_state~ : IndependentStopState?, expected_toolchain_digest? : String?) -> Result[PipelineGateCheckResult, String]
+pub fn verify_pipeline_check_gate_receipt(raw_json~ : String, live_tree~ : String?, dirty_count~ : Int32?, require_clean~ : Bool, expected_stage~ : PipelineStage?, chain_receipt_bytes~ : Array[Bytes], independent_stop_state~ : IndependentStopState?, expected_toolchain_digest? : String?, gate_verifier? : @agentic_evidence.GateVerifier?, attachment_store? : @agentic_evidence.AttachmentStore?, read_store? : @agentic_evidence.ReadStore?, expected_receipt_envelope_sha256? : String?, expected_chain_envelopes? : Array[String]?) -> Result[PipelineGateCheckResult, String]
 
 pub fn verify_pipeline_gate_chain_bytes(Array[Bytes]) -> Result[Array[String], String]
+
+pub fn verify_pipeline_gate_chain_with_stores(Array[(Bytes, String)], gate_verifier~ : @agentic_evidence.GateVerifier, attachment_store~ : @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?, expected_tree_oid? : String?, expected_toolchain_digest? : String?) -> Result[(Array[@agentic_evidence.VerifiedReceipt], Array[String]), String]
 
 pub fn verify_production_calls_cited_kernels(Array[(String, String)], Array[String]) -> Array[CoordFinding]
 
@@ -292,6 +296,8 @@ pub fn verify_stage4b_entry_gate(Bytes, expected_tree_oid? : String?, expected_t
 pub fn verify_stage_gate_evidence_binding(Bytes, Array[String]) -> Result[@agentic_evidence.ReceiptV2, String]
 
 pub fn verify_stage_stop_receipt_bytes(Bytes, Array[StopTrigger], expected_unsatisfied_rows? : Array[String]) -> Result[(PipelineStage, StopTrigger, Array[StopTrigger]), String]
+
+pub fn verify_verified_pipeline_gate_chain(Array[@agentic_evidence.VerifiedReceipt], gate_verifier~ : @agentic_evidence.GateVerifier, expected_tree_oid? : String?, expected_toolchain_digest? : String?) -> Result[Array[String], String]
 
 // Errors
 

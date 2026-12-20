@@ -705,10 +705,14 @@ pub fn verify_pipeline_gate_chain_bytes(
         )
       }
       let step_run_id = receipt_ext_string(r, "x-pipeline.run-id").unwrap_or("")
-      if !expected_run_id.is_empty() && step_run_id != expected_run_id {
-        return Err(
-          "Q13-05/W3-09 chain gate run-id disagrees with run-open run-id",
-        )
+      if !expected_run_id.is_empty() {
+        if step_run_id != expected_run_id {
+          return Err(
+            "Q13-05/W3-09 chain gate run-id disagrees with run-open run-id",
+          )
+        }
+      } else if !step_run_id.is_empty() {
+        expected_run_id = step_run_id
       }
       if r.parent_digests() != [prev_sha] {
         return Err(
@@ -885,6 +889,155 @@ pub fn verify_pipeline_gate_chain_bytes(
     return Err("Q13-05 chain past run-open is missing stage-1 gate Receipt")
   }
   Ok(digests)
+}
+
+///|
+/// Q13-01..06, Q01-07..09, SF90-04, SF90-01: Verify an already-Q01-verified
+/// chain (`RunOpen` followed by advancing `Stage1`..`Stage6` gates) using the
+/// coordinator's authoritative Q13 transition rules and `GateVerifier::require_stage_gate_verdict`.
+/// Shared directly by BOTH `coordinator pipeline-check` and MARS Q14 stage checks!
+pub fn verify_verified_pipeline_gate_chain(
+  verified_chain : Array[@ev.VerifiedReceipt],
+  gate_verifier~ : @ev.GateVerifier,
+  expected_tree_oid? : String? = None,
+  expected_toolchain_digest? : String? = None,
+) -> Result[Array[String], String] {
+  if verified_chain.is_empty() {
+    return Err("Q13-05/SF90-04 empty receipt chain")
+  }
+  let raw_chain : Array[Bytes] = []
+  for idx in 0..<verified_chain.length() {
+    let vr = verified_chain[idx]
+    let r = vr.receipt()
+    match expected_tree_oid {
+      Some(et) =>
+        if r.tree() != et {
+          return Err(
+            "Q13-03/SF90-04 chain member #" +
+            idx.to_string() +
+            " tree '" +
+            r.tree() +
+            "' disagrees with expected tree '" +
+            et +
+            "'",
+          )
+        }
+      None => ()
+    }
+    match expected_toolchain_digest {
+      Some(etc) =>
+        if r.toolchain_digest() != etc {
+          return Err(
+            "Q05-01/SF90-06 chain member #" +
+            idx.to_string() +
+            " toolchain_digest '" +
+            r.toolchain_digest() +
+            "' disagrees with expected ToolchainDigest '" +
+            etc +
+            "'",
+          )
+        }
+      None => ()
+    }
+    if idx == 0 {
+      if r.kind() != @ev.RunOpen || r.issuer().role != @ev.MasterCoordinator {
+        return Err(
+          "Q13-05/SF90-04 chain must begin with master-coordinator run-open Receipt",
+        )
+      }
+      if !q13_is_admissible_run_open_outcome(r) {
+        return Err(
+          "Q13-05/SF90-03 chain run-open Receipt must have result=='passed' and exit_code==0 (got result='" +
+          r.result().as_str() +
+          "' exit_code=" +
+          r.provenance().exit_code.to_string() +
+          ")",
+        )
+      }
+    } else {
+      match gate_verifier.require_stage_gate_verdict(vr) {
+        Ok(readout) =>
+          if readout.kind != @ev.Gate ||
+            !q13_is_passing_verdict(readout.result) ||
+            !q13_is_admissible_gate_outcome(r) {
+            return Err(
+              "Q13-02/SF90-03/SF90-04 chain gate #" +
+              idx.to_string() +
+              " failed stage gate verdict check (result='" +
+              r.result().as_str() +
+              "' exit_code=" +
+              r.provenance().exit_code.to_string() +
+              ")",
+            )
+          }
+        Err(e) =>
+          return Err(
+            "Q01-07/Q13-02/SF90-04 GateVerifier rejected chain gate #" +
+            idx.to_string() +
+            ": " +
+            @debug.to_string(e),
+          )
+      }
+    }
+    raw_chain.push(r.to_canonical_bytes())
+  }
+  verify_pipeline_gate_chain_bytes(raw_chain)
+}
+
+///|
+/// Q13-01..06, Q01-07..09, SF90-04: Ingest EVERY chain member through
+/// `gate_verifier.ingest_receipt_bytes` (trusted issuer registry, independent
+/// external envelope SHA-256 pin, self-digest, attachments, replay log,
+/// approval bytes, read bytes, and trust catalog), then enforce all Q13
+/// transition rules via `verify_verified_pipeline_gate_chain`.
+pub fn verify_pipeline_gate_chain_with_stores(
+  chain_entries : Array[(Bytes, String)],
+  gate_verifier~ : @ev.GateVerifier,
+  attachment_store~ : @ev.AttachmentStore,
+  read_store? : @ev.ReadStore? = None,
+  expected_tree_oid? : String? = None,
+  expected_toolchain_digest? : String? = None,
+) -> Result[(Array[@ev.VerifiedReceipt], Array[String]), String] {
+  if chain_entries.is_empty() {
+    return Err("Q13-05/SF90-04 empty receipt chain")
+  }
+  let verified : Array[@ev.VerifiedReceipt] = []
+  for idx in 0..<chain_entries.length() {
+    let (raw_bytes, exp_env) = chain_entries[idx]
+    if exp_env.trim().is_empty() {
+      return Err(
+        "Q01-08/SF90-04 missing independent external envelope SHA-256 pin for chain member #" +
+        idx.to_string(),
+      )
+    }
+    let vr = match
+      gate_verifier.ingest_receipt_bytes(
+        raw_bytes,
+        attachment_store~,
+        expected_envelope_sha256=exp_env,
+        read_store~,
+      ) {
+      Ok(v) => v
+      Err(e) =>
+        return Err(
+          "Q01-07..09/SF90-04 GateVerifier rejected chain member #" +
+          idx.to_string() +
+          ": " +
+          @debug.to_string(e),
+        )
+    }
+    verified.push(vr)
+  }
+  match
+    verify_verified_pipeline_gate_chain(
+      verified,
+      gate_verifier~,
+      expected_tree_oid~,
+      expected_toolchain_digest~,
+    ) {
+    Ok(digests) => Ok((verified, digests))
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -4381,21 +4534,103 @@ pub fn parse_receipt_chain_json_array(raw : String) -> Result[Array[Bytes], Stri
 }
 
 ///|
+/// Q01-08/SF90-04: Split a JSON array of receipt objects into exact raw element
+/// UTF-8 byte slices WITHOUT decoding receipt payloads before Q01 verification.
+pub fn parse_receipt_chain_json_array_raw(
+  raw : String,
+) -> Result[Array[Bytes], String] {
+  let trimmed = raw.trim().to_owned()
+  let n = trimmed.length()
+  if n < 2 || trimmed.code_unit_at(0) != '[' || trimmed.code_unit_at(n - 1) != ']' {
+    return Err(
+      "W3-10/SF90-04 --chain-json must be a non-empty JSON array of ReceiptV2 objects",
+    )
+  }
+  let out : Array[Bytes] = []
+  let mut i = 1
+  let end = n - 1
+  let mut depth = 0
+  let mut in_str = false
+  let mut escaped = false
+  let mut elem_start = -1
+  while i < end {
+    let cu = trimmed.code_unit_at(i).to_int()
+    if in_str {
+      if escaped {
+        escaped = false
+      } else if cu == 92 { // '\\'
+        escaped = true
+      } else if cu == 34 { // '"'
+        in_str = false
+      }
+      i += 1
+      continue
+    }
+    if elem_start < 0 {
+      if cu == 32 || cu == 9 || cu == 10 || cu == 13 {
+        i += 1
+        continue
+      }
+      if cu != 123 { // '{'
+        return Err(
+          "W3-10/SF90-04 --chain-json elements must be JSON receipt objects",
+        )
+      }
+      elem_start = i
+      depth = 1
+      i += 1
+      continue
+    }
+    if cu == 34 { // '"'
+      in_str = true
+    } else if cu == 123 || cu == 91 { // '{' or '['
+      depth += 1
+    } else if cu == 125 || cu == 93 { // '}' or ']'
+      depth -= 1
+      if depth == 0 {
+        let slice = trimmed[elem_start:i + 1].to_owned()
+        out.push(@utf8.encode(slice))
+        elem_start = -1
+        // Consume whitespace and optional trailing comma
+        i += 1
+        while i < end {
+          let w = trimmed.code_unit_at(i).to_int()
+          if w == 32 || w == 9 || w == 10 || w == 13 {
+            i += 1
+          } else if w == 44 { // ','
+            i += 1
+            break
+          } else {
+            return Err(
+              "W3-10/SF90-04 unexpected character between --chain-json elements",
+            )
+          }
+        }
+        continue
+      }
+    }
+    i += 1
+  }
+  if in_str || depth != 0 || elem_start >= 0 || out.is_empty() {
+    return Err(
+      "W3-10/SF90-04 malformed or empty --chain-json receipt array",
+    )
+  }
+  Ok(out)
+}
+
+///|
 /// Unified strict gate verification shared by BOTH `coordinator pipeline-check`
-/// AND `agentic pipeline-check` (`W3-10`):
-///   - Strictly requires `kind == "gate"` and `issuer.role == "master-coordinator"`
-///     (rejects `kind == "evidence"`, `run-open`, etc.).
-///   - Strictly requires valid non-empty `x-pipeline.stage` in `stage-1..stage-6`
-///     (matching `expected_stage` when supplied).
-///   - Strictly requires `x-pipeline.advancing == true` and passing verdict.
-///   - Strictly requires nonzero clean tree matching live `HEAD^{tree}` when resolved,
-///     and `dirty_count == 0` when `require_clean` is set.
-///   - Strictly requires valid `gate_binding` (non-empty `evidence_digests`, APPROVED
-///     audit approval matching `subject` and `tree_oid`) AND full parent chain
-///     verification from `RunOpen` through the checked gate via `verify_pipeline_gate_chain_bytes`.
-///   - Recomputes the COMPLETE stop-trigger set from `independent_stop_state` for
-///     search stages (`stage-4a`, `stage-4b`, `stage-6`) — NEVER trusts the receipt's
-///     own holding list or skips stop verification when absent!
+/// AND `agentic pipeline-check` (`W3-10`, `SF90-03`, `SF90-04`):
+///   - Routes the target gate AND EVERY chain member through `libs/evidence` Q01
+///     `GateVerifier::ingest_receipt_bytes` + `require_stage_gate_verdict`,
+///     failing closed whenever trusted `gate_verifier`, `attachment_store`,
+///     or independent external envelope SHA-256 pins are omitted or mismatched.
+///   - Strictly requires `kind == "gate"`, registered `issuer.role == "master-coordinator"`,
+///     passing verdict, `exit_code == 0`, valid `x-pipeline.stage` in `stage-1..stage-6`,
+///     `x-pipeline.advancing == true`, clean nonzero tree matching live `HEAD^{tree}`,
+///     verified replay log, approval, attachment, and read bytes, and full Q13
+///     chain + independent stop-state verification.
 pub fn verify_pipeline_check_gate_receipt(
   raw_json~ : String,
   live_tree~ : String?,
@@ -4405,6 +4640,11 @@ pub fn verify_pipeline_check_gate_receipt(
   chain_receipt_bytes~ : Array[Bytes],
   independent_stop_state~ : IndependentStopState?,
   expected_toolchain_digest? : String? = None,
+  gate_verifier? : @ev.GateVerifier? = None,
+  attachment_store? : @ev.AttachmentStore? = None,
+  read_store? : @ev.ReadStore? = None,
+  expected_receipt_envelope_sha256? : String? = None,
+  expected_chain_envelopes? : Array[String]? = None,
 ) -> Result[PipelineGateCheckResult, String] {
   if require_clean {
     match dirty_count {
@@ -4421,18 +4661,66 @@ pub fn verify_pipeline_check_gate_receipt(
         )
     }
   }
-  let decoded = match @ev.parse_receipt_v2_json(raw_json) {
-    Ok(r) => r
-    Err(e) =>
-      return Err("Q13 pipeline-check invalid ReceiptV2 JSON: " + @debug.to_string(e))
-  }
-  match decoded.verify_self_digest() {
-    Ok(_) => ()
-    Err(e) =>
+  // Q01-07..09 / SF90-04: Require trusted issuer registry, artifact store, and
+  // independent external envelope pins BEFORE decoding any receipt payload!
+  let gv = match gate_verifier {
+    Some(v) => v
+    None =>
       return Err(
-        "Q13 pipeline-check ReceiptV2 self-digest failed: " + @debug.to_string(e),
+        "Q01-07/SF90-04 pipeline-check requires trusted GateVerifier / IssuerRegistry (pass --trusted-issuer or --issuer-registry)",
       )
   }
+  let att = match attachment_store {
+    Some(s) => s
+    None =>
+      return Err(
+        "Q01-08/SF90-04 pipeline-check requires verified artifact/attachment store (pass --attachments-dir / --artifact-store)",
+      )
+  }
+  let exp_receipt_env = match expected_receipt_envelope_sha256 {
+    Some(h) if !h.trim().is_empty() => h.trim().to_owned()
+    _ =>
+      return Err(
+        "Q01-08/SF90-04 pipeline-check requires independent external envelope SHA-256 pin for gate receipt (pass --expected-envelope)",
+      )
+  }
+  if chain_receipt_bytes.is_empty() {
+    return Err(
+      "Q13-05/W3-10 pipeline-check requires full receipt chain from run-open through gate",
+    )
+  }
+  let chain_envs = match expected_chain_envelopes {
+    Some(es) if es.length() == chain_receipt_bytes.length() => es
+    Some(es) =>
+      return Err(
+        "Q01-08/SF90-04 pipeline-check --expected-chain-envelope count (" +
+        es.length().to_string() +
+        ") does not match chain length (" +
+        chain_receipt_bytes.length().to_string() +
+        ")",
+      )
+    None =>
+      return Err(
+        "Q01-08/SF90-04 pipeline-check requires independent external envelope SHA-256 pin for every chain member (pass --expected-chain-envelope / --envelope-pins)",
+      )
+  }
+  // Ingest target gate receipt through full Q01 GateVerifier pre-payload & payload checks!
+  let raw_target_bytes = @utf8.encode(raw_json)
+  let verified_gate = match
+    gv.ingest_receipt_bytes(
+      raw_target_bytes,
+      attachment_store=att,
+      expected_envelope_sha256=exp_receipt_env,
+      read_store~,
+    ) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        "Q01-07..09/SF90-04 GateVerifier rejected gate receipt: " +
+        @debug.to_string(e),
+      )
+  }
+  let decoded = verified_gate.receipt()
   match q13_validate_nonzero_tree(decoded.tree()) {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -4475,7 +4763,7 @@ pub fn verify_pipeline_check_gate_receipt(
     }
     None => ()
   }
-  // Strictly require `kind == "gate"` & master coordinator role (`W3-10`)
+  // Strictly require `kind == "gate"` & verified master-coordinator stage gate verdict (`Q01-07`, `W3-10`, `SF90-03`, `SF90-04`)
   if decoded.kind() != @ev.Gate {
     return Err(
       "Q13-02/W3-10 pipeline-check requires kind='gate' (rejected kind='" +
@@ -4487,6 +4775,14 @@ pub fn verify_pipeline_check_gate_receipt(
     return Err(
       "Q13-02/W3-10 pipeline-check requires issuer role 'master-coordinator'",
     )
+  }
+  match gv.require_stage_gate_verdict(verified_gate) {
+    Ok(_) => ()
+    Err(e) =>
+      return Err(
+        "Q01-07/Q13-02/SF90-04 GateVerifier stage gate verdict check failed: " +
+        @debug.to_string(e),
+      )
   }
   if !q13_is_admissible_gate_outcome(decoded) {
     return Err(
@@ -4558,28 +4854,49 @@ pub fn verify_pipeline_check_gate_receipt(
   if decoded.parent_digests().is_empty() {
     return Err("Q13-05/W3-10 gate Receipt missing parent_digests")
   }
-  // Strictly require full receipt chain verification from RunOpen through this gate
-  if chain_receipt_bytes.is_empty() {
+  // Strictly require full receipt chain Q01 + Q13 verification from RunOpen through this gate (`SF90-04`)
+  let verified_chain : Array[@ev.VerifiedReceipt] = []
+  for idx in 0..<chain_receipt_bytes.length() {
+    let env_pin = chain_envs[idx].trim().to_owned()
+    if env_pin.is_empty() {
+      return Err(
+        "Q01-08/SF90-04 missing independent external envelope SHA-256 pin for chain member #" +
+        idx.to_string(),
+      )
+    }
+    let vr = match
+      gv.ingest_receipt_bytes(
+        chain_receipt_bytes[idx],
+        attachment_store=att,
+        expected_envelope_sha256=env_pin,
+        read_store~,
+      ) {
+      Ok(v) => v
+      Err(e) =>
+        return Err(
+          "Q01-07..09/SF90-04 GateVerifier rejected chain member #" +
+          idx.to_string() +
+          ": " +
+          @debug.to_string(e),
+        )
+    }
+    verified_chain.push(vr)
+  }
+  let tail_vr = verified_chain[verified_chain.length() - 1]
+  if tail_vr.receipt().receipt_sha256() != decoded.receipt_sha256() {
+    verified_chain.push(verified_gate)
+  } else if tail_vr.raw_bytes_sha256() != verified_gate.raw_bytes_sha256() {
     return Err(
-      "Q13-05/W3-10 pipeline-check requires full receipt chain from run-open through gate",
+      "Q01-08/SF90-04 tail receipt envelope SHA-256 in chain does not match target gate envelope SHA-256",
     )
   }
-  let full_chain : Array[Bytes] = []
-  for raw in chain_receipt_bytes {
-    full_chain.push(raw)
-  }
-  let last_in_chain_sha = match
-    @ev.parse_receipt_v2_bytes(full_chain[full_chain.length() - 1]) {
-    Ok(last_r) => last_r.receipt_sha256()
-    Err(e) =>
-      return Err(
-        "Q13-05/W3-10 invalid tail receipt in chain: " + @debug.to_string(e),
-      )
-  }
-  if last_in_chain_sha != decoded.receipt_sha256() {
-    full_chain.push(decoded.to_canonical_bytes())
-  }
-  let chain_digests = match verify_pipeline_gate_chain_bytes(full_chain) {
+  let chain_digests = match
+    verify_verified_pipeline_gate_chain(
+      verified_chain,
+      gate_verifier=gv,
+      expected_tree_oid=live_tree,
+      expected_toolchain_digest~,
+    ) {
     Ok(d) => d
     Err(e) => return Err(e)
   }
