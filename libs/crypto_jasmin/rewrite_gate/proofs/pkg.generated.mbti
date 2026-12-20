@@ -10,7 +10,7 @@ pub const GATE_CODE_REJECTED : Int32 = 2
 
 pub fn q12_aarch64_entry_admissible(Bool, Int32, Bool) -> Bool
 
-pub fn q12_build_obs_admissible(Bool, Bool, Bool, Bool, Bool, Int32, Bool, Int32, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+pub fn q12_build_obs_admissible(Bool, Bool, Bool, Bool, Bool, Int32, Bool, Int32, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q12_checker_cell_ro_ok(Bool, Bool, Int32, Int32, Bool) -> Bool
 

@@ -34,4 +34,741 @@ test "rewrite_gate_cli: --help, check-pack, check-slh, diff-instr, and unknown s
   let (rc_unk, out_unk) = run_cli(["rewrite_gate_cli", "bogus-sub"])
   assert_eq(rc_unk, 2)
   assert_true(out_unk.contains("unknown subcommand"))
+  assert_true(out_help.contains("check-candidate"))
+}
+
+///|
+fn cli_test_rm_rec(path : String) -> Unit {
+  if (@fs.is_dir(path) catch { _ => false }) {
+    let entries = @fs.read_dir(path) catch { _ => [] }
+    for name in entries {
+      cli_test_rm_rec(path + "/" + name)
+    }
+    let _ = @fs.remove_dir(path) catch { _ => () }
+  } else if (@fs.is_file(path) catch { _ => false }) {
+    let _ = @fs.remove_file(path) catch { _ => () }
+  }
+}
+
+///|
+fn cli_test_mkdir(path : String) -> Unit {
+  let _ = @fs.create_dir(path) catch { _ => () }
+}
+
+///|
+fn cli_test_write_utf8(path : String, content : String) -> String {
+  @fs.write_string_to_file(path, content) catch {
+    _ => abort("failed to write test file " + path)
+  }
+  @ev.sha256_utf8_hex(content)
+}
+
+///|
+fn cli_test_write_att(
+  att_dir : String,
+  file_name : String,
+  att_name : String,
+  content : String,
+) -> @ev.AttachmentRef {
+  let bytes = @utf8.encode(content)
+  let sha = @ev.sha256_bytes_hex(bytes)
+  @fs.write_bytes_to_file(att_dir + "/" + file_name, bytes) catch {
+    _ => abort("failed to write attachment " + file_name)
+  }
+  {
+    name: att_name,
+    media_type: "text/plain",
+    sha256: sha,
+    byte_length: bytes.length(),
+  }
+}
+
+///|
+fn cli_test_make_receipt(
+  out_path : String,
+  row~ : String,
+  backend~ : String,
+  method_name~ : String,
+  result~ : @ev.EvidenceStatus,
+  evidence_level~ : @ev.EvidenceLevel,
+  tree~ : String,
+  toolchain_digest~ : String,
+  candidate_sha256~ : String,
+  reads~ : Array[@ev.ReadEntry],
+  attachments~ : Array[@ev.AttachmentRef],
+  tool~ : String,
+  command~ : Array[String],
+  reference_subject? : @ev.ReferenceSubject? = None,
+  parent_digests? : Array[String] = [],
+  extra_extensions? : Array[@ev.ExtensionSlot] = [],
+  started_at? : String = "2026-12-20T04:00:00Z",
+) -> String {
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-jasmin.candidate_sha256", value: @ev.ExtString(candidate_sha256) },
+  ]
+  if parent_digests.length() > 0 {
+    exts.push({
+      key: "x-jasmin.parent_digests",
+      value: @ev.ExtStringArray(parent_digests),
+    })
+  }
+  for e in extra_extensions {
+    exts.push(e)
+  }
+  let r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result~,
+    evidence_level~,
+    tree~,
+    dirty_count=0,
+    row~,
+    method_name~,
+    backend~,
+    checker_digest=@ev.sha256_utf8_hex("cli-checker-" + backend),
+    toolchain_digest~,
+    limits={ timeout_s: 120, memory_mb: Some(2048), cpu_cores: Some(2) },
+    reads~,
+    attachments~,
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "jasmin-lane-v1", role: @ev.BackendLane },
+    provenance={
+      started_at,
+      finished_at: "2026-12-20T04:00:02Z",
+      exit_code: 0,
+      tool,
+      command,
+      host: "tyr-cli-wbtest",
+    },
+    reference_subject~,
+    extensions=exts,
+  ).unwrap()
+  let raw = r.to_canonical_bytes()
+  @fs.write_bytes_to_file(out_path, raw) catch {
+    _ => abort("failed to write receipt " + out_path)
+  }
+  @ev.sha256_bytes_hex(raw)
+}
+
+///|
+test "rewrite_gate_cli check-candidate: passing L2 bundle + Astra version-only probes (easycrypt, jasmin-ct, jasminc) + missing log + NEEDS-RUN" {
+  let env_vars = @env.get_env_vars()
+  let scratch_base = match env_vars.get("TMPDIR") {
+    Some(d) => if d != "" { d } else { "/tmp" }
+    None => "/tmp"
+  }
+  let root = scratch_base + "/rg_cli_check_candidate_wbtest"
+  cli_test_rm_rec(root)
+  cli_test_mkdir(root)
+  let reads_dir = root + "/reads"
+  let att_dir = root + "/attachments"
+  let rcpt_dir = root + "/receipts"
+  cli_test_mkdir(reads_dir)
+  cli_test_mkdir(reads_dir + "/reference")
+  cli_test_mkdir(reads_dir + "/candidate")
+  cli_test_mkdir(reads_dir + "/toolchains")
+  cli_test_mkdir(att_dir)
+  cli_test_mkdir(rcpt_dir)
+
+  let tree = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let tc = "tc:sha256:" + @ev.sha256_utf8_hex("toolchain.lock-jasmin-2026.09.1")
+  let ref_jazz =
+    #|export fn f(reg u64 p, reg u64 x) -> reg u64 {
+    #|  reg u64 msf;
+    #|  msf = #init_msf();
+    #|  p = #protect(p, msf);
+    #|  return x;
+    #|}
+  let cand_jazz =
+    #|// candidate
+    #|export fn f(reg u64 p, reg u64 x) -> reg u64 {
+    #|  reg u64 msf;
+    #|  msf = #init_msf();
+    #|  p = #protect(p, msf);
+    #|  return x;
+    #|}
+  let ref_asm = ".text\n.globl f\nf:\n  movq %rsi, %rax\n  ret\n"
+  let cand_asm = ".text\n.globl f\nf:\n  movq %rsi, %rax\n  ret\n"
+  let ref_ec = "theory RefSpec.\n"
+  let goal_name = "noncrypto_bounded_checksum_step_equiv"
+
+  let ref_jazz_sha = cli_test_write_utf8(
+    reads_dir + "/reference/ref.jazz",
+    ref_jazz,
+  )
+  let _ = cli_test_write_utf8(reads_dir + "/reference/ref.s", ref_asm)
+  let ref_ec_sha = cli_test_write_utf8(reads_dir + "/reference/ref.ec", ref_ec)
+  let ref_bin_sha = cli_test_write_utf8(
+    reads_dir + "/reference/ref.o",
+    "reference-elf-bytes",
+  )
+  let cand_jazz_sha = cli_test_write_utf8(
+    reads_dir + "/candidate/rewrite.jazz",
+    cand_jazz,
+  )
+  let cand_asm_sha = cli_test_write_utf8(
+    reads_dir + "/candidate/rewrite.s",
+    cand_asm,
+  )
+  let cand_bin_sha = cli_test_write_utf8(
+    reads_dir + "/candidate/rewrite.o",
+    "candidate-elf-bytes",
+  )
+  let ext_ec_sha = cli_test_write_utf8(
+    reads_dir + "/candidate/extracted.ec",
+    "module CandExtracted = {}.\n",
+  )
+  let equiv_thm_sha = cli_test_write_utf8(
+    reads_dir + "/candidate/equiv_proof.ec",
+    "equiv " + goal_name + " : true. proof. trivial. qed.\n",
+  )
+  let jasminc_sha = cli_test_write_utf8(
+    reads_dir + "/toolchains/jasminc",
+    "pinned-jasminc-2026.09.1",
+  )
+  let jasmin2ec_sha = cli_test_write_utf8(
+    reads_dir + "/toolchains/jasmin2ec",
+    "pinned-jasmin2ec-2026.09.1",
+  )
+  let easycrypt_sha = cli_test_write_utf8(
+    reads_dir + "/toolchains/easycrypt",
+    "pinned-easycrypt-2026.10",
+  )
+
+  let rd_cand_jazz : @ev.ReadEntry = {
+    path: "candidate/rewrite.jazz",
+    sha256: cand_jazz_sha,
+  }
+  let rd_cand_bin : @ev.ReadEntry = {
+    path: "candidate/rewrite.o",
+    sha256: cand_bin_sha,
+  }
+  let rd_ref_ec : @ev.ReadEntry = {
+    path: "reference/ref.ec",
+    sha256: ref_ec_sha,
+  }
+  let rd_ext_ec : @ev.ReadEntry = {
+    path: "candidate/extracted.ec",
+    sha256: ext_ec_sha,
+  }
+  let rd_equiv_thm : @ev.ReadEntry = {
+    path: "candidate/equiv_proof.ec",
+    sha256: equiv_thm_sha,
+  }
+  let rd_jasminc : @ev.ReadEntry = {
+    path: "toolchains/jasminc",
+    sha256: jasminc_sha,
+  }
+  let rd_jasmin2ec : @ev.ReadEntry = {
+    path: "toolchains/jasmin2ec",
+    sha256: jasmin2ec_sha,
+  }
+  let rd_easycrypt : @ev.ReadEntry = {
+    path: "toolchains/easycrypt",
+    sha256: easycrypt_sha,
+  }
+
+  let att_j2ec = cli_test_write_att(
+    att_dir, "j2ec.log", "execution_log", "jasmin2ec: extracted candidate/rewrite.jazz -> candidate/extracted.ec",
+  )
+  let att_ec = cli_test_write_att(
+    att_dir,
+    "ec.log",
+    "execution_log",
+    "easycrypt: checked candidate/equiv_proof.ec proved " + goal_name,
+  )
+  let att_doit = cli_test_write_att(
+    att_dir, "doit.log", "execution_log", "jasmin-ct --doit candidate/rewrite.jazz constant-time passed",
+  )
+  let att_sct = cli_test_write_att(
+    att_dir, "sct.log", "execution_log", "jasmin-ct --sct candidate/rewrite.jazz speculative constant-time passed",
+  )
+  let att_safe = cli_test_write_att(
+    att_dir, "safe.log", "execution_log", "jasmin-checksafety candidate/rewrite.jazz safety passed",
+  )
+  let att_erase = cli_test_write_att(
+    att_dir, "erase.log", "execution_log", "binary-erasure candidate/rewrite.o erasure verified",
+  )
+  let att_b1 = cli_test_write_att(
+    att_dir, "b1.log", "build_log", "jasminc: compiled candidate/rewrite.jazz -> candidate/rewrite.s (run 1)",
+  )
+  let att_b2 = cli_test_write_att(
+    att_dir, "b2.log", "build_log", "jasminc: compiled candidate/rewrite.jazz -> candidate/rewrite.s (run 2)",
+  )
+
+  let flags = ["-arch", "x86-64", "-stack-zero", "loopSCT", "-wall"]
+  let jasminc_cmd = [
+    "jasminc", "-arch", "x86-64", "-stack-zero", "loopSCT", "-wall", "-o",
+    "candidate/rewrite.s", "candidate/rewrite.jazz",
+  ]
+  let build_env = "x86_64-linux-jasmin-2026.09.1"
+  let ref_sub : @ev.ReferenceSubject = {
+    artifact_id: "reference/ref.jazz",
+    sha256: ref_jazz_sha,
+    kind: "jasmin-reference",
+  }
+
+  let ext_env = cli_test_make_receipt(
+    rcpt_dir + "/j2ec.json",
+    row="Q12-04",
+    backend="jasmin2ec",
+    method_name="jasmin2ec-extract",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz, rd_jasmin2ec],
+    attachments=[att_j2ec],
+    tool="jasmin2ec",
+    command=[
+      "jasmin2ec", "-o", "candidate/extracted.ec", "candidate/rewrite.jazz",
+    ],
+    extra_extensions=[
+      {
+        key: "x-jasmin.extracted-ec-sha256",
+        value: @ev.ExtString(ext_ec_sha),
+      },
+    ],
+  )
+  let ec_env = cli_test_make_receipt(
+    rcpt_dir + "/ec.json",
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="easycrypt-equiv-proof",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_ref_ec, rd_ext_ec, rd_equiv_thm, rd_easycrypt],
+    attachments=[att_ec],
+    tool="easycrypt",
+    command=["easycrypt", "-check", "candidate/equiv_proof.ec"],
+    reference_subject=Some(ref_sub),
+    parent_digests=[ext_env],
+    extra_extensions=[
+      { key: "x-jasmin.equiv-goal-name", value: @ev.ExtString(goal_name) },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(equiv_thm_sha),
+      },
+    ],
+  )
+  let doit_env = cli_test_make_receipt(
+    rcpt_dir + "/doit.json",
+    row="Q12-05",
+    backend="jasmin-ct",
+    method_name="jasmin-ct-doit",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz],
+    attachments=[att_doit],
+    tool="jasmin-ct",
+    command=["jasmin-ct", "--doit", "candidate/rewrite.jazz"],
+  )
+  let sct_env = cli_test_make_receipt(
+    rcpt_dir + "/sct.json",
+    row="Q12-06",
+    backend="jasmin-ct",
+    method_name="jasmin-ct-sct",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz],
+    attachments=[att_sct],
+    tool="jasmin-ct",
+    command=["jasmin-ct", "--sct", "candidate/rewrite.jazz"],
+  )
+  let safe_env = cli_test_make_receipt(
+    rcpt_dir + "/safe.json",
+    row="Q12-07",
+    backend="jasmin-checksafety",
+    method_name="jasmin-checksafety",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz],
+    attachments=[att_safe],
+    tool="jasmin-checksafety",
+    command=["jasmin-checksafety", "candidate/rewrite.jazz"],
+  )
+  let erase_env = cli_test_make_receipt(
+    rcpt_dir + "/erase.json",
+    row="Q12-10",
+    backend="binary-erasure",
+    method_name="binary-erasure-check",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_bin_sha,
+    reads=[rd_cand_bin],
+    attachments=[att_erase],
+    tool="binary-erasure",
+    command=["binary-erasure", "--check", "candidate/rewrite.o"],
+  )
+  let b1_env = cli_test_make_receipt(
+    rcpt_dir + "/b1.json",
+    row="Q12-12",
+    backend="jasminc",
+    method_name="jasminc-repro-build",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz, rd_jasminc],
+    attachments=[att_b1],
+    tool="jasminc",
+    command=jasminc_cmd,
+    started_at="2026-12-20T04:00:01Z",
+    extra_extensions=[
+      { key: "x-jasmin.build-env-id", value: @ev.ExtString(build_env) },
+      { key: "x-jasmin.stack-zero-mode", value: @ev.ExtString("loopSCT") },
+      { key: "x-jasmin.compile-flags", value: @ev.ExtStringArray(flags) },
+      {
+        key: "x-jasmin.emitted-asm-sha256",
+        value: @ev.ExtString(cand_asm_sha),
+      },
+      {
+        key: "x-jasmin.emitted-binary-sha256",
+        value: @ev.ExtString(cand_bin_sha),
+      },
+      { key: "x-jasmin.build-run-id", value: @ev.ExtString("run-1") },
+      { key: "x-jasmin.build-nonce", value: @ev.ExtString("nonce-1") },
+    ],
+  )
+  let b2_env = cli_test_make_receipt(
+    rcpt_dir + "/b2.json",
+    row="Q12-12",
+    backend="jasminc",
+    method_name="jasminc-repro-build",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz, rd_jasminc],
+    attachments=[att_b2],
+    tool="jasminc",
+    command=jasminc_cmd,
+    started_at="2026-12-20T04:00:09Z",
+    extra_extensions=[
+      { key: "x-jasmin.build-env-id", value: @ev.ExtString(build_env) },
+      { key: "x-jasmin.stack-zero-mode", value: @ev.ExtString("loopSCT") },
+      { key: "x-jasmin.compile-flags", value: @ev.ExtStringArray(flags) },
+      {
+        key: "x-jasmin.emitted-asm-sha256",
+        value: @ev.ExtString(cand_asm_sha),
+      },
+      {
+        key: "x-jasmin.emitted-binary-sha256",
+        value: @ev.ExtString(cand_bin_sha),
+      },
+      { key: "x-jasmin.build-run-id", value: @ev.ExtString("run-2") },
+      { key: "x-jasmin.build-nonce", value: @ev.ExtString("nonce-2") },
+    ],
+  )
+
+  let write_bundle = fn(
+    path : String,
+    ec_p : String,
+    ec_e : String,
+    doit_p : String,
+    doit_e : String,
+    b1_p : String,
+    b1_e : String,
+    b2_p : String,
+    b2_e : String,
+  ) {
+    let json =
+      "{" +
+      "\"schema\":\"silverfire-jasmin-rewrite-bundle/1\"," +
+      "\"trusted_issuers\":{\"backend_lanes\":[\"jasmin-lane-v1\"],\"master_coordinators\":[\"coord-v1\"]}," +
+      "\"trust_catalog\":{\"catalog_name\":\"jasmin-rewrite-v1\",\"catalog_sha256\":" +
+      json_escape(@ev.sha256_utf8_hex("jasmin-rewrite-v1")) +
+      "}," +
+      "\"config\":{" +
+      "\"target_arch\":\"x86-64\"," +
+      "\"jasminc_version\":\"2026.09.1\"," +
+      "\"pinned_jasminc_sha256\":" + json_escape(jasminc_sha) + "," +
+      "\"pinned_jasminc_binary_path\":\"toolchains/jasminc\"," +
+      "\"pinned_jasmin2ec_sha256\":" + json_escape(jasmin2ec_sha) + "," +
+      "\"pinned_jasmin2ec_binary_path\":\"toolchains/jasmin2ec\"," +
+      "\"pinned_easycrypt_sha256\":" + json_escape(easycrypt_sha) + "," +
+      "\"pinned_easycrypt_binary_path\":\"toolchains/easycrypt\"," +
+      "\"expected_tree_oid\":" + json_escape(tree) + "," +
+      "\"expected_toolchain_digest\":" + json_escape(tc) + "," +
+      "\"frozen_reference_jazz_path\":\"reference/ref.jazz\"," +
+      "\"frozen_reference_jazz_sha256\":" + json_escape(ref_jazz_sha) + "," +
+      "\"frozen_reference_ec_path\":\"reference/ref.ec\"," +
+      "\"frozen_reference_ec_sha256\":" + json_escape(ref_ec_sha) + "," +
+      "\"frozen_reference_binary_path\":\"reference/ref.o\"," +
+      "\"frozen_reference_binary_sha256\":" + json_escape(ref_bin_sha) + "," +
+      "\"frozen_reference_asm_path\":\"reference/ref.s\"," +
+      "\"expected_equiv_goal_name\":" + json_escape(goal_name) + "," +
+      "\"expected_equiv_theorem_sha256\":" + json_escape(equiv_thm_sha) + "," +
+      "\"reference_stack_zero_mode\":\"loopSCT\"," +
+      "\"reference_compile_flags\":[\"-arch\",\"x86-64\",\"-stack-zero\",\"loopSCT\",\"-wall\"]," +
+      "\"build_env_id\":" + json_escape(build_env) + "," +
+      "\"expected_envelopes\":{" +
+      "\"jasmin2ec_extract\":" + json_escape(ext_env) + "," +
+      "\"easycrypt_equiv\":" + json_escape(ec_e) + "," +
+      "\"jasmin_ct_doit\":" + json_escape(doit_e) + "," +
+      "\"jasmin_ct_sct\":" + json_escape(sct_env) + "," +
+      "\"jasmin_checksafety\":" + json_escape(safe_env) + "," +
+      "\"build_1\":" + json_escape(b1_e) + "," +
+      "\"build_2\":" + json_escape(b2_e) + "," +
+      "\"binary_erasure\":" + json_escape(erase_env) + "," +
+      "\"hw_diff_test\":\"\"" +
+      "}" +
+      "}," +
+      "\"candidate\":{" +
+      "\"candidate_id\":\"cand-cli-001\"," +
+      "\"candidate_jazz_path\":\"candidate/rewrite.jazz\"," +
+      "\"candidate_asm_path\":\"candidate/rewrite.s\"," +
+      "\"candidate_artifact_sha256\":" + json_escape(cand_bin_sha) + "," +
+      "\"candidate_stack_zero_mode\":\"loopSCT\"," +
+      "\"candidate_compile_flags\":[\"-arch\",\"x86-64\",\"-stack-zero\",\"loopSCT\",\"-wall\"]," +
+      "\"build_env_id_1\":" + json_escape(build_env) + "," +
+      "\"build_artifact_sha256_1\":" + json_escape(cand_bin_sha) + "," +
+      "\"build_env_id_2\":" + json_escape(build_env) + "," +
+      "\"build_artifact_sha256_2\":" + json_escape(cand_bin_sha) + "," +
+      "\"receipts\":{" +
+      "\"build_1_path\":" + json_escape(b1_p) + "," +
+      "\"build_2_path\":" + json_escape(b2_p) + "," +
+      "\"jasmin2ec_extract_path\":\"receipts/j2ec.json\"," +
+      "\"easycrypt_equiv_path\":" + json_escape(ec_p) + "," +
+      "\"jasmin_ct_doit_path\":" + json_escape(doit_p) + "," +
+      "\"jasmin_ct_sct_path\":\"receipts/sct.json\"," +
+      "\"jasmin_checksafety_path\":\"receipts/safe.json\"," +
+      "\"binary_erasure_path\":\"receipts/erase.json\"," +
+      "\"hw_diff_test_path\":\"\"" +
+      "}" +
+      "}" +
+      "}"
+    let _ = cli_test_write_utf8(path, json)
+  }
+
+  // 1. Valid disk-measured bundle passes with rc=0, accepted=true, awarded_level=L2
+  let ok_bundle = root + "/bundle_ok.json"
+  write_bundle(
+    ok_bundle, "receipts/ec.json", ec_env, "receipts/doit.json", doit_env,
+    "receipts/b1.json", b1_env, "receipts/b2.json", b2_env,
+  )
+  let (rc_ok, out_ok) = run_cli([
+    "rewrite_gate_cli", "check-candidate", "--bundle", ok_bundle, "--reads-dir",
+    reads_dir, "--attachments-dir", att_dir,
+  ])
+  assert_eq(rc_ok, 0)
+  assert_true(out_ok.contains("\"accepted\":true"))
+  assert_true(out_ok.contains("\"awarded_level\":\"L2\""))
+
+  // 2. Astra W4-05 probe via CLI: ["easycrypt", "--version"] -> rc=1, L0, Q12-04[invalid-observation-command]
+  let ec_ver_env = cli_test_make_receipt(
+    rcpt_dir + "/ec_ver.json",
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="easycrypt-equiv-proof",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_ref_ec, rd_ext_ec, rd_equiv_thm, rd_easycrypt],
+    attachments=[att_ec],
+    tool="easycrypt",
+    command=["easycrypt", "--version"],
+    reference_subject=Some(ref_sub),
+    parent_digests=[ext_env],
+    extra_extensions=[
+      { key: "x-jasmin.equiv-goal-name", value: @ev.ExtString(goal_name) },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(equiv_thm_sha),
+      },
+    ],
+  )
+  let ec_ver_bundle = root + "/bundle_ec_ver.json"
+  write_bundle(
+    ec_ver_bundle, "receipts/ec_ver.json", ec_ver_env, "receipts/doit.json",
+    doit_env, "receipts/b1.json", b1_env, "receipts/b2.json", b2_env,
+  )
+  let (rc_ec_ver, out_ec_ver) = run_cli([
+    "rewrite_gate_cli", "check-candidate", "--bundle", ec_ver_bundle,
+    "--reads-dir", reads_dir, "--attachments-dir", att_dir,
+  ])
+  assert_eq(rc_ec_ver, 1)
+  assert_true(out_ec_ver.contains("\"accepted\":false"))
+  assert_true(out_ec_ver.contains("\"awarded_level\":\"L0\""))
+  assert_true(out_ec_ver.contains("Q12-04[invalid-observation-command]"))
+
+  // 3. Astra W4-06 probe 1 via CLI: ["jasmin-ct", "--version"] -> rc=1, L0, Q12-07[invalid-ct-command]
+  let doit_ver_env = cli_test_make_receipt(
+    rcpt_dir + "/doit_ver.json",
+    row="Q12-05",
+    backend="jasmin-ct",
+    method_name="jasmin-ct-doit",
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz],
+    attachments=[att_doit],
+    tool="jasmin-ct",
+    command=["jasmin-ct", "--version"],
+  )
+  let ct_ver_bundle = root + "/bundle_ct_ver.json"
+  write_bundle(
+    ct_ver_bundle, "receipts/ec.json", ec_env, "receipts/doit_ver.json",
+    doit_ver_env, "receipts/b1.json", b1_env, "receipts/b2.json", b2_env,
+  )
+  let (rc_ct_ver, out_ct_ver) = run_cli([
+    "rewrite_gate_cli", "check-candidate", "--bundle", ct_ver_bundle,
+    "--reads-dir", reads_dir, "--attachments-dir", att_dir,
+  ])
+  assert_eq(rc_ct_ver, 1)
+  assert_true(out_ct_ver.contains("\"accepted\":false"))
+  assert_true(out_ct_ver.contains("Q12-07[invalid-ct-command]"))
+
+  // 4. Astra W4-06 probe 2 via CLI: ["jasminc", "--version"] on both builds -> rc=1, L0, Q12-12[invalid-build-command]
+  let b1_ver_env = cli_test_make_receipt(
+    rcpt_dir + "/b1_ver.json",
+    row="Q12-12",
+    backend="jasminc",
+    method_name="jasminc-repro-build",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz, rd_jasminc],
+    attachments=[att_b1],
+    tool="jasminc",
+    command=["jasminc", "--version"],
+    started_at="2026-12-20T04:01:01Z",
+    extra_extensions=[
+      { key: "x-jasmin.build-env-id", value: @ev.ExtString(build_env) },
+      { key: "x-jasmin.stack-zero-mode", value: @ev.ExtString("loopSCT") },
+      { key: "x-jasmin.compile-flags", value: @ev.ExtStringArray(flags) },
+      {
+        key: "x-jasmin.emitted-asm-sha256",
+        value: @ev.ExtString(cand_asm_sha),
+      },
+      {
+        key: "x-jasmin.emitted-binary-sha256",
+        value: @ev.ExtString(cand_bin_sha),
+      },
+      { key: "x-jasmin.build-run-id", value: @ev.ExtString("run-ver-1") },
+      { key: "x-jasmin.build-nonce", value: @ev.ExtString("nonce-ver-1") },
+    ],
+  )
+  let b2_ver_env = cli_test_make_receipt(
+    rcpt_dir + "/b2_ver.json",
+    row="Q12-12",
+    backend="jasminc",
+    method_name="jasminc-repro-build",
+    result=@ev.Passed,
+    evidence_level=@ev.L0,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_cand_jazz, rd_jasminc],
+    attachments=[att_b2],
+    tool="jasminc",
+    command=["jasminc", "--version"],
+    started_at="2026-12-20T04:01:09Z",
+    extra_extensions=[
+      { key: "x-jasmin.build-env-id", value: @ev.ExtString(build_env) },
+      { key: "x-jasmin.stack-zero-mode", value: @ev.ExtString("loopSCT") },
+      { key: "x-jasmin.compile-flags", value: @ev.ExtStringArray(flags) },
+      {
+        key: "x-jasmin.emitted-asm-sha256",
+        value: @ev.ExtString(cand_asm_sha),
+      },
+      {
+        key: "x-jasmin.emitted-binary-sha256",
+        value: @ev.ExtString(cand_bin_sha),
+      },
+      { key: "x-jasmin.build-run-id", value: @ev.ExtString("run-ver-2") },
+      { key: "x-jasmin.build-nonce", value: @ev.ExtString("nonce-ver-2") },
+    ],
+  )
+  let b_ver_bundle = root + "/bundle_b_ver.json"
+  write_bundle(
+    b_ver_bundle, "receipts/ec.json", ec_env, "receipts/doit.json", doit_env,
+    "receipts/b1_ver.json", b1_ver_env, "receipts/b2_ver.json", b2_ver_env,
+  )
+  let (rc_b_ver, out_b_ver) = run_cli([
+    "rewrite_gate_cli", "check-candidate", "--bundle", b_ver_bundle,
+    "--reads-dir", reads_dir, "--attachments-dir", att_dir,
+  ])
+  assert_eq(rc_b_ver, 1)
+  assert_true(out_b_ver.contains("\"accepted\":false"))
+  assert_true(out_b_ver.contains("Q12-12[invalid-build-command]"))
+
+  // 5. Missing execution_log attachment on EasyCrypt -> rc=1, Q12-04[missing-execution-attestation]
+  let ec_nolog_env = cli_test_make_receipt(
+    rcpt_dir + "/ec_nolog.json",
+    row="Q12-04",
+    backend="easycrypt",
+    method_name="easycrypt-equiv-proof",
+    result=@ev.Proved,
+    evidence_level=@ev.L2,
+    tree~,
+    toolchain_digest=tc,
+    candidate_sha256=cand_jazz_sha,
+    reads=[rd_ref_ec, rd_ext_ec, rd_equiv_thm, rd_easycrypt],
+    attachments=[],
+    tool="easycrypt",
+    command=["easycrypt", "-check", "candidate/equiv_proof.ec"],
+    reference_subject=Some(ref_sub),
+    parent_digests=[ext_env],
+    extra_extensions=[
+      { key: "x-jasmin.equiv-goal-name", value: @ev.ExtString(goal_name) },
+      {
+        key: "x-jasmin.equiv-theorem-sha256",
+        value: @ev.ExtString(equiv_thm_sha),
+      },
+    ],
+  )
+  let ec_nolog_bundle = root + "/bundle_ec_nolog.json"
+  write_bundle(
+    ec_nolog_bundle, "receipts/ec_nolog.json", ec_nolog_env, "receipts/doit.json",
+    doit_env, "receipts/b1.json", b1_env, "receipts/b2.json", b2_env,
+  )
+  let (rc_nolog, out_nolog) = run_cli([
+    "rewrite_gate_cli", "check-candidate", "--bundle", ec_nolog_bundle,
+    "--reads-dir", reads_dir, "--attachments-dir", att_dir,
+  ])
+  assert_eq(rc_nolog, 1)
+  assert_true(out_nolog.contains("\"accepted\":false"))
+  assert_true(out_nolog.contains("Q12-04[missing-execution-attestation]"))
+
+  // 6. Missing EasyCrypt receipt -> honest NEEDS-RUN (rc=1, status=NEEDS-RUN, verdict=unknown)
+  let nr_bundle = root + "/bundle_needs_run.json"
+  write_bundle(
+    nr_bundle, "", "", "receipts/doit.json", doit_env, "receipts/b1.json",
+    b1_env, "receipts/b2.json", b2_env,
+  )
+  let (rc_nr, out_nr) = run_cli([
+    "rewrite_gate_cli", "check-candidate", "--bundle", nr_bundle, "--reads-dir",
+    reads_dir, "--attachments-dir", att_dir,
+  ])
+  assert_eq(rc_nr, 1)
+  assert_true(out_nr.contains("\"status\":\"NEEDS-RUN\""))
+  assert_true(out_nr.contains("\"verdict\":\"unknown\""))
+  assert_true(out_nr.contains("\"awarded_level\":\"L0\""))
+  assert_true(out_nr.contains("Q12-13[missing-observation-needs-run]"))
+
+  cli_test_rm_rec(root)
 }

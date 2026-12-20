@@ -303,6 +303,102 @@ fn command_args_contain_flag(cmd : Array[String], flag : String) -> Bool {
 }
 
 ///|
+fn command_args_contain_flag_value(
+  cmd : Array[String],
+  flag : String,
+  val : String,
+) -> Bool {
+  let eq_form = flag + "=" + val
+  for i = 1; i < cmd.length(); i = i + 1 {
+    if cmd[i] == eq_form {
+      return true
+    }
+    if cmd[i] == flag && i + 1 < cmd.length() && cmd[i + 1] == val {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_value_taking_jasmin_flag(flag : String) -> Bool {
+  flag == "-arch" ||
+  flag == "--arch" ||
+  flag == "-stack-zero" ||
+  flag == "--stack-zero" ||
+  flag == "-o" ||
+  flag == "-I" ||
+  flag == "-slice" ||
+  flag == "--slice" ||
+  flag == "-param" ||
+  flag == "--param"
+}
+
+///|
+fn command_contains_required_flags(
+  cmd : Array[String],
+  req_flags : Array[String],
+) -> Bool {
+  if req_flags.length() == 0 {
+    return false
+  }
+  let mut i = 0
+  while i < req_flags.length() {
+    let f = req_flags[i]
+    if is_value_taking_jasmin_flag(f) &&
+      i + 1 < req_flags.length() &&
+      !req_flags[i + 1].has_prefix("-") {
+      if !command_args_contain_flag_value(cmd, f, req_flags[i + 1]) {
+        return false
+      }
+      i = i + 2
+    } else {
+      if !command_args_contain_flag(cmd, f) {
+        return false
+      }
+      i = i + 1
+    }
+  }
+  true
+}
+
+///|
+fn command_has_stack_zero(cmd : Array[String], expected_mode : String) -> Bool {
+  if expected_mode == "" {
+    return false
+  }
+  let args : Array[String] = []
+  for i = 1; i < cmd.length(); i = i + 1 {
+    args.push(cmd[i])
+  }
+  (command_args_contain_flag_value(cmd, "-stack-zero", expected_mode) ||
+  command_args_contain_flag_value(cmd, "--stack-zero", expected_mode)) &&
+  flags_stack_zero_consistent(args, expected_mode)
+}
+
+///|
+fn command_has_output_asm(cmd : Array[String]) -> Bool {
+  for i = 1; i < cmd.length(); i = i + 1 {
+    if cmd[i] == "-o" && i + 1 < cmd.length() {
+      let out_p = cmd[i + 1].trim().to_owned()
+      if out_p != "" &&
+        !out_p.has_prefix("-") &&
+        ascii_lower(out_p).has_suffix(".s") {
+        return true
+      }
+    } else if cmd[i].has_prefix("-o=") {
+      let out_p = cmd[i][3:].trim().to_owned()
+      if out_p != "" &&
+        !out_p.has_prefix("-") &&
+        ascii_lower(out_p).has_suffix(".s") {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
 fn line_has_execution_signal(low : String) -> Bool {
   low.contains("proved") ||
   low.contains("passed") ||
@@ -680,6 +776,49 @@ fn verify_build_receipt(
             Some(v) => v
             None => ""
           }
+          let prov = r.provenance()
+          let build_exec_ok = path_basename(prov.tool) == "jasminc" &&
+            prov.command.length() >= 2 &&
+            path_basename(prov.command[0]) == "jasminc"
+          let build_jazz_in_cmd = find_verified_read_in_command(
+            r, cand_src_sha, ".jazz", prov.command, read_store,
+          ) is Some(_)
+          let build_cmd_ok = command_base_valid(prov) &&
+            build_exec_ok &&
+            command_contains_required_flags(
+              prov.command,
+              cfg.reference_compile_flags,
+            ) &&
+            command_has_stack_zero(prov.command, cfg.reference_stack_zero_mode) &&
+            command_has_output_asm(prov.command) &&
+            build_jazz_in_cmd
+          if !build_cmd_ok {
+            diagnostics.push(
+              "Q12-04[invalid-observation-command]: " +
+              slot_label +
+              " provenance.command failed jasminc invocation verification",
+            )
+            diagnostics.push(
+              "Q12-12[invalid-build-command]: " +
+              slot_label +
+              " requires jasminc command with frozen compile_flags, -stack-zero, -o <.s>, verified candidate .jazz path in reads, and zero version/help tokens",
+            )
+          }
+          let build_log_ok = verify_execution_log_attachment(
+            r, attachment_store, true,
+          ) is Some(_)
+          if !build_log_ok {
+            diagnostics.push(
+              "Q12-12[missing-build-attestation]: " +
+              slot_label +
+              " requires verified non-empty build_log or execution_log attachment",
+            )
+            diagnostics.push(
+              "Q12-04[missing-execution-attestation]: " +
+              slot_label +
+              " missing verified build/execution log",
+            )
+          }
           let ok = @proofs.q12_build_obs_admissible(
             true,
             true,
@@ -698,6 +837,8 @@ fn verify_build_receipt(
             sz_ok,
             asm_sha != "",
             bin_sha != "",
+            build_cmd_ok,
+            build_log_ok,
           )
           if !ok {
             diagnostics.push(
@@ -1281,6 +1422,41 @@ pub fn evaluate_rewrite_gate(
               "Q12-04[missing-or-mismatched-toolchain]: jasmin-ct-doit receipt toolchain_digest mismatch",
             )
           }
+          let prov = r.provenance()
+          let tool_base = path_basename(prov.tool)
+          let cmd0_base = if prov.command.length() > 0 {
+            path_basename(prov.command[0])
+          } else {
+            ""
+          }
+          let doit_exec_ok = (tool_base == "jasmin-ct" &&
+            cmd0_base == "jasmin-ct") ||
+            ((tool_base == "jasminc" || tool_base == "jasmin-ct") &&
+            cmd0_base == "jasminc" &&
+            (command_args_contain_flag(prov.command, "-ct") ||
+            command_args_contain_flag(prov.command, "--ct")))
+          let doit_jazz_in_cmd = find_verified_read_in_command(
+            r, cand_src_sha, ".jazz", prov.command, read_store,
+          ) is Some(_)
+          let doit_cmd_ok = command_base_valid(prov) &&
+            doit_exec_ok &&
+            doit_jazz_in_cmd
+          if !doit_cmd_ok {
+            diagnostics.push(
+              "Q12-04[invalid-observation-command]: jasmin-ct-doit provenance.command failed jasmin-ct invocation verification",
+            )
+            diagnostics.push(
+              "Q12-07[invalid-ct-command]: jasmin-ct-doit requires jasmin-ct (or jasminc -ct) referencing verified candidate .jazz path in reads with zero version/help tokens",
+            )
+          }
+          let doit_log_ok = verify_execution_log_attachment(
+            r, attachment_store, false,
+          ) is Some(_)
+          if !doit_log_ok {
+            diagnostics.push(
+              "Q12-04[missing-execution-attestation]: jasmin-ct-doit requires verified non-empty execution_log attachment",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
             true,
             true,
@@ -1295,8 +1471,8 @@ pub fn evaluate_rewrite_gate(
             is_doit_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
-            true,
-            true,
+            doit_cmd_ok,
+            doit_log_ok,
           )
           if !ok {
             diagnostics.push(
@@ -1346,6 +1522,43 @@ pub fn evaluate_rewrite_gate(
               "Q12-04[missing-or-mismatched-toolchain]: jasmin-ct-sct receipt toolchain_digest mismatch",
             )
           }
+          let prov = r.provenance()
+          let tool_base = path_basename(prov.tool)
+          let cmd0_base = if prov.command.length() > 0 {
+            path_basename(prov.command[0])
+          } else {
+            ""
+          }
+          let sct_exec_ok = ((tool_base == "jasmin-ct" &&
+            cmd0_base == "jasmin-ct") ||
+            ((tool_base == "jasminc" || tool_base == "jasmin-ct") &&
+            cmd0_base == "jasminc" &&
+            (command_args_contain_flag(prov.command, "-ct") ||
+            command_args_contain_flag(prov.command, "--ct")))) &&
+            (command_args_contain_flag(prov.command, "--sct") ||
+            command_args_contain_flag(prov.command, "-sct"))
+          let sct_jazz_in_cmd = find_verified_read_in_command(
+            r, cand_src_sha, ".jazz", prov.command, read_store,
+          ) is Some(_)
+          let sct_cmd_ok = command_base_valid(prov) &&
+            sct_exec_ok &&
+            sct_jazz_in_cmd
+          if !sct_cmd_ok {
+            diagnostics.push(
+              "Q12-04[invalid-observation-command]: jasmin-ct-sct provenance.command failed jasmin-ct --sct invocation verification",
+            )
+            diagnostics.push(
+              "Q12-07[invalid-ct-command]: jasmin-ct-sct requires jasmin-ct --sct (or jasminc -ct -sct) referencing verified candidate .jazz path in reads with zero version/help tokens",
+            )
+          }
+          let sct_log_ok = verify_execution_log_attachment(
+            r, attachment_store, false,
+          ) is Some(_)
+          if !sct_log_ok {
+            diagnostics.push(
+              "Q12-04[missing-execution-attestation]: jasmin-ct-sct requires verified non-empty execution_log attachment",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
             true,
             true,
@@ -1360,8 +1573,8 @@ pub fn evaluate_rewrite_gate(
             is_sct_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
-            true,
-            true,
+            sct_cmd_ok,
+            sct_log_ok,
           )
           if !ok {
             diagnostics.push(
@@ -1411,6 +1624,41 @@ pub fn evaluate_rewrite_gate(
               "Q12-04[missing-or-mismatched-toolchain]: jasmin-checksafety receipt toolchain_digest mismatch",
             )
           }
+          let prov = r.provenance()
+          let tool_base = path_basename(prov.tool)
+          let cmd0_base = if prov.command.length() > 0 {
+            path_basename(prov.command[0])
+          } else {
+            ""
+          }
+          let safe_exec_ok = (tool_base == "jasmin-checksafety" &&
+            cmd0_base == "jasmin-checksafety") ||
+            ((tool_base == "jasminc" || tool_base == "jasmin-checksafety") &&
+            cmd0_base == "jasminc" &&
+            (command_args_contain_flag(prov.command, "-checksafety") ||
+            command_args_contain_flag(prov.command, "--checksafety")))
+          let safe_jazz_in_cmd = find_verified_read_in_command(
+            r, cand_src_sha, ".jazz", prov.command, read_store,
+          ) is Some(_)
+          let safe_cmd_ok = command_base_valid(prov) &&
+            safe_exec_ok &&
+            safe_jazz_in_cmd
+          if !safe_cmd_ok {
+            diagnostics.push(
+              "Q12-04[invalid-observation-command]: jasmin-checksafety provenance.command failed safety-checker invocation verification",
+            )
+            diagnostics.push(
+              "Q12-07[invalid-safety-command]: jasmin-checksafety requires jasmin-checksafety (or jasminc -checksafety) referencing verified candidate .jazz path in reads with zero version/help tokens",
+            )
+          }
+          let safe_log_ok = verify_execution_log_attachment(
+            r, attachment_store, false,
+          ) is Some(_)
+          if !safe_log_ok {
+            diagnostics.push(
+              "Q12-04[missing-execution-attestation]: jasmin-checksafety requires verified non-empty execution_log attachment",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
             true,
             true,
@@ -1425,8 +1673,8 @@ pub fn evaluate_rewrite_gate(
             is_checksafety_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             receipt_binds_candidate_sha(r, cand_src_sha),
-            true,
-            true,
+            safe_cmd_ok,
+            safe_log_ok,
           )
           if !ok {
             diagnostics.push(
@@ -1645,6 +1893,27 @@ pub fn evaluate_rewrite_gate(
           }
           let emitted_art_bound = verified_emitted_binary_sha != "" &&
             receipt_binds_candidate_sha(r, verified_emitted_binary_sha)
+          let prov = r.provenance()
+          let erase_bin_in_cmd = find_verified_read_in_command(
+            r, verified_emitted_binary_sha, "", prov.command, read_store,
+          ) is Some(_)
+          let erase_cmd_ok = command_base_valid(prov) && erase_bin_in_cmd
+          if !erase_cmd_ok {
+            diagnostics.push(
+              "Q12-04[invalid-observation-command]: binary-erasure-check provenance.command failed erasure-checker invocation verification",
+            )
+            diagnostics.push(
+              "Q12-10[invalid-erasure-command]: binary-erasure-check requires non-version command referencing verified emitted candidate binary path in reads",
+            )
+          }
+          let erase_log_ok = verify_execution_log_attachment(
+            r, attachment_store, false,
+          ) is Some(_)
+          if !erase_log_ok {
+            diagnostics.push(
+              "Q12-04[missing-execution-attestation]: binary-erasure-check requires verified non-empty execution_log attachment",
+            )
+          }
           let ok = @proofs.q12_observation_admissible(
             true,
             true,
@@ -1659,8 +1928,8 @@ pub fn evaluate_rewrite_gate(
             is_erasure_slot(r.backend(), r.method_name()),
             r.provenance().exit_code,
             emitted_art_bound,
-            true,
-            true,
+            erase_cmd_ok,
+            erase_log_ok,
           )
           if !ok {
             diagnostics.push(
@@ -1749,6 +2018,32 @@ pub fn evaluate_rewrite_gate(
               verified_emitted_binary_sha != "" &&
               receipt_reads_contain_sha(r, measured_ref_binary_sha) &&
               receipt_binds_candidate_sha(r, verified_emitted_binary_sha)
+            let prov = r.provenance()
+            let hw_ref_in_cmd = find_verified_read_in_command(
+              r, measured_ref_binary_sha, "", prov.command, read_store,
+            ) is Some(_)
+            let hw_cand_in_cmd = find_verified_read_in_command(
+              r, verified_emitted_binary_sha, "", prov.command, read_store,
+            ) is Some(_)
+            let hw_cmd_ok = command_base_valid(prov) &&
+              hw_ref_in_cmd &&
+              hw_cand_in_cmd
+            if !hw_cmd_ok {
+              diagnostics.push(
+                "Q12-04[invalid-observation-command]: hardware-diff-test provenance.command failed diff-test invocation verification",
+              )
+              diagnostics.push(
+                "Q12-14[invalid-hw-diff-command]: hardware-diff-test requires non-version command referencing BOTH verified reference binary and emitted candidate binary paths in reads",
+              )
+            }
+            let hw_log_ok = verify_execution_log_attachment(
+              r, attachment_store, false,
+            ) is Some(_)
+            if !hw_log_ok {
+              diagnostics.push(
+                "Q12-04[missing-execution-attestation]: hardware-diff-test requires verified non-empty execution_log attachment",
+              )
+            }
             let obs_ok = @proofs.q12_observation_admissible(
               true,
               true,
@@ -1763,8 +2058,8 @@ pub fn evaluate_rewrite_gate(
               is_hw_diff_slot(r.backend(), r.method_name()),
               r.provenance().exit_code,
               both_binaries_bound,
-              true,
-              true,
+              hw_cmd_ok,
+              hw_log_ok,
             )
             let covered_set : Map[String, Bool] = Map([])
             match
@@ -2006,7 +2301,8 @@ fn verify_bound_counterexample_replay(
     r.dirty_count() == 0
   let tc_ok = receipt_toolchain_matches(r, ctx.expected_toolchain_digest)
   let slot_ok = is_diff_replay_slot(r.backend(), r.method_name())
-  let exit_ok = r.provenance().exit_code == 0
+  let exit_ok = r.provenance().exit_code == 0 &&
+    command_base_valid(r.provenance())
   let reads_ok = r.reads().length() > 0 &&
     receipt_reads_contain_sha(r, payload.cand_artifact_sha256) &&
     (if is_noncrypto_det {

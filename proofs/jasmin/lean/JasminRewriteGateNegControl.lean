@@ -20,7 +20,8 @@ private def okBuild : BuildObs :=
     isPassing := true, treeMatch := true, dirtyCount := Nat.zero, toolchainPinned := true,
     readsCount := Nat.succ (Nat.succ Nat.zero), exactMethodMatch := true, exitCode := Nat.zero,
     candJazzReadMatch := true, jasmincBinReadMatch := true, envMatch := true,
-    flagsMatch := true, stackZeroMatch := true, emittedAsmValid := true, emittedBinValid := true }
+    flagsMatch := true, stackZeroMatch := true, emittedAsmValid := true, emittedBinValid := true,
+    commandInvocationValid := true, executionLogAttested := true }
 
 private def baseCandidate : RewriteCandidateState :=
   { arch := .x86_64
@@ -160,17 +161,19 @@ theorem neg_w4_06_measured_inputs_and_dual_builds_rejected :
     evaluateRewriteGate { baseCandidate with hasNewInstr := true, hwDiffRefBinReadMatch := false } = GateDecision.rejected :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Negative control 1d (`W4-05`): version-only command invocations or missing/unattested
-    execution logs on EasyCrypt, jasmin2ec, jasmin-ct, checksafety, or erasure are each
-    strictly rejected (never accepted). -/
+/-- Negative control 1d (`W4-05` / `W4-06`): version-only command invocations or
+    missing/unattested execution/build logs on EasyCrypt, jasmin2ec, jasmin-ct,
+    and jasminc dual builds are each strictly rejected (never accepted). -/
 theorem neg_w4_05_version_only_and_unattested_rejected :
     evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with commandInvocationValid := false } } = GateDecision.rejected ∧
     evaluateRewriteGate { baseCandidate with ecEquiv := { baseCandidate.ecEquiv with executionLogAttested := false } } = GateDecision.rejected ∧
     evaluateRewriteGate { baseCandidate with ecExtract := { baseCandidate.ecExtract with commandInvocationValid := false } } = GateDecision.rejected ∧
     evaluateRewriteGate { baseCandidate with ecExtract := { baseCandidate.ecExtract with executionLogAttested := false } } = GateDecision.rejected ∧
     evaluateRewriteGate { baseCandidate with ctDoit := { baseCandidate.ctDoit with commandInvocationValid := false } } = GateDecision.rejected ∧
-    evaluateRewriteGate { baseCandidate with ctDoit := { baseCandidate.ctDoit with executionLogAttested := false } } = GateDecision.rejected :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    evaluateRewriteGate { baseCandidate with ctDoit := { baseCandidate.ctDoit with executionLogAttested := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with build1 := { baseCandidate.build1 with commandInvocationValid := false } } = GateDecision.rejected ∧
+    evaluateRewriteGate { baseCandidate with build2 := { baseCandidate.build2 with executionLogAttested := false } } = GateDecision.rejected :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 #print axioms JasminRewriteGateProofs.rewriteGateRequiresEasyCryptEquiv
 #print axioms JasminRewriteGateProofs.rewriteGateRejectsExtractionWithoutProof

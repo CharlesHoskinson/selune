@@ -258,6 +258,8 @@ structure BuildObs where
   stackZeroMatch : Bool
   emittedAsmValid : Bool
   emittedBinValid : Bool
+  commandInvocationValid : Bool
+  executionLogAttested : Bool
 
 /-- Full candidate rewrite state inspected by `evaluateRewriteGate` (`Q12-04`..`Q12-14`, `Q12-18`, `Q12-19`). -/
 structure RewriteCandidateState where
@@ -401,7 +403,9 @@ def buildObsAdmissible (b : BuildObs) : Bool :=
   b.flagsMatch &&
   b.stackZeroMatch &&
   b.emittedAsmValid &&
-  b.emittedBinValid
+  b.emittedBinValid &&
+  b.commandInvocationValid &&
+  b.executionLogAttested
 
 /-- `Q12-12`: Dual distinct observed build receipts + mandatory measured candidate `.s`. -/
 def dualReproBuildsAdmissible (c : RewriteCandidateState) : Bool :=
@@ -559,6 +563,21 @@ private theorem singleObs_implies_cmd_and_log {reqL1 : Bool} {o : SingleObs}
   have s14 := and_split h
   have s13 := and_split s14.1
   exact ⟨s13.2, s14.2⟩
+
+private theorem allChecks_implies_dualBuilds (c : RewriteCandidateState)
+    (hall : allGateChecksPass c = true) :
+    dualReproBuildsAdmissible c = true := by
+  unfold allGateChecksPass at hall
+  have h11 := (and_split hall).1
+  exact (and_split h11).2
+
+private theorem buildObs_implies_cmd_and_log {b : BuildObs}
+    (h : buildObsAdmissible b = true) :
+    b.commandInvocationValid = true ∧ b.executionLogAttested = true := by
+  unfold buildObsAdmissible at h
+  have s19 := and_split h
+  have s18 := and_split s19.1
+  exact ⟨s18.2, s19.2⟩
 
 /-! ## Main L3 Soundness Theorems (10 Core Theorems) -/
 
@@ -745,7 +764,9 @@ theorem rewriteGateRequiresMeasuredInputsAndDualBuilds (c : RewriteCandidateStat
   have hb1 : buildObsAdmissible c.build1 = true := r1.1
   have hb2 : buildObsAdmissible c.build2 = true := r1.2
   unfold buildObsAdmissible at hb1
-  have b1_17 := (and_split hb1).1
+  have b1_19 := (and_split hb1).1
+  have b1_18 := (and_split b1_19).1
+  have b1_17 := (and_split b1_18).1
   have b1_16 := (and_split b1_17).1
   have b1_15 := (and_split b1_16).1
   have b1_14 := (and_split b1_15).1
@@ -763,7 +784,9 @@ theorem rewriteGateRequiresMeasuredInputsAndDualBuilds (c : RewriteCandidateStat
   have b1_2 := (and_split b1_3).1
   have b1_1 := (and_split b1_2).1
   unfold buildObsAdmissible at hb2
-  have b2_17 := (and_split hb2).1
+  have b2_19 := (and_split hb2).1
+  have b2_18 := (and_split b2_19).1
+  have b2_17 := (and_split b2_18).1
   have b2_16 := (and_split b2_17).1
   have b2_15 := (and_split b2_16).1
   have b2_14 := (and_split b2_15).1
@@ -854,9 +877,10 @@ theorem rewriteGateRejectsProofGoalAsCounterexample (f : SearchFeedback)
   rw [hgoal, hce]
   rfl
 
-/-- Theorem 10 (`W4-05` / `Q12-04..10`): Any observation receipt with an invalid /
-    version-only command invocation (`commandInvocationValid = false`) or missing /
-    unattested execution log (`executionLogAttested = false`) can NEVER be accepted. -/
+/-- Theorem 10 (`W4-05` / `W4-06` / `Q12-04..12`): Any observation or build receipt
+    with an invalid / version-only command invocation (`commandInvocationValid = false`)
+    or missing / unattested execution/build log (`executionLogAttested = false`) can
+    NEVER be accepted. -/
 theorem rewriteGateRejectsVersionOnlyCommand (c : RewriteCandidateState)
     (hbad :
       c.ecExtract.commandInvocationValid = false ∨
@@ -870,7 +894,11 @@ theorem rewriteGateRejectsVersionOnlyCommand (c : RewriteCandidateState)
       c.checkSafety.commandInvocationValid = false ∨
       c.checkSafety.executionLogAttested = false ∨
       c.binaryErasure.commandInvocationValid = false ∨
-      c.binaryErasure.executionLogAttested = false) :
+      c.binaryErasure.executionLogAttested = false ∨
+      c.build1.commandInvocationValid = false ∨
+      c.build1.executionLogAttested = false ∨
+      c.build2.commandInvocationValid = false ∨
+      c.build2.executionLogAttested = false) :
     evaluateRewriteGate c ≠ GateDecision.accepted := by
   intro hacc
   have hall := (accepted_implies_allChecks c hacc).2
@@ -905,7 +933,16 @@ theorem rewriteGateRejectsVersionOnlyCommand (c : RewriteCandidateState)
   have hsct := singleObs_implies_cmd_and_log (allChecks_implies_ctSct c hall)
   have hsafe := singleObs_implies_cmd_and_log (allChecks_implies_checkSafety c hall)
   have her := singleObs_implies_cmd_and_log (allChecks_implies_binaryErasure c hall)
-  rcases hbad with h1 | h2 | h3 | h4 | h5 | h6 | h7 | h8 | h9 | h10 | h11 | h12
+  have hrepro := allChecks_implies_dualBuilds c hall
+  unfold dualReproBuildsAdmissible at hrepro
+  have r5 := and_split hrepro
+  have r4 := and_split r5.1
+  have r3 := and_split r4.1
+  have r2 := and_split r3.1
+  have r1 := and_split r2.1
+  have hb1 := buildObs_implies_cmd_and_log r1.1
+  have hb2 := buildObs_implies_cmd_and_log r1.2
+  rcases hbad with h1 | h2 | h3 | h4 | h5 | h6 | h7 | h8 | h9 | h10 | h11 | h12 | h13 | h14 | h15 | h16
   · exact false_eq_true_absurd (Eq.trans h1.symm x15.2)
   · exact false_eq_true_absurd (Eq.trans h2.symm x16.2)
   · exact false_eq_true_absurd (Eq.trans h3.symm e20.2)
@@ -918,6 +955,10 @@ theorem rewriteGateRejectsVersionOnlyCommand (c : RewriteCandidateState)
   · exact false_eq_true_absurd (Eq.trans h10.symm hsafe.2)
   · exact false_eq_true_absurd (Eq.trans h11.symm her.1)
   · exact false_eq_true_absurd (Eq.trans h12.symm her.2)
+  · exact false_eq_true_absurd (Eq.trans h13.symm hb1.1)
+  · exact false_eq_true_absurd (Eq.trans h14.symm hb1.2)
+  · exact false_eq_true_absurd (Eq.trans h15.symm hb2.1)
+  · exact false_eq_true_absurd (Eq.trans h16.symm hb2.2)
 
 /-! ## Non-Vacuity Witnesses (`*_witness`) & Premise-Drop Counterexamples (`*_drop_*`) -/
 
@@ -933,7 +974,8 @@ private def sampleBuildObs : BuildObs :=
     isPassing := true, treeMatch := true, dirtyCount := Nat.zero, toolchainPinned := true,
     readsCount := Nat.succ (Nat.succ Nat.zero), exactMethodMatch := true, exitCode := Nat.zero,
     candJazzReadMatch := true, jasmincBinReadMatch := true, envMatch := true,
-    flagsMatch := true, stackZeroMatch := true, emittedAsmValid := true, emittedBinValid := true }
+    flagsMatch := true, stackZeroMatch := true, emittedAsmValid := true, emittedBinValid := true,
+    commandInvocationValid := true, executionLogAttested := true }
 
 private def sampleValidCandidate : RewriteCandidateState :=
   { arch := .x86_64

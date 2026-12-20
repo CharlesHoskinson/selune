@@ -163,13 +163,25 @@ test "q12 kernels: extract, equiv, obs, slh, flags, repro, new-instr, feedback, 
   assert_true(
     q12_build_obs_admissible(
       true, true, true, true, true, 0, true, 2, true, 0, true, true, true, true,
-      true, true, true,
+      true, true, true, true, true,
     ),
   )
   assert_false(
     q12_build_obs_admissible(
       true, true, true, true, true, 0, true, 0, true, 0, true, true, true, true,
-      true, true, true,
+      true, true, true, true, true,
+    ),
+  )
+  assert_false(
+    q12_build_obs_admissible(
+      true, true, true, true, true, 0, true, 2, true, 0, true, true, true, true,
+      true, true, true, false, true,
+    ),
+  )
+  assert_false(
+    q12_build_obs_admissible(
+      true, true, true, true, true, 0, true, 2, true, 0, true, true, true, true,
+      true, true, true, true, false,
     ),
   )
   assert_true(

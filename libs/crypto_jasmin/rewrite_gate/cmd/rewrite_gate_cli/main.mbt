@@ -54,7 +54,7 @@ fn find_flag(args : Array[String], flag : String) -> String {
 fn print_usage() -> Unit {
   println(
     "Usage: rewrite_gate_cli <subcommand> [options]\n" +
-    "Local checker-cell, digest-pin, pack, SLH, assembly-diff, and feedback verifier.\n" +
+    "Local checker-cell, digest-pin, pack, SLH, assembly-diff, feedback, and candidate verifier.\n" +
     "Note: Does NOT execute jasminc/jasmin-ct/jasmin2ec/easycrypt (NEEDS-RUN when unavailable).\n" +
     "Subcommands:\n" +
     "  check-ro --dir <checker_cell_dir>\n" +
@@ -63,8 +63,474 @@ fn print_usage() -> Unit {
     "  check-pack --pack <crypto_domain_pack.json>\n" +
     "  check-slh --ref-jazz <path> --cand-jazz <path>\n" +
     "  diff-instr --ref-jazz <path> --cand-jazz <path> --ref-asm <path> --cand-asm <path>\n" +
-    "  check-feedback --json <path>",
+    "  check-feedback --json <path>\n" +
+    "  check-candidate --bundle <bundle.json> --reads-dir <dir> --attachments-dir <dir>",
   )
+}
+
+///|
+fn cli_dirname(path : String) -> String {
+  let mut last_sep = -1
+  for i = 0; i < path.length(); i = i + 1 {
+    if path[i] == '/' || path[i] == '\\' {
+      last_sep = i
+    }
+  }
+  if last_sep < 0 {
+    "."
+  } else if last_sep == 0 {
+    "/"
+  } else {
+    path[0:last_sep].to_owned()
+  }
+}
+
+///|
+fn cli_json_str(obj : Map[String, Json], key : String) -> String {
+  match obj.get(key) {
+    Some(String(s)) => s
+    _ => ""
+  }
+}
+
+///|
+fn cli_json_str_array(obj : Map[String, Json], key : String) -> Array[String] {
+  let out : Array[String] = []
+  match obj.get(key) {
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          String(s) => out.push(s)
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
+fn cli_json_obj(obj : Map[String, Json], key : String) -> Map[String, Json]? {
+  match obj.get(key) {
+    Some(Object(m)) => Some(m)
+    _ => None
+  }
+}
+
+///|
+fn load_reads_dir_rec(
+  root_dir : String,
+  rel_prefix : String,
+  rs : @ev.ReadStore,
+) -> Result[Unit, String] {
+  let cur_dir = if rel_prefix == "" {
+    root_dir
+  } else {
+    root_dir + "/" + rel_prefix
+  }
+  let entries = @fs.read_dir(cur_dir) catch {
+    _ => return Err("cannot read --reads-dir '" + cur_dir + "'")
+  }
+  for name in entries {
+    let full = cur_dir + "/" + name
+    let rel = if rel_prefix == "" { name } else { rel_prefix + "/" + name }
+    if (@fs.is_dir(full) catch { _ => false }) {
+      match load_reads_dir_rec(root_dir, rel, rs) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else if (@fs.is_file(full) catch { _ => false }) {
+      let bytes = @fs.read_file_to_bytes(full) catch {
+        _ => return Err("cannot read file '" + full + "'")
+      }
+      rs.put_unverified_raw(rel, bytes)
+    }
+  }
+  Ok(())
+}
+
+///|
+fn load_attachments_dir_rec(
+  cur_dir : String,
+  att : @ev.AttachmentStore,
+) -> Result[Unit, String] {
+  let entries = @fs.read_dir(cur_dir) catch {
+    _ => return Err("cannot read --attachments-dir '" + cur_dir + "'")
+  }
+  for name in entries {
+    let full = cur_dir + "/" + name
+    if (@fs.is_dir(full) catch { _ => false }) {
+      match load_attachments_dir_rec(full, att) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+    } else if (@fs.is_file(full) catch { _ => false }) {
+      let raw = @fs.read_file_to_bytes(full) catch {
+        _ => return Err("cannot read attachment '" + full + "'")
+      }
+      let sha = @ev.sha256_bytes_hex(raw)
+      att.put_unverified_raw(sha, raw)
+      if @ev.is_raw_sha256_hex(name) && name != sha {
+        att.put_unverified_raw(name, raw)
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+fn resolve_receipt_bytes(
+  raw_path : String,
+  bundle_dir : String,
+  reads_dir : String,
+) -> Result[Bytes?, String] {
+  let p = raw_path.trim().to_owned()
+  if p == "" {
+    return Ok(None)
+  }
+  let candidates : Array[String] = if p.has_prefix("/") {
+    [p]
+  } else {
+    [bundle_dir + "/" + p, reads_dir + "/" + p, p]
+  }
+  for cand in candidates {
+    if (@fs.is_file(cand) catch { _ => false }) {
+      let bs = @fs.read_file_to_bytes(cand) catch {
+        _ => return Err("cannot read receipt file '" + cand + "'")
+      }
+      return Ok(Some(bs))
+    }
+  }
+  Err("receipt file not found: '" + p + "'")
+}
+
+///|
+fn read_store_utf8(rs : @ev.ReadStore, path : String) -> String {
+  if path == "" {
+    return ""
+  }
+  match rs.get_raw(path) {
+    Some(b) => @utf8.decode(b) catch { _ => "" }
+    None => ""
+  }
+}
+
+///|
+fn run_check_candidate(
+  bundle_path : String,
+  reads_dir : String,
+  attachments_dir : String,
+) -> (Int, String) {
+  if bundle_path == "" {
+    return (2, "{\"ok\":false,\"error\":\"missing --bundle\"}")
+  }
+  if reads_dir == "" {
+    return (2, "{\"ok\":false,\"error\":\"missing --reads-dir\"}")
+  }
+  if attachments_dir == "" {
+    return (2, "{\"ok\":false,\"error\":\"missing --attachments-dir\"}")
+  }
+  let bundle_text = @fs.read_file_to_string(bundle_path) catch {
+    _ =>
+      return (
+        2,
+        "{\"ok\":false,\"error\":" +
+        json_escape("cannot read bundle '" + bundle_path + "'") +
+        "}",
+      )
+  }
+  let parsed = @json.parse(bundle_text) catch {
+    _ => return (2, "{\"ok\":false,\"error\":\"invalid JSON in --bundle\"}")
+  }
+  let root = match parsed {
+    Object(m) => m
+    _ =>
+      return (2, "{\"ok\":false,\"error\":\"bundle root must be a JSON object\"}")
+  }
+  let schema = cli_json_str(root, "schema")
+  if schema != "silverfire-jasmin-rewrite-bundle/1" {
+    return (
+      2,
+      "{\"ok\":false,\"error\":" +
+      json_escape(
+        "unsupported bundle schema '" +
+        schema +
+        "' (expected silverfire-jasmin-rewrite-bundle/1)",
+      ) +
+      "}",
+    )
+  }
+  let rs = @ev.ReadStore::new()
+  match load_reads_dir_rec(reads_dir, "", rs) {
+    Ok(_) => ()
+    Err(msg) =>
+      return (2, "{\"ok\":false,\"error\":" + json_escape(msg) + "}")
+  }
+  let att = @ev.AttachmentStore::new()
+  match load_attachments_dir_rec(attachments_dir, att) {
+    Ok(_) => ()
+    Err(msg) =>
+      return (2, "{\"ok\":false,\"error\":" + json_escape(msg) + "}")
+  }
+
+  let issuers = @ev.IssuerRegistry::new()
+  match root.get("trusted_issuers") {
+    Some(Object(ti)) => {
+      for id in cli_json_str_array(ti, "backend_lanes") {
+        if id != "" {
+          issuers.register_backend_lane(id)
+        }
+      }
+      for id in cli_json_str_array(ti, "master_coordinators") {
+        if id != "" {
+          issuers.register_master_coordinator(id)
+        }
+      }
+    }
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          String(spec) =>
+            if spec.has_prefix("backend:") {
+              issuers.register_backend_lane(spec[8:].to_owned())
+            } else if spec.has_prefix("coordinator:") {
+              issuers.register_master_coordinator(spec[12:].to_owned())
+            } else if spec != "" {
+              issuers.register_backend_lane(spec)
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  let tc_obj = match cli_json_obj(root, "trust_catalog") {
+    Some(m) => m
+    None => Map([])
+  }
+  let catalog_name = {
+    let n = cli_json_str(tc_obj, "catalog_name")
+    if n == "" {
+      "jasmin-rewrite-v1"
+    } else {
+      n
+    }
+  }
+  let catalog_sha = {
+    let h = cli_json_str(tc_obj, "catalog_sha256")
+    if h == "" {
+      @ev.sha256_utf8_hex(catalog_name)
+    } else {
+      h
+    }
+  }
+  let verifier = @ev.GateVerifier::new(
+    issuers~,
+    trust_catalog=@ev.TrustCatalog::new(
+      catalog_name~,
+      catalog_sha256=catalog_sha,
+    ),
+  )
+
+  let cfg_obj = match cli_json_obj(root, "config") {
+    Some(m) => m
+    None =>
+      return (2, "{\"ok\":false,\"error\":\"missing config object in bundle\"}")
+  }
+  let cand_obj = match cli_json_obj(root, "candidate") {
+    Some(m) => m
+    None =>
+      return (
+        2,
+        "{\"ok\":false,\"error\":\"missing candidate object in bundle\"}",
+      )
+  }
+  let env_obj = match cli_json_obj(cfg_obj, "expected_envelopes") {
+    Some(m) => m
+    None => Map([])
+  }
+  let rcpt_obj = match cli_json_obj(cand_obj, "receipts") {
+    Some(m) => m
+    None => Map([])
+  }
+
+  let ref_jazz_path = cli_json_str(cfg_obj, "frozen_reference_jazz_path")
+  let ref_ec_path = cli_json_str(cfg_obj, "frozen_reference_ec_path")
+  let ref_bin_path = cli_json_str(cfg_obj, "frozen_reference_binary_path")
+  let ref_asm_path = cli_json_str(cfg_obj, "frozen_reference_asm_path")
+  let jasminc_bin_path = cli_json_str(cfg_obj, "pinned_jasminc_binary_path")
+  let jasmin2ec_bin_path = cli_json_str(cfg_obj, "pinned_jasmin2ec_binary_path")
+  let easycrypt_bin_path = cli_json_str(cfg_obj, "pinned_easycrypt_binary_path")
+
+  let cfg : @rg.AuthoritativeReferenceConfig = {
+    target_arch: cli_json_str(cfg_obj, "target_arch"),
+    jasminc_version: cli_json_str(cfg_obj, "jasminc_version"),
+    pinned_jasminc_sha256: cli_json_str(cfg_obj, "pinned_jasminc_sha256"),
+    pinned_jasminc_binary_path: jasminc_bin_path,
+    pinned_jasminc_binary_bytes: rs.get_raw(jasminc_bin_path),
+    pinned_jasmin2ec_sha256: cli_json_str(cfg_obj, "pinned_jasmin2ec_sha256"),
+    pinned_jasmin2ec_binary_path: jasmin2ec_bin_path,
+    pinned_jasmin2ec_binary_bytes: rs.get_raw(jasmin2ec_bin_path),
+    pinned_easycrypt_sha256: cli_json_str(cfg_obj, "pinned_easycrypt_sha256"),
+    pinned_easycrypt_binary_path: easycrypt_bin_path,
+    pinned_easycrypt_binary_bytes: rs.get_raw(easycrypt_bin_path),
+    expected_tree_oid: cli_json_str(cfg_obj, "expected_tree_oid"),
+    expected_toolchain_digest: cli_json_str(
+      cfg_obj,
+      "expected_toolchain_digest",
+    ),
+    frozen_reference_jazz_path: ref_jazz_path,
+    frozen_reference_jazz_sha256: cli_json_str(
+      cfg_obj,
+      "frozen_reference_jazz_sha256",
+    ),
+    frozen_reference_ec_path: ref_ec_path,
+    frozen_reference_ec_sha256: cli_json_str(
+      cfg_obj,
+      "frozen_reference_ec_sha256",
+    ),
+    frozen_reference_ec_bytes: rs.get_raw(ref_ec_path),
+    frozen_reference_binary_path: ref_bin_path,
+    frozen_reference_binary_sha256: cli_json_str(
+      cfg_obj,
+      "frozen_reference_binary_sha256",
+    ),
+    frozen_reference_binary_bytes: rs.get_raw(ref_bin_path),
+    expected_equiv_goal_name: cli_json_str(cfg_obj, "expected_equiv_goal_name"),
+    expected_equiv_theorem_sha256: cli_json_str(
+      cfg_obj,
+      "expected_equiv_theorem_sha256",
+    ),
+    frozen_reference_jazz_source: read_store_utf8(rs, ref_jazz_path),
+    frozen_reference_asm_source: read_store_utf8(rs, ref_asm_path),
+    reference_stack_zero_mode: cli_json_str(
+      cfg_obj,
+      "reference_stack_zero_mode",
+    ),
+    reference_compile_flags: cli_json_str_array(
+      cfg_obj,
+      "reference_compile_flags",
+    ),
+    build_env_id: cli_json_str(cfg_obj, "build_env_id"),
+    expected_envelopes: {
+      jasmin2ec_extract: cli_json_str(env_obj, "jasmin2ec_extract"),
+      easycrypt_equiv: cli_json_str(env_obj, "easycrypt_equiv"),
+      jasmin_ct_doit: cli_json_str(env_obj, "jasmin_ct_doit"),
+      jasmin_ct_sct: cli_json_str(env_obj, "jasmin_ct_sct"),
+      jasmin_checksafety: cli_json_str(env_obj, "jasmin_checksafety"),
+      build_1: cli_json_str(env_obj, "build_1"),
+      build_2: cli_json_str(env_obj, "build_2"),
+      binary_erasure: cli_json_str(env_obj, "binary_erasure"),
+      hw_diff_test: cli_json_str(env_obj, "hw_diff_test"),
+    },
+  }
+
+  let bundle_dir = cli_dirname(bundle_path)
+  let load_slot = fn(key : String) -> Result[Bytes?, String] {
+    resolve_receipt_bytes(cli_json_str(rcpt_obj, key), bundle_dir, reads_dir)
+  }
+  let build_receipt_1 = match load_slot("build_1_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let build_receipt_2 = match load_slot("build_2_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let jasmin2ec_extract_receipt = match load_slot("jasmin2ec_extract_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let easycrypt_equiv_receipt = match load_slot("easycrypt_equiv_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let jasmin_ct_doit_receipt = match load_slot("jasmin_ct_doit_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let jasmin_ct_sct_receipt = match load_slot("jasmin_ct_sct_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let jasmin_checksafety_receipt = match load_slot("jasmin_checksafety_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let binary_erasure_receipt = match load_slot("binary_erasure_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+  let hw_diff_test_receipt = match load_slot("hw_diff_test_path") {
+    Ok(v) => v
+    Err(e) => return (1, "{\"ok\":false,\"error\":" + json_escape(e) + "}")
+  }
+
+  let cand_jazz_path = cli_json_str(cand_obj, "candidate_jazz_path")
+  let cand_asm_path = cli_json_str(cand_obj, "candidate_asm_path")
+  let cand : @rg.CandidateSubmission = {
+    candidate_id: cli_json_str(cand_obj, "candidate_id"),
+    candidate_jazz_source: read_store_utf8(rs, cand_jazz_path),
+    candidate_asm_source: read_store_utf8(rs, cand_asm_path),
+    candidate_artifact_sha256: cli_json_str(
+      cand_obj,
+      "candidate_artifact_sha256",
+    ),
+    candidate_stack_zero_mode: cli_json_str(
+      cand_obj,
+      "candidate_stack_zero_mode",
+    ),
+    candidate_compile_flags: cli_json_str_array(
+      cand_obj,
+      "candidate_compile_flags",
+    ),
+    build_env_id_1: cli_json_str(cand_obj, "build_env_id_1"),
+    build_artifact_sha256_1: cli_json_str(cand_obj, "build_artifact_sha256_1"),
+    build_env_id_2: cli_json_str(cand_obj, "build_env_id_2"),
+    build_artifact_sha256_2: cli_json_str(cand_obj, "build_artifact_sha256_2"),
+    build_receipt_1,
+    build_receipt_2,
+    jasmin2ec_extract_receipt,
+    easycrypt_equiv_receipt,
+    jasmin_ct_doit_receipt,
+    jasmin_ct_sct_receipt,
+    jasmin_checksafety_receipt,
+    binary_erasure_receipt,
+    hw_diff_test_receipt,
+  }
+
+  let res = @rg.evaluate_rewrite_gate(
+    cfg,
+    cand,
+    verifier,
+    att,
+    read_store=Some(rs),
+  )
+  let out = "{\"ok\":" +
+    res.accepted.to_string() +
+    ",\"accepted\":" +
+    res.accepted.to_string() +
+    ",\"status\":" +
+    json_escape(res.status.as_str()) +
+    ",\"verdict\":" +
+    json_escape(res.verdict.as_str()) +
+    ",\"awarded_level\":" +
+    json_escape(res.evidence_level.as_str()) +
+    ",\"evidence_level\":" +
+    json_escape(res.evidence_level.as_str()) +
+    ",\"candidate_source_sha256\":" +
+    json_escape(res.candidate_source_sha256) +
+    ",\"candidate_artifact_sha256\":" +
+    json_escape(res.candidate_artifact_sha256) +
+    ",\"missing_observations\":" +
+    json_str_array(res.missing_observations) +
+    ",\"new_instructions\":" +
+    json_str_array(res.new_instructions) +
+    ",\"missing_slh_operators\":" +
+    json_str_array(res.missing_slh_operators) +
+    ",\"diagnostics\":" +
+    json_str_array(res.diagnostics) +
+    "}"
+  (if res.accepted { 0 } else { 1 }, out)
 }
 
 ///|
@@ -72,7 +538,7 @@ pub fn run_cli(args : Array[String]) -> (Int, String) {
   if args.length() < 2 || args[1] == "--help" || args[1] == "-h" {
     return (
       0,
-      "rewrite_gate_cli: check-ro | check-ref | check-lane | check-pack | check-slh | diff-instr | check-feedback",
+      "rewrite_gate_cli: check-ro | check-ref | check-lane | check-pack | check-slh | diff-instr | check-feedback | check-candidate",
     )
   }
   let sub = args[1]
@@ -263,6 +729,12 @@ pub fn run_cli(args : Array[String]) -> (Int, String) {
         json_str_array(res.diagnostics) +
         "}"
       (if res.valid { 0 } else { 1 }, out)
+    }
+    "check-candidate" => {
+      let bundle = find_flag(args, "--bundle")
+      let reads_dir = find_flag(args, "--reads-dir")
+      let att_dir = find_flag(args, "--attachments-dir")
+      run_check_candidate(bundle, reads_dir, att_dir)
     }
     _ => (2, "{\"ok\":false,\"error\":\"unknown subcommand: " + sub + "\"}")
   }

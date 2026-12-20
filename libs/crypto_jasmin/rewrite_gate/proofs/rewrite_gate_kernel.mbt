@@ -348,6 +348,8 @@ pub fn q12_build_obs_admissible(
   stack_zero_match : Bool,
   emitted_asm_sha_valid : Bool,
   emitted_bin_sha_valid : Bool,
+  command_invocation_valid : Bool,
+  execution_log_attested : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(!receipt_verified ||
       !independent_envelope ||
@@ -368,7 +370,9 @@ pub fn q12_build_obs_admissible(
       !flags_match ||
       !stack_zero_match ||
       !emitted_asm_sha_valid ||
-      !emitted_bin_sha_valid) ||
+      !emitted_bin_sha_valid ||
+      !command_invocation_valid ||
+      !execution_log_attested) ||
       !res) &&
     (!(receipt_verified &&
       independent_envelope &&
@@ -386,7 +390,9 @@ pub fn q12_build_obs_admissible(
       flags_match &&
       stack_zero_match &&
       emitted_asm_sha_valid &&
-      emitted_bin_sha_valid) ||
+      emitted_bin_sha_valid &&
+      command_invocation_valid &&
+      execution_log_attested) ||
       res),
 } {
   receipt_verified &&
@@ -405,7 +411,9 @@ pub fn q12_build_obs_admissible(
   flags_match &&
   stack_zero_match &&
   emitted_asm_sha_valid &&
-  emitted_bin_sha_valid
+  emitted_bin_sha_valid &&
+  command_invocation_valid &&
+  execution_log_attested
 }
 
 ///|

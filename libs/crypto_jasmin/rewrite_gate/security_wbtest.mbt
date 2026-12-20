@@ -215,6 +215,11 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
 
   // 7. Wrong candidate digest on binary erasure receipt rejected
   let other_bin_rd = rs.store_utf8(path="candidate/other.o", "some-other-binary")
+  let er_log_ok = att.store_utf8(
+    name="execution_log",
+    media_type="text/plain",
+    "binary-erasure: candidate/other.o erasure verified",
+  )
   let (bad_er, bad_er_env) = wb_make_obs_receipt(
     row="Q12-10",
     backend="binary-erasure",
@@ -226,6 +231,9 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     toolchain_digest=cfg.expected_toolchain_digest,
     candidate_sha256=other_bin_rd.sha256,
     reads=[other_bin_rd],
+    attachments=[er_log_ok],
+    tool_override=Some("binary-erasure"),
+    command_override=Some(["binary-erasure", "--check", "candidate/other.o"]),
   )
   let res_er = evaluate_rewrite_gate(
     { ..cfg, expected_envelopes: { ..cfg.expected_envelopes, binary_erasure: bad_er_env } },
@@ -266,6 +274,11 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     path: "candidate/rewrite.o",
     sha256: cand_asm_sub.candidate_artifact_sha256,
   }
+  let hw_w_log = att_asm.store_utf8(
+    name="execution_log",
+    media_type="text/plain",
+    "hardware-diff-test: reference/noncrypto_bounded_checksum.o vs candidate/rewrite.o passed",
+  )
   let (hw_wrong, hw_wrong_env) = wb_make_obs_receipt(
     row="Q12-14",
     backend="hardware-diff-test",
@@ -277,6 +290,13 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
     toolchain_digest=cfg_asm.expected_toolchain_digest,
     candidate_sha256=cand_asm_sub.candidate_artifact_sha256,
     reads=[ref_bin_rd_asm, art_rd_asm],
+    attachments=[hw_w_log],
+    tool_override=Some("hardware-diff-test"),
+    command_override=Some([
+      "hardware-diff-test",
+      cfg_asm.frozen_reference_binary_path,
+      "candidate/rewrite.o",
+    ]),
     extra_extensions=[
       { key: "x-jasmin.covered_instructions", value: @ev.ExtStringArray(["MULX"]) },
     ],

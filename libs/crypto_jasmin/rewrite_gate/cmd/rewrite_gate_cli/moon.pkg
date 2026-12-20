@@ -2,7 +2,10 @@ pkgtype(kind: "executable")
 supported_targets = "native"
 
 import {
+  "hoskinson/agentic_evidence" @ev,
   "hoskinson/crypto_jasmin_rewrite_gate" @rg,
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
   "moonbitlang/x/fs",
 }
