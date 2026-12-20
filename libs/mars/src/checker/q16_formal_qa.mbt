@@ -199,79 +199,661 @@ fn q16_allowed_negative_verdicts(tool_id : String) -> Array[String] {
 }
 
 ///|
-fn q16_is_ascii_alnum_or_underscore(ch : Char) -> Bool {
-  (ch >= 'a' && ch <= 'z') ||
-  (ch >= 'A' && ch <= 'Z') ||
-  (ch >= '0' && ch <= '9') ||
-  ch == '_'
+fn q16_is_ascii_digit(ch : Char) -> Bool {
+  ch >= '0' && ch <= '9'
 }
 
 ///|
-fn q16_contains_bounded_code(text : String, code : String) -> Bool {
-  let t = text.to_array()
-  let c = code.to_array()
-  let tn = t.length()
-  let cn = c.length()
-  if cn == 0 || cn > tn {
+fn q16_is_ascii_alpha(ch : Char) -> Bool {
+  (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+}
+
+///|
+fn q16_is_ascii_alnum_or_underscore(ch : Char) -> Bool {
+  q16_is_ascii_alpha(ch) || q16_is_ascii_digit(ch) || ch == '_'
+}
+
+///|
+fn q16_is_ident_or_hyphen_token(s : String) -> Bool {
+  let chars = s.to_array()
+  if chars.is_empty() {
     return false
   }
-  for i in 0..=(tn - cn) {
-    let mut matched = true
-    for j in 0..<cn {
-      if t[i + j] != c[j] {
-        matched = false
-        break
-      }
+  for ch in chars {
+    if !q16_is_ascii_alnum_or_underscore(ch) && ch != '-' {
+      return false
     }
-    if matched {
-      let left_ok = i == 0 || !q16_is_ascii_alnum_or_underscore(t[i - 1])
-      let right_ok = i + cn == tn ||
-        !q16_is_ascii_alnum_or_underscore(t[i + cn])
-      if left_ok && right_ok {
-        return true
-      }
+  }
+  true
+}
+
+///|
+fn q16_is_hex64(s : String) -> Bool {
+  let chars = s.to_array()
+  if chars.length() != 64 {
+    return false
+  }
+  for ch in chars {
+    let ok = (ch >= '0' && ch <= '9') ||
+      (ch >= 'a' && ch <= 'f') ||
+      (ch >= 'A' && ch <= 'F')
+    if !ok {
+      return false
     }
+  }
+  true
+}
+
+///|
+fn q16_slice_chars(chars : Array[Char], lo : Int, hi : Int) -> String {
+  if lo >= hi || lo < 0 || hi > chars.length() {
+    return ""
+  }
+  let sb = StringBuilder(capacity=hi - lo)
+  for i in lo..<hi {
+    sb.write_char(chars[i])
+  }
+  sb.to_string()
+}
+
+///|
+fn q16_strip_prefix(s : String, prefix : String) -> String? {
+  if !s.has_prefix(prefix) {
+    return None
+  }
+  let sc = s.to_array()
+  let pc = prefix.to_array()
+  Some(q16_slice_chars(sc, pc.length(), sc.length()))
+}
+
+///|
+fn q16_strip_suffix(s : String, suffix : String) -> String? {
+  if !s.has_suffix(suffix) {
+    return None
+  }
+  let sc = s.to_array()
+  let fc = suffix.to_array()
+  Some(q16_slice_chars(sc, 0, sc.length() - fc.length()))
+}
+
+///|
+/// Normalize a single-line diagnostic: reject newlines/CR/NUL, collapse runs of
+/// ASCII space/tab into single space, and trim ends.
+fn q16_normalize_diag_line(raw : String) -> String? {
+  let chars = raw.to_array()
+  let sb = StringBuilder(capacity=chars.length())
+  let mut in_ws = false
+  let mut wrote_any = false
+  for ch in chars {
+    if ch == '\n' || ch == '\r' || ch == '\u0000' {
+      return None
+    }
+    if ch == ' ' || ch == '\t' {
+      if wrote_any {
+        in_ws = true
+      }
+    } else {
+      if in_ws {
+        sb.write_char(' ')
+        in_ws = false
+      }
+      sb.write_char(ch)
+      wrote_any = true
+    }
+  }
+  let out = sb.to_string()
+  if out == "" {
+    None
+  } else {
+    Some(out)
+  }
+}
+
+///|
+/// Parse a strict positive decimal integer (`N >= 1`, no leading zeros) at `start`.
+fn q16_parse_pos_int_at(chars : Array[Char], start : Int) -> (Int, Int)? {
+  let n = chars.length()
+  if start >= n || chars[start] < '1' || chars[start] > '9' {
+    return None
+  }
+  let mut i = start
+  let mut val = 0
+  let mut digits = 0
+  while i < n && q16_is_ascii_digit(chars[i]) {
+    digits = digits + 1
+    if digits > 9 {
+      return None
+    }
+    val = val * 10 + (chars[i].to_int() - 48)
+    i = i + 1
+  }
+  Some((val, i))
+}
+
+///|
+/// Parse a strict non-negative decimal integer (`0` or `[1-9][0-9]*`, no `00`/`01`).
+fn q16_parse_nonneg_int_at(chars : Array[Char], start : Int) -> (Int, Int)? {
+  let n = chars.length()
+  if start >= n {
+    return None
+  }
+  if chars[start] == '0' {
+    if start + 1 < n && q16_is_ascii_digit(chars[start + 1]) {
+      return None
+    }
+    return Some((0, start + 1))
+  }
+  q16_parse_pos_int_at(chars, start)
+}
+
+///|
+fn q16_parse_pos_int_exact(s : String) -> Int? {
+  let chars = s.to_array()
+  match q16_parse_pos_int_at(chars, 0) {
+    Some((v, end_idx)) if end_idx == chars.length() => Some(v)
+    _ => None
+  }
+}
+
+///|
+fn q16_parse_nonneg_int_exact(s : String) -> Int? {
+  let chars = s.to_array()
+  match q16_parse_nonneg_int_at(chars, 0) {
+    Some((v, end_idx)) if end_idx == chars.length() => Some(v)
+    _ => None
+  }
+}
+
+///|
+fn q16_is_decimal_number_exact(s : String) -> Bool {
+  let chars = s.to_array()
+  match q16_parse_nonneg_int_at(chars, 0) {
+    None => false
+    Some((_, idx)) =>
+      if idx == chars.length() {
+        true
+      } else if chars[idx] == '.' && idx + 1 < chars.length() {
+        for j in (idx + 1)..<chars.length() {
+          if !q16_is_ascii_digit(chars[j]) {
+            return false
+          }
+        }
+        true
+      } else {
+        false
+      }
+  }
+}
+
+///|
+fn q16_is_safe_diag_path_token(s : String, req_suffix : String) -> Bool {
+  if s == "" || s.contains(" ") || s.contains("\"") || s.contains("'") {
+    return false
+  }
+  if req_suffix != "" && !s.has_suffix(req_suffix) {
+    return false
+  }
+  true
+}
+
+///|
+/// Verify `<file>:<line>:<col>` where `<line> >= 1` and `<col> >= 0`.
+fn q16_is_loc_triple(
+  loc : String,
+  req_file_suffix : String,
+  allow_input_tag : Bool,
+) -> Bool {
+  let chars = loc.to_array()
+  let mut last_colon = -1
+  let mut prev_colon = -1
+  for i in 0..<chars.length() {
+    if chars[i] == ':' {
+      prev_colon = last_colon
+      last_colon = i
+    }
+  }
+  if prev_colon <= 0 || last_colon <= prev_colon + 1 || last_colon + 1 >= chars.length() {
+    return false
+  }
+  let file_part = q16_slice_chars(chars, 0, prev_colon)
+  let line_part = q16_slice_chars(chars, prev_colon + 1, last_colon)
+  let col_part = q16_slice_chars(chars, last_colon + 1, chars.length())
+  let file_ok = (allow_input_tag && file_part == "<input>") ||
+    q16_is_safe_diag_path_token(file_part, req_file_suffix)
+  file_ok &&
+  (q16_parse_pos_int_exact(line_part) is Some(_)) &&
+  (q16_parse_nonneg_int_exact(col_part) is Some(_))
+}
+
+///|
+fn q16_match_moon_prove_neg_diag(s : String) -> Bool {
+  let after_colon = match q16_strip_prefix(s, "Failed goals:") {
+    Some(r) =>
+      match q16_strip_prefix(r, " ") {
+        Some(r2) => r2
+        None => r
+      }
+    None => return false
+  }
+  let chars = after_colon.to_array()
+  let (failed_n, idx) = match q16_parse_pos_int_at(chars, 0) {
+    Some(p) => p
+    None => return false
+  }
+  let tail = q16_slice_chars(chars, idx, chars.length())
+  if tail == "" {
+    return true
+  }
+  match q16_strip_prefix(tail, "/") {
+    Some(m_str) =>
+      match q16_parse_pos_int_exact(m_str) {
+        Some(m) => return m >= failed_n
+        None => return false
+      }
+    None => ()
+  }
+  match q16_strip_prefix(tail, " (of ") {
+    Some(m_rest) =>
+      match q16_strip_suffix(m_rest, ")") {
+        Some(m_str) =>
+          match q16_parse_pos_int_exact(m_str) {
+            Some(m) => return m >= failed_n
+            None => return false
+          }
+        None => return false
+      }
+    None => ()
+  }
+  match q16_strip_prefix(tail, " (") {
+    Some(info_rest) =>
+      match q16_strip_suffix(info_rest, ")") {
+        Some(info) =>
+          return info != "" && !info.contains("(") && !info.contains(")")
+        None => return false
+      }
+    None => false
+  }
+}
+
+///|
+fn q16_match_quint_neg_diag(s : String) -> Bool {
+  let tail = match q16_strip_prefix(s, "[violation] Found an issue") {
+    Some(r) => r
+    None => return false
+  }
+  if tail == "" || tail == "." {
+    return true
+  }
+  let body = match q16_strip_prefix(tail, " (") {
+    Some(after_lp) =>
+      match q16_strip_suffix(after_lp, ").") {
+        Some(inner) => inner
+        None =>
+          match q16_strip_suffix(after_lp, ")") {
+            Some(inner) => inner
+            None => return false
+          }
+      }
+    None => return false
+  }
+  match body.split_once(" at ") {
+    Some((dur_v, rate_v)) => {
+      let dur = dur_v.to_owned()
+      let rate = rate_v.to_owned()
+      let dur_ok = match q16_strip_suffix(dur, "ms") {
+        Some(num) => q16_is_decimal_number_exact(num)
+        None =>
+          match q16_strip_suffix(dur, "s") {
+            Some(num) => q16_is_decimal_number_exact(num)
+            None => false
+          }
+      }
+      let rate_ok = match q16_strip_suffix(rate, " traces/second") {
+        Some(num) => q16_is_decimal_number_exact(num)
+        None => false
+      }
+      dur_ok && rate_ok
+    }
+    None => false
+  }
+}
+
+///|
+fn q16_match_lean4_neg_diag(s : String) -> Bool {
+  // Shape B1: exact MARS_AUDIT sorryAx lines
+  if s == "MARS_AUDIT: forbidden sorryAx" ||
+    s == "MARS_AUDIT: forbidden axiom 'sorryAx'" ||
+    s == "MARS_AUDIT: forbidden axiom sorryAx" {
+    return true
+  }
+  // Shape B2: declaration '<ident>' depends on forbidden axiom 'sorryAx'
+  match q16_strip_prefix(s, "declaration ") {
+    Some(after_decl) => {
+      let (decl_part, ok_tail) = match
+        q16_strip_suffix(after_decl, " depends on forbidden axiom 'sorryAx'") {
+        Some(d) => (d, true)
+        None =>
+          match
+            q16_strip_suffix(after_decl, " depends on forbidden axiom sorryAx") {
+            Some(d) => (d, true)
+            None => ("", false)
+          }
+      }
+      if ok_tail {
+        let stripped = match q16_strip_prefix(decl_part, "'") {
+          Some(r) =>
+            match q16_strip_suffix(r, "'") {
+              Some(inner) => inner
+              None => ""
+            }
+          None => decl_part
+        }
+        return stripped != "" &&
+          !stripped.contains(" ") &&
+          !stripped.contains("'")
+      }
+      return false
+    }
+    None => ()
+  }
+  // Shape A: [<file>.lean:<line>:<col>: ]error: MARS <ROW>: forbidden [axiom ]sorryAx[...]
+  let err_tail = match q16_strip_prefix(s, "error: MARS ") {
+    Some(r) => r
+    None =>
+      match s.split_once(": error: MARS ") {
+        Some((loc_v, rest_v)) => {
+          if !q16_is_loc_triple(loc_v.to_owned(), ".lean", false) {
+            return false
+          }
+          rest_v.to_owned()
+        }
+        None => return false
+      }
+  }
+  match err_tail.split_once(": ") {
+    Some((row_v, msg_v)) => {
+      let row = row_v.to_owned()
+      let msg = msg_v.to_owned()
+      q16_is_ident_or_hyphen_token(row) &&
+      (
+        msg == "forbidden sorryAx" ||
+        msg == "forbidden axiom sorryAx" ||
+        msg ==
+        "forbidden axiom sorryAx (only [propext, Classical.choice, Quot.sound] permitted)"
+      )
+    }
+    None => false
+  }
+}
+
+///|
+fn q16_match_mars_neg_diag(s : String) -> Bool {
+  let err_tail = match q16_strip_prefix(s, "error[MARS-E091]: ") {
+    Some(r) => r
+    None =>
+      match s.split_once(": error[MARS-E091]: ") {
+        Some((loc_v, rest_v)) => {
+          if !q16_is_loc_triple(loc_v.to_owned(), ".mars", true) {
+            return false
+          }
+          rest_v.to_owned()
+        }
+        None => return false
+      }
+  }
+  let body = match q16_strip_prefix(err_tail, "Q14-19: ") {
+    Some(r) => r
+    None => err_tail
+  }
+  match q16_strip_prefix(body, "obligation ledger '") {
+    Some(r) =>
+      match
+        q16_strip_suffix(
+          r,
+          "' must import a versioned TrustCatalog by name and sha256 digest",
+        ) {
+        Some(name) => return q16_is_ident_or_hyphen_token(name)
+        None => ()
+      }
+    None => ()
+  }
+  match q16_strip_prefix(body, "imported TrustCatalog '") {
+    Some(r) =>
+      match
+        q16_strip_suffix(
+          r,
+          "' must declare both a non-empty catalog name and version",
+        ) {
+        Some(name) => return q16_is_ident_or_hyphen_token(name)
+        None => ()
+      }
+    None => ()
+  }
+  match q16_strip_prefix(body, "TrustCatalog '") {
+    Some(r) =>
+      match r.split_once("' sha256 digest mismatch (pinned='") {
+        Some((name_v, digests_v)) => {
+          if !q16_is_ident_or_hyphen_token(name_v.to_owned()) {
+            return false
+          }
+          match q16_strip_suffix(digests_v.to_owned(), "')") {
+            Some(inner) =>
+              match inner.split_once("', actual='") {
+                Some((p_v, a_v)) =>
+                  return q16_is_hex64(p_v.to_owned()) &&
+                    q16_is_hex64(a_v.to_owned())
+                None =>
+                  match inner.split_once("', resolved='") {
+                    Some((p_v, a_v)) =>
+                      return q16_is_hex64(p_v.to_owned()) &&
+                        q16_is_hex64(a_v.to_owned())
+                    None => ()
+                  }
+              }
+            None => ()
+          }
+        }
+        None => ()
+      }
+    None => ()
   }
   false
 }
 
 ///|
-fn q16_authorized_negative_diagnostic_markers(
-  tool_id : String,
-  fault_id : String,
-) -> Array[String] {
-  match (tool_id, fault_id) {
-    ("moon-prove", "Q16-NEG-MOON-PROVE") =>
-      ["Failed goals:", "goal failed", "proof_ensure"]
-    ("quint", "Q16-NEG-QUINT") => ["[violation]"]
-    ("lean4", "Q16-NEG-LEAN4") => ["sorryAx"]
-    ("mars", "Q16-NEG-MARS") => ["MARS-E091"]
-    ("drwatt", "Q16-NEG-DRWATT") =>
-      ["statement must match a supported EARS sentence"]
-    ("openspec", "Q16-NEG-OPENSPEC") => ["Scenario"]
-    ("z3", "Q16-NEG-Z3") =>
-      ["check annotation that says unsat", "sat: counterexample model"]
-    ("cvc5", "Q16-NEG-CVC5") =>
-      ["Expected result unsat but got sat", "sat: counterexample model"]
-    ("bitwuzla", "Q16-NEG-BITWUZLA") =>
-      ["'sat' but status is 'unsat'", "sat: counterexample model"]
-    ("cbmc", "Q16-NEG-CBMC") => ["VERIFICATION FAILED"]
-    _ => []
+fn q16_match_drwatt_neg_diag(s : String) -> Bool {
+  let body = match q16_strip_prefix(s, "Reason: ") {
+    Some(r) => r
+    None => s
+  }
+  let req_id = match
+    q16_strip_suffix(body, ": statement must match a supported EARS sentence") {
+    Some(r) => r
+    None => return false
+  }
+  let chars = req_id.to_array()
+  if chars.is_empty() || !q16_is_ascii_alpha(chars[0]) {
+    return false
+  }
+  let mut has_digit = false
+  for ch in chars {
+    if q16_is_ascii_digit(ch) {
+      has_digit = true
+    } else if !q16_is_ascii_alpha(ch) && ch != '-' && ch != '_' {
+      return false
+    }
+  }
+  has_digit
+}
+
+///|
+fn q16_match_openspec_neg_diag(s : String) -> Bool {
+  let after_cross = match q16_strip_prefix(s, "\u2717 ") {
+    Some(r) => r
+    None => s
+  }
+  let after_tag = match q16_strip_prefix(after_cross, "[ERROR] ") {
+    Some(r) => r
+    None => return false
+  }
+  let mid = match
+    q16_strip_suffix(after_tag, " must include at least one scenario") {
+    Some(r) => r
+    None => return false
+  }
+  match mid.split_once(": ") {
+    Some((spec_path_v, req_v)) => {
+      let spec_path = spec_path_v.to_owned()
+      let req = req_v.to_owned()
+      if !q16_is_safe_diag_path_token(spec_path, ".md") {
+        return false
+      }
+      let after_kind = match q16_strip_prefix(req, "ADDED \"") {
+        Some(r) => Some(r)
+        None =>
+          match q16_strip_prefix(req, "MODIFIED \"") {
+            Some(r) => Some(r)
+            None =>
+              match q16_strip_prefix(req, "RENAMED \"") {
+                Some(r) => Some(r)
+                None => q16_strip_prefix(req, "Requirement \"")
+              }
+          }
+      }
+      match after_kind {
+        Some(title_q) =>
+          match q16_strip_suffix(title_q, "\"") {
+            Some(title) => title != "" && !title.contains("\"")
+            None => false
+          }
+        None => false
+      }
+    }
+    None => false
   }
 }
 
 ///|
-fn q16_has_authorized_negative_marker(
+fn q16_match_z3_neg_diag(s : String) -> Bool {
+  let mid = match q16_strip_prefix(s, "(error \"line ") {
+    Some(r) =>
+      match q16_strip_suffix(r, ": check annotation that says unsat\")") {
+        Some(m) => m
+        None => return false
+      }
+    None => return false
+  }
+  match mid.split_once(" column ") {
+    Some((line_v, col_v)) =>
+      (q16_parse_pos_int_exact(line_v.to_owned()) is Some(_)) &&
+      (q16_parse_nonneg_int_exact(col_v.to_owned()) is Some(_))
+    None => false
+  }
+}
+
+///|
+fn q16_match_cvc5_neg_diag(s : String) -> Bool {
+  s == "(error \"Expected result unsat but got sat\")"
+}
+
+///|
+fn q16_match_bitwuzla_neg_diag(s : String) -> Bool {
+  let after_tag = match q16_strip_prefix(s, "[error] ") {
+    Some(r) => r
+    None => return false
+  }
+  let loc = match q16_strip_suffix(after_tag, ": 'sat' but status is 'unsat'") {
+    Some(l) => l
+    None =>
+      match
+        q16_strip_suffix(after_tag, ": result is 'sat' but status is 'unsat'") {
+        Some(l) => l
+        None => return false
+      }
+  }
+  q16_is_loc_triple(loc, ".smt2", false)
+}
+
+///|
+fn q16_match_cbmc_neg_diag(s : String) -> Bool {
+  if s == "VERIFICATION FAILED" {
+    return true
+  }
+  let left = match q16_strip_suffix(s, " | VERIFICATION FAILED") {
+    Some(l) => l
+    None => return false
+  }
+  let after_stars = match q16_strip_prefix(left, "** ") {
+    Some(r) => r
+    None => return false
+  }
+  let chars = after_stars.to_array()
+  let (k_failed, idx1) = match q16_parse_pos_int_at(chars, 0) {
+    Some(p) => p
+    None => return false
+  }
+  let rest1 = q16_slice_chars(chars, idx1, chars.length())
+  let after_of = match q16_strip_prefix(rest1, " of ") {
+    Some(r) => r
+    None => return false
+  }
+  let chars2 = after_of.to_array()
+  let (n_total, idx2) = match q16_parse_pos_int_at(chars2, 0) {
+    Some(p) => p
+    None => return false
+  }
+  if n_total < k_failed {
+    return false
+  }
+  let rest2 = q16_slice_chars(chars2, idx2, chars2.length())
+  let after_failed = match q16_strip_prefix(rest2, " failed") {
+    Some(r) => r
+    None => return false
+  }
+  if after_failed == "" {
+    return true
+  }
+  match q16_strip_prefix(after_failed, " (") {
+    Some(iter_rest) =>
+      match q16_strip_suffix(iter_rest, " iterations)") {
+        Some(num) => q16_parse_pos_int_exact(num) is Some(_)
+        None =>
+          match q16_strip_suffix(iter_rest, " iteration)") {
+            Some(num) => q16_parse_pos_int_exact(num) is Some(_)
+            None => false
+          }
+      }
+    None => false
+  }
+}
+
+///|
+/// Complete normalized per-fault structural diagnostic validator (`W4-08` fu2).
+/// Zero bare substring matching; every installed tool's negative diagnostic
+/// must conform to the exact checker-owned grammar with structured counts
+/// (`N >= 1`, `K >= 1`, `N >= K`).
+fn q16_diagnostic_matches_fault(
   tool_id : String,
   fault_id : String,
-  text : String,
+  raw_diag : String,
 ) -> Bool {
-  if tool_id == "mars" && fault_id == "Q16-NEG-MARS" {
-    return q16_contains_bounded_code(text, "MARS-E091")
+  let norm = match q16_normalize_diag_line(raw_diag) {
+    Some(s) => s
+    None => return false
   }
-  q16_authorized_negative_diagnostic_markers(tool_id, fault_id)
-  .iter()
-  .any(fn(m) { text.contains(m) })
+  match (tool_id, fault_id) {
+    ("moon-prove", "Q16-NEG-MOON-PROVE") => q16_match_moon_prove_neg_diag(norm)
+    ("quint", "Q16-NEG-QUINT") => q16_match_quint_neg_diag(norm)
+    ("lean4", "Q16-NEG-LEAN4") => q16_match_lean4_neg_diag(norm)
+    ("mars", "Q16-NEG-MARS") => q16_match_mars_neg_diag(norm)
+    ("drwatt", "Q16-NEG-DRWATT") => q16_match_drwatt_neg_diag(norm)
+    ("openspec", "Q16-NEG-OPENSPEC") => q16_match_openspec_neg_diag(norm)
+    ("z3", "Q16-NEG-Z3") => q16_match_z3_neg_diag(norm)
+    ("cvc5", "Q16-NEG-CVC5") => q16_match_cvc5_neg_diag(norm)
+    ("bitwuzla", "Q16-NEG-BITWUZLA") => q16_match_bitwuzla_neg_diag(norm)
+    ("cbmc", "Q16-NEG-CBMC") => q16_match_cbmc_neg_diag(norm)
+    _ => false
+  }
 }
 
 ///|
@@ -1015,39 +1597,38 @@ fn q16_verify_single_control_submission(
             )
           }
         }
-        // W4-08 r3: Checker-owned diagnostic markers (NEVER accept unrelated strings even when expected == observed!)
+        // W4-08 fu2: Complete normalized per-fault diagnostic parsers on BOTH expected and observed
         let exp_diag = match q16_ext_string(r, "x-qa.expected-diagnostic") {
-          Some(s) => s.trim().to_owned()
+          Some(s) => s
           None => ""
         }
         let obs_diag = match q16_ext_string(r, "x-qa.observed-diagnostic") {
-          Some(s) => s.trim().to_owned()
+          Some(s) => s
           None => ""
         }
-        let obs_has_marker = q16_has_authorized_negative_marker(
-          tool_id, observed_fault_id, obs_diag,
-        )
-        let exp_has_marker = if exp_diag != "" {
-          q16_has_authorized_negative_marker(
-            tool_id, observed_fault_id, exp_diag,
-          )
-        } else {
-          false
+        let diag_ok = match
+          (
+            q16_normalize_diag_line(exp_diag),
+            q16_normalize_diag_line(obs_diag),
+          ) {
+          (Some(exp_norm), Some(obs_norm)) =>
+            !q16_is_generic_or_incidental_diagnostic(exp_norm) &&
+            !q16_is_generic_or_incidental_diagnostic(obs_norm) &&
+            q16_diagnostic_matches_fault(tool_id, observed_fault_id, exp_norm) &&
+            q16_diagnostic_matches_fault(tool_id, observed_fault_id, obs_norm) &&
+            (obs_norm == exp_norm || obs_norm.contains(exp_norm))
+          _ => false
         }
-        if q16_is_generic_or_incidental_diagnostic(exp_diag) ||
-          q16_is_generic_or_incidental_diagnostic(obs_diag) ||
-          !obs_has_marker ||
-          !exp_has_marker ||
-          !obs_diag.contains(exp_diag) {
+        if !diag_ok {
           ok_v = false
           reasons.push(
             "Q16[negative-control-diagnostic-mismatch]: tool '" +
             tool_id +
             "' negative control observed diagnostic '" +
-            obs_diag +
+            obs_diag.trim().to_owned() +
             "' / expected diagnostic '" +
-            exp_diag +
-            "' does not satisfy checker-authorized markers for '" +
+            exp_diag.trim().to_owned() +
+            "' does not satisfy complete normalized fault parser for '" +
             tool_id +
             "'",
           )

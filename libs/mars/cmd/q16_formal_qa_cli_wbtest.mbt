@@ -25,17 +25,32 @@ fn q16_cli_wb_tool_command(tool : String, target : String) -> (String, Array[Str
 ///|
 fn q16_cli_wb_expected_neg_diag(tool : String) -> String {
   match tool {
-    "moon-prove" => "goal failed: proof_ensure"
-    "quint" => "[violation] invariant inv_all"
-    "lean4" => "sorryAx"
-    "mars" => "MARS-E091"
+    "moon-prove" => "Failed goals: 2"
+    "quint" => "[violation] Found an issue (29ms at 34 traces/second)."
+    "lean4" => "qa/lean4/negative.lean:4:0: error: MARS NEG: forbidden sorryAx"
+    "mars" =>
+      "<input>:1:1: error[MARS-E091]: Q14-19: obligation ledger 'SilverfireV1' must import a versioned TrustCatalog by name and sha256 digest"
     "drwatt" => "SEL-001: statement must match a supported EARS sentence"
-    "openspec" => "Scenario"
-    "z3" => "sat: counterexample model"
-    "cvc5" => "sat: counterexample model"
-    "bitwuzla" => "sat: counterexample model"
+    "openspec" =>
+      "[ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
+    "z3" => "(error \"line 34 column 10: check annotation that says unsat\")"
+    "cvc5" => "(error \"Expected result unsat but got sat\")"
+    "bitwuzla" =>
+      "[error] qa/bitwuzla/negative.smt2:34:11: 'sat' but status is 'unsat'"
     "cbmc" => "VERIFICATION FAILED"
     _ => "TOOL-NEG-DIAG"
+  }
+}
+
+///|
+fn q16_cli_wb_observed_neg_diag(tool : String) -> String {
+  match tool {
+    "drwatt" =>
+      "Reason: SEL-001: statement must match a supported EARS sentence"
+    "openspec" =>
+      "\u2717 [ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
+    "cbmc" => "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED"
+    _ => q16_cli_wb_expected_neg_diag(tool)
   }
 }
 
@@ -137,7 +152,11 @@ fn q16_cli_wb_write_tool_receipt(
     }
     let obs_diag = match observed_diag_override {
       Some(s) => s
-      None => "stderr: " + exp_diag + " (" + target_rel + ")"
+      None =>
+        match expected_diag_override {
+          Some(e) => e
+          None => q16_cli_wb_observed_neg_diag(tool)
+        }
     }
     let exp_exit = match expected_exit_override {
       Some(n) => n
@@ -694,6 +713,122 @@ test "W4-08 fu CLI: reject MARS-E001: unrelated parse error and MARS-E0910 on ma
   assert_eq(rc_e0910, 1)
   assert_true(out_e0910.contains("Q16[negative-control-diagnostic-mismatch]"))
   assert_true(out_e0910.contains("\"installed_verified_count\":9"))
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "W4-08 fu2 CLI: reject Astra OpenSpec ScenarioUnrelated, Moon Failed goals: 0, CBMC VERIFICATION FAILED_OTHER, 0 of N failed, and Quint [violation]_OTHER" {
+  let tmp = match host_mkdtemp("mars-w408-fu2-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let rcpt_dir = tmp + "/receipts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
+  let (tree, tc_dig) = q16_cli_wb_init_repo(repo_dir)
+  let manifest_path = tmp + "/qa_manifest.json"
+  q16_cli_wb_write_manifest(manifest_path, tree, false)
+  let base_args : Array[String] = [
+    "mars1", "qa-suite", "--manifest", manifest_path, "--trusted-issuer",
+    "backend:qa-cli-lane", "--repo-root", repo_dir, "--run-ci-oracle",
+    "--format", "json",
+  ]
+  let neg_path_idx : Map[String, Int] = Map([])
+  let neg_env_idx : Map[String, Int] = Map([])
+  for tool in @checker.q16_required_installed_tools() {
+    let pos_v = if tool == "moon-prove" ||
+      tool == "lean4" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Proved
+    } else {
+      @ev.Passed
+    }
+    let neg_v = if tool == "quint" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Counterexample
+    } else if tool == "moon-prove" {
+      @ev.Disproved
+    } else {
+      @ev.Failed
+    }
+    let (pp, pe) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "positive",
+      pos_v,
+      tree,
+      tc_dig,
+    )
+    let (np, ne) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "negative",
+      neg_v,
+      tree,
+      tc_dig,
+      exit_code=q16_cli_wb_expected_neg_exit(tool),
+    )
+    base_args.push("--trusted-receipt")
+    base_args.push(pp)
+    base_args.push("--expected-envelope")
+    base_args.push(pe)
+    base_args.push("--trusted-receipt")
+    neg_path_idx[tool] = base_args.length()
+    base_args.push(np)
+    base_args.push("--expected-envelope")
+    neg_env_idx[tool] = base_args.length()
+    base_args.push(ne)
+  }
+
+  let (rc_base, out_base) = exec_mars_inproc(base_args)
+  assert_eq(rc_base, 0)
+  assert_true(out_base.contains("\"installed_verified_count\":10"))
+
+  let probes : Array[(String, String, String, @ev.EvidenceStatus, Int)] = [
+    ("openspec", "os_unrel", "ScenarioUnrelated", @ev.Failed, 1),
+    ("moon-prove", "mp_zero", "Failed goals: 0", @ev.Disproved, 1),
+    ("cbmc", "cbmc_other", "VERIFICATION FAILED_OTHER", @ev.Counterexample, 10),
+    (
+      "cbmc",
+      "cbmc_zero",
+      "** 0 of 10 failed | VERIFICATION FAILED",
+      @ev.Counterexample,
+      10,
+    ),
+    ("quint", "quint_other", "[violation]_OTHER", @ev.Counterexample, 1),
+  ]
+  for item in probes {
+    let (tool, sfx, diag, verdict, ec) = item
+    let (bp, be) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "negative",
+      verdict,
+      tree,
+      tc_dig,
+      exit_code=ec,
+      file_suffix="_" + sfx,
+      expected_diag_override=Some(diag),
+      observed_diag_override=Some(diag),
+    )
+    let args = base_args.copy()
+    args[neg_path_idx.get(tool).unwrap()] = bp
+    args[neg_env_idx.get(tool).unwrap()] = be
+    let (rc, out) = exec_mars_inproc(args)
+    assert_eq(rc, 1)
+    assert_true(out.contains("Q16[negative-control-diagnostic-mismatch]"))
+    assert_true(out.contains("\"installed_verified_count\":9"))
+  }
 
   host_rm_rf(tmp)
 }

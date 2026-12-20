@@ -68,17 +68,32 @@ fn q16_wb_tool_command(tool_id : String, target : String) -> (String, Array[Stri
 ///|
 fn q16_wb_expected_neg_diag(tool_id : String) -> String {
   match tool_id {
-    "moon-prove" => "goal failed: proof_ensure"
-    "quint" => "[violation] invariant inv_all"
-    "lean4" => "sorryAx"
-    "mars" => "MARS-E091"
+    "moon-prove" => "Failed goals: 2"
+    "quint" => "[violation] Found an issue (29ms at 34 traces/second)."
+    "lean4" => "qa/lean4/negative.lean:4:0: error: MARS NEG: forbidden sorryAx"
+    "mars" =>
+      "<input>:1:1: error[MARS-E091]: Q14-19: obligation ledger 'SilverfireV1' must import a versioned TrustCatalog by name and sha256 digest"
     "drwatt" => "SEL-001: statement must match a supported EARS sentence"
-    "openspec" => "Scenario"
-    "z3" => "sat: counterexample model"
-    "cvc5" => "sat: counterexample model"
-    "bitwuzla" => "sat: counterexample model"
+    "openspec" =>
+      "[ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
+    "z3" => "(error \"line 34 column 10: check annotation that says unsat\")"
+    "cvc5" => "(error \"Expected result unsat but got sat\")"
+    "bitwuzla" =>
+      "[error] qa/bitwuzla/negative.smt2:34:11: 'sat' but status is 'unsat'"
     "cbmc" => "VERIFICATION FAILED"
     _ => "TOOL-NEG-DIAG"
+  }
+}
+
+///|
+fn q16_wb_observed_neg_diag(tool_id : String) -> String {
+  match tool_id {
+    "drwatt" =>
+      "Reason: SEL-001: statement must match a supported EARS sentence"
+    "openspec" =>
+      "\u2717 [ERROR] auditor-interface/spec.md: ADDED \"Q04-01 Uniform Backend Interface Per Row\" must include at least one scenario"
+    "cbmc" => "** 11 of 75 failed (3 iterations) | VERIFICATION FAILED"
+    _ => q16_wb_expected_neg_diag(tool_id)
   }
 }
 
@@ -172,7 +187,11 @@ fn q16_wb_make_control_receipt(
     }
     let obs_diag = match observed_diag_override {
       Some(s) => s
-      None => "stderr: " + exp_diag + " at " + target + ":1"
+      None =>
+        match expected_diag_override {
+          Some(e) => e
+          None => q16_wb_observed_neg_diag(tool_id)
+        }
     }
     let exp_exit = match expected_exit_override {
       Some(n) => n
@@ -1355,4 +1374,137 @@ test "W4-08 fu: reject MARS-E001, MARS-E0910 digit-boundary bypass, DRWATT-E001,
     .iter()
     .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
   )
+}
+
+///|
+test "W4-08 fu2: reject Astra OpenSpec ScenarioUnrelated, Moon Failed goals: 0, CBMC VERIFICATION FAILED_OTHER, and all substring/zero-count spoofs" {
+  let (_, gv, att) = q16_wb_make_verifier()
+  let tree = q16_wb_tree40("f")
+  let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-w408-fu2")
+
+  let probe = fn(
+    tool_id : String,
+    diag : String,
+    verdict : @ev.EvidenceStatus,
+  ) -> Q16FormalQaReport {
+    let (subs, rs) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+    let ec = if tool_id == "cbmc" {
+      10
+    } else if tool_id == "drwatt" {
+      2
+    } else {
+      1
+    }
+    let (rb, re) = q16_wb_make_control_receipt(
+      tool_id,
+      "negative",
+      verdict,
+      tree,
+      tc_digest,
+      rs,
+      exit_code=ec,
+      expected_exit_override=Some(ec),
+      expected_diag_override=Some(diag),
+      observed_diag_override=Some(diag),
+    )
+    for idx in 0..<subs.length() {
+      if subs[idx].tool_id == tool_id && subs[idx].control_kind == "negative" {
+        subs[idx] = {
+          tool_id,
+          control_kind: "negative",
+          receipt_bytes: rb,
+          expected_envelope_sha256: re,
+        }
+      }
+    }
+    evaluate_q16_formal_qa_suite(
+      subs,
+      q16_wb_honest_uninstalled_claims(),
+      gv,
+      att,
+      expected_tree_oid=tree,
+      expected_dirty_count=0,
+      expected_toolchain_digest=tc_digest,
+      read_store=Some(rs),
+      run_ci_oracle=true,
+    )
+  }
+
+  let bad_cases : Array[(String, String, @ev.EvidenceStatus)] = [
+    // Astra's 3 exact W4-08 probes:
+    ("openspec", "ScenarioUnrelated", @ev.Failed),
+    ("moon-prove", "Failed goals: 0", @ev.Disproved),
+    ("cbmc", "VERIFICATION FAILED_OTHER", @ev.Counterexample),
+    // Additional strict structural & zero-count & boundary probes:
+    ("openspec", "Scenario", @ev.Failed),
+    (
+      "openspec",
+      "[ERROR] auditor-interface/spec.md: ADDED \"Q04-01\" must include at least one scenario_OTHER",
+      @ev.Failed,
+    ),
+    ("moon-prove", "Failed goals: 00", @ev.Disproved),
+    ("moon-prove", "Failed goals: 01", @ev.Disproved),
+    ("moon-prove", "Failed goals: 1_OTHER", @ev.Disproved),
+    ("moon-prove", "Failed goals: 2/1", @ev.Disproved),
+    ("cbmc", "VERIFICATION FAILED: unrelated", @ev.Counterexample),
+    (
+      "cbmc",
+      "** 0 of 10 failed | VERIFICATION FAILED",
+      @ev.Counterexample,
+    ),
+    (
+      "cbmc",
+      "** 11 of 10 failed | VERIFICATION FAILED",
+      @ev.Counterexample,
+    ),
+    ("quint", "[violation]_OTHER", @ev.Counterexample),
+    ("quint", "[violation] unrelated", @ev.Counterexample),
+    ("lean4", "sorryAx", @ev.Failed),
+    ("lean4", "sorryAx_other", @ev.Failed),
+    (
+      "lean4",
+      "qa/lean4/negative.lean:4:0: error: MARS NEG: forbidden sorryAx_other",
+      @ev.Failed,
+    ),
+    ("mars", "MARS-E001: unrelated parse error", @ev.Failed),
+    ("mars", "MARS-E0910: wrong code", @ev.Failed),
+    ("mars", "MARS-E091: unrelated", @ev.Failed),
+    ("mars", "error[MARS-E091]: unrelated", @ev.Failed),
+    (
+      "drwatt",
+      "SEL-001: statement must match a supported EARS sentence_OTHER",
+      @ev.Failed,
+    ),
+    ("drwatt", ": statement must match a supported EARS sentence", @ev.Failed),
+    ("z3", "check annotation that says unsat", @ev.Counterexample),
+    (
+      "z3",
+      "(error \"line 34 column 10: check annotation that says unsat\") trailing",
+      @ev.Counterexample,
+    ),
+    ("cvc5", "Expected result unsat but got sat", @ev.Counterexample),
+    (
+      "cvc5",
+      "(error \"Expected result unsat but got sat\")_OTHER",
+      @ev.Counterexample,
+    ),
+    ("bitwuzla", "'sat' but status is 'unsat'", @ev.Counterexample),
+    (
+      "bitwuzla",
+      "[error] qa/bitwuzla/negative.smt2:34:11: 'sat' but status is 'unsat'_OTHER",
+      @ev.Counterexample,
+    ),
+  ]
+
+  for item in bad_cases {
+    let (tool_id, diag, verdict) = item
+    let rep = probe(tool_id, diag, verdict)
+    assert_false(rep.ok)
+    assert_eq(rep.installed_verified_count, 9)
+    assert_true(
+      rep.reasons
+      .iter()
+      .any(fn(r) { r.contains("Q16[negative-control-diagnostic-mismatch]") }),
+    )
+  }
 }
