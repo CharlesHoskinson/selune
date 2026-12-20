@@ -102,19 +102,55 @@ fn q14_cli_wb_prov(tool : String) -> @ev.ReceiptProvenance {
 }
 
 ///|
+fn q14_cli_wb_crypto_backend_tool(stage_id : String) -> (String, String) {
+  match stage_id {
+    "stage-1" => ("differential-test", "differential-test")
+    "stage-2" => ("cbmc", "cbmc")
+    "stage-3" => ("moon_prove", "moon")
+    "stage-4a" => ("moon_prove", "moon")
+    "stage-4b" => ("benchmark", "sfmt_bench")
+    "stage-5" => ("easycrypt", "easycrypt")
+    "stage-6" => ("benchmark", "sfmt_bench")
+    _ => ("mars1", "mars1")
+  }
+}
+
+///|
+fn q14_cli_wb_noncrypto_backend_tool(stage_id : String) -> (String, String) {
+  match stage_id {
+    "stage-1" => ("moon-test", "moon")
+    "stage-2" => ("mars1", "mars1")
+    "stage-3" => ("moon_prove", "moon")
+    "stage-4a" => ("moon_prove", "moon")
+    "stage-4b" => ("benchmark", "sfmt_bench")
+    _ => ("mars1", "mars1")
+  }
+}
+
+///|
 fn q14_cli_wb_write_stage_gate(
   out_dir : String,
   att_dir : String,
+  file_prefix : String,
   stage_id : String,
   parent_digest : String,
   ev_digest : String,
   tree : String,
   tc_dig : String,
+  subject_id : String,
+  subject_sha256 : String,
+  run_open_env : String,
+  parent_env : String,
+  backend : String,
+  tool : String,
+  read_path : String,
 ) -> (String, String, String) {
   let row = "STAGE-" + stage_id
-  let report_bytes = @utf8.encode("audit-report-" + stage_id)
+  let report_bytes = @utf8.encode(
+    "audit-report-" + file_prefix + "-" + stage_id,
+  )
   let approval : @ev.AuditApprovalRecord = {
-    approval_id: "appr-" + stage_id,
+    approval_id: "appr-" + file_prefix + "-" + stage_id,
     subject: row,
     tree_oid: tree,
     decision: @ev.Approved,
@@ -124,7 +160,7 @@ fn q14_cli_wb_write_stage_gate(
   }
   let appr_bytes = approval.to_canonical_bytes()
   let appr_sha = approval.digest_sha256()
-  let replay_bytes = @utf8.encode("replay-log-" + stage_id)
+  let replay_bytes = @utf8.encode("replay-log-" + file_prefix + "-" + stage_id)
   let replay_sha = @ev.sha256_bytes_hex(replay_bytes)
   @fs.write_bytes_to_file(att_dir + "/" + appr_sha + ".bin", appr_bytes) catch {
     _ => ()
@@ -140,11 +176,11 @@ fn q14_cli_wb_write_stage_gate(
     dirty_count=0,
     row~,
     method_name="stage-gate",
-    backend="mars1",
+    backend~,
     checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
     toolchain_digest=tc_dig,
     limits=q14_cli_wb_limits(),
-    reads=[],
+    reads=[{ path: read_path, sha256: subject_sha256 }],
     attachments=[
       {
         name: "audit_approval",
@@ -162,10 +198,15 @@ fn q14_cli_wb_write_stage_gate(
     per_goal_axioms=[],
     named_assumptions=[],
     issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
-    provenance=q14_cli_wb_prov("mars1"),
+    provenance=q14_cli_wb_prov(tool),
     extensions=[
       { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
       { key: "x-pipeline.stop_reason", value: @ev.ExtString("done") },
+      { key: "x-stage.subject-id", value: @ev.ExtString(subject_id) },
+      { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
+      { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
+      { key: "x-stage.parent-envelope", value: @ev.ExtString(parent_env) },
+      { key: "x-stage.evidence-sha256", value: @ev.ExtString(ev_digest) },
     ],
     parent_digests=[parent_digest],
     gate_binding=Some({
@@ -177,7 +218,7 @@ fn q14_cli_wb_write_stage_gate(
   ).unwrap()
   let raw = r.to_canonical_bytes()
   let env_sha = @ev.sha256_bytes_hex(raw)
-  let path = out_dir + "/" + stage_id + ".json"
+  let path = out_dir + "/" + file_prefix + "_" + stage_id + ".json"
   @fs.write_bytes_to_file(path, raw) catch {
     _ => ()
   }
@@ -635,15 +676,41 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
   let ro_path = tmp + "/run_open.json"
   @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
 
-  let ev_dig = @ev.sha256_utf8_hex("stage-evidence-receipt")
+  // Measure real crypto pack subject digest and build DISTINCT crypto-pack stage receipts
+  let pack_path_live = "../silverfire_mt/crypto-domain-pack.json"
+  let pack_bytes_live = @fs.read_file_to_bytes(pack_path_live) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read crypto-domain-pack.json")
+    }
+  }
+  let pack_sha_live = @ev.sha256_bytes_hex(pack_bytes_live)
+
   let stage_triples : Array[String] = []
   let stage_triples_no_4b : Array[String] = []
   let stage_triples_no_6 : Array[String] = []
-  let nc_triples : Array[String] = []
+  let crypto_s1_to_4b_replay : Array[String] = []
   let mut parent = ro.receipt_sha256()
+  let mut parent_env = ro_env
   for st in @checker.v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_cli_wb_crypto_backend_tool(st)
+    let ev_dig = @ev.sha256_utf8_hex("crypto-pack-stage-evidence:" + st)
     let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
-      stages_dir, att_dir, st, parent, ev_dig, tree, tc_dig,
+      stages_dir,
+      att_dir,
+      "crypto",
+      st,
+      parent,
+      ev_dig,
+      tree,
+      tc_dig,
+      "selune-crypto-mt",
+      pack_sha_live,
+      ro_env,
+      parent_env,
+      bk,
+      tl,
+      "crypto-domain-pack.json",
     )
     let triple = st + "=" + sp + "=" + senv
     stage_triples.push(triple)
@@ -654,9 +721,53 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
       stage_triples_no_6.push(triple)
     }
     if st != "stage-5" && st != "stage-6" {
-      nc_triples.push(triple)
+      crypto_s1_to_4b_replay.push(triple)
     }
     parent = sdig
+    parent_env = senv
+  }
+
+  // Measure real non-crypto example subject digest and build SEPARATE non-crypto stage receipts
+  let nc_pkg_dir = "../../examples/silverfire-noncrypto"
+  let nc_node_live = match q14_cli_read_module_node(nc_pkg_dir, ".") {
+    Some(n) => { ..n, rel_dir: nc_pkg_dir }
+    None => {
+      host_rm_rf(tmp)
+      fail("cannot read examples/silverfire-noncrypto/moon.mod")
+    }
+  }
+  let nc_srcs_live : Array[(String, Bytes)] = []
+  q14_cli_collect_package_sources_rec(nc_pkg_dir, "", nc_srcs_live, 0)
+  let nc_subj_sha = @checker.compute_v1_noncrypto_subject_digest(
+    nc_node_live,
+    source_files=nc_srcs_live,
+  )
+  let nc_triples : Array[String] = []
+  let mut nc_parent = ro.receipt_sha256()
+  let mut nc_parent_env = ro_env
+  for st in @checker.v1_noncrypto_stage1to4_ids() {
+    let (bk, tl) = q14_cli_wb_noncrypto_backend_tool(st)
+    let ev_dig = @ev.sha256_utf8_hex("noncrypto-stage-evidence:" + st)
+    let (sp, senv, sdig) = q14_cli_wb_write_stage_gate(
+      stages_dir,
+      att_dir,
+      "noncrypto",
+      st,
+      nc_parent,
+      ev_dig,
+      tree,
+      tc_dig,
+      nc_node_live.module_name,
+      nc_subj_sha,
+      ro_env,
+      nc_parent_env,
+      bk,
+      tl,
+      "subject-manifest",
+    )
+    nc_triples.push(st + "=" + sp + "=" + senv)
+    nc_parent = sdig
+    nc_parent_env = senv
   }
 
   // Q14-07 positive: live libs/silverfire_mt/crypto-domain-pack.json + all 7 stages -> PASS!
@@ -728,6 +839,22 @@ test "T14 CLI (Q14-07, Q14-08, Q14-10): live crypto 6-stage pack, non-crypto sta
     fail("Q14-08 live noncrypto stages 1-4 failed: " + out_08_ok)
   }
   assert_true(out_08_ok.contains("\"ok\":true"))
+
+  // W4-04 negative control: replaying crypto-pack stages 1..4b onto non-crypto example MUST REJECT!
+  let args_q08_replay : Array[String] = [
+    "mars1", "check-v1-scope", "--check-noncrypto-stages", "--package",
+    "../../examples/silverfire-noncrypto", "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--trusted-issuer",
+    "coordinator:coord-v1", "--attachments-dir", att_dir, "--repo-root",
+    repo_dir,
+  ]
+  for tr in crypto_s1_to_4b_replay {
+    args_q08_replay.push("--stage-receipt")
+    args_q08_replay.push(tr)
+  }
+  let (rc_08_replay, out_08_replay) = exec_mars_inproc(args_q08_replay)
+  assert_eq(rc_08_replay, 1)
+  assert_true(out_08_replay.contains("Q14-08[cross-subject-stage-replay]"))
 
   // Q14-08 negative control: example moon.mod adds crypto import -> REJECT!
   let bad_ex = tmp + "/tainted_noncrypto"
@@ -1142,5 +1269,40 @@ test "W4-03 CLI: --core-dir cannot shrink below 10 mandatory core roots and miss
   assert_eq(rc_mid, 1)
   assert_true(out_mid.contains("Q14-11[unresolved-core-dependency]"))
   assert_true(out_mid.contains("hoskinson/missing_mid"))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W4-04 CLI: reject comment-only Stage 5 EasyCrypt contract and reject cross-subject stage replay" {
+  let tmp = match host_mkdtemp("mars-w404-ec-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let bad_ec_dir = tmp + "/comment_only_ec"
+  ignore(run_capture(["mkdir", "-p", bad_ec_dir + "/stage5"], ".", []))
+  @fs.write_string_to_file(
+    bad_ec_dir + "/moon.mod",
+    "name = \"selune/comment_only_ec\"\nversion = \"1.0.0\"\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    bad_ec_dir + "/checksum.mbt",
+    "pub fn adler16_step(s1 : Int, s2 : Int, b : Int) -> (Int, Int) { (s1, s2 + b) }\n",
+  ) catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    bad_ec_dir + "/stage5/bounded_checksum_spec.ec",
+    "(* require import AllCore. op adler16_step = 0. module M = { proc adler16_step() = {} }. lemma adler16_step_ok : true. *)\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc_ec, out_ec) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-stage5-ec", "--package", bad_ec_dir,
+    "--kernel-name", "adler16_step",
+  ])
+  assert_eq(rc_ec, 1)
+  assert_true(out_ec.contains("Q14-10[comment-only-or-empty-ec-contract]"))
   host_rm_rf(tmp)
 }

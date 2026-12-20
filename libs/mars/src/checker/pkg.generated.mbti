@@ -119,7 +119,7 @@ pub fn check_v1_crypto_pack_six_stages(String, Bytes?, String, Array[V1StageRece
 
 pub fn check_v1_noncrypto_stage5_easycrypt_spec(String, String, Bool, String, String?, V1ModuleGraphNode) -> V1Stage5EasyCryptSpecResult
 
-pub fn check_v1_noncrypto_stages_1_to_4(V1ModuleGraphNode, Bytes?, String, Array[V1StageReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?) -> V1NonCryptoStages1To4Result
+pub fn check_v1_noncrypto_stages_1_to_4(V1ModuleGraphNode, Bytes?, String, Array[V1StageReceiptSubmission], String, Int32, String, @agentic_evidence.GateVerifier, @agentic_evidence.AttachmentStore, read_store? : @agentic_evidence.ReadStore?, source_files? : Array[(String, Bytes)]) -> V1NonCryptoStages1To4Result
 
 pub fn check_v1_release_plan_completeness(Array[String], Array[String]) -> V1PlanCompletenessResult
 
@@ -158,6 +158,12 @@ pub fn compute_q11_row_contract_digests(Array[ReleaseLinkRow]) -> Array[String]
 pub fn compute_q11_stage2_graph_sha256(ReleaseLinkRequest) -> String
 
 pub fn compute_uses_floor(Array[String], Array[UsesAnySelection], Map[String, EvidenceLevel]) -> EvidenceLevel
+
+pub fn compute_v1_crypto_pack_subject_digest(String) -> String
+
+pub fn compute_v1_noncrypto_subject_digest(V1ModuleGraphNode, source_files? : Array[(String, Bytes)]) -> String
+
+pub fn compute_v1_noncrypto_subject_manifest_bytes(V1ModuleGraphNode, source_files? : Array[(String, Bytes)]) -> Bytes
 
 pub fn compute_verified_case_evidence_sha256(VerifiedCaseProofEvidence) -> String
 
@@ -444,6 +450,8 @@ pub fn trust_catalog_enforcement_required(Bool, Bool, Bool) -> Bool
 pub fn v1_crypto_six_stage_ids() -> Array[String]
 
 pub fn v1_noncrypto_stage1to4_ids() -> Array[String]
+
+pub fn v1_noncrypto_stage_required_backend(String) -> String
 
 pub fn validate_and_clamp_q04_plugin(Q04PluginManifest) -> Result[Q04ClampedPlugin, String]
 

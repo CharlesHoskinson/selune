@@ -773,6 +773,40 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
 }
 
 ///|
+fn q14_cli_collect_package_sources_rec(
+  base_dir : String,
+  rel_prefix : String,
+  out : Array[(String, Bytes)],
+  depth : Int,
+) -> Unit {
+  if depth > 6 {
+    return
+  }
+  let cur = if rel_prefix == "" { base_dir } else { base_dir + "/" + rel_prefix }
+  let entries = @fs.read_dir(cur) catch { _ => [] }
+  for name in @ev.sort_strings_lex(entries.to_owned(), dedup=true) {
+    if name == ".mooncakes" ||
+      name == "_build" ||
+      name == ".git" ||
+      name == "target" {
+      continue
+    }
+    let rel = if rel_prefix == "" { name } else { rel_prefix + "/" + name }
+    let full = base_dir + "/" + rel
+    if (@fs.is_dir(full) catch { _ => false }) {
+      q14_cli_collect_package_sources_rec(base_dir, rel, out, depth + 1)
+    } else if (@fs.is_file(full) catch { _ => false }) {
+      if name.has_suffix(".mbt") ||
+        name.has_suffix(".mbtp") ||
+        name.has_suffix(".mars") {
+        let bs = @fs.read_file_to_bytes(full) catch { _ => b"" }
+        out.push((rel, bs))
+      }
+    }
+  }
+}
+
+///|
 fn q14_cli_read_module_node(
   repo_root : String,
   rel_dir : String,
@@ -1144,6 +1178,7 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
   let stage_receipt_specs : Array[String] = []
   let trusted_issuers : Array[String] = []
   let mut attachments_dir = ""
+  let mut reads_dir = ""
   let mut toolchain_lock = ""
   let mut tree_override = ""
   let mut kernel_name = ""
@@ -1203,6 +1238,9 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--attachments-dir" && i + 1 < args.length() {
       attachments_dir = args[i + 1]
+      i = i + 2
+    } else if a == "--reads-dir" && i + 1 < args.length() {
+      reads_dir = args[i + 1]
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
@@ -1389,7 +1427,7 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
             ),
           )
         }
-        let pack_json = @fs.read_file_to_string(pack_path) catch {
+        let pack_bytes = @fs.read_file_to_bytes(pack_path) catch {
           e =>
             return (
               1,
@@ -1400,9 +1438,39 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
               ),
             )
         }
+        let pack_json = @utf8.decode_lossy(pack_bytes)
+        let rs = @ev.ReadStore::new()
+        rs.put_unverified_raw("crypto-domain-pack.json", pack_bytes)
+        rs.put_unverified_raw(
+          "libs/silverfire_mt/crypto-domain-pack.json",
+          pack_bytes,
+        )
+        if q14_cli_is_safe_rel_path(pack_path) {
+          rs.put_unverified_raw(pack_path, pack_bytes)
+        }
+        let read_roots : Array[String] = []
+        if reads_dir != "" {
+          read_roots.push(reads_dir)
+        }
+        read_roots.push(resolved_root)
+        match ro_bytes {
+          Some(rb) => q14_cli_populate_reads_from_receipt(rb, read_roots, rs)
+          None => ()
+        }
+        for sub in subs {
+          q14_cli_populate_reads_from_receipt(sub.receipt_bytes, read_roots, rs)
+        }
         let res = @checker.check_v1_crypto_pack_six_stages(
-          pack_json, ro_bytes, expected_run_open_env, subs, live_tree, live_dirty,
-          tc_digest, gv, att,
+          pack_json,
+          ro_bytes,
+          expected_run_open_env,
+          subs,
+          live_tree,
+          live_dirty,
+          tc_digest,
+          gv,
+          att,
+          read_store=Some(rs),
         )
         let out = "{\"command\":\"check-v1-scope\",\"mode\":\"crypto-pack-stages\",\"ok\":" +
           (if res.ok { "true" } else { "false" }) +
@@ -1443,9 +1511,45 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
               ),
             )
         }
+        let src_files : Array[(String, Bytes)] = []
+        q14_cli_collect_package_sources_rec(package_dir, "", src_files, 0)
+        let subj_manifest_bytes = @checker.compute_v1_noncrypto_subject_manifest_bytes(
+          node,
+          source_files=src_files,
+        )
+        let rs = @ev.ReadStore::new()
+        rs.put_unverified_raw("subject-manifest", subj_manifest_bytes)
+        if node.module_name != "" {
+          rs.put_unverified_raw(
+            node.module_name + "/subject-manifest",
+            subj_manifest_bytes,
+          )
+        }
+        let read_roots : Array[String] = []
+        if reads_dir != "" {
+          read_roots.push(reads_dir)
+        }
+        read_roots.push(package_dir)
+        read_roots.push(resolved_root)
+        match ro_bytes {
+          Some(rb) => q14_cli_populate_reads_from_receipt(rb, read_roots, rs)
+          None => ()
+        }
+        for sub in subs {
+          q14_cli_populate_reads_from_receipt(sub.receipt_bytes, read_roots, rs)
+        }
         let res = @checker.check_v1_noncrypto_stages_1_to_4(
-          node, ro_bytes, expected_run_open_env, subs, live_tree, live_dirty, tc_digest,
-          gv, att,
+          node,
+          ro_bytes,
+          expected_run_open_env,
+          subs,
+          live_tree,
+          live_dirty,
+          tc_digest,
+          gv,
+          att,
+          read_store=Some(rs),
+          source_files=src_files,
         )
         let out = "{\"command\":\"check-v1-scope\",\"mode\":\"noncrypto-stages\",\"ok\":" +
           (if res.ok { "true" } else { "false" }) +

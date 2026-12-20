@@ -1805,9 +1805,105 @@ pub(all) struct V1CryptoPackStagesResult {
 }
 
 ///|
+/// Compute the exact canonical SHA-256 subject digest for a crypto domain pack (`Q14-07`, `W4-04`).
+pub fn compute_v1_crypto_pack_subject_digest(pack_json : String) -> String {
+  @ev.sha256_bytes_hex(@utf8.encode(pack_json))
+}
+
+///|
+/// Build canonical deterministic subject manifest bytes for a non-crypto example
+/// package (`Q14-08`, `W4-04`), covering `moon.mod`, `moon.work`, sorted `moon.pkg`
+/// files, and sorted `(rel_path, bytes)` source entries.
+pub fn compute_v1_noncrypto_subject_manifest_bytes(
+  node : V1ModuleGraphNode,
+  source_files? : Array[(String, Bytes)] = [],
+) -> Bytes {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string("silverfire-noncrypto-subject/1\n")
+  sb.write_string("module:")
+  sb.write_string(
+    if node.module_name != "" { node.module_name } else { node.rel_dir },
+  )
+  sb.write_string("\nmod:")
+  sb.write_string(@ev.sha256_utf8_hex(node.moon_mod_content))
+  sb.write_string("\nwork:")
+  sb.write_string(@ev.sha256_utf8_hex(node.moon_work_content))
+  sb.write_char('\n')
+  let pkg_hashes : Array[String] = []
+  for p in node.moon_pkg_contents {
+    pkg_hashes.push(@ev.sha256_utf8_hex(p))
+  }
+  for h in @ev.sort_strings_lex(pkg_hashes, dedup=false) {
+    sb.write_string("pkg:")
+    sb.write_string(h)
+    sb.write_char('\n')
+  }
+  let src_lines : Array[String] = []
+  for pair in source_files {
+    let (rel_p, raw) = pair
+    src_lines.push(rel_p + ":" + @ev.sha256_bytes_hex(raw))
+  }
+  for line in @ev.sort_strings_lex(src_lines, dedup=false) {
+    sb.write_string("src:")
+    sb.write_string(line)
+    sb.write_char('\n')
+  }
+  @utf8.encode(sb.to_string())
+}
+
+///|
+/// Compute the exact canonical SHA-256 subject digest for a non-crypto example
+/// package (`Q14-08`, `W4-04`).
+pub fn compute_v1_noncrypto_subject_digest(
+  node : V1ModuleGraphNode,
+  source_files? : Array[(String, Bytes)] = [],
+) -> String {
+  @ev.sha256_bytes_hex(
+    compute_v1_noncrypto_subject_manifest_bytes(node, source_files~),
+  )
+}
+
+///|
+/// Canonical required backend for each non-crypto example stage 1..4b (`Q14-08`, `W4-04`).
+pub fn v1_noncrypto_stage_required_backend(stage_id : String) -> String {
+  match stage_id {
+    "stage-1" => "moon-test"
+    "stage-2" => "mars1"
+    "stage-3" => "moon_prove"
+    "stage-4a" => "moon_prove"
+    "stage-4b" => "benchmark"
+    _ => ""
+  }
+}
+
+///|
+fn q14_tool_matches_stage_backend(tool : String, backend : String) -> Bool {
+  let t = tool.trim().to_owned().to_lower()
+  let b = backend.trim().to_owned().to_lower()
+  if t == "" || b == "" || q14_is_generic_dummy_token(t) {
+    return false
+  }
+  match b {
+    "differential-test" =>
+      t == "differential-test" ||
+      t == "moon" ||
+      t == "selune_mcw" ||
+      t == "sfmt_bench"
+    "cbmc" => t == "cbmc"
+    "moon_prove" | "moon-prove" =>
+      t == "moon" || t == "moon-prove" || t == "moon_prove"
+    "moon-test" => t == "moon" || t == "moon-test"
+    "mars1" => t == "mars1"
+    "easycrypt" => t == "easycrypt" || t == "jasmin2ec"
+    "benchmark" => t == "sfmt_bench" || t == "benchmark" || t == "moon"
+    _ => t == b
+  }
+}
+
+///|
 fn q14_parse_pack_pipeline_stages(
   pack_json : String,
-) -> Result[Array[(String, String)], String] {
+) -> Result[Array[(String, String, String)], String] {
   let j = @json.parse(pack_json, reject_duplicate_keys=true) catch {
     e => return Err("Q14-07[incomplete-stage-chain]: invalid JSON: " + e.to_string())
   }
@@ -1825,7 +1921,7 @@ fn q14_parse_pack_pipeline_stages(
         "Q14-07[incomplete-stage-chain]: domain pack omits 'pipeline_stages' 6-stage wireup",
       )
   }
-  let out : Array[(String, String)] = []
+  let out : Array[(String, String, String)] = []
   let seen_stage_ids : Map[String, Bool] = Map([])
   for item in arr {
     let obj = match item {
@@ -1854,9 +1950,11 @@ fn q14_parse_pack_pipeline_stages(
       Some(String(s)) => s.trim().to_owned()
       _ => ""
     }
+    let mut stage_backend = ""
     match obj.get("backend") {
-      Some(String(bname)) =>
-        match parse_registered_core_backend(bname.trim().to_owned()) {
+      Some(String(bname)) => {
+        stage_backend = bname.trim().to_owned()
+        match parse_registered_core_backend(stage_backend) {
           None =>
             return Err(
               "Q14-07[incomplete-stage-chain]: stage '" +
@@ -1893,6 +1991,7 @@ fn q14_parse_pack_pipeline_stages(
               _ => ()
             }
         }
+      }
       _ => ()
     }
     let req = match obj.get("required") {
@@ -1900,7 +1999,7 @@ fn q14_parse_pack_pipeline_stages(
       _ => true
     }
     if req {
-      out.push((stage_id, parent_stage))
+      out.push((stage_id, parent_stage, stage_backend))
     }
   }
   Ok(out)
@@ -1909,7 +2008,11 @@ fn q14_parse_pack_pipeline_stages(
 ///|
 fn q14_verify_stage_receipt_chain(
   required_stages : Array[String],
+  diag_code_id : String,
   diag_prefix : String,
+  expected_subject_id : String,
+  expected_subject_sha256 : String,
+  expected_stage_backends : Map[String, String],
   run_open_receipt_bytes : Bytes?,
   expected_run_open_envelope_sha256 : String,
   stage_receipts : Array[V1StageReceiptSubmission],
@@ -1924,6 +2027,7 @@ fn q14_verify_stage_receipt_chain(
   let verified_stages : Array[String] = []
   let chain_receipts : Array[@ev.ReceiptV2] = []
   let stage_to_receipt : Map[String, @ev.ReceiptV2] = Map([])
+  let stage_to_env : Map[String, String] = Map([])
 
   let tree_valid = t08_is_valid_tree_oid(expected_tree_oid)
   let tc_valid = t08_is_valid_toolchain_digest(expected_toolchain_digest)
@@ -1934,13 +2038,22 @@ fn q14_verify_stage_receipt_chain(
     )
   }
 
+  let norm_subject_sha = q14_normalize_sha256(expected_subject_sha256)
+  if expected_subject_id.trim().to_owned() == "" ||
+    !@ev.is_raw_sha256_hex(norm_subject_sha) {
+    reasons.push(
+      diag_code_id +
+      "[cross-subject-stage-replay]: expected subject ID or SHA-256 is missing/malformed",
+    )
+  }
+
+  let norm_ro_env = q14_normalize_sha256(expected_run_open_envelope_sha256)
   let mut run_open_digest = ""
   match run_open_receipt_bytes {
     None =>
       reasons.push(diag_prefix + ": run-open root receipt is missing")
-    Some(ro_raw) => {
-      let env_sha = q14_normalize_sha256(expected_run_open_envelope_sha256)
-      if !@ev.is_raw_sha256_hex(env_sha) {
+    Some(ro_raw) =>
+      if !@ev.is_raw_sha256_hex(norm_ro_env) {
         reasons.push(
           diag_prefix +
           ": out-of-band expected_run_open_envelope_sha256 is missing or invalid",
@@ -1950,7 +2063,7 @@ fn q14_verify_stage_receipt_chain(
           gate_verifier.ingest_receipt_bytes(
             ro_raw,
             attachment_store~,
-            expected_envelope_sha256=env_sha,
+            expected_envelope_sha256=norm_ro_env,
             read_store~,
           ) {
           Err(e) =>
@@ -1961,13 +2074,25 @@ fn q14_verify_stage_receipt_chain(
             )
           Ok(vr) => {
             let r = vr.receipt()
-            if r.kind() != @ev.RunOpen ||
-              r.tree() != expected_tree_oid ||
+            if r.kind() != @ev.RunOpen {
+              reasons.push(
+                diag_prefix +
+                ": run-open receipt kind must be 'run-open'",
+              )
+            } else if r.result() != @ev.Passed ||
+              r.provenance().exit_code != 0 {
+              reasons.push(
+                "Q14-04[failed-run-open]: stage run-open receipt must have result=='passed' and exit_code==0, got result='" +
+                r.result().as_str() +
+                "' exit_code=" +
+                r.provenance().exit_code.to_string(),
+              )
+            } else if r.tree() != expected_tree_oid ||
               r.dirty_count() != 0 ||
               r.toolchain_digest() != expected_toolchain_digest {
               reasons.push(
                 diag_prefix +
-                ": run-open receipt kind/tree/dirty/toolchain binding failed",
+                ": run-open receipt tree/dirty/toolchain binding failed",
               )
             } else {
               run_open_digest = r.receipt_sha256()
@@ -1976,8 +2101,10 @@ fn q14_verify_stage_receipt_chain(
           }
         }
       }
-    }
   }
+
+  let seen_evidence_digests : Map[String, String] = Map([])
+  let seen_receipt_digests : Map[String, String] = Map([])
 
   for sub in stage_receipts {
     let env_sha = q14_normalize_sha256(sub.expected_envelope_sha256)
@@ -1998,18 +2125,34 @@ fn q14_verify_stage_receipt_chain(
         read_store~,
       ) {
       Err(e) =>
-        reasons.push(
-          diag_prefix +
-          ": GateVerifier rejected stage '" +
-          sub.stage_id +
-          "' receipt: " +
-          @debug.to_string(e),
-        )
+        match e {
+          @ev.ReadUnavailable(_) | @ev.ReadDigestMismatch(..) =>
+            reasons.push(
+              diag_code_id +
+              "[cross-subject-stage-replay]: GateVerifier rejected stage '" +
+              sub.stage_id +
+              "' read binding (" +
+              diag_prefix +
+              "): " +
+              @debug.to_string(e),
+            )
+          _ =>
+            reasons.push(
+              diag_prefix +
+              ": GateVerifier rejected stage '" +
+              sub.stage_id +
+              "' receipt: " +
+              @debug.to_string(e),
+            )
+        }
       Ok(vr) => {
         let r = vr.receipt()
         let ext_stage = q14_ext_string(r, "x-pipeline.stage").unwrap_or("")
         let stage_matches = ext_stage == sub.stage_id && ext_stage != ""
-        let passed = r.result() == @ev.Passed || r.result() == @ev.Proved
+        let passed = (
+            r.result() == @ev.Passed || r.result() == @ev.Proved
+          ) &&
+          r.provenance().exit_code == 0
         let bound = r.kind() == @ev.Gate &&
           r.tree() == expected_tree_oid &&
           r.dirty_count() == 0 &&
@@ -2023,22 +2166,215 @@ fn q14_verify_stage_receipt_chain(
             sub.stage_id +
             "'",
           )
-        } else if !passed || !bound {
+          continue
+        }
+        if !passed || !bound {
           reasons.push(
             diag_prefix +
             ": stage '" +
             sub.stage_id +
-            "' gate receipt is not a passing Gate on the current clean tree",
+            "' gate receipt is not a passing Gate (exit_code==0) on the current clean tree",
           )
-        } else if stage_to_receipt.contains(sub.stage_id) {
+          continue
+        }
+        if stage_to_receipt.contains(sub.stage_id) {
           reasons.push(
             diag_prefix +
             ": duplicate stage gate receipt submitted for '" +
             sub.stage_id +
             "'",
           )
+          continue
+        }
+
+        // W4-04: Enforce exact subject ID, subject SHA-256, run-open envelope,
+        // distinct stage evidence digest, non-empty subject-bound reads, and
+        // stage-required backend/tool.
+        let mut stage_binding_ok = true
+        let subj_id = q14_ext_string(r, "x-stage.subject-id")
+          .unwrap_or("")
+          .trim()
+          .to_owned()
+        let subj_sha = q14_normalize_sha256(
+          q14_ext_string(r, "x-stage.subject-sha256").unwrap_or(""),
+        )
+        if subj_id != expected_subject_id ||
+          !@ev.is_raw_sha256_hex(subj_sha) ||
+          subj_sha != norm_subject_sha {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[cross-subject-stage-replay]: stage '" +
+            sub.stage_id +
+            "' subject ('" +
+            subj_id +
+            "', sha='" +
+            subj_sha +
+            "') does not match requested subject ('" +
+            expected_subject_id +
+            "', sha='" +
+            norm_subject_sha +
+            "')",
+          )
+        }
+
+        let stage_ro_env = q14_normalize_sha256(
+          q14_ext_string(r, "x-stage.run-open-envelope").unwrap_or(""),
+        )
+        if !@ev.is_raw_sha256_hex(stage_ro_env) || stage_ro_env != norm_ro_env {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[cross-subject-stage-replay]: stage '" +
+            sub.stage_id +
+            "' x-stage.run-open-envelope '" +
+            stage_ro_env +
+            "' does not match verified run-open envelope '" +
+            norm_ro_env +
+            "'",
+          )
+        }
+
+        let stage_ev_sha = q14_normalize_sha256(
+          q14_ext_string(r, "x-stage.evidence-sha256").unwrap_or(""),
+        )
+        let r_self_sha = r.receipt_sha256()
+        if !@ev.is_raw_sha256_hex(stage_ev_sha) {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[cross-subject-stage-replay]: stage '" +
+            sub.stage_id +
+            "' omits or has invalid x-stage.evidence-sha256",
+          )
         } else {
+          match seen_evidence_digests.get(stage_ev_sha) {
+            Some(prev_st) => {
+              stage_binding_ok = false
+              reasons.push(
+                diag_code_id +
+                "[cross-subject-stage-replay]: stage '" +
+                sub.stage_id +
+                "' reuses x-stage.evidence-sha256 '" +
+                stage_ev_sha +
+                "' already used by '" +
+                prev_st +
+                "'",
+              )
+            }
+            None => seen_evidence_digests[stage_ev_sha] = sub.stage_id
+          }
+        }
+        match seen_receipt_digests.get(r_self_sha) {
+          Some(prev_st) => {
+            stage_binding_ok = false
+            reasons.push(
+              diag_code_id +
+              "[cross-subject-stage-replay]: stage '" +
+              sub.stage_id +
+              "' reuses receipt_sha256 already used by '" +
+              prev_st +
+              "'",
+            )
+          }
+          None => seen_receipt_digests[r_self_sha] = sub.stage_id
+        }
+        match r.gate_binding() {
+          None => {
+            stage_binding_ok = false
+            reasons.push(
+              diag_code_id +
+              "[cross-subject-stage-replay]: stage '" +
+              sub.stage_id +
+              "' missing gate_binding",
+            )
+          }
+          Some(gb) => {
+            let mut found_stage_ev = false
+            for gd in gb.evidence_digests {
+              let ngd = q14_normalize_sha256(gd)
+              if ngd == stage_ev_sha {
+                found_stage_ev = true
+              } else if @ev.is_raw_sha256_hex(ngd) {
+                match seen_evidence_digests.get(ngd) {
+                  Some(prev_st) =>
+                    if prev_st != sub.stage_id {
+                      stage_binding_ok = false
+                      reasons.push(
+                        diag_code_id +
+                        "[cross-subject-stage-replay]: stage '" +
+                        sub.stage_id +
+                        "' gate_binding.evidence_digests reuses digest '" +
+                        ngd +
+                        "' from '" +
+                        prev_st +
+                        "'",
+                      )
+                    }
+                  None => seen_evidence_digests[ngd] = sub.stage_id
+                }
+              }
+            }
+            if !found_stage_ev {
+              stage_binding_ok = false
+              reasons.push(
+                diag_code_id +
+                "[cross-subject-stage-replay]: stage '" +
+                sub.stage_id +
+                "' gate_binding.evidence_digests does not bind x-stage.evidence-sha256",
+              )
+            }
+          }
+        }
+
+        // Non-empty reads including exact subject artifact digest
+        let mut has_subject_read = false
+        for rd in r.reads() {
+          if q14_normalize_sha256(rd.sha256) == norm_subject_sha {
+            has_subject_read = true
+          }
+        }
+        if !q14_reads_valid_nonempty(r.reads()) || !has_subject_read {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[unbound-stage-reads]: stage '" +
+            sub.stage_id +
+            "' receipt must carry non-empty hashed reads including subject digest '" +
+            norm_subject_sha +
+            "'",
+          )
+        }
+
+        // Required backend & tool for this stage
+        let req_backend = expected_stage_backends
+          .get(sub.stage_id)
+          .unwrap_or("")
+          .trim()
+          .to_owned()
+        if req_backend != "" {
+          if r.backend() != req_backend ||
+            !q14_tool_matches_stage_backend(r.provenance().tool, req_backend) ||
+            r.provenance().command.is_empty() {
+            stage_binding_ok = false
+            reasons.push(
+              diag_code_id +
+              "[stage-backend-mismatch]: stage '" +
+              sub.stage_id +
+              "' requires backend '" +
+              req_backend +
+              "' with matching tool, got backend='" +
+              r.backend() +
+              "' tool='" +
+              r.provenance().tool +
+              "'",
+            )
+          }
+        }
+
+        if stage_binding_ok {
           stage_to_receipt[sub.stage_id] = r
+          stage_to_env[sub.stage_id] = env_sha
           chain_receipts.push(r)
         }
       }
@@ -2048,6 +2384,7 @@ fn q14_verify_stage_receipt_chain(
   // Verify linear parent-digest chain: run-open -> stage[0] -> stage[1] -> ...
   let missing_stages : Array[String] = []
   let mut expected_parent = run_open_digest
+  let mut expected_parent_env = norm_ro_env
   let mut linear_ok = run_open_digest != ""
   for st in required_stages {
     match stage_to_receipt.get(st) {
@@ -2057,13 +2394,21 @@ fn q14_verify_stage_receipt_chain(
         reasons.push(diag_prefix + ": missing verified gate receipt for '" + st + "'")
       }
       Some(r) => {
-        if expected_parent == "" || !r.parent_digests().contains(expected_parent) {
+        let p_env_ext = q14_ext_string(r, "x-stage.parent-envelope")
+          .unwrap_or("")
+          .trim()
+          .to_owned()
+        let p_env_ok = p_env_ext == "" ||
+          q14_normalize_sha256(p_env_ext) == expected_parent_env
+        if expected_parent == "" ||
+          !r.parent_digests().contains(expected_parent) ||
+          !p_env_ok {
           linear_ok = false
           reasons.push(
             diag_prefix +
             ": stage '" +
             st +
-            "' parent_digests does not chain from predecessor '" +
+            "' parent link does not chain from predecessor '" +
             expected_parent +
             "'",
           )
@@ -2071,6 +2416,7 @@ fn q14_verify_stage_receipt_chain(
           verified_stages.push(st)
         }
         expected_parent = r.receipt_sha256()
+        expected_parent_env = stage_to_env.get(st).unwrap_or("")
       }
     }
   }
@@ -2093,9 +2439,13 @@ fn q14_verify_stage_receipt_chain(
 ///|
 /// Verify `Q14-07`: crypto domain pack declares all 6 pipeline stages (`stage-1`,
 /// `stage-2`, `stage-3`, `stage-4a`, `stage-4b`, `stage-5`, `stage-6`) AND all 7
-/// checkpoints carry verified chained `Gate` `ReceiptV2`s rooted at `run-open`.
+/// checkpoints carry verified subject-bound chained `Gate` `ReceiptV2`s rooted
+/// at `run-open` with distinct evidence digests, non-empty subject-bound reads,
+/// and stage-matching backend/tool (`W4-04`).
 /// Rejects omitted stages (such as `stage-4b` or `stage-6`) with
-/// `Q14-07[incomplete-stage-chain]`. Governed by `@proofs.q14_crypto_pack_six_stages_admissible`.
+/// `Q14-07[incomplete-stage-chain]`, and cross-subject/reused replay with
+/// `Q14-07[cross-subject-stage-replay]`.
+/// Governed by `@proofs.q14_crypto_pack_six_stages_admissible`.
 pub fn check_v1_crypto_pack_six_stages(
   pack_json : String,
   run_open_receipt_bytes : Bytes?,
@@ -2122,12 +2472,16 @@ pub fn check_v1_crypto_pack_six_stages(
 
   let declared_stages : Array[String] = []
   let declared_parents : Map[String, String] = Map([])
+  let declared_backends : Map[String, String] = Map([])
   match q14_parse_pack_pipeline_stages(pack_json) {
     Ok(entries) =>
-      for pair in entries {
-        let (sid, parent) = pair
+      for triple in entries {
+        let (sid, parent, bk) = triple
         q14_push_unique(declared_stages, sid)
         declared_parents[sid] = parent
+        if bk != "" {
+          declared_backends[sid] = bk
+        }
       }
     Err(e) => reasons.push(e)
   }
@@ -2160,9 +2514,14 @@ pub fn check_v1_crypto_pack_six_stages(
     }
   }
 
+  let pack_subject_sha = compute_v1_crypto_pack_subject_digest(pack_json)
   let (verified_stages, missing_stages, chain_ok, chain_reasons) = q14_verify_stage_receipt_chain(
     v1_crypto_six_stage_ids(),
+    "Q14-07",
     "Q14-07[incomplete-stage-chain]",
+    pack_name,
+    pack_subject_sha,
+    declared_backends,
     run_open_receipt_bytes,
     expected_run_open_envelope_sha256,
     stage_receipts,
@@ -2251,8 +2610,10 @@ pub(all) struct V1NonCryptoStages1To4Result {
 
 ///|
 /// Verify `Q14-08`: non-crypto example target has ZERO crypto/cardano imports
-/// (`Q14-08[noncrypto-imports-crypto]`) and valid chained gate receipts across
-/// `stage-1`, `stage-2`, `stage-3`, `stage-4a`, `stage-4b`.
+/// (`Q14-08[noncrypto-imports-crypto]`) and valid subject-bound chained gate
+/// receipts across `stage-1`, `stage-2`, `stage-3`, `stage-4a`, `stage-4b`
+/// with distinct stage evidence digests, non-empty subject-bound reads, and
+/// matching stage backends (`W4-04`).
 /// Governed by `@proofs.q14_noncrypto_stages1to4_admissible`.
 pub fn check_v1_noncrypto_stages_1_to_4(
   example_node : V1ModuleGraphNode,
@@ -2265,6 +2626,7 @@ pub fn check_v1_noncrypto_stages_1_to_4(
   gate_verifier : @ev.GateVerifier,
   attachment_store : @ev.AttachmentStore,
   read_store? : @ev.ReadStore? = None,
+  source_files? : Array[(String, Bytes)] = [],
 ) -> V1NonCryptoStages1To4Result {
   let reasons : Array[String] = []
   let forbidden_imports = q14_scan_noncrypto_forbidden_imports(example_node)
@@ -2278,9 +2640,27 @@ pub fn check_v1_noncrypto_stages_1_to_4(
     )
   }
 
+  let subject_id = if example_node.module_name.trim().to_owned() != "" {
+    example_node.module_name.trim().to_owned()
+  } else {
+    example_node.rel_dir.trim().to_owned()
+  }
+  let subject_sha = compute_v1_noncrypto_subject_digest(
+    example_node,
+    source_files~,
+  )
+  let stage_backends : Map[String, String] = Map([])
+  for sid in v1_noncrypto_stage1to4_ids() {
+    stage_backends[sid] = v1_noncrypto_stage_required_backend(sid)
+  }
+
   let (verified_stages, missing_stages, chain_ok, chain_reasons) = q14_verify_stage_receipt_chain(
     v1_noncrypto_stage1to4_ids(),
+    "Q14-08",
     "Q14-08[incomplete-noncrypto-stages]",
+    subject_id,
+    subject_sha,
+    stage_backends,
     run_open_receipt_bytes,
     expected_run_open_envelope_sha256,
     stage_receipts,
@@ -2332,20 +2712,213 @@ pub(all) struct V1Stage5EasyCryptSpecResult {
 }
 
 ///|
-fn q14_ec_has_functional_contract(ec_src : String) -> Bool {
-  ec_src.contains("op ") &&
-  (ec_src.contains("hoare") ||
-  ec_src.contains("phoare") ||
-  ec_src.contains("equiv") ||
-  ec_src.contains("lemma ") ||
-  ec_src.contains("module "))
+/// Strip ALL EasyCrypt block comments `(* ... *)` including nested comments
+/// `(* (* ... *) *)` before AST/token parsing (`Q14-10`, `W4-04`).
+/// Fails closed on unterminated `(*` or stray `*)`.
+fn q14_strip_easycrypt_comments(src : String) -> Result[String, String] {
+  let sb = StringBuilder(capacity=src.length())
+  let n = src.length()
+  let mut i = 0
+  let mut depth = 0
+  let mut in_str = false
+  let mut esc = false
+  while i < n {
+    let c = src.code_unit_at(i).to_int()
+    if depth == 0 && in_str {
+      sb.write_char(Int::unsafe_to_char(c))
+      if esc {
+        esc = false
+      } else if c == 0x5C {
+        esc = true
+      } else if c == 0x22 {
+        in_str = false
+      }
+      i = i + 1
+    } else if depth == 0 && c == 0x22 {
+      in_str = true
+      sb.write_char('"')
+      i = i + 1
+    } else if c == 0x28 && i + 1 < n && src.code_unit_at(i + 1).to_int() == 0x2A {
+      depth = depth + 1
+      i = i + 2
+    } else if c == 0x2A && i + 1 < n && src.code_unit_at(i + 1).to_int() == 0x29 {
+      if depth == 0 {
+        return Err("stray EasyCrypt comment terminator '*)'")
+      }
+      depth = depth - 1
+      if depth == 0 {
+        sb.write_char(' ')
+      }
+      i = i + 2
+    } else {
+      if depth == 0 {
+        sb.write_char(Int::unsafe_to_char(c))
+      }
+      i = i + 1
+    }
+  }
+  if depth > 0 {
+    return Err("unterminated EasyCrypt block comment '(*'")
+  }
+  Ok(sb.to_string())
 }
 
 ///|
-/// Verify `Q14-10`: inspect the non-crypto Stage 5 kernel package for a non-empty
-/// EasyCrypt functional specification (`.ec`) bound to `kernel_name`, blocking
-/// Stage 5 gate receipt issuance (`Q14-10[missing-easycrypt-spec]`) if absent,
-/// empty, or unbound.
+fn q14_ec_is_ident_char(cu : Int) -> Bool {
+  (cu >= 0x41 && cu <= 0x5A) ||
+  (cu >= 0x61 && cu <= 0x7A) ||
+  (cu >= 0x30 && cu <= 0x39) ||
+  cu == 0x5F ||
+  cu == 0x27
+}
+
+///|
+fn q14_ec_is_ident_start(cu : Int) -> Bool {
+  (cu >= 0x41 && cu <= 0x5A) ||
+  (cu >= 0x61 && cu <= 0x7A) ||
+  cu == 0x5F
+}
+
+///|
+fn q14_ec_is_ident_token(tok : String) -> Bool {
+  tok.length() > 0 && q14_ec_is_ident_start(tok.code_unit_at(0).to_int())
+}
+
+///|
+fn q14_tokenize_easycrypt(stripped : String) -> Array[String] {
+  let toks : Array[String] = []
+  let n = stripped.length()
+  let mut i = 0
+  while i < n {
+    let cu = stripped.code_unit_at(i).to_int()
+    if cu == 0x20 || cu == 0x09 || cu == 0x0A || cu == 0x0D {
+      i = i + 1
+    } else if q14_ec_is_ident_char(cu) {
+      let start = i
+      while i < n && q14_ec_is_ident_char(stripped.code_unit_at(i).to_int()) {
+        i = i + 1
+      }
+      toks.push(stripped[start:i].to_owned())
+    } else if cu == 0x2E {
+      // Only treat `.` followed by whitespace or EOF as a statement terminator;
+      // `.` inside qualified names (`M.proc`) or tuple projections (`.`) is a separator.
+      if i + 1 == n || stripped.code_unit_at(i + 1).to_int() <= 0x20 {
+        toks.push(".")
+      }
+      i = i + 1
+    } else if cu == 0x7B ||
+      cu == 0x7D ||
+      cu == 0x28 ||
+      cu == 0x29 ||
+      cu == 0x3A ||
+      cu == 0x3D ||
+      cu == 0x3B ||
+      cu == 0x2C {
+      toks.push(stripped[i:i + 1].to_owned())
+      i = i + 1
+    } else {
+      i = i + 1
+    }
+  }
+  toks
+}
+
+///|
+/// Parse structured EasyCrypt declarations over comment-stripped tokens (`Q14-10`, `W4-04`).
+/// Returns `(has_require_import, has_module_proc, has_lemma_or_equiv_ref, has_admit_or_sorry)`.
+fn q14_parse_easycrypt_contract_ast(
+  toks : Array[String],
+  kernel_name : String,
+) -> (Bool, Bool, Bool, Bool) {
+  let k = kernel_name.trim().to_owned()
+  let k_proc = k + "_proc"
+  let n = toks.length()
+  let mut has_require_import = false
+  let mut has_module_proc = false
+  let mut has_lemma_or_equiv = false
+  let mut has_admit_or_sorry = false
+
+  for idx = 0; idx < n; idx = idx + 1 {
+    let t = toks[idx]
+    let low = t.to_lower()
+    if low == "admit" || low == "sorry" {
+      has_admit_or_sorry = true
+    }
+
+    // 1. `require import <Mod>+ .`
+    if t == "require" && idx + 2 < n && toks[idx + 1] == "import" {
+      let mut j = idx + 2
+      let mut mod_count = 0
+      while j < n && toks[j] != "." {
+        if q14_ec_is_ident_token(toks[j]) {
+          mod_count = mod_count + 1
+        }
+        j = j + 1
+      }
+      if j < n && toks[j] == "." && mod_count > 0 {
+        has_require_import = true
+      }
+    }
+
+    // 2. `module <Name> [: <ModType>] = { ... proc <kernel_name>(...) ... }`
+    if t == "module" && idx + 3 < n && toks[idx + 1] != "type" &&
+      q14_ec_is_ident_token(toks[idx + 1]) {
+      let mut j = idx + 2
+      // Skip optional `: <ModType>` or functor params `(<Args>)` before `=`
+      while j < n && toks[j] != "=" && toks[j] != "." && toks[j] != "{" {
+        j = j + 1
+      }
+      if j + 1 < n && toks[j] == "=" && toks[j + 1] == "{" {
+        let mut brace_depth = 1
+        let mut p = j + 2
+        while p < n && brace_depth > 0 {
+          if toks[p] == "{" {
+            brace_depth = brace_depth + 1
+          } else if toks[p] == "}" {
+            brace_depth = brace_depth - 1
+          } else if toks[p] == "proc" && p + 2 < n {
+            let pname = toks[p + 1]
+            if (pname == k || pname == k_proc) && toks[p + 2] == "(" {
+              has_module_proc = true
+            }
+          }
+          p = p + 1
+        }
+      }
+    }
+
+    // 3. `lemma` / `equiv` statement referencing `<kernel_name>`
+    if (t == "lemma" || t == "equiv") && idx + 2 < n &&
+      q14_ec_is_ident_token(toks[idx + 1]) {
+      let mut j = idx + 2
+      let mut refs_kernel = false
+      while j < n && toks[j] != "." {
+        if toks[j] == k || toks[j] == k_proc {
+          refs_kernel = true
+        }
+        j = j + 1
+      }
+      if j < n && toks[j] == "." && refs_kernel {
+        has_lemma_or_equiv = true
+      }
+    }
+  }
+  (has_require_import, has_module_proc, has_lemma_or_equiv, has_admit_or_sorry)
+}
+
+///|
+/// Verify `Q14-10` (`W4-04`): inspect the non-crypto Stage 5 kernel package for
+/// a structured, uncommented EasyCrypt functional specification (`.ec`) bound to
+/// `kernel_name`:
+/// - Strips ALL EasyCrypt block comments `(* ... *)` (including nested comments)
+///   BEFORE parsing.
+/// - Requires uncommented `require import ...`, an uncommented
+///   `module <Name> = { proc <kernel_name>(...) ... }`, and an uncommented
+///   `lemma`/`equiv` referencing `<kernel_name>`.
+/// - Rejects comment-only or empty contracts with
+///   `Q14-10[comment-only-or-empty-ec-contract]` and `admit`/`sorry` with
+///   `Q14-10[ec-contract-admit-or-sorry]`.
+/// - Keeps live `easycrypt` execution honestly `NEEDS-RUN` and `Q14-09` held.
 /// Governed directly by `@proofs.non_crypto_stage5_easycrypt_spec_ok`.
 pub fn check_v1_noncrypto_stage5_easycrypt_spec(
   package_dir : String,
@@ -2385,11 +2958,6 @@ pub fn check_v1_noncrypto_stage5_easycrypt_spec(
       )
     Some(src) => {
       ec_present = ec_spec_path.has_suffix(".ec")
-      let trimmed = src.trim().to_owned()
-      ec_nonempty = trimmed.length() > 0
-      binds_kernel = kernel_name.trim().to_owned() != "" &&
-        src.contains(kernel_name.trim().to_owned())
-      has_contract = q14_ec_has_functional_contract(src)
       if !ec_present {
         reasons.push(
           "Q14-10[missing-easycrypt-spec]: specification path '" +
@@ -2397,28 +2965,64 @@ pub fn check_v1_noncrypto_stage5_easycrypt_spec(
           "' is not an EasyCrypt .ec file",
         )
       }
-      if !ec_nonempty {
-        reasons.push(
-          "Q14-10[missing-easycrypt-spec]: EasyCrypt functional specification '" +
-          ec_spec_path +
-          "' is empty — Stage 5 gate receipt blocked",
-        )
-      } else {
-        if !binds_kernel {
+      match q14_strip_easycrypt_comments(src) {
+        Err(ce) =>
           reasons.push(
-            "Q14-10[missing-easycrypt-spec]: EasyCrypt spec '" +
+            "Q14-10[comment-only-or-empty-ec-contract]: malformed EasyCrypt comments in '" +
             ec_spec_path +
-            "' does not bind kernel '" +
-            kernel_name +
-            "'",
+            "': " +
+            ce,
           )
-        }
-        if !has_contract {
-          reasons.push(
-            "Q14-10[missing-easycrypt-spec]: EasyCrypt spec '" +
-            ec_spec_path +
-            "' lacks functional op/hoare/module specification",
-          )
+        Ok(stripped) => {
+          let toks = q14_tokenize_easycrypt(stripped)
+          ec_nonempty = !toks.is_empty()
+          if !ec_nonempty {
+            reasons.push(
+              "Q14-10[comment-only-or-empty-ec-contract]: EasyCrypt spec '" +
+              ec_spec_path +
+              "' is empty or comment-only after stripping (* ... *) comments (Q14-10[missing-easycrypt-spec])",
+            )
+          } else {
+            let (has_req, has_mod_proc, has_lem, has_admit) = q14_parse_easycrypt_contract_ast(
+              toks, kernel_name,
+            )
+            if has_admit {
+              reasons.push(
+                "Q14-10[ec-contract-admit-or-sorry]: EasyCrypt spec '" +
+                ec_spec_path +
+                "' contains forbidden uncommented admit/sorry",
+              )
+            }
+            if !has_req {
+              reasons.push(
+                "Q14-10[comment-only-or-empty-ec-contract]: EasyCrypt spec '" +
+                ec_spec_path +
+                "' lacks uncommented 'require import ... .'",
+              )
+            }
+            if !has_mod_proc {
+              reasons.push(
+                "Q14-10[comment-only-or-empty-ec-contract]: EasyCrypt spec '" +
+                ec_spec_path +
+                "' lacks uncommented 'module <Name> = { proc " +
+                kernel_name +
+                "(...) ... }'",
+              )
+            }
+            if !has_lem {
+              reasons.push(
+                "Q14-10[comment-only-or-empty-ec-contract]: EasyCrypt spec '" +
+                ec_spec_path +
+                "' lacks uncommented lemma/equiv referencing '" +
+                kernel_name +
+                "'",
+              )
+            }
+            binds_kernel = kernel_name.trim().to_owned() != "" &&
+              has_mod_proc &&
+              has_lem
+            has_contract = has_req && has_mod_proc && has_lem && !has_admit
+          }
         }
       }
     }

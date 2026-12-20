@@ -197,6 +197,32 @@ fn q14_wb_make_evidence_receipt(
 }
 
 ///|
+fn q14_wb_stage_backend_tool_crypto(stage_id : String) -> (String, String) {
+  match stage_id {
+    "stage-1" => ("differential-test", "differential-test")
+    "stage-2" => ("cbmc", "cbmc")
+    "stage-3" => ("moon_prove", "moon")
+    "stage-4a" => ("moon_prove", "moon")
+    "stage-4b" => ("benchmark", "sfmt_bench")
+    "stage-5" => ("easycrypt", "easycrypt")
+    "stage-6" => ("benchmark", "sfmt_bench")
+    _ => ("mars1", "mars1")
+  }
+}
+
+///|
+fn q14_wb_stage_backend_tool_noncrypto(stage_id : String) -> (String, String) {
+  match stage_id {
+    "stage-1" => ("moon-test", "moon")
+    "stage-2" => ("mars1", "mars1")
+    "stage-3" => ("moon_prove", "moon")
+    "stage-4a" => ("moon_prove", "moon")
+    "stage-4b" => ("benchmark", "sfmt_bench")
+    _ => ("mars1", "mars1")
+  }
+}
+
+///|
 fn q14_wb_make_stage_gate_receipt(
   stage_id : String,
   parent_digest : String,
@@ -204,9 +230,18 @@ fn q14_wb_make_stage_gate_receipt(
   tree : String,
   tc_digest : String,
   att : @ev.AttachmentStore,
+  subject_id? : String = "",
+  subject_sha256? : String = "",
+  run_open_env? : String = "",
+  parent_env? : String = "",
+  backend? : String = "mars1",
+  tool? : String = "mars1",
+  reads? : Array[@ev.ReadEntry] = [],
 ) -> (Bytes, String, String) {
   let row = "STAGE-" + stage_id
-  let report_bytes = @utf8.encode("audit-report-" + stage_id)
+  let report_bytes = @utf8.encode(
+    "audit-report-" + subject_id + "-" + stage_id,
+  )
   let approval : @ev.AuditApprovalRecord = {
     approval_id: "appr-" + stage_id,
     subject: row,
@@ -218,13 +253,44 @@ fn q14_wb_make_stage_gate_receipt(
   }
   let appr_ref = att.store_audit_approval(approval).unwrap()
   let appr_sha = approval.digest_sha256()
-  let replay_bytes = @utf8.encode("replay-log-" + stage_id)
+  let replay_bytes = @utf8.encode("replay-log-" + subject_id + "-" + stage_id)
   let replay_ref = att.store_bytes(
     name="replay_log",
     media_type="text/plain",
     replay_bytes,
   )
   let replay_sha = replay_ref.sha256
+  let exts : Array[@ev.ExtensionSlot] = [
+    { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
+    { key: "x-pipeline.stop_reason", value: @ev.ExtString("done") },
+  ]
+  if subject_id != "" {
+    exts.push({ key: "x-stage.subject-id", value: @ev.ExtString(subject_id) })
+  }
+  if subject_sha256 != "" {
+    exts.push({
+      key: "x-stage.subject-sha256",
+      value: @ev.ExtString(subject_sha256),
+    })
+  }
+  if run_open_env != "" {
+    exts.push({
+      key: "x-stage.run-open-envelope",
+      value: @ev.ExtString(run_open_env),
+    })
+  }
+  if parent_env != "" {
+    exts.push({
+      key: "x-stage.parent-envelope",
+      value: @ev.ExtString(parent_env),
+    })
+  }
+  if ev_digest != "" {
+    exts.push({
+      key: "x-stage.evidence-sha256",
+      value: @ev.ExtString(ev_digest),
+    })
+  }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Gate,
     result=@ev.Passed,
@@ -233,20 +299,17 @@ fn q14_wb_make_stage_gate_receipt(
     dirty_count=0,
     row~,
     method_name="stage-gate",
-    backend="mars1",
+    backend~,
     checker_digest=q14_wb_sha64("mars1-checker"),
     toolchain_digest=tc_digest,
     limits=q14_wb_limits(),
-    reads=[],
+    reads~,
     attachments=[appr_ref, replay_ref],
     per_goal_axioms=[],
     named_assumptions=[],
     issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
-    provenance=q14_wb_prov("mars1"),
-    extensions=[
-      { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
-      { key: "x-pipeline.stop_reason", value: @ev.ExtString("done") },
-    ],
+    provenance=q14_wb_prov(tool),
+    extensions=exts,
     parent_digests=[parent_digest],
     gate_binding=Some({
       evidence_digests: [ev_digest],
@@ -851,9 +914,6 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
   let (issuers, gv, att) = q14_wb_make_verifier()
   let tree = q14_wb_tree40("d")
   let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-v1")
-  let (_, _, ev_dig) = q14_wb_make_evidence_receipt(
-    "Q14-07", tree, 0, tc_dig, @ev.Passed,
-  )
   let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
     issuers,
     tree,
@@ -878,11 +938,29 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
     #|  ]
     #|}
 
+  let rs = @ev.ReadStore::new()
+  let pack_rd = rs.store_utf8(path="crypto-domain-pack.json", pack_json)
+  let pack_sha = compute_v1_crypto_pack_subject_digest(pack_json)
   let subs : Array[V1StageReceiptSubmission] = []
   let mut parent = ro_dig
+  let mut parent_env = ro_env
   for st in v1_crypto_six_stage_ids() {
+    let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+    let stage_ev = q14_wb_sha64("crypto-pack-evidence:" + st)
     let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
-      st, parent, ev_dig, tree, tc_dig, att,
+      st,
+      parent,
+      stage_ev,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune-crypto-mt",
+      subject_sha256=pack_sha,
+      run_open_env=ro_env,
+      parent_env~,
+      backend=bk,
+      tool=tl,
+      reads=[pack_rd],
     )
     subs.push({
       stage_id: st,
@@ -890,6 +968,7 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
       expected_envelope_sha256: env,
     })
     parent = dig
+    parent_env = env
   }
 
   let ok_res = check_v1_crypto_pack_six_stages(
@@ -902,6 +981,7 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_true(ok_res.ok)
   assert_eq(ok_res.verified_stages.length(), 7)
@@ -923,6 +1003,7 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(bad_s6.ok)
   assert_true(bad_s6.missing_stages.contains("stage-6"))
@@ -949,6 +1030,7 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(bad_s4b.ok)
   assert_true(
@@ -963,9 +1045,6 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
   let (issuers, gv, att) = q14_wb_make_verifier()
   let tree = q14_wb_tree40("e")
   let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-v1")
-  let (_, _, ev_dig) = q14_wb_make_evidence_receipt(
-    "Q14-08", tree, 0, tc_dig, @ev.Passed,
-  )
   let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
     issuers,
     tree,
@@ -981,11 +1060,30 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
     moon_pkg_contents: ["proof_enabled = true\n"],
   }
 
+  let rs = @ev.ReadStore::new()
+  let subj_bytes = compute_v1_noncrypto_subject_manifest_bytes(clean_ex)
+  let subj_rd = rs.store_bytes(path="subject-manifest", subj_bytes)
+  let subj_sha = compute_v1_noncrypto_subject_digest(clean_ex)
   let subs : Array[V1StageReceiptSubmission] = []
   let mut parent = ro_dig
+  let mut parent_env = ro_env
   for st in v1_noncrypto_stage1to4_ids() {
+    let (bk, tl) = q14_wb_stage_backend_tool_noncrypto(st)
+    let stage_ev = q14_wb_sha64("noncrypto-evidence:" + st)
     let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
-      st, parent, ev_dig, tree, tc_dig, att,
+      st,
+      parent,
+      stage_ev,
+      tree,
+      tc_dig,
+      att,
+      subject_id="selune/silverfire_noncrypto",
+      subject_sha256=subj_sha,
+      run_open_env=ro_env,
+      parent_env~,
+      backend=bk,
+      tool=tl,
+      reads=[subj_rd],
     )
     subs.push({
       stage_id: st,
@@ -993,6 +1091,7 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
       expected_envelope_sha256: env,
     })
     parent = dig
+    parent_env = env
   }
 
   let ok_nc = check_v1_noncrypto_stages_1_to_4(
@@ -1005,6 +1104,7 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_true(ok_nc.ok)
   assert_eq(ok_nc.verified_stages.length(), 5)
@@ -1024,6 +1124,7 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(bad_nc.ok)
   assert_true(
@@ -1032,8 +1133,8 @@ test "Q14-08 & Q14-10: non-crypto example stages 1-4 zero-crypto rule and Stage 
     .any(fn(r) { r.contains("Q14-08[noncrypto-imports-crypto]") }),
   )
 
-  // Q14-10 acceptance: non-empty EasyCrypt functional spec bound to adler16_step
-  let ec_src = "require import AllCore IntDiv.\nop adler16_step (s1 s2 b : int) : int * int = ((s1 + b) %% 251, (s2 + ((s1 + b) %% 251)) %% 251).\nmodule type BoundedChecksum = { proc step(s1 s2 b : int) : int * int }.\n"
+  // Q14-10 acceptance: structured uncommented EasyCrypt functional spec bound to adler16_step
+  let ec_src = "require import AllCore IntDiv.\nop adler16_step (s1 s2 b : int) : int * int = ((s1 + b) %% 251, (s2 + ((s1 + b) %% 251)) %% 251).\nmodule BoundedChecksumRef = {\n  proc adler16_step (s1 : int, s2 : int, b : int) : int * int = {\n    return adler16_step s1 s2 b;\n  }\n}.\nlemma adler16_step_bounds (s1 s2 b : int) : adler16_step s1 s2 b = adler16_step s1 s2 b.\nproof. trivial. qed.\n"
   let ok_s5 = check_v1_noncrypto_stage5_easycrypt_spec(
     "examples/silverfire-noncrypto",
     "adler16_step",
@@ -1552,5 +1653,92 @@ test "W4-03: reject narrowed core root list, unresolved intermediary dependency,
     ambig_res.reasons
     .iter()
     .any(fn(r) { r.contains("Q14-11[unresolved-core-dependency]") }),
+  )
+}
+
+///|
+test "W4-04: reject cross-subject stage replay, reused stage evidence digest, and comment-only or admit Stage 5 EasyCrypt contracts" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("f")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-v1")
+  let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+  )
+  let reused_ev = q14_wb_sha64("single-reused-stage-evidence")
+  let reused_subs : Array[V1StageReceiptSubmission] = []
+  let mut parent = ro_dig
+  for st in v1_noncrypto_stage1to4_ids() {
+    let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+      st, parent, reused_ev, tree, tc_dig, att,
+    )
+    reused_subs.push({
+      stage_id: st,
+      receipt_bytes: raw,
+      expected_envelope_sha256: env,
+    })
+    parent = dig
+  }
+  let clean_ex : V1ModuleGraphNode = {
+    rel_dir: "examples/silverfire-noncrypto",
+    module_name: "selune/silverfire_noncrypto",
+    moon_mod_content: "name = \"selune/silverfire_noncrypto\"\nversion = \"1.0.0\"\nlicense = \"Apache-2.0\"\n",
+    moon_work_content: "",
+    moon_pkg_contents: ["proof_enabled = true\n"],
+  }
+  let replay_res = check_v1_noncrypto_stages_1_to_4(
+    clean_ex,
+    Some(ro_raw),
+    ro_env,
+    reused_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+  )
+  assert_false(replay_res.ok)
+  assert_true(
+    replay_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-08[cross-subject-stage-replay]") }),
+  )
+
+  // Comment-only .ec contract with nested (* (* ... *) *) containing all old substring fragments -> REJECTED!
+  let comment_only_ec = "(* (* require import AllCore.\nop adler16_step (x : int) : int = x.\nmodule M = { proc adler16_step(s1 s2 b : int) : int * int = { return (s1, s2); } }.\nlemma adler16_step_ok : true. *) *)\n"
+  let bad_comment = check_v1_noncrypto_stage5_easycrypt_spec(
+    "examples/silverfire-noncrypto",
+    "adler16_step",
+    true,
+    "stage5/bounded_checksum_spec.ec",
+    Some(comment_only_ec),
+    clean_ex,
+  )
+  assert_false(bad_comment.ok)
+  assert_false(bad_comment.stage5_gate_allowed)
+  assert_true(
+    bad_comment.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-10[comment-only-or-empty-ec-contract]") }),
+  )
+
+  // .ec contract with uncommented `admit.` -> REJECTED!
+  let admit_ec = "require import AllCore IntDiv.\nmodule M = {\n  proc adler16_step (s1 s2 b : int) : int * int = {\n    return (s1, s2);\n  }\n}.\nlemma adler16_step_bounds : true.\nproof.\n  admit.\nqed.\n"
+  let bad_admit = check_v1_noncrypto_stage5_easycrypt_spec(
+    "examples/silverfire-noncrypto",
+    "adler16_step",
+    true,
+    "stage5/bounded_checksum_spec.ec",
+    Some(admit_ec),
+    clean_ex,
+  )
+  assert_false(bad_admit.ok)
+  assert_false(bad_admit.stage5_gate_allowed)
+  assert_true(
+    bad_admit.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-10[ec-contract-admit-or-sorry]") }),
   )
 }
