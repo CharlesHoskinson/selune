@@ -3,6 +3,7 @@ package "hoskinson/agentic_evidence"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -40,11 +41,15 @@ pub fn base64_encode(Bytes) -> String
 
 pub fn build_intoto_slsa_statement_json(EvidenceRecord, Array[String], builder_id? : String) -> String
 
+pub fn check_aarch64_rewrite_flags(String, Map[String, @json.Json]) -> Result[(Bool, Bool), String]
+
 pub fn check_release_gate_soundness(SoundnessRecordLedger, Array[String]) -> SoundnessReleaseGateResult
 
 pub fn check_release_gate_soundness_anchored(prior~ : SoundnessRecordLedger?, next~ : SoundnessRecordLedger?, used_backends~ : Array[String]) -> SoundnessReleaseGateResult
 
 pub fn constant_time_eq_bytes(Bytes, Bytes) -> Bool
+
+pub fn decode_strict_opt_bool(Map[String, @json.Json], String) -> Result[Bool?, String]
 
 pub fn derive_local_signing_key(String) -> (String, Bytes)
 
@@ -124,6 +129,12 @@ pub fn sort_strings_lex(Array[String], dedup? : Bool) -> Array[String]
 
 pub fn sorted_strings(Array[String]) -> Array[String]
 
+pub fn str_mentions_aarch64(String) -> Bool
+
+pub fn str_mentions_rewrite_lane(String) -> Bool
+
+pub fn validate_aarch64_pack_json(String) -> AArch64PackPolicyReport
+
 pub fn verify_append_only_extension(SoundnessRecordLedger, SoundnessRecordLedger) -> Result[Unit, SoundnessRecordError]
 
 pub fn verify_attachment_bytes(AttachmentRef, Bytes) -> Result[Unit, ReceiptError]
@@ -151,6 +162,27 @@ pub fn verify_verdict_no_upgrade(EvidenceStatus, EvidenceStatus) -> Result[Unit,
 // Errors
 
 // Types and methods
+pub(all) struct AArch64PackEntryDecision {
+  section : String
+  label : String
+  is_aarch64 : Bool
+  max_level_rank : Int32
+  contradictory_flags : Bool
+  defines_rewrite_lane : Bool
+  malformed_flag : Bool
+  ok : Bool
+}
+
+pub(all) struct AArch64PackPolicyReport {
+  ok : Bool
+  verdict : EvidenceStatus
+  pack_name : String
+  entries_inspected : Int32
+  aarch64_entries_checked : Int32
+  entries : Array[AArch64PackEntryDecision]
+  diagnostics : Array[String]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct AttachmentRef {
   name : String

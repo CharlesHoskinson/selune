@@ -1304,3 +1304,81 @@ test "W4-07 r3 (Q12-20): reject targets aarch64 ceiling=L2, rewrite_lanes contra
     Err(e) => assert_true(e.contains("Q12-20[contradictory-lane-flags]"))
   }
 }
+
+///|
+test "W4-07 fu: mars domain_packs delegates to shared @ev strict boolean flag decoder (string vs boolean parity)" {
+  // Astra exact probe: rewrite_lane_enabled="true" -> Q12-20[malformed-lane-flag]
+  let probe_str_true =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "w407-fu-parity",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_lane_enabled": "true" }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(probe_str_true) {
+    Ok(_) => fail("expected string rewrite_lane_enabled=\"true\" to fail")
+    Err(e) => assert_true(e.contains("Q12-20[malformed-lane-flag]"))
+  }
+
+  // String "false" on rewrite_lane_enabled -> Q12-20[malformed-lane-flag]
+  let probe_str_false =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "w407-fu-parity",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_lane_enabled": "false" }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(probe_str_false) {
+    Ok(_) => fail("expected string rewrite_lane_enabled=\"false\" to fail")
+    Err(e) => assert_true(e.contains("Q12-20[malformed-lane-flag]"))
+  }
+
+  // String "false" / "true" on enabled -> Q12-20[malformed-lane-flag]
+  for raw in [
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"w407-fu-e1\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":\"false\",\"rewrite_lane_enabled\":false}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"w407-fu-e2\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":\"true\",\"rewrite_lane_enabled\":false}]}",
+  ] {
+    match parse_and_validate_domain_pack_json(raw) {
+      Ok(_) => fail("expected string enabled flag to fail: " + raw)
+      Err(e) => assert_true(e.contains("Q12-20[malformed-lane-flag]"))
+    }
+  }
+
+  // Boolean true -> Q12-20[aarch64-rewrite-lane-forbidden]
+  let probe_bool_true =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "w407-fu-parity",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_lane_enabled": true }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(probe_bool_true) {
+    Ok(_) => fail("expected boolean rewrite_lane_enabled=true to fail")
+    Err(e) => assert_true(e.contains("Q12-20[aarch64-rewrite-lane-forbidden]"))
+  }
+
+  // Boolean false on both enabled and rewrite_lane_enabled -> admitted
+  let probe_bool_false =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "w407-fu-parity",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "rewrite_lanes": [
+    #|    { "arch": "aarch64", "level": "L1", "enabled": false, "rewrite_lane_enabled": false }
+    #|  ]
+    #|}
+  match parse_and_validate_domain_pack_json(probe_bool_false) {
+    Ok(_) => ()
+    Err(e) => fail("expected boolean false flags to pass, got: " + e)
+  }
+}

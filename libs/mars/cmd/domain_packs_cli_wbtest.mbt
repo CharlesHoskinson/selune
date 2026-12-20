@@ -1076,3 +1076,50 @@ test "W4-07 r3 CLI (Q12-20): mars1 validate-pack rejects Astra reproducers on mu
   assert_true(out_2.contains("Q12-20[aarch64-rewrite-lane-forbidden]"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W4-07 fu CLI (Q12-20): mars1 validate-pack rejects non-boolean string flags with Q12-20[malformed-lane-flag] and accepts boolean false" {
+  let tmp = match host_mkdtemp("mars-w407-fu-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let p_str_true = tmp + "/str_true.json"
+  @fs.write_string_to_file(
+    p_str_true,
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"w407-fu-cli\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false,\"rewrite_lane_enabled\":\"true\"}]}",
+  ) catch {
+    _ => ()
+  }
+  let (rc_st, out_st) = exec_mars_inproc([
+    "mars1", "validate-pack", p_str_true, "--format", "json",
+  ])
+  assert_true(rc_st != 0)
+  assert_true(out_st.contains("Q12-20[malformed-lane-flag]"))
+
+  let p_str_false = tmp + "/str_false.json"
+  @fs.write_string_to_file(
+    p_str_false,
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"w407-fu-cli\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false,\"rewrite_lane_enabled\":\"false\"}]}",
+  ) catch {
+    _ => ()
+  }
+  let (rc_sf, out_sf) = exec_mars_inproc([
+    "mars1", "validate-pack", p_str_false, "--format", "json",
+  ])
+  assert_true(rc_sf != 0)
+  assert_true(out_sf.contains("Q12-20[malformed-lane-flag]"))
+
+  let p_bool_false = tmp + "/bool_false.json"
+  @fs.write_string_to_file(
+    p_bool_false,
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"w407-fu-cli\",\"version\":\"1.0.0\",\"license\":\"Apache-2.0\",\"rewrite_lanes\":[{\"arch\":\"aarch64\",\"level\":\"L1\",\"enabled\":false,\"rewrite_lane_enabled\":false}]}",
+  ) catch {
+    _ => ()
+  }
+  let (rc_bf, out_bf) = exec_mars_inproc([
+    "mars1", "validate-pack", p_bool_false, "--format", "json",
+  ])
+  assert_eq(rc_bf, 0)
+  assert_true(out_bf.contains("\"ok\":true"))
+  host_rm_rf(tmp)
+}

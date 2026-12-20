@@ -960,10 +960,17 @@ pub fn parse_and_validate_domain_pack_json(
     })
   }
 
-  // 8. Unified Q12-20 (`W4-07`): enforce AArch64 <= L1 cap and zero AArch64 rewrite lanes across ALL sections
-  match dp_validate_q12_20_aarch64_policy(root, pack_name) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  // 8. Unified Q12-20 (`W4-07`): delegate to single shared `@ev.validate_aarch64_pack_json`
+  let aarch64_rep = @ev.validate_aarch64_pack_json(raw_json)
+  if !aarch64_rep.ok {
+    let msg = if aarch64_rep.diagnostics.is_empty() {
+      "Q12-20[aarch64-level-cap-exceeded]: domain pack '" +
+      pack_name +
+      "' failed AArch64 policy"
+    } else {
+      aarch64_rep.diagnostics.join("; ")
+    }
+    return Err(msg)
   }
 
   Ok({
@@ -980,311 +987,6 @@ pub fn parse_and_validate_domain_pack_json(
     negative_controls,
     ext_fields,
   })
-}
-
-///|
-fn dp_str_mentions_aarch64(s : String) -> Bool {
-  let low = s.trim().to_owned().to_lower()
-  low.contains("aarch64") ||
-  low.contains("arm64") ||
-  low.contains("armv8a") ||
-  low.contains("armv8")
-}
-
-///|
-fn dp_str_mentions_rewrite(s : String) -> Bool {
-  s.trim().to_owned().to_lower().contains("rewrite")
-}
-
-///|
-fn dp_json_str(obj : Map[String, Json], key : String) -> String {
-  match obj.get(key) {
-    Some(String(s)) => s
-    _ => ""
-  }
-}
-
-///|
-fn dp_json_str_array(obj : Map[String, Json], key : String) -> Array[String] {
-  let out : Array[String] = []
-  match obj.get(key) {
-    Some(Array(xs)) =>
-      for x in xs {
-        match x {
-          String(s) => out.push(s)
-          _ => ()
-        }
-      }
-    _ => ()
-  }
-  out
-}
-
-///|
-fn dp_entry_is_aarch64(obj : Map[String, Json]) -> Bool {
-  let fields = [
-    "arch", "target_arch", "target", "architecture", "name", "gate_id",
-    "stage_id", "lane_id", "id", "kind", "lane_type", "description", "backend",
-  ]
-  for f in fields {
-    if dp_str_mentions_aarch64(dp_json_str(obj, f)) {
-      return true
-    }
-  }
-  for arr_key in ["compatible_lanes", "architectures", "targets", "arches"] {
-    for item in dp_json_str_array(obj, arr_key) {
-      if dp_str_mentions_aarch64(item) {
-        return true
-      }
-    }
-  }
-  false
-}
-
-///|
-fn dp_json_opt_bool(
-  obj : Map[String, Json],
-  key : String,
-) -> Result[Bool?, String] {
-  match obj.get(key) {
-    None => Ok(None)
-    Some(True) => Ok(Some(true))
-    Some(False) => Ok(Some(false))
-    Some(_) => Err("non-boolean flag '" + key + "'")
-  }
-}
-
-///|
-fn dp_entry_has_rewrite_lane_truthy(obj : Map[String, Json]) -> Bool {
-  match obj.get("rewrite_lane") {
-    Some(True) => true
-    Some(Object(_)) => true
-    Some(String(s)) => {
-      let low = s.trim().to_owned().to_lower()
-      low != "" && low != "none" && low != "false"
-    }
-    _ => false
-  }
-}
-
-///|
-fn dp_entry_has_rewrite_lane_falsy(obj : Map[String, Json]) -> Bool {
-  match obj.get("rewrite_lane") {
-    Some(False) => true
-    Some(String(s)) => {
-      let low = s.trim().to_owned().to_lower()
-      low == "none" || low == "false"
-    }
-    _ => false
-  }
-}
-
-///|
-fn dp_entry_names_rewrite_lane(obj : Map[String, Json]) -> Bool {
-  let rw_fields = [
-    "lane_id", "id", "kind", "lane_type", "backend", "lane_kind", "name",
-    "gate_id", "stage_id",
-  ]
-  for f in rw_fields {
-    if dp_str_mentions_rewrite(dp_json_str(obj, f)) {
-      return true
-    }
-  }
-  for lane in dp_json_str_array(obj, "compatible_lanes") {
-    if dp_str_mentions_rewrite(lane) {
-      return true
-    }
-  }
-  false
-}
-
-///|
-fn dp_entry_check_rewrite_flags(
-  section : String,
-  obj : Map[String, Json],
-) -> Result[(Bool, Bool), String] {
-  // Returns (contradictory, defines_rewrite_lane)
-  let enabled_val = match dp_json_opt_bool(obj, "enabled") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let rw_lane_en = match dp_json_opt_bool(obj, "rewrite_lane_enabled") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let rw_en = match dp_json_opt_bool(obj, "rewrite_enabled") {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let rw_lane_true = dp_entry_has_rewrite_lane_truthy(obj)
-  let rw_lane_false = dp_entry_has_rewrite_lane_falsy(obj)
-  let any_rw_true = rw_lane_en == Some(true) ||
-    rw_en == Some(true) ||
-    rw_lane_true
-  let any_rw_false = rw_lane_en == Some(false) ||
-    rw_en == Some(false) ||
-    rw_lane_false
-  let contradictory = (enabled_val == Some(false) && any_rw_true) ||
-    (section == "rewrite_lanes" && enabled_val == Some(true) && any_rw_false) ||
-    (rw_lane_en == Some(true) && rw_en == Some(false)) ||
-    (rw_lane_en == Some(false) && rw_en == Some(true))
-  let names_rw = dp_entry_names_rewrite_lane(obj)
-  let defines_rw = contradictory ||
-    any_rw_true ||
-    names_rw ||
-    (section == "rewrite_lanes" && enabled_val != Some(false))
-  Ok((contradictory, defines_rw))
-}
-
-///|
-fn dp_entry_max_level_rank(obj : Map[String, Json]) -> Result[Int, String] {
-  let level_fields = [
-    "level", "lattice_floor", "max_level", "evidence_ceiling",
-    "assurance_level", "max_assurance_level", "ceiling", "level_cap", "cap",
-    "min_level",
-  ]
-  let mut found = false
-  let mut max_rank = 0
-  for f in level_fields {
-    match obj.get(f) {
-      Some(String(s)) =>
-        match parse_evidence_level(s.trim().to_owned()) {
-          Some(lvl) => {
-            let r = lvl.to_rank()
-            if !found || r > max_rank {
-              max_rank = r
-            }
-            found = true
-          }
-          None =>
-            return Err("invalid assurance level '" + s + "' in field '" + f + "'")
-        }
-      Some(_) => return Err("non-string assurance level in field '" + f + "'")
-      None => ()
-    }
-  }
-  Ok(if found { max_rank } else { 0 })
-}
-
-///|
-fn dp_entry_label(section : String, idx : Int, obj : Map[String, Json]) -> String {
-  let id_fields = ["lane_id", "gate_id", "name", "stage_id", "id", "arch"]
-  for f in id_fields {
-    let v = dp_json_str(obj, f)
-    if v != "" {
-      return section + "[" + v + "]"
-    }
-  }
-  section + "[" + idx.to_string() + "]"
-}
-
-///|
-/// Unified Q12-20 (`W4-07`) AArch64 assurance ceiling (`<= L1`) and rewrite-lane
-/// prohibition across ALL pack sections (`evidence_kinds`, `gates`,
-/// `pipeline_stages`, `jasmin_lanes`, `rewrite_lanes`, `targets`, `lanes`,
-/// `backends`, `stages`, `architectures`).
-fn dp_validate_q12_20_aarch64_policy(
-  root : Map[String, Json],
-  pack_name : String,
-) -> Result[Int, String] {
-  let sections = [
-    "evidence_kinds", "gates", "pipeline_stages", "jasmin_lanes",
-    "rewrite_lanes", "targets", "lanes", "backends", "stages", "architectures",
-  ]
-  let mut aarch64_checked = 0
-  for section in sections {
-    match root.get(section) {
-      None => ()
-      Some(Array(items)) =>
-        for i = 0; i < items.length(); i = i + 1 {
-          match items[i] {
-            Object(obj) => {
-              let is_arm64 = dp_entry_is_aarch64(obj)
-              let lbl = dp_entry_label(section, i, obj)
-              let (contradictory, defines_rw) = match
-                dp_entry_check_rewrite_flags(section, obj) {
-                Ok(v) => v
-                Err(fe) =>
-                  return Err(
-                    (if is_arm64 {
-                      "Q12-20[aarch64-rewrite-lane-forbidden]: domain pack '"
-                    } else {
-                      "Q12-20[contradictory-lane-flags]: domain pack '"
-                    }) +
-                    pack_name +
-                    "' entry " +
-                    lbl +
-                    ": " +
-                    fe,
-                  )
-              }
-              if !is_arm64 {
-                if contradictory {
-                  return Err(
-                    "Q12-20[contradictory-lane-flags]: domain pack '" +
-                    pack_name +
-                    "' entry " +
-                    lbl +
-                    " declares contradictory enabled/rewrite lane flags",
-                  )
-                }
-                continue
-              }
-              aarch64_checked = aarch64_checked + 1
-              match dp_entry_max_level_rank(obj) {
-                Err(le) =>
-                  return Err(
-                    "Q12-20[aarch64-level-cap-exceeded]: domain pack '" +
-                    pack_name +
-                    "' entry " +
-                    lbl +
-                    ": " +
-                    le,
-                  )
-                Ok(rank) =>
-                  if rank > 1 {
-                    return Err(
-                      "Q12-20[aarch64-level-cap-exceeded]: domain pack '" +
-                      pack_name +
-                      "' entry " +
-                      lbl +
-                      " declares assurance level > L1 for AArch64 (level_rank=" +
-                      rank.to_string() +
-                      ", max allowed is L1)",
-                    )
-                  }
-              }
-              if defines_rw {
-                return Err(
-                  "Q12-20[aarch64-rewrite-lane-forbidden]: domain pack '" +
-                  pack_name +
-                  "' entry " +
-                  lbl +
-                  " defines, enables, or declares contradictory flags for a forbidden AArch64 rewrite lane",
-                )
-              }
-            }
-            _ =>
-              return Err(
-                "Q12-20[aarch64-level-cap-exceeded]: non-object entry in section '" +
-                section +
-                "' of domain pack '" +
-                pack_name +
-                "'",
-              )
-          }
-        }
-      Some(_) =>
-        return Err(
-          "Q12-20[aarch64-level-cap-exceeded]: section '" +
-          section +
-          "' in domain pack '" +
-          pack_name +
-          "' must be a JSON array",
-        )
-    }
-  }
-  Ok(aarch64_checked)
 }
 
 ///|
@@ -1377,9 +1079,9 @@ pub fn validate_domain_pack_record(
         "'",
       )
     }
-    let ek_arm64 = dp_str_mentions_aarch64(ek.name) ||
-      dp_str_mentions_aarch64(ek.backend_name) ||
-      ek.compatible_lanes.iter().any(dp_str_mentions_aarch64)
+    let ek_arm64 = @ev.str_mentions_aarch64(ek.name) ||
+      @ev.str_mentions_aarch64(ek.backend_name) ||
+      ek.compatible_lanes.iter().any(@ev.str_mentions_aarch64)
     if ek_arm64 {
       if ek.declared_level.to_rank() > 1 {
         return Err(
@@ -1388,9 +1090,9 @@ pub fn validate_domain_pack_record(
           "' exceeds AArch64 L1 cap",
         )
       }
-      if dp_str_mentions_rewrite(ek.name) ||
-        dp_str_mentions_rewrite(ek.backend_name) ||
-        ek.compatible_lanes.iter().any(dp_str_mentions_rewrite) {
+      if @ev.str_mentions_rewrite_lane(ek.name) ||
+        @ev.str_mentions_rewrite_lane(ek.backend_name) ||
+        ek.compatible_lanes.iter().any(@ev.str_mentions_rewrite_lane) {
         return Err(
           "Q12-20[aarch64-rewrite-lane-forbidden]: evidence kind '" +
           ek.name +
