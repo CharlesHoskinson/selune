@@ -671,8 +671,8 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   assert_true(empty_out.contains("hoskinson/agentic_mars"))
   assert_true(empty_out.contains("hoskinson/selune_coordinator"))
 
-  let all_consumers_json = "[\"hoskinson/agentic_cache\",\"hoskinson/agentic_cli\",\"hoskinson/agentic_mcp\",\"hoskinson/agentic_validate\",\"hoskinson/selune_warden\",\"hoskinson/silverfire_dbos_adapter\"]"
-  let other_consumers_no_cli_json = "[\"hoskinson/agentic_cache\",\"hoskinson/agentic_mcp\",\"hoskinson/agentic_validate\",\"hoskinson/selune_warden\",\"hoskinson/silverfire_dbos_adapter\"]"
+  let all_consumers_json = "[\"hoskinson/agentic_cache\",\"hoskinson/agentic_cli\",\"hoskinson/agentic_mcp\",\"hoskinson/agentic_validate\",\"hoskinson/crypto_jasmin_rewrite_gate\",\"hoskinson/selune_warden\",\"hoskinson/silverfire_dbos_adapter\"]"
+  let other_consumers_no_cli_json = "[\"hoskinson/agentic_cache\",\"hoskinson/agentic_mcp\",\"hoskinson/agentic_validate\",\"hoskinson/crypto_jasmin_rewrite_gate\",\"hoskinson/selune_warden\",\"hoskinson/silverfire_dbos_adapter\"]"
 
   // 2. NEGATIVE: drop ONE real pin (hoskinson/agentic_evidence) -> MUST fail closed with missing-consumer-pin!
   let drop_ev_p = tmp + "/drop_evidence.json"
@@ -851,6 +851,7 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   let m_cli = tmp + "/m_cli.json"
   let m_mcp = tmp + "/m_mcp.json"
   let m_val = tmp + "/m_validate.json"
+  let m_jasmin_rg = tmp + "/m_jasmin_rg.json"
   let m_warden = tmp + "/m_warden.json"
   let m_dbos = tmp + "/m_dbos.json"
   @fs.write_string_to_file(
@@ -872,6 +873,12 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
     "{\"consumer_name\":\"hoskinson/agentic_validate\",\"pins\":[" + pin_ev + "]}",
   ) catch { _ => fail("write m_validate failed") }
   @fs.write_string_to_file(
+    m_jasmin_rg,
+    "{\"consumer_name\":\"hoskinson/crypto_jasmin_rewrite_gate\",\"pins\":[" +
+    pin_ev +
+    "]}",
+  ) catch { _ => fail("write m_jasmin_rg failed") }
+  @fs.write_string_to_file(
     m_warden,
     "{\"consumer_name\":\"hoskinson/selune_warden\",\"pins\":[" +
     pin_ev + "," + pin_coord + "]}",
@@ -885,15 +892,15 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
     "mars1", "check-packaging", "--repo", "../..", "--engines", "--static-only",
     "--consumer-manifest", m_cache, "--consumer-manifest", m_cli,
     "--consumer-manifest", m_mcp, "--consumer-manifest", m_val,
-    "--consumer-manifest", m_warden, "--consumer-manifest", m_dbos,
-    "--format", "json",
+    "--consumer-manifest", m_jasmin_rg, "--consumer-manifest", m_warden,
+    "--consumer-manifest", m_dbos, "--format", "json",
   ])
   if pc_rc != 0 {
     cleanup()
     fail("expected per-consumer manifests on real repo to pass, got: " + pc_out)
   }
   assert_true(pc_out.contains("\"ok\":true"))
-  assert_true(pc_out.contains("\"consumer_manifests_checked\":6"))
+  assert_true(pc_out.contains("\"consumer_manifests_checked\":7"))
   assert_true(pc_out.contains("\"consumer_manifests_ok\":true"))
 
   // 9. POSITIVE 2 on REAL repository layout: explicitly bound aggregate consumer pin manifest

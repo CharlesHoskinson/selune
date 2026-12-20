@@ -130,6 +130,16 @@ pub fn q14_plan_completeness_admissible(Int32, Int32) -> Bool
 
 pub fn q14_receipts_on_tree_admissible(Int32, Int32, Int32, Int32, Bool, Bool) -> Bool
 
+pub fn q16_control_receipt_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn q16_installed_coverage_complete(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn q16_suite_verdict_code(Bool, Bool, Bool, Bool, Int32) -> Int32
+
+pub fn q16_tool_control_ok(Bool, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn q16_uninstalled_tool_policy(Bool, Bool) -> Bool
+
 pub fn release_frozen_builds_admissible(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn required_observation_passes_kernel(Bool, Bool) -> Bool

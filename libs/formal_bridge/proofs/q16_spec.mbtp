@@ -1,0 +1,18 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 T16
+/// Formal QA Bridge Manifest & Control-Record Validator (`hoskinson/formal_bridge/proofs`).
+
+///|
+predicate q16_bridge_zero(n : Int) {
+  n == 0
+}
+
+///|
+predicate q16_bridge_ten(n : Int) {
+  n == 10
+}
+
+///|
+predicate q16_bridge_binary(code : Int) {
+  code == 0 || code == 1
+}

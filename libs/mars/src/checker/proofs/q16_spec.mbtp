@@ -1,0 +1,23 @@
+///|
+/// Formally verified specification predicates for Silverfire v1.0.0 T16
+/// Cross-Tool 10-Tool Formal QA Gate, Positive/Negative Controls,
+/// Uninstalled `T-OWN-02` Zero-Credit Policy, and Live `Q11-19..22` Integration.
+
+///|
+/// Exact zero-violation / zero-falsely-credited count predicate.
+predicate q16_zero_count(n : Int) {
+  n == 0
+}
+
+///|
+/// Exact 10-tool installed coverage predicate (`moon-prove`, `quint`, `lean4`,
+/// `mars`, `drwatt`, `openspec`, `z3`, `cvc5`, `bitwuzla`, `cbmc`).
+predicate q16_all_ten_installed(required_count : Int, verified_count : Int) {
+  required_count == 10 && verified_count == 10
+}
+
+///|
+/// Binary indicator range predicate (`0` or `1`).
+predicate q16_binary_code(code : Int) {
+  code == 0 || code == 1
+}

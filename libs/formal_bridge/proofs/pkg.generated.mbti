@@ -34,6 +34,12 @@ pub fn language_adapter_boundary_admissible(Bool, Bool, Int32) -> Bool
 
 pub fn prover_goal_projection_admissible(Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Bool) -> Bool
 
+pub fn q16_bridge_control_pair_ok(Bool, Bool, Bool, Bool) -> Int32
+
+pub fn q16_bridge_manifest_verdict_code(Bool, Int32, Int32, Int32, Bool, Int32, Int32) -> Int32
+
+pub fn q16_bridge_uninstalled_policy_ok(Bool, Bool, Bool) -> Bool
+
 pub fn quint_plugin_effective_cap(Int32) -> Int32
 
 pub fn receipt_level_within_cap(Int32, Int32) -> Bool

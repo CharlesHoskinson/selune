@@ -32,6 +32,7 @@ options(
     "q07_contract_ir_cli_wbtest.mbt": [ "native" ],
     "q11_contract_model_cli_wbtest.mbt": [ "native" ],
     "q14_v1_scope_cli_wbtest.mbt": [ "native" ],
+    "q16_formal_qa_cli_wbtest.mbt": [ "native" ],
     "tool_failure_wbtest.mbt": [ "native" ],
     "proc_native.mbt": [ "native" ],
     "proc_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],

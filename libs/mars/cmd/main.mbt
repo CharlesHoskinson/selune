@@ -3455,6 +3455,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int32, String) {
     "run-ci-fault-suite" => exec_run_ci_fault_suite(args)
     "check-v1-freeze" => exec_check_v1_freeze(args)
     "check-v1-scope" => exec_check_v1_scope(args)
+    "qa-suite" => exec_qa_suite(args)
     "diff" => exec_diff(args)
     "apply" => exec_apply(args)
     other => (2, "error: unknown subcommand '" + other + "'")
@@ -5574,6 +5575,9 @@ fn print_usage() -> Unit {
   println(
     "  mars1 check-v1-scope (--check-core-closure [--repo-root <dir>] [--core-dir <rel>]... | --clean-install --target <dir>... [--repo-root <dir>] | --check-crypto-pack-stages --pack <json> --run-open <file> --expected-run-open-envelope <64-hex> --stage-receipt <stage>=<file>=<64-hex>... --trusted-issuer <role:id>... | --check-noncrypto-stages --package <dir> ... | --check-stage5-ec --package <dir> --kernel-name <name> [--ec-spec <rel>]) [--format json|text]",
   )
+  println(
+    "  mars1 qa-suite [--manifest <json>] --trusted-receipt <path|tool:pos|neg=path[=64-hex]>... --trusted-issuer <role:id|id>... [--expected-envelope <64-hex|tool:pos|neg=64-hex>]... [--repo-root <dir>] [--run-ci-oracle] [--format json|text]",
+  )
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
   println(
@@ -5639,6 +5643,7 @@ fn main {
     | "run-ci-fault-suite"
     | "check-v1-freeze"
     | "check-v1-scope"
+    | "qa-suite"
     | "diff"
     | "apply" => {
       let (code, out) = exec_mars_inproc(args)

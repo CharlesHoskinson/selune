@@ -24,6 +24,8 @@ pub const DEFAULT_RELEASE_MANIFEST_PATH : String = "libs/formal_bridge/fixtures/
 
 pub const PROVER_GOAL_SCHEMA_V1 : String = "silverfire-prover-goal/1"
 
+pub const Q16_QA_MANIFEST_SCHEMA_V1 : String = "silverfire-formal-qa-manifest/1"
+
 pub const RECEIPT_BUNDLE_SCHEMA_V1 : String = "selune.formal_bridge.impl_receipt_bundle.v2"
 
 pub const RELEASE_MANIFEST_SCHEMA_V1 : String = "selune.formal_bridge.release_manifest.v1"
@@ -170,6 +172,8 @@ pub fn parse_lean_output_with_axioms(Int32, Bool, String, String, String) -> (Im
 
 pub fn parse_prover_backend_kind(String) -> Result[ProverBackendKind, ContractIrError]
 
+pub fn parse_q16_qa_manifest_json(String) -> Result[Q16ToolAdapterManifest, String]
+
 pub fn parse_release_manifest_json(String) -> Result[ReleaseManifest, String]
 
 pub fn parse_smt_solver_output(Int32, Bool, String, String) -> (ImplProofStatus, String)
@@ -183,6 +187,10 @@ pub fn project_contract_row_to_prover_goal(ContractRowIR, ProverBackendKind) -> 
 pub fn project_native_prover_goal_to_contract_row(NativeProverGoalInput) -> Result[ContractRowIR, ContractIrError]
 
 pub fn q07_contains_whyml_token(String) -> Bool
+
+pub fn q16_installed_tool_ids() -> Array[String]
+
+pub fn q16_uninstalled_owner_gated_tool_ids() -> Array[String]
 
 pub fn read_text_file_host(String) -> Result[String, String]
 
@@ -249,6 +257,12 @@ pub fn validate_backend_receipt_for_request(BackendRequest, RegisteredBackendPlu
 pub fn validate_contract_row_ir(ContractRowIR) -> Result[Unit, ContractIrError]
 
 pub fn validate_prover_intake_payload(String) -> Result[ContractRowIR, ContractIrError]
+
+pub fn validate_q16_control_record(Q16ControlRecord, String, Int32) -> Result[Unit, String]
+
+pub fn validate_q16_qa_manifest(Q16ToolAdapterManifest, String, Int32) -> Q16BridgeValidationReport
+
+pub fn validate_q16_qa_manifest_json(String, String, Int32) -> Q16BridgeValidationReport
 
 pub fn validate_raw_backend_response_json(BackendRequest, RegisteredBackendPlugin, String) -> Result[BackendInvocationResult, BackendError]
 
@@ -1041,6 +1055,52 @@ pub(all) enum ProverBackendKind {
   ProverCbmc
 }
 pub fn ProverBackendKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q16BridgeValidationReport {
+  ok : Bool
+  verdict_code : Int32
+  verdict : EvidenceVerdict
+  installed_tools_covered : Int32
+  missing_tools : Array[String]
+  uninstalled_falsely_credited : Int32
+  needs_run_tools : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q16ControlRecord {
+  tool_id : String
+  control_kind : String
+  target_path : String
+  expected_verdict : EvidenceVerdict
+  observed_verdict : EvidenceVerdict
+  exit_code : Int32
+  tree_oid : String
+  dirty_count : Int32
+  diagnostic_excerpt : String
+  receipt_path : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q16ToolAdapterManifest {
+  schema : String
+  tree_oid : String
+  dirty_count : Int32
+  installed_tool_controls : Array[Q16ControlRecord]
+  uninstalled_disclosures : Array[Q16UninstalledToolDisclosure]
+}
+pub fn Q16ToolAdapterManifest::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Q16UninstalledToolDisclosure {
+  tool_id : String
+  owner_gate : String
+  status : String
+  release_credit : Bool
+  claimed_installed : Bool
+  reason : String
+}
 
 pub struct QuintBackendPlugin {
   tool_id : String
