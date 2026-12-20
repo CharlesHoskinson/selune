@@ -115,20 +115,85 @@ fn q11_cli_load_and_verify_soundness_anchor(
   bootstrap_genesis : Bool,
   is_pure_builtin_fixture : Bool,
 ) -> Result[@ev.SoundnessRecordLedger?, String] {
-  let tracked_path = q07_cli_join_path(
-    resolved_repo_root, "spec/soundness_record.anchor.json",
+  let real_root_raw = host_realpath(resolved_repo_root)
+  let real_root = if real_root_raw == "" {
+    resolved_repo_root
+  } else {
+    real_root_raw
+  }
+  let tracked_rel = "spec/soundness_record.anchor.json"
+  let tracked_path = q07_cli_join_path(real_root, tracked_rel)
+  let (rc_ls, _, _) = run_capture(
+    ["git", "-C", real_root, "ls-files", "--error-unmatch", "--", tracked_rel],
+    "",
+    [],
   )
-  let anchor_exists = @fs.is_file(tracked_path) catch { _ => false }
-  let repo_anchor_opt : @ev.SoundnessRecordLedger? = if anchor_exists {
-    let raw_anchor = @fs.read_file_to_string(tracked_path) catch {
-      _ =>
-        return Err(
-          "Q11-24/25[prior-anchor-mismatch]: cannot read tracked repo anchor '" +
-          tracked_path +
-          "'",
-        )
+  let (rc_head, _, _) = run_capture(
+    ["git", "-C", real_root, "cat-file", "-e", "HEAD:" + tracked_rel],
+    "",
+    [],
+  )
+  let work_exists = @fs.is_file(tracked_path) catch { _ => false }
+  let repo_anchor_opt : @ev.SoundnessRecordLedger? = if rc_head == 0 {
+    if rc_ls != 0 {
+      return Err(
+        "Q11-24/25[uncommitted-repo-soundness-anchor]: tracked spec/soundness_record.anchor.json has uncommitted edits or differs from HEAD",
+      )
     }
-    match @ev.parse_soundness_record_json(raw_anchor) {
+    let (rc_blob, head_blob_bytes, _) = run_capture(
+      ["git", "-C", real_root, "cat-file", "blob", "HEAD:" + tracked_rel],
+      "",
+      [],
+    )
+    if rc_blob != 0 {
+      return Err(
+        "Q11-24/25[prior-anchor-mismatch]: cannot read committed tracked repo anchor 'HEAD:" +
+        tracked_rel +
+        "'",
+      )
+    }
+    let root_prefix = if real_root.has_suffix("/") {
+      real_root
+    } else {
+      real_root + "/"
+    }
+    let real_tracked = if work_exists { host_realpath(tracked_path) } else { "" }
+    let inside_root = work_exists &&
+      real_tracked != "" &&
+      real_tracked.has_prefix(root_prefix) &&
+      real_tracked == root_prefix + tracked_rel
+    let mut work_read_ok = inside_root
+    let work_bytes = if inside_root {
+      @fs.read_file_to_bytes(tracked_path) catch {
+        _ => {
+          work_read_ok = false
+          b""
+        }
+      }
+    } else {
+      b""
+    }
+    let work_bytes_match = work_read_ok && work_bytes == head_blob_bytes
+    let (rc_diff_wt, _, _) = run_capture(
+      ["git", "-C", real_root, "diff", "--quiet", "HEAD", "--", tracked_rel],
+      "",
+      [],
+    )
+    let (rc_diff_idx, _, _) = run_capture(
+      [
+        "git", "-C", real_root, "diff", "--cached", "--quiet", "HEAD", "--",
+        tracked_rel,
+      ],
+      "",
+      [],
+    )
+    if !inside_root || !work_bytes_match || rc_diff_wt != 0 || rc_diff_idx != 0 {
+      return Err(
+        "Q11-24/25[uncommitted-repo-soundness-anchor]: tracked spec/soundness_record.anchor.json has uncommitted edits or differs from HEAD",
+      )
+    }
+    let head_blob = bytes_to_string_lossy(head_blob_bytes)
+    match @ev.parse_soundness_record_json(head_blob) {
       Ok(a) => Some(a)
       Err(e) =>
         return Err(
@@ -136,11 +201,15 @@ fn q11_cli_load_and_verify_soundness_anchor(
           e.to_string(),
         )
     }
+  } else if (work_exists || rc_ls == 0) && !is_pure_builtin_fixture {
+    return Err(
+      "Q11-24/25[untracked-repo-soundness-anchor]: spec/soundness_record.anchor.json exists on disk but is untracked or gitignored (absent from HEAD)",
+    )
   } else if expected_prior_head != "" || is_pure_builtin_fixture {
     None
   } else {
     return Err(
-      "Q11-24/25[missing-repo-soundness-anchor]: missing tracked spec/soundness_record.anchor.json and --expected-prior-head not provided",
+      "Q11-24/25[missing-repo-soundness-anchor]: missing committed spec/soundness_record.anchor.json in HEAD and --expected-prior-head not provided",
     )
   }
 

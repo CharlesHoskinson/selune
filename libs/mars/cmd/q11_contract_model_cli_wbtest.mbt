@@ -1702,3 +1702,614 @@ test "W3-05 fu CLI: reject unpinned nonempty A/A joint ledger rollback (and veri
   assert_true(out_trk_ok.contains("\"ok\":true"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W3-05 fu2 CLI: read checkpoint from committed HEAD blob and reject untracked, gitignored, or uncommitted anchor" {
+  let tmp = "/tmp/mars_w305_fu2_cli_test"
+  host_rm_rf(tmp)
+  ignore(host_mkdir_p(tmp))
+  let git_out = tmp + "/git.out"
+  let git_err = tmp + "/git.err"
+  let lock_src = host_realpath("../../toolchain.lock")
+  let lock_raw = @fs.read_file_to_string(lock_src) catch {
+    _ => {
+      host_rm_rf(tmp)
+      fail("cannot read repo toolchain.lock at " + lock_src)
+    }
+  }
+  let a64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = "tc:sha256:" + chk
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-20T04:00:00Z",
+    finished_at: "2026-12-20T04:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "audit"],
+    host: "tyr",
+  }
+  let p_exp = tmp + "/exp.json"
+  let p_graph = tmp + "/graph_T.json"
+  @fs.write_string_to_file(
+    p_exp,
+    "[{\"symbol_name\":\"x\",\"expected_digest\":\"" + a64 + "\"}]",
+  ) catch {
+    _ => fail("write exp")
+  }
+  @fs.write_string_to_file(
+    p_graph,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\",\"backend\":\"lean\"}]}",
+  ) catch {
+    _ => fail("write graph")
+  }
+
+  fn init_git_repo(repo_dir : String) -> Unit raise {
+    assert_true(host_mkdir_p(repo_dir))
+    @fs.write_string_to_file(repo_dir + "/toolchain.lock", lock_raw) catch {
+      _ => fail("write toolchain.lock in " + repo_dir)
+    }
+    assert_eq(
+      host_run_cmd(["git", "init", "-q"], repo_dir, [], git_out, git_err),
+      0,
+    )
+    ignore(
+      host_run_cmd(
+        ["git", "config", "user.name", "Test"],
+        repo_dir,
+        [],
+        git_out,
+        git_err,
+      ),
+    )
+    ignore(
+      host_run_cmd(
+        ["git", "config", "user.email", "test@example.com"],
+        repo_dir,
+        [],
+        git_out,
+        git_err,
+      ),
+    )
+  }
+
+  fn make_repo_artifacts(
+    tag : String,
+    repo_dir : String,
+  ) -> (
+    String,
+    String,
+    String,
+    String,
+    String,
+    @ev.SoundnessRecordLedger,
+    @ev.SoundnessRecordLedger,
+  ) raise {
+    let (_, tree_oid, _) = match
+      q07_cli_resolve_and_verify_git(repo_dir, "", None, false) {
+      Ok(v) => v
+      Err(e) => fail("resolve git for " + tag + ": " + e)
+    }
+    let l0 = @ev.SoundnessRecordLedger::empty()
+    let la = l0.append(
+      entry_id="SR-QUINT-1",
+      kind=@ev.Q,
+      backend="quint",
+      status=@ev.Open,
+      reviewer_model_family="openai-gpt",
+      summary="Open Quint fault (unused by T)",
+      tree_oid~,
+      created_at="2026-12-20T04:00:00Z",
+    ).unwrap()
+    let lb = la.append(
+      entry_id="SR-LEAN-2",
+      kind=@ev.Q,
+      backend="lean",
+      status=@ev.Open,
+      reviewer_model_family="anthropic-claude",
+      summary="Open Lean fault (used by T)",
+      tree_oid~,
+      created_at="2026-12-20T04:10:00Z",
+    ).unwrap()
+    let lb_res = lb.append(
+      entry_id="SR-LEAN-2-RES",
+      kind=@ev.Q,
+      backend="lean",
+      status=@ev.Resolved,
+      resolves_entry_id="SR-LEAN-2",
+      reviewer_model_family="google-gemini",
+      summary="Resolved Lean fault",
+      tree_oid~,
+      created_at="2026-12-20T04:20:00Z",
+    ).unwrap()
+    let pa = tmp + "/" + tag + "_la.json"
+    let pb = tmp + "/" + tag + "_lb.json"
+    let pbres = tmp + "/" + tag + "_lb_res.json"
+    let prt = tmp + "/" + tag + "_rt.json"
+    @fs.write_string_to_file(pa, la.to_canonical_json()) catch {
+      _ => fail("write la")
+    }
+    @fs.write_string_to_file(pb, lb.to_canonical_json()) catch {
+      _ => fail("write lb")
+    }
+    @fs.write_string_to_file(pbres, lb_res.to_canonical_json()) catch {
+      _ => fail("write lb_res")
+    }
+    let rec_t = @checker.create_q11_evidence_receipt_v2(
+      row_id="T",
+      evidence_level=@checker.L3,
+      symbol_name="x",
+      contract_digest=a64,
+      tree_oid~,
+      backend="lean",
+      checker_digest=chk,
+      toolchain_digest=tc,
+      issuer~,
+      receipt_provenance=prov,
+    ).unwrap().to_canonical_json()
+    let env_t = @ev.sha256_bytes_hex(@utf8.encode(rec_t))
+    @fs.write_string_to_file(prt, rec_t) catch {
+      _ => fail("write rt")
+    }
+    (pa, pb, pbres, prt, env_t, la, lb)
+  }
+
+  let run_lr = fn(
+    repo_dir : String,
+    prt : String,
+    env_t : String,
+    prior_p : String,
+    curr_p : String,
+    exp_head : String,
+    req_clean : Bool,
+  ) -> (Int, String) {
+    let args : Array[String] = [
+      "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+      "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+      "--trusted-receipt", prt, "--trusted-issuer", "mars-ci-backend",
+      "--expected-envelope", "T=" + env_t, "--prior-ledger", prior_p,
+      "--soundness-record", curr_p, "--repo-root", repo_dir, "--format", "json",
+    ]
+    if exp_head != "" {
+      args.push("--expected-prior-head")
+      args.push(exp_head)
+    }
+    if req_clean {
+      args.push("--require-clean")
+    }
+    exec_mars_inproc(args)
+  }
+
+  let run_csr = fn(
+    repo_dir : String,
+    prior_p : String,
+    curr_p : String,
+    exp_head : String,
+    req_clean : Bool,
+  ) -> (Int, String) {
+    let args : Array[String] = [
+      "mars1", "check-soundness-record", "--prior", prior_p, "--ledger", curr_p,
+      "--used-backend", "lean", "--repo-root", repo_dir, "--format", "json",
+    ]
+    if exp_head != "" {
+      args.push("--expected-prior-head")
+      args.push(exp_head)
+    }
+    if req_clean {
+      args.push("--require-clean")
+    }
+    exec_mars_inproc(args)
+  }
+
+  let failures : Array[String] = []
+  let check_reject = fn(
+    label : String,
+    res : (Int, String),
+    expected_code : String,
+  ) -> Unit {
+    let (rc, out) = res
+    if rc != 1 || !out.contains(expected_code) {
+      failures.push(
+        label +
+        ": expected rc=1 and '" +
+        expected_code +
+        "', got rc=" +
+        rc.to_string() +
+        " out=" +
+        out,
+      )
+    }
+  }
+  let check_pass = fn(
+    label : String,
+    res : (Int, String),
+    expected_needle : String,
+  ) -> Unit {
+    let (rc, out) = res
+    if rc != 0 || !out.contains(expected_needle) {
+      failures.push(
+        label +
+        ": expected rc=0 and '" +
+        expected_needle +
+        "', got rc=" +
+        rc.to_string() +
+        " out=" +
+        out,
+      )
+    }
+  }
+
+  // === Neg 1a (Astra exact repro): clean repo with .gitignore ignoring /spec/soundness_record.anchor.json ===
+  let repo_ign = tmp + "/repo_ignored"
+  init_git_repo(repo_ign)
+  @fs.write_string_to_file(
+    repo_ign + "/.gitignore",
+    "/spec/soundness_record.anchor.json\n",
+  ) catch {
+    _ => fail("write .gitignore")
+  }
+  assert_eq(
+    host_run_cmd(
+      ["git", "add", ".gitignore", "toolchain.lock"],
+      repo_ign,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  assert_eq(
+    host_run_cmd(
+      ["git", "commit", "-q", "-m", "base with gitignore"],
+      repo_ign,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  let (ign_pa, _, _, ign_rt, ign_env, ign_la, _) = make_repo_artifacts(
+    "ign", repo_ign,
+  )
+  assert_true(host_mkdir_p(repo_ign + "/spec"))
+  @fs.write_string_to_file(
+    repo_ign + "/spec/soundness_record.anchor.json",
+    ign_la.to_canonical_json(),
+  ) catch {
+    _ => fail("write ignored anchor A")
+  }
+  let (_, _, ign_dirty) = match
+    q07_cli_resolve_and_verify_git(repo_ign, "", None, true) {
+    Ok(v) => v
+    Err(e) => fail("expected clean status for gitignored anchor: " + e)
+  }
+  assert_eq(ign_dirty, 0)
+  check_reject(
+    "Neg1a link-release gitignored A/A --require-clean",
+    run_lr(repo_ign, ign_rt, ign_env, ign_pa, ign_pa, "", true),
+    "Q11-24/25[untracked-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg1a check-soundness-record gitignored A/A --require-clean",
+    run_csr(repo_ign, ign_pa, ign_pa, "", true),
+    "Q11-24/25[untracked-repo-soundness-anchor]",
+  )
+
+  // === Neg 1b: plain untracked (non-ignored) checkpoint file with matching bytes ===
+  let repo_untrk = tmp + "/repo_untracked"
+  init_git_repo(repo_untrk)
+  assert_eq(
+    host_run_cmd(["git", "add", "toolchain.lock"], repo_untrk, [], git_out, git_err),
+    0,
+  )
+  assert_eq(
+    host_run_cmd(
+      ["git", "commit", "-q", "-m", "base without anchor"],
+      repo_untrk,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  let (untrk_pa, _, _, untrk_rt, untrk_env, untrk_la, _) = make_repo_artifacts(
+    "untrk", repo_untrk,
+  )
+  assert_true(host_mkdir_p(repo_untrk + "/spec"))
+  @fs.write_string_to_file(
+    repo_untrk + "/spec/soundness_record.anchor.json",
+    untrk_la.to_canonical_json(),
+  ) catch {
+    _ => fail("write untracked anchor A")
+  }
+  check_reject(
+    "Neg1b link-release plain untracked A/A",
+    run_lr(repo_untrk, untrk_rt, untrk_env, untrk_pa, untrk_pa, "", false),
+    "Q11-24/25[untracked-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg1b check-soundness-record plain untracked A/A",
+    run_csr(repo_untrk, untrk_pa, untrk_pa, "", false),
+    "Q11-24/25[untracked-repo-soundness-anchor]",
+  )
+
+  // === Pos 1 & Neg 2: repo with committed tracked checkpoint B ===
+  let repo_trk = tmp + "/repo_tracked"
+  init_git_repo(repo_trk)
+  let dummy_tree = "1111111111111111111111111111111111111111"
+  let seed_l0 = @ev.SoundnessRecordLedger::empty()
+  let seed_la = seed_l0.append(
+    entry_id="SR-QUINT-1",
+    kind=@ev.Q,
+    backend="quint",
+    status=@ev.Open,
+    reviewer_model_family="openai-gpt",
+    summary="Open Quint fault (unused by T)",
+    tree_oid=dummy_tree,
+    created_at="2026-12-20T04:00:00Z",
+  ).unwrap()
+  let seed_lb = seed_la.append(
+    entry_id="SR-LEAN-2",
+    kind=@ev.Q,
+    backend="lean",
+    status=@ev.Open,
+    reviewer_model_family="anthropic-claude",
+    summary="Open Lean fault (used by T)",
+    tree_oid=dummy_tree,
+    created_at="2026-12-20T04:10:00Z",
+  ).unwrap()
+  let seed_lb_res = seed_lb.append(
+    entry_id="SR-LEAN-2-RES",
+    kind=@ev.Q,
+    backend="lean",
+    status=@ev.Resolved,
+    resolves_entry_id="SR-LEAN-2",
+    reviewer_model_family="google-gemini",
+    summary="Resolved Lean fault",
+    tree_oid=dummy_tree,
+    created_at="2026-12-20T04:20:00Z",
+  ).unwrap()
+  assert_true(host_mkdir_p(repo_trk + "/spec"))
+  @fs.write_string_to_file(
+    repo_trk + "/spec/soundness_record.anchor.json",
+    seed_lb.to_canonical_json(),
+  ) catch {
+    _ => fail("write committed anchor B")
+  }
+  assert_eq(
+    host_run_cmd(
+      ["git", "add", "toolchain.lock", "spec/soundness_record.anchor.json"],
+      repo_trk,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  assert_eq(
+    host_run_cmd(
+      ["git", "commit", "-q", "-m", "commit anchor B"],
+      repo_trk,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  let (_, trk_tree, trk_dirty) = match
+    q07_cli_resolve_and_verify_git(repo_trk, "", None, true) {
+    Ok(v) => v
+    Err(e) => fail("resolve tracked repo git: " + e)
+  }
+  assert_eq(trk_dirty, 0)
+  let trk_pa = tmp + "/trk_la.json"
+  let trk_pb = tmp + "/trk_lb.json"
+  let trk_pbres = tmp + "/trk_lb_res.json"
+  let trk_rt = tmp + "/trk_rt.json"
+  @fs.write_string_to_file(trk_pa, seed_la.to_canonical_json()) catch {
+    _ => fail("write trk la")
+  }
+  @fs.write_string_to_file(trk_pb, seed_lb.to_canonical_json()) catch {
+    _ => fail("write trk lb")
+  }
+  @fs.write_string_to_file(trk_pbres, seed_lb_res.to_canonical_json()) catch {
+    _ => fail("write trk lb_res")
+  }
+  let trk_rec_t = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=trk_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let trk_env = @ev.sha256_bytes_hex(@utf8.encode(trk_rec_t))
+  @fs.write_string_to_file(trk_rt, trk_rec_t) catch {
+    _ => fail("write trk rt")
+  }
+
+  // Pos 1: Committed tracked checkpoint B -> B/B_resolved PASSES unpinned, A/A REJECTED
+  check_pass(
+    "Pos1 link-release committed B/B_resolved",
+    run_lr(repo_trk, trk_rt, trk_env, trk_pb, trk_pbres, "", true),
+    "\"verdict\":\"passed\"",
+  )
+  check_pass(
+    "Pos1 check-soundness-record committed B/B_resolved",
+    run_csr(repo_trk, trk_pb, trk_pbres, "", true),
+    "\"ok\":true",
+  )
+  check_reject(
+    "Pos1 link-release committed rejects A/A",
+    run_lr(repo_trk, trk_rt, trk_env, trk_pa, trk_pa, "", true),
+    "Q11-24/25[prior-anchor-mismatch]",
+  )
+  check_reject(
+    "Pos1 check-soundness-record committed rejects A/A",
+    run_csr(repo_trk, trk_pa, trk_pa, "", true),
+    "Q11-24/25[prior-anchor-mismatch]",
+  )
+
+  // Neg 2a: Unstaged overwrite of tracked checkpoint B with A
+  @fs.write_string_to_file(
+    repo_trk + "/spec/soundness_record.anchor.json",
+    seed_la.to_canonical_json(),
+  ) catch {
+    _ => fail("overwrite tracked anchor with A")
+  }
+  check_reject(
+    "Neg2a link-release unstaged overwrite A/A",
+    run_lr(repo_trk, trk_rt, trk_env, trk_pa, trk_pa, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg2a check-soundness-record unstaged overwrite A/A",
+    run_csr(repo_trk, trk_pa, trk_pa, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+
+  // Neg 2b: Staged (git add, uncommitted) overwrite of tracked checkpoint B with A
+  assert_eq(
+    host_run_cmd(
+      ["git", "add", "spec/soundness_record.anchor.json"],
+      repo_trk,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  check_reject(
+    "Neg2b link-release staged overwrite A/A",
+    run_lr(repo_trk, trk_rt, trk_env, trk_pa, trk_pa, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg2b check-soundness-record staged overwrite A/A",
+    run_csr(repo_trk, trk_pa, trk_pa, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+
+  // Neg 2c: Deleted working file of tracked checkpoint B (unstaged rm)
+  assert_eq(
+    host_run_cmd(
+      ["git", "reset", "-q", "HEAD", "--", "spec/soundness_record.anchor.json"],
+      repo_trk,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  host_rm_rf(repo_trk + "/spec/soundness_record.anchor.json")
+  check_reject(
+    "Neg2c link-release deleted working anchor A/A",
+    run_lr(repo_trk, trk_rt, trk_env, trk_pa, trk_pa, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg2c check-soundness-record deleted working anchor A/A",
+    run_csr(repo_trk, trk_pa, trk_pa, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg2c link-release deleted working anchor B/B_resolved",
+    run_lr(repo_trk, trk_rt, trk_env, trk_pb, trk_pbres, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg2c check-soundness-record deleted working anchor B/B_resolved",
+    run_csr(repo_trk, trk_pb, trk_pbres, "", false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+
+  // Neg 2d: Staged deletion (git rm) of tracked checkpoint B even with --expected-prior-head
+  assert_eq(
+    host_run_cmd(
+      ["git", "rm", "-q", "spec/soundness_record.anchor.json"],
+      repo_trk,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  check_reject(
+    "Neg2d link-release staged git rm with explicit headA",
+    run_lr(repo_trk, trk_rt, trk_env, trk_pa, trk_pa, seed_la.head_sha256, false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Neg2d check-soundness-record staged git rm with explicit headA",
+    run_csr(repo_trk, trk_pa, trk_pa, seed_la.head_sha256, false),
+    "Q11-24/25[uncommitted-repo-soundness-anchor]",
+  )
+
+  // === Pos 2: clean repo with NO anchor in HEAD or on disk + explicit --expected-prior-head ===
+  let repo_none = tmp + "/repo_no_anchor"
+  init_git_repo(repo_none)
+  assert_eq(
+    host_run_cmd(["git", "add", "toolchain.lock"], repo_none, [], git_out, git_err),
+    0,
+  )
+  assert_eq(
+    host_run_cmd(
+      ["git", "commit", "-q", "-m", "base no anchor"],
+      repo_none,
+      [],
+      git_out,
+      git_err,
+    ),
+    0,
+  )
+  let (none_pa, _, _, none_rt, none_env, none_la, _) = make_repo_artifacts(
+    "none", repo_none,
+  )
+  check_reject(
+    "Pos2-neg link-release no anchor and no expected-prior-head",
+    run_lr(repo_none, none_rt, none_env, none_pa, none_pa, "", true),
+    "Q11-24/25[missing-repo-soundness-anchor]",
+  )
+  check_reject(
+    "Pos2-neg check-soundness-record no anchor and no expected-prior-head",
+    run_csr(repo_none, none_pa, none_pa, "", true),
+    "Q11-24/25[missing-repo-soundness-anchor]",
+  )
+  check_pass(
+    "Pos2 link-release no anchor with explicit --expected-prior-head",
+    run_lr(
+      repo_none,
+      none_rt,
+      none_env,
+      none_pa,
+      none_pa,
+      none_la.head_sha256,
+      true,
+    ),
+    "\"verdict\":\"passed\"",
+  )
+  check_pass(
+    "Pos2 check-soundness-record no anchor with explicit --expected-prior-head",
+    run_csr(repo_none, none_pa, none_pa, none_la.head_sha256, true),
+    "\"ok\":true",
+  )
+
+  host_rm_rf(tmp)
+  if !failures.is_empty() {
+    let sb = StringBuilder()
+    for f in failures {
+      sb.write_string(f)
+      sb.write_char('\n')
+    }
+    fail("W3-05 fu2 failures (" + failures.length().to_string() + "):\n" + sb.to_string())
+  }
+}
