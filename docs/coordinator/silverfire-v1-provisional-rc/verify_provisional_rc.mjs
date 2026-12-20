@@ -183,6 +183,14 @@ const FORBIDDEN_VERSION_HELP_TOKENS = new Set([
   "help",
 ]);
 
+const ANSI_RE = /\x1B\[[0-9;?]*[ -/]*[@-~]/g;
+const QUINT_TIMING_RE =
+  /\(\d+(?:\.\d+)?\s*(?:ms|s)\s+at\s+(?:\d+(?:\.\d+)?|Infinity)\s+traces\/second\)/g;
+
+function stripAnsi(s) {
+  return String(s || "").replace(ANSI_RE, "");
+}
+
 function cmdReferencesPath(cmd, inputPath) {
   return cmd.slice(1).includes(inputPath);
 }
@@ -190,6 +198,7 @@ function cmdReferencesPath(cmd, inputPath) {
 const INSTALLED_TOOL_POLICIES = {
   "moon-prove": {
     allowedExecutables: new Set(["moon"]),
+    approvedInputPath: "examples/silverfire-noncrypto/checksum.mbt",
     expectedVerdict: "proved",
     inputPathPattern: /\.mbt$/,
     outputMarker: /\b[1-9]\d*\s+goals?\s+proved\b/i,
@@ -198,6 +207,12 @@ const INSTALLED_TOOL_POLICIES = {
       const args = cmd.slice(1);
       if (!args.includes("prove")) {
         return { ok: false, reason: "moon-prove command must invoke 'prove' subcommand" };
+      }
+      if (!args.includes("--frozen") || !args.includes("--deny-warn")) {
+        return {
+          ok: false,
+          reason: "moon-prove command must include '--frozen' and '--deny-warn'",
+        };
       }
       if (cmdReferencesPath(cmd, inputPath)) {
         return { ok: true };
@@ -221,6 +236,7 @@ const INSTALLED_TOOL_POLICIES = {
   },
   quint: {
     allowedExecutables: new Set(["quint"]),
+    approvedInputPath: "libs/mars/spec/v1_scope_freeze.qnt",
     expectedVerdict: "passed",
     inputPathPattern: /\.qnt$/,
     outputMarker: /\[ok\]/i,
@@ -229,6 +245,12 @@ const INSTALLED_TOOL_POLICIES = {
       const args = cmd.slice(1);
       if (!args.some((t) => t === "run" || t === "verify" || t === "test")) {
         return { ok: false, reason: "quint command must invoke run/verify/test subcommand" };
+      }
+      const hasInv =
+        args.includes("--invariant=inv_all") ||
+        args.some((t, i) => t === "--invariant" && args[i + 1] === "inv_all");
+      if (!hasInv) {
+        return { ok: false, reason: "quint command must enforce '--invariant=inv_all'" };
       }
       if (!cmdReferencesPath(cmd, inputPath)) {
         return {
@@ -241,12 +263,14 @@ const INSTALLED_TOOL_POLICIES = {
   },
   lean4: {
     allowedExecutables: new Set(["elan", "lean"]),
+    approvedInputPath: "libs/mars/lean/V1ScopeFreezeProofs.lean",
     expectedVerdict: "proved",
     inputPathPattern: /\.lean$/,
     outputMarker: /number of imported modules:\s*[1-9]\d*/i,
     forbiddenOutput: /\bsorry\b|\berror:/i,
     validateCommand(cmd, inputPath) {
       const exeBase = path.posix.basename(cmd[0].replace(/\\/g, "/"));
+      const args = cmd.slice(1);
       if (exeBase === "elan") {
         if (cmd[1] !== "run" || !cmd.slice(2).includes("lean")) {
           return {
@@ -254,6 +278,12 @@ const INSTALLED_TOOL_POLICIES = {
             reason: "lean4 elan command must invoke 'elan run <toolchain> lean ...'",
           };
         }
+      }
+      if (!args.includes("-DwarningAsError=true") || args.includes("-DwarningAsError=false")) {
+        return { ok: false, reason: "lean4 command must enforce '-DwarningAsError=true'" };
+      }
+      if (!args.includes("--stats")) {
+        return { ok: false, reason: "lean4 command must include '--stats'" };
       }
       if (!cmdReferencesPath(cmd, inputPath)) {
         return {
@@ -266,6 +296,7 @@ const INSTALLED_TOOL_POLICIES = {
   },
   mars: {
     allowedExecutables: new Set(["mars1"]),
+    approvedInputPath: "examples/silverfire-noncrypto/obligations.mars",
     expectedVerdict: "passed",
     inputPathPattern: /\.mars$/,
     outputMarker: /\bdiagnostics=0\b.*\bstale_sources=0\b|\bstale_sources=0\b.*\bdiagnostics=0\b/,
@@ -281,11 +312,18 @@ const INSTALLED_TOOL_POLICIES = {
           reason: `mars command does not reference input_path '${inputPath}'`,
         };
       }
+      if (args.length !== 3) {
+        return {
+          ok: false,
+          reason: "mars command must contain only ['check', input_path, '--fresh']",
+        };
+      }
       return { ok: true };
     },
   },
   drwatt: {
     allowedExecutables: new Set(["drwatt"]),
+    approvedInputPath: "requirements.json",
     expectedVerdict: "passed",
     inputPathPattern: /(^|\/)requirements\.json$/,
     outputMarker: /Validated\s+[1-9]\d*\s+requirements\./,
@@ -310,14 +348,15 @@ const INSTALLED_TOOL_POLICIES = {
   },
   openspec: {
     allowedExecutables: new Set(["openspec"]),
+    approvedInputPath: "openspec/changes/silverfire-v1-0-0/proposal.md",
     expectedVerdict: "passed",
     inputPathPattern: /^openspec\/changes\/[^/]+\//,
     outputMarker: /Change\s+'[^']+'\s+is\s+valid/,
     forbiddenOutput: /\binvalid\b|\bfailed\b|\berror\b/i,
     validateCommand(cmd, inputPath) {
       const args = cmd.slice(1);
-      if (!args.includes("validate")) {
-        return { ok: false, reason: "openspec command must invoke 'validate'" };
+      if (!args.includes("validate") || !args.includes("--strict")) {
+        return { ok: false, reason: "openspec command must invoke 'validate ... --strict'" };
       }
       if (cmdReferencesPath(cmd, inputPath)) {
         return { ok: true };
@@ -334,41 +373,69 @@ const INSTALLED_TOOL_POLICIES = {
   },
   z3: {
     allowedExecutables: new Set(["z3"]),
+    approvedInputPath: "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
     expectedVerdict: "proved",
     inputPathPattern: /\.smt2$/,
     outputMarker: /\bunsat\b/,
     forbiddenOutput: /\bsat\b|\bunknown\b|\berror\b/i,
     validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
       if (!cmdReferencesPath(cmd, inputPath)) {
         return { ok: false, reason: `z3 command does not reference input_path '${inputPath}'` };
+      }
+      const inputCount = args.filter((t) => t === inputPath).length;
+      if (inputCount !== 1 || !args.every((t) => t === inputPath || t === "-smt2")) {
+        return {
+          ok: false,
+          reason: `z3 command contains unexpected arguments outside ['-smt2', '${inputPath}']`,
+        };
       }
       return { ok: true };
     },
   },
   cvc5: {
     allowedExecutables: new Set(["cvc5"]),
+    approvedInputPath: "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
     expectedVerdict: "proved",
     inputPathPattern: /\.smt2$/,
     outputMarker: /\bunsat\b/,
     forbiddenOutput: /\bsat\b|\bunknown\b|\berror\b/i,
     validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
       if (!cmdReferencesPath(cmd, inputPath)) {
         return { ok: false, reason: `cvc5 command does not reference input_path '${inputPath}'` };
+      }
+      const inputCount = args.filter((t) => t === inputPath).length;
+      const allowed = new Set([inputPath, "--lang", "smt2", "--lang=smt2"]);
+      if (inputCount !== 1 || !args.every((t) => allowed.has(t))) {
+        return {
+          ok: false,
+          reason: `cvc5 command contains unexpected arguments outside ['--lang', 'smt2', '${inputPath}']`,
+        };
       }
       return { ok: true };
     },
   },
   bitwuzla: {
     allowedExecutables: new Set(["bitwuzla"]),
+    approvedInputPath: "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2",
     expectedVerdict: "proved",
     inputPathPattern: /\.smt2$/,
     outputMarker: /\bunsat\b/,
     forbiddenOutput: /\bsat\b|\bunknown\b|\berror\b/i,
     validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
       if (!cmdReferencesPath(cmd, inputPath)) {
         return {
           ok: false,
           reason: `bitwuzla command does not reference input_path '${inputPath}'`,
+        };
+      }
+      const inputCount = args.filter((t) => t === inputPath).length;
+      if (inputCount !== 1 || !args.every((t) => t === inputPath || t === "--smt2")) {
+        return {
+          ok: false,
+          reason: `bitwuzla command contains unexpected arguments outside ['${inputPath}']`,
         };
       }
       return { ok: true };
@@ -376,13 +443,37 @@ const INSTALLED_TOOL_POLICIES = {
   },
   cbmc: {
     allowedExecutables: new Set(["cbmc"]),
+    approvedInputPath: "libs/crypto_jasmin/cbmc/cbmc_harness_noncrypto_checksum.c",
     expectedVerdict: "passed",
     inputPathPattern: /\.c$/,
     outputMarker: /VERIFICATION SUCCESSFUL/,
     forbiddenOutput: /VERIFICATION FAILED/i,
     validateCommand(cmd, inputPath) {
+      const args = cmd.slice(1);
       if (!cmdReferencesPath(cmd, inputPath)) {
         return { ok: false, reason: `cbmc command does not reference input_path '${inputPath}'` };
+      }
+      const requiredFlags = [
+        "--bounds-check",
+        "--pointer-check",
+        "--signed-overflow-check",
+        "--unwinding-assertions",
+      ];
+      const missingFlag = requiredFlags.find((f) => !args.includes(f));
+      if (missingFlag) {
+        return { ok: false, reason: `cbmc command missing required check flag '${missingFlag}'` };
+      }
+      const forbiddenWeak = new Set([
+        "--no-assertions",
+        "--no-bounds-check",
+        "--no-pointer-check",
+        "--no-signed-overflow-check",
+        "--no-unwinding-assertions",
+        "--unwind=0",
+      ]);
+      const weak = args.find((t, i) => forbiddenWeak.has(t) || (t === "--unwind" && args[i + 1] === "0"));
+      if (weak) {
+        return { ok: false, reason: `cbmc command contains forbidden weakening flag '${weak}'` };
       }
       return { ok: true };
     },
@@ -490,6 +581,454 @@ function buildToolEnv(extra = {}) {
     LC_ALL: "C",
     TZ: "UTC",
     ...extra,
+  };
+}
+
+function buildCleanToolEnv(extra = {}) {
+  const env = buildToolEnv({ NO_COLOR: "1", ...extra });
+  delete env.MOON_CC_WRAPPER;
+  delete env.T17_MARS_BIN;
+  delete env.T17_WARDEN_BIN;
+  delete env.SELUNE_MARS_BIN;
+  delete env.MARS_BIN;
+  delete env.SELUNE_WARDEN_BIN;
+  delete env.WARDEN_BIN;
+  return env;
+}
+
+const FORBIDDEN_DIRECT_REPLAY_FLAGS = new Set([
+  "-o",
+  "--out",
+  "--output",
+  "--out-itf",
+  "--save-trace",
+  "--write",
+  "--write-file",
+  "--target-dir",
+  "-in",
+]);
+
+const FORBIDDEN_DIRECT_REPLAY_FLAG_PREFIXES = [
+  "-o=",
+  "--out=",
+  "--output=",
+  "--out-itf=",
+  "--save-trace=",
+  "--write=",
+  "--write-file=",
+  "--target-dir=",
+];
+
+function createSharedToolCache() {
+  let scratchRoot = null;
+  const marsBins = new Map();
+  return {
+    ensureScratchRoot() {
+      if (!scratchRoot) {
+        scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-shared-"));
+      }
+      return scratchRoot;
+    },
+    marsBins,
+    cleanup() {
+      if (scratchRoot) {
+        fs.rmSync(scratchRoot, { recursive: true, force: true });
+        scratchRoot = null;
+      }
+      marsBins.clear();
+    },
+  };
+}
+
+function getOrBuildMars1(repoRoot, sharedCache) {
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  const head = gitRevParse(realRepoRoot, "HEAD");
+  const tree = gitRevParse(realRepoRoot, "HEAD^{tree}");
+  if (
+    !head ||
+    !HEX40_RE.test(head) ||
+    head === ZERO_HEX40 ||
+    !tree ||
+    !HEX40_RE.test(tree) ||
+    tree === ZERO_HEX40
+  ) {
+    throw new SetupError(
+      `Cannot build content-bound mars1 without valid non-zero HEAD (${String(
+        head
+      )}) and HEAD^{tree} (${String(tree)})`
+    );
+  }
+  const key = `${realRepoRoot}::${head}::${tree}`;
+  if (sharedCache && sharedCache.marsBins.has(key)) {
+    const cached = sharedCache.marsBins.get(key);
+    if (fs.existsSync(cached.bin) && sha256File(cached.bin) === cached.sha256) {
+      return cached;
+    }
+  }
+  const built = buildContentBoundToolBin({
+    repoRoot: realRepoRoot,
+    head,
+    tree,
+    name: "mars1",
+    modRelDir: "libs/mars",
+    pkgArg: "cmd",
+    relCandidates: ["hoskinson/agentic_mars/cmd/cmd.exe", "cmd/cmd.exe"],
+    scratchRoot: sharedCache.ensureScratchRoot(),
+  });
+  sharedCache.marsBins.set(key, built);
+  return built;
+}
+
+function matchesSubmittedExcerpt(toolId, policy, submittedExcerpt, liveCombinedRaw) {
+  if (typeof submittedExcerpt !== "string" || submittedExcerpt.trim().length === 0) {
+    return { ok: false, reason: "submitted output_excerpt is missing or empty" };
+  }
+  const liveClean = stripAnsi(liveCombinedRaw);
+  const liveLines = liveClean
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const excerptClean = stripAnsi(submittedExcerpt).trim();
+
+  if (toolId === "quint") {
+    const norm = (s) => s.replace(QUINT_TIMING_RE, "(<timing>)");
+    const normExcerpt = norm(excerptClean);
+    const normLines = liveLines.map(norm);
+    const matched = normLines.some(
+      (line) => line === normExcerpt || line.includes(normExcerpt)
+    );
+    return matched
+      ? { ok: true }
+      : {
+          ok: false,
+          reason: `submitted quint excerpt '${excerptClean}' not found in live output`,
+        };
+  }
+
+  if (toolId === "z3" || toolId === "cvc5" || toolId === "bitwuzla") {
+    const exactSmt = liveLines.some((line) => line === excerptClean);
+    return exactSmt
+      ? { ok: true }
+      : {
+          ok: false,
+          reason: `submitted ${toolId} output_excerpt '${excerptClean}' did not match an exact live output line`,
+        };
+  }
+
+  const directMatch = liveLines.some(
+    (line) => line === excerptClean || line.includes(excerptClean)
+  );
+  if (directMatch) {
+    return { ok: true };
+  }
+
+  const sep = toolId === "cbmc" ? " | " : toolId === "lean4" ? "; " : null;
+  if (sep && excerptClean.includes(sep)) {
+    const segments = excerptClean.split(sep).map((s) => s.trim());
+    if (segments.length >= 2 && segments.every((s) => s.length > 0)) {
+      const missing = segments.filter(
+        (seg) => !liveLines.some((line) => line === seg || line.includes(seg))
+      );
+      if (missing.length === 0 && segments.some((seg) => policy.outputMarker.test(seg))) {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        reason: `submitted ${toolId} excerpt segment(s) missing from live output: ${missing
+          .map((s) => `'${s}'`)
+          .join(", ")}`,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    reason: `submitted output_excerpt '${excerptClean}' not found verbatim in live ${toolId} output`,
+  };
+}
+
+function findEnclosingMoonModDir(realRepoRoot, fileAbs) {
+  let cur = path.dirname(fileAbs);
+  while (cur === realRepoRoot || cur.startsWith(realRepoRoot + path.sep)) {
+    if (fs.existsSync(path.join(cur, "moon.mod"))) {
+      return cur;
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return null;
+}
+
+function validateReadOnlyDirectArgs(toolId, args, realRepoRoot) {
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i];
+    if (
+      FORBIDDEN_DIRECT_REPLAY_FLAGS.has(tok) ||
+      FORBIDDEN_DIRECT_REPLAY_FLAG_PREFIXES.some((p) => tok.startsWith(p))
+    ) {
+      return { ok: false, reason: `forbidden replay flag '${tok}' in ${toolId} command` };
+    }
+    if (path.isAbsolute(tok) || tok.includes("\\")) {
+      return {
+        ok: false,
+        reason: `absolute or backslash path '${tok}' forbidden in direct ${toolId} replay`,
+      };
+    }
+    if (tok.split("/").includes("..")) {
+      return { ok: false, reason: `parent traversal '${tok}' forbidden in ${toolId} replay` };
+    }
+    if (toolId === "quint") {
+      if (tok === "--max-samples=0" || tok === "--max-steps=0") {
+        return { ok: false, reason: `degenerate quint parameter '${tok}' forbidden` };
+      }
+      if ((tok === "--max-samples" || tok === "--max-steps") && args[i + 1] === "0") {
+        return { ok: false, reason: `degenerate quint parameter '${tok} 0' forbidden` };
+      }
+    }
+    if (toolId === "drwatt" && tok === "--root") {
+      const rootArg = args[i + 1];
+      if (!rootArg) {
+        return { ok: false, reason: "drwatt --root missing target argument" };
+      }
+      const resolved = path.resolve(realRepoRoot, rootArg);
+      if (resolved !== realRepoRoot && !resolved.startsWith(realRepoRoot + path.sep)) {
+        return { ok: false, reason: `drwatt --root '${rootArg}' escapes repository root` };
+      }
+    }
+  }
+  return { ok: true };
+}
+
+function replayInstalledToolRecord({
+  toolId,
+  policy,
+  record,
+  repoRoot,
+  inputAbsInRepo,
+  targetInputAbs,
+  inputOverridden,
+  sharedCache,
+}) {
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  const cleanEnv = buildCleanToolEnv();
+  const startedAt = Date.now();
+  let res = null;
+  let extraError = null;
+
+  if (toolId === "moon-prove") {
+    const modDirAbs = findEnclosingMoonModDir(realRepoRoot, inputAbsInRepo);
+    if (!modDirAbs) {
+      return {
+        ok: false,
+        exitCode: -1,
+        durationMs: Date.now() - startedAt,
+        problems: [`no moon.mod encloses '${record.input_path}' inside repository`],
+        snippet: "",
+      };
+    }
+    const relFileInMod = path.relative(modDirAbs, inputAbsInRepo).replace(/\\/g, "/");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-replay-moon-"));
+    try {
+      const tmpModDir = path.join(tmpDir, "mod");
+      const tmpTargetDir = path.join(tmpDir, "target");
+      fs.cpSync(modDirAbs, tmpModDir, {
+        recursive: true,
+        filter: (src) => {
+          const base = path.basename(src);
+          return base !== "_build" && base !== ".mooncakes";
+        },
+      });
+      if (inputOverridden) {
+        fs.copyFileSync(targetInputAbs, path.join(tmpModDir, relFileInMod));
+      }
+      res = runCmd(
+        "moon",
+        [
+          "prove",
+          "--frozen",
+          "--deny-warn",
+          "--jobs",
+          "4",
+          "--target-dir",
+          tmpTargetDir,
+          relFileInMod,
+        ],
+        { cwd: tmpModDir, env: cleanEnv, timeoutMs: 300000 }
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  } else if (toolId === "lean4") {
+    const expectedToolchain = "leanprover/lean4:v4.36.0";
+    if (
+      record.command[0] === "elan" &&
+      record.command[1] === "run" &&
+      record.command[2] !== expectedToolchain
+    ) {
+      return {
+        ok: false,
+        exitCode: -1,
+        durationMs: Date.now() - startedAt,
+        problems: [
+          `lean4 elan toolchain '${String(
+            record.command[2]
+          )}' does not match pinned '${expectedToolchain}'`,
+        ],
+        snippet: "",
+      };
+    }
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-replay-lean-"));
+    try {
+      const leanEnv = { ...cleanEnv };
+      delete leanEnv.LEAN_PATH;
+      const leanSrc = fs.readFileSync(targetInputAbs, "utf8");
+      if (/^\s*import\s+MarsAudit\b/m.test(leanSrc)) {
+        const marsAuditAbs = path.join(realRepoRoot, "libs", "mars", "lean", "MarsAudit.lean");
+        const marsAuditOlean = path.join(tmpDir, "MarsAudit.olean");
+        const preRes = runCmd(
+          "elan",
+          [
+            "run",
+            expectedToolchain,
+            "lean",
+            "-DwarningAsError=true",
+            "-o",
+            marsAuditOlean,
+            marsAuditAbs,
+          ],
+          { cwd: realRepoRoot, env: leanEnv, timeoutMs: 300000 }
+        );
+        if (preRes.status !== 0) {
+          return {
+            ok: false,
+            exitCode: preRes.status,
+            durationMs: Date.now() - startedAt,
+            problems: [
+              `failed to precompile libs/mars/lean/MarsAudit.lean (rc=${preRes.status})`,
+            ],
+            snippet: stripAnsi(`${preRes.stdout}\n${preRes.stderr}`).trim().slice(0, 240),
+          };
+        }
+        leanEnv.LEAN_PATH = tmpDir;
+      }
+      const tmpOlean = path.join(
+        tmpDir,
+        `${path.basename(record.input_path, ".lean")}.olean`
+      );
+      res = runCmd(
+        "elan",
+        [
+          "run",
+          expectedToolchain,
+          "lean",
+          "-DwarningAsError=true",
+          "--stats",
+          "-o",
+          tmpOlean,
+          targetInputAbs,
+        ],
+        { cwd: realRepoRoot, env: leanEnv, timeoutMs: 300000 }
+      );
+      if (
+        res.status === 0 &&
+        (!fs.existsSync(tmpOlean) || fs.statSync(tmpOlean).size === 0)
+      ) {
+        extraError = "lean4 exited 0 without emitting a non-empty .olean artifact";
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  } else if (toolId === "mars") {
+    const rawArgs = record.command.slice(1);
+    const argCheck = validateReadOnlyDirectArgs(toolId, rawArgs, realRepoRoot);
+    if (!argCheck.ok) {
+      return {
+        ok: false,
+        exitCode: -1,
+        durationMs: Date.now() - startedAt,
+        problems: [argCheck.reason],
+        snippet: "",
+      };
+    }
+    const marsResolved = getOrBuildMars1(realRepoRoot, sharedCache);
+    const replayArgs = inputOverridden
+      ? rawArgs.map((tok) => (tok === record.input_path ? targetInputAbs : tok))
+      : rawArgs;
+    res = runCmd(marsResolved.bin, replayArgs, {
+      cwd: realRepoRoot,
+      env: cleanEnv,
+      timeoutMs: 300000,
+    });
+  } else {
+    const rawArgs = record.command.slice(1);
+    const argCheck = validateReadOnlyDirectArgs(toolId, rawArgs, realRepoRoot);
+    if (!argCheck.ok) {
+      return {
+        ok: false,
+        exitCode: -1,
+        durationMs: Date.now() - startedAt,
+        problems: [argCheck.reason],
+        snippet: "",
+      };
+    }
+    const replayArgs = inputOverridden
+      ? rawArgs.map((tok) => (tok === record.input_path ? targetInputAbs : tok))
+      : rawArgs;
+    res = runCmd(record.executable, replayArgs, {
+      cwd: realRepoRoot,
+      env: cleanEnv,
+      timeoutMs: 300000,
+    });
+  }
+
+  const durationMs = Date.now() - startedAt;
+  const combinedRaw = `${res.stdout}\n${res.stderr}`;
+  const combinedClean = stripAnsi(combinedRaw);
+  const problems = [];
+
+  if (res.status !== 0) {
+    problems.push(`live exit_code=${res.status} (expected 0)`);
+  }
+  if (Number.isInteger(record.exit_code) && res.status !== record.exit_code) {
+    problems.push(`live exit_code=${res.status} != recorded exit_code=${record.exit_code}`);
+  }
+  if (extraError) {
+    problems.push(extraError);
+  }
+  if (!policy.outputMarker.test(combinedClean)) {
+    problems.push(`live output missing required positive marker ${String(policy.outputMarker)}`);
+  }
+  if (policy.forbiddenOutput && policy.forbiddenOutput.test(combinedClean)) {
+    const match = policy.forbiddenOutput.exec(combinedClean);
+    problems.push(
+      `live output matched forbidden marker '${match ? match[0] : String(policy.forbiddenOutput)}'`
+    );
+  }
+  const excerptCheck = matchesSubmittedExcerpt(
+    toolId,
+    policy,
+    record.output_excerpt,
+    combinedRaw
+  );
+  if (!excerptCheck.ok) {
+    problems.push(excerptCheck.reason);
+  }
+
+  const snippet = combinedClean
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(" | ")
+    .slice(0, 240);
+
+  return {
+    ok: problems.length === 0,
+    exitCode: res.status,
+    durationMs,
+    problems,
+    snippet,
   };
 }
 
@@ -1704,9 +2243,26 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
               );
             }
 
-            // 3) Input path & live input SHA-256 binding
+            // 3) Input path, checker-owned approvedInputPath pin & live input SHA-256 binding
             const policy = toolId ? INSTALLED_TOOL_POLICIES[toolId] : null;
+            if (
+              policy &&
+              policy.approvedInputPath &&
+              record.input_path !== policy.approvedInputPath
+            ) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT",
+                `Evidence record '${entry.evidence_ref}' input_path '${String(
+                  record.input_path
+                )}' is not the checker-approved input '${policy.approvedInputPath}' for '${toolId}'`,
+                `${loc}.evidence_ref.input_path`
+              );
+            }
             const inputCheck = verifyRepoEvidenceFile(repoRoot, record.input_path);
+            let inputIsTrackedFile = false;
+            let targetInputPath = null;
+            let inputOverridden = false;
             if (!inputCheck.ok) {
               addDefect(
                 defects,
@@ -1730,6 +2286,8 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
                   `Evidence record '${entry.evidence_ref}' input_path '${record.input_path}' is not git-tracked in repository`,
                   `${loc}.evidence_ref.input_path`
                 );
+              } else {
+                inputIsTrackedFile = true;
               }
               if (policy && policy.inputPathPattern && !policy.inputPathPattern.test(record.input_path)) {
                 addDefect(
@@ -1739,7 +2297,17 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
                   `${loc}.evidence_ref.input_path`
                 );
               }
-              const liveInputSha = sha256File(inputCheck.resolved);
+              // Internal-only selftest input overlay (never exposed via CLI/env)
+              if (
+                opts._selftestInputOverrides instanceof Map &&
+                opts._selftestInputOverrides.has(record.input_path)
+              ) {
+                targetInputPath = opts._selftestInputOverrides.get(record.input_path);
+                inputOverridden = true;
+              } else {
+                targetInputPath = inputCheck.resolved;
+              }
+              const liveInputSha = sha256File(targetInputPath);
               if (
                 typeof record.input_sha256 !== "string" ||
                 !HEX64_RE.test(record.input_sha256) ||
@@ -1757,6 +2325,8 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
             }
 
             // 4) Executable allowlist & real non-version command binding
+            let exeAllowlisted = false;
+            let commandValid = false;
             if (policy) {
               const exeValid =
                 typeof record.executable === "string" &&
@@ -1764,6 +2334,7 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
                 !record.executable.includes("/") &&
                 !record.executable.includes("\\") &&
                 policy.allowedExecutables.has(record.executable);
+              exeAllowlisted = exeValid;
               if (!exeValid) {
                 addDefect(
                   defects,
@@ -1787,7 +2358,9 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
                 );
               } else {
                 const cmdExeBase = path.posix.basename(record.command[0].replace(/\\/g, "/"));
+                let cmdMatchesExe = true;
                 if (typeof record.executable === "string" && cmdExeBase !== record.executable) {
+                  cmdMatchesExe = false;
                   addDefect(
                     defects,
                     "T17_INSTALLED_EVIDENCE_COMMAND_INVALID",
@@ -1814,6 +2387,8 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
                       `Evidence record '${entry.evidence_ref}' command invalid: ${cmdCheck.reason}`,
                       `${loc}.evidence_ref.command`
                     );
+                  } else if (cmdMatchesExe) {
+                    commandValid = true;
                   }
                 }
               }
@@ -1899,6 +2474,48 @@ function validateManifest(manifest, repoRoot, defects, opts = {}) {
             }
             checkCreditFieldsRecursive(record, `${loc}.evidence_record`, defects);
             checkOutcomeVocabularyRecursive(record, `${loc}.evidence_record`, defects);
+
+            // 6) Layer 2 — Independent live tool replay (always active on --verify;
+            // never disableable via CLI flags or env vars; still runs even when
+            // Layer 1 emitted T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT).
+            if (
+              opts._skipLiveToolReplay !== true &&
+              policy &&
+              inputIsTrackedFile &&
+              exeAllowlisted &&
+              commandValid
+            ) {
+              const replayRes = replayInstalledToolRecord({
+                toolId,
+                policy,
+                record,
+                repoRoot,
+                inputAbsInRepo: inputCheck.resolved,
+                targetInputAbs: targetInputPath,
+                inputOverridden,
+                sharedCache: opts._sharedToolCache,
+              });
+              if (Array.isArray(opts._liveReplayResults)) {
+                opts._liveReplayResults.push({
+                  tool: toolId,
+                  input_path: record.input_path,
+                  exit_code: replayRes.exitCode,
+                  duration_ms: replayRes.durationMs,
+                  ok: replayRes.ok,
+                  verdict: replayRes.ok ? policy.expectedVerdict : "failed",
+                });
+              }
+              if (!replayRes.ok) {
+                addDefect(
+                  defects,
+                  "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
+                  `Live replay of installed tool '${toolId}' on '${record.input_path}' disagreed with submitted record '${entry.evidence_ref}': ${replayRes.problems.join(
+                    "; "
+                  )}${replayRes.snippet ? ` (live_output='${replayRes.snippet}')` : ""}`,
+                  `${loc}.evidence_ref.live_replay`
+                );
+              }
+            }
           }
         }
       }
@@ -2643,200 +3260,226 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
   checkOutcomeVocabularyRecursive(receipt, "receipt", defects);
 }
 
-function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
+function verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts = {}) {
   const defects = [];
   let approvedBaseValid = false;
   let approvedTree = null;
+  const ownSharedCache =
+    !opts._sharedToolCache && opts._skipLiveToolReplay !== true
+      ? createSharedToolCache()
+      : null;
+  const sharedToolCache = opts._sharedToolCache || ownSharedCache;
+  const liveReplayResults = [];
 
-  const rawApprovedBase =
-    typeof opts.approvedBase === "string" ? opts.approvedBase.trim() : opts.approvedBase;
-  if (rawApprovedBase === null || rawApprovedBase === undefined || rawApprovedBase === "") {
-    addDefect(
-      defects,
-      "T17_APPROVED_BASE_REQUIRED",
-      "--approved-base <40-hex-commit> is required for authoritative verification",
-      "--approved-base"
-    );
-  } else if (
-    typeof rawApprovedBase !== "string" ||
-    !HEX40_RE.test(rawApprovedBase) ||
-    rawApprovedBase === ZERO_HEX40
-  ) {
-    addDefect(
-      defects,
-      "T17_APPROVED_BASE_INVALID",
-      `approvedBase must be a non-zero 40-hex commit SHA, got '${String(rawApprovedBase)}'`,
-      "--approved-base"
-    );
-  } else {
-    const resolvedApproved = gitRevParse(repoRoot, `${rawApprovedBase}^{commit}`);
-    if (resolvedApproved !== rawApprovedBase || !gitIsAncestor(repoRoot, rawApprovedBase)) {
+  try {
+    const rawApprovedBase =
+      typeof opts.approvedBase === "string" ? opts.approvedBase.trim() : opts.approvedBase;
+    if (rawApprovedBase === null || rawApprovedBase === undefined || rawApprovedBase === "") {
+      addDefect(
+        defects,
+        "T17_APPROVED_BASE_REQUIRED",
+        "--approved-base <40-hex-commit> is required for authoritative verification",
+        "--approved-base"
+      );
+    } else if (
+      typeof rawApprovedBase !== "string" ||
+      !HEX40_RE.test(rawApprovedBase) ||
+      rawApprovedBase === ZERO_HEX40
+    ) {
       addDefect(
         defects,
         "T17_APPROVED_BASE_INVALID",
-        `approvedBase '${rawApprovedBase}' is not a real ancestor commit of HEAD`,
+        `approvedBase must be a non-zero 40-hex commit SHA, got '${String(rawApprovedBase)}'`,
         "--approved-base"
       );
     } else {
-      approvedBaseValid = true;
-      approvedTree = gitRevParse(repoRoot, `${rawApprovedBase}^{tree}`);
-      if (!approvedTree || !HEX40_RE.test(approvedTree) || approvedTree === ZERO_HEX40) {
+      const resolvedApproved = gitRevParse(repoRoot, `${rawApprovedBase}^{commit}`);
+      if (resolvedApproved !== rawApprovedBase || !gitIsAncestor(repoRoot, rawApprovedBase)) {
         addDefect(
           defects,
           "T17_APPROVED_BASE_INVALID",
-          `Could not resolve live non-zero tree OID for approvedBase '${rawApprovedBase}'`,
+          `approvedBase '${rawApprovedBase}' is not a real ancestor commit of HEAD`,
           "--approved-base"
         );
-        approvedTree = null;
-        approvedBaseValid = false;
+      } else {
+        approvedBaseValid = true;
+        approvedTree = gitRevParse(repoRoot, `${rawApprovedBase}^{tree}`);
+        if (!approvedTree || !HEX40_RE.test(approvedTree) || approvedTree === ZERO_HEX40) {
+          addDefect(
+            defects,
+            "T17_APPROVED_BASE_INVALID",
+            `Could not resolve live non-zero tree OID for approvedBase '${rawApprovedBase}'`,
+            "--approved-base"
+          );
+          approvedTree = null;
+          approvedBaseValid = false;
+        }
       }
     }
-  }
 
-  const gpRunId = readCommittedGameplanRunId(repoRoot);
-  const committedRunId = gpRunId.ok ? gpRunId.runId : null;
-  const rawApprovedRunId =
-    typeof opts.approvedRunId === "string" ? opts.approvedRunId.trim() : opts.approvedRunId;
-  if (rawApprovedRunId === null || rawApprovedRunId === undefined || rawApprovedRunId === "") {
-    addDefect(
-      defects,
-      "T17_APPROVED_RUN_ID_REQUIRED",
-      "--approved-run-id <run_id> is required for authoritative verification",
-      "--approved-run-id"
-    );
-  } else if (typeof rawApprovedRunId !== "string") {
-    addDefect(
-      defects,
-      "T17_APPROVED_RUN_ID_INVALID",
-      `approvedRunId must be a non-empty string, got '${String(rawApprovedRunId)}'`,
-      "--approved-run-id"
-    );
-  } else if (!gpRunId.ok) {
-    addDefect(
-      defects,
-      "T17_APPROVED_RUN_ID_INVALID",
-      gpRunId.reason,
-      GAMEPLAN_REL_PATH
-    );
-  } else if (rawApprovedRunId !== committedRunId) {
-    addDefect(
-      defects,
-      "T17_APPROVED_RUN_ID_INVALID",
-      `--approved-run-id '${rawApprovedRunId}' disagrees with committed ${GAMEPLAN_REL_PATH} run_id '${committedRunId}'`,
-      "--approved-run-id"
-    );
-  }
-
-  const effectiveOpts = {
-    ...opts,
-    approvedBase: approvedBaseValid ? rawApprovedBase : null,
-    approvedBaseValid,
-    approvedTree,
-    approvedRunId:
-      typeof rawApprovedRunId === "string" && rawApprovedRunId.length > 0
-        ? rawApprovedRunId
-        : null,
-    committedRunId,
-  };
-
-  if (!fs.existsSync(manifestPath)) {
-    addDefect(
-      defects,
-      "T17_MANIFEST_MISSING",
-      `Manifest file not found: ${manifestPath}`,
-      manifestPath
-    );
-  }
-  if (!fs.existsSync(receiptPath)) {
-    addDefect(
-      defects,
-      "T17_RECEIPT_MISSING",
-      `Gate verification receipt file not found: ${receiptPath}`,
-      receiptPath
-    );
-  }
-  if (
-    defects.some(
-      (d) => d.code === "T17_MANIFEST_MISSING" || d.code === "T17_RECEIPT_MISSING"
-    )
-  ) {
-    return { ok: false, defects, manifest: null, receipt: null, manifestSha256: null };
-  }
-
-  let manifest = undefined;
-  let manifestParsed = false;
-  let receipt = undefined;
-  let receiptParsed = false;
-  let manifestSha256 = null;
-
-  try {
-    manifestSha256 = sha256File(manifestPath);
-    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    manifestParsed = true;
-  } catch (err) {
-    addDefect(
-      defects,
-      "T17_MANIFEST_INVALID_JSON",
-      `Failed to parse manifest JSON: ${err.message}`,
-      manifestPath
-    );
-  }
-  try {
-    receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
-    receiptParsed = true;
-  } catch (err) {
-    addDefect(
-      defects,
-      "T17_RECEIPT_INVALID_JSON",
-      `Failed to parse receipt JSON: ${err.message}`,
-      receiptPath
-    );
-  }
-
-  if (manifestParsed) {
-    if (!isPlainObject(manifest)) {
+    const gpRunId = readCommittedGameplanRunId(repoRoot);
+    const committedRunId = gpRunId.ok ? gpRunId.runId : null;
+    const rawApprovedRunId =
+      typeof opts.approvedRunId === "string" ? opts.approvedRunId.trim() : opts.approvedRunId;
+    if (rawApprovedRunId === null || rawApprovedRunId === undefined || rawApprovedRunId === "") {
       addDefect(
         defects,
-        "T17_MANIFEST_NOT_OBJECT",
-        `provisional-rc-manifest.json must be a JSON object (got ${
-          manifest === null ? "null" : Array.isArray(manifest) ? "array" : typeof manifest
-        })`,
-        "manifest"
+        "T17_APPROVED_RUN_ID_REQUIRED",
+        "--approved-run-id <run_id> is required for authoritative verification",
+        "--approved-run-id"
       );
-    } else {
-      validateManifest(manifest, repoRoot, defects, effectiveOpts);
-    }
-  }
-
-  if (receiptParsed) {
-    if (!isPlainObject(receipt)) {
+    } else if (typeof rawApprovedRunId !== "string") {
       addDefect(
         defects,
-        "T17_RECEIPT_NOT_OBJECT",
-        `gate-verification-receipt.json must be a JSON object (got ${
-          receipt === null ? "null" : Array.isArray(receipt) ? "array" : typeof receipt
-        })`,
-        "receipt"
+        "T17_APPROVED_RUN_ID_INVALID",
+        `approvedRunId must be a non-empty string, got '${String(rawApprovedRunId)}'`,
+        "--approved-run-id"
       );
-    } else {
-      validateReceipt(
-        receipt,
-        manifestParsed && isPlainObject(manifest) ? manifest : null,
-        manifestSha256,
-        repoRoot,
+    } else if (!gpRunId.ok) {
+      addDefect(
         defects,
-        effectiveOpts
+        "T17_APPROVED_RUN_ID_INVALID",
+        gpRunId.reason,
+        GAMEPLAN_REL_PATH
+      );
+    } else if (rawApprovedRunId !== committedRunId) {
+      addDefect(
+        defects,
+        "T17_APPROVED_RUN_ID_INVALID",
+        `--approved-run-id '${rawApprovedRunId}' disagrees with committed ${GAMEPLAN_REL_PATH} run_id '${committedRunId}'`,
+        "--approved-run-id"
       );
     }
-  }
 
-  return {
-    ok: defects.length === 0,
-    defects,
-    manifest: manifestParsed ? manifest : null,
-    receipt: receiptParsed ? receipt : null,
-    manifestSha256,
-  };
+    const effectiveOpts = {
+      ...opts,
+      approvedBase: approvedBaseValid ? rawApprovedBase : null,
+      approvedBaseValid,
+      approvedTree,
+      approvedRunId:
+        typeof rawApprovedRunId === "string" && rawApprovedRunId.length > 0
+          ? rawApprovedRunId
+          : null,
+      committedRunId,
+      _sharedToolCache: sharedToolCache,
+      _liveReplayResults: liveReplayResults,
+    };
+
+    if (!fs.existsSync(manifestPath)) {
+      addDefect(
+        defects,
+        "T17_MANIFEST_MISSING",
+        `Manifest file not found: ${manifestPath}`,
+        manifestPath
+      );
+    }
+    if (!fs.existsSync(receiptPath)) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_MISSING",
+        `Gate verification receipt file not found: ${receiptPath}`,
+        receiptPath
+      );
+    }
+    if (
+      defects.some(
+        (d) => d.code === "T17_MANIFEST_MISSING" || d.code === "T17_RECEIPT_MISSING"
+      )
+    ) {
+      return {
+        ok: false,
+        defects,
+        manifest: null,
+        receipt: null,
+        manifestSha256: null,
+        liveToolReplays: liveReplayResults,
+      };
+    }
+
+    let manifest = undefined;
+    let manifestParsed = false;
+    let receipt = undefined;
+    let receiptParsed = false;
+    let manifestSha256 = null;
+
+    try {
+      manifestSha256 = sha256File(manifestPath);
+      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      manifestParsed = true;
+    } catch (err) {
+      addDefect(
+        defects,
+        "T17_MANIFEST_INVALID_JSON",
+        `Failed to parse manifest JSON: ${err.message}`,
+        manifestPath
+      );
+    }
+    try {
+      receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+      receiptParsed = true;
+    } catch (err) {
+      addDefect(
+        defects,
+        "T17_RECEIPT_INVALID_JSON",
+        `Failed to parse receipt JSON: ${err.message}`,
+        receiptPath
+      );
+    }
+
+    if (manifestParsed) {
+      if (!isPlainObject(manifest)) {
+        addDefect(
+          defects,
+          "T17_MANIFEST_NOT_OBJECT",
+          `provisional-rc-manifest.json must be a JSON object (got ${
+            manifest === null ? "null" : Array.isArray(manifest) ? "array" : typeof manifest
+          })`,
+          "manifest"
+        );
+      } else {
+        validateManifest(manifest, repoRoot, defects, effectiveOpts);
+      }
+    }
+
+    if (receiptParsed) {
+      if (!isPlainObject(receipt)) {
+        addDefect(
+          defects,
+          "T17_RECEIPT_NOT_OBJECT",
+          `gate-verification-receipt.json must be a JSON object (got ${
+            receipt === null ? "null" : Array.isArray(receipt) ? "array" : typeof receipt
+          })`,
+          "receipt"
+        );
+      } else {
+        validateReceipt(
+          receipt,
+          manifestParsed && isPlainObject(manifest) ? manifest : null,
+          manifestSha256,
+          repoRoot,
+          defects,
+          effectiveOpts
+        );
+      }
+    }
+
+    return {
+      ok: defects.length === 0,
+      defects,
+      manifest: manifestParsed ? manifest : null,
+      receipt: receiptParsed ? receipt : null,
+      manifestSha256,
+      liveToolReplays: liveReplayResults,
+    };
+  } finally {
+    if (ownSharedCache) {
+      ownSharedCache.cleanup();
+    }
+  }
+}
+
+function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
+  return verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts);
 }
 
 function buildContentBoundToolBin({
@@ -2985,7 +3628,7 @@ function buildContentBoundToolBin({
   };
 }
 
-function runLiveTools(repoRoot) {
+function runLiveTools(repoRoot, opts = {}) {
   const defects = [];
   const results = {};
   const head = gitRevParse(repoRoot, "HEAD");
@@ -2999,29 +3642,25 @@ function runLiveTools(repoRoot) {
   const scratchRoot = fs.mkdtempSync(
     path.join(os.tmpdir(), `sf-t17-live-${head.slice(0, 8)}-${tree.slice(0, 8)}-`)
   );
-  const env = buildToolEnv();
-  delete env.T17_MARS_BIN;
-  delete env.T17_WARDEN_BIN;
-  delete env.SELUNE_MARS_BIN;
-  delete env.MARS_BIN;
-  delete env.SELUNE_WARDEN_BIN;
-  delete env.WARDEN_BIN;
+  const env = buildCleanToolEnv();
 
   try {
-    // 1. Build content-and-tree-bound native libs/mars binary strictly with --frozen --deny-warn --release
-    const marsResolved = buildContentBoundToolBin({
-      repoRoot,
-      head,
-      tree,
-      name: "mars1",
-      modRelDir: "libs/mars",
-      pkgArg: "cmd",
-      relCandidates: [
-        "hoskinson/agentic_mars/cmd/cmd.exe",
-        "cmd/cmd.exe",
-      ],
-      scratchRoot,
-    });
+    // 1. Build (or reuse verified in-process content-bound) native libs/mars binary strictly with --frozen --deny-warn --release
+    const marsResolved = opts._sharedToolCache
+      ? getOrBuildMars1(repoRoot, opts._sharedToolCache)
+      : buildContentBoundToolBin({
+          repoRoot,
+          head,
+          tree,
+          name: "mars1",
+          modRelDir: "libs/mars",
+          pkgArg: "cmd",
+          relCandidates: [
+            "hoskinson/agentic_mars/cmd/cmd.exe",
+            "cmd/cmd.exe",
+          ],
+          scratchRoot,
+        });
 
     results.mars_fresh_checks = {};
     for (const ledger of ACTIVE_MARS_LEDGERS) {
@@ -3187,9 +3826,12 @@ function runMutatedCase({
   mutate,
   expectedCode = null,
   expectedCodes = null,
+  forbiddenCodes = null,
   expectPass = false,
   approvedBase = null,
   approvedRunId = null,
+  skipLiveToolReplay = true,
+  sharedToolCache = null,
 }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-neg-"));
   try {
@@ -3199,10 +3841,14 @@ function runMutatedCase({
     let effectiveApprovedBase = approvedBase;
     let effectiveApprovedRunId = approvedRunId;
     const selftestEvidenceOverrides = new Map();
+    const selftestInputOverrides = new Map();
     const override = mutate(manifestObj, receiptObj, {
       tmpDir,
       overrideEvidenceFile(relPath, absPath) {
         selftestEvidenceOverrides.set(relPath, absPath);
+      },
+      overrideInputFile(relPath, absPath) {
+        selftestInputOverrides.set(relPath, absPath);
       },
     });
     if (override && typeof override === "object") {
@@ -3229,11 +3875,15 @@ function runMutatedCase({
     }
     fs.writeFileSync(tmpReceipt, JSON.stringify(receiptObj, null, 2) + "\n", "utf8");
 
-    const res = validateBundleFiles(repoRoot, tmpManifest, tmpReceipt, {
+    const res = verifyProvisionalRc(repoRoot, tmpManifest, tmpReceipt, {
       approvedBase: effectiveApprovedBase,
       approvedRunId: effectiveApprovedRunId,
+      _skipLiveToolReplay: skipLiveToolReplay === true,
+      _sharedToolCache: sharedToolCache,
       _selftestEvidenceOverrides:
         selftestEvidenceOverrides.size > 0 ? selftestEvidenceOverrides : null,
+      _selftestInputOverrides:
+        selftestInputOverrides.size > 0 ? selftestInputOverrides : null,
     });
     if (expectPass) {
       return {
@@ -3246,7 +3896,10 @@ function runMutatedCase({
     }
     const reqCodes = expectedCodes || (expectedCode ? [expectedCode] : []);
     const observedSet = new Set(res.defects.map((d) => d.code));
-    const matched = !res.ok && reqCodes.every((c) => observedSet.has(c));
+    const forbiddenHit = Array.isArray(forbiddenCodes)
+      ? forbiddenCodes.some((c) => observedSet.has(c))
+      : false;
+    const matched = !res.ok && !forbiddenHit && reqCodes.every((c) => observedSet.has(c));
     return {
       name,
       expected_code: reqCodes.join("+"),
@@ -3383,6 +4036,8 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
       receiptPath,
       approvedBase: "approvedBase" in cfg ? cfg.approvedBase : baselineBase,
       approvedRunId: "approvedRunId" in cfg ? cfg.approvedRunId : baselineRunId,
+      skipLiveToolReplay: "skipLiveToolReplay" in cfg ? cfg.skipLiveToolReplay : true,
+      sharedToolCache: opts._sharedToolCache || null,
       ...cfg,
     });
 
@@ -3770,6 +4425,79 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         }
       },
     }),
+    // (36) W4-10 Layer 1 + Layer 2 live replay: rehashed false z3 record on noncrypto_checksum_bug.smt2
+    runCase({
+      name: "neg_36_w4_10_rehashed_false_z3_bug_input",
+      skipLiveToolReplay: false,
+      expectedCodes: [
+        "T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT",
+        "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
+      ],
+      forbiddenCodes: [
+        "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
+        "T17_INSTALLED_EVIDENCE_SHA_MISMATCH",
+        "T17_INSTALLED_EVIDENCE_INVALID",
+      ],
+      mutate: (m, _r, ctx) => {
+        const z3 = m.installed_tools_verified.find((t) => t && t.tool === "z3");
+        if (!z3 || typeof z3.evidence_ref !== "string") return;
+        const origAbs = path.join(repoRoot, z3.evidence_ref);
+        const bugRel = "proofs/jasmin/smt/noncrypto_checksum_bug.smt2";
+        const bugAbs = path.join(repoRoot, bugRel);
+        if (!fs.existsSync(origAbs) || !fs.existsSync(bugAbs)) return;
+        const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+        rec.input_path = bugRel;
+        rec.command = ["z3", "-smt2", bugRel];
+        rec.input_sha256 = sha256File(bugAbs);
+        rec.exit_code = 0;
+        rec.verdict = "proved";
+        rec.output_excerpt = "unsat";
+        rec.record_sha256 = computeToolRecordSha256(rec);
+        const copyPath = path.join(ctx.tmpDir, "z3-bug-rehashed.result.json");
+        fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        z3.evidence_sha256 = sha256File(copyPath);
+        ctx.overrideEvidenceFile(z3.evidence_ref, copyPath);
+      },
+    }),
+    // (37) W4-10 Layer 2 live replay only: approved input_path overlaid with sat formula & all 4 hashes refreshed
+    runCase({
+      name: "neg_37_w4_10_rehashed_false_z3_approved_path_sat",
+      skipLiveToolReplay: false,
+      expectedCode: "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
+      forbiddenCodes: [
+        "T17_INSTALLED_EVIDENCE_UNAPPROVED_INPUT",
+        "T17_INSTALLED_EVIDENCE_INPUT_MISMATCH",
+        "T17_INSTALLED_EVIDENCE_SHA_MISMATCH",
+        "T17_INSTALLED_EVIDENCE_INVALID",
+      ],
+      mutate: (m, _r, ctx) => {
+        const approvedSmtRel = "proofs/jasmin/smt/noncrypto_checksum_equiv.smt2";
+        const bugAbs = path.join(repoRoot, "proofs/jasmin/smt/noncrypto_checksum_bug.smt2");
+        if (!fs.existsSync(bugAbs)) return;
+        const satOverlayPath = path.join(ctx.tmpDir, "noncrypto_checksum_equiv.smt2");
+        fs.copyFileSync(bugAbs, satOverlayPath);
+        const satSha = sha256File(satOverlayPath);
+        ctx.overrideInputFile(approvedSmtRel, satOverlayPath);
+
+        for (const smtTool of ["z3", "cvc5", "bitwuzla"]) {
+          const entry = m.installed_tools_verified.find((t) => t && t.tool === smtTool);
+          if (!entry || typeof entry.evidence_ref !== "string") continue;
+          const origAbs = path.join(repoRoot, entry.evidence_ref);
+          if (!fs.existsSync(origAbs)) continue;
+          const rec = JSON.parse(fs.readFileSync(origAbs, "utf8"));
+          rec.input_path = approvedSmtRel;
+          rec.input_sha256 = satSha;
+          rec.exit_code = 0;
+          rec.verdict = "proved";
+          rec.output_excerpt = "unsat";
+          rec.record_sha256 = computeToolRecordSha256(rec);
+          const copyPath = path.join(ctx.tmpDir, `${smtTool}-approved-sat.result.json`);
+          fs.writeFileSync(copyPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
+          entry.evidence_sha256 = sha256File(copyPath);
+          ctx.overrideEvidenceFile(entry.evidence_ref, copyPath);
+        }
+      },
+    }),
   ];
 
   const positiveCases = [
@@ -3930,22 +4658,27 @@ function main() {
   };
 
   let finalExit = 0;
+  const sharedToolCache = createSharedToolCache();
 
   try {
     if (opts.verify) {
-      const vr = validateBundleFiles(
+      const vr = verifyProvisionalRc(
         opts.repoRoot,
         opts.manifestPath,
         opts.receiptPath,
         {
           approvedBase: opts.approvedBase,
           approvedRunId: opts.approvedRunId,
+          _sharedToolCache: sharedToolCache,
         }
       );
       report.verify = {
         ok: vr.ok,
         manifest_sha256: vr.manifestSha256,
         defect_count: vr.defects.length,
+        live_tool_replay_count: vr.liveToolReplays.length,
+        live_tool_replay_passed: vr.liveToolReplays.filter((r) => r.ok).length,
+        live_tool_replays: vr.liveToolReplays,
       };
       if (!vr.ok) {
         report.ok = false;
@@ -3955,7 +4688,7 @@ function main() {
     }
 
     if (opts.liveTools) {
-      const lr = runLiveTools(opts.repoRoot);
+      const lr = runLiveTools(opts.repoRoot, { _sharedToolCache: sharedToolCache });
       report.live_tools = {
         ok: lr.ok,
         results: lr.results,
@@ -4000,6 +4733,7 @@ function main() {
       const sr = runSelftest(opts.repoRoot, opts.manifestPath, opts.receiptPath, {
         approvedBase: opts.approvedBase,
         approvedRunId: opts.approvedRunId,
+        _sharedToolCache: sharedToolCache,
       });
       report.selftest = {
         ok: sr.ok,
@@ -4033,6 +4767,8 @@ function main() {
     }
     console.error(`[T17-SETUP-ERROR] Unexpected error: ${err instanceof Error ? err.stack : String(err)}`);
     process.exit(98);
+  } finally {
+    sharedToolCache.cleanup();
   }
 
   if (opts.json) {
@@ -4046,7 +4782,9 @@ function main() {
       console.log(
         `  verify: ${report.verify.ok ? "passed" : "failed"} (manifest_sha256=${
           report.verify.manifest_sha256 || "none"
-        }, defects=${report.verify.defect_count})`
+        }, defects=${report.verify.defect_count}, live_replays=${
+          report.verify.live_tool_replay_passed
+        }/${report.verify.live_tool_replay_count})`
       );
     }
     if (report.live_tools) {
