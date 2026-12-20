@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "quint",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "4cdeb493a5964c18a31f886b8d1fced0dbead1b2",
-  "base_integration_tree": "f5c726c1de152f6febeef24a48a6a20532ed1feb",
+  "base_integration_commit": "2babf424ba330473167617bf74791c9c44bfbf3a",
+  "base_integration_tree": "1bbbf434cccb490430b1c33cf6897a15e4ca2f05",
   "executable": "quint",
   "command": [
     "quint",
@@ -21,6 +21,6 @@
   "exit_code": 0,
   "verdict": "passed",
   "release_credit": false,
-  "output_excerpt": "[ok] No violation found (95ms at 2105 traces/second).",
-  "record_sha256": "1c79aabee8bda93d3f74288661907f04c9a57dfa17c2767a22dec045c50b1292"
+  "output_excerpt": "[ok] No violation found (142ms at 1408 traces/second).",
+  "record_sha256": "1bf70b0e19d3649cc3e2a32a94dedaf02199826b3e93fb10d461e0bddc33511b"
 }
