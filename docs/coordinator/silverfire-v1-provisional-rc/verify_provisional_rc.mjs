@@ -512,10 +512,23 @@ function computeToolRecordSha256(recordObj) {
 const HEX40_RE = /^[0-9a-f]{40}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
+const SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT = Symbol(
+  "sf_t17_selftest_fixture_lock_freeze_commit"
+);
+
 class SetupError extends Error {
   constructor(message) {
     super(message);
     this.name = "SetupError";
+  }
+}
+
+class ForbiddenCliFlagError extends Error {
+  constructor(code, location, message) {
+    super(message);
+    this.name = "ForbiddenCliFlagError";
+    this.code = code;
+    this.location = location;
   }
 }
 
@@ -1219,6 +1232,93 @@ function gitShowFileBuffer(repoRoot, commit, relPath) {
   return { ok: true, buffer: res.stdout };
 }
 
+function loadVerifiedTreeToolchainLock(repoRoot, approvedBaseCommit) {
+  if (!isGitWorktree(repoRoot)) {
+    return {
+      ok: false,
+      defectCode: "T17_APPROVED_TREE_UNAUTHENTICATED",
+      reason: `cannot authenticate toolchain.lock: '${repoRoot}' is not a verified git worktree root`,
+    };
+  }
+  if (
+    typeof approvedBaseCommit !== "string" ||
+    !HEX40_RE.test(approvedBaseCommit) ||
+    approvedBaseCommit === ZERO_HEX40
+  ) {
+    return {
+      ok: false,
+      defectCode: "T17_APPROVED_TREE_UNAUTHENTICATED",
+      reason: `cannot authenticate toolchain.lock: explicit non-zero 40-hex approvedBaseCommit is required`,
+    };
+  }
+  const resolvedCommit = gitRevParse(repoRoot, `${approvedBaseCommit}^{commit}`);
+  if (
+    resolvedCommit !== approvedBaseCommit ||
+    !gitIsAncestor(repoRoot, approvedBaseCommit)
+  ) {
+    return {
+      ok: false,
+      defectCode: "T17_APPROVED_TREE_UNAUTHENTICATED",
+      reason: `cannot authenticate toolchain.lock: approvedBaseCommit '${approvedBaseCommit}' is not a verified ancestor commit of HEAD`,
+    };
+  }
+  const shownBase = gitShowFileBuffer(repoRoot, resolvedCommit, "toolchain.lock");
+  if (!shownBase.ok) {
+    return {
+      ok: false,
+      defectCode: "T17_TOOLCHAIN_LOCK_Q05_REJECTED",
+      reason: `toolchain.lock missing from approved commit '${resolvedCommit}': ${shownBase.reason}`,
+    };
+  }
+  const baseSha = sha256Buffer(shownBase.buffer);
+  const shownHead = gitShowFileBuffer(repoRoot, "HEAD", "toolchain.lock");
+  if (!shownHead.ok) {
+    return {
+      ok: false,
+      defectCode: "T17_TOOLCHAIN_LOCK_Q05_REJECTED",
+      reason: `toolchain.lock missing from HEAD: ${shownHead.reason}`,
+    };
+  }
+  const headSha = sha256Buffer(shownHead.buffer);
+  if (headSha !== baseSha) {
+    return {
+      ok: false,
+      defectCode: "T17_TOOLCHAIN_LOCK_MISMATCH",
+      reason: `HEAD:toolchain.lock sha256 '${headSha}' != approved commit '${resolvedCommit}':toolchain.lock sha256 '${baseSha}'`,
+    };
+  }
+  const diskCheck = verifyRepoEvidenceFile(repoRoot, "toolchain.lock");
+  if (!diskCheck.ok) {
+    return {
+      ok: false,
+      defectCode: "T17_TOOLCHAIN_LOCK_MISMATCH",
+      reason: `working-tree toolchain.lock invalid: ${diskCheck.reason}`,
+    };
+  }
+  const tracked = gitRun(repoRoot, ["ls-files", "--error-unmatch", "--", "toolchain.lock"]);
+  if (tracked.status !== 0) {
+    return {
+      ok: false,
+      defectCode: "T17_TOOLCHAIN_LOCK_MISMATCH",
+      reason: `working-tree toolchain.lock is not git-tracked`,
+    };
+  }
+  const diskSha = sha256File(diskCheck.resolved);
+  if (diskSha !== baseSha) {
+    return {
+      ok: false,
+      defectCode: "T17_TOOLCHAIN_LOCK_MISMATCH",
+      reason: `working-tree toolchain.lock sha256 '${diskSha}' != approved commit '${resolvedCommit}':toolchain.lock sha256 '${baseSha}'`,
+    };
+  }
+  return {
+    ok: true,
+    buffer: shownBase.buffer,
+    sha256: baseSha,
+    commit: resolvedCommit,
+  };
+}
+
 function gitListTreeFiles(repoRoot, commit, relDir) {
   const res = gitRun(repoRoot, ["ls-tree", "-r", "--name-only", commit, "--", relDir]);
   if (res.status !== 0) {
@@ -1708,19 +1808,46 @@ function validateReadOnlyDirectArgs(toolId, args, realRepoRoot) {
   return { ok: true };
 }
 
-function replayInstalledToolRecord({
-  toolId,
-  policy,
-  record,
-  repoRoot,
-  inputAbsInRepo,
-  sharedCache,
-  approvedBaseCommit = null,
-  lockPath = null,
-}) {
+function replayInstalledToolRecord(params = {}) {
+  const startedAt = Date.now();
+  // SF90-11: External lockPath overrides are strictly forbidden on production APIs.
+  // toolchain.lock MUST always come from git show <approvedBaseCommit>:toolchain.lock.
+  if (
+    params &&
+    typeof params === "object" &&
+    "lockPath" in params &&
+    params.lockPath !== undefined &&
+    params.lockPath !== null
+  ) {
+    return {
+      ok: false,
+      exitCode: 126,
+      durationMs: Date.now() - startedAt,
+      problems: [
+        "External lockPath override is forbidden; toolchain.lock is derived exclusively from the verified approved Git tree (git show <approvedBaseCommit>:toolchain.lock)",
+      ],
+      snippet: "",
+      executable_path: null,
+      executable_sha256: null,
+      lock_pin_status: "unpinned_provisional",
+      verified_pinned_execution: false,
+      release_credit: false,
+      verdict: "unsupported",
+      defectCode: "T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN",
+    };
+  }
+
+  const {
+    toolId,
+    policy,
+    record,
+    repoRoot,
+    inputAbsInRepo,
+    sharedCache,
+    approvedBaseCommit = null,
+  } = params;
   const realRepoRoot = fs.realpathSync(repoRoot);
   const cleanEnv = buildCleanToolEnv();
-  const startedAt = Date.now();
   let res = null;
   let extraError = null;
 
@@ -1752,275 +1879,325 @@ function replayInstalledToolRecord({
     };
   }
 
-  // SF90-11: Resolve canonical executable path and verify via libs/toolchain Q05 BEFORE invocation
+  // SF90-11: Authenticate toolchain.lock strictly from git show <approvedBaseCommit>:toolchain.lock
+  // (matching HEAD:toolchain.lock, disk toolchain.lock, and record.lock_sha256).
+  const treeLock = loadVerifiedTreeToolchainLock(realRepoRoot, approvedBaseCommit);
+  if (!treeLock.ok) {
+    return {
+      ok: false,
+      exitCode: 126,
+      durationMs: Date.now() - startedAt,
+      problems: [treeLock.reason],
+      snippet: "",
+      executable_path: null,
+      executable_sha256: null,
+      lock_pin_status: "unpinned_provisional",
+      verified_pinned_execution: false,
+      release_credit: false,
+      verdict: "unsupported",
+      defectCode: treeLock.defectCode || "T17_TOOLCHAIN_LOCK_Q05_REJECTED",
+    };
+  }
+  if (
+    typeof record.lock_sha256 !== "string" ||
+    !HEX64_RE.test(record.lock_sha256) ||
+    record.lock_sha256 !== treeLock.sha256
+  ) {
+    return {
+      ok: false,
+      exitCode: 126,
+      durationMs: Date.now() - startedAt,
+      problems: [
+        `record.lock_sha256 '${String(
+          record.lock_sha256
+        )}' does not match approved tree toolchain.lock sha256 '${treeLock.sha256}'`,
+      ],
+      snippet: "",
+      executable_path: null,
+      executable_sha256: null,
+      lock_pin_status: "unpinned_provisional",
+      verified_pinned_execution: false,
+      release_credit: false,
+      verdict: "unsupported",
+      defectCode: "T17_TOOLCHAIN_LOCK_MISMATCH",
+    };
+  }
+
+  // SF90-11: Resolve canonical executable path and verify unconditionally via libs/toolchain Q05
+  // against the authenticated approved-tree toolchain.lock BEFORE any invocation.
   const ownCache = sharedCache ? null : createSharedToolCache();
   const effCache = sharedCache || ownCache;
-  const effectiveLockPath = lockPath
-    ? fs.realpathSync(lockPath)
-    : fs.existsSync(path.join(realRepoRoot, "toolchain.lock"))
-    ? fs.realpathSync(path.join(realRepoRoot, "toolchain.lock"))
-    : null;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `sf-t17-replay-${toolId}-`));
+  const verifiedLockPath = path.join(tmpDir, "toolchain.lock");
+  fs.writeFileSync(verifiedLockPath, treeLock.buffer);
 
   try {
     let q05BinInfo = null;
-    let toolchainCliBin = null;
     let resolvedToolBin = null;
     let marsDirectBin = null;
 
-    if (effectiveLockPath && isGitWorktree(realRepoRoot)) {
-      const tcBuilt = getOrBuildToolchainCli(realRepoRoot, effCache);
-      toolchainCliBin = tcBuilt.bin;
+    const tcBuilt = getOrBuildToolchainCli(realRepoRoot, effCache);
+    const toolchainCliBin = tcBuilt.bin;
 
-      if (toolId === "mars") {
-        const moonLookup = resolveExecutableOnPath("moon", cleanEnv);
-        if (!moonLookup.ok) {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [moonLookup.reason],
-            snippet: "",
-            executable_path: null,
-            executable_sha256: null,
-            lock_pin_status: "unpinned_provisional",
-            verified_pinned_execution: false,
-            release_credit: false,
-            verdict: "tool-error",
-            defectCode: "T17_TOOL_BINARY_UNPINNED",
-          };
-        }
-        const moonQ05 = verifyToolBinaryWithQ05({
-          toolchainCliBin,
-          lockPath: effectiveLockPath,
-          lockToolName: "moon",
-          resolvedBinPath: moonLookup.path,
-          env: cleanEnv,
-        });
-        if (!moonQ05.verified_pinned_execution || moonQ05.lock_rejected) {
-          const isMismatch = moonQ05.lock_pin_status === "pin_mismatch";
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [`Q05 verification blocked 'mars' builder 'moon': ${moonQ05.q05_detail}`],
-            snippet: "",
-            executable_path: moonQ05.executable_path,
-            executable_sha256: moonQ05.executable_sha256,
-            lock_pin_status: moonQ05.lock_pin_status,
-            verified_pinned_execution: false,
-            lock_rejected: moonQ05.lock_rejected,
-            lock_reject_detail: moonQ05.lock_reject_detail,
-            release_credit: false,
-            verdict: isMismatch ? "tool-error" : "unsupported",
-            defectCode: moonQ05.defectCode || "T17_TOOL_BINARY_UNPINNED",
-          };
-        }
-        if (
-          typeof record.builder_executable_sha256 === "string" &&
-          HEX64_RE.test(record.builder_executable_sha256) &&
-          record.builder_executable_sha256 !== moonQ05.executable_sha256
-        ) {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [
-              `recorded mars builder_executable_sha256 '${record.builder_executable_sha256}' != live moon sha256 '${moonQ05.executable_sha256}'`,
-            ],
-            snippet: "",
-            executable_path: moonQ05.executable_path,
-            executable_sha256: moonQ05.executable_sha256,
-            lock_pin_status: "pin_mismatch",
-            verified_pinned_execution: false,
-            release_credit: false,
-            verdict: "tool-error",
-            defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
-          };
-        }
-        const marsResolved = getOrBuildMars1(realRepoRoot, effCache);
-        const marsRealBin = fs.realpathSync(marsResolved.bin);
-        const marsQ05 = verifyToolBinaryWithQ05({
-          toolchainCliBin,
-          lockPath: effectiveLockPath,
-          lockToolName: "mars1",
-          resolvedBinPath: marsRealBin,
-          env: cleanEnv,
-        });
-        if (marsQ05.lock_pin_status === "pin_mismatch") {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [`Q05 verification blocked 'mars1': ${marsQ05.q05_detail}`],
-            snippet: "",
-            executable_path: marsRealBin,
-            executable_sha256: marsQ05.executable_sha256,
-            lock_pin_status: "pin_mismatch",
-            verified_pinned_execution: false,
-            release_credit: false,
-            verdict: "tool-error",
-            defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
-          };
-        }
-        resolvedToolBin = marsRealBin;
-        marsDirectBin = marsQ05.verified_pinned_execution ? null : marsRealBin;
-        q05BinInfo = {
-          executable_path: "content-bound:libs/mars/cmd",
-          executable_sha256: marsQ05.executable_sha256,
-          lock_pin_status: "pinned_verified",
-          verified_pinned_execution: true,
-          lock_rejected: false,
-          lock_reject_detail: null,
+    if (toolId === "mars") {
+      const moonLookup = resolveExecutableOnPath("moon", cleanEnv);
+      if (!moonLookup.ok) {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [moonLookup.reason],
+          snippet: "",
+          executable_path: null,
+          executable_sha256: null,
+          lock_pin_status: "unpinned_provisional",
+          verified_pinned_execution: false,
+          release_credit: false,
+          verdict: "tool-error",
+          defectCode: "T17_TOOL_BINARY_UNPINNED",
         };
-      } else {
-        const lookup = resolveExecutableOnPath(record.executable, cleanEnv);
-        if (!lookup.ok) {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [lookup.reason],
-            snippet: "",
-            executable_path: null,
-            executable_sha256: null,
-            lock_pin_status: "unpinned_provisional",
-            verified_pinned_execution: false,
-            release_credit: false,
-            verdict: "tool-error",
-            defectCode: "T17_TOOL_BINARY_UNPINNED",
-          };
-        }
-        resolvedToolBin = lookup.path;
-        const q05 = verifyToolBinaryWithQ05({
-          toolchainCliBin,
-          lockPath: effectiveLockPath,
-          lockToolName: record.executable,
-          resolvedBinPath: resolvedToolBin,
-          env: cleanEnv,
-        });
-        if (q05.lock_pin_status === "pin_mismatch") {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [`Q05 binary pin mismatch for '${toolId}' (${resolvedToolBin}): ${q05.q05_detail}`],
-            snippet: "",
-            executable_path: q05.executable_path,
-            executable_sha256: q05.executable_sha256,
-            lock_pin_status: "pin_mismatch",
-            verified_pinned_execution: false,
-            lock_rejected: q05.lock_rejected,
-            lock_reject_detail: q05.lock_reject_detail,
-            release_credit: false,
-            verdict: "tool-error",
-            defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
-          };
-        }
-        if (
-          typeof record.executable_sha256 === "string" &&
-          HEX64_RE.test(record.executable_sha256) &&
-          record.executable_sha256 !== q05.executable_sha256
-        ) {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [
-              `recorded executable_sha256 '${record.executable_sha256}' != live resolved '${resolvedToolBin}' sha256 '${q05.executable_sha256}'`,
-            ],
-            snippet: "",
-            executable_path: q05.executable_path,
-            executable_sha256: q05.executable_sha256,
-            lock_pin_status: "pin_mismatch",
-            verified_pinned_execution: false,
-            lock_rejected: q05.lock_rejected,
-            lock_reject_detail: q05.lock_reject_detail,
-            release_credit: false,
-            verdict: "tool-error",
-            defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
-          };
-        }
-        if (q05.lock_pin_status === "unpinned_provisional") {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [
-              `Q05 rejected crediting unpinned tool '${toolId}' (${resolvedToolBin}, sha256=${q05.executable_sha256}): ${q05.q05_detail}`,
-            ],
-            snippet: "",
-            executable_path: q05.executable_path,
-            executable_sha256: q05.executable_sha256,
-            lock_pin_status: "unpinned_provisional",
-            verified_pinned_execution: false,
-            lock_rejected: q05.lock_rejected,
-            lock_reject_detail: q05.lock_reject_detail,
-            release_credit: false,
-            verdict: "unsupported",
-            defectCode: "T17_TOOL_BINARY_UNPINNED",
-          };
-        }
-        if (q05.lock_rejected || !q05.verified_pinned_execution) {
-          return {
-            ok: false,
-            exitCode: 126,
-            durationMs: Date.now() - startedAt,
-            problems: [
-              `Q05 lock resolution rejected '${toolId}' (${resolvedToolBin}, sha256=${q05.executable_sha256}): ${q05.q05_detail}`,
-            ],
-            snippet: "",
-            executable_path: q05.executable_path,
-            executable_sha256: q05.executable_sha256,
-            lock_pin_status: q05.lock_pin_status,
-            verified_pinned_execution: false,
-            lock_rejected: true,
-            lock_reject_detail: q05.lock_reject_detail,
-            release_credit: false,
-            verdict: "unsupported",
-            defectCode: "T17_TOOLCHAIN_LOCK_Q05_REJECTED",
-          };
-        }
-        q05BinInfo = q05;
       }
+      const moonQ05 = verifyToolBinaryWithQ05({
+        toolchainCliBin,
+        lockPath: verifiedLockPath,
+        lockToolName: "moon",
+        resolvedBinPath: moonLookup.path,
+        env: cleanEnv,
+      });
+      if (!moonQ05.verified_pinned_execution || moonQ05.lock_rejected) {
+        const isMismatch = moonQ05.lock_pin_status === "pin_mismatch";
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [`Q05 verification blocked 'mars' builder 'moon': ${moonQ05.q05_detail}`],
+          snippet: "",
+          executable_path: moonQ05.executable_path,
+          executable_sha256: moonQ05.executable_sha256,
+          lock_pin_status: moonQ05.lock_pin_status,
+          verified_pinned_execution: false,
+          lock_rejected: moonQ05.lock_rejected,
+          lock_reject_detail: moonQ05.lock_reject_detail,
+          release_credit: false,
+          verdict: isMismatch ? "tool-error" : "unsupported",
+          defectCode: moonQ05.defectCode || "T17_TOOL_BINARY_UNPINNED",
+        };
+      }
+      if (
+        typeof record.builder_executable_sha256 === "string" &&
+        HEX64_RE.test(record.builder_executable_sha256) &&
+        record.builder_executable_sha256 !== moonQ05.executable_sha256
+      ) {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [
+            `recorded mars builder_executable_sha256 '${record.builder_executable_sha256}' != live moon sha256 '${moonQ05.executable_sha256}'`,
+          ],
+          snippet: "",
+          executable_path: moonQ05.executable_path,
+          executable_sha256: moonQ05.executable_sha256,
+          lock_pin_status: "pin_mismatch",
+          verified_pinned_execution: false,
+          release_credit: false,
+          verdict: "tool-error",
+          defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
+        };
+      }
+      const marsResolved = getOrBuildMars1(realRepoRoot, effCache);
+      const marsRealBin = fs.realpathSync(marsResolved.bin);
+      const marsQ05 = verifyToolBinaryWithQ05({
+        toolchainCliBin,
+        lockPath: verifiedLockPath,
+        lockToolName: "mars1",
+        resolvedBinPath: marsRealBin,
+        env: cleanEnv,
+      });
+      if (marsQ05.lock_pin_status === "pin_mismatch") {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [`Q05 verification blocked 'mars1': ${marsQ05.q05_detail}`],
+          snippet: "",
+          executable_path: marsRealBin,
+          executable_sha256: marsQ05.executable_sha256,
+          lock_pin_status: "pin_mismatch",
+          verified_pinned_execution: false,
+          release_credit: false,
+          verdict: "tool-error",
+          defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
+        };
+      }
+      resolvedToolBin = marsRealBin;
+      marsDirectBin = marsQ05.verified_pinned_execution ? null : marsRealBin;
+      q05BinInfo = {
+        executable_path: "content-bound:libs/mars/cmd",
+        executable_sha256: marsQ05.executable_sha256,
+        lock_pin_status: "pinned_verified",
+        verified_pinned_execution: true,
+        lock_rejected: false,
+        lock_reject_detail: null,
+      };
+    } else {
+      const lookup = resolveExecutableOnPath(record.executable, cleanEnv);
+      if (!lookup.ok) {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [lookup.reason],
+          snippet: "",
+          executable_path: null,
+          executable_sha256: null,
+          lock_pin_status: "unpinned_provisional",
+          verified_pinned_execution: false,
+          release_credit: false,
+          verdict: "tool-error",
+          defectCode: "T17_TOOL_BINARY_UNPINNED",
+        };
+      }
+      resolvedToolBin = lookup.path;
+      const q05 = verifyToolBinaryWithQ05({
+        toolchainCliBin,
+        lockPath: verifiedLockPath,
+        lockToolName: record.executable,
+        resolvedBinPath: resolvedToolBin,
+        env: cleanEnv,
+      });
+      if (q05.lock_pin_status === "pin_mismatch") {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [`Q05 binary pin mismatch for '${toolId}' (${resolvedToolBin}): ${q05.q05_detail}`],
+          snippet: "",
+          executable_path: q05.executable_path,
+          executable_sha256: q05.executable_sha256,
+          lock_pin_status: "pin_mismatch",
+          verified_pinned_execution: false,
+          lock_rejected: q05.lock_rejected,
+          lock_reject_detail: q05.lock_reject_detail,
+          release_credit: false,
+          verdict: "tool-error",
+          defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
+        };
+      }
+      if (
+        typeof record.executable_sha256 === "string" &&
+        HEX64_RE.test(record.executable_sha256) &&
+        record.executable_sha256 !== q05.executable_sha256
+      ) {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [
+            `recorded executable_sha256 '${record.executable_sha256}' != live resolved '${resolvedToolBin}' sha256 '${q05.executable_sha256}'`,
+          ],
+          snippet: "",
+          executable_path: q05.executable_path,
+          executable_sha256: q05.executable_sha256,
+          lock_pin_status: "pin_mismatch",
+          verified_pinned_execution: false,
+          lock_rejected: q05.lock_rejected,
+          lock_reject_detail: q05.lock_reject_detail,
+          release_credit: false,
+          verdict: "tool-error",
+          defectCode: "T17_TOOL_BINARY_PIN_MISMATCH",
+        };
+      }
+      if (q05.lock_pin_status === "unpinned_provisional") {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [
+            `Q05 rejected crediting unpinned tool '${toolId}' (${resolvedToolBin}, sha256=${q05.executable_sha256}): ${q05.q05_detail}`,
+          ],
+          snippet: "",
+          executable_path: q05.executable_path,
+          executable_sha256: q05.executable_sha256,
+          lock_pin_status: "unpinned_provisional",
+          verified_pinned_execution: false,
+          lock_rejected: q05.lock_rejected,
+          lock_reject_detail: q05.lock_reject_detail,
+          release_credit: false,
+          verdict: "unsupported",
+          defectCode: "T17_TOOL_BINARY_UNPINNED",
+        };
+      }
+      if (q05.lock_rejected || !q05.verified_pinned_execution) {
+        return {
+          ok: false,
+          exitCode: 126,
+          durationMs: Date.now() - startedAt,
+          problems: [
+            `Q05 lock resolution rejected '${toolId}' (${resolvedToolBin}, sha256=${q05.executable_sha256}): ${q05.q05_detail}`,
+          ],
+          snippet: "",
+          executable_path: q05.executable_path,
+          executable_sha256: q05.executable_sha256,
+          lock_pin_status: q05.lock_pin_status,
+          verified_pinned_execution: false,
+          lock_rejected: true,
+          lock_reject_detail: q05.lock_reject_detail,
+          release_credit: false,
+          verdict: "unsupported",
+          defectCode: "T17_TOOLCHAIN_LOCK_Q05_REJECTED",
+        };
+      }
+      q05BinInfo = q05;
     }
 
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `sf-t17-replay-${toolId}-`));
     const tmpReplayRoot = path.join(tmpDir, "inputs");
-    try {
-      materializeVerifiedInputs(inputSet.verifiedBuffers, tmpReplayRoot);
+    materializeVerifiedInputs(inputSet.verifiedBuffers, tmpReplayRoot);
 
-      const runVerified = (lockToolName, binPath, args, cwd, envObj) => {
-        if (toolchainCliBin && effectiveLockPath && q05BinInfo && q05BinInfo.verified_pinned_execution) {
-          const execRes = execVerifiedToolViaQ05({
-            toolchainCliBin,
-            lockPath: effectiveLockPath,
-            lockToolName,
-            resolvedBinPath: binPath,
-            args,
-            cwd,
-            env: envObj,
-            timeoutMs: 300000,
-          });
-          if (!execRes.ok) {
-            return {
-              blocked: true,
-              defectCode: execRes.defectCode,
-              status: execRes.status,
-              stdout: execRes.stdout,
-              stderr: execRes.stderr,
-              detail: execRes.detail,
-            };
-          }
-          return {
-            blocked: false,
-            status: execRes.status,
-            stdout: execRes.stdout,
-            stderr: execRes.stderr,
-          };
-        }
-        const direct = runCmd(binPath, args, { cwd, env: envObj, timeoutMs: 300000 });
-        return { blocked: false, ...direct };
+    const runVerified = (lockToolName, binPath, args, cwd, envObj) => {
+      if (
+        !toolchainCliBin ||
+        !verifiedLockPath ||
+        !q05BinInfo ||
+        q05BinInfo.verified_pinned_execution !== true
+      ) {
+        return {
+          blocked: true,
+          defectCode: "T17_TOOLCHAIN_LOCK_Q05_REJECTED",
+          status: 126,
+          stdout: "",
+          stderr: "",
+          detail:
+            "Q05 verified pinned execution against approved-tree toolchain.lock is mandatory; direct unverified replay is forbidden",
+        };
+      }
+      const execRes = execVerifiedToolViaQ05({
+        toolchainCliBin,
+        lockPath: verifiedLockPath,
+        lockToolName,
+        resolvedBinPath: binPath,
+        args,
+        cwd,
+        env: envObj,
+        timeoutMs: 300000,
+      });
+      if (!execRes.ok) {
+        return {
+          blocked: true,
+          defectCode: execRes.defectCode,
+          status: execRes.status,
+          stdout: execRes.stdout,
+          stderr: execRes.stderr,
+          detail: execRes.detail,
+        };
+      }
+      return {
+        blocked: false,
+        status: execRes.status,
+        stdout: execRes.stdout,
+        stderr: execRes.stderr,
       };
+    };
 
       if (toolId === "moon-prove") {
         const modDirRel = inputSet.modDirRel;
@@ -2225,13 +2402,11 @@ function replayInstalledToolRecord({
               : "unpinned_provisional",
           verified_pinned_execution: false,
           release_credit: false,
-          verdict: "tool-error",
+          verdict:
+            res.defectCode === "T17_TOOL_BINARY_PIN_MISMATCH" ? "tool-error" : "unsupported",
           defectCode: res.defectCode || "T17_TOOL_BINARY_PIN_MISMATCH",
         };
       }
-    } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-    }
 
     const durationMs = Date.now() - startedAt;
     const combinedRaw = `${res.stdout}\n${res.stderr}`;
@@ -2274,7 +2449,15 @@ function replayInstalledToolRecord({
       .join(" | ")
       .slice(0, 240);
 
-    const ok = problems.length === 0;
+    const q05Verified = Boolean(
+      q05BinInfo &&
+        q05BinInfo.verified_pinned_execution === true &&
+        q05BinInfo.lock_pin_status === "pinned_verified"
+    );
+    if (!q05Verified) {
+      problems.push("Q05 verified pinned execution is mandatory for any passing replay result");
+    }
+    const ok = problems.length === 0 && q05Verified;
     return {
       ok,
       exitCode: res.status,
@@ -2284,12 +2467,17 @@ function replayInstalledToolRecord({
       executable_path: q05BinInfo ? q05BinInfo.executable_path : resolvedToolBin,
       executable_sha256: q05BinInfo ? q05BinInfo.executable_sha256 : null,
       lock_pin_status: q05BinInfo ? q05BinInfo.lock_pin_status : "unpinned_provisional",
-      verified_pinned_execution: Boolean(q05BinInfo && q05BinInfo.verified_pinned_execution),
+      verified_pinned_execution: q05Verified,
       release_credit: false,
-      verdict: ok ? policy.expectedVerdict : "failed",
-      defectCode: ok ? null : "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH",
+      verdict: ok ? policy.expectedVerdict : q05Verified ? "failed" : "unsupported",
+      defectCode: ok
+        ? null
+        : q05Verified
+        ? "T17_INSTALLED_EVIDENCE_OUTCOME_MISMATCH"
+        : "T17_TOOLCHAIN_LOCK_Q05_REJECTED",
     };
   } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
     if (ownCache) {
       ownCache.cleanup();
     }
@@ -2946,20 +3134,32 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       "git"
     );
   } else {
+    const rawFixtureLockFreeze = opts[SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT];
+    const fixtureLockFreezeCommit =
+      typeof rawFixtureLockFreeze === "string" &&
+      HEX40_RE.test(rawFixtureLockFreeze) &&
+      rawFixtureLockFreeze !== ZERO_HEX40 &&
+      gitRevParse(repoRoot, `${rawFixtureLockFreeze}^{commit}`) === rawFixtureLockFreeze &&
+      gitIsAncestor(repoRoot, rawFixtureLockFreeze)
+        ? rawFixtureLockFreeze
+        : null;
+    const specFreezePaths = fixtureLockFreezeCommit
+      ? REQUIRED_FROZEN_PATHS.filter((p) => p !== "toolchain.lock")
+      : REQUIRED_FROZEN_PATHS;
     const diffCommitted = gitRun(repoRoot, [
       "diff",
       "--name-only",
       SPEC_FREEZE_COMMIT,
       "HEAD",
       "--",
-      ...REQUIRED_FROZEN_PATHS,
+      ...specFreezePaths,
     ]);
     const diffWorktree = gitRun(repoRoot, [
       "diff",
       "--name-only",
       SPEC_FREEZE_COMMIT,
       "--",
-      ...REQUIRED_FROZEN_PATHS,
+      ...specFreezePaths,
     ]);
     const statusFrozen = gitRun(repoRoot, [
       "status",
@@ -2972,6 +3172,30 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       ...diffWorktree.stdout.split("\n").map((s) => s.trim()).filter(Boolean),
       ...statusFrozen.stdout.split("\n").map((s) => s.trim()).filter(Boolean),
     ]);
+    if (fixtureLockFreezeCommit) {
+      const lockDiffCommitted = gitRun(repoRoot, [
+        "diff",
+        "--name-only",
+        fixtureLockFreezeCommit,
+        "HEAD",
+        "--",
+        "toolchain.lock",
+      ]);
+      const lockDiffWorktree = gitRun(repoRoot, [
+        "diff",
+        "--name-only",
+        fixtureLockFreezeCommit,
+        "--",
+        "toolchain.lock",
+      ]);
+      for (const s of [
+        ...lockDiffCommitted.stdout.split("\n"),
+        ...lockDiffWorktree.stdout.split("\n"),
+      ]) {
+        const trimmed = s.trim();
+        if (trimmed) changed.add(trimmed);
+      }
+    }
     if (changed.size > 0) {
       addDefect(
         defects,
@@ -3718,6 +3942,27 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
               );
             }
             if (
+              typeof record.lock_sha256 !== "string" ||
+              !HEX64_RE.test(record.lock_sha256)
+            ) {
+              addDefect(
+                defects,
+                "T17_INSTALLED_EVIDENCE_INVALID",
+                `Evidence record '${entry.evidence_ref}' missing valid 64-hex lock_sha256`,
+                `${loc}.evidence_ref.lock_sha256`
+              );
+            } else if (expectedRecBase) {
+              const treeLockCheck = loadVerifiedTreeToolchainLock(repoRoot, expectedRecBase);
+              if (treeLockCheck.ok && record.lock_sha256 !== treeLockCheck.sha256) {
+                addDefect(
+                  defects,
+                  "T17_TOOLCHAIN_LOCK_MISMATCH",
+                  `Evidence record '${entry.evidence_ref}' lock_sha256 '${record.lock_sha256}' != approved tree toolchain.lock sha256 '${treeLockCheck.sha256}'`,
+                  `${loc}.evidence_ref.lock_sha256`
+                );
+              }
+            }
+            if (
               typeof record.lock_pin_status !== "string" ||
               !LOCK_PIN_STATUSES.has(record.lock_pin_status)
             ) {
@@ -3873,7 +4118,6 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
                 loc,
                 inputAbsInRepo: inputCheck.resolved,
                 approvedBaseCommit: expectedRecBase,
-                lockPath: opts.lockPath || null,
               });
             }
           }
@@ -4864,10 +5108,8 @@ function validateApprovalAndParseBundle(repoRoot, manifestPath, receiptPath, opt
       HEX64_RE.test(opts.approvedFreshnessReceiptSha256.trim())
         ? opts.approvedFreshnessReceiptSha256.trim()
         : null,
-    lockPath:
-      typeof opts.lockPath === "string" && opts.lockPath.trim().length > 0
-        ? path.resolve(opts.lockPath.trim())
-        : null,
+    [SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT]:
+      opts && typeof opts === "object" ? opts[SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT] : undefined,
   };
 
   if (!fs.existsSync(manifestPath)) {
@@ -4982,36 +5224,44 @@ function executeInstalledToolLiveReplays(repoRoot, replayTargets, defects, share
   const liveReplayResults = [];
   let lockRejectDefectEmitted = false;
 
-  // SF90-11 preflight Q05 sweep: verify EVERY target's resolved host binary BEFORE launching
-  // ANY tool subprocess, preventing transitive PATH hijacking (e.g. moon prove -> why3 -> z3
-  // or cbmc -> bitwuzla) from executing a substituted binary on PATH.
+  // SF90-11 preflight Q05 sweep: verify EVERY target's resolved host binary against the
+  // authenticated approved-tree toolchain.lock BEFORE launching ANY tool subprocess,
+  // preventing transitive PATH hijacking (e.g. moon prove -> why3 -> z3 or cbmc -> bitwuzla).
   const realRepoRoot = fs.realpathSync(repoRoot);
   if (replayTargets.length > 0 && isGitWorktree(realRepoRoot)) {
     const cleanEnv = buildCleanToolEnv();
     const tcBuilt = getOrBuildToolchainCli(realRepoRoot, sharedToolCache);
     const preflightByTool = new Map();
     const mismatchedTools = [];
-    for (const target of replayTargets) {
-      const effectiveLockPath = target.lockPath
-        ? fs.realpathSync(target.lockPath)
-        : fs.existsSync(path.join(realRepoRoot, "toolchain.lock"))
-        ? fs.realpathSync(path.join(realRepoRoot, "toolchain.lock"))
-        : null;
-      if (!effectiveLockPath) continue;
-      const hostExe = target.toolId === "mars" ? "moon" : target.record.executable;
-      const lookup = resolveExecutableOnPath(hostExe, cleanEnv);
-      if (!lookup.ok) continue;
-      const q05 = verifyToolBinaryWithQ05({
-        toolchainCliBin: tcBuilt.bin,
-        lockPath: effectiveLockPath,
-        lockToolName: hostExe,
-        resolvedBinPath: lookup.path,
-        env: cleanEnv,
-      });
-      preflightByTool.set(target.toolId, q05);
-      if (q05.lock_pin_status === "pin_mismatch") {
-        mismatchedTools.push({ target, q05 });
+    const preflightTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-q05-preflight-"));
+    const materializedLockBySha = new Map();
+    try {
+      for (const target of replayTargets) {
+        const treeLock = loadVerifiedTreeToolchainLock(realRepoRoot, target.approvedBaseCommit);
+        if (!treeLock.ok) continue;
+        let materializedLockPath = materializedLockBySha.get(treeLock.sha256);
+        if (!materializedLockPath) {
+          materializedLockPath = path.join(preflightTmpDir, `${treeLock.sha256}.lock`);
+          fs.writeFileSync(materializedLockPath, treeLock.buffer);
+          materializedLockBySha.set(treeLock.sha256, materializedLockPath);
+        }
+        const hostExe = target.toolId === "mars" ? "moon" : target.record.executable;
+        const lookup = resolveExecutableOnPath(hostExe, cleanEnv);
+        if (!lookup.ok) continue;
+        const q05 = verifyToolBinaryWithQ05({
+          toolchainCliBin: tcBuilt.bin,
+          lockPath: materializedLockPath,
+          lockToolName: hostExe,
+          resolvedBinPath: lookup.path,
+          env: cleanEnv,
+        });
+        preflightByTool.set(target.toolId, q05);
+        if (q05.lock_pin_status === "pin_mismatch") {
+          mismatchedTools.push({ target, q05 });
+        }
       }
+    } finally {
+      fs.rmSync(preflightTmpDir, { recursive: true, force: true });
     }
     if (mismatchedTools.length > 0) {
       for (const target of replayTargets) {
@@ -5052,7 +5302,6 @@ function executeInstalledToolLiveReplays(repoRoot, replayTargets, defects, share
       inputAbsInRepo: target.inputAbsInRepo,
       sharedCache: sharedToolCache,
       approvedBaseCommit: target.approvedBaseCommit,
-      lockPath: target.lockPath || null,
     });
     const finalVerdict = replayRes.ok
       ? target.policy.expectedVerdict
@@ -5097,6 +5346,31 @@ function executeInstalledToolLiveReplays(repoRoot, replayTargets, defects, share
 }
 
 function verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts = {}) {
+  // SF90-11: External lockPath override is forbidden on verifyProvisionalRc.
+  if (
+    opts &&
+    typeof opts === "object" &&
+    "lockPath" in opts &&
+    opts.lockPath !== undefined &&
+    opts.lockPath !== null
+  ) {
+    return {
+      ok: false,
+      defects: [
+        {
+          code: "T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN",
+          message:
+            "External lockPath override is forbidden; toolchain.lock is derived exclusively from the verified approved Git tree (git show <approvedBase>:toolchain.lock)",
+          location: "opts.lockPath",
+        },
+      ],
+      manifest: null,
+      receipt: null,
+      manifestSha256: null,
+      liveToolReplays: [],
+    };
+  }
+
   const ownSharedCache = activeProcessToolCache ? null : createSharedToolCache();
   const sharedToolCache = activeProcessToolCache || ownSharedCache;
 
@@ -5108,7 +5382,10 @@ function verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts = {}) {
         approvedRunId: opts && typeof opts === "object" ? opts.approvedRunId : undefined,
         approvedFreshnessReceiptSha256:
           opts && typeof opts === "object" ? opts.approvedFreshnessReceiptSha256 : undefined,
-        lockPath: opts && typeof opts === "object" ? opts.lockPath : undefined,
+        [SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT]:
+          opts && typeof opts === "object"
+            ? opts[SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT]
+            : undefined,
       });
 
     // Phase 2: Unconditional live tool replay of every verified installed-tool record
@@ -5522,6 +5799,10 @@ function validateStructureWithoutLiveReplay(repoRoot, manifestPath, receiptPath,
     {
       approvedBase: opts && typeof opts === "object" ? opts.approvedBase : undefined,
       approvedRunId: opts && typeof opts === "object" ? opts.approvedRunId : undefined,
+      [SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT]:
+        opts && typeof opts === "object"
+          ? opts[SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT]
+          : undefined,
     }
   );
   return {
@@ -5533,8 +5814,8 @@ function validateStructureWithoutLiveReplay(repoRoot, manifestPath, receiptPath,
   };
 }
 
-function createScratchRepoClone(repoRoot, parentDir) {
-  const cloneDir = path.join(parentDir, "repo");
+function createScratchRepoClone(repoRoot, parentDir, dirName = "repo") {
+  const cloneDir = path.join(parentDir, dirName);
   const cloneRes = runCmd(
     "git",
     ["clone", "--shared", "--quiet", repoRoot, cloneDir],
@@ -5581,7 +5862,6 @@ function createScratchRepoClone(repoRoot, parentDir) {
 }
 
 function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parentDir) {
-  const baselineRepo = createScratchRepoClone(repoRoot, parentDir);
   const env = buildCleanToolEnv();
   const archSuffix = activeArchSuffix();
 
@@ -5618,59 +5898,160 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     return txt;
   };
 
-  const pinnedLockPath = path.join(parentDir, "pinned-scratch.lock");
-  fs.writeFileSync(pinnedLockPath, buildLockText({ includeMoon: true }), "utf8");
-  const pinnedLockSha = sha256File(pinnedLockPath);
+  // Build a self-contained scratch Git repository whose own verified Git tree commits
+  // the fixture toolchain.lock (zero external --lock override anywhere!).
+  const buildCommittedScratchFixture = (dirName, lockText) => {
+    const fixtureRepo = createScratchRepoClone(repoRoot, parentDir, dirName);
+    const lockAbs = path.join(fixtureRepo, "toolchain.lock");
+    fs.writeFileSync(lockAbs, lockText, "utf8");
+    const lockSha = sha256File(lockAbs);
 
-  const lockWithoutMoonPath = path.join(parentDir, "unpinned-moon-scratch.lock");
-  fs.writeFileSync(lockWithoutMoonPath, buildLockText({ includeMoon: false }), "utf8");
-
-  // Materialize pinned-verified baseline records & manifest inside baselineRepo
-  const manifestObj = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  const receiptObj = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
-  if (Array.isArray(manifestObj.installed_tools_verified)) {
-    for (const entry of manifestObj.installed_tools_verified) {
-      if (!entry || typeof entry.tool !== "string" || typeof entry.evidence_ref !== "string") continue;
-      const policy = INSTALLED_TOOL_POLICIES[entry.tool];
-      const recAbs = path.join(baselineRepo, entry.evidence_ref);
-      if (!policy || !fs.existsSync(recAbs)) continue;
-      const rec = JSON.parse(fs.readFileSync(recAbs, "utf8"));
-      if (entry.tool === "mars") {
-        rec.executable_path = "content-bound:libs/mars/cmd";
-        rec.builder_executable_path = resolvedBins.moon.path;
-        rec.builder_executable_sha256 = resolvedBins.moon.sha256;
-      } else if (resolvedBins[rec.executable]) {
-        rec.executable_path = resolvedBins[rec.executable].path;
-        rec.executable_sha256 = resolvedBins[rec.executable].sha256;
-      }
-      rec.lock_sha256 = pinnedLockSha;
-      rec.lock_pin_status = "pinned_verified";
-      rec.verified_pinned_execution = true;
-      rec.q05_detail = "pinned scratch fixture verified via libs/toolchain Q05";
-      rec.verdict = policy.expectedVerdict;
-      rec.release_credit = false;
-      rec.record_sha256 = computeToolRecordSha256(rec);
-      fs.writeFileSync(recAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
-
-      entry.verdict = policy.expectedVerdict;
-      entry.lock_pin_status = "pinned_verified";
-      entry.verified_pinned_execution = true;
-      entry.executable_sha256 = rec.executable_sha256;
-      entry.evidence_sha256 = sha256File(recAbs);
+    const addLock = gitRun(fixtureRepo, ["add", "toolchain.lock"]);
+    if (addLock.status !== 0) {
+      throw new SetupError(`Selftest fixture git add toolchain.lock failed: ${addLock.stderr}`);
     }
-  }
-  const baselineManifestPath = path.join(baselineRepo, MANIFEST_REL_PATH);
-  const baselineReceiptPath = path.join(baselineRepo, RECEIPT_REL_PATH);
-  fs.writeFileSync(baselineManifestPath, JSON.stringify(manifestObj, null, 2) + "\n", "utf8");
-  receiptObj.manifest_sha256 = sha256File(baselineManifestPath);
-  fs.writeFileSync(baselineReceiptPath, JSON.stringify(receiptObj, null, 2) + "\n", "utf8");
+    const commitLock = gitRun(fixtureRepo, [
+      "-c",
+      "user.name=Charles Hoskinson",
+      "-c",
+      "user.email=charles.hoskinson@gmail.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--quiet",
+      "-m",
+      `selftest fixture: committed ${dirName} toolchain.lock`,
+    ]);
+    if (commitLock.status !== 0) {
+      throw new SetupError(
+        `Selftest fixture git commit toolchain.lock failed: ${commitLock.stderr || commitLock.stdout}`
+      );
+    }
+    const baseCommit = gitRevParse(fixtureRepo, "HEAD");
+    const baseTree = gitRevParse(fixtureRepo, "HEAD^{tree}");
+    if (!baseCommit || !baseTree) {
+      throw new SetupError(`Selftest fixture failed to resolve committed base commit/tree`);
+    }
+
+    const manifestObj = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const receiptObj = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+
+    manifestObj.base_integration_commit = baseCommit;
+    manifestObj.base_integration_tree = baseTree;
+    if (isPlainObject(manifestObj.evidence_scope)) {
+      manifestObj.evidence_scope.scoped_to_commit = baseCommit;
+      manifestObj.evidence_scope.scoped_to_tree = baseTree;
+    }
+    if (isPlainObject(manifestObj.pinned_artifacts) && isPlainObject(manifestObj.pinned_artifacts["toolchain.lock"])) {
+      manifestObj.pinned_artifacts["toolchain.lock"].sha256 = lockSha;
+    }
+
+    receiptObj.base_integration_commit = baseCommit;
+    receiptObj.base_integration_tree = baseTree;
+    if ("git_commit" in receiptObj && receiptObj.git_commit !== undefined) {
+      receiptObj.git_commit = baseCommit;
+    }
+    if (isPlainObject(receiptObj.evidence_scope)) {
+      receiptObj.evidence_scope.scoped_to_commit = baseCommit;
+      receiptObj.evidence_scope.scoped_to_tree = baseTree;
+    }
+
+    const updatedRelPaths = [MANIFEST_REL_PATH, RECEIPT_REL_PATH];
+    if (Array.isArray(manifestObj.installed_tools_verified)) {
+      for (const entry of manifestObj.installed_tools_verified) {
+        if (!entry || typeof entry.tool !== "string" || typeof entry.evidence_ref !== "string") continue;
+        const policy = INSTALLED_TOOL_POLICIES[entry.tool];
+        const recAbs = path.join(fixtureRepo, entry.evidence_ref);
+        if (!policy || !fs.existsSync(recAbs)) continue;
+        const rec = JSON.parse(fs.readFileSync(recAbs, "utf8"));
+        rec.base_integration_commit = baseCommit;
+        rec.base_integration_tree = baseTree;
+        if (entry.tool === "mars") {
+          rec.executable_path = "content-bound:libs/mars/cmd";
+          rec.builder_executable_path = resolvedBins.moon.path;
+          rec.builder_executable_sha256 = resolvedBins.moon.sha256;
+        } else if (resolvedBins[rec.executable]) {
+          rec.executable_path = resolvedBins[rec.executable].path;
+          rec.executable_sha256 = resolvedBins[rec.executable].sha256;
+        }
+        rec.lock_sha256 = lockSha;
+        rec.lock_pin_status = "pinned_verified";
+        rec.verified_pinned_execution = true;
+        rec.q05_detail = "pinned scratch fixture verified via libs/toolchain Q05";
+        rec.verdict = policy.expectedVerdict;
+        rec.release_credit = false;
+        rec.record_sha256 = computeToolRecordSha256(rec);
+        fs.writeFileSync(recAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
+        updatedRelPaths.push(entry.evidence_ref);
+
+        entry.verdict = policy.expectedVerdict;
+        entry.lock_pin_status = "pinned_verified";
+        entry.verified_pinned_execution = true;
+        entry.executable_sha256 = rec.executable_sha256;
+        entry.evidence_sha256 = sha256File(recAbs);
+      }
+    }
+
+    const fixtureManifestPath = path.join(fixtureRepo, MANIFEST_REL_PATH);
+    const fixtureReceiptPath = path.join(fixtureRepo, RECEIPT_REL_PATH);
+    fs.writeFileSync(fixtureManifestPath, JSON.stringify(manifestObj, null, 2) + "\n", "utf8");
+    receiptObj.manifest_sha256 = sha256File(fixtureManifestPath);
+    fs.writeFileSync(fixtureReceiptPath, JSON.stringify(receiptObj, null, 2) + "\n", "utf8");
+
+    const addArtifacts = gitRun(fixtureRepo, ["add", "--", ...updatedRelPaths]);
+    if (addArtifacts.status !== 0) {
+      throw new SetupError(`Selftest fixture git add artifacts failed: ${addArtifacts.stderr}`);
+    }
+    const commitArtifacts = gitRun(fixtureRepo, [
+      "-c",
+      "user.name=Charles Hoskinson",
+      "-c",
+      "user.email=charles.hoskinson@gmail.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--quiet",
+      "-m",
+      `selftest fixture: bind ${dirName} manifest, receipt, and records`,
+    ]);
+    if (commitArtifacts.status !== 0) {
+      throw new SetupError(
+        `Selftest fixture git commit artifacts failed: ${
+          commitArtifacts.stderr || commitArtifacts.stdout
+        }`
+      );
+    }
+
+    return {
+      repo: fixtureRepo,
+      manifestPath: fixtureManifestPath,
+      receiptPath: fixtureReceiptPath,
+      baseCommit,
+      baseTree,
+      lockSha,
+      lockText,
+    };
+  };
+
+  const pinnedFixture = buildCommittedScratchFixture(
+    "pinned-repo",
+    buildLockText({ includeMoon: true })
+  );
+  const unpinnedMoonFixture = buildCommittedScratchFixture(
+    "unpinned-moon-repo",
+    buildLockText({ includeMoon: false })
+  );
 
   return {
-    baselineRepo,
-    baselineManifestPath,
-    baselineReceiptPath,
-    pinnedLockPath,
-    lockWithoutMoonPath,
+    baselineRepo: pinnedFixture.repo,
+    baselineManifestPath: pinnedFixture.manifestPath,
+    baselineReceiptPath: pinnedFixture.receiptPath,
+    pinnedBaseCommit: pinnedFixture.baseCommit,
+    pinnedLockText: pinnedFixture.lockText,
+    unpinnedMoonRepo: unpinnedMoonFixture.repo,
+    unpinnedMoonManifestPath: unpinnedMoonFixture.manifestPath,
+    unpinnedMoonReceiptPath: unpinnedMoonFixture.receiptPath,
+    unpinnedMoonBaseCommit: unpinnedMoonFixture.baseCommit,
     resolvedBins,
   };
 }
@@ -5687,7 +6068,7 @@ function runMutatedCase({
   expectPass = false,
   approvedBase = null,
   approvedRunId = null,
-  lockPath = null,
+  fixtureLockFreezeCommit = null,
   useScratchRepo = false,
   runProductionVerify = false,
   postAssert = null,
@@ -5705,7 +6086,6 @@ function runMutatedCase({
     let rebindSha = true;
     let effectiveApprovedBase = approvedBase;
     let effectiveApprovedRunId = approvedRunId;
-    let effectiveLockPath = lockPath;
     const override = mutate(manifestObj, receiptObj, {
       tmpDir,
       repoRoot: targetRepoRoot,
@@ -5716,7 +6096,6 @@ function runMutatedCase({
       if ("rebindSha" in override) rebindSha = Boolean(override.rebindSha);
       if ("approvedBase" in override) effectiveApprovedBase = override.approvedBase;
       if ("approvedRunId" in override) effectiveApprovedRunId = override.approvedRunId;
-      if ("lockPath" in override) effectiveLockPath = override.lockPath;
       if (typeof override.prependPathDir === "string" && override.prependPathDir.length > 0) {
         process.env.PATH = `${override.prependPathDir}:${savedEnvPath || ""}`;
       }
@@ -5742,17 +6121,16 @@ function runMutatedCase({
     }
     fs.writeFileSync(tmpReceipt, JSON.stringify(receiptObj, null, 2) + "\n", "utf8");
 
+    const verifyOpts = {
+      approvedBase: effectiveApprovedBase,
+      approvedRunId: effectiveApprovedRunId,
+      ...(fixtureLockFreezeCommit
+        ? { [SELFTEST_FIXTURE_LOCK_FREEZE_COMMIT]: fixtureLockFreezeCommit }
+        : {}),
+    };
     const res = runProductionVerify
-      ? verifyProvisionalRc(targetRepoRoot, tmpManifest, tmpReceipt, {
-          approvedBase: effectiveApprovedBase,
-          approvedRunId: effectiveApprovedRunId,
-          lockPath: effectiveLockPath,
-        })
-      : validateStructureWithoutLiveReplay(targetRepoRoot, tmpManifest, tmpReceipt, {
-          approvedBase: effectiveApprovedBase,
-          approvedRunId: effectiveApprovedRunId,
-          lockPath: effectiveLockPath,
-        });
+      ? verifyProvisionalRc(targetRepoRoot, tmpManifest, tmpReceipt, verifyOpts)
+      : validateStructureWithoutLiveReplay(targetRepoRoot, tmpManifest, tmpReceipt, verifyOpts);
     const extraOk = typeof postAssert === "function" ? Boolean(postAssert(res, { tmpDir, repoRoot: targetRepoRoot })) : true;
     const resPassed = runProductionVerify ? res.ok === true : res.structural_ok === true;
     const liveReplaysExecuted = runProductionVerify ? res.liveToolReplays.length : null;
@@ -5928,9 +6306,12 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         repoRoot: "repoRoot" in cfg ? cfg.repoRoot : pinnedBase.baselineRepo,
         manifestPath: "manifestPath" in cfg ? cfg.manifestPath : pinnedBase.baselineManifestPath,
         receiptPath: "receiptPath" in cfg ? cfg.receiptPath : pinnedBase.baselineReceiptPath,
-        approvedBase: "approvedBase" in cfg ? cfg.approvedBase : baselineBase,
+        approvedBase: "approvedBase" in cfg ? cfg.approvedBase : pinnedBase.pinnedBaseCommit,
         approvedRunId: "approvedRunId" in cfg ? cfg.approvedRunId : baselineRunId,
-        lockPath: "lockPath" in cfg ? cfg.lockPath : pinnedBase.pinnedLockPath,
+        fixtureLockFreezeCommit:
+          "fixtureLockFreezeCommit" in cfg
+            ? cfg.fixtureLockFreezeCommit
+            : pinnedBase.pinnedBaseCommit,
         ...cfg,
       });
 
@@ -6226,8 +6607,8 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
     runCase({
       name: "neg_23_installed_evidence_unrelated_file",
       expectedCode: "T17_INSTALLED_EVIDENCE_INVALID",
-      mutate: (m) => {
-        const lockSha = sha256File(path.join(repoRoot, "toolchain.lock"));
+      mutate: (m, _r, ctx) => {
+        const lockSha = sha256File(path.join(ctx.repoRoot, "toolchain.lock"));
         for (const entry of m.installed_tools_verified) {
           entry.evidence_ref = "toolchain.lock";
           entry.evidence_sha256 = lockSha;
@@ -6627,7 +7008,8 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
       repoRoot,
       manifestPath,
       receiptPath,
-      lockPath: path.join(repoRoot, "toolchain.lock"),
+      approvedBase: baselineBase,
+      fixtureLockFreezeCommit: null,
       useScratchRepo: false,
       runProductionVerify: true,
       expectedCodes: ["T17_TOOL_BINARY_UNPINNED", "T17_TOOLCHAIN_LOCK_Q05_REJECTED"],
@@ -6661,12 +7043,16 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         z3.evidence_sha256 = sha256File(targetAbs);
       },
     }),
-    // (47) SF90-11: scratch lock valid for Q03-03 but missing moon pin -> moon-prove claiming pinned_verified MUST fail closed
+    // (47) SF90-11: committed scratch repo lock valid for Q03-03 but missing moon pin -> moon-prove claiming pinned_verified MUST fail closed
     runCase({
       name: "neg_47_sf90_11_unpinned_moon_forged_pinned_rejected",
+      repoRoot: pinnedBase.unpinnedMoonRepo,
+      manifestPath: pinnedBase.unpinnedMoonManifestPath,
+      receiptPath: pinnedBase.unpinnedMoonReceiptPath,
+      approvedBase: pinnedBase.unpinnedMoonBaseCommit,
+      fixtureLockFreezeCommit: pinnedBase.unpinnedMoonBaseCommit,
       useScratchRepo: true,
       runProductionVerify: true,
-      lockPath: pinnedBase.lockWithoutMoonPath,
       expectedCode: "T17_TOOL_BINARY_UNPINNED",
       mutate: () => {},
       postAssert: (res) => {
@@ -6685,6 +7071,249 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         );
       },
     }),
+    // (48) SF90-11 Astra r2 repro #1: passing --lock <external-pinned-lock> on CLI with unchanged HEAD
+    // AND passing lockPath to verifyProvisionalRc MUST fail closed with zero credited executions!
+    (() => {
+      const extTmp = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-sf90-11-extlock-"));
+      try {
+        const extLockPath = path.join(extTmp, "external-pinned.lock");
+        fs.writeFileSync(extLockPath, pinnedBase.pinnedLockText, "utf8");
+        const cliRes = runCmd(
+          process.execPath,
+          [
+            __filename,
+            "--verify",
+            "--repo-root",
+            repoRoot,
+            "--approved-base",
+            baselineBase,
+            "--approved-run-id",
+            baselineRunId,
+            "--lock",
+            extLockPath,
+            "--json",
+          ],
+          { cwd: repoRoot, env: buildCleanToolEnv(), timeoutMs: 60000 }
+        );
+        let parsedCli = null;
+        try {
+          parsedCli = JSON.parse((cliRes.stdout || "").trim());
+        } catch {
+          parsedCli = null;
+        }
+        const cliReplays = Array.isArray(parsedCli?.verify?.live_tool_replays)
+          ? parsedCli.verify.live_tool_replays
+          : [];
+        const cliCodes = Array.isArray(parsedCli?.defects)
+          ? parsedCli.defects.map((d) => d.code)
+          : [];
+        const cliMoonCredited = cliReplays.some(
+          (r) =>
+            r &&
+            r.tool === "moon-prove" &&
+            (r.verdict === "proved" || r.verified_pinned_execution === true || r.ok === true)
+        );
+
+        const apiRes = verifyProvisionalRc(repoRoot, manifestPath, receiptPath, {
+          approvedBase: baselineBase,
+          approvedRunId: baselineRunId,
+          lockPath: extLockPath,
+        });
+        const apiCodes = (apiRes.defects || []).map((d) => d.code);
+        const caught = Boolean(
+          cliRes.status === 1 &&
+            parsedCli &&
+            parsedCli.ok === false &&
+            cliCodes.includes("T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN") &&
+            cliReplays.length === 0 &&
+            !cliMoonCredited &&
+            apiRes.ok === false &&
+            apiCodes.includes("T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN") &&
+            (apiRes.liveToolReplays || []).length === 0
+        );
+        return {
+          name: "neg_48_sf90_11_cli_external_lock_override_rejected",
+          expected_code: "T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN",
+          caught,
+          observed_codes: [...new Set([...cliCodes, ...apiCodes])],
+          defects: caught
+            ? []
+            : [
+                {
+                  code: "T17_SELFTEST_NEG_CONTROL_ESCAPED",
+                  message: `External --lock override escaped: cliStatus=${cliRes.status}, cliCodes=${cliCodes.join(
+                    ","
+                  )}, cliReplays=${cliReplays.length}, apiOk=${apiRes.ok}, apiCodes=${apiCodes.join(
+                    ","
+                  )}`,
+                  location: "selftest.neg_48_sf90_11_cli_external_lock_override_rejected",
+                },
+              ],
+        };
+      } finally {
+        fs.rmSync(extTmp, { recursive: true, force: true });
+      }
+    })(),
+    // (49) SF90-11 Astra r2 repro #2: direct call to exported replayInstalledToolRecord on frozen lock
+    // MUST NEVER run tool directly or report ok=true/verdict='proved'; returns unsupported!
+    (() => {
+      const moonRecPath = path.join(
+        repoRoot,
+        "docs/evidence/silverfire-v1-provisional-rc/installed-tools/moon-prove.result.json"
+      );
+      const z3RecPath = path.join(
+        repoRoot,
+        "docs/evidence/silverfire-v1-provisional-rc/installed-tools/z3.result.json"
+      );
+      const moonRec = JSON.parse(fs.readFileSync(moonRecPath, "utf8"));
+      const z3Rec = JSON.parse(fs.readFileSync(z3RecPath, "utf8"));
+
+      const moonRes = replayInstalledToolRecord({
+        toolId: "moon-prove",
+        policy: INSTALLED_TOOL_POLICIES["moon-prove"],
+        record: moonRec,
+        repoRoot,
+        inputAbsInRepo: path.join(repoRoot, moonRec.input_path),
+        sharedCache: activeProcessToolCache,
+        approvedBaseCommit: baselineBase,
+      });
+      const z3Res = replayInstalledToolRecord({
+        toolId: "z3",
+        policy: INSTALLED_TOOL_POLICIES.z3,
+        record: z3Rec,
+        repoRoot,
+        inputAbsInRepo: path.join(repoRoot, z3Rec.input_path),
+        sharedCache: activeProcessToolCache,
+        approvedBaseCommit: baselineBase,
+      });
+      const extOverrideRes = replayInstalledToolRecord({
+        toolId: "moon-prove",
+        policy: INSTALLED_TOOL_POLICIES["moon-prove"],
+        record: moonRec,
+        repoRoot,
+        inputAbsInRepo: path.join(repoRoot, moonRec.input_path),
+        sharedCache: activeProcessToolCache,
+        approvedBaseCommit: baselineBase,
+        lockPath: path.join(repoRoot, "toolchain.lock"),
+      });
+
+      const caught = Boolean(
+        moonRes &&
+          moonRes.ok === false &&
+          moonRes.verdict === "unsupported" &&
+          moonRes.verified_pinned_execution === false &&
+          moonRes.lock_pin_status === "unpinned_provisional" &&
+          moonRes.release_credit === false &&
+          moonRes.defectCode === "T17_TOOL_BINARY_UNPINNED" &&
+          z3Res &&
+          z3Res.ok === false &&
+          z3Res.verdict === "unsupported" &&
+          z3Res.verified_pinned_execution === false &&
+          z3Res.release_credit === false &&
+          z3Res.defectCode === "T17_TOOLCHAIN_LOCK_Q05_REJECTED" &&
+          extOverrideRes &&
+          extOverrideRes.ok === false &&
+          extOverrideRes.verdict === "unsupported" &&
+          extOverrideRes.verified_pinned_execution === false &&
+          extOverrideRes.defectCode === "T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN"
+      );
+      const observed = [
+        moonRes?.defectCode,
+        z3Res?.defectCode,
+        extOverrideRes?.defectCode,
+      ].filter(Boolean);
+      return {
+        name: "neg_49_sf90_11_direct_helper_frozen_lock_rejected",
+        expected_code: "T17_TOOL_BINARY_UNPINNED+T17_TOOLCHAIN_LOCK_Q05_REJECTED+T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN",
+        caught,
+        observed_codes: observed,
+        defects: caught
+          ? []
+          : [
+              {
+                code: "T17_SELFTEST_NEG_CONTROL_ESCAPED",
+                message: `Direct helper frozen-lock/override escaped: moon=${JSON.stringify({
+                  ok: moonRes?.ok,
+                  verdict: moonRes?.verdict,
+                  verified: moonRes?.verified_pinned_execution,
+                  code: moonRes?.defectCode,
+                })}, z3=${JSON.stringify({
+                  ok: z3Res?.ok,
+                  verdict: z3Res?.verdict,
+                  verified: z3Res?.verified_pinned_execution,
+                  code: z3Res?.defectCode,
+                })}, ext=${JSON.stringify({
+                  ok: extOverrideRes?.ok,
+                  verdict: extOverrideRes?.verdict,
+                  code: extOverrideRes?.defectCode,
+                })}`,
+                location: "selftest.neg_49_sf90_11_direct_helper_frozen_lock_rejected",
+              },
+            ],
+      };
+    })(),
+    // (50) SF90-11 CLI real-tree check on frozen toolchain.lock: exits 1 with Moon verdict='unsupported', verified_pinned_execution=false
+    (() => {
+      const cliRes = runCmd(
+        process.execPath,
+        [
+          __filename,
+          "--verify",
+          "--repo-root",
+          repoRoot,
+          "--approved-base",
+          baselineBase,
+          "--approved-run-id",
+          baselineRunId,
+          "--json",
+        ],
+        { cwd: repoRoot, env: buildCleanToolEnv(), timeoutMs: 300000 }
+      );
+      let parsedCli = null;
+      try {
+        parsedCli = JSON.parse((cliRes.stdout || "").trim());
+      } catch {
+        parsedCli = null;
+      }
+      const replays = Array.isArray(parsedCli?.verify?.live_tool_replays)
+        ? parsedCli.verify.live_tool_replays
+        : [];
+      const mp = replays.find((r) => r && r.tool === "moon-prove");
+      const codes = Array.isArray(parsedCli?.defects)
+        ? parsedCli.defects.map((d) => d.code)
+        : [];
+      const caught = Boolean(
+        cliRes.status === 1 &&
+          parsedCli &&
+          parsedCli.ok === false &&
+          parsedCli.verify?.live_tool_replay_passed === 0 &&
+          mp &&
+          mp.ok === false &&
+          mp.verdict === "unsupported" &&
+          mp.verified_pinned_execution === false &&
+          mp.lock_pin_status === "unpinned_provisional" &&
+          mp.release_credit === false &&
+          codes.includes("T17_TOOL_BINARY_UNPINNED") &&
+          codes.includes("T17_TOOLCHAIN_LOCK_Q05_REJECTED")
+      );
+      return {
+        name: "neg_50_sf90_11_cli_real_tree_frozen_lock_honest_unsupported",
+        expected_code: "T17_TOOL_BINARY_UNPINNED+T17_TOOLCHAIN_LOCK_Q05_REJECTED",
+        caught,
+        observed_codes: [...new Set(codes)],
+        defects: caught
+          ? []
+          : [
+              {
+                code: "T17_SELFTEST_NEG_CONTROL_ESCAPED",
+                message: `CLI real-tree frozen lock failed assertion: status=${cliRes.status}, ok=${parsedCli?.ok}, passed=${parsedCli?.verify?.live_tool_replay_passed}, mp=${JSON.stringify(
+                  mp
+                )}, codes=${codes.join(",")}`,
+                location: "selftest.neg_50_sf90_11_cli_real_tree_frozen_lock_honest_unsupported",
+              },
+            ],
+      };
+    })(),
   ];
 
   const positiveCases = [
@@ -6784,7 +7413,6 @@ function parseArgs(argv) {
     repoRoot: DEFAULT_REPO_ROOT,
     manifestPath: null,
     receiptPath: null,
-    lockPath: null,
     approvedBase: null,
     approvedRunId: null,
   };
@@ -6812,9 +7440,12 @@ function parseArgs(argv) {
     } else if (a === "--receipt") {
       if (i + 1 >= argv.length) throw new SetupError("--receipt requires a path");
       opts.receiptPath = path.resolve(argv[++i]);
-    } else if (a === "--lock") {
-      if (i + 1 >= argv.length) throw new SetupError("--lock requires a path");
-      opts.lockPath = path.resolve(argv[++i]);
+    } else if (a === "--lock" || a.startsWith("--lock=")) {
+      throw new ForbiddenCliFlagError(
+        "T17_EXTERNAL_LOCK_OVERRIDE_FORBIDDEN",
+        "cli.--lock",
+        "External --lock override is forbidden; toolchain.lock is derived exclusively from the verified approved Git tree (git show <approvedBase>:toolchain.lock)"
+      );
     } else if (a === "--approved-base") {
       if (i + 1 >= argv.length) {
         throw new SetupError("--approved-base requires a non-zero 40-hex commit SHA");
@@ -6828,7 +7459,7 @@ function parseArgs(argv) {
     } else if (a === "-h" || a === "--help") {
       console.log(
         [
-          "Usage: node verify_provisional_rc.mjs [--verify --approved-base SHA40 --approved-run-id RUN_ID] [--lock PATH] [--live-tools] [--selftest] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--json]",
+          "Usage: node verify_provisional_rc.mjs [--verify --approved-base SHA40 --approved-run-id RUN_ID] [--live-tools] [--selftest] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--json]",
           "",
           "Exit codes: 0 = pass, 1 = contract defect, 98 = setup/CLI error.",
         ].join("\n")
@@ -6854,9 +7485,8 @@ function parseArgs(argv) {
   if (!fs.existsSync(opts.repoRoot) || !fs.statSync(opts.repoRoot).isDirectory()) {
     throw new SetupError(`Repo root directory does not exist: ${opts.repoRoot}`);
   }
-  const gitCheck = gitRun(opts.repoRoot, ["rev-parse", "--is-inside-work-tree"]);
-  if (gitCheck.status !== 0 || gitCheck.stdout.trim() !== "true") {
-    throw new SetupError(`Not a git worktree: ${opts.repoRoot}`);
+  if (!isGitWorktree(opts.repoRoot)) {
+    throw new SetupError(`Not a verified git worktree root: ${opts.repoRoot}`);
   }
 
   if (!opts.manifestPath) {
@@ -6865,20 +7495,45 @@ function parseArgs(argv) {
   if (!opts.receiptPath) {
     opts.receiptPath = path.join(opts.repoRoot, RECEIPT_REL_PATH);
   }
-  if (!opts.lockPath) {
-    opts.lockPath = path.join(opts.repoRoot, "toolchain.lock");
-  }
-  if (!fs.existsSync(opts.lockPath) || !fs.statSync(opts.lockPath).isFile()) {
-    throw new SetupError(`Toolchain lock file not found: ${opts.lockPath}`);
-  }
   return opts;
 }
 
 function main() {
+  const rawArgv = process.argv.slice(2);
   let opts;
   try {
-    opts = parseArgs(process.argv.slice(2));
+    opts = parseArgs(rawArgv);
   } catch (err) {
+    if (err instanceof ForbiddenCliFlagError) {
+      const defect = {
+        code: err.code,
+        message: err.message,
+        location: err.location,
+      };
+      console.error(`[T17-CONTRACT-DEFECT] ${err.code}: ${err.message}`);
+      if (rawArgv.includes("--json")) {
+        console.log(
+          JSON.stringify(
+            {
+              schema: "silverfire-provisional-rc-verifier-report/1",
+              ok: false,
+              defects: [defect],
+              verify: {
+                ok: false,
+                manifest_sha256: null,
+                defect_count: 1,
+                live_tool_replay_count: 0,
+                live_tool_replay_passed: 0,
+                live_tool_replays: [],
+              },
+            },
+            null,
+            2
+          )
+        );
+      }
+      process.exit(1);
+    }
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[T17-SETUP-ERROR] ${msg}`);
     process.exit(98);
@@ -6913,7 +7568,6 @@ function main() {
         {
           approvedBase: opts.approvedBase,
           approvedRunId: opts.approvedRunId,
-          lockPath: opts.lockPath,
         }
       );
       report.verify = {

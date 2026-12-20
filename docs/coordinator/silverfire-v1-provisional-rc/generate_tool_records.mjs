@@ -395,7 +395,6 @@ function parseArgs(argv) {
     baseCommit: null,
     runId: null,
     outDir: DEFAULT_OUT_DIR,
-    lockPath: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -411,12 +410,13 @@ function parseArgs(argv) {
     } else if (a === "--repo-root") {
       if (i + 1 >= argv.length) throw new Error("--repo-root requires a path");
       opts.repoRoot = path.resolve(argv[++i]);
-    } else if (a === "--lock") {
-      if (i + 1 >= argv.length) throw new Error("--lock requires a path");
-      opts.lockPath = path.resolve(argv[++i]);
+    } else if (a === "--lock" || a.startsWith("--lock=")) {
+      throw new Error(
+        "External --lock override is forbidden; toolchain.lock is derived exclusively from git show <baseCommit>:toolchain.lock"
+      );
     } else if (a === "-h" || a === "--help") {
       console.log(
-        "Usage: node generate_tool_records.mjs --base-commit <40-hex> --run-id <id> --out-dir <rel-dir> [--repo-root <dir>] [--lock <path>]"
+        "Usage: node generate_tool_records.mjs --base-commit <40-hex> --run-id <id> --out-dir <rel-dir> [--repo-root <dir>]"
       );
       process.exit(0);
     } else {
@@ -681,14 +681,35 @@ function main() {
   }
   fs.mkdirSync(outAbsDir, { recursive: true });
 
-  const lockPath = opts.lockPath || path.join(repoRoot, "toolchain.lock");
-  if (!fs.existsSync(lockPath) || !fs.statSync(lockPath).isFile()) {
-    throw new Error(`Lock file not found: ${lockPath}`);
+  // SF90-11: Bind toolchain.lock strictly to git show <baseCommit>:toolchain.lock,
+  // verified identical to HEAD:toolchain.lock and git-tracked working-tree toolchain.lock.
+  const baseLockBuf = gitShowFileBuffer(repoRoot, opts.baseCommit, "toolchain.lock");
+  const lockSha256 = sha256Buffer(baseLockBuf);
+  const headLockBuf = gitShowFileBuffer(repoRoot, "HEAD", "toolchain.lock");
+  const headLockSha = sha256Buffer(headLockBuf);
+  if (headLockSha !== lockSha256) {
+    throw new Error(
+      `HEAD:toolchain.lock sha256 '${headLockSha}' != --base-commit '${opts.baseCommit}':toolchain.lock sha256 '${lockSha256}'`
+    );
   }
-  const resolvedLockPath = fs.realpathSync(lockPath);
-  const lockSha256 = sha256File(resolvedLockPath);
+  const diskLockPath = path.join(repoRoot, "toolchain.lock");
+  if (!fs.existsSync(diskLockPath) || !fs.statSync(diskLockPath).isFile()) {
+    throw new Error(`Working-tree toolchain.lock not found: ${diskLockPath}`);
+  }
+  const trackedLock = gitRun(repoRoot, ["ls-files", "--error-unmatch", "--", "toolchain.lock"]);
+  if (trackedLock.status !== 0) {
+    throw new Error("Working-tree toolchain.lock is not git-tracked");
+  }
+  const diskLockSha = sha256File(fs.realpathSync(diskLockPath));
+  if (diskLockSha !== lockSha256) {
+    throw new Error(
+      `Working-tree toolchain.lock sha256 '${diskLockSha}' != --base-commit '${opts.baseCommit}':toolchain.lock sha256 '${lockSha256}'`
+    );
+  }
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-t17-tool-records-"));
+  const resolvedLockPath = path.join(tmpDir, "toolchain.lock");
+  fs.writeFileSync(resolvedLockPath, baseLockBuf);
   const baseEnv = buildToolEnv();
   const summary = [];
 
