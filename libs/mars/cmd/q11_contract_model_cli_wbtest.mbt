@@ -166,8 +166,8 @@ test "T12 CLI: check-soundness-record append-only history, Q11-25 used vs unused
   // Used backend "lean" has zero open faults while unused cbmc/quint have open faults -> PASS (rc=0)
   let (rc_allow, out_allow) = exec_mars_inproc([
     "mars1", "check-soundness-record", "--ledger", p_next, "--prior", p_prior,
-    "--used-backend", "lean", "--receipt-out", p_rec, "--repo-root", "../..",
-    "--format", "json",
+    "--expected-prior-head", l1.head_sha256, "--used-backend", "lean",
+    "--receipt-out", p_rec, "--repo-root", "../..", "--format", "json",
   ])
   if rc_allow != 0 {
     host_rm_rf(tmp)
@@ -183,8 +183,8 @@ test "T12 CLI: check-soundness-record append-only history, Q11-25 used vs unused
   // Used backend "cbmc" has open fault -> BLOCKED (rc=1)
   let (rc_blk, out_blk) = exec_mars_inproc([
     "mars1", "check-soundness-record", "--ledger", p_next, "--prior", p_prior,
-    "--used-backend", "lean", "--used-backend", "cbmc", "--repo-root", "../..",
-    "--format", "json",
+    "--expected-prior-head", l1.head_sha256, "--used-backend", "lean",
+    "--used-backend", "cbmc", "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_blk, 1)
   assert_true(out_blk.contains("\"verdict\":\"failed\""))
@@ -193,7 +193,8 @@ test "T12 CLI: check-soundness-record append-only history, Q11-25 used vs unused
   // Rewritten historical entry rejected by --prior append-only check (rc=1)
   let (rc_mut, out_mut) = exec_mars_inproc([
     "mars1", "check-soundness-record", "--ledger", p_forged, "--prior", p_prior,
-    "--used-backend", "lean", "--repo-root", "../..", "--format", "json",
+    "--expected-prior-head", l1.head_sha256, "--used-backend", "lean",
+    "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_mut, 1)
   assert_true(out_mut.contains("\"history_append_only_ok\":false"))
@@ -400,8 +401,8 @@ test "W3-05 CLI: mandatory SoundnessRecord history rejects omitted history, shor
   // (b) valid shorter prefix rollback (prior=open, current=empty) -> REJECTED!
   let (rc_roll, out_roll) = exec_mars_inproc([
     "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
-    p_open, "--soundness-record", p_empty, "--repo-root", "../..", "--format",
-    "json",
+    p_open, "--soundness-record", p_empty, "--expected-prior-head",
+    l_open.head_sha256, "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_roll, 1)
   assert_true(out_roll.contains("soundness-history-truncated"))
@@ -409,8 +410,8 @@ test "W3-05 CLI: mandatory SoundnessRecord history rejects omitted history, shor
   // (c) replacement chain after opening used-backend fault -> REJECTED!
   let (rc_repl, out_repl) = exec_mars_inproc([
     "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
-    p_open, "--soundness-record", p_replace, "--repo-root", "../..", "--format",
-    "json",
+    p_open, "--soundness-record", p_replace, "--expected-prior-head",
+    l_open.head_sha256, "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_repl, 1)
   assert_true(out_repl.contains("soundness-history-mutated"))
@@ -418,8 +419,8 @@ test "W3-05 CLI: mandatory SoundnessRecord history rejects omitted history, shor
   // (d) legitimate appended resolution entry -> ACCEPTED!
   let (rc_ok, out_ok) = exec_mars_inproc([
     "mars1", "link-release", "--fixture", "q11-28-pass", "--prior-ledger",
-    p_open, "--soundness-record", p_resolved, "--repo-root", "../..",
-    "--format", "json",
+    p_open, "--soundness-record", p_resolved, "--expected-prior-head",
+    l_open.head_sha256, "--repo-root", "../..", "--format", "json",
   ])
   assert_eq(rc_ok, 0)
   assert_true(out_ok.contains("\"verdict\":\"passed\""))
@@ -1453,5 +1454,251 @@ test "W3-01 fu CLI: reject omitted foreign_contract_ref + fc.UNRELATED discharge
     fail("W3-01 fu CLI positive failed: " + out_ok)
   }
   assert_true(out_ok.contains("\"verdict\":\"passed\""))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W3-05 fu CLI: reject unpinned nonempty A/A joint ledger rollback (and verify B/B, pinned A/A, B/B_resolved, and tracked nonempty checkpoint)" {
+  let tmp = "/tmp/mars_w305_fu_cli_test"
+  host_rm_rf(tmp)
+  ignore(host_mkdir_p(tmp))
+  let (_, live_tree, _) = match q07_cli_resolve_and_verify_git("../..", "", None, false) {
+    Ok(v) => v
+    Err(e) => fail(e)
+  }
+  let a64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let chk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let tc = "tc:sha256:" + chk
+  let issuer : @ev.ReceiptIssuer = {
+    id: "mars-ci-backend",
+    role: @ev.BackendLane,
+  }
+  let prov : @ev.ReceiptProvenance = {
+    started_at: "2026-12-19T12:00:00Z",
+    finished_at: "2026-12-19T12:00:01Z",
+    exit_code: 0,
+    tool: "mars1",
+    command: ["mars1", "audit"],
+    host: "tyr",
+  }
+
+  // History A: 1 open fault on unused backend (quint)
+  let l0 = @ev.SoundnessRecordLedger::empty()
+  let ledger_a = l0.append(
+    entry_id="SR-QUINT-1",
+    kind=@ev.Q,
+    backend="quint",
+    status=@ev.Open,
+    reviewer_model_family="openai-gpt",
+    summary="Open Quint fault (unused by T)",
+    tree_oid=live_tree,
+    created_at="2026-12-19T12:00:00Z",
+  ).unwrap()
+  // History B: extends A with open fault on used backend (lean)
+  let ledger_b = ledger_a.append(
+    entry_id="SR-LEAN-2",
+    kind=@ev.Q,
+    backend="lean",
+    status=@ev.Open,
+    reviewer_model_family="anthropic-claude",
+    summary="Open Lean fault (used by T)",
+    tree_oid=live_tree,
+    created_at="2026-12-19T12:30:00Z",
+  ).unwrap()
+  // History B_resolved: extends B resolving SR-LEAN-2
+  let ledger_b_res = ledger_b.append(
+    entry_id="SR-LEAN-2-RES",
+    kind=@ev.Q,
+    backend="lean",
+    status=@ev.Resolved,
+    resolves_entry_id="SR-LEAN-2",
+    reviewer_model_family="google-gemini",
+    summary="Resolved Lean fault",
+    tree_oid=live_tree,
+    created_at="2026-12-19T13:00:00Z",
+  ).unwrap()
+
+  let p_g0 = tmp + "/l0.json"
+  let p_a = tmp + "/la.json"
+  let p_b = tmp + "/lb.json"
+  let p_b_res = tmp + "/lb_res.json"
+  @fs.write_string_to_file(p_g0, l0.to_canonical_json()) catch { _ => fail("write l0") }
+  @fs.write_string_to_file(p_a, ledger_a.to_canonical_json()) catch { _ => fail("write la") }
+  @fs.write_string_to_file(p_b, ledger_b.to_canonical_json()) catch { _ => fail("write lb") }
+  @fs.write_string_to_file(p_b_res, ledger_b_res.to_canonical_json()) catch {
+    _ => fail("write lb_res")
+  }
+
+  let rec_t = @checker.create_q11_evidence_receipt_v2(
+    row_id="T",
+    evidence_level=@checker.L3,
+    symbol_name="x",
+    contract_digest=a64,
+    tree_oid=live_tree,
+    backend="lean",
+    checker_digest=chk,
+    toolchain_digest=tc,
+    issuer~,
+    receipt_provenance=prov,
+  ).unwrap().to_canonical_json()
+  let env_t = @ev.sha256_bytes_hex(@utf8.encode(rec_t))
+  let p_rt = tmp + "/rt.json"
+  let p_exp = tmp + "/exp.json"
+  let p_graph = tmp + "/graph_T.json"
+  @fs.write_string_to_file(p_rt, rec_t) catch { _ => fail("write rt") }
+  @fs.write_string_to_file(
+    p_exp,
+    "[{\"symbol_name\":\"x\",\"expected_digest\":\"" + a64 + "\"}]",
+  ) catch {
+    _ => fail("write exp")
+  }
+  @fs.write_string_to_file(
+    p_graph,
+    "{\"schema\":\"silverfire-release-link-graph/1\",\"release_target\":\"T\",\"rows\":[{\"id\":\"T\",\"symbol_name\":\"x\",\"contract_digest\":\"" +
+    a64 +
+    "\",\"evidence_level\":\"L3\",\"backend\":\"lean\"}]}",
+  ) catch {
+    _ => fail("write graph")
+  }
+
+  // 1. B/B with --expected-prior-head <B_head> fails OpenBackendSoundnessFault
+  let (rc_bb, out_bb) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--prior-ledger", p_b,
+    "--soundness-record", p_b, "--expected-prior-head", ledger_b.head_sha256,
+    "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_bb, 1)
+  assert_true(out_bb.contains("OpenBackendSoundnessFault"))
+
+  // 2. Astra bypass: A/A WITHOUT --expected-prior-head -> MUST FAIL with unpinned-prior-head!
+  let (rc_aa_unpinned, out_aa_unpinned) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--prior-ledger", p_a,
+    "--soundness-record", p_a, "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_aa_unpinned, 1)
+  assert_true(out_aa_unpinned.contains("Q11-24/25[unpinned-prior-head]"))
+
+  // 2b. A/A WITHOUT --expected-prior-head even with --bootstrap-genesis -> STILL MUST FAIL!
+  let (rc_aa_boot, out_aa_boot) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--prior-ledger", p_a,
+    "--soundness-record", p_a, "--bootstrap-genesis", "--repo-root", "../..",
+    "--format", "json",
+  ])
+  assert_eq(rc_aa_boot, 1)
+  assert_true(out_aa_boot.contains("Q11-24/25[unpinned-prior-head]"))
+
+  // 2c. Same check on check-soundness-record: A/A WITHOUT --expected-prior-head -> MUST FAIL!
+  let (rc_sr_unpinned, out_sr_unpinned) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_a, "--ledger", p_a,
+    "--used-backend", "lean", "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_sr_unpinned, 1)
+  assert_true(out_sr_unpinned.contains("Q11-24/25[unpinned-prior-head]"))
+
+  // 3. A/A WITH --expected-prior-head <B_head> -> MUST FAIL with prior-head-mismatch!
+  let (rc_aa_pinb, out_aa_pinb) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--prior-ledger", p_a,
+    "--soundness-record", p_a, "--expected-prior-head", ledger_b.head_sha256,
+    "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_aa_pinb, 1)
+  assert_true(out_aa_pinb.contains("Q11-24/25[prior-head-mismatch]"))
+
+  // 4. Implicit genesis/genesis -> MUST FAIL with unpinned-genesis-rollback!
+  let (rc_gen, out_gen) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--prior-ledger", p_g0,
+    "--soundness-record", p_g0, "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_gen, 1)
+  assert_true(out_gen.contains("Q11-24/25[unpinned-genesis-rollback]"))
+
+  // 5. Legitimate B/B_resolved with --expected-prior-head <B_head> -> PASSES!
+  let (rc_bres, out_bres) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--prior-ledger", p_b,
+    "--soundness-record", p_b_res, "--expected-prior-head",
+    ledger_b.head_sha256, "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_bres != 0 {
+    host_rm_rf(tmp)
+    fail("W3-05 B/B_resolved pinned failed: " + out_bres)
+  }
+  assert_true(out_bres.contains("\"verdict\":\"passed\""))
+
+  // 6. Legitimate A/A with explicit --expected-prior-head <A_head> -> PASSES!
+  let (rc_aa_pina, out_aa_pina) = exec_mars_inproc([
+    "mars1", "link-release", "--input", p_graph, "--expected-contracts", p_exp,
+    "--expected-checker-digest", chk, "--expected-toolchain-digest", tc,
+    "--trusted-receipt", p_rt, "--trusted-issuer", "mars-ci-backend",
+    "--expected-envelope", "T=" + env_t, "--prior-ledger", p_a,
+    "--soundness-record", p_a, "--expected-prior-head", ledger_a.head_sha256,
+    "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_aa_pina != 0 {
+    host_rm_rf(tmp)
+    fail("W3-05 A/A explicitly pinned failed: " + out_aa_pina)
+  }
+  assert_true(out_aa_pina.contains("\"verdict\":\"passed\""))
+
+  // 7. Nonempty tracked repo checkpoint (anchor = B):
+  //    - A/A rejected (prior-anchor-mismatch)
+  //    - B_resolved/B_resolved unpinned rejected (unpinned-prior-head)
+  //    - B/B_resolved without --expected-prior-head ACCEPTED (matches tracked checkpoint B)!
+  let sub_repo = tmp + "/tracked_b_repo"
+  assert_true(host_mkdir_p(sub_repo + "/spec"))
+  @fs.write_string_to_file(
+    sub_repo + "/spec/soundness_record.anchor.json",
+    ledger_b.to_canonical_json(),
+  ) catch {
+    _ => fail("write tracked B anchor")
+  }
+  let git_out = tmp + "/git.out"
+  let git_err = tmp + "/git.err"
+  assert_eq(host_run_cmd(["git", "init", "-q"], sub_repo, [], git_out, git_err), 0)
+  ignore(host_run_cmd(["git", "config", "user.name", "Test"], sub_repo, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "config", "user.email", "test@example.com"], sub_repo, [], git_out, git_err))
+  ignore(host_run_cmd(["git", "add", "spec/soundness_record.anchor.json"], sub_repo, [], git_out, git_err))
+  assert_eq(host_run_cmd(["git", "commit", "-q", "-m", "anchor B"], sub_repo, [], git_out, git_err), 0)
+
+  let (rc_trk_aa, out_trk_aa) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_a, "--ledger", p_a,
+    "--used-backend", "lean", "--repo-root", sub_repo, "--format", "json",
+  ])
+  assert_eq(rc_trk_aa, 1)
+  assert_true(out_trk_aa.contains("Q11-24/25[prior-anchor-mismatch]"))
+
+  let (rc_trk_drift, out_trk_drift) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_b_res, "--ledger", p_b_res,
+    "--used-backend", "lean", "--repo-root", sub_repo, "--format", "json",
+  ])
+  assert_eq(rc_trk_drift, 1)
+  assert_true(out_trk_drift.contains("Q11-24/25[unpinned-prior-head]"))
+
+  let (rc_trk_ok, out_trk_ok) = exec_mars_inproc([
+    "mars1", "check-soundness-record", "--prior", p_b, "--ledger", p_b_res,
+    "--used-backend", "lean", "--repo-root", sub_repo, "--format", "json",
+  ])
+  if rc_trk_ok != 0 {
+    host_rm_rf(tmp)
+    fail("W3-05 tracked checkpoint B->B_resolved failed: " + out_trk_ok)
+  }
+  assert_true(out_trk_ok.contains("\"ok\":true"))
   host_rm_rf(tmp)
 }

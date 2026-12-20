@@ -186,17 +186,38 @@ fn q11_cli_load_and_verify_soundness_anchor(
     }
   }
 
-  // Rule 4: dual-genesis (prior == genesis AND current == genesis) requires explicit
-  // --expected-prior-head genesis or --bootstrap-genesis (blocks silent dual rollback)
-  if !is_pure_builtin_fixture {
-    match (effective_prior, current_opt) {
-      (Some(prior), Some(curr)) =>
-        if q11_cli_is_genesis_ledger(prior) && q11_cli_is_genesis_ledger(curr) {
-          if expected_prior_head != "genesis" && !bootstrap_genesis {
+  // Rule 4 (W3-05): For EVERY non-builtin run when --expected-prior-head is omitted:
+  // - Against a genesis repo anchor: reject ANY ledger run unless --bootstrap-genesis
+  //   is set AND BOTH prior and current are genesis! (Dual-genesis without flag ->
+  //   unpinned-genesis-rollback; any nonempty ledger against genesis anchor without
+  //   --expected-prior-head -> unpinned-prior-head!)
+  // - Against a nonempty tracked repo checkpoint (head != "genesis"): require
+  //   prior.head_sha256 == repo_anchor.head_sha256 (earlier rollback is already
+  //   rejected by Rule 2 with prior-anchor-mismatch; drifting ahead unpinned ->
+  //   unpinned-prior-head!).
+  if !is_pure_builtin_fixture && expected_prior_head == "" {
+    match (repo_anchor_opt, effective_prior, current_opt) {
+      (Some(repo_anchor), Some(prior), Some(curr)) =>
+        if q11_cli_is_genesis_ledger(repo_anchor) {
+          if q11_cli_is_genesis_ledger(prior) && q11_cli_is_genesis_ledger(curr) {
+            if !bootstrap_genesis {
+              return Err(
+                "Q11-24/25[unpinned-genesis-rollback]: dual-genesis soundness ledgers require explicit --expected-prior-head genesis or --bootstrap-genesis",
+              )
+            }
+          } else {
             return Err(
-              "Q11-24/25[unpinned-genesis-rollback]: dual-genesis soundness ledgers require explicit --expected-prior-head genesis or --bootstrap-genesis",
+              "Q11-24/25[unpinned-prior-head]: non-genesis soundness ledger run against a genesis repo anchor requires explicit --expected-prior-head <64-hex|genesis>",
             )
           }
+        } else if prior.head_sha256 != repo_anchor.head_sha256 {
+          return Err(
+            "Q11-24/25[unpinned-prior-head]: prior ledger head '" +
+            prior.head_sha256 +
+            "' differs from tracked repo checkpoint '" +
+            repo_anchor.head_sha256 +
+            "' without explicit --expected-prior-head",
+          )
         }
       _ => ()
     }
