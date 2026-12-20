@@ -4,10 +4,10 @@
 - **Task:** `T17-provisional-rc-integration` (single integration owner: `cell-platform`)
 - **Host / Label:** `host=tyr provisional` (per `NIGHT-RUN.md`)
 - **Release Credit Claimed:** **NO** (`release_credit_claimed: false`, `tag_created: false`, `git_push_performed: false`)
-- **Base Integration Commit:** `35f3d96948d064c2b6e149a52760861dc3f040e2`
-- **Base Integration Tree:** `a3f0e583fff3b7c8e554462e9f57c0d427efb514`
-- **Evidence Scope:** `scoped_to_commit=35f3d96948d064c2b6e149a52760861dc3f040e2`, `scoped_to_tree=a3f0e583fff3b7c8e554462e9f57c0d427efb514`, `post_scope_commits_excluded=true`, `dirty_count=0`
-- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 8e387d9f6b623275e128f53b4c2f4cccfbe76d01a09e16ce9d24f619b8ae7c26`)
+- **Base Integration Commit:** `a6cd75dea910449284fcd3dd6dc7cffd00ac62d1`
+- **Base Integration Tree:** `024ac558809c5675967c8c13d0eccbf3cefc980f`
+- **Evidence Scope:** `scoped_to_commit=a6cd75dea910449284fcd3dd6dc7cffd00ac62d1`, `scoped_to_tree=024ac558809c5675967c8c13d0eccbf3cefc980f`, `post_scope_commits_excluded=true`, `dirty_count=0`
+- **Manifest:** `docs/coordinator/silverfire-v1-provisional-rc/provisional-rc-manifest.json` (`sha256: 307b95bba5c6010749ed253c08f50a8473dd31553e775ab9d3c870734a364f7d`)
 - **Gate Receipt:** `docs/evidence/silverfire-v1-provisional-rc/gate-verification-receipt.json`
 - **Verifier:** `docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs` (pure Node ESM, zero Python, read-only against repo)
 
@@ -17,7 +17,7 @@
 
 ## 1. Integrated Git Lineage & Frozen-Path Integrity
 
-All five wave milestone refs and all three Wave 4 implementation commits (`T14`, `T15`, `T16`) are verified ancestors of `HEAD` (`35f3d969`):
+All five wave milestone refs and all Wave 4 implementation and round-2 hardening commits (`T14`–`T17`, `W4-01`–`W4-10`) are verified ancestors of base commit `a6cd75de`:
 
 | Ref / Task | Commit SHA | Tree OID |
 |---|---|---|
@@ -29,7 +29,7 @@ All five wave milestone refs and all three Wave 4 implementation commits (`T14`,
 | Wave 4 `T14` (`T14-v1-scope-freeze-and-noncrypto`) | `c9b5ec4563a8b3d4ad301bb4b8a378b3840c654f` | `1dc9c6353834ff8391260dd5143230d7a512adb0` |
 | Wave 4 `T15` (`T15-jasmin-rewrite-lane`) | `e414bff6e508972e476e01f5e5024541e0a4546e` | `fef22470a073f8e4ee5d454b403ee8151bc12727` |
 | Wave 4 `T16` (`T16-formal-qa-suite`) | `32b472217c4877ab6aacdd52d00210159a528ae9` | `76f2882aeb0b9136c02d193a683ed79729dcb914` |
-| Wave 4 Base (`sf-v1/silverfire-v1`) | `35f3d96948d064c2b6e149a52760861dc3f040e2` | `a3f0e583fff3b7c8e554462e9f57c0d427efb514` |
+| Wave 4 Round 2 Base (`sf-v1/silverfire-v1` + `W4-01..W4-10` + Quint refresh) | `a6cd75dea910449284fcd3dd6dc7cffd00ac62d1` | `024ac558809c5675967c8c13d0eccbf3cefc980f` |
 
 ### Frozen Paths (Zero Diff Since `refs/sf-v1/spec-freeze`)
 
@@ -64,7 +64,7 @@ All emitted `verdict` values in the manifest and gate receipt use exclusively th
 | `mars check spec/SILVERFIRE.mars --fresh` | `1` | `failed` | Expected frozen failure: `MARS-E091` (Q14-19 missing versioned TrustCatalog import; tracked under `OWN-FROZEN-SPEC-01`) |
 | `drwatt --root . validate` | `0` | `passed` | `Validated 333 requirements.` (`drwatt 0.3.0`) |
 | `openspec validate silverfire-v1-0-0 --strict --no-interactive` | `0` | `passed` | `Change 'silverfire-v1-0-0' is valid` (`openspec 2.2.0`) |
-| `SELUNE_WARDEN_SCRATCH_DIR=/dev/shm ./bin/selune warden gate` | `0` | `passed` | `critical=0 high=0 medium=2 improvement=0` (`cag_ids=36/36`, `cag_receipts=31/31`, `mars_pins=885/885`, `mirrors=4/4`; `LEAD-2026-12-19-01`) |
+| `SELUNE_WARDEN_SCRATCH_DIR=/dev/shm ./bin/selune warden gate` | `0` | `passed` | `critical=0 high=0 medium=6 improvement=0` (`cag_ids=36/36`, `cag_receipts=31/31`, `mars_pins=885/885`, `mirrors=4/4`; `LEAD-2026-12-19-01`) |
 
 ### Honest `./bin/selune hygiene` Subgate Breakdown
 

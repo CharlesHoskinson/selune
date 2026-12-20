@@ -3,7 +3,7 @@
   "run_id": "sf-v1-SF-20",
   "task_id": "T17-provisional-rc-integration",
   "integration_owner_cell": "cell-platform",
-  "generated_utc": "2026-12-20T07:05:00Z",
+  "generated_utc": "2026-12-20T08:30:00Z",
   "provisional_rc": true,
   "release_credit_claimed": false,
   "tag_created": false,
@@ -11,11 +11,11 @@
   "provisional_host_label": "host=tyr provisional",
   "integration_verdict": "passed",
   "release_credit_verdict": "unknown",
-  "base_integration_commit": "35f3d96948d064c2b6e149a52760861dc3f040e2",
-  "base_integration_tree": "a3f0e583fff3b7c8e554462e9f57c0d427efb514",
+  "base_integration_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
+  "base_integration_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
   "evidence_scope": {
-    "scoped_to_commit": "35f3d96948d064c2b6e149a52760861dc3f040e2",
-    "scoped_to_tree": "a3f0e583fff3b7c8e554462e9f57c0d427efb514",
+    "scoped_to_commit": "a6cd75dea910449284fcd3dd6dc7cffd00ac62d1",
+    "scoped_to_tree": "024ac558809c5675967c8c13d0eccbf3cefc980f",
     "post_scope_commits_excluded": true
   },
   "wave_refs": {
@@ -241,7 +241,7 @@
       "verdict": "passed",
       "release_credit": false,
       "evidence_ref": "receipts/quint-controls-v032.json",
-      "evidence_note": "T16-formal-qa-suite (commit 32b47221) + refreshed Quint controls receipt on base commit 35f3d969"
+      "evidence_note": "T16-formal-qa-suite (commit 32b47221, hardened at 45dce6d0) + refreshed Quint controls receipt on base commit a6cd75de"
     },
     {
       "tool": "lean4",
@@ -254,7 +254,7 @@
     },
     {
       "tool": "mars",
-      "version": "libs/mars native MoonBit 1.1 compiler (commit 35f3d969)",
+      "version": "libs/mars native MoonBit 1.1 compiler (commit a6cd75de)",
       "installed": true,
       "verdict": "passed",
       "release_credit": false,
