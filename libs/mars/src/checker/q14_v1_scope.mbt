@@ -2420,6 +2420,348 @@ fn q14_tool_matches_stage_backend(tool : String, backend : String) -> Bool {
 }
 
 ///|
+fn q14_extract_stage_tokens_from_str(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let low = raw.to_lower()
+  let chars = low.to_array()
+  let n = chars.length()
+  let mut i = 0
+  while i + 6 < n {
+    let left_ok = i == 0 || !q14_is_ascii_alnum(chars[i - 1])
+    if left_ok &&
+      chars[i] == 's' &&
+      chars[i + 1] == 't' &&
+      chars[i + 2] == 'a' &&
+      chars[i + 3] == 'g' &&
+      chars[i + 4] == 'e' &&
+      chars[i + 5] == '-' &&
+      q14_is_ascii_digit(chars[i + 6]) {
+      let mut j = i + 6
+      while j < n && q14_is_ascii_digit(chars[j]) {
+        j += 1
+      }
+      if j < n && q14_is_ascii_alpha(chars[j]) {
+        j += 1
+      }
+      let right_ok = j == n || !q14_is_ascii_alnum(chars[j])
+      if right_ok {
+        let sb = StringBuilder(capacity=j - i)
+        for p in i..<j {
+          sb.write_char(chars[p])
+        }
+        out.push(sb.to_string())
+        i = j
+        continue
+      }
+    }
+    i += 1
+  }
+  out
+}
+
+///|
+fn q14_method_matches_stage_backend(
+  method_name : String,
+  stage_id : String,
+  backend : String,
+) -> Bool {
+  let m = method_name.trim().to_owned().to_lower()
+  let st = stage_id.trim().to_owned().to_lower()
+  let b = backend.trim().to_owned().to_lower()
+  if m == "" ||
+    q14_is_generic_dummy_token(m) ||
+    m == "stage-evidence" ||
+    m == "stage-gate" ||
+    m == "evidence" ||
+    m == "check" {
+    return false
+  }
+  for tok in q14_extract_stage_tokens_from_str(m) {
+    if tok != st {
+      return false
+    }
+  }
+  if b == "" {
+    return m == st + "-evidence"
+  }
+  match b {
+    "differential-test" =>
+      m == "differential-test" ||
+      m == "sim-parity" ||
+      m == "oracle-replay" ||
+      m == st + "-differential-test"
+    "cbmc" =>
+      m == "cbmc" ||
+      m == "cbmc-verify" ||
+      m == "cbmc-bounded-model-check" ||
+      m == st + "-cbmc"
+    "moon-test" =>
+      m == "moon-test" || m == "moon_test" || m == st + "-moon-test"
+    "mars1" =>
+      m == "mars1" ||
+      m == "mars-check" ||
+      m == "mars-audit" ||
+      m == st + "-mars1"
+    "moon_prove" | "moon-prove" =>
+      m == "moon-prove" ||
+      m == "moon_prove" ||
+      m == "dual-prelude-prove" ||
+      m == st + "-moon-prove" ||
+      m == st + "-moon_prove"
+    // W4-04: Extraction alone (jasmin2ec) or another stage's method MUST NEVER satisfy Stage 5 easycrypt!
+    "easycrypt" =>
+      m == "easycrypt" ||
+      m == "easycrypt-equiv" ||
+      m == "easycrypt-verify" ||
+      m == st + "-easycrypt"
+    "benchmark" =>
+      m == "benchmark" ||
+      m == "abba-benchmark" ||
+      m == "dual-host-scaling" ||
+      m == st + "-benchmark"
+    _ => m == b || m == st + "-" + b
+  }
+}
+
+///|
+fn q14_find_read_by_rel_path(
+  reads : Array[@ev.ReadEntry],
+  rel_path : String,
+) -> @ev.ReadEntry? {
+  let norm_target = match q14_normalize_rel_path(rel_path) {
+    Some(p) => p
+    None => return None
+  }
+  for rd in reads {
+    if q14_has_raw_traversal_or_backslash(rd.path) {
+      continue
+    }
+    let sha = q14_normalize_sha256(rd.sha256)
+    if !@ev.is_raw_sha256_hex(sha) {
+      continue
+    }
+    match q14_normalize_rel_path(rd.path) {
+      Some(norm_rd) => if norm_rd == norm_target { return Some(rd) }
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+fn q14_verify_stage_evidence_command_and_inputs(
+  ev_r : @ev.ReceiptV2,
+  stage_id : String,
+  req_backend : String,
+  expected_subject_id : String,
+  read_store : @ev.ReadStore?,
+  diag_code_id : String,
+  reasons : Array[String],
+) -> Bool {
+  let cmd = q14_clean_argv(ev_r.provenance().command)
+  if cmd.length() < 2 {
+    return false
+  }
+  if q14_tokens_have_path_traversal(cmd) {
+    reasons.push(
+      diag_code_id +
+      "[stage-evidence-input-mismatch]: stage '" +
+      stage_id +
+      "' Evidence command contains disallowed path traversal or backslash ('" +
+      cmd.join(" ") +
+      "')",
+    )
+    return false
+  }
+  let st_low = stage_id.trim().to_owned().to_lower()
+  let mut ok = true
+  let mut bound_to_verified_read = false
+  let mut bound_to_stage_or_subject = false
+  let matched_ec_reads : Array[@ev.ReadEntry] = []
+
+  for i in 1..<cmd.length() {
+    let tok = cmd[i]
+    for st_tok in q14_extract_stage_tokens_from_str(tok) {
+      if st_tok != st_low {
+        ok = false
+        reasons.push(
+          diag_code_id +
+          "[stage-evidence-input-mismatch]: stage '" +
+          stage_id +
+          "' Evidence command references foreign stage '" +
+          st_tok +
+          "' in '" +
+          tok +
+          "'",
+        )
+      }
+    }
+    let cand = q14_extract_token_path_candidate(tok)
+    if cand == "" {
+      continue
+    }
+    if cand == stage_id ||
+      cand == expected_subject_id ||
+      cand == "STAGE-EV-" + stage_id ||
+      cand == "STAGE-" + stage_id {
+      bound_to_stage_or_subject = true
+    }
+    let is_path_like = (
+        cand.contains(".") || cand.contains("/") || cand.contains("\\")
+      ) &&
+      cand != expected_subject_id
+    if is_path_like {
+      match q14_find_read_by_rel_path(ev_r.reads(), cand) {
+        None => {
+          ok = false
+          reasons.push(
+            diag_code_id +
+            "[stage-evidence-input-mismatch]: stage '" +
+            stage_id +
+            "' Evidence command operand '" +
+            cand +
+            "' does not match any ReadStore-verified path in reads",
+          )
+        }
+        Some(rd) => {
+          let mut rd_ok = true
+          match read_store {
+            Some(rs) =>
+              match rs.verify_entry(rd) {
+                Ok(_) => ()
+                Err(_) => {
+                  rd_ok = false
+                  ok = false
+                  reasons.push(
+                    diag_code_id +
+                    "[stage-evidence-input-mismatch]: stage '" +
+                    stage_id +
+                    "' ReadStore failed to verify command operand '" +
+                    cand +
+                    "'",
+                  )
+                }
+              }
+            None => ()
+          }
+          if rd_ok {
+            bound_to_verified_read = true
+            if cand.to_lower().has_suffix(".ec") {
+              matched_ec_reads.push(rd)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  let is_stage5_ec = st_low == "stage-5" ||
+    req_backend.trim().to_owned().to_lower() == "easycrypt"
+  if is_stage5_ec {
+    if matched_ec_reads.is_empty() {
+      ok = false
+      reasons.push(
+        diag_code_id +
+        "[stage-evidence-input-mismatch]: stage '" +
+        stage_id +
+        "' (easycrypt) Evidence command must reference a ReadStore-verified .ec contract path present in reads",
+      )
+    } else {
+      for ec_rd in matched_ec_reads {
+        match read_store {
+          None => {
+            ok = false
+            reasons.push(
+              diag_code_id +
+              "[stage-evidence-input-mismatch]: stage '" +
+              stage_id +
+              "' requires ReadStore bytes to verify .ec contract '" +
+              ec_rd.path +
+              "'",
+            )
+          }
+          Some(rs) =>
+            match rs.verify_entry(ec_rd) {
+              Err(_) => {
+                ok = false
+                reasons.push(
+                  diag_code_id +
+                  "[stage-evidence-input-mismatch]: stage '" +
+                  stage_id +
+                  "' ReadStore digest verification failed for .ec contract '" +
+                  ec_rd.path +
+                  "'",
+                )
+              }
+              Ok(ec_bytes) => {
+                let ec_src = @utf8.decode_lossy(ec_bytes)
+                match q14_strip_easycrypt_comments(ec_src) {
+                  Err(msg) => {
+                    ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[stage-evidence-input-mismatch]: stage '" +
+                      stage_id +
+                      "' .ec contract '" +
+                      ec_rd.path +
+                      "' has invalid comments: " +
+                      msg,
+                    )
+                  }
+                  Ok(stripped) => {
+                    let toks = q14_tokenize_easycrypt(stripped)
+                    if toks.is_empty() {
+                      ok = false
+                      reasons.push(
+                        diag_code_id +
+                        "[stage-evidence-input-mismatch]: stage '" +
+                        stage_id +
+                        "' .ec contract '" +
+                        ec_rd.path +
+                        "' is empty or comment-only",
+                      )
+                    } else {
+                      let mut has_admit = false
+                      for t in toks {
+                        let low = t.to_lower()
+                        if low == "admit" || low == "sorry" {
+                          has_admit = true
+                        }
+                      }
+                      if has_admit {
+                        ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[stage-evidence-input-mismatch]: stage '" +
+                          stage_id +
+                          "' .ec contract '" +
+                          ec_rd.path +
+                          "' contains forbidden uncommented admit/sorry",
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+        }
+      }
+    }
+  } else if !bound_to_verified_read && !bound_to_stage_or_subject {
+    ok = false
+    reasons.push(
+      diag_code_id +
+      "[stage-evidence-input-mismatch]: stage '" +
+      stage_id +
+      "' Evidence command '" +
+      cmd.join(" ") +
+      "' does not bind a verified read path, stage_id, or subject_id",
+    )
+  }
+  ok
+}
+
+///|
 fn q14_stage_command_valid(cmd : Array[String], tool : String) -> Bool {
   let tokens = q14_clean_argv(cmd)
   if tokens.length() < 2 {
@@ -3080,6 +3422,37 @@ fn q14_verify_stage_receipt_chain(
                 }
                 Ok(ev_vr) => {
                   let ev_r = ev_vr.receipt()
+                  let expected_ev_row = "STAGE-EV-" + sub.stage_id
+                  if ev_r.row() != expected_ev_row {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[stage-evidence-row-mismatch]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt has row '" +
+                      ev_r.row() +
+                      "' (expected '" +
+                      expected_ev_row +
+                      "')",
+                    )
+                  }
+                  if !q14_method_matches_stage_backend(
+                      ev_r.method_name(),
+                      sub.stage_id,
+                      req_backend,
+                    ) {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[stage-tool-backend-mismatch]: stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt has unauthorized method '" +
+                      ev_r.method_name() +
+                      "' for backend '" +
+                      req_backend +
+                      "'",
+                    )
+                  }
                   if ev_r.kind() != @ev.Evidence {
                     stage_binding_ok = false
                     reasons.push(
@@ -3171,6 +3544,16 @@ fn q14_verify_stage_receipt_chain(
                       sub.stage_id +
                       "' Evidence receipt has empty, version/help-only, or tool-mismatched provenance.command",
                     )
+                  } else if !q14_verify_stage_evidence_command_and_inputs(
+                      ev_r,
+                      sub.stage_id,
+                      req_backend,
+                      expected_subject_id,
+                      read_store,
+                      diag_code_id,
+                      reasons,
+                    ) {
+                    stage_binding_ok = false
                   }
                   let mut ev_has_subj_read = false
                   for rd in ev_r.reads() {

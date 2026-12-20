@@ -956,6 +956,10 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
 
   let rs = @ev.ReadStore::new()
   let pack_rd = rs.store_utf8(path="crypto-domain-pack.json", pack_json)
+  let ec_rd = rs.store_utf8(
+    path="stage5/crypto_equiv.ec",
+    q14_wb_valid_stage5_ec,
+  )
   let pack_sha = compute_v1_crypto_pack_subject_digest(pack_json)
   let subs : Array[V1StageReceiptSubmission] = []
   let mut parent = ro_dig
@@ -963,6 +967,12 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
   for st in v1_crypto_six_stage_ids() {
     let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
     let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+    let ev_reads = if st == "stage-5" { [pack_rd, ec_rd] } else { [pack_rd] }
+    let ev_cmd = if st == "stage-5" {
+      ["easycrypt", "stage5/crypto_equiv.ec"]
+    } else {
+      []
+    }
     let stage_ev = q14_wb_make_stage_evidence_receipt(
       st,
       tree,
@@ -973,9 +983,10 @@ test "Q14-07: crypto pack 6-stage wireup accepts full chain and rejects missing 
       ro_env,
       bk,
       tl,
-      [pack_rd],
+      ev_reads,
       lvl,
       res_st,
+      command=ev_cmd,
     )
     let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
       st,
@@ -2140,7 +2151,7 @@ fn q14_wb_make_stage_evidence_receipt(
     tree~,
     dirty_count=0,
     row="STAGE-EV-" + stage_id,
-    method_name="stage-evidence",
+    method_name=q14_wb_stage_method(stage_id, backend),
     backend~,
     checker_digest=q14_wb_sha64("stage-checker-" + stage_id),
     toolchain_digest=tc_digest,
@@ -3062,5 +3073,350 @@ test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and 
     fg_self_trav.reasons
     .iter()
     .any(fn(r) { r.contains("Q14-14[missing-silverfire-mt-frozen-receipt]") }),
+  )
+}
+
+///|
+fn q14_wb_stage_method(stage_id : String, backend : String) -> String {
+  match backend {
+    "differential-test" => "differential-test"
+    "cbmc" => "cbmc-verify"
+    "moon-test" => "moon-test"
+    "mars1" => "mars-check"
+    "moon_prove" | "moon-prove" => "moon-prove"
+    "easycrypt" => "easycrypt-equiv"
+    "benchmark" => "abba-benchmark"
+    _ => stage_id + "-" + backend
+  }
+}
+
+///|
+let q14_wb_valid_stage5_ec : String =
+  #|require import AllCore IntDiv.
+  #|module M = {
+  #|  proc verify_step(x : int) : int = {
+  #|    return x;
+  #|  }
+  #|}.
+  #|lemma verify_step_equiv : true.
+  #|proof.
+  #|  trivial.
+  #|qed.
+  #|
+
+///|
+test "W4-04 fu: reject Stage 5 row STAGE-EV-stage-2, unrelated.ec command, foreign/generic method, and admit/comment-only .ec read" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("f")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-w404-fu")
+  let (ro_raw, ro_env, ro_dig) = q14_wb_make_run_open(
+    issuers,
+    tree,
+    tc_dig,
+    V1_CANONICAL_MIN_REQ_SET_SHA256,
+  )
+  let pack_json =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "selune-crypto-mt",
+    #|  "version": "1.0.0",
+    #|  "license": "Apache-2.0",
+    #|  "evidence_kinds": [
+    #|    { "name": "x-ecdsa.mt-parity", "backend": "differential-test", "level": "L0", "compatible_lanes": ["sim-parity"] },
+    #|    { "name": "x-ecdsa.mt-cbmc", "backend": "cbmc", "level": "L1", "compatible_lanes": ["cbmc"] },
+    #|    { "name": "x-ecdsa.mt-stage3-prove", "backend": "moon_prove", "level": "L2", "compatible_lanes": ["moon-prove"] },
+    #|    { "name": "x-ecdsa.mt-stage5-ec", "backend": "easycrypt", "level": "L2", "compatible_lanes": ["easycrypt"] },
+    #|    { "name": "x-ecdsa.mt-stage6-bench", "backend": "benchmark", "level": "L0", "compatible_lanes": ["benchmark"] }
+    #|  ],
+    #|  "gates": [
+    #|    { "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-parity"] },
+    #|    { "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "required_evidence_kinds": ["x-ecdsa.mt-cbmc"] },
+    #|    { "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage3-prove"] },
+    #|    { "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] },
+    #|    { "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "required_evidence_kinds": ["x-ecdsa.mt-stage5-ec"] },
+    #|    { "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "required_evidence_kinds": ["x-ecdsa.mt-stage6-bench"] }
+    #|  ],
+    #|  "pipeline_stages": [
+    #|    { "stage_id": "stage-1", "gate_id": "CAG-MT-01", "backend": "differential-test", "lattice_floor": "L0", "parent_stage": "run-open", "required": true },
+    #|    { "stage_id": "stage-2", "gate_id": "CAG-MT-02", "backend": "cbmc", "lattice_floor": "L1", "parent_stage": "stage-1", "required": true },
+    #|    { "stage_id": "stage-3", "gate_id": "CAG-MT-03", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-2", "required": true },
+    #|    { "stage_id": "stage-4a", "gate_id": "CAG-MT-04A", "backend": "moon_prove", "lattice_floor": "L2", "parent_stage": "stage-3", "required": true },
+    #|    { "stage_id": "stage-4b", "gate_id": "CAG-MT-04B", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-4a", "required": true },
+    #|    { "stage_id": "stage-5", "gate_id": "CAG-MT-05", "backend": "easycrypt", "lattice_floor": "L2", "parent_stage": "stage-4b", "required": true },
+    #|    { "stage_id": "stage-6", "gate_id": "CAG-MT-06", "backend": "benchmark", "lattice_floor": "L0", "parent_stage": "stage-5", "required": true }
+    #|  ]
+    #|}
+  let rs = @ev.ReadStore::new()
+  let pack_rd = rs.store_utf8(path="crypto-domain-pack.json", pack_json)
+  let ec_rd = rs.store_utf8(
+    path="stage5/crypto_equiv.ec",
+    q14_wb_valid_stage5_ec,
+  )
+  let admit_ec_rd = rs.store_utf8(
+    path="stage5/admit_equiv.ec",
+    "require import AllCore.\nlemma bad : true.\nproof.\n  admit.\nqed.\n",
+  )
+  let comment_ec_rd = rs.store_utf8(
+    path="stage5/comment_equiv.ec",
+    "(* lemma only_comment : true. *)\n",
+  )
+  let pack_sha = compute_v1_crypto_pack_subject_digest(pack_json)
+
+  let build_chain = fn(
+    s5_row : String,
+    s5_method : String,
+    s5_cmd : Array[String],
+    s5_reads : Array[@ev.ReadEntry],
+  ) -> Array[V1StageReceiptSubmission] {
+    let subs : Array[V1StageReceiptSubmission] = []
+    let mut parent = ro_dig
+    let mut parent_env = ro_env
+    for st in v1_crypto_six_stage_ids() {
+      let (bk, tl) = q14_wb_stage_backend_tool_crypto(st)
+      let (lvl, res_st) = q14_wb_stage_floor_crypto(st)
+      let ev_row = if st == "stage-5" { s5_row } else { "STAGE-EV-" + st }
+      let ev_method = if st == "stage-5" {
+        s5_method
+      } else {
+        q14_wb_stage_method(st, bk)
+      }
+      let ev_cmd = if st == "stage-5" { s5_cmd } else { [tl, "verify", st] }
+      let ev_reads = if st == "stage-5" { s5_reads } else { [pack_rd] }
+      let ev_r = @ev.ReceiptV2::create(
+        kind=@ev.Evidence,
+        result=res_st,
+        evidence_level=lvl,
+        tree~,
+        dirty_count=0,
+        row=ev_row,
+        method_name=ev_method,
+        backend=bk,
+        checker_digest=q14_wb_sha64("stage-checker-fu-" + st),
+        toolchain_digest=tc_dig,
+        limits=q14_wb_limits(),
+        reads=ev_reads,
+        attachments=[],
+        per_goal_axioms=[],
+        named_assumptions=[],
+        issuer={ id: "lane-v1", role: @ev.BackendLane },
+        provenance={ ..q14_wb_prov(tl), command: ev_cmd },
+        extensions=[
+          { key: "x-pipeline.stage", value: @ev.ExtString(st) },
+          {
+            key: "x-stage.subject-id",
+            value: @ev.ExtString("selune-crypto-mt"),
+          },
+          { key: "x-stage.subject-sha256", value: @ev.ExtString(pack_sha) },
+          { key: "x-stage.run-open-envelope", value: @ev.ExtString(ro_env) },
+        ],
+      ).unwrap()
+      let ev_raw = ev_r.to_canonical_bytes()
+      let ev_sha = @ev.sha256_bytes_hex(ev_raw)
+      att.put_unverified_raw(ev_sha, ev_raw)
+      let (raw, env, dig) = q14_wb_make_stage_gate_receipt(
+        st,
+        parent,
+        ev_sha,
+        tree,
+        tc_dig,
+        att,
+        subject_id="selune-crypto-mt",
+        subject_sha256=pack_sha,
+        run_open_env=ro_env,
+        parent_env~,
+        backend=bk,
+        tool=tl,
+        reads=[pack_rd],
+        evidence_level=lvl,
+        result=res_st,
+      )
+      subs.push({
+        stage_id: st,
+        receipt_bytes: raw,
+        expected_envelope_sha256: env,
+      })
+      parent = dig
+      parent_env = env
+    }
+    subs
+  }
+
+  // Positive baseline with real ReadStore-verified .ec contract
+  let base_subs = build_chain(
+    "STAGE-EV-stage-5",
+    "easycrypt-equiv",
+    ["easycrypt", "stage5/crypto_equiv.ec"],
+    [pack_rd, ec_rd],
+  )
+  let res_base = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    base_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_true(res_base.ok)
+  assert_eq(res_base.verified_stages.length(), 7)
+
+  // Astra probe 1: change ONLY Stage 5 Evidence row to STAGE-EV-stage-2
+  let bad_row_subs = build_chain(
+    "STAGE-EV-stage-2",
+    "easycrypt-equiv",
+    ["easycrypt", "stage5/crypto_equiv.ec"],
+    [pack_rd, ec_rd],
+  )
+  let res_bad_row = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    bad_row_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_row.ok)
+  assert_true(
+    res_bad_row.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-row-mismatch]") }),
+  )
+
+  // Astra probe 2: Stage 5 Evidence command ["easycrypt", "unrelated.ec"] with sole read crypto-domain-pack.json
+  let bad_input_subs = build_chain(
+    "STAGE-EV-stage-5",
+    "easycrypt-equiv",
+    ["easycrypt", "unrelated.ec"],
+    [pack_rd],
+  )
+  let res_bad_input = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    bad_input_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_input.ok)
+  assert_true(
+    res_bad_input.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // Probe 3: Stage 5 carrying Stage 2's method ("cbmc-verify") or generic "stage-evidence"
+  let bad_method_subs = build_chain(
+    "STAGE-EV-stage-5",
+    "cbmc-verify",
+    ["easycrypt", "stage5/crypto_equiv.ec"],
+    [pack_rd, ec_rd],
+  )
+  let res_bad_method = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    bad_method_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_method.ok)
+  assert_true(
+    res_bad_method.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-tool-backend-mismatch]") }),
+  )
+
+  // Probe 4: Stage 5 ReadStore-verified .ec containing uncommented admit
+  let bad_admit_subs = build_chain(
+    "STAGE-EV-stage-5",
+    "easycrypt-equiv",
+    ["easycrypt", "stage5/admit_equiv.ec"],
+    [pack_rd, admit_ec_rd],
+  )
+  let res_bad_admit = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    bad_admit_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_admit.ok)
+  assert_true(
+    res_bad_admit.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // Probe 5: Stage 5 ReadStore-verified comment-only .ec
+  let bad_comment_subs = build_chain(
+    "STAGE-EV-stage-5",
+    "easycrypt-equiv",
+    ["easycrypt", "stage5/comment_equiv.ec"],
+    [pack_rd, comment_ec_rd],
+  )
+  let res_bad_comment = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    bad_comment_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_comment.ok)
+  assert_true(
+    res_bad_comment.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
+  )
+
+  // Probe 6: Stage 5 referencing foreign stage token stage-2 in command
+  let bad_foreign_st_subs = build_chain(
+    "STAGE-EV-stage-5",
+    "easycrypt-equiv",
+    ["easycrypt", "--tag=stage-2", "stage5/crypto_equiv.ec"],
+    [pack_rd, ec_rd],
+  )
+  let res_bad_foreign_st = check_v1_crypto_pack_six_stages(
+    pack_json,
+    Some(ro_raw),
+    ro_env,
+    bad_foreign_st_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(res_bad_foreign_st.ok)
+  assert_true(
+    res_bad_foreign_st.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
   )
 }
