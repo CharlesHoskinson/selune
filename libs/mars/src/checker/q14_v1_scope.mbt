@@ -201,15 +201,268 @@ fn q14_command_matches_check_command(
 }
 
 ///|
+fn q14_is_ascii_digit(ch : Char) -> Bool {
+  ch >= '0' && ch <= '9'
+}
+
+///|
+fn q14_is_ascii_alpha(ch : Char) -> Bool {
+  (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+}
+
+///|
+fn q14_is_ascii_alnum(ch : Char) -> Bool {
+  q14_is_ascii_alpha(ch) || q14_is_ascii_digit(ch)
+}
+
+///|
+fn q14_extract_token_path_candidate(tok : String) -> String {
+  let t = tok.trim().to_owned()
+  if t == "" {
+    return ""
+  }
+  if t.has_prefix("-") {
+    let chars = t.to_array()
+    for i in 0..<chars.length() {
+      if chars[i] == '=' {
+        let sb = StringBuilder(capacity=chars.length() - i)
+        for j in (i + 1)..<chars.length() {
+          sb.write_char(chars[j])
+        }
+        return sb.to_string().trim().to_owned()
+      }
+    }
+    return ""
+  }
+  t
+}
+
+///|
+fn q14_has_raw_traversal_or_backslash(raw : String) -> Bool {
+  let s = raw.trim().to_owned()
+  if s.contains("\\") {
+    return true
+  }
+  for part in s.split("/") {
+    if part.to_owned() == ".." {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn q14_token_has_raw_traversal_or_backslash(tok : String) -> Bool {
+  if q14_has_raw_traversal_or_backslash(tok) {
+    return true
+  }
+  let cand = q14_extract_token_path_candidate(tok)
+  cand != "" && q14_has_raw_traversal_or_backslash(cand)
+}
+
+///|
+fn q14_tokens_have_path_traversal(tokens : Array[String]) -> Bool {
+  tokens.iter().any(q14_token_has_raw_traversal_or_backslash)
+}
+
+///|
+fn q14_has_windows_drive_prefix(s : String) -> Bool {
+  let chars = s.to_array()
+  chars.length() >= 2 && q14_is_ascii_alpha(chars[0]) && chars[1] == ':'
+}
+
+///|
+fn q14_resolve_rel_path_lenient(raw : String) -> String? {
+  let s = raw.trim().to_owned()
+  if s == "" ||
+    s.contains("\\") ||
+    s.has_prefix("/") ||
+    q14_has_windows_drive_prefix(s) {
+    return None
+  }
+  let segs : Array[String] = []
+  for part_v in s.split("/") {
+    let part = part_v.to_owned()
+    if part == "" || part == "." {
+      continue
+    }
+    if part == ".." {
+      if segs.is_empty() {
+        return None
+      }
+      ignore(segs.pop())
+    } else {
+      segs.push(part)
+    }
+  }
+  if segs.is_empty() {
+    return None
+  }
+  Some(segs.join("/"))
+}
+
+///|
+fn q14_normalize_rel_path(raw : String) -> String? {
+  let s = raw.trim().to_owned()
+  if s == "" ||
+    s.contains("\\") ||
+    s.has_prefix("/") ||
+    q14_has_windows_drive_prefix(s) {
+    return None
+  }
+  let segs : Array[String] = []
+  for part_v in s.split("/") {
+    let part = part_v.to_owned()
+    if part == ".." {
+      return None
+    }
+    if part == "" || part == "." {
+      continue
+    }
+    segs.push(part)
+  }
+  if segs.is_empty() {
+    return None
+  }
+  Some(segs.join("/"))
+}
+
+///|
+fn q14_extract_req_ids_from_token(tok : String) -> Array[String] {
+  let out : Array[String] = []
+  let chars = tok.to_array()
+  let n = chars.length()
+  let mut i = 0
+  while i < n {
+    let is_q = chars[i] == 'Q' || chars[i] == 'q'
+    let left_ok = i == 0 || !q14_is_ascii_alnum(chars[i - 1])
+    if is_q && left_ok {
+      let mut j = i + 1
+      while j < n && q14_is_ascii_digit(chars[j]) {
+        j += 1
+      }
+      if j > i + 1 && j < n && chars[j] == '-' {
+        let mut k = j + 1
+        while k < n && q14_is_ascii_digit(chars[k]) {
+          k += 1
+        }
+        let right_ok = k == n ||
+          (!q14_is_ascii_alnum(chars[k]) && chars[k] != '-')
+        if k > j + 1 && right_ok {
+          let sb = StringBuilder(capacity=k - i)
+          for p in i..<k {
+            sb.write_char(chars[p])
+          }
+          out.push(sb.to_string())
+          i = k
+          continue
+        }
+      }
+    }
+    i += 1
+  }
+  out
+}
+
+///|
+fn q14_tokens_have_foreign_req_id(
+  tokens : Array[String],
+  expected_row_id : String,
+) -> String? {
+  let exp_upper = expected_row_id.trim().to_owned().to_upper()
+  for tok in tokens {
+    for id in q14_extract_req_ids_from_token(tok) {
+      if id.to_upper() != exp_upper {
+        return Some(id)
+      }
+    }
+  }
+  None
+}
+
+///|
+fn q14_tokens_target_row_id(
+  tokens : Array[String],
+  expected_row_id : String,
+) -> Bool {
+  let exp = expected_row_id.trim().to_owned()
+  if exp == "" {
+    return false
+  }
+  match q14_tokens_have_foreign_req_id(tokens, exp) {
+    Some(_) => return false
+    None => ()
+  }
+  for i in 1..<tokens.length() {
+    let tok = tokens[i]
+    for id in q14_extract_req_ids_from_token(tok) {
+      if id == exp {
+        return true
+      }
+    }
+    if tok == exp ||
+      tok == "requirement:" + exp ||
+      tok.has_suffix("=" + exp) ||
+      tok.has_suffix("=requirement:" + exp) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn q14_tokens_have_conflicting_lib_pkg(
   tokens : Array[String],
   expected_pkg : String,
 ) -> Bool {
-  for tok in tokens {
-    if tok.has_prefix("libs/") &&
-      tok != expected_pkg &&
-      !tok.has_prefix(expected_pkg + "/") {
+  let exp_norm = match q14_normalize_rel_path(expected_pkg) {
+    Some(p) => p
+    None => return true
+  }
+  for i in 1..<tokens.length() {
+    let tok = tokens[i]
+    if q14_token_has_raw_traversal_or_backslash(tok) {
       return true
+    }
+    let cand = q14_extract_token_path_candidate(tok)
+    if cand == "" {
+      continue
+    }
+    if cand.has_prefix("/") || q14_has_windows_drive_prefix(cand) {
+      return true
+    }
+    if cand.contains("/") || cand == "libs" {
+      match q14_resolve_rel_path_lenient(cand) {
+        None => return true
+        Some(resolved) =>
+          if resolved.has_prefix("libs/") &&
+            resolved != exp_norm &&
+            !resolved.has_prefix(exp_norm + "/") {
+            return true
+          }
+      }
+    }
+  }
+  false
+}
+
+///|
+fn q14_tokens_target_lib_pkg(
+  tokens : Array[String],
+  expected_pkg : String,
+) -> Bool {
+  let exp_norm = match q14_normalize_rel_path(expected_pkg) {
+    Some(p) => p
+    None => return false
+  }
+  for i in 1..<tokens.length() {
+    let cand = q14_extract_token_path_candidate(tokens[i])
+    match q14_normalize_rel_path(cand) {
+      Some(norm) =>
+        if norm == exp_norm || norm.has_prefix(exp_norm + "/") {
+          return true
+        }
+      None => ()
     }
   }
   false
@@ -232,6 +485,10 @@ fn q14_frozen_build_command_valid(
     q14_has_version_or_help_token(check_tokens) {
     return false
   }
+  if q14_tokens_have_path_traversal(cmd_tokens) ||
+    q14_tokens_have_path_traversal(check_tokens) {
+    return false
+  }
   if q14_basename(tool) != "moon" ||
     q14_basename(cmd_tokens[0]) != "moon" ||
     cmd_tokens[1] != "build" {
@@ -248,16 +505,12 @@ fn q14_frozen_build_command_valid(
     q14_tokens_have_conflicting_lib_pkg(check_tokens, expected_pkg) {
     return false
   }
-  let pkg_in_cmd = cmd_tokens
-    .iter()
-    .any(fn(t) { t == expected_pkg || t.has_prefix(expected_pkg + "/") })
-  let pkg_in_check = check_tokens
-    .iter()
-    .any(fn(t) { t == expected_pkg || t.has_prefix(expected_pkg + "/") })
+  let pkg_in_cmd = q14_tokens_target_lib_pkg(cmd_tokens, expected_pkg)
+  let pkg_in_check = q14_tokens_target_lib_pkg(check_tokens, expected_pkg)
   let mod_ok = q14_reads_contain_path(reads, expected_pkg + "/moon.mod")
   let pkg_ext_ok = pkg_ext == Some(expected_pkg)
   let frz_ext_ok = frozen_ext == Some("true")
-  pkg_ext_ok && frz_ext_ok && mod_ok && (pkg_in_cmd || pkg_in_check)
+  pkg_ext_ok && frz_ext_ok && mod_ok && pkg_in_cmd && pkg_in_check
 }
 
 ///|
@@ -279,10 +532,24 @@ fn q14_reads_valid_nonempty(reads : Array[@ev.ReadEntry]) -> Bool {
 
 ///|
 fn q14_reads_contain_path(reads : Array[@ev.ReadEntry], target : String) -> Bool {
+  let norm_target = match q14_normalize_rel_path(target) {
+    Some(t) => t
+    None => return false
+  }
   for rd in reads {
     let p = rd.path.trim().to_owned()
+    if q14_has_raw_traversal_or_backslash(p) {
+      continue
+    }
     let sha = q14_normalize_sha256(rd.sha256)
-    if (p == target || p.has_suffix("/" + target)) && @ev.is_raw_sha256_hex(sha) {
+    if !@ev.is_raw_sha256_hex(sha) {
+      continue
+    }
+    let matches = match q14_normalize_rel_path(p) {
+      Some(norm) => norm == norm_target || norm.has_suffix("/" + norm_target)
+      None => p.has_prefix("/") && p.has_suffix("/" + norm_target)
+    }
+    if matches {
       return true
     }
   }
@@ -1300,6 +1567,58 @@ pub fn evaluate_v1_freeze_gate(
                 "Q14-04[unbound-obligation-receipt]: receipt for '" +
                 row_id +
                 "' has invalid, version/help-only, or contradictory provenance.command vs x-v1.check-command ('" +
+                cmd_tokens.join(" ") +
+                "' vs '" +
+                check_cmd +
+                "')",
+              )
+            }
+            if q14_tokens_have_path_traversal(cmd_tokens) ||
+              q14_tokens_have_path_traversal(check_tokens) {
+              binding_ok = false
+              reasons.push(
+                "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                row_id +
+                "' contains disallowed path traversal or backslash in command ('" +
+                cmd_tokens.join(" ") +
+                "' vs '" +
+                check_cmd +
+                "')",
+              )
+            }
+            let foreign_req = match
+              q14_tokens_have_foreign_req_id(cmd_tokens, row_id) {
+              Some(other) => Some(other)
+              None => q14_tokens_have_foreign_req_id(check_tokens, row_id)
+            }
+            match foreign_req {
+              Some(other) => {
+                binding_ok = false
+                reasons.push(
+                  "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                  row_id +
+                  "' invokes check command targeting foreign requirement '" +
+                  other +
+                  "' ('" +
+                  cmd_tokens.join(" ") +
+                  "')",
+                )
+              }
+              None => ()
+            }
+            if row_id != "Q14-14" &&
+              row_id != "Q14-15" &&
+              (
+                !q14_tokens_target_row_id(cmd_tokens, row_id) ||
+                !q14_tokens_target_row_id(check_tokens, row_id)
+              ) {
+              binding_ok = false
+              reasons.push(
+                "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                row_id +
+                "' command does not explicitly target '" +
+                row_id +
+                "' ('" +
                 cmd_tokens.join(" ") +
                 "' vs '" +
                 check_cmd +

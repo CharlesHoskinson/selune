@@ -2586,3 +2586,481 @@ test "W4-04 r3: reject L1 stage floor bypass, Stage 5 jasmin2ec extraction-only 
     .any(fn(r) { r.contains("Q14-07[stage-tool-backend-mismatch]") }),
   )
 }
+
+///|
+test "W4-02 fu: reject Q01-01 cross-row command Q01-02, untargeted command, and Q14-14/15 path traversal" {
+  let (min_ids, raw_set, set_sha) = q14_wb_make_min_set_121()
+  let tree = q14_wb_tree40("d")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("tc-w402-fu")
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let (ro_raw, ro_env, _) = q14_wb_make_run_open(issuers, tree, tc_dig, set_sha)
+  let rs = @ev.ReadStore::new()
+  let base_subs : Array[V1RequirementReceiptSubmission] = []
+  for id in min_ids {
+    let (rb, eb, _) = q14_wb_make_evidence_receipt(
+      id,
+      tree,
+      0,
+      tc_dig,
+      @ev.Passed,
+      run_open_env=ro_env,
+      read_store=Some(rs),
+    )
+    base_subs.push({
+      expected_req_id: id,
+      receipt_bytes: rb,
+      expected_envelope_sha256: eb,
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    })
+  }
+  let mt_rd = rs.store_utf8(
+    path="libs/silverfire_mt/moon.mod",
+    "name = \"hoskinson/silverfire_mt\"\n",
+  )
+  let mt_web_rd = rs.store_utf8(
+    path="libs/silverfire_mt_web/moon.mod",
+    "name = \"hoskinson/silverfire_mt_web\"\n",
+  )
+  let mars_rd = rs.store_utf8(
+    path="spec/SILVERFIRE.mars",
+    "mars 1.0\nmodule Silverfire\n",
+  )
+
+  // Baseline passes all 121 rows
+  let fg_base = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    base_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_true(fg_base.ok)
+  assert_eq(fg_base.verified_passed_ids.length(), 121)
+
+  // Astra probe 1: keep Q01-01 subject requirement:Q01-01, set BOTH commands to mars1 check Q01-02
+  let bad_cross_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="check-row",
+    backend="mars1",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mars_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_wb_prov("mars1"), command: ["mars1", "check", "Q01-02"] },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q01-01") },
+      { key: "x-v1.check-command", value: @ev.ExtString("mars1 check Q01-02") },
+    ],
+  ).unwrap()
+  let bad_cross_raw = bad_cross_r.to_canonical_bytes()
+  let bad_cross_env = @ev.sha256_bytes_hex(bad_cross_raw)
+  let subs_cross = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q01-01" {
+      {
+        ..s,
+        receipt_bytes: bad_cross_raw,
+        expected_envelope_sha256: bad_cross_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_cross = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_cross,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_cross.ok)
+  assert_eq(fg_cross.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_cross.reasons
+    .iter()
+    .any(fn(r) {
+      r.contains("Q14-04[unbound-obligation-receipt]") &&
+      r.contains("Q01-01") &&
+      r.contains("Q01-02")
+    }),
+  )
+
+  // Probe 1b: flag-embedded foreign req ID --row=Q01-02
+  let bad_flag_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="check-row",
+    backend="mars1",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mars_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_wb_prov("mars1"),
+      command: ["mars1", "check", "--row=Q01-02"],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q01-01") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString("mars1 check --row=Q01-02"),
+      },
+    ],
+  ).unwrap()
+  let bad_flag_raw = bad_flag_r.to_canonical_bytes()
+  let bad_flag_env = @ev.sha256_bytes_hex(bad_flag_raw)
+  let subs_flag = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q01-01" {
+      {
+        ..s,
+        receipt_bytes: bad_flag_raw,
+        expected_envelope_sha256: bad_flag_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_flag = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_flag,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_flag.ok)
+  assert_eq(fg_flag.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_flag.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-04[unbound-obligation-receipt]") }),
+  )
+
+  // Probe 1c: untargeted command naming neither Q01-01 nor another requirement ID
+  let bad_untargeted_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="check-row",
+    backend="mars1",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mars_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_wb_prov("mars1"),
+      command: ["mars1", "check", "spec/SILVERFIRE.mars"],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q01-01") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString("mars1 check spec/SILVERFIRE.mars"),
+      },
+    ],
+  ).unwrap()
+  let bad_untargeted_raw = bad_untargeted_r.to_canonical_bytes()
+  let bad_untargeted_env = @ev.sha256_bytes_hex(bad_untargeted_raw)
+  let subs_untargeted = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q01-01" {
+      {
+        ..s,
+        receipt_bytes: bad_untargeted_raw,
+        expected_envelope_sha256: bad_untargeted_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_untargeted = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_untargeted,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_untargeted.ok)
+  assert_eq(fg_untargeted.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_untargeted.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-04[unbound-obligation-receipt]") }),
+  )
+
+  // Astra probe 2: Q14-14 with BOTH commands targeting libs/silverfire_mt/../silverfire_mt_web
+  let bad_trav14_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-14",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mt_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_wb_prov("moon"),
+      command: [
+        "moon", "build", "--frozen", "libs/silverfire_mt/../silverfire_mt_web",
+      ],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-14") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          "moon build --frozen libs/silverfire_mt/../silverfire_mt_web",
+        ),
+      },
+      { key: "x-build.package", value: @ev.ExtString("libs/silverfire_mt") },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+    ],
+  ).unwrap()
+  let bad_trav14_raw = bad_trav14_r.to_canonical_bytes()
+  let bad_trav14_env = @ev.sha256_bytes_hex(bad_trav14_raw)
+  let subs_trav14 = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q14-14" {
+      {
+        ..s,
+        receipt_bytes: bad_trav14_raw,
+        expected_envelope_sha256: bad_trav14_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_trav14 = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_trav14,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_trav14.ok)
+  assert_eq(fg_trav14.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_trav14.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-14[missing-silverfire-mt-frozen-receipt]") }),
+  )
+
+  // Symmetric probe 2b: Q14-15 targeting libs/silverfire_mt_web/../silverfire_mt
+  let bad_trav15_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-15",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mt_web_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_wb_prov("moon"),
+      command: [
+        "moon", "build", "--frozen", "libs/silverfire_mt_web/../silverfire_mt",
+      ],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-15") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          "moon build --frozen libs/silverfire_mt_web/../silverfire_mt",
+        ),
+      },
+      {
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt_web"),
+      },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+    ],
+  ).unwrap()
+  let bad_trav15_raw = bad_trav15_r.to_canonical_bytes()
+  let bad_trav15_env = @ev.sha256_bytes_hex(bad_trav15_raw)
+  let subs_trav15 = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q14-15" {
+      {
+        ..s,
+        receipt_bytes: bad_trav15_raw,
+        expected_envelope_sha256: bad_trav15_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_trav15 = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_trav15,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_trav15.ok)
+  assert_eq(fg_trav15.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_trav15.reasons
+    .iter()
+    .any(fn(r) {
+      r.contains("Q14-15[missing-silverfire-mt-web-frozen-receipt]")
+    }),
+  )
+
+  // Probe 2c: raw .. traversal resolving back to libs/silverfire_mt still rejected
+  let bad_self_trav_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-14",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mt_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_wb_prov("moon"),
+      command: [
+        "moon", "build", "--frozen", "libs/silverfire_mt/../silverfire_mt",
+      ],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-14") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          "moon build --frozen libs/silverfire_mt/../silverfire_mt",
+        ),
+      },
+      { key: "x-build.package", value: @ev.ExtString("libs/silverfire_mt") },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+    ],
+  ).unwrap()
+  let bad_self_trav_raw = bad_self_trav_r.to_canonical_bytes()
+  let bad_self_trav_env = @ev.sha256_bytes_hex(bad_self_trav_raw)
+  let subs_self_trav = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q14-14" {
+      {
+        ..s,
+        receipt_bytes: bad_self_trav_raw,
+        expected_envelope_sha256: bad_self_trav_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_self_trav = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_self_trav,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_self_trav.ok)
+  assert_eq(fg_self_trav.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_self_trav.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-14[missing-silverfire-mt-frozen-receipt]") }),
+  )
+}
