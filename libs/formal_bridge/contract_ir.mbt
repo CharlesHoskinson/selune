@@ -5006,8 +5006,72 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
             ),
           )
         }
+        match hint {
+          Some(h) => {
+            let manifest_profile = "jasmin-" +
+              h.target_arch +
+              "-" +
+              h.abi_calling_convention
+            if v != manifest_profile {
+              return Err(
+                AdapterParseError(
+                  "Q07[manifest-annotation-conflict]: @semantic-profile '" +
+                  v +
+                  "' conflicts with manifest '" +
+                  manifest_profile +
+                  "'",
+                ),
+              )
+            }
+          }
+          None => ()
+        }
         seen_semantic_profile = true
         semantic_profile = v
+      } else if c.has_prefix("@abi ") || c == "@abi" {
+        if seen_semantic_profile {
+          return Err(
+            AdapterParseError(
+              "Q07[ambiguous-annotation]: duplicate @abi/@semantic-profile on Jasmin export '" +
+              sym +
+              "'",
+            ),
+          )
+        }
+        let v = if c.length() > 5 { q07_trim(c[5:c.length()].to_owned()) } else { "" }
+        if v == "" {
+          return Err(
+            AdapterParseError(
+              "Q07[empty-annotation-value]: empty @abi on '" + sym + "'",
+            ),
+          )
+        }
+        match hint {
+          Some(h) => {
+            let manifest_profile = "jasmin-" +
+              h.target_arch +
+              "-" +
+              h.abi_calling_convention
+            if v != h.abi_calling_convention && v != manifest_profile {
+              return Err(
+                AdapterParseError(
+                  "Q07[manifest-annotation-conflict]: @abi '" +
+                  v +
+                  "' conflicts with manifest '" +
+                  h.abi_calling_convention +
+                  "'",
+                ),
+              )
+            }
+          }
+          None =>
+            semantic_profile = if v.has_prefix("jasmin-") {
+              v
+            } else {
+              "jasmin-" + self.default_arch + "-" + v
+            }
+        }
+        seen_semantic_profile = true
       } else if c.has_prefix("@requires ") {
         preconditions.push(q07_trim(c[10:c.length()].to_owned()))
       } else if c.has_prefix("@ensures ") {
@@ -5016,25 +5080,52 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
         invariants.push(q07_trim(c[11:c.length()].to_owned()))
       } else if c.has_prefix("@effects ") {
         effects.push(q07_trim(c[9:c.length()].to_owned()))
-      } else if c.has_prefix("@memory-footprint ") || c == "@memory-footprint" {
+      } else if c.has_prefix("@memory-footprint ") ||
+        c == "@memory-footprint" ||
+        c.has_prefix("@memory ") ||
+        c == "@memory" {
+        let is_short = c.has_prefix("@memory ") || c == "@memory"
+        let tag = if is_short { "@memory" } else { "@memory-footprint" }
+        let pfx_len = if is_short { 8 } else { 18 }
         if seen_memory_footprint {
           return Err(
             AdapterParseError(
-              "Q07[ambiguous-annotation]: duplicate @memory-footprint on '" +
+              "Q07[ambiguous-annotation]: duplicate " +
+              tag +
+              " on '" +
               sym +
               "'",
             ),
           )
         }
-        let v = if c.length() > 18 { q07_trim(c[18:c.length()].to_owned()) } else { "" }
+        let v = if c.length() > pfx_len {
+          q07_trim(c[pfx_len:c.length()].to_owned())
+        } else {
+          ""
+        }
         if v == "" {
           return Err(
             AdapterParseError(
-              "Q07[empty-annotation-value]: empty @memory-footprint on '" +
-              sym +
-              "'",
+              "Q07[empty-annotation-value]: empty " + tag + " on '" + sym + "'",
             ),
           )
+        }
+        match hint {
+          Some(h) =>
+            if v != h.memory_footprint {
+              return Err(
+                AdapterParseError(
+                  "Q07[manifest-annotation-conflict]: " +
+                  tag +
+                  " '" +
+                  v +
+                  "' conflicts with manifest '" +
+                  h.memory_footprint +
+                  "'",
+                ),
+              )
+            }
+          None => ()
         }
         seen_memory_footprint = true
         memory_footprint = v
@@ -5058,28 +5149,74 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
             ),
           )
         }
+        match hint {
+          Some(h) =>
+            if v != h.alias_discipline {
+              return Err(
+                AdapterParseError(
+                  "Q07[manifest-annotation-conflict]: @alias-discipline '" +
+                  v +
+                  "' conflicts with manifest '" +
+                  h.alias_discipline +
+                  "'",
+                ),
+              )
+            }
+          None => ()
+        }
         seen_alias_discipline = true
         alias_discipline = v
       } else if c.has_prefix("@representation-layout ") ||
-        c == "@representation-layout" {
+        c == "@representation-layout" ||
+        c.has_prefix("@representation ") ||
+        c == "@representation" {
+        let is_short = c.has_prefix("@representation ") ||
+          c == "@representation"
+        let tag = if is_short {
+          "@representation"
+        } else {
+          "@representation-layout"
+        }
+        let pfx_len = if is_short { 16 } else { 23 }
         if seen_representation_layout {
           return Err(
             AdapterParseError(
-              "Q07[ambiguous-annotation]: duplicate @representation-layout on '" +
+              "Q07[ambiguous-annotation]: duplicate " +
+              tag +
+              " on '" +
               sym +
               "'",
             ),
           )
         }
-        let v = if c.length() > 23 { q07_trim(c[23:c.length()].to_owned()) } else { "" }
+        let v = if c.length() > pfx_len {
+          q07_trim(c[pfx_len:c.length()].to_owned())
+        } else {
+          ""
+        }
         if v == "" {
           return Err(
             AdapterParseError(
-              "Q07[empty-annotation-value]: empty @representation-layout on '" +
-              sym +
-              "'",
+              "Q07[empty-annotation-value]: empty " + tag + " on '" + sym + "'",
             ),
           )
+        }
+        match hint {
+          Some(h) =>
+            if v != h.representation_layout {
+              return Err(
+                AdapterParseError(
+                  "Q07[manifest-annotation-conflict]: " +
+                  tag +
+                  " '" +
+                  v +
+                  "' conflicts with manifest '" +
+                  h.representation_layout +
+                  "'",
+                ),
+              )
+            }
+          None => ()
         }
         seen_representation_layout = true
         representation_layout = v
@@ -5102,6 +5239,21 @@ pub impl LanguageAdapter for JasminLanguageAdapter with parse_contract_rows(
               "'",
             ),
           )
+        }
+        match hint {
+          Some(h) =>
+            if v != h.contract_name {
+              return Err(
+                AdapterParseError(
+                  "Q07[manifest-annotation-conflict]: @foreign-contract '" +
+                  v +
+                  "' conflicts with manifest '" +
+                  h.contract_name +
+                  "'",
+                ),
+              )
+            }
+          None => ()
         }
         seen_foreign_contract = true
         foreign_contract_ref = v

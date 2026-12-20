@@ -1300,3 +1300,61 @@ test "W3-08 (formal_bridge): rejects body digest relabeled as interface with ref
     is Err(WhymlContractRowForbidden(_)),
   )
 }
+
+///|
+test "W3-07 r3 (formal_bridge): rejects conflicting source annotations on manifest-bound Jasmin FFI fields and accepts matching annotations" {
+  let reg = try_default_release_language_adapter_registry(
+    ffi_contracts_json=q07_test_ffi_contracts_json(),
+  ).unwrap()
+  let path = "libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz"
+  let conflict_cases : Array[(String, String)] = [
+    (
+      "// @foreign-contract fc.UNRELATED\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @foreign-contract 'fc.UNRELATED' conflicts with manifest 'fc.sfj_k1_fp_mul'",
+    ),
+    (
+      "// @abi win64\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @abi 'win64'",
+    ),
+    (
+      "// @semantic-profile jasmin-arm64-aapcs64\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @semantic-profile",
+    ),
+    (
+      "// @representation u32_be\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @representation",
+    ),
+    (
+      "// @representation-layout u32_be\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @representation-layout",
+    ),
+    (
+      "// @memory none\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @memory",
+    ),
+    (
+      "// @memory-footprint none\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @memory-footprint",
+    ),
+    (
+      "// @alias-discipline no_alias\nexport fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }\n",
+      "Q07[manifest-annotation-conflict]: @alias-discipline",
+    ),
+  ]
+  for pair in conflict_cases {
+    let (src, expected_sub) = pair
+    match reg.parse_contract_rows("jasmin", path, src, q07_test_tree()) {
+      Ok(_) => fail("expected conflict error containing: " + expected_sub)
+      Err(e) => assert_true(e.to_string().contains(expected_sub))
+    }
+  }
+  // Matching @foreign-contract fc.sfj_k1_fp_mul passes cleanly!
+  let matching_jazz =
+    #|// @foreign-contract fc.sfj_k1_fp_mul
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }
+  let ok_rows = reg
+    .parse_contract_rows("jasmin", path, matching_jazz, q07_test_tree())
+    .unwrap()
+  assert_eq(ok_rows.length(), 1)
+  assert_eq(ok_rows[0].foreign_contract_ref, "fc.sfj_k1_fp_mul")
+}

@@ -510,3 +510,58 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
 
   host_rm_rf(tmp)
 }
+
+///|
+test "W3-07 r3 CLI: check-contract-ir rejects conflicting @foreign-contract annotation on manifest-bound Jasmin export" {
+  let tmp = match host_mkdtemp("mars-w307-r3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let jazz_dir = tmp + "/libs/crypto_jasmin/jazz/x86_64"
+  assert_true(host_mkdir_p(jazz_dir))
+  let jazz_path = jazz_dir + "/secp256k1_fp.jazz"
+  let ffi_path = tmp + "/ffi_contracts.json"
+  let real_ffi = @fs.read_file_to_string("../crypto_jasmin/ffi_contracts.json") catch {
+    _ => fail("read real ffi_contracts.json")
+  }
+  let adapted_ffi = real_ffi.replace(
+    old="libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz",
+    new=jazz_path,
+  )
+  @fs.write_string_to_file(ffi_path, adapted_ffi) catch {
+    _ => fail("write adapted ffi")
+  }
+  let bad_jazz =
+    #|// @foreign-contract fc.UNRELATED
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }
+  @fs.write_string_to_file(jazz_path, bad_jazz) catch {
+    _ => fail("write bad_jazz")
+  }
+  let (rc_bad, out_bad) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", jazz_path, "--language", "jasmin",
+    "--ffi-contracts", ffi_path, "--repo-root", "../..", "--format", "json",
+  ])
+  assert_eq(rc_bad, 1)
+  assert_true(
+    out_bad.contains(
+      "Q07[manifest-annotation-conflict]: @foreign-contract 'fc.UNRELATED' conflicts with manifest 'fc.sfj_k1_fp_mul'",
+    ),
+  )
+
+  let ok_jazz =
+    #|// @foreign-contract fc.sfj_k1_fp_mul
+    #|export fn sfj_k1_fp_mul(reg u64 rp, reg u64 ap, reg u64 bp) { }
+  @fs.write_string_to_file(jazz_path, ok_jazz) catch {
+    _ => fail("write ok_jazz")
+  }
+  let (rc_ok, out_ok) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source", jazz_path, "--language", "jasmin",
+    "--ffi-contracts", ffi_path, "--repo-root", "../..", "--format", "json",
+  ])
+  if rc_ok != 0 {
+    host_rm_rf(tmp)
+    fail("W3-07 r3 CLI matching @foreign-contract failed: " + out_ok)
+  }
+  assert_true(out_ok.contains("\"foreign_contract_ref\":\"fc.sfj_k1_fp_mul\""))
+  host_rm_rf(tmp)
+}
