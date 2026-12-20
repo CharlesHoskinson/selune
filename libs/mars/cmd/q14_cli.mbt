@@ -25,6 +25,70 @@
 ///     `@proofs.non_crypto_stage5_easycrypt_spec_ok`.
 
 ///|
+fn q14_cli_is_safe_rel_path(p : String) -> Bool {
+  let t = trim_str(p)
+  t != "" &&
+  !t.has_prefix("/") &&
+  !t.has_prefix("\\") &&
+  !t.contains("..") &&
+  !t.contains("\u0000")
+}
+
+///|
+fn q14_cli_populate_reads_from_receipt(
+  raw : Bytes,
+  roots : Array[String],
+  rs : @ev.ReadStore,
+) -> Unit {
+  if raw.length() == 0 {
+    return
+  }
+  let txt = @utf8.decode_lossy(raw)
+  let parsed = @json.parse(txt) catch {
+    _ => return
+  }
+  match parsed {
+    Object(obj) =>
+      match obj.get("reads") {
+        Some(Array(items)) =>
+          for item in items {
+            match item {
+              Object(ro) =>
+                match ro.get("path") {
+                  Some(String(p)) =>
+                    if q14_cli_is_safe_rel_path(p) {
+                      match rs.get_raw(p) {
+                        Some(_) => ()
+                        None =>
+                          for root in roots {
+                            if root != "" {
+                              let full = root + "/" + p
+                              let ok_file = @fs.is_file(full) catch {
+                                _ => false
+                              }
+                              if ok_file {
+                                let bs = @fs.read_file_to_bytes(full) catch {
+                                  _ => b""
+                                }
+                                rs.put_unverified_raw(p, bs)
+                                break
+                              }
+                            }
+                          }
+                      }
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///|
 fn q14_cli_parse_issuer_spec(
   spec : String,
   registry : @ev.IssuerRegistry,
@@ -266,6 +330,7 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
   let stubbed_paths : Map[String, String] = Map([])
   let omitted_paths : Map[String, String] = Map([])
   let mut attachments_dir = ""
+  let mut reads_dir = ""
   let mut toolchain_lock = ""
   let mut repo_root = "."
   let mut tree_override = ""
@@ -305,14 +370,29 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--disabled-path" && i + 1 < args.length() {
       match args[i + 1].split_once("=") {
-        Some((pid, rid)) =>
-          disabled_paths[trim_str(rid.to_owned())] = trim_str(pid.to_owned())
+        Some((raw_pid, raw_rid)) => {
+          let pid = trim_str(raw_pid.to_owned())
+          let rid = trim_str(raw_rid.to_owned())
+          if pid == "" || rid == "" {
+            return (
+              2,
+              q07_cli_error_json(
+                "check-v1-freeze",
+                "Q14-05[malformed-path-mapping]",
+                "--disabled-path requires non-empty <path_id>=<req_id>, got '" +
+                args[i + 1] +
+                "'",
+              ),
+            )
+          }
+          disabled_paths[rid] = pid
+        }
         None =>
           return (
             2,
             q07_cli_error_json(
               "check-v1-freeze",
-              "invalid-arg",
+              "Q14-05[malformed-path-mapping]",
               "--disabled-path expects <path_id>=<req_id>",
             ),
           )
@@ -320,14 +400,29 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--stubbed-path" && i + 1 < args.length() {
       match args[i + 1].split_once("=") {
-        Some((pid, rid)) =>
-          stubbed_paths[trim_str(rid.to_owned())] = trim_str(pid.to_owned())
+        Some((raw_pid, raw_rid)) => {
+          let pid = trim_str(raw_pid.to_owned())
+          let rid = trim_str(raw_rid.to_owned())
+          if pid == "" || rid == "" {
+            return (
+              2,
+              q07_cli_error_json(
+                "check-v1-freeze",
+                "Q14-05[malformed-path-mapping]",
+                "--stubbed-path requires non-empty <path_id>=<req_id>, got '" +
+                args[i + 1] +
+                "'",
+              ),
+            )
+          }
+          stubbed_paths[rid] = pid
+        }
         None =>
           return (
             2,
             q07_cli_error_json(
               "check-v1-freeze",
-              "invalid-arg",
+              "Q14-05[malformed-path-mapping]",
               "--stubbed-path expects <path_id>=<req_id>",
             ),
           )
@@ -335,14 +430,29 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--omitted-path" && i + 1 < args.length() {
       match args[i + 1].split_once("=") {
-        Some((pid, rid)) =>
-          omitted_paths[trim_str(rid.to_owned())] = trim_str(pid.to_owned())
+        Some((raw_pid, raw_rid)) => {
+          let pid = trim_str(raw_pid.to_owned())
+          let rid = trim_str(raw_rid.to_owned())
+          if pid == "" || rid == "" {
+            return (
+              2,
+              q07_cli_error_json(
+                "check-v1-freeze",
+                "Q14-05[malformed-path-mapping]",
+                "--omitted-path requires non-empty <path_id>=<req_id>, got '" +
+                args[i + 1] +
+                "'",
+              ),
+            )
+          }
+          omitted_paths[rid] = pid
+        }
         None =>
           return (
             2,
             q07_cli_error_json(
               "check-v1-freeze",
-              "invalid-arg",
+              "Q14-05[malformed-path-mapping]",
               "--omitted-path expects <path_id>=<req_id>",
             ),
           )
@@ -350,6 +460,9 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--attachments-dir" && i + 1 < args.length() {
       attachments_dir = args[i + 1]
+      i = i + 2
+    } else if a == "--reads-dir" && i + 1 < args.length() {
+      reads_dir = args[i + 1]
       i = i + 2
     } else if a == "--toolchain-lock" && i + 1 < args.length() {
       toolchain_lock = args[i + 1]
@@ -561,6 +674,22 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     None
   }
 
+  // Populate ReadStore from trusted files under reads_dir / resolved_root so
+  // GateVerifier cryptographically verifies every declared `reads[]` digest.
+  let rs = @ev.ReadStore::new()
+  let read_roots : Array[String] = []
+  if reads_dir != "" {
+    read_roots.push(reads_dir)
+  }
+  read_roots.push(resolved_root)
+  match run_open_bytes {
+    Some(rb) => q14_cli_populate_reads_from_receipt(rb, read_roots, rs)
+    None => ()
+  }
+  for sub in submissions {
+    q14_cli_populate_reads_from_receipt(sub.receipt_bytes, read_roots, rs)
+  }
+
   let res = @checker.evaluate_v1_freeze_gate(
     min_set_bytes,
     run_open_bytes,
@@ -573,8 +702,12 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     tc_digest,
     gv,
     att,
+    read_store=Some(rs),
     committed_git_min_set_bytes~,
     require_committed_git_object=true,
+    disabled_req_paths=disabled_paths,
+    stubbed_req_paths=stubbed_paths,
+    omitted_req_paths=omitted_paths,
   )
   let norm_cli_expected = @ev.extract_sha256_hex(
     trim_str(expected_min_set_sha256),

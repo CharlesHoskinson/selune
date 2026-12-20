@@ -74,6 +74,52 @@ fn q14_ext_string(r : @ev.ReceiptV2, key : String) -> String? {
 }
 
 ///|
+fn q14_is_generic_dummy_token(raw : String) -> Bool {
+  let low = raw.trim().to_owned().to_lower()
+  low == "" ||
+  low == "test" ||
+  low == "dummy" ||
+  low == "mock" ||
+  low == "smoke" ||
+  low == "stub" ||
+  low == "fake" ||
+  low == "placeholder" ||
+  low == "noop" ||
+  low == "unknown" ||
+  low == "generic" ||
+  low == "synthetic"
+}
+
+///|
+fn q14_reads_valid_nonempty(reads : Array[@ev.ReadEntry]) -> Bool {
+  if reads.is_empty() {
+    return false
+  }
+  for rd in reads {
+    if rd.path.trim().to_owned() == "" {
+      return false
+    }
+    let sha = q14_normalize_sha256(rd.sha256)
+    if !@ev.is_raw_sha256_hex(sha) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn q14_reads_contain_path(reads : Array[@ev.ReadEntry], target : String) -> Bool {
+  for rd in reads {
+    let p = rd.path.trim().to_owned()
+    let sha = q14_normalize_sha256(rd.sha256)
+    if (p == target || p.has_suffix("/" + target)) && @ev.is_raw_sha256_hex(sha) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn q14_receipt_marks_path_disabled(r : @ev.ReceiptV2) -> (Bool, Bool, Bool) {
   let mut dis = false
   let mut stub = false
@@ -92,13 +138,30 @@ fn q14_receipt_marks_path_disabled(r : @ev.ReceiptV2) -> (Bool, Bool, Bool) {
   }
   match q14_ext_string(r, "x-release.path_state") {
     Some(s) => {
-      let low = s.to_lower()
+      let low = s.trim().to_owned().to_lower()
       if low == "disabled" {
         dis = true
       } else if low == "stubbed" {
         stub = true
       } else if low == "omitted" || low == "inactive" {
         omitted = true
+      } else if low != "" && low != "enabled" && low != "active" {
+        dis = true
+      }
+    }
+    None => ()
+  }
+  match q14_ext_string(r, "x-v1.path-state") {
+    Some(s) => {
+      let low = s.trim().to_owned().to_lower()
+      if low == "disabled" {
+        dis = true
+      } else if low == "stubbed" {
+        stub = true
+      } else if low == "omitted" || low == "inactive" {
+        omitted = true
+      } else if low != "" && low != "enabled" && low != "active" {
+        dis = true
       }
     }
     None => ()
@@ -168,6 +231,7 @@ pub(all) struct V1MinReqSetCheckResult {
   req_ids : Array[String]
   file_sha256 : String
   run_open_sha256 : String
+  run_open_receipt_sha256 : String
   expected_sha256 : String
   reasons : Array[String]
 }
@@ -227,6 +291,7 @@ pub fn verify_v1_min_requirement_set(
   let mut run_open_verified = false
   let mut run_open_digest_valid = false
   let mut run_open_sha = ""
+  let mut run_open_receipt_sha = ""
   let norm_ro_env = q14_normalize_sha256(expected_run_open_envelope_sha256)
   match run_open_receipt_bytes {
     None =>
@@ -259,6 +324,14 @@ pub fn verify_v1_min_requirement_set(
                 r.kind().as_str() +
                 "'",
               )
+            } else if r.result() != @ev.Passed ||
+              r.provenance().exit_code != 0 {
+              reasons.push(
+                "Q14-04[failed-run-open]: run-open receipt must have result=='passed' and exit_code==0, got result='" +
+                r.result().as_str() +
+                "' exit_code=" +
+                r.provenance().exit_code.to_string(),
+              )
             } else if r.dirty_count() != 0 {
               reasons.push(
                 "Q14-01[run-open-receipt-unverified]: run-open receipt has non-zero dirty_count",
@@ -282,6 +355,7 @@ pub fn verify_v1_min_requirement_set(
               )
             } else {
               run_open_verified = true
+              run_open_receipt_sha = r.receipt_sha256()
               match r.run_open_binding() {
                 None =>
                   reasons.push(
@@ -447,6 +521,7 @@ pub fn verify_v1_min_requirement_set(
     req_ids,
     file_sha256: file_sha,
     run_open_sha256: run_open_sha,
+    run_open_receipt_sha256: run_open_receipt_sha,
     expected_sha256: norm_expected,
     reasons,
   }
@@ -648,6 +723,7 @@ pub fn evaluate_v1_release_path_credits(
     let mut receipt_verified = false
     let mut verdict_passing = false
     let mut on_current_clean_tree = false
+    let mut receipt_row = ""
     let mut ext_dis = false
     let mut ext_stub = false
     let mut ext_omit = false
@@ -665,11 +741,24 @@ pub fn evaluate_v1_release_path_credits(
             ) {
             Ok(vr) => {
               let r = vr.receipt()
+              receipt_row = r.row()
               let (ed, es, eo) = q14_receipt_marks_path_disabled(r)
               ext_dis = ed
               ext_stub = es
               ext_omit = eo
-              if r.kind() != @ev.RunOpen {
+              let reads_ok = q14_reads_valid_nonempty(r.reads())
+              let tool_ok = !q14_is_generic_dummy_token(r.backend()) &&
+                !q14_is_generic_dummy_token(r.method_name()) &&
+                !q14_is_generic_dummy_token(r.provenance().tool) &&
+                r.provenance().command.length() > 0 &&
+                r.provenance().exit_code == 0
+              if !reads_ok || !tool_ok {
+                reasons.push(
+                  "Q14-04[unbound-obligation-receipt]: path '" +
+                  p.path_id +
+                  "' receipt lacks non-empty hashed reads or bound non-generic backend/method/tool",
+                )
+              } else if r.kind() != @ev.RunOpen {
                 receipt_verified = true
                 verdict_passing = r.result() == @ev.Passed ||
                   r.result() == @ev.Proved
@@ -700,15 +789,28 @@ pub fn evaluate_v1_release_path_credits(
     )
     if credited {
       for ob in p.obligations {
-        q14_push_unique(credited_raw, ob)
+        if receipt_row == ob {
+          q14_push_unique(credited_raw, ob)
+        } else {
+          q14_push_unique(unsatisfied_raw, ob)
+          reasons.push(
+            "Q14-05[path-receipt-row-mismatch]: path '" +
+            p.path_id +
+            "' receipt row '" +
+            receipt_row +
+            "' does not match claimed obligation '" +
+            ob +
+            "'",
+          )
+        }
       }
     } else {
       if eff_dis || eff_stub || eff_omit {
         q14_push_unique(rejected_disabled_paths, p.path_id)
         reasons.push(
-          "Q14-05[disabled-path-no-credit]: path '" +
+          "Q14-05[disabled-path-credit-refused]: path '" +
           p.path_id +
-          "' is disabled/stubbed/omitted and receives zero discharge credit",
+          "' is disabled/stubbed/omitted and receives zero discharge credit (Q14-05[disabled-path-no-credit])",
         )
       } else {
         reasons.push(
@@ -788,6 +890,9 @@ pub fn evaluate_v1_freeze_gate(
   read_store? : @ev.ReadStore? = None,
   committed_git_min_set_bytes? : Bytes? = None,
   require_committed_git_object? : Bool = false,
+  disabled_req_paths? : Map[String, String] = Map([]),
+  stubbed_req_paths? : Map[String, String] = Map([]),
+  omitted_req_paths? : Map[String, String] = Map([]),
 ) -> V1FreezeGateResult {
   let reasons : Array[String] = []
   let min_set_check = verify_v1_min_requirement_set(
@@ -838,6 +943,32 @@ pub fn evaluate_v1_freeze_gate(
   let passed_map : Map[String, Bool] = Map([])
   let seen_sub_rows : Map[String, Bool] = Map([])
   let disabled_path_ids : Array[String] = []
+  let norm_ro_env = q14_normalize_sha256(expected_run_open_envelope_sha256)
+  let ro_self_sha = min_set_check.run_open_receipt_sha256
+
+  // Validate authoritative disabled/stubbed/omitted mappings fail-closed (W4-02 / Q14-05).
+  let auth_disabled_maps : Array[(String, Map[String, String])] = [
+    ("disabled", disabled_req_paths),
+    ("stubbed", stubbed_req_paths),
+    ("omitted", omitted_req_paths),
+  ]
+  for entry in auth_disabled_maps {
+    let (kind_lbl, mp) = entry
+    for kv in mp {
+      let (rid, pid) = kv
+      if rid.trim().to_owned() == "" || pid.trim().to_owned() == "" {
+        reasons.push(
+          "Q14-05[malformed-path-mapping]: authoritative " +
+          kind_lbl +
+          " mapping has empty path_id or req_id",
+        )
+      }
+    }
+  }
+
+  let mut saw_q14_14_err = false
+  let mut saw_q14_15_err = false
+
   for sub in receipt_submissions {
     let env_sha = q14_normalize_sha256(sub.expected_envelope_sha256)
     let mut receipt_verified = false
@@ -847,6 +978,13 @@ pub fn evaluate_v1_freeze_gate(
     let mut ext_dis = false
     let mut ext_stub = false
     let mut ext_omit = false
+    let mut auth_dis = sub.disabled ||
+      disabled_req_paths.contains(sub.expected_req_id)
+    let mut auth_stub = sub.stubbed ||
+      stubbed_req_paths.contains(sub.expected_req_id)
+    let mut auth_omit = sub.omitted_from_active ||
+      omitted_req_paths.contains(sub.expected_req_id)
+    let mut auth_path_label = sub.path_id
     if @ev.is_raw_sha256_hex(env_sha) {
       match
         gate_verifier.ingest_receipt_bytes(
@@ -861,20 +999,31 @@ pub fn evaluate_v1_freeze_gate(
           ext_dis = ed
           ext_stub = es
           ext_omit = eo
-          let row_matches = sub.expected_req_id == "" ||
+          let row_matches = sub.expected_req_id != "" &&
             r.row() == sub.expected_req_id
           row_id = r.row()
-          if r.kind() != @ev.RunOpen && row_matches {
-            receipt_verified = true
-            verdict_passing = r.result() == @ev.Passed ||
-              r.result() == @ev.Proved
-            on_current_clean_tree = tree_valid &&
-              tc_valid &&
-              live_dirty_count == 0 &&
-              r.tree() == expected_tree_oid &&
-              r.dirty_count() == 0 &&
-              r.toolchain_digest() == expected_toolchain_digest
-          } else if !row_matches {
+          if disabled_req_paths.contains(row_id) {
+            auth_dis = true
+            let pid = disabled_req_paths.get(row_id).unwrap_or("")
+            if pid != "" {
+              auth_path_label = pid
+            }
+          }
+          if stubbed_req_paths.contains(row_id) {
+            auth_stub = true
+            let pid = stubbed_req_paths.get(row_id).unwrap_or("")
+            if pid != "" {
+              auth_path_label = pid
+            }
+          }
+          if omitted_req_paths.contains(row_id) {
+            auth_omit = true
+            let pid = omitted_req_paths.get(row_id).unwrap_or("")
+            if pid != "" {
+              auth_path_label = pid
+            }
+          }
+          if !row_matches {
             reasons.push(
               "Q14-04[missing-passed-receipt]: receipt row '" +
               r.row() +
@@ -882,6 +1031,151 @@ pub fn evaluate_v1_freeze_gate(
               sub.expected_req_id +
               "' (no cross-row borrowing)",
             )
+          } else if r.kind() == @ev.RunOpen {
+            reasons.push(
+              "Q14-04[unbound-obligation-receipt]: run-open receipt cannot discharge obligation '" +
+              row_id +
+              "'",
+            )
+          } else {
+            // W4-02: Enforce non-empty hashed reads, non-generic backend/method/tool,
+            // run-open linkage, and subject/check metadata binding.
+            let mut binding_ok = true
+            if !q14_reads_valid_nonempty(r.reads()) {
+              binding_ok = false
+              reasons.push(
+                "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                row_id +
+                "' has empty or unhashed reads",
+              )
+            }
+            if q14_is_generic_dummy_token(r.backend()) ||
+              q14_is_generic_dummy_token(r.method_name()) ||
+              q14_is_generic_dummy_token(r.provenance().tool) ||
+              r.provenance().command.is_empty() {
+              binding_ok = false
+              reasons.push(
+                "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                row_id +
+                "' uses generic/dummy backend='" +
+                r.backend() +
+                "' method='" +
+                r.method_name() +
+                "' tool='" +
+                r.provenance().tool +
+                "'",
+              )
+            }
+            let ro_ext = q14_ext_string(r, "x-v1.run-open-envelope")
+              .unwrap_or("")
+              .trim()
+              .to_owned()
+            let ro_ext_norm = if ro_ext != "" {
+              q14_normalize_sha256(ro_ext)
+            } else {
+              ""
+            }
+            let ro_ext_matches = ro_ext_norm != "" && ro_ext_norm == norm_ro_env
+            let parent_matches = r
+              .parent_digests()
+              .iter()
+              .any(fn(d) {
+                let nd = q14_normalize_sha256(d)
+                nd == norm_ro_env || (ro_self_sha != "" && nd == ro_self_sha)
+              })
+            if ro_self_sha == "" ||
+              (ro_ext != "" && !ro_ext_matches) ||
+              (!ro_ext_matches && !parent_matches) {
+              binding_ok = false
+              reasons.push(
+                "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                row_id +
+                "' is not linked to the verified run-open receipt via x-v1.run-open-envelope or parent_digests",
+              )
+            }
+            let check_subj = q14_ext_string(r, "x-v1.check-subject")
+              .unwrap_or("")
+              .trim()
+              .to_owned()
+            let check_cmd = q14_ext_string(r, "x-v1.check-command")
+              .unwrap_or("")
+              .trim()
+              .to_owned()
+            let cmd0 = if !r.provenance().command.is_empty() {
+              r.provenance().command[0].trim().to_owned()
+            } else {
+              ""
+            }
+            let cmd_matches = check_cmd != "" &&
+              (
+                check_cmd.contains(r.provenance().tool) ||
+                (cmd0 != "" && check_cmd.contains(cmd0))
+              )
+            if check_subj == "" ||
+              q14_is_generic_dummy_token(check_subj) ||
+              !cmd_matches {
+              binding_ok = false
+              reasons.push(
+                "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                row_id +
+                "' lacks bound x-v1.check-subject / x-v1.check-command metadata",
+              )
+            }
+            // W4-02: Explicit frozen-build verification for Q14-14 and Q14-15
+            if row_id == "Q14-14" {
+              let pkg_ok = q14_ext_string(r, "x-build.package") ==
+                Some("libs/silverfire_mt")
+              let frz_ok = q14_ext_string(r, "x-build.frozen") == Some("true")
+              let mod_ok = q14_reads_contain_path(
+                r.reads(),
+                "libs/silverfire_mt/moon.mod",
+              )
+              if r.method_name() != "frozen-build" ||
+                !pkg_ok ||
+                !frz_ok ||
+                !mod_ok ||
+                r.result() != @ev.Passed ||
+                r.provenance().exit_code != 0 {
+                binding_ok = false
+                saw_q14_14_err = true
+                reasons.push(
+                  "Q14-14[missing-silverfire-mt-frozen-receipt]: Q14-14 requires verified frozen-build receipt for libs/silverfire_mt with x-build.frozen=true, libs/silverfire_mt/moon.mod in reads, result=='passed', and exit_code==0",
+                )
+              }
+            } else if row_id == "Q14-15" {
+              let pkg_ok = q14_ext_string(r, "x-build.package") ==
+                Some("libs/silverfire_mt_web")
+              let frz_ok = q14_ext_string(r, "x-build.frozen") == Some("true")
+              let mod_ok = q14_reads_contain_path(
+                r.reads(),
+                "libs/silverfire_mt_web/moon.mod",
+              )
+              if r.method_name() != "frozen-build" ||
+                !pkg_ok ||
+                !frz_ok ||
+                !mod_ok ||
+                r.result() != @ev.Passed ||
+                r.provenance().exit_code != 0 {
+                binding_ok = false
+                saw_q14_15_err = true
+                reasons.push(
+                  "Q14-15[missing-silverfire-mt-web-frozen-receipt]: Q14-15 requires verified frozen-build receipt for libs/silverfire_mt_web with x-build.frozen=true, libs/silverfire_mt_web/moon.mod in reads, result=='passed', and exit_code==0",
+                )
+              }
+            }
+            if binding_ok {
+              receipt_verified = true
+              verdict_passing = (
+                  r.result() == @ev.Passed || r.result() == @ev.Proved
+                ) &&
+                r.provenance().exit_code == 0
+              on_current_clean_tree = tree_valid &&
+                tc_valid &&
+                live_dirty_count == 0 &&
+                r.tree() == expected_tree_oid &&
+                r.dirty_count() == 0 &&
+                r.toolchain_digest() == expected_toolchain_digest
+            }
           }
         }
         Err(e) =>
@@ -900,21 +1194,21 @@ pub fn evaluate_v1_freeze_gate(
       )
     }
 
-    let eff_dis = sub.disabled || ext_dis
-    let eff_stub = sub.stubbed || ext_stub
-    let eff_omit = sub.omitted_from_active || ext_omit
+    let eff_dis = auth_dis || ext_dis
+    let eff_stub = auth_stub || ext_stub
+    let eff_omit = auth_omit || ext_omit
     let credit = @proofs.q14_path_credit_admissible(
       eff_dis, eff_stub, eff_omit, receipt_verified, verdict_passing, on_current_clean_tree,
     )
     if eff_dis || eff_stub || eff_omit {
-      let label = if sub.path_id != "" { sub.path_id } else { row_id }
+      let label = if auth_path_label != "" { auth_path_label } else { row_id }
       q14_push_unique(disabled_path_ids, label)
       reasons.push(
-        "Q14-05[disabled-path-no-credit]: disabled/stubbed/omitted path '" +
+        "Q14-05[disabled-path-credit-refused]: disabled/stubbed/omitted path '" +
         label +
         "' for requirement '" +
         row_id +
-        "' awarded zero discharge credit",
+        "' awarded zero discharge credit (Q14-05[disabled-path-no-credit])",
       )
     }
     if row_id != "" {
@@ -932,6 +1226,45 @@ pub fn evaluate_v1_freeze_gate(
         }
       }
     }
+  }
+
+  // Ensure any authoritative disabled/stubbed/omitted requirement ID is stripped from credit
+  // even if not matched by a submission.
+  for entry in auth_disabled_maps {
+    let (_, mp) = entry
+    for kv in mp {
+      let (rid, pid) = kv
+      let r_clean = rid.trim().to_owned()
+      let p_clean = pid.trim().to_owned()
+      if r_clean != "" && p_clean != "" {
+        passed_map.remove(r_clean)
+        q14_push_unique(disabled_path_ids, p_clean)
+        if !seen_sub_rows.contains(r_clean) {
+          reasons.push(
+            "Q14-05[disabled-path-credit-refused]: authoritative disabled/stubbed/omitted path '" +
+            p_clean +
+            "' blocks credit for requirement '" +
+            r_clean +
+            "' (Q14-05[disabled-path-no-credit])",
+          )
+        }
+      }
+    }
+  }
+
+  if min_set_check.req_ids.contains("Q14-14") &&
+    !passed_map.contains("Q14-14") &&
+    !saw_q14_14_err {
+    reasons.push(
+      "Q14-14[missing-silverfire-mt-frozen-receipt]: missing verified libs/silverfire_mt --frozen build receipt",
+    )
+  }
+  if min_set_check.req_ids.contains("Q14-15") &&
+    !passed_map.contains("Q14-15") &&
+    !saw_q14_15_err {
+    reasons.push(
+      "Q14-15[missing-silverfire-mt-web-frozen-receipt]: missing verified libs/silverfire_mt_web --frozen build receipt",
+    )
   }
 
   let verified_raw : Array[String] = []

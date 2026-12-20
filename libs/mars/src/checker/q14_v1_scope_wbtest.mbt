@@ -103,8 +103,74 @@ fn q14_wb_make_evidence_receipt(
   dirty_count : Int,
   tc_digest : String,
   result : @ev.EvidenceStatus,
+  run_open_env? : String = "",
+  read_store? : @ev.ReadStore? = None,
   extensions? : Array[@ev.ExtensionSlot] = [],
 ) -> (Bytes, String, String) {
+  let is_mt = row == "Q14-14"
+  let is_mt_web = row == "Q14-15"
+  let method_name = if is_mt || is_mt_web { "frozen-build" } else { "check-row" }
+  let read_path = if is_mt {
+    "libs/silverfire_mt/moon.mod"
+  } else if is_mt_web {
+    "libs/silverfire_mt_web/moon.mod"
+  } else {
+    "spec/SILVERFIRE.mars"
+  }
+  let read_content = if is_mt {
+    "name = \"hoskinson/silverfire_mt\"\n"
+  } else if is_mt_web {
+    "name = \"hoskinson/silverfire_mt_web\"\n"
+  } else {
+    "mars 1.0\nmodule Silverfire\n"
+  }
+  let read_entry : @ev.ReadEntry = match read_store {
+    Some(rs) => rs.store_utf8(path=read_path, read_content)
+    None => { path: read_path, sha256: q14_wb_sha64(read_content) }
+  }
+  let reads : Array[@ev.ReadEntry] = [read_entry]
+  let all_ext : Array[@ev.ExtensionSlot] = [
+    { key: "x-v1.check-subject", value: @ev.ExtString("requirement:" + row) },
+    {
+      key: "x-v1.check-command",
+      value: @ev.ExtString(
+        if is_mt {
+          "moon build --frozen libs/silverfire_mt"
+        } else if is_mt_web {
+          "moon build --frozen libs/silverfire_mt_web"
+        } else {
+          "mars1 check " + row
+        },
+      ),
+    },
+  ]
+  if run_open_env != "" {
+    all_ext.push({
+      key: "x-v1.run-open-envelope",
+      value: @ev.ExtString(run_open_env),
+    })
+  }
+  if is_mt {
+    all_ext.push({
+      key: "x-build.package",
+      value: @ev.ExtString("libs/silverfire_mt"),
+    })
+    all_ext.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+  } else if is_mt_web {
+    all_ext.push({
+      key: "x-build.package",
+      value: @ev.ExtString("libs/silverfire_mt_web"),
+    })
+    all_ext.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+  }
+  for ex in extensions {
+    all_ext.push(ex)
+  }
+  let prov = if is_mt || is_mt_web {
+    { ..q14_wb_prov("moon"), command: ["moon", "build", "--frozen"] }
+  } else {
+    q14_wb_prov("mars1")
+  }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
     result~,
@@ -112,18 +178,18 @@ fn q14_wb_make_evidence_receipt(
     tree~,
     dirty_count~,
     row~,
-    method_name="check-row",
-    backend="mars1",
+    method_name~,
+    backend=if is_mt || is_mt_web { "moon-build" } else { "mars1" },
     checker_digest=q14_wb_sha64("mars1-checker"),
     toolchain_digest=tc_digest,
     limits=q14_wb_limits(),
-    reads=[],
+    reads~,
     attachments=[],
     per_goal_axioms=[],
     named_assumptions=[],
     issuer={ id: "lane-v1", role: @ev.BackendLane },
-    provenance=q14_wb_prov("mars1"),
-    extensions~,
+    provenance=prov,
+    extensions=all_ext,
   ).unwrap()
   let raw = r.to_canonical_bytes()
   let env_sha = @ev.sha256_bytes_hex(raw)
@@ -350,6 +416,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
   let (min_ids, raw_set, set_sha) = q14_wb_make_min_set_121()
   assert_eq(set_sha, V1_CANONICAL_MIN_REQ_SET_SHA256)
   let (ro_raw, ro_env, _) = q14_wb_make_run_open(issuers, tree, tc_dig, set_sha)
+  let rs = @ev.ReadStore::new()
 
   let subs_ok : Array[V1RequirementReceiptSubmission] = []
   let mut r1 = b""
@@ -360,7 +427,13 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
   for idx, id in min_ids {
     let verdict = if id == "Q01-10" { @ev.Proved } else { @ev.Passed }
     let (rb, env, _) = q14_wb_make_evidence_receipt(
-      id, tree, 0, tc_dig, verdict,
+      id,
+      tree,
+      0,
+      tc_dig,
+      verdict,
+      run_open_env=ro_env,
+      read_store=Some(rs),
     )
     if id == "Q01-01" {
       r1 = rb
@@ -395,6 +468,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_true(ok_fg.ok)
   assert_eq(ok_fg.verdict, Passed)
@@ -402,7 +476,13 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
 
   // Q14-04 negative control: stale receipt from older tree for Q14-12
   let (r3_stale, e3_stale, _) = q14_wb_make_evidence_receipt(
-    "Q14-12", old_tree, 0, tc_dig, @ev.Passed,
+    "Q14-12",
+    old_tree,
+    0,
+    tc_dig,
+    @ev.Passed,
+    run_open_env=ro_env,
+    read_store=Some(rs),
   )
   let subs_stale = subs_ok.copy()
   subs_stale[idx_q14_12] = {
@@ -426,6 +506,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(stale_fg.ok)
   assert_true(stale_fg.missing_or_failed_ids.contains("Q14-12"))
@@ -437,7 +518,13 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
 
   // Q14-04 negative control: failed verdict receipt on current tree -> REJECTED!
   let (r3_fail, e3_fail, _) = q14_wb_make_evidence_receipt(
-    "Q14-12", tree, 0, tc_dig, @ev.Failed,
+    "Q14-12",
+    tree,
+    0,
+    tc_dig,
+    @ev.Failed,
+    run_open_env=ro_env,
+    read_store=Some(rs),
   )
   let subs_fail = subs_ok.copy()
   subs_fail[idx_q14_12] = {
@@ -461,6 +548,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(fail_fg.ok)
   assert_true(fail_fg.missing_or_failed_ids.contains("Q14-12"))
@@ -485,6 +573,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(dup_fg.ok)
   assert_true(
@@ -506,6 +595,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(dirty_fg.ok)
   assert_true(
@@ -533,6 +623,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(dis_fg.ok)
   assert_true(dis_fg.missing_or_failed_ids.contains("Q14-12"))
@@ -569,6 +660,7 @@ test "Q14-04 & Q14-05: freeze gate requires fresh passed receipts on current cle
     tc_dig,
     gv,
     att,
+    read_store=Some(rs),
   )
   assert_false(path_res.ok)
   assert_eq(path_res.credited_obligations, ["Q01-01"])
@@ -975,5 +1067,274 @@ test "W4-01: reject joint 1-line substitution of minimum requirement set even wh
     fg.reasons
     .iter()
     .any(fn(r) { r.contains("Q14-01[min-req-set-count-mismatch]") }),
+  )
+}
+
+///|
+test "W4-02: reject failed run-open, empty-read generic smoke receipts, unbound Q14-14/15 frozen builds, and x-v1.path-state disabled" {
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("e")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-v1")
+  let (min_ids, raw_set, set_sha) = q14_wb_make_min_set_121()
+
+  // 1. Failed run-open (result == Failed, matching envelope and min_requirements_sha256) -> REJECTED!
+  let failed_ro = @ev.ReceiptV2::create(
+    kind=@ev.RunOpen,
+    result=@ev.Failed,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    row="RUN-OPEN-V1",
+    method_name="run-open",
+    backend="mars1",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    provenance={ ..q14_wb_prov("mars1"), exit_code: 1 },
+    run_open_binding=Some({
+      target: "silverfire-v1.0.0",
+      claim: "v1-scope-freeze",
+      budget: "fixed-v1-budget",
+      min_requirements_sha256: set_sha,
+    }),
+  ).unwrap()
+  let failed_ro_raw = failed_ro.to_canonical_bytes()
+  let failed_ro_env = @ev.sha256_bytes_hex(failed_ro_raw)
+  let failed_ro_res = verify_v1_min_requirement_set(
+    Some(raw_set),
+    Some(failed_ro_raw),
+    failed_ro_env,
+    set_sha,
+    gv,
+    att,
+  )
+  assert_false(failed_ro_res.ok)
+  assert_true(
+    failed_ro_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-04[failed-run-open]") }),
+  )
+
+  // 2. 121 generic backend="test" empty-read smoke receipts -> REJECTED!
+  let (ro_raw, ro_env, _) = q14_wb_make_run_open(issuers, tree, tc_dig, set_sha)
+  let smoke_subs : Array[V1RequirementReceiptSubmission] = []
+  for id in min_ids {
+    let smoke_r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L0,
+      tree~,
+      dirty_count=0,
+      row=id,
+      method_name="smoke",
+      backend="test",
+      checker_digest=q14_wb_sha64("test"),
+      toolchain_digest=tc_dig,
+      limits=q14_wb_limits(),
+      reads=[],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=q14_wb_prov("test"),
+    ).unwrap()
+    let sb = smoke_r.to_canonical_bytes()
+    smoke_subs.push({
+      expected_req_id: id,
+      receipt_bytes: sb,
+      expected_envelope_sha256: @ev.sha256_bytes_hex(sb),
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    })
+  }
+  let smoke_fg = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    smoke_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+  )
+  assert_false(smoke_fg.ok)
+  assert_eq(smoke_fg.verified_passed_ids.length(), 0)
+  assert_true(
+    smoke_fg.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-04[unbound-obligation-receipt]") }),
+  )
+
+  // 3. Bound non-empty-read receipts EXCEPT Q14-14 and Q14-15 lack frozen-build package binding -> REJECTED!
+  let rs_w402 = @ev.ReadStore::new()
+  let mars_rd = rs_w402.store_utf8(
+    path="spec/SILVERFIRE.mars",
+    "mars 1.0\nmodule Silverfire\n",
+  )
+  let missing_frozen_subs : Array[V1RequirementReceiptSubmission] = []
+  for id in min_ids {
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree~,
+      dirty_count=0,
+      row=id,
+      method_name="mars-check-row",
+      backend="mars1",
+      checker_digest=q14_wb_sha64("mars1-checker"),
+      toolchain_digest=tc_dig,
+      limits=q14_wb_limits(),
+      reads=[mars_rd],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=q14_wb_prov("mars1"),
+      extensions=[
+        { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+        { key: "x-v1.check-subject", value: @ev.ExtString("row:" + id) },
+        { key: "x-v1.check-command", value: @ev.ExtString("mars1 check " + id) },
+      ],
+    ).unwrap()
+    let rb = r.to_canonical_bytes()
+    missing_frozen_subs.push({
+      expected_req_id: id,
+      receipt_bytes: rb,
+      expected_envelope_sha256: @ev.sha256_bytes_hex(rb),
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    })
+  }
+  let no_frozen_fg = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    missing_frozen_subs,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs_w402),
+  )
+  assert_false(no_frozen_fg.ok)
+  assert_true(
+    no_frozen_fg.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-14[missing-silverfire-mt-frozen-receipt]") }),
+  )
+  assert_true(
+    no_frozen_fg.reasons
+    .iter()
+    .any(fn(r) {
+      r.contains("Q14-15[missing-silverfire-mt-web-frozen-receipt]")
+    }),
+  )
+
+  // 4. x-v1.path-state == "disabled" on receipt refuses credit -> Q14-05[disabled-path-credit-refused]
+  let dis_ext_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="mars-check-row",
+    backend="mars1",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mars_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance=q14_wb_prov("mars1"),
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("row:Q01-01") },
+      { key: "x-v1.check-command", value: @ev.ExtString("mars1 check Q01-01") },
+      { key: "x-v1.path-state", value: @ev.ExtString("disabled") },
+    ],
+  ).unwrap()
+  let dis_ext_raw = dis_ext_r.to_canonical_bytes()
+  let dis_ext_env = @ev.sha256_bytes_hex(dis_ext_raw)
+  let dis_ext_res = evaluate_v1_release_path_credits(
+    [
+      {
+        path_id: "active-pretender",
+        obligations: ["Q01-01"],
+        disabled: false,
+        stubbed: false,
+        omitted_from_active: false,
+        receipt_bytes: Some(dis_ext_raw),
+        expected_envelope_sha256: dis_ext_env,
+      },
+    ],
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs_w402),
+  )
+  assert_false(dis_ext_res.ok)
+  assert_eq(dis_ext_res.credited_obligations.length(), 0)
+  assert_true(
+    dis_ext_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-05[disabled-path-credit-refused]") }),
+  )
+
+  // 5. Path obligation row mismatch in evaluate_v1_release_path_credits -> REJECTED!
+  let (ok_r1, ok_e1, _) = q14_wb_make_evidence_receipt(
+    "Q01-01",
+    tree,
+    0,
+    tc_dig,
+    @ev.Passed,
+    run_open_env=ro_env,
+    read_store=Some(rs_w402),
+  )
+  let row_mismatch_res = evaluate_v1_release_path_credits(
+    [
+      {
+        path_id: "cross-row-attempt",
+        obligations: ["Q01-10"],
+        disabled: false,
+        stubbed: false,
+        omitted_from_active: false,
+        receipt_bytes: Some(ok_r1),
+        expected_envelope_sha256: ok_e1,
+      },
+    ],
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs_w402),
+  )
+  assert_false(row_mismatch_res.ok)
+  assert_eq(row_mismatch_res.credited_obligations.length(), 0)
+  assert_true(
+    row_mismatch_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-05[path-receipt-row-mismatch]") }),
   )
 }
