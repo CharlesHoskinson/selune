@@ -881,12 +881,12 @@ test "W2-13 r3: real repo check-packaging defaults frozen builds ON, auto-discov
   @fs.write_string_to_file(
     m_warden,
     "{\"consumer_name\":\"hoskinson/selune_warden\",\"pins\":[" +
-    pin_ev + "," + pin_coord + "]}",
+    pin_ev + "," + pin_coord + "," + pin_tc + "]}",
   ) catch { _ => fail("write m_warden failed") }
   @fs.write_string_to_file(
     m_dbos,
     "{\"consumer_name\":\"hoskinson/silverfire_dbos_adapter\",\"pins\":[" +
-    pin_ev + "," + pin_coord + "]}",
+    pin_ev + "," + pin_coord + "," + pin_tc + "]}",
   ) catch { _ => fail("write m_dbos failed") }
   let (pc_rc, pc_out) = exec_mars_inproc([
     "mars1", "check-packaging", "--repo", "../..", "--engines", "--static-only",
