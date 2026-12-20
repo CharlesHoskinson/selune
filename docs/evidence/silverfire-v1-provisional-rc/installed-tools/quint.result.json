@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "quint",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "791de5ac90db2492962c16553837a338ab83edc7",
-  "base_integration_tree": "230ca4b7eb095789500afd18ac79fd62b7916045",
+  "base_integration_commit": "84c6b0477d27a271bc416940eccd0bc1e2d10b32",
+  "base_integration_tree": "e2ad211a71f7bd41176cab289a834dbdcabde7f4",
   "executable": "quint",
   "executable_path": "/home/charl/.local/share/silverfire-audit/toolchains/quint-0.35.0/lib/node_modules/@informalsystems/quint/dist/src/cli.js",
   "executable_sha256": "4e8e20625162401e2934d8c7e8789a53c057fb578a8f0f47d2883a5e44b4d009",
@@ -33,6 +33,6 @@
   "exit_code": 0,
   "verdict": "unsupported",
   "release_credit": false,
-  "output_excerpt": "[ok] No violation found (108ms at 1852 traces/second).",
-  "record_sha256": "789c9dd26cd6dcd3932fb0512cd1acdf1bd268f785baad840c154319fb1dd8c3"
+  "output_excerpt": "[ok] No violation found (72ms at 2778 traces/second).",
+  "record_sha256": "c0e0d2ddb9786b2a05b3f84ab5aa50a2c0cc5a26fcd9e33162c3d6d9f433f838"
 }

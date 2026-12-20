@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "cvc5",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "791de5ac90db2492962c16553837a338ab83edc7",
-  "base_integration_tree": "230ca4b7eb095789500afd18ac79fd62b7916045",
+  "base_integration_commit": "84c6b0477d27a271bc416940eccd0bc1e2d10b32",
+  "base_integration_tree": "e2ad211a71f7bd41176cab289a834dbdcabde7f4",
   "executable": "cvc5",
   "executable_path": "/home/charl/.cache/selune-candidates/cvc5-1.5.0/cvc5-Linux-x86_64-static/bin/cvc5",
   "executable_sha256": "f8ddc08a292b0d21ff0ec68371c742c14abe09df3a118ba913ec7e47459b602c",
@@ -29,5 +29,5 @@
   "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "unsat",
-  "record_sha256": "35c4d41b979fa05758f38721626974e85c4295fbe3c6ea1c701b2270ca109eab"
+  "record_sha256": "efa251c61983efc487b6693d178823995f92c846ecacbf9cee95d57603fe5367"
 }

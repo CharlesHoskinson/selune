@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "moon-prove",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "791de5ac90db2492962c16553837a338ab83edc7",
-  "base_integration_tree": "230ca4b7eb095789500afd18ac79fd62b7916045",
+  "base_integration_commit": "84c6b0477d27a271bc416940eccd0bc1e2d10b32",
+  "base_integration_tree": "e2ad211a71f7bd41176cab289a834dbdcabde7f4",
   "executable": "moon",
   "executable_path": "/home/charl/.moon/bin/moon",
   "executable_sha256": "82b2248c851c1ed56862c022da0c73a6addd11b1c5738552574ad759baf12164",
@@ -21,7 +21,7 @@
     "--jobs",
     "4",
     "--target-dir",
-    "/tmp/sf-t17-tool-records-Mhrh0o/moon-prove-target",
+    "/tmp/sf-t17-tool-records-CIBXme/moon-prove-target",
     "checksum.mbt"
   ],
   "input_path": "examples/silverfire-noncrypto/checksum.mbt",
@@ -68,5 +68,5 @@
   "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "Succeeded: 6 goals proved",
-  "record_sha256": "93005a8a99c648bb7a7f2e15773720bf9b57b95eeb9db9293b69568fb9c025a2"
+  "record_sha256": "a118131616e3e82baa78edcaee87840fbae62b8032ee64c00313210eb89dcca2"
 }

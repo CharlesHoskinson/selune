@@ -2,8 +2,8 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "drwatt",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "791de5ac90db2492962c16553837a338ab83edc7",
-  "base_integration_tree": "230ca4b7eb095789500afd18ac79fd62b7916045",
+  "base_integration_commit": "84c6b0477d27a271bc416940eccd0bc1e2d10b32",
+  "base_integration_tree": "e2ad211a71f7bd41176cab289a834dbdcabde7f4",
   "executable": "drwatt",
   "executable_path": "/home/charl/tools/software-factory/tools/drwatt/drwatt",
   "executable_sha256": "7b88abcc17e7befe2ed2629a72104d4102a30d2091d0b1514f89d457c16d2dce",
@@ -97,5 +97,5 @@
   "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "Validated 333 requirements.",
-  "record_sha256": "0f5e622470013787ad8e2a54ba547e2f5059af2e8931917d2dca454e2ce14bfa"
+  "record_sha256": "53e0af1394947720d5806f135d74d5fe1e5c11be1b41092d91c50a3685e97c02"
 }

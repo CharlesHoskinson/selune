@@ -2,11 +2,11 @@
   "schema": "silverfire-tool-result-record/1",
   "tool": "mars",
   "run_id": "sf-v1-SF-20",
-  "base_integration_commit": "791de5ac90db2492962c16553837a338ab83edc7",
-  "base_integration_tree": "230ca4b7eb095789500afd18ac79fd62b7916045",
+  "base_integration_commit": "84c6b0477d27a271bc416940eccd0bc1e2d10b32",
+  "base_integration_tree": "e2ad211a71f7bd41176cab289a834dbdcabde7f4",
   "executable": "mars1",
   "executable_path": "content-bound:libs/mars/cmd",
-  "executable_sha256": "66ab5eba7125e022735621ea2d96bcca8fb44c46bbfa26ed13a8914eeaf6847c",
+  "executable_sha256": "1e76a4ea1c90d9826d9d72a7081a457be15417c0a1750476f28c42958903e082",
   "builder_executable_path": "/home/charl/.moon/bin/moon",
   "builder_executable_sha256": "82b2248c851c1ed56862c022da0c73a6addd11b1c5738552574ad759baf12164",
   "lock_sha256": "317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47",
@@ -35,5 +35,5 @@
   "verdict": "unsupported",
   "release_credit": false,
   "output_excerpt": "OK module=SilverfireNonCrypto rows=5 diagnostics=0 stale_sources=0",
-  "record_sha256": "c2894073923167c10b4f9a6c127a8b224725c5c1755a4da149321768004f5a1f"
+  "record_sha256": "33a8e7efe34a83e34e2a157db37068973f7d91a2a6e481e3cf04d6e5ab22415d"
 }
