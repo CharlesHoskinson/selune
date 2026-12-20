@@ -120,19 +120,30 @@ theorem neg_q12_20_aarch64_l2_and_rewrite_rejected :
                         { arch := .x86_64,  level := .l2, definesRewriteLane := true }] = true :=
   ⟨rfl, rfl, rfl⟩
 
-/-- Negative control 6 (`Q12-15` & `Q12-16`): unreproduced counterexample and proof-goal
-    misclassified as counterexample are strictly rejected; reproduced concrete diff-test
-    counterexample and proof-goal diagnostic are accepted. -/
+/-- Negative control 6 (`Q12-15`, `Q12-16`, `W4-07`): unreproduced, unparseable-hex,
+    or unbound counterexamples and proof-goals misclassified as counterexamples are
+    strictly rejected; reproduced hex-parseable replay-bound diff-test counterexample
+    and proof-goal diagnostic are accepted. -/
 theorem neg_q12_15_16_feedback_controls :
     validateFeedback { origin := .differentialTest, kind := .counterexample,
-                       reproduced := false, hasConcreteInput := true, outputsDiverge := true } = false ∧
-    validateFeedback { origin := .easyCryptProofGoal, kind := .counterexample,
-                       reproduced := true, hasConcreteInput := true, outputsDiverge := true } = false ∧
+                       reproduced := false, validHexInput := true, validHexOutputs := true,
+                       outputsDiverge := true, replayBound := true } = false ∧
     validateFeedback { origin := .differentialTest, kind := .counterexample,
-                       reproduced := true, hasConcreteInput := true, outputsDiverge := true } = true ∧
+                       reproduced := true, validHexInput := false, validHexOutputs := false,
+                       outputsDiverge := true, replayBound := false } = false ∧
+    validateFeedback { origin := .differentialTest, kind := .counterexample,
+                       reproduced := true, validHexInput := true, validHexOutputs := true,
+                       outputsDiverge := true, replayBound := false } = false ∧
+    validateFeedback { origin := .easyCryptProofGoal, kind := .counterexample,
+                       reproduced := true, validHexInput := true, validHexOutputs := true,
+                       outputsDiverge := true, replayBound := true } = false ∧
+    validateFeedback { origin := .differentialTest, kind := .counterexample,
+                       reproduced := true, validHexInput := true, validHexOutputs := true,
+                       outputsDiverge := true, replayBound := true } = true ∧
     validateFeedback { origin := .easyCryptProofGoal, kind := .diagnostic,
-                       reproduced := false, hasConcreteInput := false, outputsDiverge := false } = true :=
-  ⟨rfl, rfl, rfl, rfl⟩
+                       reproduced := false, validHexInput := false, validHexOutputs := false,
+                       outputsDiverge := false, replayBound := false } = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Negative control 1c (`W4-06`): unmeasured ref `.ec`, unmeasured `jasminc` binary,
     missing build 2, non-distinct builds, missing candidate `.s`, or hw-diff missing ref binary

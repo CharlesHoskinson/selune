@@ -296,9 +296,9 @@ test "Wave 1-3 security negative controls: envelope mismatch, untrusted issuer, 
   let abs_ce = classify_search_feedback(
     origin=AbstractSolverFailure,
     reproduced=false,
-    concrete_input="",
-    reference_output="",
-    candidate_output="",
+    input_hex="",
+    ref_output_hex="",
+    cand_output_hex="",
     detail="z3 unknown",
   )
   assert_eq(abs_ce.kind, FeedbackDiagnostic)

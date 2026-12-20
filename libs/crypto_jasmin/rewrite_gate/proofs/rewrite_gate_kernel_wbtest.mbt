@@ -155,10 +155,27 @@ test "q12 kernels: extract, equiv, obs, slh, flags, repro, new-instr, feedback, 
   assert_false(q12_new_instructions_admissible(true, 1, false, false, 1))
   assert_false(q12_new_instructions_admissible(true, 1, true, true, 1))
   assert_true(q12_new_instructions_admissible(true, 1, true, true, 0))
-  assert_true(q12_feedback_admissible(false, true, true, true, true))
-  assert_false(q12_feedback_admissible(false, true, false, true, true))
-  assert_false(q12_feedback_admissible(true, true, true, true, true))
-  assert_true(q12_feedback_admissible(true, false, false, false, false))
+  assert_true(
+    q12_feedback_admissible(false, true, true, true, true, true, true, true),
+  )
+  assert_false(
+    q12_feedback_admissible(false, true, true, false, true, true, true, true),
+  )
+  assert_false(
+    q12_feedback_admissible(false, true, true, true, false, true, true, true),
+  )
+  assert_false(
+    q12_feedback_admissible(false, true, true, true, true, false, true, true),
+  )
+  assert_false(
+    q12_feedback_admissible(false, true, true, true, true, true, true, false),
+  )
+  assert_false(
+    q12_feedback_admissible(true, false, true, true, true, true, true, true),
+  )
+  assert_true(
+    q12_feedback_admissible(true, false, false, false, false, false, false, false),
+  )
   assert_true(q12_checker_cell_ro_ok(true, false, 0, 0, true))
   assert_false(q12_checker_cell_ro_ok(true, false, 128, 0, true))
   assert_false(q12_checker_cell_ro_ok(true, false, 0, 0, false))

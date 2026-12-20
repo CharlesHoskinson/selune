@@ -11,7 +11,9 @@ pub const REQUIRED_JASMINC_VERSION : String = "2026.09.1"
 
 pub const REQUIRED_REWRITE_TARGET_ARCH : String = "x86-64"
 
-pub fn classify_search_feedback(origin~ : FeedbackOrigin, reproduced~ : Bool, concrete_input~ : String, reference_output~ : String, candidate_output~ : String, detail~ : String) -> SearchFeedbackPayload
+pub fn adler16_ref_hex(Bytes) -> String?
+
+pub fn classify_search_feedback(origin~ : FeedbackOrigin, reproduced~ : Bool, input_hex~ : String, ref_output_hex~ : String, cand_output_hex~ : String, ref_artifact_sha256? : String, cand_artifact_sha256? : String, replay_receipt_json? : String, expected_replay_envelope_sha256? : String, target_kernel? : String, detail~ : String, replay_ctx? : FeedbackReplayContext?) -> SearchFeedbackPayload
 
 pub fn compute_new_instructions(String, String, String, String) -> Array[String]
 
@@ -29,15 +31,19 @@ pub fn has_diagnostic_prefix(Array[String], String) -> Bool
 
 pub fn is_slh_operator_name(String) -> Bool
 
+pub fn parse_strict_hex_bytes(String) -> Bytes?
+
 pub fn strip_jazz_comments_and_strings(String) -> String
 
 pub fn validate_crypto_pack_aarch64_cap(String) -> Aarch64PackCheckResult
 
 pub fn validate_crypto_pack_aarch64_cap_file(String) -> Aarch64PackCheckResult
 
-pub fn validate_feedback_json(String) -> FeedbackValidationResult
+pub fn validate_feedback_json(String, replay_ctx? : FeedbackReplayContext?) -> FeedbackValidationResult
 
-pub fn validate_feedback_payload(SearchFeedbackPayload) -> FeedbackValidationResult
+pub fn validate_feedback_json_with_artifacts_on_disk(String, String, String, String, String, String, String, String, String) -> FeedbackValidationResult
+
+pub fn validate_feedback_payload(SearchFeedbackPayload, replay_ctx? : FeedbackReplayContext?) -> FeedbackValidationResult
 
 pub fn verify_checker_cell_readonly(String) -> CheckerCellCheckResult
 
@@ -162,6 +168,15 @@ pub(all) enum FeedbackOrigin {
 pub fn FeedbackOrigin::as_str(Self) -> String
 pub fn FeedbackOrigin::parse(String) -> Self?
 
+pub(all) struct FeedbackReplayContext {
+  verifier : @agentic_evidence.GateVerifier
+  attachment_store : @agentic_evidence.AttachmentStore
+  read_store : @agentic_evidence.ReadStore
+  expected_tree_oid : String
+  expected_toolchain_digest : String
+  expected_replay_envelope_sha256 : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct FeedbackValidationResult {
   valid : Bool
@@ -218,9 +233,14 @@ pub(all) struct SearchFeedbackPayload {
   origin : FeedbackOrigin
   kind : FeedbackKind
   reproduced : Bool
-  concrete_input : String
-  reference_output : String
-  candidate_output : String
+  input_hex : String
+  ref_output_hex : String
+  cand_output_hex : String
+  ref_artifact_sha256 : String
+  cand_artifact_sha256 : String
+  replay_receipt_json : String
+  expected_replay_envelope_sha256 : String
+  target_kernel : String
   detail : String
 }
 

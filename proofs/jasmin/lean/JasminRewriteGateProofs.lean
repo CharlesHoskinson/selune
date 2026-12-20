@@ -285,13 +285,15 @@ structure PackEntry where
   level : EvidenceLevel
   definesRewriteLane : Bool
 
-/-- Search service feedback payload (`Q12-15`, `Q12-16`). -/
+/-- Search service feedback payload (`Q12-15`, `Q12-16`, `W4-07`). -/
 structure SearchFeedback where
   origin : FeedbackOrigin
   kind : FeedbackKind
   reproduced : Bool
-  hasConcreteInput : Bool
+  validHexInput : Bool
+  validHexOutputs : Bool
   outputsDiverge : Bool
+  replayBound : Bool
 
 /-- `Q12-13`: True iff ANY required observation receipt is absent (including
     `ecExtract`, `ecEquiv`, `build1`, `build2`, and `hwDiff` whenever `hasNewInstr = true`). -/
@@ -451,15 +453,17 @@ def validateCryptoPack (entries : List PackEntry) : Bool :=
   listAll packEntryAdmissible entries
 
 /-- `Q12-15` & `Q12-16`: Search feedback validation mirroring
-    `@proofs.q12_feedback_admissible` + differential-test origin enforcement. -/
+    `@proofs.q12_feedback_admissible` + strict hex parsing & bound replay enforcement. -/
 def validateFeedback (f : SearchFeedback) : Bool :=
   match isCounterexample f.kind with
   | true =>
     !isProofGoal f.origin &&
     isDifferentialTest f.origin &&
     f.reproduced &&
-    f.hasConcreteInput &&
-    f.outputsDiverge
+    f.validHexInput &&
+    f.validHexOutputs &&
+    f.outputsDiverge &&
+    f.replayBound
   | false => true
 
 /-! ## Helper Decomposition Lemmas -/
@@ -766,18 +770,22 @@ theorem rewriteGateCapsAArch64AtL1 (entries : List PackEntry) (e : PackEntry)
   have hsplit := and_split he
   exact ⟨hsplit.1, not_eq_true_implies_false hsplit.2⟩
 
-/-- Theorem 7 (`Q12-15`): The search feedback validator strictly rejects any
-    counterexample that lacks a reproduced concrete input with diverging outputs. -/
+/-- Theorem 8 (`Q12-15` / `W4-07`): The search feedback validator strictly rejects any
+    counterexample lacking reproduction, valid hex input, valid diverging hex outputs,
+    or verified independent replay binding. -/
 theorem rewriteGateRejectsUnreproducedCounterexample (f : SearchFeedback)
     (hce : f.kind = FeedbackKind.counterexample)
-    (hunrep : f.reproduced = false ∨ f.hasConcreteInput = false ∨ f.outputsDiverge = false) :
+    (hunrep : f.reproduced = false ∨ f.validHexInput = false ∨
+      f.validHexOutputs = false ∨ f.outputsDiverge = false ∨ f.replayBound = false) :
     validateFeedback f = false := by
   unfold validateFeedback
   rw [hce]
-  rcases hunrep with hr | hi | hd
+  rcases hunrep with hr | hi | ho | hd | hb
   · simp only [isCounterexample, hr, Bool.and_false, Bool.false_and]
   · simp only [isCounterexample, hi, Bool.and_false, Bool.false_and]
-  · simp only [isCounterexample, hd, Bool.and_false]
+  · simp only [isCounterexample, ho, Bool.and_false, Bool.false_and]
+  · simp only [isCounterexample, hd, Bool.and_false, Bool.false_and]
+  · simp only [isCounterexample, hb, Bool.and_false]
 
 /-- Theorem 8 (`Q12-16`): The search feedback validator strictly rejects any
     failed EasyCrypt proof goal misclassified as a counterexample. -/
@@ -932,34 +940,38 @@ theorem rewriteGateCapsAArch64AtL1_drop_harm :
   let e : PackEntry := { arch := .x86_64, level := .l2, definesRewriteLane := true }
   ⟨[e], e, rfl, List.Mem.head [], ⟨rfl, rfl⟩⟩
 
-/-- Witness for Theorem 7: an unreproduced counterexample satisfies the hypotheses. -/
+/-- Witness for Theorem 8: an unparseable or unbound counterexample satisfies the hypotheses. -/
 theorem rewriteGateRejectsUnreproducedCounterexample_witness :
     ∃ f : SearchFeedback,
-      f.kind = FeedbackKind.counterexample ∧ f.reproduced = false :=
-  ⟨{ origin := .differentialTest, kind := .counterexample, reproduced := false,
-     hasConcreteInput := true, outputsDiverge := true }, ⟨rfl, rfl⟩⟩
+      f.kind = FeedbackKind.counterexample ∧ f.validHexInput = false :=
+  ⟨{ origin := .differentialTest, kind := .counterexample, reproduced := true,
+     validHexInput := false, validHexOutputs := false, outputsDiverge := true,
+     replayBound := false }, ⟨rfl, rfl⟩⟩
 
-/-- Premise-drop counterexample for Theorem 7: dropping `hunrep` allows a valid reproduced
-    concrete diverging counterexample to pass (`validateFeedback = true`). -/
+/-- Premise-drop counterexample for Theorem 8: dropping `hunrep` allows a valid reproduced,
+    parseable hex, replay-bound counterexample to pass (`validateFeedback = true`). -/
 theorem rewriteGateRejectsUnreproducedCounterexample_drop_hunrep :
     ∃ f : SearchFeedback,
       f.kind = FeedbackKind.counterexample ∧ validateFeedback f = true :=
   ⟨{ origin := .differentialTest, kind := .counterexample, reproduced := true,
-     hasConcreteInput := true, outputsDiverge := true }, ⟨rfl, rfl⟩⟩
+     validHexInput := true, validHexOutputs := true, outputsDiverge := true,
+     replayBound := true }, ⟨rfl, rfl⟩⟩
 
-/-- Witness for Theorem 8: a proof goal misclassified as counterexample. -/
+/-- Witness for Theorem 9: a proof goal misclassified as counterexample. -/
 theorem rewriteGateRejectsProofGoalAsCounterexample_witness :
     ∃ f : SearchFeedback,
       f.origin = FeedbackOrigin.easyCryptProofGoal ∧ f.kind = FeedbackKind.counterexample :=
   ⟨{ origin := .easyCryptProofGoal, kind := .counterexample, reproduced := true,
-     hasConcreteInput := true, outputsDiverge := true }, ⟨rfl, rfl⟩⟩
+     validHexInput := true, validHexOutputs := true, outputsDiverge := true,
+     replayBound := true }, ⟨rfl, rfl⟩⟩
 
-/-- Premise-drop counterexample for Theorem 8: dropping `hce` (classifying the proof goal
+/-- Premise-drop counterexample for Theorem 9: dropping `hce` (classifying the proof goal
     properly as `diagnostic`) passes validation (`validateFeedback = true`). -/
 theorem rewriteGateRejectsProofGoalAsCounterexample_drop_hce :
     ∃ f : SearchFeedback,
       f.origin = FeedbackOrigin.easyCryptProofGoal ∧ validateFeedback f = true :=
   ⟨{ origin := .easyCryptProofGoal, kind := .diagnostic, reproduced := false,
-     hasConcreteInput := false, outputsDiverge := false }, ⟨rfl, rfl⟩⟩
+     validHexInput := false, validHexOutputs := false, outputsDiverge := false,
+     replayBound := false }, ⟨rfl, rfl⟩⟩
 
 end JasminRewriteGateProofs

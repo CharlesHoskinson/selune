@@ -538,28 +538,47 @@ pub fn q12_rewrite_gate_decision(
 /// Q12-15 & Q12-16: Search feedback classifier and schema validator kernel.
 /// Rejects:
 ///   - Any EasyCrypt proof goal tagged as a counterexample (`Q12-16`), and
-///   - Any counterexample lacking a reproduced concrete input with diverging outputs (`Q12-15`).
+///   - Any counterexample lacking differential-test origin, reproduction,
+///     strictly parseable hex input, strictly parseable diverging hex outputs,
+///     or verified bound replay (`Q12-15`).
 pub fn q12_feedback_admissible(
   is_proof_goal : Bool,
+  is_diff_test : Bool,
   tagged_counterexample : Bool,
   reproduced : Bool,
-  has_concrete_input : Bool,
+  input_hex_valid : Bool,
+  outputs_hex_valid : Bool,
   outputs_diverge : Bool,
+  replay_bound : Bool,
 ) -> Bool where {
   proof_ensure: res => (!(is_proof_goal && tagged_counterexample) || !res) &&
     (!(tagged_counterexample &&
-      (!reproduced || !has_concrete_input || !outputs_diverge)) ||
+      (!is_diff_test ||
+      !reproduced ||
+      !input_hex_valid ||
+      !outputs_hex_valid ||
+      !outputs_diverge ||
+      !replay_bound)) ||
       !res) &&
     (!(!tagged_counterexample) || res) &&
     (!(!is_proof_goal &&
+      is_diff_test &&
       tagged_counterexample &&
       reproduced &&
-      has_concrete_input &&
-      outputs_diverge) ||
+      input_hex_valid &&
+      outputs_hex_valid &&
+      outputs_diverge &&
+      replay_bound) ||
       res),
 } {
   if tagged_counterexample {
-    !is_proof_goal && reproduced && has_concrete_input && outputs_diverge
+    !is_proof_goal &&
+    is_diff_test &&
+    reproduced &&
+    input_hex_valid &&
+    outputs_hex_valid &&
+    outputs_diverge &&
+    replay_bound
   } else {
     true
   }

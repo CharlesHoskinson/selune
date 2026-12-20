@@ -243,7 +243,18 @@ pub fn run_cli(args : Array[String]) -> (Int, String) {
       let text = @fs.read_file_to_string(json_p) catch {
         _ => return (1, "{\"ok\":false,\"error\":\"cannot read feedback json\"}")
       }
-      let res = @rg.validate_feedback_json(text)
+      let expected_env = find_flag(args, "--expected-envelope")
+      let tree = find_flag(args, "--tree")
+      let toolchain = find_flag(args, "--toolchain")
+      let issuer = find_flag(args, "--issuer")
+      let ref_art = find_flag(args, "--ref-artifact")
+      let ref_key = find_flag(args, "--ref-read-path")
+      let cand_art = find_flag(args, "--cand-artifact")
+      let cand_key = find_flag(args, "--cand-read-path")
+      let res = @rg.validate_feedback_json_with_artifacts_on_disk(
+        text, expected_env, tree, toolchain, issuer, ref_art, ref_key, cand_art,
+        cand_key,
+      )
       let out = "{\"ok\":" +
         res.valid.to_string() +
         ",\"verdict\":" +

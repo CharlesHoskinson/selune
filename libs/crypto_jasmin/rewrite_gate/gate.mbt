@@ -1436,79 +1436,370 @@ pub fn evaluate_rewrite_gate(
 }
 
 ///|
-/// Q12-15 & Q12-16: Search service feedback classifier.
-/// Only reproduced concrete diverging inputs from differential testing are classified
-/// as `FeedbackCounterexample`. Failed EasyCrypt proof goals, abstract solver failures,
-/// and irreproducible traces are ALWAYS classified as `FeedbackDiagnostic`.
-pub fn classify_search_feedback(
-  origin~ : FeedbackOrigin,
-  reproduced~ : Bool,
-  concrete_input~ : String,
-  reference_output~ : String,
-  candidate_output~ : String,
-  detail~ : String,
-) -> SearchFeedbackPayload {
-  let is_proof_goal = origin == EasyCryptProofGoal
-  let has_concrete_input = concrete_input != ""
-  let outputs_diverge = reference_output != "" &&
-    candidate_output != "" &&
-    reference_output != candidate_output
-  let allow_ce = origin == DifferentialTest &&
-    @proofs.q12_feedback_admissible(
-      is_proof_goal, true, reproduced, has_concrete_input, outputs_diverge,
-    )
-  let kind = if allow_ce { FeedbackCounterexample } else { FeedbackDiagnostic }
-  {
-    origin,
-    kind,
-    reproduced,
-    concrete_input,
-    reference_output,
-    candidate_output,
-    detail,
+fn receipt_find_ext_bool(r : @ev.ReceiptV2, key : String) -> Bool? {
+  for ext in r.extensions() {
+    if ext.key == key {
+      match ext.value {
+        @ev.ExtBool(v) => return Some(v)
+        _ => return None
+      }
+    }
+  }
+  None
+}
+
+///|
+fn hex_nibble(ch : UInt16) -> Int {
+  if ch >= '0' && ch <= '9' {
+    ch.to_int() - '0'.to_int()
+  } else if ch >= 'a' && ch <= 'f' {
+    ch.to_int() - 'a'.to_int() + 10
+  } else if ch >= 'A' && ch <= 'F' {
+    ch.to_int() - 'A'.to_int() + 10
+  } else {
+    -1
   }
 }
 
 ///|
-/// Q12-15 & Q12-16: Search feedback schema validator.
+/// Parse strictly non-empty even-length hexadecimal bytes (`^[0-9a-fA-F]+$`).
+pub fn parse_strict_hex_bytes(raw : String) -> Bytes? {
+  let n = raw.length()
+  if n == 0 || n % 2 != 0 {
+    return None
+  }
+  let out = FixedArray::make(n / 2, b'\x00')
+  for i = 0; i < n / 2; i = i + 1 {
+    let hi = hex_nibble(raw[2 * i])
+    let lo = hex_nibble(raw[2 * i + 1])
+    if hi < 0 || lo < 0 {
+      return None
+    }
+    out[i] = ((hi << 4) | lo).to_byte()
+  }
+  Some(@ev.fixed_to_bytes(out))
+}
+
+///|
+fn normalize_hex_lower(raw : String) -> String? {
+  match parse_strict_hex_bytes(raw) {
+    Some(_) => Some(ascii_lower(raw))
+    None => None
+  }
+}
+
+///|
+/// Pure deterministic Adler-16 reference evaluator for `noncrypto_bounded_checksum`
+/// (`Q12-15` deterministic reference replay).
+/// Input byte encoding: `[s1_in, s2_in, b0, ...]` (`len >= 3`, `0 <= s1_in, s2_in < 251`).
+/// Output encoding: 4-char lowercase big-endian hex of `(s2 << 8) | s1`.
+pub fn adler16_ref_hex(input_bytes : Bytes) -> String? {
+  if input_bytes.length() < 3 {
+    return None
+  }
+  let mut s1 = input_bytes[0].to_int()
+  let mut s2 = input_bytes[1].to_int()
+  if s1 < 0 || s1 >= 251 || s2 < 0 || s2 >= 251 {
+    return None
+  }
+  for i = 2; i < input_bytes.length(); i = i + 1 {
+    let b = input_bytes[i].to_int()
+    let raw1 = s1 + b
+    let n1 = if raw1 >= 502 {
+      raw1 - 502
+    } else if raw1 >= 251 {
+      raw1 - 251
+    } else {
+      raw1
+    }
+    let raw2 = s2 + n1
+    let n2 = if raw2 >= 502 {
+      raw2 - 502
+    } else if raw2 >= 251 {
+      raw2 - 251
+    } else {
+      raw2
+    }
+    s1 = n1
+    s2 = n2
+  }
+  let out = FixedArray::make(2, b'\x00')
+  out[0] = s2.to_byte()
+  out[1] = s1.to_byte()
+  Some(@ev.fixed_bytes_to_hex(out))
+}
+
+///|
+fn is_diff_replay_slot(backend : String, method_name : String) -> Bool {
+  (backend == "hardware-diff-test" && method_name == "hardware-diff-test") ||
+  (backend == "differential-test" && method_name == "differential-test-replay")
+}
+
+///|
+fn verify_bound_counterexample_replay(
+  payload : SearchFeedbackPayload,
+  input_bytes : Bytes,
+  input_norm : String,
+  ref_out_norm : String,
+  cand_out_norm : String,
+  replay_ctx : FeedbackReplayContext?,
+) -> Bool {
+  let ctx = match replay_ctx {
+    Some(c) => c
+    None => return false
+  }
+  if payload.replay_receipt_json == "" {
+    return false
+  }
+  let expected_env = match
+    normalize_sha256_strict(ctx.expected_replay_envelope_sha256) {
+    Some(h) => h
+    None => return false
+  }
+  if payload.expected_replay_envelope_sha256 != "" &&
+    !sha256_ct_eq(payload.expected_replay_envelope_sha256, expected_env) {
+    return false
+  }
+  let cand_art_valid = normalize_sha256_strict(payload.cand_artifact_sha256)
+    is Some(_)
+  if !cand_art_valid {
+    return false
+  }
+  let is_noncrypto_det = payload.target_kernel == "noncrypto_bounded_checksum"
+  if is_noncrypto_det {
+    match adler16_ref_hex(input_bytes) {
+      Some(computed_ref) =>
+        if computed_ref != ref_out_norm || computed_ref == cand_out_norm {
+          return false
+        }
+      None => return false
+    }
+  } else if !(normalize_sha256_strict(payload.ref_artifact_sha256) is Some(_)) {
+    return false
+  }
+  let raw_receipt = @utf8.encode(payload.replay_receipt_json)
+  let vr = match
+    ingest_with_required_envelope(
+      raw_receipt,
+      expected_env,
+      ctx.verifier,
+      ctx.attachment_store,
+      Some(ctx.read_store),
+    ) {
+    Ok(v) => v
+    Err(_) => return false
+  }
+  let r = vr.receipt()
+  let result_ok = r.result() == @ev.Counterexample || r.result() == @ev.Passed
+  let tree_ok = @ev.is_valid_nonzero_tree_sha(ctx.expected_tree_oid) &&
+    r.tree() == ctx.expected_tree_oid &&
+    r.dirty_count() == 0
+  let tc_ok = receipt_toolchain_matches(r, ctx.expected_toolchain_digest)
+  let slot_ok = is_diff_replay_slot(r.backend(), r.method_name())
+  let exit_ok = r.provenance().exit_code == 0
+  let reads_ok = r.reads().length() > 0 &&
+    receipt_reads_contain_sha(r, payload.cand_artifact_sha256) &&
+    (if is_noncrypto_det {
+      if payload.ref_artifact_sha256 != "" {
+        normalize_sha256_strict(payload.ref_artifact_sha256) is Some(_) &&
+        receipt_reads_contain_sha(r, payload.ref_artifact_sha256)
+      } else {
+        true
+      }
+    } else {
+      receipt_reads_contain_sha(r, payload.ref_artifact_sha256)
+    })
+  let ext_in_ok = match receipt_find_ext_string(r, "x-diff.input-hex") {
+    Some(s) =>
+      match normalize_hex_lower(s) {
+        Some(h) => h == input_norm
+        None => false
+      }
+    None => false
+  }
+  let ext_ref_ok = match receipt_find_ext_string(r, "x-diff.ref-output-hex") {
+    Some(s) =>
+      match normalize_hex_lower(s) {
+        Some(h) => h == ref_out_norm
+        None => false
+      }
+    None => false
+  }
+  let ext_cand_ok = match receipt_find_ext_string(r, "x-diff.cand-output-hex") {
+    Some(s) =>
+      match normalize_hex_lower(s) {
+        Some(h) => h == cand_out_norm
+        None => false
+      }
+    None => false
+  }
+  let ext_div_ok = receipt_find_ext_bool(r, "x-diff.diverged") == Some(true)
+  r.kind() == @ev.Evidence &&
+  result_ok &&
+  tree_ok &&
+  tc_ok &&
+  slot_ok &&
+  exit_ok &&
+  reads_ok &&
+  ext_in_ok &&
+  ext_ref_ok &&
+  ext_cand_ok &&
+  ext_div_ok
+}
+
+///|
+/// Q12-15 & Q12-16: Search service feedback classifier.
+/// Only reproduced, strictly hex-parseable, independently replay-bound diverging
+/// inputs from differential testing are classified as `FeedbackCounterexample`.
+/// Failed EasyCrypt proof goals, abstract solver failures, unparseable inputs,
+/// and unbound/irreproducible traces are ALWAYS classified as `FeedbackDiagnostic`.
+pub fn classify_search_feedback(
+  origin~ : FeedbackOrigin,
+  reproduced~ : Bool,
+  input_hex~ : String,
+  ref_output_hex~ : String,
+  cand_output_hex~ : String,
+  ref_artifact_sha256? : String = "",
+  cand_artifact_sha256? : String = "",
+  replay_receipt_json? : String = "",
+  expected_replay_envelope_sha256? : String = "",
+  target_kernel? : String = "",
+  detail~ : String,
+  replay_ctx? : FeedbackReplayContext? = None,
+) -> SearchFeedbackPayload {
+  let draft : SearchFeedbackPayload = {
+    origin,
+    kind: FeedbackCounterexample,
+    reproduced,
+    input_hex,
+    ref_output_hex,
+    cand_output_hex,
+    ref_artifact_sha256,
+    cand_artifact_sha256,
+    replay_receipt_json,
+    expected_replay_envelope_sha256,
+    target_kernel,
+    detail,
+  }
+  let check = validate_feedback_payload(draft, replay_ctx~)
+  let kind = if check.valid { FeedbackCounterexample } else { FeedbackDiagnostic }
+  { ..draft, kind }
+}
+
+///|
+/// Q12-15 & Q12-16: Search feedback schema and bound replay validator.
 /// Rejects:
 /// - Any failed EasyCrypt proof goal tagged as `FeedbackCounterexample` (`Q12-16[proof-goal-misclassified]`).
-/// - Any `FeedbackCounterexample` lacking a reproduced concrete input with diverging outputs (`Q12-15[unreproduced-counterexample]`).
+/// - Any `FeedbackCounterexample` with unparseable `input_hex` (`Q12-15[unparseable-counterexample-input]`).
+/// - Any `FeedbackCounterexample` with unparseable or equal hex outputs (`Q12-15[unparseable-or-nondiverging-output]`).
+/// - Any `FeedbackCounterexample` lacking independent verified replay binding (`Q12-15[missing-replay-binding]`).
+/// - Any unreproduced or non-differential-test counterexample (`Q12-15[unreproduced-counterexample]`).
 pub fn validate_feedback_payload(
   payload : SearchFeedbackPayload,
+  replay_ctx? : FeedbackReplayContext? = None,
 ) -> FeedbackValidationResult {
   let diagnostics : Array[String] = []
   let is_proof_goal = payload.origin == EasyCryptProofGoal
+  let is_diff_test = payload.origin == DifferentialTest
   let tagged_ce = payload.kind == FeedbackCounterexample
-  let has_concrete_input = payload.concrete_input != ""
-  let outputs_diverge = payload.reference_output != "" &&
-    payload.candidate_output != "" &&
-    payload.reference_output != payload.candidate_output
 
-  let admissible = @proofs.q12_feedback_admissible(
-    is_proof_goal,
-    tagged_ce,
-    payload.reproduced,
-    has_concrete_input,
-    outputs_diverge,
-  )
-  let origin_allows_ce = !tagged_ce || payload.origin == DifferentialTest
   if is_proof_goal && tagged_ce {
     diagnostics.push(
       "Q12-16[proof-goal-misclassified]: failed EasyCrypt proof goal must be classified as diagnostic, never counterexample",
     )
-  } else if tagged_ce && (!admissible || !origin_allows_ce) {
+    let ok = @proofs.q12_feedback_admissible(
+      true, false, true, false, false, false, false, false,
+    )
+    return {
+      valid: ok,
+      verdict: if ok { @ev.Passed } else { @ev.Failed },
+      diagnostics,
+    }
+  }
+  if !tagged_ce {
+    let ok = @proofs.q12_feedback_admissible(
+      is_proof_goal, is_diff_test, false, payload.reproduced, false, false, false,
+      false,
+    )
+    return { valid: ok, verdict: if ok { @ev.Passed } else { @ev.Failed }, diagnostics }
+  }
+
+  let input_bytes_opt = parse_strict_hex_bytes(payload.input_hex)
+  let input_hex_valid = input_bytes_opt is Some(_)
+  if !input_hex_valid {
     diagnostics.push(
-      "Q12-15[unreproduced-counterexample]: counterexample requires reproduced concrete input with diverging reference vs candidate output from differential testing",
+      "Q12-15[unparseable-counterexample-input]: counterexample input_hex must be non-empty even-length hex matching ^[0-9a-fA-F]+$",
     )
   }
-  let valid = admissible && origin_allows_ce
+  let ref_norm_opt = normalize_hex_lower(payload.ref_output_hex)
+  let cand_norm_opt = normalize_hex_lower(payload.cand_output_hex)
+  let outputs_hex_valid = (ref_norm_opt is Some(_)) && (cand_norm_opt is Some(_))
+  let outputs_diverge = match (ref_norm_opt, cand_norm_opt) {
+    (Some(ro), Some(co)) => ro != co
+    _ => false
+  }
+  if !outputs_hex_valid || !outputs_diverge {
+    diagnostics.push(
+      "Q12-15[unparseable-or-nondiverging-output]: counterexample ref_output_hex and cand_output_hex must be strictly parseable diverging hex strings",
+    )
+  }
+  if !is_diff_test || !payload.reproduced {
+    diagnostics.push(
+      "Q12-15[unreproduced-counterexample]: counterexample requires differential-test origin with reproduced=true",
+    )
+  }
+  let replay_bound = match (input_bytes_opt, ref_norm_opt, cand_norm_opt) {
+    (Some(ib), Some(ro), Some(co)) =>
+      verify_bound_counterexample_replay(
+        payload,
+        ib,
+        ascii_lower(payload.input_hex),
+        ro,
+        co,
+        replay_ctx,
+      )
+    _ => false
+  }
+  if !replay_bound {
+    diagnostics.push(
+      "Q12-15[missing-replay-binding]: counterexample requires GateVerifier-verified replay receipt with matching reads, expected envelope, and x-diff fields",
+    )
+  }
+  let valid = @proofs.q12_feedback_admissible(
+    is_proof_goal,
+    is_diff_test,
+    tagged_ce,
+    payload.reproduced,
+    input_hex_valid,
+    outputs_hex_valid,
+    outputs_diverge,
+    replay_bound,
+  )
   { valid, verdict: if valid { @ev.Passed } else { @ev.Failed }, diagnostics }
 }
 
 ///|
+fn json_str_or_fallback(
+  obj : Map[String, Json],
+  primary : String,
+  fallback : String,
+) -> String {
+  match obj.get(primary) {
+    Some(String(s)) => s
+    _ =>
+      match obj.get(fallback) {
+        Some(String(s)) => s
+        _ => ""
+      }
+  }
+}
+
+///|
 /// Q12-15 & Q12-16: Validate search feedback JSON payload string.
-pub fn validate_feedback_json(json_text : String) -> FeedbackValidationResult {
+pub fn validate_feedback_json(
+  json_text : String,
+  replay_ctx? : FeedbackReplayContext? = None,
+) -> FeedbackValidationResult {
   let parsed = @json.parse(json_text) catch {
     _ =>
       return {
@@ -1532,15 +1823,31 @@ pub fn validate_feedback_json(json_text : String) -> FeedbackValidationResult {
         Some(False) => false
         _ => false
       }
-      let concrete_input = match obj.get("concrete_input") {
+      let input_hex = json_str_or_fallback(obj, "input_hex", "concrete_input")
+      let ref_output_hex = json_str_or_fallback(
+        obj, "ref_output_hex", "reference_output",
+      )
+      let cand_output_hex = json_str_or_fallback(
+        obj, "cand_output_hex", "candidate_output",
+      )
+      let ref_artifact_sha256 = match obj.get("ref_artifact_sha256") {
         Some(String(s)) => s
         _ => ""
       }
-      let reference_output = match obj.get("reference_output") {
+      let cand_artifact_sha256 = match obj.get("cand_artifact_sha256") {
         Some(String(s)) => s
         _ => ""
       }
-      let candidate_output = match obj.get("candidate_output") {
+      let replay_receipt_json = match obj.get("replay_receipt_json") {
+        Some(String(s)) => s
+        _ => ""
+      }
+      let expected_replay_envelope_sha256 = match
+        obj.get("expected_replay_envelope_sha256") {
+        Some(String(s)) => s
+        _ => ""
+      }
+      let target_kernel = match obj.get("target_kernel") {
         Some(String(s)) => s
         _ => ""
       }
@@ -1550,15 +1857,23 @@ pub fn validate_feedback_json(json_text : String) -> FeedbackValidationResult {
       }
       match (FeedbackOrigin::parse(origin_s), FeedbackKind::parse(kind_s)) {
         (Some(origin), Some(kind)) =>
-          validate_feedback_payload({
-            origin,
-            kind,
-            reproduced,
-            concrete_input,
-            reference_output,
-            candidate_output,
-            detail,
-          })
+          validate_feedback_payload(
+            {
+              origin,
+              kind,
+              reproduced,
+              input_hex,
+              ref_output_hex,
+              cand_output_hex,
+              ref_artifact_sha256,
+              cand_artifact_sha256,
+              replay_receipt_json,
+              expected_replay_envelope_sha256,
+              target_kernel,
+              detail,
+            },
+            replay_ctx~,
+          )
         _ =>
           {
             valid: false,
@@ -1578,6 +1893,83 @@ pub fn validate_feedback_json(json_text : String) -> FeedbackValidationResult {
         ],
       }
   }
+}
+
+///|
+/// Q12-15 & Q12-16: Validate search feedback JSON against disk-measured artifacts
+/// and out-of-band replay receipt authority. When `expected_envelope_sha256` is
+/// empty, runs fail-closed without replay authority (diagnostics still pass;
+/// counterexamples are rejected unless independently replay-bound).
+pub fn validate_feedback_json_with_artifacts_on_disk(
+  json_text : String,
+  expected_envelope_sha256 : String,
+  expected_tree_oid : String,
+  expected_toolchain_digest : String,
+  issuer_id : String,
+  ref_artifact_disk_path : String,
+  ref_read_key : String,
+  cand_artifact_disk_path : String,
+  cand_read_key : String,
+) -> FeedbackValidationResult {
+  if expected_envelope_sha256 == "" {
+    return validate_feedback_json(json_text)
+  }
+  let issuers = @ev.IssuerRegistry::new()
+  if issuer_id != "" {
+    issuers.register_backend_lane(issuer_id)
+  }
+  let catalog = @ev.TrustCatalog::new(
+    catalog_name="jasmin-feedback-replay-v1",
+    catalog_sha256=@ev.sha256_utf8_hex("jasmin-feedback-replay-v1"),
+  )
+  let verifier = @ev.GateVerifier::new(issuers~, trust_catalog=catalog)
+  let attachment_store = @ev.AttachmentStore::new()
+  let read_store = @ev.ReadStore::new()
+  if ref_artifact_disk_path != "" {
+    match
+      (try {
+        Some(@fs.read_file_to_bytes(ref_artifact_disk_path))
+      } catch {
+        _ => None
+      }) {
+      Some(b) => {
+        let key = if ref_read_key != "" {
+          ref_read_key
+        } else {
+          ref_artifact_disk_path
+        }
+        let _ = read_store.store_bytes(path=key, b)
+      }
+      None => ()
+    }
+  }
+  if cand_artifact_disk_path != "" {
+    match
+      (try {
+        Some(@fs.read_file_to_bytes(cand_artifact_disk_path))
+      } catch {
+        _ => None
+      }) {
+      Some(b) => {
+        let key = if cand_read_key != "" {
+          cand_read_key
+        } else {
+          cand_artifact_disk_path
+        }
+        let _ = read_store.store_bytes(path=key, b)
+      }
+      None => ()
+    }
+  }
+  let ctx : FeedbackReplayContext = {
+    verifier,
+    attachment_store,
+    read_store,
+    expected_tree_oid,
+    expected_toolchain_digest,
+    expected_replay_envelope_sha256: expected_envelope_sha256,
+  }
+  validate_feedback_json(json_text, replay_ctx=Some(ctx))
 }
 
 ///|

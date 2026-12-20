@@ -16,7 +16,7 @@ pub fn q12_checker_cell_ro_ok(Bool, Bool, Int32, Int32, Bool) -> Bool
 
 pub fn q12_easycrypt_equiv_admissible(Bool, Bool, Bool, Bool, Bool, Int32, Bool, Int32, Bool, Int32, Bool, Int32, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
-pub fn q12_feedback_admissible(Bool, Bool, Bool, Bool, Bool) -> Bool
+pub fn q12_feedback_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
 pub fn q12_flags_and_stack_zero_admissible(Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 

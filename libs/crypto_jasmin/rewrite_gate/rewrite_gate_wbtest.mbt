@@ -849,32 +849,144 @@ test "Q12-04..Q12-14: valid candidate accepted and every single-field negative c
 }
 
 ///|
-test "Q12-15 and Q12-16: search feedback counterexample reproduction and proof goal diagnostic classification" {
+test "Q12-15 and Q12-16: bound counterexample replay (general + noncrypto adler16_ref) and proof goal diagnostic classification" {
+  let (_issuers, gv, att) = wb_make_verifier()
+  let rs = @ev.ReadStore::new()
+  let tree = wb_tree40("c")
+  let tc = "tc:sha256:" + wb_sha64("toolchain.lock-jasmin-2026.09.1")
+  let ref_art = rs.store_utf8(
+    path="reference/noncrypto_bounded_checksum.o",
+    "ref-binary-bytes-v1",
+  )
+  let cand_art = rs.store_utf8(
+    path="candidate/buggy_checksum.o",
+    "cand-binary-bytes-buggy",
+  )
+  // s1=247 (0xf7), s2=0 (0x00), b=255 (0xff) => n1=(247+255)%251=0, n2=0 => packed 0x0000 ("0000")
+  let input_hex = "f700ff"
+  let ref_out_hex = "0000"
+  let cand_out_hex = "00fb"
+  let (replay_raw, replay_env) = wb_make_obs_receipt(
+    row="Q12-15",
+    backend="hardware-diff-test",
+    method_name="hardware-diff-test",
+    result=@ev.Counterexample,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    candidate_sha256=cand_art.sha256,
+    reads=[ref_art, cand_art],
+    extra_extensions=[
+      { key: "x-diff.input-hex", value: @ev.ExtString(input_hex) },
+      { key: "x-diff.ref-output-hex", value: @ev.ExtString(ref_out_hex) },
+      { key: "x-diff.cand-output-hex", value: @ev.ExtString(cand_out_hex) },
+      { key: "x-diff.diverged", value: @ev.ExtBool(true) },
+    ],
+  )
+  let replay_json = @utf8.decode(replay_raw) catch {
+    _ => abort("replay receipt utf8 decode failed")
+  }
+  let ctx : FeedbackReplayContext = {
+    verifier: gv,
+    attachment_store: att,
+    read_store: rs,
+    expected_tree_oid: tree,
+    expected_toolchain_digest: tc,
+    expected_replay_envelope_sha256: replay_env,
+  }
+
+  // Positive 1: General bound counterexample with verified replay receipt + both artifacts in reads
   let valid_ce : SearchFeedbackPayload = {
     origin: DifferentialTest,
     kind: FeedbackCounterexample,
     reproduced: true,
-    concrete_input: "s1=247,s2=10,b=255",
-    reference_output: "0x0000",
-    candidate_output: "0x00fb",
+    input_hex,
+    ref_output_hex: ref_out_hex,
+    cand_output_hex: cand_out_hex,
+    ref_artifact_sha256: ref_art.sha256,
+    cand_artifact_sha256: cand_art.sha256,
+    replay_receipt_json: replay_json,
+    expected_replay_envelope_sha256: replay_env,
+    target_kernel: "",
     detail: "reproduced diverging L0 test",
   }
-  let ok_ce = validate_feedback_payload(valid_ce)
+  let ok_ce = validate_feedback_payload(valid_ce, replay_ctx=Some(ctx))
   assert_true(ok_ce.valid)
 
-  // Q12-15 negative: unreproduced or abstract solver failure tagged as counterexample
+  // Positive 2: Deterministic noncrypto_bounded_checksum adler16_ref replay + verified candidate replay receipt
+  let det_ce = { ..valid_ce, target_kernel: "noncrypto_bounded_checksum" }
+  assert_true(validate_feedback_payload(det_ce, replay_ctx=Some(ctx)).valid)
+
+  // Negative: wrong ref_output_hex against deterministic adler16_ref (claims 0001 instead of 0000) MUST fail
+  let (bad_det_raw, bad_det_env) = wb_make_obs_receipt(
+    row="Q12-15",
+    backend="hardware-diff-test",
+    method_name="hardware-diff-test",
+    result=@ev.Counterexample,
+    evidence_level=@ev.L0,
+    tree~,
+    dirty_count=0,
+    toolchain_digest=tc,
+    candidate_sha256=cand_art.sha256,
+    reads=[ref_art, cand_art],
+    extra_extensions=[
+      { key: "x-diff.input-hex", value: @ev.ExtString(input_hex) },
+      { key: "x-diff.ref-output-hex", value: @ev.ExtString("0001") },
+      { key: "x-diff.cand-output-hex", value: @ev.ExtString(cand_out_hex) },
+      { key: "x-diff.diverged", value: @ev.ExtBool(true) },
+    ],
+  )
+  let bad_det_json = @utf8.decode(bad_det_raw) catch { _ => "" }
+  let bad_det_res = validate_feedback_payload(
+    {
+      ..det_ce,
+      ref_output_hex: "0001",
+      replay_receipt_json: bad_det_json,
+      expected_replay_envelope_sha256: bad_det_env,
+    },
+    replay_ctx=Some({ ..ctx, expected_replay_envelope_sha256: bad_det_env }),
+  )
+  assert_false(bad_det_res.valid)
+  assert_true(
+    has_diagnostic_prefix(bad_det_res.diagnostics, "Q12-15[missing-replay-binding]"),
+  )
+
+  // Negative: valid hex + reproduced=true WITHOUT replay context MUST fail closed
+  let unbound_res = validate_feedback_payload(valid_ce, replay_ctx=None)
+  assert_false(unbound_res.valid)
+  assert_true(
+    has_diagnostic_prefix(unbound_res.diagnostics, "Q12-15[missing-replay-binding]"),
+  )
+
+  // Negative: equal hex outputs ("0000" vs "0000") MUST fail closed
+  let eq_res = validate_feedback_payload(
+    { ..valid_ce, cand_output_hex: "0000" },
+    replay_ctx=Some(ctx),
+  )
+  assert_false(eq_res.valid)
+  assert_true(
+    has_diagnostic_prefix(
+      eq_res.diagnostics,
+      "Q12-15[unparseable-or-nondiverging-output]",
+    ),
+  )
+
+  // Q12-15 negative: unreproduced tagged as counterexample
   let bad_ce = { ..valid_ce, reproduced: false }
-  let res_q15 = validate_feedback_payload(bad_ce)
+  let res_q15 = validate_feedback_payload(bad_ce, replay_ctx=Some(ctx))
   assert_false(res_q15.valid)
-  assert_true(has_diagnostic_prefix(res_q15.diagnostics, "Q12-15[unreproduced-counterexample]"))
+  assert_true(
+    has_diagnostic_prefix(res_q15.diagnostics, "Q12-15[unreproduced-counterexample]"),
+  )
 
   // Q12-16 positive: failed EasyCrypt proof goal classified as diagnostic
   let ok_goal = classify_search_feedback(
     origin=EasyCryptProofGoal,
     reproduced=false,
-    concrete_input="",
-    reference_output="",
-    candidate_output="",
+    input_hex="",
+    ref_output_hex="",
+    cand_output_hex="",
     detail="unclosed subgoal: smt() timeout on goal 2",
   )
   assert_eq(ok_goal.kind, FeedbackDiagnostic)
@@ -882,17 +994,16 @@ test "Q12-15 and Q12-16: search feedback counterexample reproduction and proof g
 
   // Q12-16 negative: failed EasyCrypt proof goal misclassified as counterexample
   let bad_goal : SearchFeedbackPayload = {
+    ..valid_ce,
     origin: EasyCryptProofGoal,
     kind: FeedbackCounterexample,
-    reproduced: true,
-    concrete_input: "s1=1",
-    reference_output: "a",
-    candidate_output: "b",
     detail: "failed tactic subgoal",
   }
-  let res_q16 = validate_feedback_payload(bad_goal)
+  let res_q16 = validate_feedback_payload(bad_goal, replay_ctx=Some(ctx))
   assert_false(res_q16.valid)
-  assert_true(has_diagnostic_prefix(res_q16.diagnostics, "Q12-16[proof-goal-misclassified]"))
+  assert_true(
+    has_diagnostic_prefix(res_q16.diagnostics, "Q12-16[proof-goal-misclassified]"),
+  )
 }
 
 ///|
@@ -934,11 +1045,14 @@ test "Q12-18, Q12-19, Q12-20: frozen reference digest check, x86-64 jasminc 2026
   assert_false(r_sha.ok)
   assert_true(has_diagnostic_prefix(r_sha.diagnostics, "Q12-19[unsupported-arch-or-jasminc-pin]"))
 
-  // Q12-20
+  // Q12-20: Honest AArch64 L1 non-rewrite entry passes; L2 or rewrite lane fails with exact codes
   let pack_ok =
     #|{
     #|  "schema": "silverfire-domain-pack/1",
     #|  "pack_name": "selune-crypto-mt",
+    #|  "jasmin_lanes": [
+    #|    { "lane_id": "jasmin-aarch64", "arch": "aarch64", "level": "L1", "enabled": true, "rewrite_lane_enabled": false }
+    #|  ],
     #|  "evidence_kinds": [
     #|    { "name": "x-jasmin.aarch64-ct", "backend": "jasmin-ct", "level": "L1", "arch": "aarch64", "compatible_lanes": ["jasmin-ct"] }
     #|  ],
@@ -946,7 +1060,9 @@ test "Q12-18, Q12-19, Q12-20: frozen reference digest check, x86-64 jasminc 2026
     #|    { "gate_id": "CAG-ARM64-01", "description": "AArch64 Jasmin L1 gate", "backend": "jasmin-ct", "lattice_floor": "L1", "arch": "aarch64", "rewrite_lane_enabled": false }
     #|  ]
     #|}
-  assert_true(validate_crypto_pack_aarch64_cap(pack_ok).ok)
+  let r20_ok = validate_crypto_pack_aarch64_cap(pack_ok)
+  assert_true(r20_ok.ok)
+  assert_eq(r20_ok.aarch64_entries_checked, 3)
 
   let pack_bad_l2 =
     #|{
@@ -959,7 +1075,7 @@ test "Q12-18, Q12-19, Q12-20: frozen reference digest check, x86-64 jasminc 2026
     #|}
   let r20_l2 = validate_crypto_pack_aarch64_cap(pack_bad_l2)
   assert_false(r20_l2.ok)
-  assert_true(has_diagnostic_prefix(r20_l2.diagnostics, "Q12-20[aarch64-exceeds-l1]"))
+  assert_true(has_diagnostic_prefix(r20_l2.diagnostics, "Q12-20[aarch64-level-cap-exceeded]"))
 
   let pack_bad_rw =
     #|{
@@ -972,7 +1088,7 @@ test "Q12-18, Q12-19, Q12-20: frozen reference digest check, x86-64 jasminc 2026
     #|}
   let r20_rw = validate_crypto_pack_aarch64_cap(pack_bad_rw)
   assert_false(r20_rw.ok)
-  assert_true(has_diagnostic_prefix(r20_rw.diagnostics, "Q12-20[aarch64-exceeds-l1]"))
+  assert_true(has_diagnostic_prefix(r20_rw.diagnostics, "Q12-20[aarch64-rewrite-lane-forbidden]"))
 }
 
 ///|
@@ -1547,5 +1663,100 @@ test "W4-06 negative controls: measured ref .ec and jasminc binary, mandatory ca
   assert_false(res_hw_no_ref.accepted)
   assert_true(
     has_diagnostic_prefix(res_hw_no_ref.diagnostics, "Q12-14[missing-hw-diff-test]"),
+  )
+}
+
+///|
+test "W4-07 neg (a): Q12-20 jasmin_lanes aarch64 L1 entry with lane_id=rewrite rejected" {
+  let pack =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "neg-w407-a",
+    #|  "jasmin_lanes": [
+    #|    { "lane_id": "rewrite", "arch": "aarch64", "level": "L1", "enabled": true }
+    #|  ]
+    #|}
+  let res = validate_crypto_pack_aarch64_cap(pack)
+  assert_false(res.ok)
+  assert_true(
+    has_diagnostic_prefix(res.diagnostics, "Q12-20[aarch64-rewrite-lane-forbidden]"),
+  )
+}
+
+///|
+test "W4-07 neg (b): Q12-20 evidence_kinds L2 with compatible_lanes=[jasmin-aarch64] rejected" {
+  let pack =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "neg-w407-b",
+    #|  "evidence_kinds": [
+    #|    { "name": "x-ecdsa.mt-stage5-ec", "backend": "easycrypt", "level": "L2", "compatible_lanes": ["jasmin-aarch64"] }
+    #|  ]
+    #|}
+  let res = validate_crypto_pack_aarch64_cap(pack)
+  assert_false(res.ok)
+  assert_true(
+    has_diagnostic_prefix(res.diagnostics, "Q12-20[aarch64-level-cap-exceeded]"),
+  )
+}
+
+///|
+test "W4-07 neg (c): Q12-20 aarch64 L2 target rejected" {
+  let pack =
+    #|{
+    #|  "schema": "silverfire-domain-pack/1",
+    #|  "pack_name": "neg-w407-c",
+    #|  "targets": [
+    #|    { "arch": "aarch64", "max_level": "L2", "rewrite_lane_enabled": false }
+    #|  ]
+    #|}
+  let res = validate_crypto_pack_aarch64_cap(pack)
+  assert_false(res.ok)
+  assert_true(
+    has_diagnostic_prefix(res.diagnostics, "Q12-20[aarch64-level-cap-exceeded]"),
+  )
+}
+
+///|
+test "W4-07 neg (d): Q12-15 unparseable counterexample (not an input / yes / no) with reproduced=true rejected" {
+  let bad_json =
+    #|{"origin":"differential-test","kind":"counterexample","reproduced":true,"concrete_input":"not an input","reference_output":"yes","candidate_output":"no","detail":"fake"}
+  let res = validate_feedback_json(bad_json)
+  assert_false(res.valid)
+  assert_true(
+    has_diagnostic_prefix(res.diagnostics, "Q12-15[unparseable-counterexample-input]"),
+  )
+  assert_true(
+    has_diagnostic_prefix(
+      res.diagnostics,
+      "Q12-15[unparseable-or-nondiverging-output]",
+    ),
+  )
+
+  // Also test normalized extra pack sections (`lanes`, `backends`, `stages`, `rewrite_lanes`)
+  for extra_pack in [
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"p1\",\"lanes\":[{\"id\":\"rewrite\",\"arch\":\"aarch64\",\"level\":\"L1\"}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"p2\",\"backends\":[{\"kind\":\"rewrite\",\"arch\":\"arm64\",\"level\":\"L1\"}]}",
+    "{\"schema\":\"silverfire-domain-pack/1\",\"pack_name\":\"p3\",\"stages\":[{\"lane_type\":\"rewrite\",\"arch\":\"aarch64\",\"level\":\"L1\"}]}",
+  ] {
+    let rp = validate_crypto_pack_aarch64_cap(extra_pack)
+    assert_false(rp.ok)
+    assert_true(
+      has_diagnostic_prefix(
+        rp.diagnostics,
+        "Q12-20[aarch64-rewrite-lane-forbidden]",
+      ),
+    )
+  }
+}
+
+///|
+test "W4-07 neg (e): Q12-16 EasyCrypt proof goal disguised as counterexample rejected" {
+  let bad_goal_json =
+    #|{"origin":"easycrypt-proof-goal","kind":"counterexample","reproduced":true,"input_hex":"f700ff","ref_output_hex":"0000","cand_output_hex":"00fb","detail":"failed tactic goal"}
+  let res = validate_feedback_json(bad_goal_json)
+  assert_false(res.valid)
+  assert_true(
+    has_diagnostic_prefix(res.diagnostics, "Q12-16[proof-goal-misclassified]"),
   )
 }

@@ -200,15 +200,37 @@ pub fn FeedbackKind::parse(s : String) -> FeedbackKind? {
 }
 
 ///|
+/// Authoritative out-of-band replay verification context for `Q12-15` bound
+/// counterexample replay (`GateVerifier`, `AttachmentStore`, `ReadStore`,
+/// expected live tree OID, pinned toolchain digest, and independent expected
+/// outer envelope SHA-256 of the replay receipt).
+pub(all) struct FeedbackReplayContext {
+  verifier : @ev.GateVerifier
+  attachment_store : @ev.AttachmentStore
+  read_store : @ev.ReadStore
+  expected_tree_oid : String
+  expected_toolchain_digest : String
+  expected_replay_envelope_sha256 : String
+}
+
+///|
 /// Typed search feedback payload checked by `validate_feedback_payload` (`Q12-15`, `Q12-16`).
+/// Concrete counterexamples MUST carry strictly parseable hex inputs/outputs plus
+/// independent replay binding (`ref_artifact_sha256`, `cand_artifact_sha256`,
+/// `replay_receipt_json`, `expected_replay_envelope_sha256`).
 #derive(Eq, @debug.Debug)
 pub(all) struct SearchFeedbackPayload {
   origin : FeedbackOrigin
   kind : FeedbackKind
   reproduced : Bool
-  concrete_input : String
-  reference_output : String
-  candidate_output : String
+  input_hex : String
+  ref_output_hex : String
+  cand_output_hex : String
+  ref_artifact_sha256 : String
+  cand_artifact_sha256 : String
+  replay_receipt_json : String
+  expected_replay_envelope_sha256 : String
+  target_kernel : String
   detail : String
 }
 

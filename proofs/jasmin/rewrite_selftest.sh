@@ -222,56 +222,72 @@ else
   bad "Q12-14 diff-instr failed to detect VPADDQ (rc=$rc, out=$out)"
 fi
 
-# 6. Q12-20: Crypto domain pack AArch64 <= L1 cap check (live + negative controls)
+# 6. Q12-20 [installed-tool:rewrite_gate_cli]: Crypto domain pack AArch64 <= L1 cap check (live + separate negative controls)
 rc=0
 out="$("$CLI_BIN" check-pack --pack "$CRYPTO_PACK" 2>&1)" || rc=$?
 if [[ "$rc" -eq 0 ]] && grep -q '"ok":true' <<<"$out"; then
-  ok "Q12-20 live libs/silverfire_mt/crypto-domain-pack.json passes AArch64 <= L1 cap"
+  ok "[installed-tool:rewrite_gate_cli] Q12-20 live libs/silverfire_mt/crypto-domain-pack.json passes AArch64 <= L1 cap"
 else
   bad "Q12-20 live crypto-domain-pack.json failed (rc=$rc, out=$out)"
 fi
 
-cat > "${T}/pack_arm64_l2.json" <<'EOF'
+cat > "${T}/pack_arm64_lane_id_rw.json" <<'EOF'
 {
   "schema": "silverfire-domain-pack/1",
-  "pack_name": "neg-arm64-l2",
+  "pack_name": "neg-arm64-lane-id-rw",
+  "jasmin_lanes": [
+    { "lane_id": "rewrite", "arch": "aarch64", "level": "L1", "enabled": true }
+  ]
+}
+EOF
+rc=0
+out="$("$CLI_BIN" check-pack --pack "${T}/pack_arm64_lane_id_rw.json" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-20\[aarch64-rewrite-lane-forbidden\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-20 jasmin_lanes aarch64 L1 lane_id=rewrite rejected"
+else
+  bad "Q12-20 jasmin_lanes aarch64 L1 lane_id=rewrite not rejected (rc=$rc, out=$out)"
+fi
+
+cat > "${T}/pack_arm64_compat_l2.json" <<'EOF'
+{
+  "schema": "silverfire-domain-pack/1",
+  "pack_name": "neg-arm64-compat-l2",
   "evidence_kinds": [
-    { "name": "x-jasmin.aarch64-ec", "backend": "easycrypt", "level": "L2", "arch": "aarch64", "compatible_lanes": ["easycrypt"] }
+    { "name": "x-ecdsa.mt-stage5-ec", "backend": "easycrypt", "level": "L2", "compatible_lanes": ["jasmin-aarch64"] }
   ],
   "gates": []
 }
 EOF
 rc=0
-out="$("$CLI_BIN" check-pack --pack "${T}/pack_arm64_l2.json" 2>&1)" || rc=$?
-if [[ "$rc" -ne 0 ]] && grep -q 'Q12-20\[aarch64-exceeds-l1\]' <<<"$out"; then
-  ok "Q12-20 AArch64 L2 pack claim rejected"
+out="$("$CLI_BIN" check-pack --pack "${T}/pack_arm64_compat_l2.json" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-20\[aarch64-level-cap-exceeded\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-20 evidence_kinds L2 compatible_lanes=[jasmin-aarch64] rejected"
 else
-  bad "Q12-20 AArch64 L2 pack claim not rejected (rc=$rc, out=$out)"
+  bad "Q12-20 evidence_kinds L2 compatible_lanes=[jasmin-aarch64] not rejected (rc=$rc, out=$out)"
 fi
 
-cat > "${T}/pack_arm64_rw.json" <<'EOF'
+cat > "${T}/pack_arm64_target_l2.json" <<'EOF'
 {
   "schema": "silverfire-domain-pack/1",
-  "pack_name": "neg-arm64-rw",
-  "evidence_kinds": [],
-  "gates": [
-    { "gate_id": "CAG-ARM64-RW", "description": "AArch64 rewrite lane", "backend": "jasmin-rewrite", "lattice_floor": "L1", "arch": "aarch64", "rewrite_lane_enabled": true }
+  "pack_name": "neg-arm64-target-l2",
+  "targets": [
+    { "arch": "aarch64", "max_level": "L2", "rewrite_lane_enabled": false }
   ]
 }
 EOF
 rc=0
-out="$("$CLI_BIN" check-pack --pack "${T}/pack_arm64_rw.json" 2>&1)" || rc=$?
-if [[ "$rc" -ne 0 ]] && grep -q 'Q12-20\[aarch64-exceeds-l1\]' <<<"$out"; then
-  ok "Q12-20 AArch64 rewrite lane pack claim rejected"
+out="$("$CLI_BIN" check-pack --pack "${T}/pack_arm64_target_l2.json" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-20\[aarch64-level-cap-exceeded\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-20 aarch64 L2 target rejected"
 else
-  bad "Q12-20 AArch64 rewrite lane pack claim not rejected (rc=$rc, out=$out)"
+  bad "Q12-20 aarch64 L2 target not rejected (rc=$rc, out=$out)"
 fi
 
 # 7. Q12-08 live SLH operator preservation check on noncrypto_bounded_checksum.jazz
 rc=0
 out="$("$CLI_BIN" check-slh --ref-jazz "$JAZZ_FILE" --cand-jazz "$JAZZ_FILE" 2>&1)" || rc=$?
 if [[ "$rc" -eq 0 ]] && grep -q '"ok":true' <<<"$out"; then
-  ok "Q12-08 self-check SLH preservation passes on noncrypto_bounded_checksum.jazz"
+  ok "[installed-tool:rewrite_gate_cli] Q12-08 self-check SLH preservation passes on noncrypto_bounded_checksum.jazz"
 else
   bad "Q12-08 self-check failed (rc=$rc, out=$out)"
 fi
@@ -280,31 +296,55 @@ sed 's/#protect(bufp, msf)/bufp/' "$JAZZ_FILE" > "${T}/dropped_slh.jazz"
 rc=0
 out="$("$CLI_BIN" check-slh --ref-jazz "$JAZZ_FILE" --cand-jazz "${T}/dropped_slh.jazz" 2>&1)" || rc=$?
 if [[ "$rc" -ne 0 ]] && grep -q 'Q12-08\[missing-slh-operator\]' <<<"$out"; then
-  ok "Q12-08 dropped #protect SLH operator rejected"
+  ok "[installed-tool:rewrite_gate_cli] Q12-08 dropped #protect SLH operator rejected"
 else
   bad "Q12-08 dropped #protect SLH operator not rejected (rc=$rc, out=$out)"
 fi
 
-# 8. Q12-15 & Q12-16 live feedback JSON checks
-cat > "${T}/fb_ok.json" <<'EOF'
-{"origin":"differential-test","kind":"counterexample","reproduced":true,"concrete_input":"s1=247,s2=0,b=255","reference_output":"0x0000","candidate_output":"0x00fb","detail":"reproduced"}
+# 8. Q12-15 & Q12-16 [installed-tool:rewrite_gate_cli]: Bound counterexample & proof-goal feedback checks
+cat > "${T}/fb_bad_unparseable.json" <<'EOF'
+{"origin":"differential-test","kind":"counterexample","reproduced":true,"concrete_input":"not an input","reference_output":"yes","candidate_output":"no","detail":"fake"}
+EOF
+cat > "${T}/fb_bad_unbound.json" <<'EOF'
+{"origin":"differential-test","kind":"counterexample","reproduced":true,"input_hex":"f700ff","ref_output_hex":"0000","cand_output_hex":"00fb","detail":"no replay receipt"}
 EOF
 cat > "${T}/fb_bad_q16.json" <<'EOF'
-{"origin":"easycrypt-proof-goal","kind":"counterexample","reproduced":true,"concrete_input":"s1=1","reference_output":"a","candidate_output":"b","detail":"tactic goal"}
+{"origin":"easycrypt-proof-goal","kind":"counterexample","reproduced":true,"input_hex":"f700ff","ref_output_hex":"0000","cand_output_hex":"00fb","detail":"tactic goal"}
 EOF
+cat > "${T}/fb_ok_diag.json" <<'EOF'
+{"origin":"easycrypt-proof-goal","kind":"diagnostic","reproduced":false,"input_hex":"","ref_output_hex":"","cand_output_hex":"","detail":"unclosed subgoal"}
+EOF
+
 rc=0
-out="$("$CLI_BIN" check-feedback --json "${T}/fb_ok.json" 2>&1)" || rc=$?
-if [[ "$rc" -eq 0 ]] && grep -q '"ok":true' <<<"$out"; then
-  ok "Q12-15 reproduced concrete counterexample JSON accepted"
+out="$("$CLI_BIN" check-feedback --json "${T}/fb_bad_unparseable.json" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-15\[unparseable-counterexample-input\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-15 unparseable counterexample (not an input/yes/no) rejected"
 else
-  bad "Q12-15 valid feedback JSON failed (rc=$rc, out=$out)"
+  bad "Q12-15 unparseable counterexample not rejected (rc=$rc, out=$out)"
 fi
+
+rc=0
+out="$("$CLI_BIN" check-feedback --json "${T}/fb_bad_unbound.json" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Q12-15\[missing-replay-binding\]' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-15 unbound hex counterexample without replay receipt rejected"
+else
+  bad "Q12-15 unbound hex counterexample not rejected (rc=$rc, out=$out)"
+fi
+
 rc=0
 out="$("$CLI_BIN" check-feedback --json "${T}/fb_bad_q16.json" 2>&1)" || rc=$?
 if [[ "$rc" -ne 0 ]] && grep -q 'Q12-16\[proof-goal-misclassified\]' <<<"$out"; then
-  ok "Q12-16 proof goal misclassified as counterexample rejected"
+  ok "[installed-tool:rewrite_gate_cli] Q12-16 proof goal misclassified as counterexample rejected"
 else
   bad "Q12-16 misclassified proof goal not rejected (rc=$rc, out=$out)"
+fi
+
+rc=0
+out="$("$CLI_BIN" check-feedback --json "${T}/fb_ok_diag.json" 2>&1)" || rc=$?
+if [[ "$rc" -eq 0 ]] && grep -q '"ok":true' <<<"$out"; then
+  ok "[installed-tool:rewrite_gate_cli] Q12-16 proof goal properly classified as diagnostic accepted"
+else
+  bad "Q12-16 valid diagnostic feedback JSON failed (rc=$rc, out=$out)"
 fi
 
 # 9. Section B [installed-tool:model-checks]: Live SMT-LIB2 verification across z3, cvc5, bitwuzla
