@@ -726,3 +726,29 @@ pub fn q12_aarch64_entry_admissible(
     true
   }
 }
+
+///|
+/// Q12-04..07, Q12-10..12: Checker-owned execution/build log outcome admissibility.
+/// Fail-closed: requires verified non-empty log (`has_log`), ZERO failure/error/
+/// abort/unsoundness/non-zero-exit signals (`!has_failure_signal`), verified target
+/// artifact/theorem reference (`target_referenced`), and slot-specific positive
+/// completion/discharge marker (`positive_marker_ok`).
+pub fn q12_log_outcome_admissible(
+  has_log : Bool,
+  has_failure_signal : Bool,
+  target_referenced : Bool,
+  positive_marker_ok : Bool,
+) -> Bool where {
+  proof_ensure: res => (!(!has_log ||
+      has_failure_signal ||
+      !target_referenced ||
+      !positive_marker_ok) ||
+      !res) &&
+    (!(has_log &&
+      !has_failure_signal &&
+      target_referenced &&
+      positive_marker_ok) ||
+      res),
+} {
+  has_log && !has_failure_signal && target_referenced && positive_marker_ok
+}

@@ -64,7 +64,7 @@ fn print_usage() -> Unit {
     "  check-slh --ref-jazz <path> --cand-jazz <path>\n" +
     "  diff-instr --ref-jazz <path> --cand-jazz <path> --ref-asm <path> --cand-asm <path>\n" +
     "  check-feedback --json <path>\n" +
-    "  check-candidate --bundle <bundle.json> --reads-dir <dir> --attachments-dir <dir>",
+    "  check-candidate --policy <policy.json> --bundle <bundle.json> --reads-dir <dir> --attachments-dir <dir>",
   )
 }
 
@@ -216,11 +216,29 @@ fn read_store_utf8(rs : @ev.ReadStore, path : String) -> String {
 }
 
 ///|
+fn policy_reject_json(diag_code : String, msg : String) -> (Int, String) {
+  (
+    1,
+    "{\"ok\":false,\"accepted\":false,\"status\":\"REJECTED\",\"verdict\":\"failed\",\"awarded_level\":\"L0\",\"evidence_level\":\"L0\",\"diagnostics\":[" +
+    json_escape(diag_code + ": " + msg) +
+    "]}",
+  )
+}
+
+///|
 fn run_check_candidate(
+  policy_path : String,
   bundle_path : String,
   reads_dir : String,
   attachments_dir : String,
 ) -> (Int, String) {
+  let clean_policy = policy_path.trim().to_owned()
+  if clean_policy == "" {
+    return policy_reject_json(
+      "Q12-04[missing-checker-policy]",
+      "check-candidate requires independent checker-owned --policy <policy.json> supplying trusted_issuers, trust_catalog, and config",
+    )
+  }
   if bundle_path == "" {
     return (2, "{\"ok\":false,\"error\":\"missing --bundle\"}")
   }
@@ -230,6 +248,44 @@ fn run_check_candidate(
   if attachments_dir == "" {
     return (2, "{\"ok\":false,\"error\":\"missing --attachments-dir\"}")
   }
+  if clean_policy == bundle_path.trim().to_owned() {
+    return policy_reject_json(
+      "Q12-04[missing-checker-policy]",
+      "--policy must be an independent checker-owned policy file, not the untrusted --bundle file",
+    )
+  }
+  let policy_text = @fs.read_file_to_string(clean_policy) catch {
+    _ =>
+      return policy_reject_json(
+        "Q12-04[missing-checker-policy]",
+        "cannot read checker-owned --policy '" + clean_policy + "'",
+      )
+  }
+  let policy_parsed = @json.parse(policy_text) catch {
+    _ =>
+      return policy_reject_json(
+        "Q12-04[missing-checker-policy]",
+        "invalid JSON in --policy '" + clean_policy + "'",
+      )
+  }
+  let policy_root = match policy_parsed {
+    Object(m) => m
+    _ =>
+      return policy_reject_json(
+        "Q12-04[missing-checker-policy]",
+        "--policy root must be a JSON object",
+      )
+  }
+  let policy_schema = cli_json_str(policy_root, "schema")
+  if policy_schema != "silverfire-jasmin-rewrite-policy/1" {
+    return policy_reject_json(
+      "Q12-04[missing-checker-policy]",
+      "unsupported policy schema '" +
+      policy_schema +
+      "' (expected silverfire-jasmin-rewrite-policy/1)",
+    )
+  }
+
   let bundle_text = @fs.read_file_to_string(bundle_path) catch {
     _ =>
       return (
@@ -273,17 +329,23 @@ fn run_check_candidate(
       return (2, "{\"ok\":false,\"error\":" + json_escape(msg) + "}")
   }
 
+  // Authority boundary (W4-05): read trusted_issuers, trust_catalog, and config
+  // (including expected_envelopes) EXCLUSIVELY from checker-owned --policy,
+  // completely ignoring any self-supplied copies inside --bundle.
   let issuers = @ev.IssuerRegistry::new()
-  match root.get("trusted_issuers") {
+  let mut issuer_count = 0
+  match policy_root.get("trusted_issuers") {
     Some(Object(ti)) => {
       for id in cli_json_str_array(ti, "backend_lanes") {
         if id != "" {
           issuers.register_backend_lane(id)
+          issuer_count = issuer_count + 1
         }
       }
       for id in cli_json_str_array(ti, "master_coordinators") {
         if id != "" {
           issuers.register_master_coordinator(id)
+          issuer_count = issuer_count + 1
         }
       }
     }
@@ -292,28 +354,46 @@ fn run_check_candidate(
         match item {
           String(spec) =>
             if spec.has_prefix("backend:") {
-              issuers.register_backend_lane(spec[8:].to_owned())
+              let id = spec[8:].to_owned()
+              if id != "" {
+                issuers.register_backend_lane(id)
+                issuer_count = issuer_count + 1
+              }
             } else if spec.has_prefix("coordinator:") {
-              issuers.register_master_coordinator(spec[12:].to_owned())
+              let id = spec[12:].to_owned()
+              if id != "" {
+                issuers.register_master_coordinator(id)
+                issuer_count = issuer_count + 1
+              }
             } else if spec != "" {
               issuers.register_backend_lane(spec)
+              issuer_count = issuer_count + 1
             }
           _ => ()
         }
       }
     _ => ()
   }
-  let tc_obj = match cli_json_obj(root, "trust_catalog") {
-    Some(m) => m
-    None => Map([])
+  if issuer_count == 0 {
+    return policy_reject_json(
+      "Q12-04[missing-checker-policy]",
+      "--policy must declare at least one trusted issuer in trusted_issuers",
+    )
   }
-  let catalog_name = {
-    let n = cli_json_str(tc_obj, "catalog_name")
-    if n == "" {
-      "jasmin-rewrite-v1"
-    } else {
-      n
-    }
+  let tc_obj = match cli_json_obj(policy_root, "trust_catalog") {
+    Some(m) => m
+    None =>
+      return policy_reject_json(
+        "Q12-04[missing-checker-policy]",
+        "missing trust_catalog object in --policy",
+      )
+  }
+  let catalog_name = cli_json_str(tc_obj, "catalog_name")
+  if catalog_name == "" {
+    return policy_reject_json(
+      "Q12-04[missing-checker-policy]",
+      "missing catalog_name in --policy trust_catalog",
+    )
   }
   let catalog_sha = {
     let h = cli_json_str(tc_obj, "catalog_sha256")
@@ -331,10 +411,13 @@ fn run_check_candidate(
     ),
   )
 
-  let cfg_obj = match cli_json_obj(root, "config") {
+  let cfg_obj = match cli_json_obj(policy_root, "config") {
     Some(m) => m
     None =>
-      return (2, "{\"ok\":false,\"error\":\"missing config object in bundle\"}")
+      return policy_reject_json(
+        "Q12-04[missing-checker-policy]",
+        "missing config object in --policy",
+      )
   }
   let cand_obj = match cli_json_obj(root, "candidate") {
     Some(m) => m
@@ -346,7 +429,11 @@ fn run_check_candidate(
   }
   let env_obj = match cli_json_obj(cfg_obj, "expected_envelopes") {
     Some(m) => m
-    None => Map([])
+    None =>
+      match cli_json_obj(policy_root, "expected_envelopes") {
+        Some(m) => m
+        None => Map([])
+      }
   }
   let rcpt_obj = match cli_json_obj(cand_obj, "receipts") {
     Some(m) => m
@@ -731,10 +818,11 @@ pub fn run_cli(args : Array[String]) -> (Int, String) {
       (if res.valid { 0 } else { 1 }, out)
     }
     "check-candidate" => {
+      let policy = find_flag(args, "--policy")
       let bundle = find_flag(args, "--bundle")
       let reads_dir = find_flag(args, "--reads-dir")
       let att_dir = find_flag(args, "--attachments-dir")
-      run_check_candidate(bundle, reads_dir, att_dir)
+      run_check_candidate(policy, bundle, reads_dir, att_dir)
     }
     _ => (2, "{\"ok\":false,\"error\":\"unknown subcommand: " + sub + "\"}")
   }

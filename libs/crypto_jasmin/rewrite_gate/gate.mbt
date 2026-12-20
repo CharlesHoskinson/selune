@@ -467,6 +467,442 @@ fn attachment_name_matches_log(name : String, allow_build_log : Bool) -> Bool {
 }
 
 ///|
+fn is_ascii_alpha(ch : UInt16) -> Bool {
+  (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+}
+
+///|
+fn is_ascii_digit(ch : UInt16) -> Bool {
+  ch >= '0' && ch <= '9'
+}
+
+///|
+fn is_ascii_alnum(ch : UInt16) -> Bool {
+  is_ascii_alpha(ch) || is_ascii_digit(ch)
+}
+
+///|
+fn is_path_ident_char(ch : UInt16) -> Bool {
+  is_ascii_alnum(ch) || ch == '_' || ch == '-' || ch == '.'
+}
+
+///|
+fn is_marker_token_char(ch : UInt16) -> Bool {
+  is_ascii_alnum(ch) || ch == '_' || ch == '-'
+}
+
+///|
+fn string_match_at(s : String, pos : Int, needle : String) -> Bool {
+  let nlen = needle.length()
+  if pos < 0 || pos + nlen > s.length() {
+    return false
+  }
+  for k = 0; k < nlen; k = k + 1 {
+    if s[pos + k] != needle[k] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn normalize_line_spaces(low : String) -> String {
+  let n = low.length()
+  let sb = StringBuilder(capacity=n)
+  let mut in_space = false
+  for i = 0; i < n; i = i + 1 {
+    let ch = low[i]
+    if ch == ' ' || ch == '\t' || ch == '\r' {
+      if !in_space {
+        sb.write_char(' ')
+        in_space = true
+      }
+    } else {
+      sb.write_char(Int::unsafe_to_char(ch.to_int()))
+      in_space = false
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn strip_zero_count_phrases(low : String) -> String {
+  let norm = normalize_line_spaces(low)
+  let n = norm.length()
+  let sb = StringBuilder(capacity=n)
+  let zero_prefixes : Array[String] = ["0 ", "zero ", "no "]
+  let countables : Array[String] = [
+    "counterexamples", "counterexample", "violations", "violation", "failures",
+    "failure", "warnings", "warning", "sorries", "errors", "admits", "axioms",
+    "failed", "error", "admit", "axiom", "sorry",
+  ]
+  let mut i = 0
+  while i < n {
+    let prev_ok = i == 0 ||
+      (!is_ascii_alnum(norm[i - 1]) &&
+      norm[i - 1] != '-' &&
+      norm[i - 1] != '_')
+    let mut matched_end = -1
+    if prev_ok {
+      for pref in zero_prefixes {
+        if matched_end < 0 && string_match_at(norm, i, pref) {
+          let after_pref = i + pref.length()
+          for word in countables {
+            if matched_end < 0 && string_match_at(norm, after_pref, word) {
+              let end_pos = after_pref + word.length()
+              let next_ok = end_pos == n ||
+                (!is_ascii_alnum(norm[end_pos]) &&
+                norm[end_pos] != '_' &&
+                norm[end_pos] != '-')
+              if next_ok {
+                matched_end = end_pos
+              }
+            }
+          }
+        }
+      }
+      if matched_end < 0 {
+        for word in countables {
+          if matched_end < 0 && string_match_at(norm, i, word) {
+            let mut p = i + word.length()
+            if p < n && norm[p] == ' ' {
+              p = p + 1
+            }
+            if p < n && (norm[p] == ':' || norm[p] == '=') {
+              p = p + 1
+              if p < n && norm[p] == ' ' {
+                p = p + 1
+              }
+              if p < n && norm[p] == '0' {
+                let end_pos = p + 1
+                let next_ok = end_pos == n ||
+                  (!is_ascii_alnum(norm[end_pos]) && norm[end_pos] != '.')
+                if next_ok {
+                  matched_end = end_pos
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    if matched_end >= 0 {
+      sb.write_char(' ')
+      i = matched_end
+    } else {
+      sb.write_char(Int::unsafe_to_char(norm[i].to_int()))
+      i = i + 1
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn line_has_nonzero_exit_signal(low : String) -> Bool {
+  let norm = normalize_line_spaces(low)
+  let n = norm.length()
+  let keywords : Array[String] = [
+    "exited with status", "exited with code", "exited with", "return_code",
+    "return-code", "return code", "returncode", "exit_code", "exit-code",
+    "exit code", "exited", "exit", "status", "rc",
+  ]
+  for i = 0; i < n; i = i + 1 {
+    let left_ok = i == 0 ||
+      (!is_ascii_alnum(norm[i - 1]) &&
+      norm[i - 1] != '_' &&
+      norm[i - 1] != '-')
+    if !left_ok {
+      continue
+    }
+    for kw in keywords {
+      if string_match_at(norm, i, kw) {
+        let mut p = i + kw.length()
+        if p < n && (norm[p] == ' ' || norm[p] == ':' || norm[p] == '=') {
+          while p < n && norm[p] == ' ' {
+            p = p + 1
+          }
+          if p < n && (norm[p] == ':' || norm[p] == '=') {
+            p = p + 1
+          }
+          while p < n && norm[p] == ' ' {
+            p = p + 1
+          }
+          if p < n && (norm[p] == '-' || norm[p] == '+') {
+            p = p + 1
+          }
+          if p < n && is_ascii_digit(norm[p]) {
+            let mut any_nonzero = false
+            while p < n && is_ascii_digit(norm[p]) {
+              if norm[p] != '0' {
+                any_nonzero = true
+              }
+              p = p + 1
+            }
+            let right_ok = p == n || !is_ascii_alnum(norm[p])
+            if right_ok && any_nonzero {
+              return true
+            }
+          }
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+fn text_contains_word_phrase(cleaned : String, phrase : String) -> Bool {
+  let n = cleaned.length()
+  let plen = phrase.length()
+  if plen == 0 || plen > n {
+    return false
+  }
+  for i = 0; i + plen <= n; i = i + 1 {
+    if string_match_at(cleaned, i, phrase) {
+      let left_ok = i == 0 || !is_ascii_alnum(cleaned[i - 1])
+      let right_ok = i + plen == n || !is_ascii_alnum(cleaned[i + plen])
+      if left_ok && right_ok {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+fn is_failure_word_token(tok : String) -> Bool {
+  tok == "failed" ||
+  tok == "fail" ||
+  tok == "failure" ||
+  tok == "failures" ||
+  tok == "error" ||
+  tok == "errors" ||
+  tok == "exception" ||
+  tok == "exceptions" ||
+  tok == "abort" ||
+  tok == "aborted" ||
+  tok == "admit" ||
+  tok == "admitted" ||
+  tok == "admits" ||
+  tok == "sorry" ||
+  tok == "sorries" ||
+  tok == "axiom" ||
+  tok == "axioms" ||
+  tok == "refuted" ||
+  tok == "disproved" ||
+  tok == "falsified" ||
+  tok == "unsound" ||
+  tok == "violated" ||
+  tok == "violation" ||
+  tok == "violations" ||
+  tok == "counterexample" ||
+  tok == "counterexamples" ||
+  tok == "timeout" ||
+  tok == "cancelled" ||
+  tok == "canceled" ||
+  tok == "unsupported" ||
+  tok == "unknown" ||
+  tok == "unproved" ||
+  tok == "unproven" ||
+  tok == "unverified" ||
+  tok == "rejected" ||
+  tok == "panic" ||
+  tok == "panicked" ||
+  tok == "fatal" ||
+  tok == "skipped" ||
+  tok == "mismatch" ||
+  tok == "mismatched" ||
+  tok == "segfault" ||
+  tok == "crashed" ||
+  tok == "killed"
+}
+
+///|
+fn line_contains_failure_signal(raw_line : String) -> Bool {
+  let t = raw_line.trim().to_owned()
+  if t == "" {
+    return false
+  }
+  for i = 0; i < t.length(); i = i + 1 {
+    if t[i] == '\u{0}' {
+      return true
+    }
+  }
+  let low = ascii_lower(t)
+  if line_has_nonzero_exit_signal(low) {
+    return true
+  }
+  let cleaned = strip_zero_count_phrases(low)
+  let cn = cleaned.length()
+  for i = 0; i + 4 <= cn; i = i + 1 {
+    if string_match_at(cleaned, i, "err:") &&
+      (i == 0 || !is_ascii_alnum(cleaned[i - 1])) {
+      return true
+    }
+  }
+  let phrases : Array[String] = [
+    "timed out", "timed-out", "not proved", "not verified", "not passed",
+    "not checked", "not discharged", "not erased", "not safe",
+    "not constant-time", "not constant time", "no check ran", "no build ran",
+    "no proof ran", "did not run", "did not pass", "did not prove", "failed to",
+    "unable to", "could not", "non-zero", "nonzero",
+  ]
+  for phrase in phrases {
+    if text_contains_word_phrase(cleaned, phrase) {
+      return true
+    }
+  }
+  let mut i = 0
+  while i < cn {
+    if is_ascii_alnum(cleaned[i]) {
+      let start = i
+      i = i + 1
+      while i < cn && is_ascii_alnum(cleaned[i]) {
+        i = i + 1
+      }
+      if is_failure_word_token(cleaned[start:i].to_owned()) {
+        return true
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  false
+}
+
+///|
+fn log_contains_failure_signal(log_txt : String) -> Bool {
+  for raw_line in log_txt.split("\n") {
+    if line_contains_failure_signal(raw_line.to_owned()) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn text_contains_path_token(haystack : String, needle : String) -> Bool {
+  let n = haystack.length()
+  let nlen = needle.length()
+  if nlen == 0 || nlen > n {
+    return false
+  }
+  for i = 0; i + nlen <= n; i = i + 1 {
+    if string_match_at(haystack, i, needle) {
+      let left_ok = i == 0 || !is_path_ident_char(haystack[i - 1])
+      let right_ok = i + nlen == n || !is_path_ident_char(haystack[i + nlen])
+      if left_ok && right_ok {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+fn log_references_path(log_txt : String, verified_path : String) -> Bool {
+  let p = verified_path.trim().to_owned()
+  if p == "" {
+    return false
+  }
+  if text_contains_path_token(log_txt, p) {
+    return true
+  }
+  let base = path_basename(p)
+  base != "" && text_contains_path_token(log_txt, base)
+}
+
+///|
+fn log_has_positive_marker(
+  log_txt : String,
+  allowed_markers : Array[String],
+) -> Bool {
+  let low = ascii_lower(log_txt)
+  let n = low.length()
+  let mut i = 0
+  while i < n {
+    if is_marker_token_char(low[i]) {
+      let start = i
+      i = i + 1
+      while i < n && is_marker_token_char(low[i]) {
+        i = i + 1
+      }
+      let tok = low[start:i].to_owned()
+      for m in allowed_markers {
+        if tok == m {
+          return true
+        }
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  false
+}
+
+///|
+priv enum LogAttachmentLookup {
+  NoLogAttachment
+  InvalidOrFailedLog
+  VerifiedLogText(String)
+}
+
+///|
+fn verify_all_execution_log_attachments(
+  r : @ev.ReceiptV2,
+  attachment_store : @ev.AttachmentStore,
+  allow_build_log : Bool,
+) -> LogAttachmentLookup {
+  let sb = StringBuilder()
+  let mut found = 0
+  for att in r.attachments() {
+    if attachment_name_matches_log(att.name, allow_build_log) {
+      found = found + 1
+      match attachment_store.verify_ref(att) {
+        Ok(raw_bytes) => {
+          let decoded = @utf8.decode(raw_bytes) catch {
+            _ => return InvalidOrFailedLog
+          }
+          if found > 1 {
+            sb.write_char('\n')
+          }
+          sb.write_string(decoded)
+        }
+        Err(_) => return InvalidOrFailedLog
+      }
+    }
+  }
+  if found == 0 {
+    return NoLogAttachment
+  }
+  let combined = sb.to_string()
+  if log_contains_failure_signal(combined) ||
+    is_version_or_help_only_text(combined) {
+    return InvalidOrFailedLog
+  }
+  VerifiedLogText(combined)
+}
+
+///|
+fn find_read_path_by_sha(
+  r : @ev.ReceiptV2,
+  expected_sha : String,
+  required_suffix : String,
+) -> String {
+  if normalize_sha256_strict(expected_sha) is None {
+    return ""
+  }
+  for rd in r.reads() {
+    if sha256_ct_eq(rd.sha256, expected_sha) &&
+      (required_suffix == "" ||
+      ascii_lower(rd.path).has_suffix(required_suffix)) {
+      return rd.path
+    }
+  }
+  ""
+}
+
+///|
 fn verify_execution_log_attachment(
   r : @ev.ReceiptV2,
   attachment_store : @ev.AttachmentStore,
@@ -1331,18 +1767,52 @@ pub fn evaluate_rewrite_gate(
               "' with zero admit/sorry/abort/axiom",
             )
           }
-          let ec_log_ok = match
-            verify_execution_log_attachment(r, attachment_store, false) {
-            Some(log_txt) =>
-              cfg.expected_equiv_goal_name != "" &&
-              text_contains_ident_exact(log_txt, cfg.expected_equiv_goal_name)
-            None => false
+          let ec_thm_path = match ec_thm_in_cmd {
+            Some((p, _)) => p
+            None =>
+              find_read_path_by_sha(r, cfg.expected_equiv_theorem_sha256, ".ec")
+          }
+          let (ec_log_ok, ec_log_failed) = match
+            verify_all_execution_log_attachments(r, attachment_store, false) {
+            NoLogAttachment =>
+              (
+                @proofs.q12_log_outcome_admissible(false, false, false, false),
+                false,
+              )
+            InvalidOrFailedLog =>
+              (
+                @proofs.q12_log_outcome_admissible(true, true, false, false),
+                true,
+              )
+            VerifiedLogText(log_txt) => {
+              let has_fail = log_contains_failure_signal(log_txt)
+              let goal_ok = cfg.expected_equiv_goal_name != "" &&
+                text_contains_ident_exact(log_txt, cfg.expected_equiv_goal_name)
+              let thm_ref_ok = log_references_path(log_txt, ec_thm_path)
+              let pos_ok = log_has_positive_marker(log_txt, [
+                "proved", "qed", "verified", "checked", "discharged",
+              ])
+              let admitted = @proofs.q12_log_outcome_admissible(
+                true,
+                has_fail,
+                goal_ok && thm_ref_ok,
+                pos_ok,
+              )
+              (admitted, !admitted)
+            }
+          }
+          if ec_log_failed {
+            diagnostics.push(
+              "Q12-04[failed-execution-log]: easycrypt-equiv-proof execution_log reported failure/unsoundness or lacked positive discharge attestation for '" +
+              cfg.expected_equiv_goal_name +
+              "'",
+            )
           }
           if !ec_log_ok {
             diagnostics.push(
-              "Q12-04[missing-execution-attestation]: easycrypt-equiv-proof receipt requires verified execution_log attachment attesting discharged goal '" +
+              "Q12-04[missing-execution-attestation]: easycrypt-equiv-proof receipt requires verified execution_log attachment with zero failure signals, verified .ec theorem reference, exact goal '" +
               cfg.expected_equiv_goal_name +
-              "'",
+              "', and positive discharge marker",
             )
           }
           let ok = @proofs.q12_easycrypt_equiv_admissible(

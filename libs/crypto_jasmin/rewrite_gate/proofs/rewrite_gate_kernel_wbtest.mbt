@@ -238,4 +238,9 @@ test "q12 kernels: extract, equiv, obs, slh, flags, repro, new-instr, feedback, 
   assert_false(q12_aarch64_entry_admissible(true, 3, false))
   assert_false(q12_aarch64_entry_admissible(true, 1, true))
   assert_true(q12_aarch64_entry_admissible(false, 2, true))
+  assert_true(q12_log_outcome_admissible(true, false, true, true))
+  assert_false(q12_log_outcome_admissible(false, false, true, true))
+  assert_false(q12_log_outcome_admissible(true, true, true, true))
+  assert_false(q12_log_outcome_admissible(true, false, false, true))
+  assert_false(q12_log_outcome_admissible(true, false, true, false))
 }
