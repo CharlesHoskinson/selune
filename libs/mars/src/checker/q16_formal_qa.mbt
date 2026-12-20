@@ -169,6 +169,75 @@ fn q16_is_generic_or_incidental_diagnostic(raw : String) -> Bool {
 }
 
 ///|
+fn q16_allowed_negative_exit_codes(tool_id : String) -> Array[Int] {
+  match tool_id {
+    "cbmc" => [10]
+    "drwatt" => [1, 2]
+    "moon-prove"
+    | "quint"
+    | "lean4"
+    | "mars"
+    | "openspec"
+    | "z3"
+    | "cvc5"
+    | "bitwuzla" => [1]
+    _ => []
+  }
+}
+
+///|
+fn q16_allowed_negative_verdicts(tool_id : String) -> Array[String] {
+  match tool_id {
+    "moon-prove" => ["disproved", "failed"]
+    "quint" => ["counterexample", "disproved"]
+    "lean4" => ["failed", "disproved"]
+    "mars" | "drwatt" | "openspec" => ["failed"]
+    "z3" | "cvc5" | "bitwuzla" => ["counterexample", "disproved", "failed"]
+    "cbmc" => ["counterexample", "failed"]
+    _ => []
+  }
+}
+
+///|
+fn q16_authorized_negative_diagnostic_markers(
+  tool_id : String,
+) -> Array[String] {
+  match tool_id {
+    "moon-prove" => ["Failed goals:", "goal failed", "proof_ensure"]
+    "quint" => ["[violation]"]
+    "lean4" =>
+      ["sorryAx", "unsolved goals", "not definitionally equal", "type mismatch"]
+    "mars" => ["MARS-E"]
+    "drwatt" => ["statement must match a supported EARS sentence", "DRWATT-E"]
+    "openspec" => ["Scenario", "OPENSPEC-E"]
+    "z3" => ["check annotation that says unsat", "sat: counterexample model"]
+    "cvc5" => ["Expected result unsat but got sat", "sat: counterexample model"]
+    "bitwuzla" => ["'sat' but status is 'unsat'", "sat: counterexample model"]
+    "cbmc" => ["VERIFICATION FAILED"]
+    _ => []
+  }
+}
+
+///|
+fn q16_has_authorized_negative_marker(tool_id : String, text : String) -> Bool {
+  q16_authorized_negative_diagnostic_markers(tool_id)
+  .iter()
+  .any(fn(m) { text.contains(m) })
+}
+
+///|
+fn q16_is_version_or_help_arg(raw : String) -> Bool {
+  let low = raw.trim().to_lower().to_owned()
+  low == "version" ||
+  low == "--version" ||
+  low == "-version" ||
+  low == "-v" ||
+  low == "help" ||
+  low == "--help" ||
+  low == "-h"
+}
+
+///|
 fn q16_validate_command_for_tool(
   tool_id : String,
   tool_field : String,
@@ -185,12 +254,14 @@ fn q16_validate_command_for_tool(
   }
   for arg in command {
     let t = arg.trim().to_owned()
-    if t == "" || t == "--qa" {
+    if t == "" || t == "--qa" || q16_is_version_or_help_arg(t) {
       return (
         false,
         "Q16[nominal-or-missing-command]: tool '" +
         tool_id +
-        "' command contains empty or nominal '--qa' placeholder",
+        "' command contains empty, nominal '--qa', or version/help-only argument '" +
+        t +
+        "'",
       )
     }
   }
@@ -820,14 +891,19 @@ fn q16_verify_single_control_submission(
         }
         ok_v
       } else {
-        let mut ok_v = q16_is_negative_fault_caught_verdict(r.result())
+        let allowed_verdicts = q16_allowed_negative_verdicts(tool_id)
+        let obs_verdict_str = r.result().to_wire_string()
+        let mut ok_v = q16_is_negative_fault_caught_verdict(r.result()) &&
+          allowed_verdicts.contains(obs_verdict_str)
         if !ok_v {
           reasons.push(
             "Q16[negative-control-not-caught]: tool '" +
             tool_id +
             "' negative control verdict='" +
-            r.result().to_wire_string() +
-            "' (must be failed, disproved, or counterexample; inconclusive/passing verdicts rejected)",
+            obs_verdict_str +
+            "' is not in checker-authorized verdicts [" +
+            allowed_verdicts.join(", ") +
+            "]",
           )
         }
         // Require registered tool-specific x-qa.fault-id
@@ -848,36 +924,49 @@ fn q16_verify_single_control_submission(
             "'",
           )
         }
-        // Require explicit non-zero x-qa.expected-exit-code matching provenance.exit_code
+        // W4-08 r3: Checker-owned non-zero exit code policy (NEVER trust self-supplied exit code alone!)
+        let allowed_exits = q16_allowed_negative_exit_codes(tool_id)
+        let obs_ec = r.provenance().exit_code
         let expected_exit = match q16_ext_string(r, "x-qa.expected-exit-code") {
           Some(s) => q16_parse_int_strict(s)
           None => None
         }
+        if obs_ec == 0 || !allowed_exits.contains(obs_ec) {
+          ok_v = false
+          reasons.push(
+            "Q16[negative-control-exit-mismatch]: tool '" +
+            tool_id +
+            "' negative control exit_code=" +
+            obs_ec.to_string() +
+            " is not in checker-authorized exit codes",
+          )
+        }
         match expected_exit {
           Some(exp_ec) =>
             if exp_ec == 0 ||
-              r.provenance().exit_code == 0 ||
-              r.provenance().exit_code != exp_ec {
+              !allowed_exits.contains(exp_ec) ||
+              obs_ec != exp_ec {
               ok_v = false
               reasons.push(
-                "Q16[negative-control-diagnostic-mismatch]: tool '" +
+                "Q16[negative-control-exit-mismatch]: tool '" +
                 tool_id +
                 "' negative control exit_code=" +
-                r.provenance().exit_code.to_string() +
-                " does not match required non-zero x-qa.expected-exit-code=" +
-                exp_ec.to_string(),
+                obs_ec.to_string() +
+                " / x-qa.expected-exit-code=" +
+                exp_ec.to_string() +
+                " violates checker-authorized exit codes",
               )
             }
           None => {
             ok_v = false
             reasons.push(
-              "Q16[negative-control-diagnostic-mismatch]: tool '" +
+              "Q16[negative-control-exit-mismatch]: tool '" +
               tool_id +
-              "' negative control missing integer x-qa.expected-exit-code (!= 0)",
+              "' negative control missing integer x-qa.expected-exit-code",
             )
           }
         }
-        // Require specific non-generic x-qa.expected-diagnostic matched by x-qa.observed-diagnostic
+        // W4-08 r3: Checker-owned diagnostic markers (NEVER accept unrelated strings even when expected == observed!)
         let exp_diag = match q16_ext_string(r, "x-qa.expected-diagnostic") {
           Some(s) => s.trim().to_owned()
           None => ""
@@ -886,8 +975,18 @@ fn q16_verify_single_control_submission(
           Some(s) => s.trim().to_owned()
           None => ""
         }
+        let obs_has_marker = q16_has_authorized_negative_marker(
+          tool_id, obs_diag,
+        )
+        let exp_has_marker = if exp_diag != "" {
+          q16_has_authorized_negative_marker(tool_id, exp_diag)
+        } else {
+          false
+        }
         if q16_is_generic_or_incidental_diagnostic(exp_diag) ||
-          obs_diag == "" ||
+          q16_is_generic_or_incidental_diagnostic(obs_diag) ||
+          !obs_has_marker ||
+          !exp_has_marker ||
           !obs_diag.contains(exp_diag) {
           ok_v = false
           reasons.push(
@@ -895,24 +994,26 @@ fn q16_verify_single_control_submission(
             tool_id +
             "' negative control observed diagnostic '" +
             obs_diag +
-            "' does not match specific expected diagnostic '" +
+            "' / expected diagnostic '" +
             exp_diag +
+            "' does not satisfy checker-authorized markers for '" +
+            tool_id +
             "'",
           )
         }
         match q16_ext_string(r, "x-qa.expected-verdict") {
           Some(ev_str) => {
             let norm = ev_str.trim().to_lower().to_owned()
-            if norm != r.result().to_wire_string() {
+            if norm != obs_verdict_str || !allowed_verdicts.contains(norm) {
               ok_v = false
               reasons.push(
                 "Q16[negative-control-diagnostic-mismatch]: tool '" +
                 tool_id +
                 "' negative control verdict '" +
-                r.result().to_wire_string() +
-                "' != x-qa.expected-verdict '" +
+                obs_verdict_str +
+                "' / x-qa.expected-verdict '" +
                 norm +
-                "'",
+                "' is not checker-authorized",
               )
             }
           }

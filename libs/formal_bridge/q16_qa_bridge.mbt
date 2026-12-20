@@ -208,6 +208,78 @@ fn q16_fb_is_installed_tool(tool_id : String) -> Bool {
 }
 
 ///|
+fn q16_fb_allowed_negative_exit_codes(tool_id : String) -> Array[Int] {
+  match tool_id {
+    "cbmc" => [10]
+    "drwatt" => [1, 2]
+    "moon-prove"
+    | "quint"
+    | "lean4"
+    | "mars"
+    | "openspec"
+    | "z3"
+    | "cvc5"
+    | "bitwuzla" => [1]
+    _ => []
+  }
+}
+
+///|
+fn q16_fb_allowed_negative_verdicts(tool_id : String) -> Array[String] {
+  match tool_id {
+    "moon-prove" => ["disproved", "failed"]
+    "quint" => ["counterexample", "disproved"]
+    "lean4" => ["failed", "disproved"]
+    "mars" | "drwatt" | "openspec" => ["failed"]
+    "z3" | "cvc5" | "bitwuzla" => ["counterexample", "disproved", "failed"]
+    "cbmc" => ["counterexample", "failed"]
+    _ => []
+  }
+}
+
+///|
+fn q16_fb_authorized_negative_diagnostic_markers(
+  tool_id : String,
+) -> Array[String] {
+  match tool_id {
+    "moon-prove" => ["Failed goals:", "goal failed", "proof_ensure"]
+    "quint" => ["[violation]"]
+    "lean4" =>
+      ["sorryAx", "unsolved goals", "not definitionally equal", "type mismatch"]
+    "mars" => ["MARS-E"]
+    "drwatt" => ["statement must match a supported EARS sentence", "DRWATT-E"]
+    "openspec" => ["Scenario", "OPENSPEC-E"]
+    "z3" => ["check annotation that says unsat", "sat: counterexample model"]
+    "cvc5" => ["Expected result unsat but got sat", "sat: counterexample model"]
+    "bitwuzla" => ["'sat' but status is 'unsat'", "sat: counterexample model"]
+    "cbmc" => ["VERIFICATION FAILED"]
+    _ => []
+  }
+}
+
+///|
+fn q16_fb_has_authorized_negative_marker(
+  tool_id : String,
+  text : String,
+) -> Bool {
+  q16_fb_authorized_negative_diagnostic_markers(tool_id)
+  .iter()
+  .any(fn(m) { text.contains(m) })
+}
+
+///|
+fn q16_fb_is_version_or_help_arg(raw : String) -> Bool {
+  let low = raw.trim().to_lower().to_owned()
+  low == "version" ||
+  low == "--version" ||
+  low == "-version" ||
+  low == "-v" ||
+  low == "help" ||
+  low == "--help" ||
+  low == "-h"
+}
+
+///|
 fn q16_fb_is_negative_fault_caught(v : EvidenceVerdict) -> Bool {
   match v {
     VerdictFailed | VerdictDisproved | VerdictCounterexample => true
@@ -637,11 +709,13 @@ pub fn validate_q16_control_record(
   }
   for arg in record.command {
     let t = arg.trim().to_owned()
-    if t == "" || t == "--qa" {
+    if t == "" || t == "--qa" || q16_fb_is_version_or_help_arg(t) {
       return Err(
         "Q16[nominal-or-missing-command]: tool '" +
         record.tool_id +
-        "' command contains empty or nominal '--qa' placeholder",
+        "' command contains empty, nominal '--qa', or version/help-only argument '" +
+        t +
+        "'",
       )
     }
   }
@@ -732,14 +806,23 @@ pub fn validate_q16_control_record(
     }
     Ok(())
   } else if record.control_kind == "negative" {
+    let allowed_verdicts = q16_fb_allowed_negative_verdicts(record.tool_id)
+    let obs_v_str = record.observed_verdict.as_str()
+    let exp_v_str = record.expected_verdict.as_str()
     if !q16_fb_is_negative_fault_caught(record.observed_verdict) ||
-      !q16_fb_is_negative_fault_caught(record.expected_verdict) {
+      !q16_fb_is_negative_fault_caught(record.expected_verdict) ||
+      !allowed_verdicts.contains(obs_v_str) ||
+      !allowed_verdicts.contains(exp_v_str) {
       return Err(
         "Q16[negative-control-not-caught]: tool '" +
         record.tool_id +
         "' observed='" +
-        record.observed_verdict.as_str() +
-        "' (must be failed, disproved, or counterexample)",
+        obs_v_str +
+        "' expected='" +
+        exp_v_str +
+        "' is not in checker-authorized verdicts [" +
+        allowed_verdicts.join(", ") +
+        "]",
       )
     }
     let reg_fault = q16_fb_expected_negative_fault_id(record.tool_id)
@@ -754,36 +837,59 @@ pub fn validate_q16_control_record(
         "'",
       )
     }
-    if record.observed_verdict != record.expected_verdict ||
-      record.expected_exit_code == 0 ||
-      record.exit_code == 0 ||
-      record.exit_code != record.expected_exit_code {
+    if record.observed_verdict != record.expected_verdict {
       return Err(
         "Q16[negative-control-diagnostic-mismatch]: tool '" +
         record.tool_id +
         "' observed_verdict='" +
-        record.observed_verdict.as_str() +
-        "' expected_verdict='" +
-        record.expected_verdict.as_str() +
-        "' exit_code=" +
-        record.exit_code.to_string() +
-        " expected_exit_code=" +
-        record.expected_exit_code.to_string(),
+        obs_v_str +
+        "' != expected_verdict='" +
+        exp_v_str +
+        "'",
       )
     }
     let exp_diag = record.expected_diagnostic.trim().to_owned()
     let obs_diag = record.diagnostic_excerpt.trim().to_owned()
+    let obs_has_marker = q16_fb_has_authorized_negative_marker(
+      record.tool_id,
+      obs_diag,
+    )
+    let exp_has_marker = if exp_diag != "" {
+      q16_fb_has_authorized_negative_marker(record.tool_id, exp_diag)
+    } else {
+      false
+    }
     if q16_fb_is_generic_or_incidental_diagnostic(exp_diag) ||
-      obs_diag == "" ||
+      q16_fb_is_generic_or_incidental_diagnostic(obs_diag) ||
+      !obs_has_marker ||
+      !exp_has_marker ||
       !obs_diag.contains(exp_diag) {
       return Err(
         "Q16[negative-control-diagnostic-mismatch]: tool '" +
         record.tool_id +
         "' diagnostic_excerpt '" +
         obs_diag +
-        "' does not match specific expected_diagnostic '" +
+        "' / expected_diagnostic '" +
         exp_diag +
+        "' does not satisfy checker-authorized markers for '" +
+        record.tool_id +
         "'",
+      )
+    }
+    let allowed_exits = q16_fb_allowed_negative_exit_codes(record.tool_id)
+    if record.expected_exit_code == 0 ||
+      record.exit_code == 0 ||
+      !allowed_exits.contains(record.exit_code) ||
+      !allowed_exits.contains(record.expected_exit_code) ||
+      record.exit_code != record.expected_exit_code {
+      return Err(
+        "Q16[negative-control-exit-mismatch]: tool '" +
+        record.tool_id +
+        "' exit_code=" +
+        record.exit_code.to_string() +
+        " expected_exit_code=" +
+        record.expected_exit_code.to_string() +
+        " violates checker-authorized exit codes",
       )
     }
     Ok(())

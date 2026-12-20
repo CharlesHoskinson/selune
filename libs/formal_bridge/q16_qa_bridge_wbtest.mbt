@@ -281,3 +281,69 @@ test "W4-08 formal_bridge negative: incidental negative tool failure, empty inpu
     }),
   )
 }
+
+///|
+test "W4-08 r3 formal_bridge negative: joint unrelated diagnostic relabeling, unauthorized exit code (2 on z3), unauthorized verdict, and version-only command fail closed" {
+  let tree = q16_fb_tree40("d")
+
+  // 1. Astra reproducer: BOTH expected_diagnostic and diagnostic_excerpt set to "unrelated configuration mismatch" on z3
+  let m_rel = q16_fb_valid_manifest(tree)
+  for i in 0..<m_rel.installed_tool_controls.length() {
+    if m_rel.installed_tool_controls[i].tool_id == "z3" &&
+      m_rel.installed_tool_controls[i].control_kind == "negative" {
+      m_rel.installed_tool_controls[i] = {
+        ..m_rel.installed_tool_controls[i],
+        expected_diagnostic: "unrelated configuration mismatch",
+        diagnostic_excerpt: "unrelated configuration mismatch",
+      }
+    }
+  }
+  let rep_rel = validate_q16_qa_manifest(m_rel, tree, 0)
+  assert_false(rep_rel.ok)
+  assert_eq(rep_rel.installed_tools_covered, 9)
+  assert_true(
+    rep_rel.reasons.iter().any(fn(r) {
+      r.contains("Q16[negative-control-diagnostic-mismatch]")
+    }),
+  )
+
+  // 2. Unauthorized exit code: BOTH expected_exit_code and exit_code set to 2 on z3
+  let m_ex2 = q16_fb_valid_manifest(tree)
+  for i in 0..<m_ex2.installed_tool_controls.length() {
+    if m_ex2.installed_tool_controls[i].tool_id == "z3" &&
+      m_ex2.installed_tool_controls[i].control_kind == "negative" {
+      m_ex2.installed_tool_controls[i] = {
+        ..m_ex2.installed_tool_controls[i],
+        expected_exit_code: 2,
+        exit_code: 2,
+      }
+    }
+  }
+  let rep_ex2 = validate_q16_qa_manifest(m_ex2, tree, 0)
+  assert_false(rep_ex2.ok)
+  assert_eq(rep_ex2.installed_tools_covered, 9)
+  assert_true(
+    rep_ex2.reasons.iter().any(fn(r) {
+      r.contains("Q16[negative-control-exit-mismatch]")
+    }),
+  )
+
+  // 3. Version-only command on z3 positive control
+  let m_ver = q16_fb_valid_manifest(tree)
+  for i in 0..<m_ver.installed_tool_controls.length() {
+    if m_ver.installed_tool_controls[i].tool_id == "z3" &&
+      m_ver.installed_tool_controls[i].control_kind == "positive" {
+      m_ver.installed_tool_controls[i] = {
+        ..m_ver.installed_tool_controls[i],
+        command: ["z3", "--version", "qa/z3/pos.txt"],
+      }
+    }
+  }
+  let rep_ver = validate_q16_qa_manifest(m_ver, tree, 0)
+  assert_false(rep_ver.ok)
+  assert_true(
+    rep_ver.reasons.iter().any(fn(r) {
+      r.contains("Q16[nominal-or-missing-command]")
+    }),
+  )
+}

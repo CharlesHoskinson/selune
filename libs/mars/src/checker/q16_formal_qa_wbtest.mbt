@@ -1070,3 +1070,172 @@ test "W4-08 negative: empty reads, nominal --qa command, incidental negative fai
     }),
   )
 }
+
+///|
+test "W4-08 r3: reject joint expected+observed unrelated diagnostic relabeling, unauthorized exit code (2 on z3), unauthorized verdict on quint, and version-only command" {
+  let (_, gv, att) = q16_wb_make_verifier()
+  let tree = q16_wb_tree40("d")
+  let tc_digest = "tc:sha256:" + q16_wb_sha64("toolchain-w408-r3")
+
+  // 1. Astra reproducer: BOTH expected-diagnostic and observed-diagnostic set to "unrelated configuration mismatch" on z3 -> REJECT!
+  let (subs_relabel, rs_relabel) = q16_wb_build_full_10_tool_submissions(
+    tree, tc_digest,
+  )
+  let (rel_b, rel_e) = q16_wb_make_control_receipt(
+    "z3",
+    "negative",
+    @ev.Counterexample,
+    tree,
+    tc_digest,
+    rs_relabel,
+    exit_code=1,
+    expected_diag_override=Some("unrelated configuration mismatch"),
+    observed_diag_override=Some("unrelated configuration mismatch"),
+  )
+  for idx in 0..<subs_relabel.length() {
+    if subs_relabel[idx].tool_id == "z3" &&
+      subs_relabel[idx].control_kind == "negative" {
+      subs_relabel[idx] = {
+        tool_id: "z3",
+        control_kind: "negative",
+        receipt_bytes: rel_b,
+        expected_envelope_sha256: rel_e,
+      }
+    }
+  }
+  let rep_rel = evaluate_q16_formal_qa_suite(
+    subs_relabel,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_relabel),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_rel.ok)
+  assert_eq(rep_rel.installed_verified_count, 9)
+  assert_true(
+    rep_rel.reasons.iter().any(fn(r) {
+      r.contains("Q16[negative-control-diagnostic-mismatch]")
+    }),
+  )
+
+  // 2. Unauthorized exit code: BOTH expected-exit-code and exit_code set to 2 on z3 (checker allows only [1]) -> REJECT with Q16[negative-control-exit-mismatch]!
+  let (subs_ex2, rs_ex2) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (ex2_b, ex2_e) = q16_wb_make_control_receipt(
+    "z3",
+    "negative",
+    @ev.Counterexample,
+    tree,
+    tc_digest,
+    rs_ex2,
+    exit_code=2,
+    expected_exit_override=Some(2),
+  )
+  for idx in 0..<subs_ex2.length() {
+    if subs_ex2[idx].tool_id == "z3" && subs_ex2[idx].control_kind == "negative" {
+      subs_ex2[idx] = {
+        tool_id: "z3",
+        control_kind: "negative",
+        receipt_bytes: ex2_b,
+        expected_envelope_sha256: ex2_e,
+      }
+    }
+  }
+  let rep_ex2 = evaluate_q16_formal_qa_suite(
+    subs_ex2,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_ex2),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_ex2.ok)
+  assert_eq(rep_ex2.installed_verified_count, 9)
+  assert_true(
+    rep_ex2.reasons.iter().any(fn(r) {
+      r.contains("Q16[negative-control-exit-mismatch]")
+    }),
+  )
+
+  // 3. Unauthorized negative verdict: quint with result=Failed (must be counterexample or disproved) -> REJECT!
+  let (subs_qv, rs_qv) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (qv_b, qv_e) = q16_wb_make_control_receipt(
+    "quint",
+    "negative",
+    @ev.Failed,
+    tree,
+    tc_digest,
+    rs_qv,
+    exit_code=1,
+  )
+  for idx in 0..<subs_qv.length() {
+    if subs_qv[idx].tool_id == "quint" &&
+      subs_qv[idx].control_kind == "negative" {
+      subs_qv[idx] = {
+        tool_id: "quint",
+        control_kind: "negative",
+        receipt_bytes: qv_b,
+        expected_envelope_sha256: qv_e,
+      }
+    }
+  }
+  let rep_qv = evaluate_q16_formal_qa_suite(
+    subs_qv,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_qv),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_qv.ok)
+  assert_eq(rep_qv.installed_verified_count, 9)
+
+  // 4. Version-only command on positive control: ["z3", "--version", "qa/z3/positive_target.txt"] -> REJECT with Q16[nominal-or-missing-command]!
+  let (subs_ver, rs_ver) = q16_wb_build_full_10_tool_submissions(tree, tc_digest)
+  let (ver_b, ver_e) = q16_wb_make_control_receipt(
+    "z3",
+    "positive",
+    @ev.Proved,
+    tree,
+    tc_digest,
+    rs_ver,
+    exit_code=0,
+    command_override=Some(["z3", "--version", "qa/z3/positive_target.txt"]),
+  )
+  for idx in 0..<subs_ver.length() {
+    if subs_ver[idx].tool_id == "z3" && subs_ver[idx].control_kind == "positive" {
+      subs_ver[idx] = {
+        tool_id: "z3",
+        control_kind: "positive",
+        receipt_bytes: ver_b,
+        expected_envelope_sha256: ver_e,
+      }
+    }
+  }
+  let rep_ver = evaluate_q16_formal_qa_suite(
+    subs_ver,
+    q16_wb_honest_uninstalled_claims(),
+    gv,
+    att,
+    expected_tree_oid=tree,
+    expected_dirty_count=0,
+    expected_toolchain_digest=tc_digest,
+    read_store=Some(rs_ver),
+    run_ci_oracle=true,
+  )
+  assert_false(rep_ver.ok)
+  assert_true(
+    rep_ver.reasons.iter().any(fn(r) {
+      r.contains("Q16[nominal-or-missing-command]")
+    }),
+  )
+}

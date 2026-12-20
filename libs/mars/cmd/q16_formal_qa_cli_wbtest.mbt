@@ -266,12 +266,23 @@ test "T16 CLI: mars1 qa-suite passes on 10 measured installed tools + live Q11-1
       tc_dig,
       exit_code=0,
     )
+    let neg_res = if tool == "quint" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Counterexample
+    } else if tool == "moon-prove" {
+      @ev.Disproved
+    } else {
+      @ev.Failed
+    }
     let (np, ne) = q16_cli_wb_write_tool_receipt(
       rcpt_dir,
       repo_dir,
       tool,
       "negative",
-      @ev.Failed,
+      neg_res,
       tree,
       tc_dig,
       exit_code=q16_cli_wb_expected_neg_exit(tool),
@@ -453,4 +464,113 @@ test "W4-08 CLI negative: removed injection flags exit 2 (unknown-arg)" {
     assert_eq(rc, 2)
     assert_true(out.contains("unknown-arg"))
   }
+}
+
+///|
+test "W4-08 r3 CLI: reject joint unrelated diagnostic relabeling and unauthorized exit code (2 on z3)" {
+  let tmp = match host_mkdtemp("mars-w408-r3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let rcpt_dir = tmp + "/receipts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
+  let (tree, tc_dig) = q16_cli_wb_init_repo(repo_dir)
+  let manifest_ok = tmp + "/manifest_ok.json"
+  q16_cli_wb_write_manifest(manifest_ok, tree, false)
+
+  let base_args : Array[String] = [
+    "mars1", "qa-suite", "--manifest", manifest_ok, "--trusted-issuer",
+    "backend:qa-cli-lane", "--repo-root", repo_dir, "--run-ci-oracle",
+    "--format", "json",
+  ]
+  let mut z3_neg_path_idx = -1
+  let mut z3_neg_env_idx = -1
+  for tool in @checker.q16_required_installed_tools() {
+    let (pp, pe) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir, repo_dir, tool, "positive", @ev.Passed, tree, tc_dig,
+      exit_code=0,
+    )
+    let neg_res = if tool == "quint" ||
+      tool == "z3" ||
+      tool == "cvc5" ||
+      tool == "bitwuzla" ||
+      tool == "cbmc" {
+      @ev.Counterexample
+    } else if tool == "moon-prove" {
+      @ev.Disproved
+    } else {
+      @ev.Failed
+    }
+    let (np, ne) = q16_cli_wb_write_tool_receipt(
+      rcpt_dir,
+      repo_dir,
+      tool,
+      "negative",
+      neg_res,
+      tree,
+      tc_dig,
+      exit_code=q16_cli_wb_expected_neg_exit(tool),
+    )
+    base_args.push("--trusted-receipt")
+    base_args.push(pp)
+    base_args.push("--expected-envelope")
+    base_args.push(pe)
+    base_args.push("--trusted-receipt")
+    if tool == "z3" {
+      z3_neg_path_idx = base_args.length()
+    }
+    base_args.push(np)
+    base_args.push("--expected-envelope")
+    if tool == "z3" {
+      z3_neg_env_idx = base_args.length()
+    }
+    base_args.push(ne)
+  }
+  assert_true(z3_neg_path_idx > 0 && z3_neg_env_idx > 0)
+
+  // 1. Astra reproducer: BOTH expected-diagnostic and observed-diagnostic set to "unrelated configuration mismatch" on z3 -> FAIL!
+  let (rel_p, rel_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "z3",
+    "negative",
+    @ev.Counterexample,
+    tree,
+    tc_dig,
+    exit_code=1,
+    file_suffix="_relabel",
+    expected_diag_override=Some("unrelated configuration mismatch"),
+    observed_diag_override=Some("unrelated configuration mismatch"),
+  )
+  let args_rel = base_args.copy()
+  args_rel[z3_neg_path_idx] = rel_p
+  args_rel[z3_neg_env_idx] = rel_e
+  let (rc_rel, out_rel) = exec_mars_inproc(args_rel)
+  assert_eq(rc_rel, 1)
+  assert_true(out_rel.contains("Q16[negative-control-diagnostic-mismatch]"))
+  assert_true(out_rel.contains("\"installed_verified_count\":9"))
+
+  // 2. Unauthorized exit code: BOTH expected-exit-code and exit_code set to 2 on z3 -> FAIL with Q16[negative-control-exit-mismatch]!
+  let (ex2_p, ex2_e) = q16_cli_wb_write_tool_receipt(
+    rcpt_dir,
+    repo_dir,
+    "z3",
+    "negative",
+    @ev.Counterexample,
+    tree,
+    tc_dig,
+    exit_code=2,
+    file_suffix="_exit2",
+    expected_exit_override=Some(2),
+  )
+  let args_ex2 = base_args.copy()
+  args_ex2[z3_neg_path_idx] = ex2_p
+  args_ex2[z3_neg_env_idx] = ex2_e
+  let (rc_ex2, out_ex2) = exec_mars_inproc(args_ex2)
+  assert_eq(rc_ex2, 1)
+  assert_true(out_ex2.contains("Q16[negative-control-exit-mismatch]"))
+  assert_true(out_ex2.contains("\"installed_verified_count\":9"))
+
+  host_rm_rf(tmp)
 }
