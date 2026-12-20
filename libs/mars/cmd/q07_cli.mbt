@@ -192,13 +192,156 @@ fn q07_cli_parse_body_digest_pair(raw : String) -> (String, String)? {
 }
 
 ///|
+/// W3-08: Verify a `Q07ContractRowIR` against its live declaration in the active
+/// repository (`--source` if supplied, otherwise `<live_root>/<row.module_path>`).
+/// Fails closed with `Q07[missing-live-declaration]` if the file is missing,
+/// outside the repository, empty, or does not contain the symbol, and with
+/// `Q07[source-declaration-mismatch]` if digests or signature contradict the live source.
+fn q07_cli_verify_row_against_live_source(
+  live_root : String,
+  live_tree : String,
+  row : @checker.Q07ContractRowIR,
+  explicit_source_path : String,
+  explicit_lang : String,
+  explicit_ffi_path : String,
+) -> Result[Unit, String] {
+  let effective_source_path = if explicit_source_path != "" {
+    explicit_source_path
+  } else {
+    let mp = trim_str(row.module_path)
+    if mp == "" || mp.has_prefix("/") || mp.contains("..") {
+      return Err(
+        "Q07[missing-live-declaration]: row '" +
+        row.id +
+        "' has missing or non-repository module_path '" +
+        row.module_path +
+        "'",
+      )
+    }
+    q07_cli_join_path(live_root, mp)
+  }
+  let exists = @fs.is_file(effective_source_path) catch { _ => false }
+  if !exists {
+    return Err(
+      "Q07[missing-live-declaration]: live source '" +
+      effective_source_path +
+      "' not found in active repository for row '" +
+      row.id +
+      "'",
+    )
+  }
+  let src_text = @fs.read_file_to_string(effective_source_path) catch {
+    _ =>
+      return Err(
+        "Q07[missing-live-declaration]: cannot read live source '" +
+        effective_source_path +
+        "' for row '" +
+        row.id +
+        "'",
+      )
+  }
+  if trim_str(src_text) == "" {
+    return Err(
+      "Q07[missing-live-declaration]: live source '" +
+      effective_source_path +
+      "' is empty for row '" +
+      row.id +
+      "'",
+    )
+  }
+  let lang = if explicit_lang != "" { explicit_lang } else { row.target }
+  let ffi_json = if explicit_ffi_path != "" {
+    @fs.read_file_to_string(explicit_ffi_path) catch {
+      _ =>
+        return Err(
+          "Q07[missing-live-declaration]: cannot read --ffi-contracts '" +
+          explicit_ffi_path +
+          "'",
+        )
+    }
+  } else if lang == "jasmin" {
+    let default_ffi = q07_cli_join_path(
+      live_root, "libs/crypto_jasmin/ffi_contracts.json",
+    )
+    let has_ffi = @fs.is_file(default_ffi) catch { _ => false }
+    if has_ffi {
+      @fs.read_file_to_string(default_ffi) catch { _ => "" }
+    } else {
+      ""
+    }
+  } else {
+    ""
+  }
+  let reg = match
+    @checker.q07_default_release_language_adapter_registry(
+      ffi_contracts_json=ffi_json,
+    ) {
+    Ok(r) => r
+    Err(e) => return Err("source-adapter-error: " + e.to_string())
+  }
+  let canon_src = q07_cli_canonical_source_path(
+    live_root, effective_source_path,
+  )
+  let parsed_rows = match
+    reg.parse_contract_rows(lang, canon_src, src_text, live_tree) {
+    Ok(rs) => rs
+    Err(e) => return Err("source-parse-error: " + e.to_string())
+  }
+  let mut found_match : @checker.Q07ContractRowIR? = None
+  for pr in parsed_rows {
+    if pr.id == row.id && pr.symbol == row.symbol {
+      found_match = Some(pr)
+      break
+    }
+  }
+  if found_match is None {
+    for pr in parsed_rows {
+      if pr.id == row.id || pr.symbol == row.symbol {
+        found_match = Some(pr)
+        break
+      }
+    }
+  }
+  match found_match {
+    None =>
+      Err(
+        "Q07[missing-live-declaration]: row '" +
+        row.id +
+        "' symbol '" +
+        row.symbol +
+        "' not found in live source '" +
+        effective_source_path +
+        "'",
+      )
+    Some(pr) =>
+      if pr.id != row.id ||
+        pr.symbol != row.symbol ||
+        pr.interface_digest != row.interface_digest ||
+        pr.contract_digest != row.contract_digest ||
+        pr.source_digest != row.source_digest ||
+        pr.signature != row.signature {
+        Err(
+          "Q07[source-declaration-mismatch]: row '" +
+          row.id +
+          "' contradicts independently parsed live declaration from '" +
+          effective_source_path +
+          "'",
+        )
+      } else {
+        Ok(())
+      }
+  }
+}
+
+///|
 fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 check-contract-ir (--row <row.json> [--callee <callee.json>]... [--body-digest <id=64hex>]... [--projected <goal.json>] [--require-translation-check] | --source <file.mbt|.jazz> --language <moonbit|jasmin> [--ffi-contracts <json>] [--emit-out <path>] | --check-release-adapters [--ffi-contracts <json>] | --check-control-plane --repo-root <dir> --module <rel_dir>...) [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]"
+  let usage = "Usage: mars1 check-contract-ir (--row <row.json> [--callee <callee.json>]... [--body-digest <id=64hex>]... [--projected <goal.json>] [--require-translation-check] [--offline-structural-only] | --source <file.mbt|.jazz> --language <moonbit|jasmin> [--ffi-contracts <json>] [--emit-out <path>] | --check-release-adapters [--ffi-contracts <json>] | --check-control-plane --repo-root <dir> --module <rel_dir>...) [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--format json|text]"
   let mut row_path = ""
   let callee_paths : Array[String] = []
   let body_digest_pairs : Array[String] = []
   let mut projected_path = ""
   let mut require_translation_check = false
+  let mut offline_structural_only = false
   let mut source_path = ""
   let mut language = ""
   let mut ffi_contracts_path = ""
@@ -229,6 +372,9 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--require-translation-check" {
       require_translation_check = true
+      i = i + 1
+    } else if a == "--offline-structural-only" {
+      offline_structural_only = true
       i = i + 1
     } else if a == "--source" && i + 1 < args.length() {
       source_path = args[i + 1]
@@ -266,6 +412,9 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--require-clean" {
       require_clean = true
+      i = i + 1
+    } else if a == "--offline-structural-only" {
+      offline_structural_only = true
       i = i + 1
     } else if a == "--json" {
       json_mode = true
@@ -550,15 +699,13 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
     return (0, out)
   }
 
-  // Mode 4: Validate ContractRowIR JSON (+ git tree binding, optional --source declaration cross-check, translation check & caller binding)
+  // Mode 4: Validate ContractRowIR JSON (+ default live git tree & live declaration binding,
+  // or explicit non-release-eligible --offline-structural-only mode; W3-08)
   if row_path == "" {
     return (2, usage)
   }
-  let resolved_git : (String, String, Int)? = if repo_root_arg != "" ||
-    tree_override != "" ||
-    !(dirty_override is None) ||
-    require_clean {
-    let hint_dir = if repo_root_arg != "" { repo_root_arg } else { row_path }
+  let resolved_git : (String, String, Int)? = if !offline_structural_only {
+    let hint_dir = if repo_root_arg != "" { repo_root_arg } else { "." }
     match
       q07_cli_resolve_and_verify_git(
         hint_dir, tree_override, dirty_override, require_clean,
@@ -622,7 +769,8 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
 
   let reasons : Array[String] = []
   let mut all_ok = true
-  // W3-08: Bind row.tree_oid strictly to the resolved live git HEAD^{tree}
+  // W3-08: In default live mode, strictly bind row.tree_oid to resolved live git
+  // HEAD^{tree} AND compare row against the live repository declaration!
   match resolved_git {
     Some((live_root, live_tree, _)) => {
       if row.tree_oid != live_tree {
@@ -637,75 +785,14 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
           "'",
         )
       }
-      if source_path != "" {
-        let lang = if language != "" { language } else { row.target }
-        let canon_src = q07_cli_canonical_source_path(live_root, source_path)
-        let src_text = @fs.read_file_to_string(source_path) catch {
-          _ => {
-            all_ok = false
-            reasons.push("cannot read --source '" + source_path + "'")
-            ""
-          }
-        }
-        if src_text != "" {
-          let ffi_json = if ffi_contracts_path != "" {
-            @fs.read_file_to_string(ffi_contracts_path) catch { _ => "" }
-          } else {
-            ""
-          }
-          match
-            @checker.q07_default_release_language_adapter_registry(
-              ffi_contracts_json=ffi_json,
-            ) {
-            Err(e) => {
-              all_ok = false
-              reasons.push("source-adapter-error: " + e.to_string())
-            }
-            Ok(reg) =>
-              match reg.parse_contract_rows(lang, canon_src, src_text, live_tree) {
-                Err(e) => {
-                  all_ok = false
-                  reasons.push("source-parse-error: " + e.to_string())
-                }
-                Ok(parsed_rows) => {
-                  let mut found_match : @checker.Q07ContractRowIR? = None
-                  for pr in parsed_rows {
-                    if pr.id == row.id || pr.symbol == row.symbol {
-                      found_match = Some(pr)
-                      break
-                    }
-                  }
-                  match found_match {
-                    None => {
-                      all_ok = false
-                      reasons.push(
-                        "Q07[source-declaration-missing]: row '" +
-                        row.id +
-                        "' symbol '" +
-                        row.symbol +
-                        "' not found in --source '" +
-                        source_path +
-                        "'",
-                      )
-                    }
-                    Some(pr) =>
-                      if pr.interface_digest != row.interface_digest ||
-                        pr.contract_digest != row.contract_digest ||
-                        pr.source_digest != row.source_digest ||
-                        pr.signature != row.signature {
-                        all_ok = false
-                        reasons.push(
-                          "Q07[source-declaration-mismatch]: row '" +
-                          row.id +
-                          "' contradicts independently parsed declaration from '" +
-                          source_path +
-                          "'",
-                        )
-                      }
-                  }
-                }
-              }
-          }
+      match
+        q07_cli_verify_row_against_live_source(
+          live_root, live_tree, row, source_path, language, ffi_contracts_path,
+        ) {
+        Ok(_) => ()
+        Err(msg) => {
+          all_ok = false
+          reasons.push(msg)
         }
       }
     }
@@ -790,7 +877,7 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
       match @checker.q07_parse_contract_row_ir_json(craw) {
         Ok(c) => {
           match resolved_git {
-            Some((_, live_tree, _)) =>
+            Some((live_root, live_tree, _)) => {
               if c.tree_oid != live_tree {
                 all_ok = false
                 reasons.push(
@@ -803,6 +890,17 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
                   "'",
                 )
               }
+              match
+                q07_cli_verify_row_against_live_source(
+                  live_root, live_tree, c, "", "", ffi_contracts_path,
+                ) {
+                Ok(_) => ()
+                Err(msg) => {
+                  all_ok = false
+                  reasons.push(msg)
+                }
+              }
+            }
             None => ()
           }
           callees.push(c)
@@ -845,8 +943,18 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
   }
 
   let verdict = if all_ok { "passed" } else { "failed" }
+  let mode_str = if offline_structural_only {
+    "offline-structural-only"
+  } else {
+    "row"
+  }
+  let release_eligible = !offline_structural_only && all_ok
   let out = if json_mode {
-    "{\"command\":\"check-contract-ir\",\"mode\":\"row\",\"ok\":" +
+    "{\"command\":\"check-contract-ir\",\"mode\":" +
+    t10_json_escape(mode_str) +
+    ",\"release_eligible\":" +
+    (if release_eligible { "true" } else { "false" }) +
+    ",\"ok\":" +
     (if all_ok { "true" } else { "false" }) +
     ",\"verdict\":" +
     t10_json_escape(verdict) +
@@ -870,7 +978,11 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
     q07_cli_json_str_arr(reasons) +
     "}"
   } else {
-    "mode: row\nverdict: " +
+    "mode: " +
+    mode_str +
+    "\nrelease_eligible: " +
+    (if release_eligible { "true" } else { "false" }) +
+    "\nverdict: " +
     verdict +
     "\nrow_id: " +
     row.id +
@@ -882,7 +994,7 @@ fn exec_check_contract_ir(args : Array[String]) -> (Int32, String) {
 
 ///|
 fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
-  let usage = "Usage: mars1 project-contract-goal (--row <row.json> | --source <file.mbt|.jazz> --language <moonbit|jasmin> [--symbol <name>] [--ffi-contracts <json>]) --backend <lean4|moon_prove|easycrypt|quint|veil|mars|cbmc> [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--output <goal.json>] [--format json|text]"
+  let usage = "Usage: mars1 project-contract-goal (--row <row.json> [--offline-structural-only] | --source <file.mbt|.jazz> --language <moonbit|jasmin> [--symbol <name>] [--ffi-contracts <json>]) --backend <lean4|moon_prove|easycrypt|quint|veil|mars|cbmc> [--repo-root <dir>] [--tree <oid>] [--dirty-count <n>] [--require-clean] [--output <goal.json>] [--format json|text]"
   let mut row_path = ""
   let mut source_path = ""
   let mut language = ""
@@ -893,6 +1005,7 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
   let mut tree_override = ""
   let mut dirty_override : Int? = None
   let mut require_clean = false
+  let mut offline_structural_only = false
   let mut output_path = ""
   let mut json_mode = true
 
@@ -931,6 +1044,9 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--require-clean" {
       require_clean = true
+      i = i + 1
+    } else if a == "--offline-structural-only" {
+      offline_structural_only = true
       i = i + 1
     } else if (a == "--output" || a == "-o") && i + 1 < args.length() {
       output_path = args[i + 1]
@@ -988,16 +1104,13 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
   }
 
   let row : @checker.Q07ContractRowIR = if row_path != "" {
-    let resolved_row_tree : String? = if repo_root_arg != "" ||
-      tree_override != "" ||
-      !(dirty_override is None) ||
-      require_clean {
-      let hint_dir = if repo_root_arg != "" { repo_root_arg } else { row_path }
+    let resolved_row_git : (String, String)? = if !offline_structural_only {
+      let hint_dir = if repo_root_arg != "" { repo_root_arg } else { "." }
       match
         q07_cli_resolve_and_verify_git(
           hint_dir, tree_override, dirty_override, require_clean,
         ) {
-        Ok((_, live_tree, _)) => Some(live_tree)
+        Ok((live_root, live_tree, _)) => Some((live_root, live_tree))
         Err(e) =>
           return (
             2,
@@ -1030,8 +1143,8 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
     }
     match @checker.q07_parse_contract_row_ir_json(raw_row) {
       Ok(r) => {
-        match resolved_row_tree {
-          Some(live_tree) =>
+        match resolved_row_git {
+          Some((live_root, live_tree)) => {
             if r.tree_oid != live_tree {
               let msg = "Q07[tree-oid-mismatch]: row '" +
                 r.id +
@@ -1051,6 +1164,27 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
                 },
               )
             }
+            match
+              q07_cli_verify_row_against_live_source(
+                live_root, live_tree, r, source_path, language, ffi_contracts_path,
+              ) {
+              Ok(_) => ()
+              Err(msg) =>
+                return (
+                  1,
+                  if json_mode {
+                    let err_code = if msg.contains("missing-live-declaration") {
+                      "missing-live-declaration"
+                    } else {
+                      "source-declaration-mismatch"
+                    }
+                    q07_cli_error_json("project-contract-goal", err_code, msg)
+                  } else {
+                    "verdict: failed\n" + msg
+                  },
+                )
+            }
+          }
           None => ()
         }
         r
@@ -1228,10 +1362,24 @@ fn exec_project_contract_goal(args : Array[String]) -> (Int32, String) {
     }
   }
   if json_mode {
-    (0, canon_goal)
+    if offline_structural_only {
+      (
+        0,
+        "{\"mode\":\"offline-structural-only\",\"release_eligible\":false,\"goal\":" +
+        canon_goal +
+        "}",
+      )
+    } else {
+      (0, canon_goal)
+    }
   } else {
     (
       0,
+      (if offline_structural_only {
+        "mode: offline-structural-only\nrelease_eligible: false\n"
+      } else {
+        ""
+      }) +
       "verdict: passed\nbackend: " +
       backend.as_str() +
       "\nrow_id: " +

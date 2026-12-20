@@ -274,23 +274,28 @@ test "T11 CLI (Q07-07, Q07-08, Q07-09): row validation, translation check, inter
     }
   }
 
-  // Project caller to Lean 4 and verify translation + caller binding against body-edited callee_v2
+  // Project synthetic non-repo caller to Lean 4 and verify structural translation + caller binding via explicit --offline-structural-only
   let (rc_proj, out_proj) = exec_mars_inproc([
     "mars1", "project-contract-goal", "--row", caller_path, "--backend",
-    "lean4", "--output", goal_path, "--format", "json",
+    "lean4", "--offline-structural-only", "--output", goal_path, "--format",
+    "json",
   ])
   if rc_proj != 0 {
     host_rm_rf(tmp)
     fail("project-contract-goal --row failed: " + out_proj)
   }
+  assert_true(out_proj.contains("\"release_eligible\":false"))
   let (rc_chk, out_chk) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--row", caller_path, "--callee",
-    callee_v2_path, "--projected", goal_path, "--format", "json",
+    callee_v2_path, "--projected", goal_path, "--offline-structural-only",
+    "--format", "json",
   ])
   if rc_chk != 0 {
     host_rm_rf(tmp)
     fail("check-contract-ir row+callee_v2+projected failed: " + out_chk)
   }
+  assert_true(out_chk.contains("\"mode\":\"offline-structural-only\""))
+  assert_true(out_chk.contains("\"release_eligible\":false"))
   assert_true(out_chk.contains("\"ok\":true"))
   assert_true(out_chk.contains("\"translation_checked\":true"))
   assert_true(out_chk.contains("\"binding_checked\":true"))
@@ -299,14 +304,15 @@ test "T11 CLI (Q07-07, Q07-08, Q07-09): row validation, translation check, inter
   // Negative control 1 (Q07-08): BodyDigest caller rejected
   let (rc_body, out_body) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--row", caller_bad_path, "--callee",
-    callee_v2_path, "--format", "json",
+    callee_v2_path, "--offline-structural-only", "--format", "json",
   ])
   assert_true(rc_body != 0)
   assert_true(out_body.contains("body-digest-binding-forbidden"))
 
   // Negative control 2 (Q07-09): WhyML payload rejected
   let (rc_w, out_w) = exec_mars_inproc([
-    "mars1", "check-contract-ir", "--row", whyml_path, "--format", "json",
+    "mars1", "check-contract-ir", "--row", whyml_path,
+    "--offline-structural-only", "--format", "json",
   ])
   assert_true(rc_w != 0)
   assert_true(out_w.contains("whyml-contract-row-forbidden"))
@@ -330,7 +336,7 @@ test "T11 CLI (Q07-07, Q07-08, Q07-09): row validation, translation check, inter
   }
   let (rc_t, out_t) = exec_mars_inproc([
     "mars1", "check-contract-ir", "--row", caller_path, "--projected",
-    tampered_goal_path, "--format", "json",
+    tampered_goal_path, "--offline-structural-only", "--format", "json",
   ])
   assert_true(rc_t != 0)
   assert_true(out_t.contains("\"verdict\":\"failed\""))
@@ -437,10 +443,10 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
     fail("emit row failed: " + out_emit)
   }
 
-  // Live-tree row validates cleanly against --repo-root ../..
+  // Live-tree row validates cleanly against --repo-root ../.. and --source p_src
   let (rc_ok, out_ok) = exec_mars_inproc([
-    "mars1", "check-contract-ir", "--row", p_row, "--repo-root", "../..",
-    "--format", "json",
+    "mars1", "check-contract-ir", "--row", p_row, "--source", p_src,
+    "--repo-root", "../..", "--format", "json",
   ])
   if rc_ok != 0 {
     host_rm_rf(tmp)
@@ -468,8 +474,9 @@ test "W3-08 CLI: check-contract-ir --row enforces live git HEAD^{tree}, rejects 
 
   // Project live goal and tamper to weakened goal keeping strings only in comments with refreshed check digests
   let (rc_pg, out_pg) = exec_mars_inproc([
-    "mars1", "project-contract-goal", "--row", p_row, "--backend", "lean4",
-    "--repo-root", "../..", "--output", p_goal, "--format", "json",
+    "mars1", "project-contract-goal", "--row", p_row, "--source", p_src,
+    "--backend", "lean4", "--repo-root", "../..", "--output", p_goal,
+    "--format", "json",
   ])
   if rc_pg != 0 {
     host_rm_rf(tmp)
@@ -563,5 +570,132 @@ test "W3-07 r3 CLI: check-contract-ir rejects conflicting @foreign-contract anno
     fail("W3-07 r3 CLI matching @foreign-contract failed: " + out_ok)
   }
   assert_true(out_ok.contains("\"foreign_contract_ref\":\"fc.sfj_k1_fp_mul\""))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W3-08 r3 CLI: default live repo resolution and live declaration binding without --repo-root, plus explicit --offline-structural-only separation" {
+  let tmp = match host_mkdtemp("mars-w308-r3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let p_rows_arr = tmp + "/real_rows.json"
+  let p_row = tmp + "/real_row.json"
+  let p_bad_tree = tmp + "/bad_tree_row.json"
+  let p_missing_sym = tmp + "/missing_sym_row.json"
+  let p_empty_src = tmp + "/empty.mbt"
+  let (rc_emit, out_emit) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--source",
+    "../formal_bridge/proofs/kernel.mbt", "--language", "moonbit",
+    "--repo-root", "../..", "--emit-out", p_rows_arr, "--format", "json",
+  ])
+  if rc_emit != 0 {
+    host_rm_rf(tmp)
+    fail("emit real row failed: " + out_emit)
+  }
+  let raw_arr = @fs.read_file_to_string(p_rows_arr) catch { _ => fail("read arr") }
+  let first_row_json = match @json.parse(raw_arr) {
+    Array(xs) => xs[0].stringify()
+    other => other.stringify()
+  }
+  @fs.write_string_to_file(p_row, first_row_json) catch { _ => fail("write row") }
+  let parsed = @checker.q07_parse_contract_row_ir_json(first_row_json).unwrap()
+  let bad_json = first_row_json.replace(
+    old=parsed.tree_oid,
+    new="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  )
+  @fs.write_string_to_file(p_bad_tree, bad_json) catch { _ => fail("write bad") }
+
+  // Missing-symbol row in repo (valid live tree_oid, nonexistent symbol/file)
+  let missing_row = @checker.q07_make_contract_row_ir(
+    id="row.moonbit.ghost_fn",
+    target="moonbit",
+    module_path="libs/formal_bridge/proofs/does_not_exist_ghost.mbt",
+    symbol="ghost_fn",
+    stable_goal_alias="sf.goal.moonbit.ghost_fn",
+    interface_digest=@checker.q07_compute_interface_digest_canonical(
+      "moonbit",
+      "libs/formal_bridge/proofs/does_not_exist_ghost.mbt",
+      "ghost_fn",
+      "pub fn ghost_fn() -> Int",
+    ),
+    source_digest=sha256_bytes_hex(@utf8.encode("pub fn ghost_fn() -> Int { 0 }")),
+    tree_oid=parsed.tree_oid,
+    scope="implementation",
+    signature="pub fn ghost_fn() -> Int",
+    semantic_profile="moonbit-1.0-rc2",
+    preconditions=[],
+    postconditions=["res == 0"],
+    effects=["pure"],
+  )
+  @fs.write_string_to_file(p_missing_sym, missing_row.to_canonical_json()) catch {
+    _ => fail("write missing_sym")
+  }
+  @fs.write_string_to_file(p_empty_src, "") catch { _ => fail("write empty") }
+
+  // 1. check-contract-ir --row <40-b tree> WITHOUT --repo-root -> FAILS (rc=1, tree-oid-mismatch)!
+  let (rc_1, out_1) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_bad_tree, "--format", "json",
+  ])
+  assert_eq(rc_1, 1)
+  assert_true(out_1.contains("tree-oid-mismatch"))
+  assert_true(out_1.contains("\"release_eligible\":false"))
+
+  // 2. check-contract-ir --row <missing_symbol_in_repo> WITHOUT --repo-root -> FAILS (rc=1, missing-live-declaration)!
+  let (rc_2, out_2) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_missing_sym, "--format", "json",
+  ])
+  assert_eq(rc_2, 1)
+  assert_true(out_2.contains("Q07[missing-live-declaration]"))
+
+  // 3. check-contract-ir --row <real_repo_row_from_kernel.mbt> WITHOUT --repo-root -> PASSES (rc=0, ok=true, release_eligible=true)!
+  let (rc_3, out_3) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_row, "--format", "json",
+  ])
+  if rc_3 != 0 {
+    host_rm_rf(tmp)
+    fail("W3-08 default live check of real repo row failed: " + out_3)
+  }
+  assert_true(out_3.contains("\"ok\":true"))
+  assert_true(out_3.contains("\"release_eligible\":true"))
+
+  // 4. check-contract-ir --row <40-b tree> --offline-structural-only -> emits mode=offline-structural-only & release_eligible=false!
+  let (rc_4, out_4) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_bad_tree,
+    "--offline-structural-only", "--format", "json",
+  ])
+  if rc_4 != 0 {
+    host_rm_rf(tmp)
+    fail("W3-08 offline-structural-only failed: " + out_4)
+  }
+  assert_true(out_4.contains("\"mode\":\"offline-structural-only\""))
+  assert_true(out_4.contains("\"release_eligible\":false"))
+
+  // 5. Empty --source file MUST NOT skip live declaration comparison -> FAILS (rc=1, missing-live-declaration)!
+  let (rc_5, out_5) = exec_mars_inproc([
+    "mars1", "check-contract-ir", "--row", p_row, "--source", p_empty_src,
+    "--format", "json",
+  ])
+  assert_eq(rc_5, 1)
+  assert_true(out_5.contains("Q07[missing-live-declaration]"))
+
+  // 6. project-contract-goal --row <40-b tree> WITHOUT --repo-root -> FAILS (rc=1, tree-oid-mismatch)!
+  let (rc_6, out_6) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--row", p_bad_tree, "--backend", "lean4",
+    "--format", "json",
+  ])
+  assert_eq(rc_6, 1)
+  assert_true(out_6.contains("tree-oid-mismatch"))
+
+  // 7. project-contract-goal --row <real_repo_row_from_kernel.mbt> WITHOUT --repo-root -> PASSES (rc=0)!
+  let (rc_7, out_7) = exec_mars_inproc([
+    "mars1", "project-contract-goal", "--row", p_row, "--backend", "lean4",
+    "--format", "json",
+  ])
+  if rc_7 != 0 {
+    host_rm_rf(tmp)
+    fail("W3-08 default live project-contract-goal failed: " + out_7)
+  }
+  assert_true(out_7.contains("\"schema\":\"silverfire-prover-goal/1\""))
   host_rm_rf(tmp)
 }
