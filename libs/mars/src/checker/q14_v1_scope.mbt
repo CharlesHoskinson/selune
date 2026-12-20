@@ -91,6 +91,176 @@ fn q14_is_generic_dummy_token(raw : String) -> Bool {
 }
 
 ///|
+fn q14_basename(raw : String) -> String {
+  let s = raw.trim().to_owned()
+  if s == "" {
+    return ""
+  }
+  let mut last_sep = -1
+  let chars = s.to_array()
+  for i in 0..<chars.length() {
+    if chars[i] == '/' || chars[i] == '\\' {
+      last_sep = i
+    }
+  }
+  if last_sep < 0 {
+    return s
+  }
+  let sb = StringBuilder(capacity=chars.length() - last_sep)
+  for i in (last_sep + 1)..<chars.length() {
+    sb.write_char(chars[i])
+  }
+  sb.to_string().trim().to_owned()
+}
+
+///|
+fn q14_split_ws_tokens(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let cur = StringBuilder(capacity=32)
+  for ch in raw {
+    if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+      let tok = cur.to_string()
+      if tok != "" {
+        out.push(tok)
+        cur.reset()
+      }
+    } else {
+      cur.write_char(ch)
+    }
+  }
+  let last = cur.to_string()
+  if last != "" {
+    out.push(last)
+  }
+  out
+}
+
+///|
+fn q14_clean_argv(cmd : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for tok in cmd {
+    let t = tok.trim().to_owned()
+    if t != "" {
+      out.push(t)
+    }
+  }
+  out
+}
+
+///|
+fn q14_is_version_or_help_token(tok : String) -> Bool {
+  let low = tok.trim().to_owned().to_lower()
+  low == "version" ||
+  low == "--version" ||
+  low == "-version" ||
+  low == "-v" ||
+  low == "help" ||
+  low == "--help" ||
+  low == "-h"
+}
+
+///|
+fn q14_has_version_or_help_token(tokens : Array[String]) -> Bool {
+  tokens.iter().any(q14_is_version_or_help_token)
+}
+
+///|
+fn q14_command_matches_check_command(
+  cmd_tokens : Array[String],
+  check_tokens : Array[String],
+  tool : String,
+) -> Bool {
+  if cmd_tokens.length() < 2 || check_tokens.length() < 2 {
+    return false
+  }
+  if q14_has_version_or_help_token(cmd_tokens) ||
+    q14_has_version_or_help_token(check_tokens) {
+    return false
+  }
+  let tool_base = q14_basename(tool)
+  let cmd0_base = q14_basename(cmd_tokens[0])
+  let chk0_base = q14_basename(check_tokens[0])
+  if tool_base == "" ||
+    q14_is_generic_dummy_token(tool_base) ||
+    cmd0_base != tool_base ||
+    chk0_base != cmd0_base {
+    return false
+  }
+  if cmd_tokens[1] != check_tokens[1] {
+    return false
+  }
+  if cmd_tokens.length() > check_tokens.length() {
+    return false
+  }
+  for i in 1..<cmd_tokens.length() {
+    if cmd_tokens[i] != check_tokens[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn q14_tokens_have_conflicting_lib_pkg(
+  tokens : Array[String],
+  expected_pkg : String,
+) -> Bool {
+  for tok in tokens {
+    if tok.has_prefix("libs/") &&
+      tok != expected_pkg &&
+      !tok.has_prefix(expected_pkg + "/") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn q14_frozen_build_command_valid(
+  cmd_tokens : Array[String],
+  check_tokens : Array[String],
+  tool : String,
+  expected_pkg : String,
+  reads : Array[@ev.ReadEntry],
+  pkg_ext : String?,
+  frozen_ext : String?,
+) -> Bool {
+  if cmd_tokens.length() < 3 {
+    return false
+  }
+  if q14_has_version_or_help_token(cmd_tokens) ||
+    q14_has_version_or_help_token(check_tokens) {
+    return false
+  }
+  if q14_basename(tool) != "moon" ||
+    q14_basename(cmd_tokens[0]) != "moon" ||
+    cmd_tokens[1] != "build" {
+    return false
+  }
+  if !cmd_tokens.iter().any(fn(t) { t == "--frozen" }) ||
+    !check_tokens.iter().any(fn(t) { t == "--frozen" }) {
+    return false
+  }
+  if !q14_command_matches_check_command(cmd_tokens, check_tokens, tool) {
+    return false
+  }
+  if q14_tokens_have_conflicting_lib_pkg(cmd_tokens, expected_pkg) ||
+    q14_tokens_have_conflicting_lib_pkg(check_tokens, expected_pkg) {
+    return false
+  }
+  let pkg_in_cmd = cmd_tokens
+    .iter()
+    .any(fn(t) { t == expected_pkg || t.has_prefix(expected_pkg + "/") })
+  let pkg_in_check = check_tokens
+    .iter()
+    .any(fn(t) { t == expected_pkg || t.has_prefix(expected_pkg + "/") })
+  let mod_ok = q14_reads_contain_path(reads, expected_pkg + "/moon.mod")
+  let pkg_ext_ok = pkg_ext == Some(expected_pkg)
+  let frz_ext_ok = frozen_ext == Some("true")
+  pkg_ext_ok && frz_ext_ok && mod_ok && (pkg_in_cmd || pkg_in_check)
+}
+
+///|
 fn q14_reads_valid_nonempty(reads : Array[@ev.ReadEntry]) -> Bool {
   if reads.is_empty() {
     return false
@@ -747,10 +917,13 @@ pub fn evaluate_v1_release_path_credits(
               ext_stub = es
               ext_omit = eo
               let reads_ok = q14_reads_valid_nonempty(r.reads())
+              let cmd_tokens = q14_clean_argv(r.provenance().command)
               let tool_ok = !q14_is_generic_dummy_token(r.backend()) &&
                 !q14_is_generic_dummy_token(r.method_name()) &&
                 !q14_is_generic_dummy_token(r.provenance().tool) &&
-                r.provenance().command.length() > 0 &&
+                cmd_tokens.length() >= 2 &&
+                !q14_has_version_or_help_token(cmd_tokens) &&
+                q14_basename(cmd_tokens[0]) == q14_basename(r.provenance().tool) &&
                 r.provenance().exit_code == 0
               if !reads_ok || !tool_ok {
                 reasons.push(
@@ -1097,69 +1270,81 @@ pub fn evaluate_v1_freeze_gate(
               .unwrap_or("")
               .trim()
               .to_owned()
+            let expected_subj = "requirement:" + row_id
             let check_cmd = q14_ext_string(r, "x-v1.check-command")
               .unwrap_or("")
               .trim()
               .to_owned()
-            let cmd0 = if !r.provenance().command.is_empty() {
-              r.provenance().command[0].trim().to_owned()
-            } else {
-              ""
-            }
-            let cmd_matches = check_cmd != "" &&
-              (
-                check_cmd.contains(r.provenance().tool) ||
-                (cmd0 != "" && check_cmd.contains(cmd0))
-              )
-            if check_subj == "" ||
-              q14_is_generic_dummy_token(check_subj) ||
-              !cmd_matches {
+            let cmd_tokens = q14_clean_argv(r.provenance().command)
+            let check_tokens = q14_split_ws_tokens(check_cmd)
+            if check_subj != expected_subj {
               binding_ok = false
               reasons.push(
                 "Q14-04[unbound-obligation-receipt]: receipt for '" +
                 row_id +
-                "' lacks bound x-v1.check-subject / x-v1.check-command metadata",
+                "' has x-v1.check-subject '" +
+                check_subj +
+                "' (expected '" +
+                expected_subj +
+                "')",
+              )
+            }
+            let cmd_ok = q14_command_matches_check_command(
+              cmd_tokens,
+              check_tokens,
+              r.provenance().tool,
+            )
+            if !cmd_ok {
+              binding_ok = false
+              reasons.push(
+                "Q14-04[unbound-obligation-receipt]: receipt for '" +
+                row_id +
+                "' has invalid, version/help-only, or contradictory provenance.command vs x-v1.check-command ('" +
+                cmd_tokens.join(" ") +
+                "' vs '" +
+                check_cmd +
+                "')",
               )
             }
             // W4-02: Explicit frozen-build verification for Q14-14 and Q14-15
             if row_id == "Q14-14" {
-              let pkg_ok = q14_ext_string(r, "x-build.package") ==
-                Some("libs/silverfire_mt")
-              let frz_ok = q14_ext_string(r, "x-build.frozen") == Some("true")
-              let mod_ok = q14_reads_contain_path(
+              let frozen_cmd_ok = q14_frozen_build_command_valid(
+                cmd_tokens,
+                check_tokens,
+                r.provenance().tool,
+                "libs/silverfire_mt",
                 r.reads(),
-                "libs/silverfire_mt/moon.mod",
+                q14_ext_string(r, "x-build.package"),
+                q14_ext_string(r, "x-build.frozen"),
               )
               if r.method_name() != "frozen-build" ||
-                !pkg_ok ||
-                !frz_ok ||
-                !mod_ok ||
+                !frozen_cmd_ok ||
                 r.result() != @ev.Passed ||
                 r.provenance().exit_code != 0 {
                 binding_ok = false
                 saw_q14_14_err = true
                 reasons.push(
-                  "Q14-14[missing-silverfire-mt-frozen-receipt]: Q14-14 requires verified frozen-build receipt for libs/silverfire_mt with x-build.frozen=true, libs/silverfire_mt/moon.mod in reads, result=='passed', and exit_code==0",
+                  "Q14-14[missing-silverfire-mt-frozen-receipt]: Q14-14 requires verified frozen-build receipt for libs/silverfire_mt with provenance.command 'moon build --frozen ...', matching x-v1.check-command, x-build.frozen=true, libs/silverfire_mt/moon.mod in reads, result=='passed', and exit_code==0",
                 )
               }
             } else if row_id == "Q14-15" {
-              let pkg_ok = q14_ext_string(r, "x-build.package") ==
-                Some("libs/silverfire_mt_web")
-              let frz_ok = q14_ext_string(r, "x-build.frozen") == Some("true")
-              let mod_ok = q14_reads_contain_path(
+              let frozen_cmd_ok = q14_frozen_build_command_valid(
+                cmd_tokens,
+                check_tokens,
+                r.provenance().tool,
+                "libs/silverfire_mt_web",
                 r.reads(),
-                "libs/silverfire_mt_web/moon.mod",
+                q14_ext_string(r, "x-build.package"),
+                q14_ext_string(r, "x-build.frozen"),
               )
               if r.method_name() != "frozen-build" ||
-                !pkg_ok ||
-                !frz_ok ||
-                !mod_ok ||
+                !frozen_cmd_ok ||
                 r.result() != @ev.Passed ||
                 r.provenance().exit_code != 0 {
                 binding_ok = false
                 saw_q14_15_err = true
                 reasons.push(
-                  "Q14-15[missing-silverfire-mt-web-frozen-receipt]: Q14-15 requires verified frozen-build receipt for libs/silverfire_mt_web with x-build.frozen=true, libs/silverfire_mt_web/moon.mod in reads, result=='passed', and exit_code==0",
+                  "Q14-15[missing-silverfire-mt-web-frozen-receipt]: Q14-15 requires verified frozen-build receipt for libs/silverfire_mt_web with provenance.command 'moon build --frozen ...', matching x-v1.check-command, x-build.frozen=true, libs/silverfire_mt_web/moon.mod in reads, result=='passed', and exit_code==0",
                 )
               }
             }

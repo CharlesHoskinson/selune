@@ -166,10 +166,18 @@ fn q14_wb_make_evidence_receipt(
   for ex in extensions {
     all_ext.push(ex)
   }
-  let prov = if is_mt || is_mt_web {
-    { ..q14_wb_prov("moon"), command: ["moon", "build", "--frozen"] }
+  let prov = if is_mt {
+    {
+      ..q14_wb_prov("moon"),
+      command: ["moon", "build", "--frozen", "libs/silverfire_mt"],
+    }
+  } else if is_mt_web {
+    {
+      ..q14_wb_prov("moon"),
+      command: ["moon", "build", "--frozen", "libs/silverfire_mt_web"],
+    }
   } else {
-    q14_wb_prov("mars1")
+    { ..q14_wb_prov("mars1"), command: ["mars1", "check", row] }
   }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Evidence,
@@ -1368,7 +1376,10 @@ test "W4-02: reject failed run-open, empty-read generic smoke receipts, unbound 
       provenance=q14_wb_prov("mars1"),
       extensions=[
         { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
-        { key: "x-v1.check-subject", value: @ev.ExtString("row:" + id) },
+        {
+          key: "x-v1.check-subject",
+          value: @ev.ExtString("requirement:" + id),
+        },
         { key: "x-v1.check-command", value: @ev.ExtString("mars1 check " + id) },
       ],
     ).unwrap()
@@ -1432,7 +1443,7 @@ test "W4-02: reject failed run-open, empty-read generic smoke receipts, unbound 
     provenance=q14_wb_prov("mars1"),
     extensions=[
       { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
-      { key: "x-v1.check-subject", value: @ev.ExtString("row:Q01-01") },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q01-01") },
       { key: "x-v1.check-command", value: @ev.ExtString("mars1 check Q01-01") },
       { key: "x-v1.path-state", value: @ev.ExtString("disabled") },
     ],
@@ -1740,5 +1751,311 @@ test "W4-04: reject cross-subject stage replay, reused stage evidence digest, an
     bad_admit.reasons
     .iter()
     .any(fn(r) { r.contains("Q14-10[ec-contract-admit-or-sorry]") }),
+  )
+}
+
+///|
+test "W4-02 r3: reject Q14-14 ['moon','version'], Q14-15 ['moon','version'], Q01-01 mismatched check-subject, and version-only commands" {
+  let (min_ids, raw_set, set_sha) = q14_wb_make_min_set_121()
+  let tree = q14_wb_tree40("c")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("tc-w402-r3")
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let (ro_raw, ro_env, _) = q14_wb_make_run_open(issuers, tree, tc_dig, set_sha)
+  let rs = @ev.ReadStore::new()
+  let base_subs : Array[V1RequirementReceiptSubmission] = []
+  for id in min_ids {
+    let (rb, eb, _) = q14_wb_make_evidence_receipt(
+      id,
+      tree,
+      0,
+      tc_dig,
+      @ev.Passed,
+      run_open_env=ro_env,
+      read_store=Some(rs),
+    )
+    base_subs.push({
+      expected_req_id: id,
+      receipt_bytes: rb,
+      expected_envelope_sha256: eb,
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    })
+  }
+  let mt_rd = rs.store_utf8(
+    path="libs/silverfire_mt/moon.mod",
+    "name = \"hoskinson/silverfire_mt\"\n",
+  )
+  let mt_web_rd = rs.store_utf8(
+    path="libs/silverfire_mt_web/moon.mod",
+    "name = \"hoskinson/silverfire_mt_web\"\n",
+  )
+  let mars_rd = rs.store_utf8(
+    path="spec/SILVERFIRE.mars",
+    "mars 1.0\nmodule Silverfire\n",
+  )
+
+  // Reproducer 1: Change ONLY Q14-14 provenance.command to ["moon", "version"]
+  let bad_q14_14_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-14",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mt_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_wb_prov("moon"), command: ["moon", "version"] },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-14") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString("moon build --frozen libs/silverfire_mt"),
+      },
+      { key: "x-build.package", value: @ev.ExtString("libs/silverfire_mt") },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+    ],
+  ).unwrap()
+  let bad_q14_14_raw = bad_q14_14_r.to_canonical_bytes()
+  let bad_q14_14_env = @ev.sha256_bytes_hex(bad_q14_14_raw)
+  let subs_bad_14 : Array[V1RequirementReceiptSubmission] = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q14-14" {
+      {
+        ..s,
+        receipt_bytes: bad_q14_14_raw,
+        expected_envelope_sha256: bad_q14_14_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_bad_14 = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_bad_14,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_bad_14.ok)
+  assert_eq(fg_bad_14.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_bad_14.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-14[missing-silverfire-mt-frozen-receipt]") }),
+  )
+
+  // Reproducer 1b: Change ONLY Q14-15 provenance.command to ["moon", "version"]
+  let bad_q14_15_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-15",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mt_web_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_wb_prov("moon"), command: ["moon", "version"] },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-15") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString("moon build --frozen libs/silverfire_mt_web"),
+      },
+      {
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt_web"),
+      },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+    ],
+  ).unwrap()
+  let bad_q14_15_raw = bad_q14_15_r.to_canonical_bytes()
+  let bad_q14_15_env = @ev.sha256_bytes_hex(bad_q14_15_raw)
+  let subs_bad_15 : Array[V1RequirementReceiptSubmission] = base_subs.map(fn(s) {
+    if s.expected_req_id == "Q14-15" {
+      {
+        ..s,
+        receipt_bytes: bad_q14_15_raw,
+        expected_envelope_sha256: bad_q14_15_env,
+      }
+    } else {
+      s
+    }
+  })
+  let fg_bad_15 = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_bad_15,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_bad_15.ok)
+  assert_eq(fg_bad_15.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_bad_15.reasons
+    .iter()
+    .any(fn(r) {
+      r.contains("Q14-15[missing-silverfire-mt-web-frozen-receipt]")
+    }),
+  )
+
+  // Reproducer 2: Change ONLY Q01-01 x-v1.check-subject to "requirement:Q01-02"
+  let bad_subj_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="check-row",
+    backend="mars1",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mars_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_wb_prov("mars1"), command: ["mars1", "check", "Q01-01"] },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q01-02") },
+      { key: "x-v1.check-command", value: @ev.ExtString("mars1 check Q01-01") },
+    ],
+  ).unwrap()
+  let bad_subj_raw = bad_subj_r.to_canonical_bytes()
+  let bad_subj_env = @ev.sha256_bytes_hex(bad_subj_raw)
+  let subs_bad_subj : Array[V1RequirementReceiptSubmission] = base_subs.map(
+    fn(s) {
+      if s.expected_req_id == "Q01-01" {
+        {
+          ..s,
+          receipt_bytes: bad_subj_raw,
+          expected_envelope_sha256: bad_subj_env,
+        }
+      } else {
+        s
+      }
+    },
+  )
+  let fg_bad_subj = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_bad_subj,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_bad_subj.ok)
+  assert_eq(fg_bad_subj.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_bad_subj.reasons
+    .iter()
+    .any(fn(r) {
+      r.contains("Q14-04[unbound-obligation-receipt]") &&
+      r.contains("Q01-01") &&
+      r.contains("requirement:Q01-02")
+    }),
+  )
+
+  // Reproducer 3: Change Q01-01 provenance.command to ["mars1", "--version"] even if check-command matches
+  let bad_ver_r = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="check-row",
+    backend="mars1",
+    checker_digest=q14_wb_sha64("mars1-checker"),
+    toolchain_digest=tc_dig,
+    limits=q14_wb_limits(),
+    reads=[mars_rd],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_wb_prov("mars1"), command: ["mars1", "--version"] },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q01-01") },
+      { key: "x-v1.check-command", value: @ev.ExtString("mars1 --version") },
+    ],
+  ).unwrap()
+  let bad_ver_raw = bad_ver_r.to_canonical_bytes()
+  let bad_ver_env = @ev.sha256_bytes_hex(bad_ver_raw)
+  let subs_bad_ver : Array[V1RequirementReceiptSubmission] = base_subs.map(
+    fn(s) {
+      if s.expected_req_id == "Q01-01" {
+        {
+          ..s,
+          receipt_bytes: bad_ver_raw,
+          expected_envelope_sha256: bad_ver_env,
+        }
+      } else {
+        s
+      }
+    },
+  )
+  let fg_bad_ver = evaluate_v1_freeze_gate(
+    Some(raw_set),
+    Some(ro_raw),
+    ro_env,
+    set_sha,
+    min_ids,
+    subs_bad_ver,
+    tree,
+    0,
+    tc_dig,
+    gv,
+    att,
+    read_store=Some(rs),
+  )
+  assert_false(fg_bad_ver.ok)
+  assert_eq(fg_bad_ver.verified_passed_ids.length(), 120)
+  assert_true(
+    fg_bad_ver.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-04[unbound-obligation-receipt]") }),
   )
 }

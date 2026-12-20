@@ -351,10 +351,18 @@ test "T14 CLI (Q14-01..Q14-05): real 121-ID minimum-requirement-set freeze gate 
       })
       exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
     }
-    let prov = if is_mt || is_mt_web {
-      { ..q14_cli_wb_prov("moon"), command: ["moon", "build", "--frozen"] }
+    let prov = if is_mt {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt"],
+      }
+    } else if is_mt_web {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt_web"],
+      }
     } else {
-      q14_cli_wb_prov("mars1")
+      { ..q14_cli_wb_prov("mars1"), command: ["mars1", "check", id] }
     }
     let r = @ev.ReceiptV2::create(
       kind=@ev.Evidence,
@@ -1304,5 +1312,281 @@ test "W4-04 CLI: reject comment-only Stage 5 EasyCrypt contract and reject cross
   ])
   assert_eq(rc_ec, 1)
   assert_true(out_ec.contains("Q14-10[comment-only-or-empty-ec-contract]"))
+  host_rm_rf(tmp)
+}
+
+///|
+test "W4-02 r3 CLI: reject Q14-14 provenance.command ['moon','version'] and Q01-01 mismatched x-v1.check-subject" {
+  let tmp = match host_mkdtemp("mars-w402-r3-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  let repo_dir = tmp + "/repo"
+  let rcpt_dir = tmp + "/receipts"
+  ignore(run_capture(["mkdir", "-p", repo_dir, rcpt_dir], ".", []))
+  let (tree, tc_dig) = q14_cli_wb_init_clean_git_repo(
+    repo_dir, "../../toolchain.lock",
+  )
+  let min_set_path = repo_dir + "/spec/minimum-requirement-set.txt"
+  let raw_set = @fs.read_file_to_bytes(min_set_path) catch { _ => b"" }
+  let (ids, actual_sha) = match
+    @checker.parse_v1_min_requirement_set_bytes(raw_set) {
+    Ok(v) => v
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail(e)
+    }
+  }
+  assert_eq(actual_sha, @checker.V1_CANONICAL_MIN_REQ_SET_SHA256)
+  assert_eq(ids.length(), 121)
+
+  let issuers = @ev.IssuerRegistry::new()
+  issuers.register_master_coordinator("coord-v1")
+  issuers.register_backend_lane("lane-v1")
+  let ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree~,
+    toolchain_digest=tc_dig,
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    row="RUN-OPEN-V1",
+    target="silverfire-v1.0.0",
+    claim="v1-scope-freeze",
+    budget="fixed-v1-budget",
+    min_requirements_sha256=actual_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let ro_bytes = ro.to_canonical_bytes()
+  let ro_env = @ev.sha256_bytes_hex(ro_bytes)
+  let ro_path = tmp + "/run_open.json"
+  @fs.write_bytes_to_file(ro_path, ro_bytes) catch { _ => () }
+
+  let plan_sb = StringBuilder(capacity=2048)
+  let base_envs : Map[String, String] = Map([])
+  for id in ids {
+    plan_sb.write_string(id + "\n")
+    let is_mt = id == "Q14-14"
+    let is_mt_web = id == "Q14-15"
+    let reads : Array[@ev.ReadEntry] = if is_mt {
+      [
+        {
+          path: "libs/silverfire_mt/moon.mod",
+          sha256: @ev.sha256_utf8_hex("name = \"hoskinson/silverfire_mt\"\n"),
+        },
+      ]
+    } else if is_mt_web {
+      [
+        {
+          path: "libs/silverfire_mt_web/moon.mod",
+          sha256: @ev.sha256_utf8_hex(
+            "name = \"hoskinson/silverfire_mt_web\"\n",
+          ),
+        },
+      ]
+    } else {
+      [
+        {
+          path: "spec/SILVERFIRE.mars",
+          sha256: @ev.sha256_utf8_hex("mars 1.0\nmodule Silverfire\n"),
+        },
+      ]
+    }
+    let exts : Array[@ev.ExtensionSlot] = [
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:" + id) },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          if is_mt {
+            "moon build --frozen libs/silverfire_mt"
+          } else if is_mt_web {
+            "moon build --frozen libs/silverfire_mt_web"
+          } else {
+            "mars1 check " + id
+          },
+        ),
+      },
+    ]
+    if is_mt {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+    } else if is_mt_web {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt_web"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+    }
+    let prov = if is_mt {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt"],
+      }
+    } else if is_mt_web {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt_web"],
+      }
+    } else {
+      { ..q14_cli_wb_prov("mars1"), command: ["mars1", "check", id] }
+    }
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree~,
+      dirty_count=0,
+      row=id,
+      method_name=if is_mt || is_mt_web { "frozen-build" } else { "check-v1" },
+      backend=if is_mt || is_mt_web { "moon-build" } else { "mars1" },
+      checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+      toolchain_digest=tc_dig,
+      limits=q14_cli_wb_limits(),
+      reads~,
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=prov,
+      extensions=exts,
+    ).unwrap()
+    let raw = r.to_canonical_bytes()
+    let env_sha = @ev.sha256_bytes_hex(raw)
+    @fs.write_bytes_to_file(rcpt_dir + "/" + id + ".json", raw) catch {
+      _ => ()
+    }
+    base_envs[id] = env_sha
+  }
+  let plan_path = tmp + "/plan_121.txt"
+  @fs.write_string_to_file(plan_path, plan_sb.to_string()) catch { _ => () }
+
+  // 1. Astra reproducer 1: mutate ONLY Q14-14 provenance.command to ["moon", "version"]
+  let bad_14 = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-14",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    toolchain_digest=tc_dig,
+    limits=q14_cli_wb_limits(),
+    reads=[
+      {
+        path: "libs/silverfire_mt/moon.mod",
+        sha256: @ev.sha256_utf8_hex("name = \"hoskinson/silverfire_mt\"\n"),
+      },
+    ],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={ ..q14_cli_wb_prov("moon"), command: ["moon", "version"] },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-14") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString("moon build --frozen libs/silverfire_mt"),
+      },
+      { key: "x-build.package", value: @ev.ExtString("libs/silverfire_mt") },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+    ],
+  ).unwrap()
+  let bad_14_raw = bad_14.to_canonical_bytes()
+  let bad_14_env = @ev.sha256_bytes_hex(bad_14_raw)
+  let rcpt_dir_1 = tmp + "/receipts_bad14"
+  ignore(run_capture(["cp", "-r", rcpt_dir, rcpt_dir_1], ".", []))
+  @fs.write_bytes_to_file(rcpt_dir_1 + "/Q14-14.json", bad_14_raw) catch {
+    _ => ()
+  }
+  let tsv_1 = StringBuilder(capacity=8192)
+  for id in ids {
+    let e = if id == "Q14-14" { bad_14_env } else { base_envs.get(id).unwrap() }
+    tsv_1.write_string(id + "\t" + e + "\n")
+  }
+  let tsv_1_path = tmp + "/tsv_bad14.tsv"
+  @fs.write_string_to_file(tsv_1_path, tsv_1.to_string()) catch { _ => () }
+  let (rc_14, out_14) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", actual_sha, "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_dir_1, "--expected-envelopes",
+    tsv_1_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_14, 1)
+  assert_true(out_14.contains("Q14-14[missing-silverfire-mt-frozen-receipt]"))
+  assert_true(out_14.contains("\"verified_passed_count\":120"))
+
+  // 2. Astra reproducer 2: mutate ONLY Q01-01 x-v1.check-subject to "requirement:Q01-02"
+  let bad_subj = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q01-01",
+    method_name="check-v1",
+    backend="mars1",
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    toolchain_digest=tc_dig,
+    limits=q14_cli_wb_limits(),
+    reads=[
+      {
+        path: "spec/SILVERFIRE.mars",
+        sha256: @ev.sha256_utf8_hex("mars 1.0\nmodule Silverfire\n"),
+      },
+    ],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_cli_wb_prov("mars1"),
+      command: ["mars1", "check", "Q01-01"],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q01-02") },
+      { key: "x-v1.check-command", value: @ev.ExtString("mars1 check Q01-01") },
+    ],
+  ).unwrap()
+  let bad_subj_raw = bad_subj.to_canonical_bytes()
+  let bad_subj_env = @ev.sha256_bytes_hex(bad_subj_raw)
+  let rcpt_dir_2 = tmp + "/receipts_badsubj"
+  ignore(run_capture(["cp", "-r", rcpt_dir, rcpt_dir_2], ".", []))
+  @fs.write_bytes_to_file(rcpt_dir_2 + "/Q01-01.json", bad_subj_raw) catch {
+    _ => ()
+  }
+  let tsv_2 = StringBuilder(capacity=8192)
+  for id in ids {
+    let e = if id == "Q01-01" {
+      bad_subj_env
+    } else {
+      base_envs.get(id).unwrap()
+    }
+    tsv_2.write_string(id + "\t" + e + "\n")
+  }
+  let tsv_2_path = tmp + "/tsv_badsubj.tsv"
+  @fs.write_string_to_file(tsv_2_path, tsv_2.to_string()) catch { _ => () }
+  let (rc_subj, out_subj) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", actual_sha, "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_dir_2, "--expected-envelopes",
+    tsv_2_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_subj, 1)
+  assert_true(out_subj.contains("Q14-04[unbound-obligation-receipt]"))
+  assert_true(out_subj.contains("requirement:Q01-02"))
+  assert_true(out_subj.contains("\"verified_passed_count\":120"))
   host_rm_rf(tmp)
 }
