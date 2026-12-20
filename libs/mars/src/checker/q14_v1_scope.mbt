@@ -74,6 +74,117 @@ fn q14_ext_string(r : @ev.ReceiptV2, key : String) -> String? {
 }
 
 ///|
+fn q14_ext_string_array(r : @ev.ReceiptV2, key : String) -> Array[String]? {
+  for ext in r.extensions() {
+    if ext.key == key {
+      match ext.value {
+        @ev.ExtStringArray(xs) => return Some(xs)
+        _ => return None
+      }
+    }
+  }
+  None
+}
+
+///|
+/// SF90-05: Parse the canonical evidence self-digest (`receipt_sha256`) to
+/// envelope hash (`envelope_sha256`) association from gate receipt extensions.
+/// Primary format emitted by `libs/coordinator`:
+///   `x-stage.evidence-envelopes = ["<receipt_sha256>=<envelope_sha256>", ...]`
+/// Single-receipt shorthand (when `x-stage.evidence-envelopes` is absent):
+///   `x-stage.evidence-sha256` + `x-stage.evidence-envelope-sha256`
+fn q14_parse_gate_evidence_envelope_map(
+  r : @ev.ReceiptV2,
+) -> Result[Map[String, String], String] {
+  let out : Map[String, String] = Map([])
+  let seen_envs : Map[String, String] = Map([])
+  match q14_ext_string_array(r, "x-stage.evidence-envelopes") {
+    Some(entries) => {
+      if entries.is_empty() {
+        return Err("empty x-stage.evidence-envelopes extension")
+      }
+      for entry in entries {
+        match entry.split_once("=") {
+          None =>
+            return Err(
+              "malformed x-stage.evidence-envelopes entry '" +
+              entry +
+              "' (expected <receipt_sha256>=<envelope_sha256>)",
+            )
+          Some((lhs_v, rhs_v)) => {
+            let self_sha = q14_normalize_sha256(lhs_v.to_owned())
+            let env_sha = q14_normalize_sha256(rhs_v.to_owned())
+            if !@ev.is_raw_sha256_hex(self_sha) || !@ev.is_raw_sha256_hex(env_sha) {
+              return Err(
+                "invalid sha256 in x-stage.evidence-envelopes entry '" +
+                entry +
+                "'",
+              )
+            }
+            if self_sha == env_sha {
+              return Err(
+                "SF90-05 evidence self-digest and envelope digest must be distinct (got identical '" +
+                self_sha +
+                "')",
+              )
+            }
+            match out.get(self_sha) {
+              Some(prev) if prev != env_sha =>
+                return Err(
+                  "conflicting envelope mappings for evidence receipt_sha256 '" +
+                  self_sha +
+                  "'",
+                )
+              _ => ()
+            }
+            match seen_envs.get(env_sha) {
+              Some(prev) if prev != self_sha =>
+                return Err(
+                  "duplicate envelope digest '" +
+                  env_sha +
+                  "' mapped to multiple receipt_sha256 values",
+                )
+              _ => ()
+            }
+            out[self_sha] = env_sha
+            seen_envs[env_sha] = self_sha
+          }
+        }
+      }
+      Ok(out)
+    }
+    None => {
+      let self_opt = q14_ext_string(r, "x-stage.evidence-sha256")
+      let env_opt = q14_ext_string(r, "x-stage.evidence-envelope-sha256")
+      match (self_opt, env_opt) {
+        (Some(s_raw), Some(e_raw)) => {
+          let self_sha = q14_normalize_sha256(s_raw)
+          let env_sha = q14_normalize_sha256(e_raw)
+          if !@ev.is_raw_sha256_hex(self_sha) || !@ev.is_raw_sha256_hex(env_sha) {
+            return Err(
+              "invalid sha256 in x-stage.evidence-sha256 / x-stage.evidence-envelope-sha256",
+            )
+          }
+          if self_sha == env_sha {
+            return Err(
+              "SF90-05 evidence self-digest and envelope digest must be distinct (got identical '" +
+              self_sha +
+              "')",
+            )
+          }
+          out[self_sha] = env_sha
+          Ok(out)
+        }
+        _ =>
+          Err(
+            "SF90-05 gate receipt missing x-stage.evidence-envelopes (mapping receipt_sha256=envelope_sha256)",
+          )
+      }
+    }
+  }
+}
+
+///|
 fn q14_is_generic_dummy_token(raw : String) -> Bool {
   let low = raw.trim().to_owned().to_lower()
   low == "" ||
@@ -3721,36 +3832,8 @@ fn q14_verify_stage_receipt_chain(
           )
         }
 
-        let stage_ev_sha = q14_normalize_sha256(
-          q14_ext_string(r, "x-stage.evidence-sha256").unwrap_or(""),
-        )
+        let stage_ev_ext_opt = q14_ext_string(r, "x-stage.evidence-sha256")
         let r_self_sha = r.receipt_sha256()
-        if !@ev.is_raw_sha256_hex(stage_ev_sha) {
-          stage_binding_ok = false
-          reasons.push(
-            diag_code_id +
-            "[cross-subject-stage-replay]: stage '" +
-            sub.stage_id +
-            "' omits or has invalid x-stage.evidence-sha256",
-          )
-        } else {
-          match seen_evidence_digests.get(stage_ev_sha) {
-            Some(prev_st) => {
-              stage_binding_ok = false
-              reasons.push(
-                diag_code_id +
-                "[cross-subject-stage-replay]: stage '" +
-                sub.stage_id +
-                "' reuses x-stage.evidence-sha256 '" +
-                stage_ev_sha +
-                "' already used by '" +
-                prev_st +
-                "'",
-              )
-            }
-            None => seen_evidence_digests[stage_ev_sha] = sub.stage_id
-          }
-        }
         match seen_receipt_digests.get(r_self_sha) {
           Some(prev_st) => {
             stage_binding_ok = false
@@ -3765,6 +3848,9 @@ fn q14_verify_stage_receipt_chain(
           }
           None => seen_receipt_digests[r_self_sha] = sub.stage_id
         }
+        let bound_ev_digests : Array[String] = []
+        let mut ev_env_map : Map[String, String] = Map([])
+        let mut selected_ev_self_sha = ""
         match r.gate_binding() {
           None => {
             stage_binding_ok = false
@@ -3776,39 +3862,132 @@ fn q14_verify_stage_receipt_chain(
             )
           }
           Some(gb) => {
-            let mut found_stage_ev = false
-            for gd in gb.evidence_digests {
-              let ngd = q14_normalize_sha256(gd)
-              if ngd == stage_ev_sha {
-                found_stage_ev = true
-              } else if @ev.is_raw_sha256_hex(ngd) {
-                match seen_evidence_digests.get(ngd) {
-                  Some(prev_st) =>
-                    if prev_st != sub.stage_id {
-                      stage_binding_ok = false
-                      reasons.push(
-                        diag_code_id +
-                        "[cross-subject-stage-replay]: stage '" +
-                        sub.stage_id +
-                        "' gate_binding.evidence_digests reuses digest '" +
-                        ngd +
-                        "' from '" +
-                        prev_st +
-                        "'",
-                      )
-                    }
-                  None => seen_evidence_digests[ngd] = sub.stage_id
-                }
-              }
-            }
-            if !found_stage_ev {
+            if gb.evidence_digests.is_empty() {
               stage_binding_ok = false
               reasons.push(
                 diag_code_id +
                 "[cross-subject-stage-replay]: stage '" +
                 sub.stage_id +
-                "' gate_binding.evidence_digests does not bind x-stage.evidence-sha256",
+                "' gate_binding.evidence_digests is empty",
               )
+            } else {
+              let uniq_gb : Map[String, Bool] = Map([])
+              for gd in gb.evidence_digests {
+                let ngd = q14_normalize_sha256(gd)
+                if !@ev.is_raw_sha256_hex(ngd) {
+                  stage_binding_ok = false
+                  reasons.push(
+                    diag_code_id +
+                    "[cross-subject-stage-replay]: stage '" +
+                    sub.stage_id +
+                    "' gate_binding.evidence_digests has invalid digest '" +
+                    gd +
+                    "'",
+                  )
+                } else {
+                  if !uniq_gb.contains(ngd) {
+                    uniq_gb[ngd] = true
+                    bound_ev_digests.push(ngd)
+                  }
+                  match seen_evidence_digests.get(ngd) {
+                    Some(prev_st) =>
+                      if prev_st != sub.stage_id {
+                        stage_binding_ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[cross-subject-stage-replay]: stage '" +
+                          sub.stage_id +
+                          "' gate_binding.evidence_digests reuses digest '" +
+                          ngd +
+                          "' from '" +
+                          prev_st +
+                          "'",
+                        )
+                      }
+                    None => seen_evidence_digests[ngd] = sub.stage_id
+                  }
+                }
+              }
+              match stage_ev_ext_opt {
+                Some(raw_sel) => {
+                  let sel = q14_normalize_sha256(raw_sel)
+                  if !@ev.is_raw_sha256_hex(sel) || !uniq_gb.contains(sel) {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[cross-subject-stage-replay]: stage '" +
+                      sub.stage_id +
+                      "' x-stage.evidence-sha256 is invalid or not bound in gate_binding.evidence_digests",
+                    )
+                  } else {
+                    selected_ev_self_sha = sel
+                  }
+                }
+                None =>
+                  if !bound_ev_digests.is_empty() {
+                    selected_ev_self_sha = bound_ev_digests[0]
+                  }
+              }
+              match q14_parse_gate_evidence_envelope_map(r) {
+                Err(m_err) => {
+                  stage_binding_ok = false
+                  reasons.push(
+                    diag_code_id +
+                    "[evidence-envelope-association]: stage '" +
+                    sub.stage_id +
+                    "' " +
+                    m_err,
+                  )
+                }
+                Ok(m) => {
+                  ev_env_map = m
+                  if ev_env_map.length() != bound_ev_digests.length() {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[evidence-envelope-association]: stage '" +
+                      sub.stage_id +
+                      "' x-stage.evidence-envelopes count (" +
+                      ev_env_map.length().to_string() +
+                      ") does not match bound gate_binding.evidence_digests count (" +
+                      bound_ev_digests.length().to_string() +
+                      ")",
+                    )
+                  }
+                  for ngd in bound_ev_digests {
+                    match ev_env_map.get(ngd) {
+                      None => {
+                        stage_binding_ok = false
+                        reasons.push(
+                          diag_code_id +
+                          "[evidence-envelope-association]: stage '" +
+                          sub.stage_id +
+                          "' bound evidence receipt_sha256 '" +
+                          ngd +
+                          "' has no envelope association in x-stage.evidence-envelopes",
+                        )
+                      }
+                      Some(env_h) =>
+                        match seen_evidence_digests.get(env_h) {
+                          Some(prev_st) if prev_st != sub.stage_id => {
+                            stage_binding_ok = false
+                            reasons.push(
+                              diag_code_id +
+                              "[cross-subject-stage-replay]: stage '" +
+                              sub.stage_id +
+                              "' reuses evidence envelope '" +
+                              env_h +
+                              "' from '" +
+                              prev_st +
+                              "'",
+                            )
+                          }
+                          _ => seen_evidence_digests[env_h] = sub.stage_id
+                        }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -3858,28 +4037,24 @@ fn q14_verify_stage_receipt_chain(
           )
         }
 
-        let req_backend = expected_stage_backends
-          .get(sub.stage_id)
-          .unwrap_or("")
-          .trim()
-          .to_owned()
-        if req_backend != "" {
-          if r.backend() != req_backend ||
-            !q14_tool_matches_stage_backend(r.provenance().tool, req_backend) {
-            stage_binding_ok = false
-            reasons.push(
-              diag_code_id +
-              "[stage-tool-backend-mismatch]: stage '" +
-              sub.stage_id +
-              "' requires backend '" +
-              req_backend +
-              "' with matching tool, got backend='" +
-              r.backend() +
-              "' tool='" +
-              r.provenance().tool +
-              "'",
-            )
-          }
+        // SF90-05: Canonical Gate receipt carries backend=="master-coordinator" and
+        // valid coordinator provenance; the stage worker backend/tool is verified on
+        // the bound Evidence receipt(s) below!
+        let gate_tool_base = q14_basename(r.provenance().tool).to_lower()
+        if r.backend() != "master-coordinator" ||
+          (gate_tool_base != "coordinator" &&
+          gate_tool_base != "master-coordinator") {
+          stage_binding_ok = false
+          reasons.push(
+            diag_code_id +
+            "[stage-tool-backend-mismatch]: stage '" +
+            sub.stage_id +
+            "' gate receipt requires backend 'master-coordinator' with coordinator tool, got backend='" +
+            r.backend() +
+            "' tool='" +
+            r.provenance().tool +
+            "'",
+          )
         }
         if !q14_stage_command_valid(r.provenance().command, r.provenance().tool) {
           stage_binding_ok = false
@@ -3891,42 +4066,71 @@ fn q14_verify_stage_receipt_chain(
           )
         }
 
-        // W4-04 r3: Independently resolve & verify stage Evidence receipt in AttachmentStore!
-        if @ev.is_raw_sha256_hex(stage_ev_sha) {
-          match attachment_store.get_raw(stage_ev_sha) {
-            None => {
-              stage_binding_ok = false
-              reasons.push(
-                diag_code_id +
-                "[missing-stage-evidence-bytes]: stage '" +
-                sub.stage_id +
-                "' x-stage.evidence-sha256 '" +
-                stage_ev_sha +
-                "' has no canonical Evidence receipt bytes in AttachmentStore",
-              )
-            }
-            Some(ev_raw) =>
-              match
-                gate_verifier.ingest_receipt_bytes(
-                  ev_raw,
-                  attachment_store~,
-                  expected_envelope_sha256=stage_ev_sha,
-                  read_store~,
-                ) {
-                Err(ev_err) => {
-                  stage_binding_ok = false
-                  reasons.push(
-                    diag_code_id +
-                    "[unverified-stage-evidence]: GateVerifier rejected stage '" +
-                    sub.stage_id +
-                    "' Evidence receipt '" +
-                    stage_ev_sha +
-                    "': " +
-                    @debug.to_string(ev_err),
-                  )
-                }
-                Ok(ev_vr) => {
-                  let ev_r = ev_vr.receipt()
+        let req_backend = expected_stage_backends
+          .get(sub.stage_id)
+          .unwrap_or("")
+          .trim()
+          .to_owned()
+
+        // SF90-05 / W4-04 r3: Resolve Evidence receipt by its pinned envelope SHA-256,
+        // verify BOTH envelope hash AND self-digest association (`ev.receipt_sha256() == self_sha`),
+        // and verify worker backend/tool/command on the verified Evidence receipt!
+        let selected_ev_env_opt = ev_env_map.get(selected_ev_self_sha)
+        match selected_ev_env_opt {
+          None => ()
+          Some(stage_ev_env_sha) =>
+            match attachment_store.get_raw(stage_ev_env_sha) {
+              None => {
+                stage_binding_ok = false
+                reasons.push(
+                  diag_code_id +
+                  "[missing-stage-evidence-bytes]: stage '" +
+                  sub.stage_id +
+                  "' evidence envelope '" +
+                  stage_ev_env_sha +
+                  "' (for receipt_sha256 '" +
+                  selected_ev_self_sha +
+                  "') has no canonical Evidence receipt bytes in AttachmentStore",
+                )
+              }
+              Some(ev_raw) =>
+                match
+                  gate_verifier.ingest_receipt_bytes(
+                    ev_raw,
+                    attachment_store~,
+                    expected_envelope_sha256=stage_ev_env_sha,
+                    read_store~,
+                  ) {
+                  Err(ev_err) => {
+                    stage_binding_ok = false
+                    reasons.push(
+                      diag_code_id +
+                      "[unverified-stage-evidence]: GateVerifier rejected stage '" +
+                      sub.stage_id +
+                      "' Evidence receipt envelope '" +
+                      stage_ev_env_sha +
+                      "': " +
+                      @debug.to_string(ev_err),
+                    )
+                  }
+                  Ok(ev_vr) => {
+                    let ev_r = ev_vr.receipt()
+                    if ev_r.receipt_sha256() != selected_ev_self_sha ||
+                      ev_vr.raw_bytes_sha256() != stage_ev_env_sha {
+                      stage_binding_ok = false
+                      reasons.push(
+                        diag_code_id +
+                        "[evidence-digest-envelope-mismatch]: stage '" +
+                        sub.stage_id +
+                        "' Evidence envelope '" +
+                        stage_ev_env_sha +
+                        "' verified receipt_sha256='" +
+                        ev_r.receipt_sha256() +
+                        "' does not match bound self-digest '" +
+                        selected_ev_self_sha +
+                        "'",
+                      )
+                    }
                   let expected_ev_row = "STAGE-EV-" + sub.stage_id
                   if ev_r.row() != expected_ev_row {
                     stage_binding_ok = false
@@ -3965,7 +4169,7 @@ fn q14_verify_stage_receipt_chain(
                       "[unverified-stage-evidence]: stage '" +
                       sub.stage_id +
                       "' bound receipt '" +
-                      stage_ev_sha +
+                      selected_ev_self_sha +
                       "' must have kind=='evidence', got '" +
                       ev_r.kind().as_str() +
                       "'",

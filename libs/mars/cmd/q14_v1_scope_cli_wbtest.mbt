@@ -256,6 +256,27 @@ fn q14_cli_wb_write_stage_gate(
   @fs.write_bytes_to_file(att_dir + "/" + replay_sha + ".bin", replay_bytes) catch {
     _ => ()
   }
+  ignore((backend, tool))
+  let ev_self_sha = {
+    let ev_file_bin = att_dir + "/" + ev_digest + ".bin"
+    let ev_file_json = att_dir + "/" + ev_digest + ".json"
+    let ev_file = if (@fs.is_file(ev_file_bin) catch { _ => false }) {
+      ev_file_bin
+    } else if (@fs.is_file(ev_file_json) catch { _ => false }) {
+      ev_file_json
+    } else {
+      ""
+    }
+    if ev_file != "" {
+      let ev_raw = @fs.read_file_to_bytes(ev_file) catch { _ => b"" }
+      match @ev.parse_receipt_v2_bytes(ev_raw) {
+        Ok(ev_r) => ev_r.receipt_sha256()
+        Err(_) => @ev.sha256_utf8_hex("unparseable-ev-" + ev_digest)
+      }
+    } else {
+      @ev.sha256_utf8_hex("missing-ev-" + ev_digest)
+    }
+  }
   let r = @ev.ReceiptV2::create(
     kind=@ev.Gate,
     result~,
@@ -263,8 +284,8 @@ fn q14_cli_wb_write_stage_gate(
     tree~,
     dirty_count=0,
     row~,
-    method_name="stage-gate",
-    backend~,
+    method_name="pipeline-stage-gate",
+    backend="master-coordinator",
     checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
     toolchain_digest=tc_dig,
     limits=q14_cli_wb_limits(),
@@ -286,7 +307,10 @@ fn q14_cli_wb_write_stage_gate(
     per_goal_axioms=[],
     named_assumptions=[],
     issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
-    provenance=q14_cli_wb_prov(tool),
+    provenance={
+      ..q14_cli_wb_prov("coordinator"),
+      command: ["coordinator", "stage-gate", stage_id],
+    },
     extensions=[
       { key: "x-pipeline.stage", value: @ev.ExtString(stage_id) },
       { key: "x-pipeline.stop_reason", value: @ev.ExtString("done") },
@@ -294,11 +318,15 @@ fn q14_cli_wb_write_stage_gate(
       { key: "x-stage.subject-sha256", value: @ev.ExtString(subject_sha256) },
       { key: "x-stage.run-open-envelope", value: @ev.ExtString(run_open_env) },
       { key: "x-stage.parent-envelope", value: @ev.ExtString(parent_env) },
-      { key: "x-stage.evidence-sha256", value: @ev.ExtString(ev_digest) },
+      { key: "x-stage.evidence-sha256", value: @ev.ExtString(ev_self_sha) },
+      {
+        key: "x-stage.evidence-envelopes",
+        value: @ev.ExtStringArray([ev_self_sha + "=" + ev_digest]),
+      },
     ],
     parent_digests=[parent_digest],
     gate_binding=Some({
-      evidence_digests: [ev_digest],
+      evidence_digests: [ev_self_sha],
       replay_log_sha256: replay_sha,
       audit_approval: approval,
       audit_approval_sha256: appr_sha,

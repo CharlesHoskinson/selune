@@ -551,7 +551,22 @@ pub fn[V : @ev.ReplayVerifier] issue_pipeline_stage_gate_receipt(
       ),
     })
   }
+  let ev_env_pairs : Array[String] = []
+  for vr in evidence_receipts {
+    ev_env_pairs.push(
+      vr.receipt().receipt_sha256() + "=" + vr.raw_bytes_sha256(),
+    )
+  }
+  exts.push({
+    key: "x-stage.evidence-envelopes",
+    value: @ev.ExtStringArray(@ev.sort_strings_lex(ev_env_pairs, dedup=true)),
+  })
   for e in extra_extensions {
+    if e.key == "x-stage.evidence-envelopes" {
+      return Err(
+        "Q13-06/SF90-05 extra_extensions cannot override coordinator-computed x-stage.evidence-envelopes",
+      )
+    }
     exts.push(e)
   }
   let gate = match

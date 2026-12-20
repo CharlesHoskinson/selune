@@ -6,5 +6,6 @@ license = "Apache-2.0"
 import {
   "hoskinson/agentic_evidence@0.1.0",
   "hoskinson/agentic_toolchain@0.1.0",
+  "hoskinson/selune_coordinator@0.1.0",
   "moonbitlang/x@0.5.9",
 }
