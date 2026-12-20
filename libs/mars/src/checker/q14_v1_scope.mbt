@@ -1339,15 +1339,100 @@ pub(all) struct V1CoreClosureResult {
 }
 
 ///|
+/// Parse either `moon.mod` DSL or `moon.mod.json` manifest content and return
+/// `(module_name, dep_names_and_paths, parse_ok)`.
+fn q14_parse_mod_or_json_manifest(
+  rel_dir : String,
+  content : String,
+) -> (String, Array[String], Bool) {
+  let trimmed = content.trim().to_owned()
+  if trimmed == "" {
+    return ("", [], false)
+  }
+  if trimmed.has_prefix("{") {
+    let parsed = @json.parse(trimmed) catch {
+      _ => return ("", [], false)
+    }
+    match parsed {
+      Object(obj) => {
+        let name = match obj.get("name") {
+          Some(String(s)) => s.trim().to_owned()
+          _ => ""
+        }
+        if name == "" {
+          return ("", [], false)
+        }
+        let deps : Array[String] = []
+        match obj.get("deps") {
+          Some(Object(dep_map)) =>
+            for kv in dep_map {
+              let (dep_name, dep_val) = kv
+              let clean_dep = dep_name.trim().to_owned()
+              if clean_dep != "" {
+                q14_push_unique(deps, clean_dep)
+              }
+              match dep_val {
+                Object(dv) =>
+                  match dv.get("path") {
+                    Some(String(rel_p)) => {
+                      let resolved = pkg_resolve_rel_dir(
+                        rel_dir,
+                        rel_p.trim().to_owned(),
+                      )
+                      if resolved != "" && resolved != rel_dir {
+                        q14_push_unique(deps, resolved)
+                      }
+                    }
+                    _ => ()
+                  }
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+        (name, deps, true)
+      }
+      _ => ("", [], false)
+    }
+  } else {
+    let sum = parse_moon_mod_manifest(rel_dir, content)
+    let name = sum.name.trim().to_owned()
+    if name == "" {
+      return ("", [], false)
+    }
+    (name, sum.imports, true)
+  }
+}
+
+///|
+/// Explicit non-crypto allowlist of compiler-bundled / vendored MoonBit standard
+/// packages (`W4-03`). Arbitrary `hoskinson/*` or unknown local path dependencies
+/// are NEVER allowlisted and must resolve cleanly in the workspace graph.
+fn q14_is_allowed_stdlib_dep(dep : String) -> Bool {
+  dep == "moonbitlang/core" ||
+  dep.has_prefix("moonbitlang/core/") ||
+  dep == "moonbitlang/x" ||
+  dep.has_prefix("moonbitlang/x/") ||
+  dep == "moonbitlang/async" ||
+  dep.has_prefix("moonbitlang/async/")
+}
+
+///|
 fn q14_extract_node_edges(
   node : V1ModuleGraphNode,
   dir_to_mod : Map[String, String],
 ) -> Array[String] {
   let edges : Array[String] = []
-  let mod_sum = parse_moon_mod_manifest(node.rel_dir, node.moon_mod_content)
-  for imp in mod_sum.imports {
+  let (_, mod_deps, _) = q14_parse_mod_or_json_manifest(
+    node.rel_dir,
+    node.moon_mod_content,
+  )
+  for imp in mod_deps {
     if imp != "" {
-      q14_push_unique(edges, imp)
+      match dir_to_mod.get(imp) {
+        Some(mname) => q14_push_unique(edges, mname)
+        None => q14_push_unique(edges, imp)
+      }
     }
   }
   for pkg_txt in node.moon_pkg_contents {
@@ -1386,10 +1471,18 @@ fn q14_normalize_import_to_module(
 }
 
 ///|
-/// Walk the full transitive MoonBit dependency graph (`moon.mod` + `moon.work` +
-/// `moon.pkg` imports) of every module in `core_root_dirs` (`Q14-11`) and reject
-/// any direct or transitive edge to any `crypto*` or `cardano*` package with
-/// `Q14-11[core-crypto-edge]` reporting the exact edge path.
+/// Walk the full transitive MoonBit dependency graph (`moon.mod` / `moon.mod.json`
+/// + `moon.work` + `moon.pkg` imports) of ALL 10 mandatory core roots plus any
+/// additional roots in `core_root_dirs` (`Q14-11`, `W4-03`).
+/// - Fails closed (`Q14-11[missing-required-core-root]`) if ANY of the 10
+///   mandatory core roots (`default_v1_shipped_core_dirs()`) is omitted.
+/// - Fails closed (`Q14-11[unreadable-core-module]`) if ANY core root or reached
+///   module is missing or has an empty/invalid manifest.
+/// - Fails closed (`Q14-11[unresolved-core-dependency]`) if ANY non-stdlib
+///   transitive dependency is missing from the workspace graph or maps
+///   ambiguously to multiple directories (NEVER treats missing deps as leaves!).
+/// - Rejects any direct or transitive edge to any `crypto*` or `cardano*`
+///   package with `Q14-11[core-crypto-edge]`.
 /// Governed by `@proofs.q14_core_closure_admissible`.
 pub fn check_v1_core_zero_crypto_closure(
   core_root_dirs : Array[String],
@@ -1399,33 +1492,82 @@ pub fn check_v1_core_zero_crypto_closure(
   let checked_core_modules : Array[String] = []
   let crypto_edges : Array[String] = []
   let cardano_edges : Array[String] = []
+  let mut unresolved_count = 0
+
+  // W4-03: Unconditionally verify ALL 10 mandatory shipped core roots are present.
+  let required_roots = default_v1_shipped_core_dirs()
+  for req_root in required_roots {
+    if !core_root_dirs.contains(req_root) {
+      unresolved_count = unresolved_count + 1
+      reasons.push(
+        "Q14-11[missing-required-core-root]: required shipped core root '" +
+        req_root +
+        "' omitted from core closure check",
+      )
+    }
+  }
 
   let dir_to_mod : Map[String, String] = Map([])
+  let mod_to_dirs : Map[String, Array[String]] = Map([])
+  let known_mod_set : Map[String, Bool] = Map([])
+  let invalid_dirs : Map[String, Bool] = Map([])
+  let invalid_mods : Map[String, Bool] = Map([])
   let known_mods : Array[String] = []
+
   for n in workspace_nodes {
-    let sum = parse_moon_mod_manifest(n.rel_dir, n.moon_mod_content)
-    let mname = if n.module_name != "" {
-      n.module_name
-    } else if sum.name != "" {
-      sum.name
+    let (parsed_name, _, manifest_ok) = q14_parse_mod_or_json_manifest(
+      n.rel_dir,
+      n.moon_mod_content,
+    )
+    let mname = if parsed_name != "" {
+      parsed_name
+    } else if n.module_name.trim().to_owned() != "" {
+      n.module_name.trim().to_owned()
     } else {
-      n.rel_dir
+      ""
     }
     if dir_to_mod.contains(n.rel_dir) {
+      unresolved_count = unresolved_count + 1
       reasons.push(
         "Q14-11[duplicate-module-node]: duplicate workspace module directory '" +
         n.rel_dir +
         "'",
       )
-    } else {
-      dir_to_mod[n.rel_dir] = mname
-      q14_push_unique(known_mods, mname)
+      continue
+    }
+    if !manifest_ok || mname == "" {
+      invalid_dirs[n.rel_dir] = true
+      if mname != "" {
+        dir_to_mod[n.rel_dir] = mname
+        invalid_mods[mname] = true
+      }
+      continue
+    }
+    dir_to_mod[n.rel_dir] = mname
+    known_mod_set[mname] = true
+    q14_push_unique(known_mods, mname)
+    let existing = mod_to_dirs.get(mname).unwrap_or([])
+    existing.push(n.rel_dir)
+    mod_to_dirs[mname] = existing
+  }
+
+  let ambiguous_mods : Map[String, Bool] = Map([])
+  for kv in mod_to_dirs {
+    let (mname, dirs) = kv
+    if dirs.length() > 1 {
+      ambiguous_mods[mname] = true
     }
   }
 
   let adj : Map[String, Array[String]] = Map([])
   for n in workspace_nodes {
+    if invalid_dirs.contains(n.rel_dir) {
+      continue
+    }
     let mname = dir_to_mod.get(n.rel_dir).unwrap_or(n.rel_dir)
+    if ambiguous_mods.contains(mname) {
+      continue
+    }
     let raw_edges = q14_extract_node_edges(n, dir_to_mod)
     let mapped : Array[String] = []
     for e in raw_edges {
@@ -1440,6 +1582,7 @@ pub fn check_v1_core_zero_crypto_closure(
   let seen_roots : Map[String, Bool] = Map([])
   for root_dir in core_root_dirs {
     if seen_roots.contains(root_dir) {
+      unresolved_count = unresolved_count + 1
       reasons.push(
         "Q14-11[duplicate-module-node]: duplicate core root directory '" +
         root_dir +
@@ -1448,14 +1591,36 @@ pub fn check_v1_core_zero_crypto_closure(
       continue
     }
     seen_roots[root_dir] = true
+    if invalid_dirs.contains(root_dir) {
+      unresolved_count = unresolved_count + 1
+      reasons.push(
+        "Q14-11[unreadable-core-module]: core module directory '" +
+        root_dir +
+        "' has unreadable or invalid moon.mod/moon.mod.json manifest",
+      )
+      continue
+    }
     match dir_to_mod.get(root_dir) {
-      None =>
+      None => {
+        unresolved_count = unresolved_count + 1
         reasons.push(
-          "Q14-11[core-crypto-edge]: core module directory '" +
+          "Q14-11[unreadable-core-module]: core module directory '" +
           root_dir +
           "' is missing from workspace manifest scan",
         )
+      }
       Some(root_mod) => {
+        if ambiguous_mods.contains(root_mod) {
+          unresolved_count = unresolved_count + 1
+          let dirs = mod_to_dirs.get(root_mod).unwrap_or([])
+          reasons.push(
+            "Q14-11[unresolved-core-dependency]: ambiguous core module name '" +
+            root_mod +
+            "' maps to multiple directories: " +
+            dirs.join(", "),
+          )
+          continue
+        }
         q14_push_unique(checked_core_modules, root_mod)
         let visited : Map[String, Bool] = Map([])
         let queue : Array[(String, String)] = [(root_mod, root_mod)]
@@ -1466,9 +1631,6 @@ pub fn check_v1_core_zero_crypto_closure(
           head = head + 1
           let deps = adj.get(cur).unwrap_or([])
           for dep in deps {
-            if pkg_is_stdlib_import(dep) || dep == "vendor/moonbitlang_x" {
-              continue
-            }
             let edge_path = path + " -> " + dep
             if pkg_looks_like_crypto_dep(dep) {
               q14_push_unique(crypto_edges, edge_path)
@@ -1484,6 +1646,50 @@ pub fn check_v1_core_zero_crypto_closure(
                 "Q14-11[core-crypto-edge]: forbidden cardano edge: " + edge_path,
               )
             }
+            if q14_is_allowed_stdlib_dep(dep) {
+              if known_mod_set.contains(dep) && !visited.contains(dep) {
+                visited[dep] = true
+                queue.push((dep, edge_path))
+              }
+              continue
+            }
+            if ambiguous_mods.contains(dep) {
+              unresolved_count = unresolved_count + 1
+              let dirs = mod_to_dirs.get(dep).unwrap_or([])
+              q14_push_unique(
+                reasons,
+                "Q14-11[unresolved-core-dependency]: ambiguous dependency '" +
+                dep +
+                "' on path " +
+                edge_path +
+                " (directories: " +
+                dirs.join(", ") +
+                ")",
+              )
+              continue
+            }
+            if invalid_mods.contains(dep) || invalid_dirs.contains(dep) {
+              unresolved_count = unresolved_count + 1
+              q14_push_unique(
+                reasons,
+                "Q14-11[unreadable-core-module]: unreadable or invalid manifest for dependency '" +
+                dep +
+                "' on path " +
+                edge_path,
+              )
+              continue
+            }
+            if !known_mod_set.contains(dep) {
+              unresolved_count = unresolved_count + 1
+              q14_push_unique(
+                reasons,
+                "Q14-11[unresolved-core-dependency]: unresolved or missing dependency '" +
+                dep +
+                "' on path " +
+                edge_path,
+              )
+              continue
+            }
             if !visited.contains(dep) {
               visited[dep] = true
               queue.push((dep, edge_path))
@@ -1498,6 +1704,7 @@ pub fn check_v1_core_zero_crypto_closure(
       checked_core_modules.length(),
       crypto_edges.length(),
       cardano_edges.length(),
+      unresolved_count,
     ) &&
     checked_core_modules.length() == core_root_dirs.length() &&
     reasons.is_empty()

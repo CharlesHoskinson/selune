@@ -691,13 +691,77 @@ test "Q14-11: core zero-crypto transitive closure passes clean core and rejects 
       moon_work_content: "",
       moon_pkg_contents: ["import {\n  \"moonbitlang/x/crypto\",\n}\n"],
     },
+    {
+      rel_dir: "libs/identity",
+      module_name: "hoskinson/agentic_identity",
+      moon_mod_content: "name = \"hoskinson/agentic_identity\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/toolchain",
+      module_name: "hoskinson/agentic_toolchain",
+      moon_mod_content: "name = \"hoskinson/agentic_toolchain\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/formal_bridge",
+      module_name: "hoskinson/formal_bridge",
+      moon_mod_content: "name = \"hoskinson/formal_bridge\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/coordinator",
+      module_name: "hoskinson/selune_coordinator",
+      moon_mod_content: "name = \"hoskinson/selune_coordinator\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/cells",
+      module_name: "hoskinson/agentic_cells",
+      moon_mod_content: "name = \"hoskinson/agentic_cells\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/silverfire_mt",
+      module_name: "hoskinson/silverfire_mt",
+      moon_mod_content: "name = \"hoskinson/silverfire_mt\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/silverfire_ct",
+      module_name: "hoskinson/silverfire_ct",
+      moon_mod_content: "name = \"hoskinson/silverfire_ct\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/silverfire_cat",
+      module_name: "hoskinson/silverfire_cat",
+      moon_mod_content: "name = \"hoskinson/silverfire_cat\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "vendor/moonbitlang_x",
+      module_name: "moonbitlang/x",
+      moon_mod_content: "name = \"moonbitlang/x\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
   ]
   let clean_res = check_v1_core_zero_crypto_closure(
-    ["libs/mars", "libs/evidence"],
+    default_v1_shipped_core_dirs(),
     clean_nodes,
   )
   assert_true(clean_res.ok)
   assert_eq(clean_res.verdict, Passed)
+  assert_eq(clean_res.checked_core_modules.length(), 10)
   assert_eq(clean_res.crypto_edges.length(), 0)
   assert_eq(clean_res.cardano_edges.length(), 0)
 
@@ -1336,5 +1400,157 @@ test "W4-02: reject failed run-open, empty-read generic smoke receipts, unbound 
     row_mismatch_res.reasons
     .iter()
     .any(fn(r) { r.contains("Q14-05[path-receipt-row-mismatch]") }),
+  )
+}
+
+///|
+test "W4-03: reject narrowed core root list, unresolved intermediary dependency, unreadable manifest, and ambiguous module" {
+  // 1. Narrowed root list omitting 9 required core roots -> Q14-11[missing-required-core-root]
+  let only_ev : Array[V1ModuleGraphNode] = [
+    {
+      rel_dir: "libs/evidence",
+      module_name: "hoskinson/agentic_evidence",
+      moon_mod_content: "name = \"hoskinson/agentic_evidence\"\nimport {\n  \"moonbitlang/x@0.5.9\",\n}\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+  ]
+  let shrunk = check_v1_core_zero_crypto_closure(["libs/evidence"], only_ev)
+  assert_false(shrunk.ok)
+  assert_true(
+    shrunk.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-11[missing-required-core-root]") }),
+  )
+
+  // 2. All 10 mandatory core roots present, but libs/mars imports a missing intermediary -> Q14-11[unresolved-core-dependency]
+  let all_10_with_missing : Array[V1ModuleGraphNode] = [
+    {
+      rel_dir: "libs/mars",
+      module_name: "hoskinson/agentic_mars",
+      moon_mod_content: "name = \"hoskinson/agentic_mars\"\nimport {\n  \"hoskinson/missing_intermediary@0.1.0\",\n}\n",
+      moon_work_content: "members = [\".\", \"../missing_intermediary\"]\n",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/evidence",
+      module_name: "hoskinson/agentic_evidence",
+      moon_mod_content: "name = \"hoskinson/agentic_evidence\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/identity",
+      module_name: "hoskinson/agentic_identity",
+      moon_mod_content: "name = \"hoskinson/agentic_identity\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/toolchain",
+      module_name: "hoskinson/agentic_toolchain",
+      moon_mod_content: "name = \"hoskinson/agentic_toolchain\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/formal_bridge",
+      module_name: "hoskinson/formal_bridge",
+      moon_mod_content: "name = \"hoskinson/formal_bridge\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/coordinator",
+      module_name: "hoskinson/selune_coordinator",
+      moon_mod_content: "name = \"hoskinson/selune_coordinator\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/cells",
+      module_name: "hoskinson/agentic_cells",
+      moon_mod_content: "name = \"hoskinson/agentic_cells\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/silverfire_mt",
+      module_name: "hoskinson/silverfire_mt",
+      moon_mod_content: "name = \"hoskinson/silverfire_mt\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/silverfire_ct",
+      module_name: "hoskinson/silverfire_ct",
+      moon_mod_content: "name = \"hoskinson/silverfire_ct\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+    {
+      rel_dir: "libs/silverfire_cat",
+      module_name: "hoskinson/silverfire_cat",
+      moon_mod_content: "name = \"hoskinson/silverfire_cat\"\n",
+      moon_work_content: "",
+      moon_pkg_contents: [],
+    },
+  ]
+  let missing_dep = check_v1_core_zero_crypto_closure(
+    default_v1_shipped_core_dirs(),
+    all_10_with_missing,
+  )
+  assert_false(missing_dep.ok)
+  assert_true(
+    missing_dep.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-11[unresolved-core-dependency]") }),
+  )
+
+  // 3. Unreadable/invalid manifest (empty moon.mod) -> Q14-11[unreadable-core-module]
+  let bad_manifest_nodes = all_10_with_missing.copy()
+  bad_manifest_nodes[0] = {
+    rel_dir: "libs/mars",
+    module_name: "",
+    moon_mod_content: "",
+    moon_work_content: "",
+    moon_pkg_contents: [],
+  }
+  let unreadable_res = check_v1_core_zero_crypto_closure(
+    default_v1_shipped_core_dirs(),
+    bad_manifest_nodes,
+  )
+  assert_false(unreadable_res.ok)
+  assert_true(
+    unreadable_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-11[unreadable-core-module]") }),
+  )
+
+  // 4. Ambiguous module name (two directories claim hoskinson/agentic_evidence) -> Q14-11[unresolved-core-dependency]
+  let ambig_nodes = all_10_with_missing.copy()
+  ambig_nodes[0] = {
+    rel_dir: "libs/mars",
+    module_name: "hoskinson/agentic_mars",
+    moon_mod_content: "name = \"hoskinson/agentic_mars\"\nimport {\n  \"hoskinson/agentic_evidence@0.1.0\",\n}\n",
+    moon_work_content: "",
+    moon_pkg_contents: [],
+  }
+  ambig_nodes.push({
+    rel_dir: "libs/evidence_dup",
+    module_name: "hoskinson/agentic_evidence",
+    moon_mod_content: "name = \"hoskinson/agentic_evidence\"\n",
+    moon_work_content: "",
+    moon_pkg_contents: [],
+  })
+  let ambig_res = check_v1_core_zero_crypto_closure(
+    default_v1_shipped_core_dirs(),
+    ambig_nodes,
+  )
+  assert_false(ambig_res.ok)
+  assert_true(
+    ambig_res.reasons
+    .iter()
+    .any(fn(r) { r.contains("Q14-11[unresolved-core-dependency]") }),
   )
 }

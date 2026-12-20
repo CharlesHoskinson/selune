@@ -56,10 +56,13 @@ test "Q14 proofs kernel: freeze gate, path credit, closure, clean-install, stage
   assert_false(q14_path_credit_admissible(false, false, true, true, true, true))
 
   // Q14-11
-  assert_true(q14_core_closure_admissible(10, 0, 0))
-  assert_false(q14_core_closure_admissible(10, 1, 0))
-  assert_false(q14_core_closure_admissible(10, 0, 1))
-  assert_false(q14_core_closure_admissible(0, 0, 0))
+  assert_true(q14_core_closure_admissible(10, 0, 0, 0))
+  assert_false(q14_core_closure_admissible(9, 0, 0, 0))
+  assert_false(q14_core_closure_admissible(1, 0, 0, 0))
+  assert_false(q14_core_closure_admissible(10, 1, 0, 0))
+  assert_false(q14_core_closure_admissible(10, 0, 1, 0))
+  assert_false(q14_core_closure_admissible(10, 0, 0, 1))
+  assert_false(q14_core_closure_admissible(0, 0, 0, 0))
 
   // Q14-06
   assert_true(q14_clean_install_admissible(true, true, true, 0))

@@ -1075,3 +1075,72 @@ test "W4-02 CLI: reject malformed --disabled-path =Q01-01, failed run-open, gene
   assert_true(out_smoke.contains("\"verified_passed_count\":0"))
   host_rm_rf(tmp)
 }
+
+///|
+test "W4-03 CLI: --core-dir cannot shrink below 10 mandatory core roots and missing intermediary fails closed" {
+  // 1. Passing --core-dir libs/evidence on live repo MUST still check ALL 10 mandatory core modules!
+  let (rc_live, out_live) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", "../..",
+    "--core-dir", "libs/evidence",
+  ])
+  assert_eq(rc_live, 0)
+  assert_true(out_live.contains("hoskinson/agentic_evidence"))
+  assert_true(out_live.contains("hoskinson/agentic_mars"))
+  assert_true(out_live.contains("hoskinson/silverfire_cat"))
+
+  // 2. Temp workspace containing only libs/evidence (missing 9 mandatory core roots) MUST FAIL!
+  let tmp = match host_mkdtemp("mars-w403-closure-") {
+    Some(p) => p
+    None => fail("host_mkdtemp failed")
+  }
+  ignore(run_capture(["mkdir", "-p", tmp + "/libs/evidence"], ".", []))
+  @fs.write_string_to_file(
+    tmp + "/libs/evidence/moon.mod",
+    "name = \"hoskinson/agentic_evidence\"\nversion = \"0.1.0\"\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc_shrink, out_shrink) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", tmp,
+    "--core-dir", "libs/evidence",
+  ])
+  assert_eq(rc_shrink, 1)
+  assert_true(
+    out_shrink.contains("Q14-11[unreadable-core-module]") ||
+    out_shrink.contains("Q14-11[missing-required-core-root]") ||
+    out_shrink.contains("Q14-11[unresolved-core-dependency]"),
+  )
+
+  // 3. Temp workspace with all 10 mandatory core roots, where libs/mars has a missing intermediary dep -> MUST FAIL with Q14-11[unresolved-core-dependency]!
+  let core_mods : Array[(String, String)] = [
+    ("libs/mars", "hoskinson/agentic_mars"),
+    ("libs/evidence", "hoskinson/agentic_evidence"),
+    ("libs/identity", "hoskinson/agentic_identity"),
+    ("libs/toolchain", "hoskinson/agentic_toolchain"),
+    ("libs/formal_bridge", "hoskinson/formal_bridge"),
+    ("libs/coordinator", "hoskinson/selune_coordinator"),
+    ("libs/cells", "hoskinson/agentic_cells"),
+    ("libs/silverfire_mt", "hoskinson/silverfire_mt"),
+    ("libs/silverfire_ct", "hoskinson/silverfire_ct"),
+    ("libs/silverfire_cat", "hoskinson/silverfire_cat"),
+  ]
+  for entry in core_mods {
+    let (dir, name) = entry
+    ignore(run_capture(["mkdir", "-p", tmp + "/" + dir], ".", []))
+    let content = if dir == "libs/mars" {
+      "name = \"" + name + "\"\nversion = \"1.0.0\"\nimport {\n  \"hoskinson/missing_mid@0.1.0\",\n}\n"
+    } else {
+      "name = \"" + name + "\"\nversion = \"1.0.0\"\n"
+    }
+    @fs.write_string_to_file(tmp + "/" + dir + "/moon.mod", content) catch {
+      _ => ()
+    }
+  }
+  let (rc_mid, out_mid) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--check-core-closure", "--repo-root", tmp,
+  ])
+  assert_eq(rc_mid, 1)
+  assert_true(out_mid.contains("Q14-11[unresolved-core-dependency]"))
+  assert_true(out_mid.contains("hoskinson/missing_mid"))
+  host_rm_rf(tmp)
+}

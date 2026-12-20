@@ -782,20 +782,48 @@ fn q14_cli_read_module_node(
   } else {
     repo_root + "/" + rel_dir
   }
-  let mod_path = abs_dir + "/moon.mod"
-  if !(@fs.is_file(mod_path) catch { _ => false }) {
+  if !(@fs.is_dir(abs_dir) catch { _ => false }) {
     return None
   }
-  let mod_txt = @fs.read_file_to_string(mod_path) catch { _ => "" }
+  let mod_dsl = abs_dir + "/moon.mod"
+  let mod_json = abs_dir + "/moon.mod.json"
+  let has_dsl = @fs.is_file(mod_dsl) catch { _ => false }
+  let has_json = @fs.is_file(mod_json) catch { _ => false }
+  if !has_dsl && !has_json {
+    return None
+  }
+  let mod_txt = if has_dsl {
+    @fs.read_file_to_string(mod_dsl) catch {
+      _ => ""
+    }
+  } else {
+    @fs.read_file_to_string(mod_json) catch {
+      _ => ""
+    }
+  }
   let work_txt = @fs.read_file_to_string(abs_dir + "/moon.work") catch {
     _ => ""
   }
   let pkg_txts : Array[String] = []
   collect_moon_pkg_files_in_module_rec(abs_dir, true, pkg_txts, 0)
-  let sum = @checker.parse_moon_mod_manifest(rel_dir, mod_txt)
+  let mname = if has_dsl {
+    @checker.parse_moon_mod_manifest(rel_dir, mod_txt).name
+  } else {
+    let parsed = @json.parse(mod_txt) catch {
+      _ => Json::null()
+    }
+    match parsed {
+      Object(obj) =>
+        match obj.get("name") {
+          Some(String(s)) => trim_str(s)
+          _ => ""
+        }
+      _ => ""
+    }
+  }
   Some({
     rel_dir,
-    module_name: sum.name,
+    module_name: mname,
     moon_mod_content: mod_txt,
     moon_work_content: work_txt,
     moon_pkg_contents: pkg_txts,
@@ -809,16 +837,12 @@ fn q14_cli_scan_workspace_nodes(
 ) -> Array[@checker.V1ModuleGraphNode] {
   let out : Array[@checker.V1ModuleGraphNode] = []
   let seen : Map[String, Bool] = Map([])
-  let add_dir = fn(rel_dir : String) {
-    if seen.contains(rel_dir) {
-      return
-    }
-    match q14_cli_read_module_node(repo_root, rel_dir) {
-      Some(n) => {
-        seen[rel_dir] = true
-        out.push(n)
-      }
-      None => ()
+  let queue : Array[String] = []
+  let enqueue = fn(rel_dir : String) {
+    let clean = trim_str(rel_dir)
+    if clean != "" && !seen.contains(clean) {
+      seen[clean] = true
+      queue.push(clean)
     }
   }
   let libs_dir = repo_root + "/libs"
@@ -826,12 +850,32 @@ fn q14_cli_scan_workspace_nodes(
   for name in lib_entries {
     let rel = "libs/" + name
     if (@fs.is_dir(repo_root + "/" + rel) catch { _ => false }) {
-      add_dir(rel)
+      enqueue(rel)
     }
   }
-  add_dir("vendor/moonbitlang_x")
+  enqueue("vendor/moonbitlang_x")
   for d in extra_dirs {
-    add_dir(d)
+    enqueue(d)
+  }
+  let mut head = 0
+  while head < queue.length() {
+    let rel_dir = queue[head]
+    head = head + 1
+    match q14_cli_read_module_node(repo_root, rel_dir) {
+      Some(n) => {
+        out.push(n)
+        for mem in @checker.parse_moon_work_members(n.moon_work_content) {
+          if mem == "" || mem == "." {
+            continue
+          }
+          let resolved = @checker.pkg_resolve_rel_dir(n.rel_dir, mem)
+          if resolved != "" && resolved != n.rel_dir {
+            enqueue(resolved)
+          }
+        }
+      }
+      None => ()
+    }
   }
   out
 }
@@ -1129,7 +1173,8 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
     } else if a == "--repo-root" && i + 1 < args.length() {
       repo_root = args[i + 1]
       i = i + 2
-    } else if a == "--core-dir" && i + 1 < args.length() {
+    } else if (a == "--core-dir" || a == "--extra-core-dir") &&
+      i + 1 < args.length() {
       core_dirs.push(args[i + 1])
       i = i + 2
     } else if a == "--target" && i + 1 < args.length() {
@@ -1191,10 +1236,14 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
 
   match mode {
     "core-closure" => {
-      let roots = if core_dirs.is_empty() {
-        @checker.default_v1_shipped_core_dirs()
-      } else {
-        core_dirs
+      // W4-03: ALWAYS retain all 10 mandatory shipped core roots; --core-dir /
+      // --extra-core-dir only ADD extra candidate directories, NEVER shrink.
+      let roots = @checker.default_v1_shipped_core_dirs()
+      for d in core_dirs {
+        let clean = trim_str(d)
+        if clean != "" && !roots.contains(clean) {
+          roots.push(clean)
+        }
       }
       let nodes = q14_cli_scan_workspace_nodes(repo_root, roots)
       let res = @checker.check_v1_core_zero_crypto_closure(roots, nodes)

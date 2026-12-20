@@ -152,23 +152,30 @@ pub fn q14_path_credit_admissible(
 }
 
 ///|
-/// Q14-11: Core zero-crypto transitive dependency closure admission kernel.
-/// Requires at least one checked core module and ZERO direct or transitive
-/// edges to any crypto or cardano package.
+/// Q14-11 (`W4-03`): Core zero-crypto transitive dependency closure admission kernel.
+/// Requires ALL 10 mandatory core roots (`checked_modules >= 10`), ZERO direct or
+/// transitive edges to any crypto or cardano package, AND ZERO unresolved,
+/// unreadable, or ambiguous dependencies.
 pub fn q14_core_closure_admissible(
   checked_modules : Int,
   crypto_edge_count : Int,
   cardano_edge_count : Int,
+  unresolved_dep_count : Int,
 ) -> Bool where {
-  proof_ensure: res => (q14_positive_count(checked_modules) || !res) &&
+  proof_ensure: res => (q14_min_core_roots(checked_modules) || !res) &&
     (q14_zero_violations(crypto_edge_count) || !res) &&
     (q14_zero_violations(cardano_edge_count) || !res) &&
-    (!(q14_positive_count(checked_modules) &&
+    (q14_zero_violations(unresolved_dep_count) || !res) &&
+    (!(q14_min_core_roots(checked_modules) &&
       q14_zero_violations(crypto_edge_count) &&
-      q14_zero_violations(cardano_edge_count)) ||
+      q14_zero_violations(cardano_edge_count) &&
+      q14_zero_violations(unresolved_dep_count)) ||
       res),
 } {
-  checked_modules > 0 && crypto_edge_count == 0 && cardano_edge_count == 0
+  checked_modules >= 10 &&
+  crypto_edge_count == 0 &&
+  cardano_edge_count == 0 &&
+  unresolved_dep_count == 0
 }
 
 ///|

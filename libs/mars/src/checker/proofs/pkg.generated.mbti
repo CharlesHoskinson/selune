@@ -116,7 +116,7 @@ pub fn q11_witness_required_for_item(Int32, Bool) -> Bool
 
 pub fn q14_clean_install_admissible(Bool, Bool, Bool, Int32) -> Bool
 
-pub fn q14_core_closure_admissible(Int32, Int32, Int32) -> Bool
+pub fn q14_core_closure_admissible(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn q14_crypto_pack_six_stages_admissible(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 

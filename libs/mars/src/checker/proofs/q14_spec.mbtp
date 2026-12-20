@@ -6,12 +6,6 @@
 /// `Q14-10`, `Q14-11`).
 
 ///|
-/// Positive minimum requirement set cardinality check (`Q14-01`, `Q14-03`, `Q14-04`).
-predicate q14_positive_count(n : Int) {
-  n > 0
-}
-
-///|
 /// Frozen Silverfire v1.0.0 canonical minimum requirement set cardinality
 /// (`V1_CANONICAL_MIN_REQ_SET_COUNT == 121`, `Q14-01`..`Q14-04`).
 predicate q14_canonical_min_set_count(n : Int) {
@@ -28,6 +22,12 @@ predicate q14_clean_tree(dirty_count : Int) {
 /// Non-negative error/violation count (`Q14-03`, `Q14-04`, `Q14-11`).
 predicate q14_zero_violations(n : Int) {
   n == 0
+}
+
+///|
+/// Minimum mandatory Silverfire v1.0.0 core root cardinality (`>= 10`, `Q14-11`, `W4-03`).
+predicate q14_min_core_roots(n : Int) {
+  n >= 10
 }
 
 ///|
