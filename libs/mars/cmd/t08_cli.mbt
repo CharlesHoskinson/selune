@@ -141,6 +141,315 @@ fn t08_compute_toolchain_digest(
 }
 
 ///|
+priv struct T08GitBoundLockSet {
+  toolchain_digest : String
+  core_lock_toml : String
+}
+
+///|
+fn t08_try_resolve_git_root(dir : String) -> String? {
+  let target = if dir == "" { "." } else { dir }
+  let (rc, out_b, _) = run_capture(
+    ["git", "-C", target, "rev-parse", "--show-toplevel"],
+    "",
+    [],
+  )
+  if rc != 0 {
+    return None
+  }
+  let root = host_realpath(trim_str(@utf8.decode_lossy(out_b)))
+  if root == "" {
+    None
+  } else {
+    Some(root)
+  }
+}
+
+///|
+fn t08_read_committed_git_blob(
+  repo_root : String,
+  rel_path : String,
+) -> Result[Bytes, String] {
+  let clean = trim_str(rel_path)
+  if clean == "" ||
+    clean.has_prefix("/") ||
+    clean == ".." ||
+    clean.has_prefix("../") ||
+    clean.contains("/../") ||
+    clean.has_suffix("/..") {
+    return Err("invalid repository-relative lock path '" + rel_path + "'")
+  }
+  let (ls_rc, ls_out, _) = run_capture(
+    ["git", "-C", repo_root, "ls-tree", "HEAD", "--", clean],
+    "",
+    [],
+  )
+  let ls_txt = trim_str(@utf8.decode_lossy(ls_out))
+  if ls_rc != 0 ||
+    ls_txt.contains("\n") ||
+    (!ls_txt.has_prefix("100644 blob ") && !ls_txt.has_prefix("100755 blob ")) {
+    return Err(
+      "HEAD:" +
+      clean +
+      " is not a committed regular file blob in '" +
+      repo_root +
+      "'",
+    )
+  }
+  let (blob_rc, blob_bytes, _) = run_capture(
+    ["git", "-C", repo_root, "cat-file", "blob", "HEAD:" + clean],
+    "",
+    [],
+  )
+  if blob_rc != 0 || blob_bytes.length() == 0 {
+    return Err("cannot read git blob HEAD:" + clean + " in '" + repo_root + "'")
+  }
+  Ok(blob_bytes)
+}
+
+///|
+/// SF90-07: Bind `toolchain.lock` (and any `--lane-lock` files) unconditionally
+/// to committed blobs in the verified Git tree (`HEAD:toolchain.lock` and
+/// `HEAD:<rel>`) before deriving `ToolchainDigest` or `moon_binary_sha256`.
+/// Fails closed with `<error_tag>[external-lock-mismatch]` if caller-supplied
+/// lock bytes differ from `HEAD`, if `HEAD:toolchain.lock` is missing, or if a
+/// lane lock lies outside or differs from `HEAD`.
+fn t08_load_git_bound_lock_set(
+  repo_root : String,
+  caller_lock_path : String,
+  lane_locks : Array[String],
+  error_tag : String,
+  target_lane? : String? = None,
+) -> Result[T08GitBoundLockSet, String] {
+  let abs_root = host_realpath(repo_root)
+  if abs_root == "" {
+    return Err(
+      error_tag +
+      "[external-lock-mismatch]: cannot resolve git repository root '" +
+      repo_root +
+      "'",
+    )
+  }
+  let committed_core_bytes = match
+    t08_read_committed_git_blob(abs_root, "toolchain.lock") {
+    Ok(b) => b
+    Err(e) =>
+      return Err(
+        error_tag +
+        "[external-lock-mismatch]: verified git tree '" +
+        abs_root +
+        "' lacks committed HEAD:toolchain.lock: " +
+        e,
+      )
+  }
+  let committed_core_sha = @ev.sha256_bytes_hex(committed_core_bytes)
+  if caller_lock_path != "" {
+    let caller_bytes = @fs.read_file_to_bytes(caller_lock_path) catch {
+      _ =>
+        return Err(
+          error_tag +
+          "[external-lock-mismatch]: cannot read --toolchain-lock '" +
+          caller_lock_path +
+          "'",
+        )
+    }
+    let caller_sha = @ev.sha256_bytes_hex(caller_bytes)
+    if caller_bytes != committed_core_bytes || caller_sha != committed_core_sha {
+      return Err(
+        error_tag +
+        "[external-lock-mismatch]: --toolchain-lock '" +
+        caller_lock_path +
+        "' (sha256=" +
+        caller_sha +
+        ") does not match committed HEAD:toolchain.lock (sha256=" +
+        committed_core_sha +
+        ") in verified git tree '" +
+        abs_root +
+        "'",
+      )
+    }
+  } else {
+    let wt_lock_path = abs_root + "/toolchain.lock"
+    if (@fs.is_file(wt_lock_path) catch { _ => false }) {
+      let wt_bytes = @fs.read_file_to_bytes(wt_lock_path) catch {
+        _ =>
+          return Err(
+            error_tag +
+            "[external-lock-mismatch]: cannot read working-tree '" +
+            wt_lock_path +
+            "'",
+          )
+      }
+      let wt_sha = @ev.sha256_bytes_hex(wt_bytes)
+      if wt_bytes != committed_core_bytes || wt_sha != committed_core_sha {
+        return Err(
+          error_tag +
+          "[external-lock-mismatch]: working-tree '" +
+          wt_lock_path +
+          "' (sha256=" +
+          wt_sha +
+          ") does not match committed HEAD:toolchain.lock (sha256=" +
+          committed_core_sha +
+          ") in verified git tree '" +
+          abs_root +
+          "'",
+        )
+      }
+    }
+  }
+  let core_lock_toml = @utf8.decode(committed_core_bytes) catch {
+    _ =>
+      return Err(
+        error_tag +
+        "[external-lock-mismatch]: committed HEAD:toolchain.lock in '" +
+        abs_root +
+        "' is not valid UTF-8",
+      )
+  }
+  let core_reg = try @tc.parse_core_lock_toml("toolchain.lock", core_lock_toml) catch {
+    e =>
+      return Err(
+        "error: Q05 ToolchainDigest resolution failed for HEAD:toolchain.lock: " +
+        @tc.format_lock_model_error(e),
+      )
+  }
+  let root_prefix = if abs_root.has_suffix("/") {
+    abs_root
+  } else {
+    abs_root + "/"
+  }
+  let parsed_lanes : Array[@tc.LaneLockFile] = []
+  for lp in lane_locks {
+    let caller_lane_bytes = @fs.read_file_to_bytes(lp) catch {
+      _ =>
+        return Err(
+          error_tag +
+          "[external-lock-mismatch]: cannot read --lane-lock '" +
+          lp +
+          "'",
+        )
+    }
+    let real_lp = host_realpath(lp)
+    if !real_lp.has_prefix(root_prefix) {
+      return Err(
+        error_tag +
+        "[external-lock-mismatch]: --lane-lock '" +
+        lp +
+        "' resolves outside verified git tree '" +
+        abs_root +
+        "'",
+      )
+    }
+    let rel_lane = real_lp[root_prefix.length():].to_owned()
+    let committed_lane_bytes = match
+      t08_read_committed_git_blob(abs_root, rel_lane) {
+      Ok(b) => b
+      Err(e) =>
+        return Err(
+          error_tag +
+          "[external-lock-mismatch]: --lane-lock '" +
+          lp +
+          "' is not a committed regular file in HEAD of '" +
+          abs_root +
+          "': " +
+          e,
+        )
+    }
+    let caller_lane_sha = @ev.sha256_bytes_hex(caller_lane_bytes)
+    let committed_lane_sha = @ev.sha256_bytes_hex(committed_lane_bytes)
+    if caller_lane_bytes != committed_lane_bytes ||
+      caller_lane_sha != committed_lane_sha {
+      return Err(
+        error_tag +
+        "[external-lock-mismatch]: --lane-lock '" +
+        lp +
+        "' (sha256=" +
+        caller_lane_sha +
+        ") does not match committed HEAD:" +
+        rel_lane +
+        " (sha256=" +
+        committed_lane_sha +
+        ") in verified git tree '" +
+        abs_root +
+        "'",
+      )
+    }
+    let lane_toml = @utf8.decode(committed_lane_bytes) catch {
+      _ =>
+        return Err(
+          error_tag +
+          "[external-lock-mismatch]: committed HEAD:" +
+          rel_lane +
+          " is not valid UTF-8",
+        )
+    }
+    let parsed_lane = try @tc.parse_lane_lock_toml(rel_lane, lane_toml) catch {
+      e =>
+        return Err(
+          "error: Q05 ToolchainDigest resolution failed for HEAD:" +
+          rel_lane +
+          ": " +
+          @tc.format_lock_model_error(e),
+        )
+    }
+    parsed_lanes.push(parsed_lane)
+  }
+  let res = try
+    @tc.resolve_lock_set_digest(core_reg, parsed_lanes, target_lane?)
+  catch {
+    e =>
+      return Err(
+        "error: Q05 ToolchainDigest resolution failed for verified git tree '" +
+        abs_root +
+        "': " +
+        @tc.format_lock_model_error(e),
+      )
+  }
+  Ok({ toolchain_digest: res.toolchain_digest, core_lock_toml })
+}
+
+///|
+fn t08_verify_frozen_builds_fail_output(
+  json_mode : Bool,
+  freeze_gate : Bool,
+  tc_digest : String,
+  expected_tree : String,
+  reason : String,
+) -> (Int32, String) {
+  let out = if json_mode {
+    let sb = StringBuilder(capacity=256)
+    sb.write_string("{\"ok\":false,\"verdict\":\"failed\",\"toolchain_digest\":")
+    write_json_str(sb, tc_digest)
+    sb.write_string(",\"tree_sha\":")
+    write_json_str(sb, expected_tree)
+    sb.write_string(
+      ",\"receipts_decoded\":0,\"accepted_packages\":[],\"missing_packages\":[]",
+    )
+    if freeze_gate {
+      sb.write_string(
+        ",\"silverfire_mt_verdict\":\"failed\",\"silverfire_mt_web_verdict\":\"failed\"",
+      )
+    }
+    sb.write_string(",\"reasons\":")
+    write_json_str_array(sb, [reason])
+    sb.write_char('}')
+    sb.to_string()
+  } else {
+    let lines : Array[String] = [
+      "verify-frozen-builds ok=false verdict=failed receipts=0",
+    ]
+    if freeze_gate {
+      lines.push(
+        "  freeze-gate: silverfire_mt=failed silverfire_mt_web=failed",
+      )
+    }
+    lines.push("  FAIL: " + reason)
+    join_sep(lines, "\n")
+  }
+  (1, out)
+}
+
+///|
 fn t08_find_toolchain_lock(start_dir : String) -> String? {
   let mut cur = host_realpath(start_dir)
   for _ in 0..<12 {
@@ -246,24 +555,21 @@ fn exec_frozen_build(args : Array[String]) -> (Int32, String) {
   let pkg_name = if summary.name != "" { summary.name } else { pkg_dir }
   let canonical_dir = t08_canonical_rel_dir_from_git(abs_pkg, pkg_dir)
 
-  let lock_path = if toolchain_lock != "" {
-    toolchain_lock
-  } else {
-    match t08_find_toolchain_lock(abs_pkg) {
-      Some(p) => p
-      None =>
-        return (
-          2, "error: toolchain.lock not found; pass --toolchain-lock <path>",
-        )
-    }
+  let pkg_git_root = match t08_try_resolve_git_root(abs_pkg) {
+    Some(r) => r
+    None =>
+      return (
+        2,
+        "error: --package '" + pkg_dir + "' is not inside a git repository",
+      )
   }
-  let lock_toml = @fs.read_file_to_string(lock_path) catch {
-    _ => return (2, "error: cannot read toolchain.lock '" + lock_path + "'")
+  let bound_lock = match
+    t08_load_git_bound_lock_set(pkg_git_root, toolchain_lock, lane_locks, "T08") {
+    Ok(b) => b
+    Err(e) => return (1, e)
   }
-  let tc_digest = match t08_compute_toolchain_digest(lock_path, lane_locks~) {
-    Ok(d) => d
-    Err(e) => return (2, e)
-  }
+  let lock_toml = bound_lock.core_lock_toml
+  let tc_digest = bound_lock.toolchain_digest
   // W2-10: Verify located moon binary SHA-256 against toolchain.lock BEFORE executing!
   let host_arch = t08_detect_host_arch()
   let pinned_moon_sha = match
@@ -492,6 +798,7 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
   let mut expected_tc_digest = ""
   let mut expected_moon_sha = ""
   let mut expected_tree = ""
+  let mut repo_root = "."
   let receipt_paths : Array[String] = []
   let required_pkgs : Array[String] = []
   let mut freeze_gate = false
@@ -504,6 +811,9 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--lane-lock" && i + 1 < args.length() {
       lane_locks.push(args[i + 1])
+      i = i + 2
+    } else if a == "--repo-root" && i + 1 < args.length() {
+      repo_root = args[i + 1]
       i = i + 2
     } else if a == "--toolchain-digest" && i + 1 < args.length() {
       expected_tc_digest = trim_str(args[i + 1])
@@ -537,43 +847,78 @@ fn exec_verify_frozen_builds(args : Array[String]) -> (Int32, String) {
       i = i + 2
     } else if a == "--help" || a == "-h" {
       return (
-        0, "Usage: mars1 verify-frozen-builds (--toolchain-lock <path> | --toolchain-digest <digest> --moon-sha256 <64-hex>) --tree <oid> --receipt <file.json>... [--require-package <name>]... [--freeze-gate] [--format json|text]",
+        0, "Usage: mars1 verify-frozen-builds [--repo-root <dir>] [--toolchain-lock <path>] [--lane-lock <path>]... [--toolchain-digest <digest> --moon-sha256 <64-hex>] --tree <oid> --receipt <file.json>... [--require-package <name>]... [--freeze-gate] [--format json|text]",
       )
     } else {
       return (2, "error: unknown flag '" + a + "' for verify-frozen-builds")
     }
   }
-  let mut pinned_moon_sha = expected_moon_sha
-  let tc_digest = if expected_tc_digest != "" {
-    expected_tc_digest
-  } else if toolchain_lock != "" {
-    let lock_toml = @fs.read_file_to_string(toolchain_lock) catch {
-      _ =>
-        return (
-          2, "error: cannot read toolchain.lock '" + toolchain_lock + "'",
-        )
-    }
-    if pinned_moon_sha == "" {
-      match
-        @checker.parse_pinned_moon_binary_sha256(
-          lock_toml,
-          arch=t08_detect_host_arch(),
-        ) {
-        Ok(h) => pinned_moon_sha = h
-        Err(e) => return (1, e)
-      }
-    }
-    match t08_compute_toolchain_digest(toolchain_lock, lane_locks~) {
-      Ok(d) => d
-      Err(e) => return (2, e)
-    }
-  } else {
-    return (
-      2, "error: verify-frozen-builds requires --toolchain-lock or --toolchain-digest",
-    )
-  }
   if expected_tree == "" {
     return (2, "error: verify-frozen-builds requires --tree <git-tree-oid>")
+  }
+  let (resolved_root, live_tree, _) = match
+    q07_cli_resolve_and_verify_git(repo_root, expected_tree, None, false) {
+    Ok(v) => v
+    Err(e) =>
+      return t08_verify_frozen_builds_fail_output(
+        json_mode,
+        freeze_gate,
+        "",
+        expected_tree,
+        "T08[git-binding-failed]: " + e,
+      )
+  }
+  let bound_lock = match
+    t08_load_git_bound_lock_set(
+      resolved_root, toolchain_lock, lane_locks, "T08",
+    ) {
+    Ok(b) => b
+    Err(e) =>
+      return t08_verify_frozen_builds_fail_output(
+        json_mode, freeze_gate, "", live_tree, e,
+      )
+  }
+  let tc_digest = bound_lock.toolchain_digest
+  if expected_tc_digest != "" && expected_tc_digest != tc_digest {
+    return t08_verify_frozen_builds_fail_output(
+      json_mode,
+      freeze_gate,
+      tc_digest,
+      live_tree,
+      "T08[external-lock-mismatch]: --toolchain-digest '" +
+      expected_tc_digest +
+      "' does not match committed HEAD:toolchain.lock digest '" +
+      tc_digest +
+      "' in verified git tree '" +
+      resolved_root +
+      "'",
+    )
+  }
+  let pinned_moon_sha = match
+    @checker.parse_pinned_moon_binary_sha256(
+      bound_lock.core_lock_toml,
+      arch=t08_detect_host_arch(),
+    ) {
+    Ok(h) => h
+    Err(e) =>
+      return t08_verify_frozen_builds_fail_output(
+        json_mode, freeze_gate, tc_digest, live_tree, e,
+      )
+  }
+  if expected_moon_sha != "" && expected_moon_sha != pinned_moon_sha {
+    return t08_verify_frozen_builds_fail_output(
+      json_mode,
+      freeze_gate,
+      tc_digest,
+      live_tree,
+      "T08[external-lock-mismatch]: --moon-sha256 '" +
+      expected_moon_sha +
+      "' does not match committed HEAD:toolchain.lock pin '" +
+      pinned_moon_sha +
+      "' in verified git tree '" +
+      resolved_root +
+      "'",
+    )
   }
   let receipts : Array[@checker.FrozenBuildReceipt] = []
   let decode_errors : Array[String] = []

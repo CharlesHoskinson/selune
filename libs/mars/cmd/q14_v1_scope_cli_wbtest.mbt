@@ -4477,5 +4477,329 @@ test "SF90-07 CLI: check-v1-freeze REJECTS frozen toolchain.lock (missing moon_b
   assert_true(out_pinned.contains("\"ok\":true"))
   assert_true(out_pinned.contains("\"verified_passed_count\":121"))
 
+  // --- C. SF90-07 r3: External pinned --toolchain-lock on unmodified repo_frozen (Astra's exact probe!) -> MUST EXIT 1! ---
+  let ext_dir = tmp + "/external_lock"
+  let ext_rcpt = tmp + "/rcpt_ext"
+  let ext_att = tmp + "/att_ext"
+  let repo_nolock = tmp + "/repo_nolock"
+  ignore(
+    run_capture(
+      ["mkdir", "-p", ext_dir, ext_rcpt, ext_att, repo_nolock],
+      ".",
+      [],
+    ),
+  )
+  let raw_frozen_lock = @fs.read_file_to_string(repo_frozen + "/toolchain.lock") catch {
+    _ => fail("read repo_frozen toolchain.lock")
+  }
+  let ext_pinned_toml = raw_frozen_lock.replace(
+    old="[moonbit]\n",
+    new="[moonbit]\nmoon_binary_sha256_linux_x86_64 = \"" +
+      moon_pin +
+      "\"\nmoon_binary_sha256_linux_aarch64 = \"" +
+      moon_pin +
+      "\"\n",
+  )
+  let ext_lock_path = ext_dir + "/toolchain.lock"
+  @fs.write_string_to_file(ext_lock_path, ext_pinned_toml) catch {
+    _ => fail("write external pinned lock")
+  }
+  let ext_tc = match t08_compute_toolchain_digest(ext_lock_path) {
+    Ok(d) => d
+    Err(e) => fail("external lock digest: " + e)
+  }
+  let ext_ro = @ev.issue_run_open_receipt(
+    issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
+    registry=issuers,
+    tree=f_tree,
+    toolchain_digest=ext_tc,
+    checker_digest=@ev.sha256_utf8_hex("mars1-sf90-07-ext"),
+    row="RUN-OPEN-SF90-07-EXT",
+    target="silverfire-v1.0.0",
+    claim="sf90-07-ext-probe",
+    budget="fixed-budget",
+    min_requirements_sha256=actual_sha,
+    limits=q14_cli_wb_limits(),
+    provenance=q14_cli_wb_prov("mars1"),
+  ).unwrap()
+  let ext_ro_bytes = ext_ro.to_canonical_bytes()
+  let ext_ro_env = @ev.sha256_bytes_hex(ext_ro_bytes)
+  let ext_ro_path = tmp + "/ro_ext.json"
+  @fs.write_bytes_to_file(ext_ro_path, ext_ro_bytes) catch { _ => () }
+  let (ext_mt_path, ext_web_path) = q14_cli_wb_write_t08_prereqs(
+    ext_dir, f_tree, ext_tc, moon_pin,
+  )
+  let ext_mt_bytes = @fs.read_file_to_bytes(ext_mt_path) catch {
+    _ => fail("read ext mt fbr")
+  }
+  let ext_web_bytes = @fs.read_file_to_bytes(ext_web_path) catch {
+    _ => fail("read ext web fbr")
+  }
+  let ext_mt_sha = @ev.sha256_bytes_hex(ext_mt_bytes)
+  let ext_web_sha = @ev.sha256_bytes_hex(ext_web_bytes)
+  @fs.write_bytes_to_file(ext_att + "/" + ext_mt_sha + ".bin", ext_mt_bytes) catch {
+    _ => ()
+  }
+  @fs.write_bytes_to_file(ext_att + "/" + ext_web_sha + ".bin", ext_web_bytes) catch {
+    _ => ()
+  }
+  let ext_tsv = StringBuilder(capacity=8192)
+  for id in ids {
+    let is_mt = id == "Q14-14"
+    let is_web = id == "Q14-15"
+    let reads : Array[@ev.ReadEntry] = if is_mt {
+      [
+        {
+          path: "libs/silverfire_mt/moon.mod",
+          sha256: @ev.sha256_utf8_hex("name = \"hoskinson/silverfire_mt\"\n"),
+        },
+      ]
+    } else if is_web {
+      [
+        {
+          path: "libs/silverfire_mt_web/moon.mod",
+          sha256: @ev.sha256_utf8_hex(
+            "name = \"hoskinson/silverfire_mt_web\"\n",
+          ),
+        },
+      ]
+    } else {
+      [
+        {
+          path: "spec/SILVERFIRE.mars",
+          sha256: @ev.sha256_utf8_hex("mars 1.0\nmodule Silverfire\n"),
+        },
+      ]
+    }
+    let atts : Array[@ev.AttachmentRef] = if is_mt {
+      [
+        {
+          name: "frozen_build_receipt",
+          media_type: "application/json",
+          sha256: ext_mt_sha,
+          byte_length: ext_mt_bytes.length(),
+        },
+      ]
+    } else if is_web {
+      [
+        {
+          name: "frozen_build_receipt",
+          media_type: "application/json",
+          sha256: ext_web_sha,
+          byte_length: ext_web_bytes.length(),
+        },
+      ]
+    } else {
+      []
+    }
+    let exts : Array[@ev.ExtensionSlot] = [
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ext_ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:" + id) },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          if is_mt {
+            "moon build --frozen libs/silverfire_mt"
+          } else if is_web {
+            "moon build --frozen libs/silverfire_mt_web"
+          } else {
+            "mars1 check " + id
+          },
+        ),
+      },
+    ]
+    if is_mt {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
+    } else if is_web {
+      exts.push({
+        key: "x-build.package",
+        value: @ev.ExtString("libs/silverfire_mt_web"),
+      })
+      exts.push({ key: "x-build.frozen", value: @ev.ExtBool(true) })
+      exts.push({
+        key: "x-build.moon-binary-sha256",
+        value: @ev.ExtString(moon_pin),
+      })
+    }
+    let prov = if is_mt {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt"],
+      }
+    } else if is_web {
+      {
+        ..q14_cli_wb_prov("moon"),
+        command: ["moon", "build", "--frozen", "libs/silverfire_mt_web"],
+      }
+    } else {
+      { ..q14_cli_wb_prov("mars1"), command: ["mars1", "check", id] }
+    }
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree=f_tree,
+      dirty_count=0,
+      row=id,
+      method_name=if is_mt || is_web { "frozen-build" } else { "check-v1" },
+      backend=if is_mt || is_web { "moon-build" } else { "mars1" },
+      checker_digest=@ev.sha256_utf8_hex("mars1-sf90-07-ext"),
+      toolchain_digest=ext_tc,
+      limits=q14_cli_wb_limits(),
+      reads~,
+      attachments=atts,
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance=prov,
+      extensions=exts,
+    ).unwrap()
+    let raw = r.to_canonical_bytes()
+    @fs.write_bytes_to_file(ext_rcpt + "/" + id + ".json", raw) catch {
+      _ => ()
+    }
+    ext_tsv.write_string(id + "\t" + @ev.sha256_bytes_hex(raw) + "\n")
+  }
+  let ext_tsv_path = tmp + "/ext_envs.tsv"
+  @fs.write_string_to_file(ext_tsv_path, ext_tsv.to_string()) catch {
+    _ => ()
+  }
+  // C1. check-v1-freeze with external pinned --toolchain-lock against unmodified repo_frozen -> EXIT 1, 0 credited!
+  let (rc_ext_freeze, out_ext_freeze) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set",
+    repo_frozen + "/spec/minimum-requirement-set.txt",
+    "--expected-min-set-sha256", actual_sha, "--run-open", ext_ro_path,
+    "--expected-run-open-envelope", ext_ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", ext_rcpt, "--expected-envelopes",
+    ext_tsv_path, "--attachments-dir", ext_att, "--toolchain-lock",
+    ext_lock_path, "--repo-root", repo_frozen, "--format", "json",
+  ])
+  assert_eq(rc_ext_freeze, 1)
+  assert_true(out_ext_freeze.contains("\"ok\":false"))
+  assert_true(out_ext_freeze.contains("\"verified_passed_count\":0"))
+  assert_true(out_ext_freeze.contains("Q14-14[external-lock-mismatch]"))
+
+  // C2. verify-frozen-builds with external pinned --toolchain-lock against unmodified repo_frozen -> EXIT 1, both verdicts failed!
+  let (rc_ext_t08, out_ext_t08) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--repo-root", repo_frozen,
+    "--toolchain-lock", ext_lock_path, "--tree", f_tree, "--receipt",
+    ext_mt_path, "--receipt", ext_web_path, "--freeze-gate", "--format", "json",
+  ])
+  assert_eq(rc_ext_t08, 1)
+  assert_true(out_ext_t08.contains("\"ok\":false"))
+  assert_true(out_ext_t08.contains("\"silverfire_mt_verdict\":\"failed\""))
+  assert_true(out_ext_t08.contains("\"silverfire_mt_web_verdict\":\"failed\""))
+  assert_true(out_ext_t08.contains("T08[external-lock-mismatch]"))
+
+  // C3. verify-frozen-builds with --toolchain-digest / --moon-sha256 override against unmodified repo_frozen -> EXIT 1!
+  let (rc_ext_t08_dig, out_ext_t08_dig) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--repo-root", repo_frozen,
+    "--toolchain-digest", ext_tc, "--moon-sha256", moon_pin, "--tree", f_tree,
+    "--receipt", ext_mt_path, "--receipt", ext_web_path, "--freeze-gate",
+    "--format", "json",
+  ])
+  assert_eq(rc_ext_t08_dig, 1)
+  assert_true(out_ext_t08_dig.contains("\"ok\":false"))
+  assert_true(out_ext_t08_dig.contains("T08[external-lock-mismatch]"))
+
+  // C4. verify-frozen-builds on pinned-in-tree scratch repo_pinned -> PASSES (exit 0)!
+  let (rc_pin_t08, out_pin_t08) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--repo-root", repo_pinned, "--tree",
+    p_tree, "--receipt", mt_fbr_path, "--receipt", web_fbr_path,
+    "--freeze-gate", "--format", "json",
+  ])
+  if rc_pin_t08 != 0 {
+    host_rm_rf(tmp)
+    fail("SF90-07 pinned-in-tree verify-frozen-builds failed: " + out_pin_t08)
+  }
+  assert_true(out_pin_t08.contains("\"ok\":true"))
+  assert_true(out_pin_t08.contains("\"silverfire_mt_verdict\":\"passed\""))
+  assert_true(out_pin_t08.contains("\"silverfire_mt_web_verdict\":\"passed\""))
+
+  // C5. External --lane-lock outside verified repo_pinned -> EXIT 1 with external-lock-mismatch!
+  let ext_lane_path = ext_dir + "/evil.lock"
+  @fs.write_string_to_file(
+    ext_lane_path, "[lane]\nname = \"evil\"\nreferenced_tools = [\"z3\"]\n",
+  ) catch {
+    _ => ()
+  }
+  let (rc_ext_lane, out_ext_lane) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set",
+    repo_pinned + "/spec/minimum-requirement-set.txt",
+    "--expected-min-set-sha256", actual_sha, "--run-open", p_ro_path,
+    "--expected-run-open-envelope", p_ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_pinned, "--expected-envelopes",
+    p_tsv_path, "--attachments-dir", att_pinned, "--lane-lock", ext_lane_path,
+    "--repo-root", repo_pinned, "--format", "json",
+  ])
+  assert_eq(rc_ext_lane, 1)
+  assert_true(out_ext_lane.contains("Q14-14[external-lock-mismatch]"))
+
+  // C6. Git repo with NO committed HEAD:toolchain.lock + external --toolchain-lock -> EXIT 1!
+  ignore(run_capture(["git", "init", "-q"], repo_nolock, []))
+  ignore(run_capture(["git", "config", "user.name", "Test"], repo_nolock, []))
+  ignore(
+    run_capture(
+      ["git", "config", "user.email", "test@example.com"], repo_nolock, [],
+    ),
+  )
+  @fs.write_string_to_file(repo_nolock + "/README.md", "no lock\n") catch {
+    _ => ()
+  }
+  ignore(run_capture(["git", "add", "README.md"], repo_nolock, []))
+  ignore(run_capture(["git", "commit", "-q", "-m", "init"], repo_nolock, []))
+  let (rc_nolock, out_nolock) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set",
+    repo_frozen + "/spec/minimum-requirement-set.txt",
+    "--expected-min-set-sha256", actual_sha, "--run-open", ext_ro_path,
+    "--expected-run-open-envelope", ext_ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", ext_rcpt, "--expected-envelopes",
+    ext_tsv_path, "--attachments-dir", ext_att, "--toolchain-lock",
+    ext_lock_path, "--repo-root", repo_nolock, "--format", "json",
+  ])
+  assert_eq(rc_nolock, 1)
+  assert_true(out_nolock.contains("Q14-14[external-lock-mismatch]"))
+
+  // C8. check-v1-scope with external pinned --toolchain-lock against unmodified repo_frozen -> EXIT 1!
+  let (rc_ext_scope, out_ext_scope) = exec_mars_inproc([
+    "mars1", "check-v1-scope", "--repo-root", repo_frozen, "--toolchain-lock",
+    ext_lock_path, "--check-noncrypto-stages", "--package",
+    repo_frozen + "/libs/silverfire_mt", "--run-open", ext_ro_path,
+    "--expected-run-open-envelope", ext_ro_env, "--trusted-issuer",
+    "coordinator:coord-v1", "--trusted-issuer", "backend:lane-v1", "--format",
+    "json",
+  ])
+  assert_eq(rc_ext_scope, 1)
+  assert_true(out_ext_scope.contains("\"ok\":false"))
+  assert_true(out_ext_scope.contains("Q14-14[external-lock-mismatch]"))
+
+  // C7. Uncommitted edit to working-tree repo_frozen/toolchain.lock (without --toolchain-lock) -> EXIT 1!
+  @fs.write_string_to_file(repo_frozen + "/toolchain.lock", ext_pinned_toml) catch {
+    _ => ()
+  }
+  let (rc_wt_tamper, out_wt_tamper) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set",
+    repo_frozen + "/spec/minimum-requirement-set.txt",
+    "--expected-min-set-sha256", actual_sha, "--run-open", ext_ro_path,
+    "--expected-run-open-envelope", ext_ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", ext_rcpt, "--expected-envelopes",
+    ext_tsv_path, "--attachments-dir", ext_att, "--repo-root", repo_frozen,
+    "--format", "json",
+  ])
+  assert_eq(rc_wt_tamper, 1)
+  assert_true(out_wt_tamper.contains("Q14-14[external-lock-mismatch]"))
+
   host_rm_rf(tmp)
 }

@@ -353,20 +353,32 @@ fn q14_cli_resolve_toolchain_digest(
   repo_root : String,
   lane_locks? : Array[String] = [],
 ) -> Result[String, String] {
-  let lock_path = if toolchain_lock_opt != "" {
-    toolchain_lock_opt
-  } else {
-    match t08_find_toolchain_lock(repo_root) {
-      Some(p) => p
-      None =>
-        return Err(
-          "cannot locate toolchain.lock from '" +
-          repo_root +
-          "' (pass --toolchain-lock <path>)",
-        )
+  match t08_try_resolve_git_root(repo_root) {
+    Some(git_root) =>
+      match
+        t08_load_git_bound_lock_set(
+          git_root, toolchain_lock_opt, lane_locks, "Q14-14",
+        ) {
+        Ok(bound) => Ok(bound.toolchain_digest)
+        Err(e) => Err(e)
+      }
+    None => {
+      let lock_path = if toolchain_lock_opt != "" {
+        toolchain_lock_opt
+      } else {
+        match t08_find_toolchain_lock(repo_root) {
+          Some(p) => p
+          None =>
+            return Err(
+              "cannot locate toolchain.lock from '" +
+              repo_root +
+              "' (pass --toolchain-lock <path>)",
+            )
+        }
+      }
+      t08_compute_toolchain_digest(lock_path, lane_locks~, repo_root~)
     }
   }
-  t08_compute_toolchain_digest(lock_path, lane_locks~, repo_root~)
 }
 
 ///|
@@ -577,45 +589,38 @@ fn exec_check_v1_freeze(args : Array[String]) -> (Int32, String) {
     Err(e) =>
       return (2, q07_cli_error_json("check-v1-freeze", "git-binding-failed", e))
   }
-  let resolved_lock_path = if toolchain_lock != "" {
-    toolchain_lock
-  } else {
-    match t08_find_toolchain_lock(resolved_root) {
-      Some(p) => p
-      None =>
-        return (
-          2,
-          q07_cli_error_json(
-            "check-v1-freeze",
-            "toolchain-lock-error",
-            "cannot locate toolchain.lock from '" +
-            resolved_root +
-            "' (pass --toolchain-lock <path>)",
-          ),
-        )
-    }
-  }
-  let tc_digest = match
-    t08_compute_toolchain_digest(
-      resolved_lock_path,
-      lane_locks~,
-      repo_root=resolved_root,
-    ) {
-    Ok(d) => d
-    Err(e) =>
-      return (2, q07_cli_error_json("check-v1-freeze", "toolchain-lock-error", e))
-  }
-  let lock_toml_raw = @fs.read_file_to_string(resolved_lock_path) catch {
-    _ =>
+  let bound_lock = match
+    t08_load_git_bound_lock_set(resolved_root, toolchain_lock, lane_locks, "Q14-14") {
+    Ok(b) => b
+    Err(e) => {
+      if e.contains("[external-lock-mismatch]") {
+        let out = if json_mode {
+          let sb = StringBuilder(capacity=384)
+          sb.write_string(
+            "{\"command\":\"check-v1-freeze\",\"ok\":false,\"release_eligible\":false,\"verdict\":\"failed\",\"error_code\":\"Q14-14[external-lock-mismatch]\",\"tree\":",
+          )
+          sb.write_string(@ev.json_string(live_tree))
+          sb.write_string(",\"dirty_count\":")
+          sb.write_string(live_dirty.to_string())
+          sb.write_string(
+            ",\"verified_passed_count\":0,\"missing_or_failed_ids\":[\"Q14-14\",\"Q14-15\"],\"reasons\":",
+          )
+          sb.write_string(@ev.json_string_array([e]))
+          sb.write_char('}')
+          sb.to_string()
+        } else {
+          "check-v1-freeze: verdict=failed verified=0/0\n  reason: " + e
+        }
+        return (1, out)
+      }
       return (
         2,
-        q07_cli_error_json(
-          "check-v1-freeze",
-          "toolchain-lock-error",
-          "cannot read toolchain.lock '" + resolved_lock_path + "'",
-        ),
+        q07_cli_error_json("check-v1-freeze", "toolchain-lock-error", e),
       )
+    }
   }
+  let tc_digest = bound_lock.toolchain_digest
+  let lock_toml_raw = bound_lock.core_lock_toml
   let (expected_moon_binary_sha256, moon_binary_pin_error) = match
     @checker.parse_pinned_moon_binary_sha256(
       lock_toml_raw,
@@ -1638,8 +1643,22 @@ fn exec_check_v1_scope(args : Array[String]) -> (Int32, String) {
           lane_locks~,
         ) {
         Ok(d) => d
-        Err(e) =>
-          return (2, q07_cli_error_json("check-v1-scope", "toolchain-lock-error", e))
+        Err(e) => {
+          if e.contains("[external-lock-mismatch]") {
+            return (
+              1,
+              q07_cli_error_json(
+                "check-v1-scope",
+                "Q14-14[external-lock-mismatch]",
+                e,
+              ),
+            )
+          }
+          return (
+            2,
+            q07_cli_error_json("check-v1-scope", "toolchain-lock-error", e),
+          )
+        }
       }
       let issuers = @ev.IssuerRegistry::new()
       for spec in trusted_issuers {

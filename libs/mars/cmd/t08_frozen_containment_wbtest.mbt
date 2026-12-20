@@ -48,7 +48,7 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
     }
   }
 
-  let tree_oid = match rm_resolve_git_tree_oid("../..") {
+  let real_tree_oid = match rm_resolve_git_tree_oid("../..") {
     Ok(t) => t
     Err(e) => {
       host_rm_rf(tmp)
@@ -56,7 +56,7 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
     }
   }
 
-  // W2-10 Negative control A: unpinned toolchain.lock (missing moon binary pin) -> REJECTED before running moon!
+  // W2-10 Negative control A: unpinned tracked toolchain.lock on real repo -> REJECTED before running moon!
   let (rc_unpin, out_unpin) = exec_mars_inproc([
     "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
     base_lock_path, "--format", "json",
@@ -64,19 +64,183 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   assert_true(rc_unpin != 0)
   assert_true(out_unpin.contains("W2-10"))
 
-  // W2-10 Negative control B: mismatched moon binary SHA-256 -> REJECTED before running moon!
-  let (rc_badpin, out_badpin) = exec_mars_inproc([
+  // SF90-07 r3 Negative control A2: external pinned --toolchain-lock against unmodified real repo -> MUST EXIT 1!
+  let (rc_ext_fb, out_ext_fb) = exec_mars_inproc([
     "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
-    bad_pin_lock_path, "--format", "json",
+    pinned_lock_path, "--format", "json",
+  ])
+  assert_eq(rc_ext_fb, 1)
+  assert_true(out_ext_fb.contains("T08[external-lock-mismatch]"))
+
+  // SF90-07 r3 Negative control A3: external pinned --toolchain-lock + matching receipts against unmodified real repo -> verify-frozen-builds MUST EXIT 1!
+  let ext_tc_dig = match t08_compute_toolchain_digest(pinned_lock_path) {
+    Ok(d) => d
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail(e)
+    }
+  }
+  let ext_lock_sha = @ev.sha256_utf8_hex(pinned_toml)
+  let ext_mt_rec = @checker.make_frozen_build_receipt(
+    @checker.CANONICAL_SILVERFIRE_MT_MOD,
+    @checker.CANONICAL_SILVERFIRE_MT_DIR,
+    real_tree_oid,
+    ext_tc_dig,
+    t08_read_moon_version(moon_exe, "../silverfire_mt"),
+    ["moon", "build", "--frozen", ".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+    ext_lock_sha,
+    ext_lock_sha,
+    0,
+    0,
+    @checker.Passed,
+    moon_binary_sha256=real_moon_sha,
+    built_targets=[".", "cmd/selune_mcw", "cmd/sfmt_bench"],
+  )
+  let ext_web_rec = @checker.make_frozen_build_receipt(
+    @checker.CANONICAL_SILVERFIRE_MT_WEB_MOD,
+    @checker.CANONICAL_SILVERFIRE_MT_WEB_DIR,
+    real_tree_oid,
+    ext_tc_dig,
+    t08_read_moon_version(moon_exe, "../silverfire_mt_web"),
+    ["moon", "build", "--frozen", "--target", "js", ".", "js_export"],
+    ext_lock_sha,
+    ext_lock_sha,
+    0,
+    0,
+    @checker.Passed,
+    moon_binary_sha256=real_moon_sha,
+    extra_command_argvs=[
+      ["moon", "build", "--frozen", "--target", "wasm-gc", "wasm_export"],
+    ],
+    built_targets=[".", "js_export", "wasm_export"],
+  )
+  let ext_mt_p = tmp + "/ext_real_mt.receipt.json"
+  let ext_web_p = tmp + "/ext_real_web.receipt.json"
+  @fs.write_string_to_file(
+    ext_mt_p,
+    @checker.encode_frozen_build_receipt_json(ext_mt_rec),
+  ) catch {
+    _ => fail("write ext_real_mt.receipt.json failed")
+  }
+  @fs.write_string_to_file(
+    ext_web_p,
+    @checker.encode_frozen_build_receipt_json(ext_web_rec),
+  ) catch {
+    _ => fail("write ext_real_web.receipt.json failed")
+  }
+  // Both with explicit --repo-root ../.. AND default cwd (inside real repo) MUST fail closed!
+  let (v_ext_rr_rc, v_ext_rr_out) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--repo-root", "../..", "--toolchain-lock",
+    pinned_lock_path, "--tree", real_tree_oid, "--receipt", ext_mt_p,
+    "--receipt", ext_web_p, "--freeze-gate", "--format", "json",
+  ])
+  assert_eq(v_ext_rr_rc, 1)
+  assert_true(v_ext_rr_out.contains("\"ok\":false"))
+  assert_true(v_ext_rr_out.contains("\"silverfire_mt_verdict\":\"failed\""))
+  assert_true(v_ext_rr_out.contains("\"silverfire_mt_web_verdict\":\"failed\""))
+  assert_true(v_ext_rr_out.contains("T08[external-lock-mismatch]"))
+
+  let (v_ext_cwd_rc, v_ext_cwd_out) = exec_mars_inproc([
+    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path,
+    "--tree", real_tree_oid, "--receipt", ext_mt_p, "--receipt", ext_web_p,
+    "--freeze-gate", "--format", "json",
+  ])
+  assert_eq(v_ext_cwd_rc, 1)
+  assert_true(v_ext_cwd_out.contains("\"ok\":false"))
+  assert_true(v_ext_cwd_out.contains("\"silverfire_mt_verdict\":\"failed\""))
+  assert_true(v_ext_cwd_out.contains("\"silverfire_mt_web_verdict\":\"failed\""))
+  assert_true(v_ext_cwd_out.contains("T08[external-lock-mismatch]"))
+
+  // Build isolated scratch Git fixture repo that tracks & commits its OWN pinned toolchain.lock in HEAD!
+  let bad_pin_repo = tmp + "/bad_pin_repo"
+  let pinned_repo = tmp + "/pinned_repo"
+  let fixture_tar = tmp + "/silverfire_mt_fixture.tar"
+  let _ = host_mkdir_p(bad_pin_repo)
+  let _ = host_mkdir_p(pinned_repo)
+  let (arc_rc, _, arc_err) = run_capture(
+    [
+      "git", "-C", "../..", "archive", "--format=tar", "-o", fixture_tar, "HEAD",
+      "vendor/moonbitlang_x", "libs/silverfire_mt", "libs/silverfire_mt_web",
+      "libs/crypto_types", "libs/crypto_core", "libs/crypto_proof_kernels",
+      "libs/crypto_codec", "libs/crypto_field", "libs/crypto_curve",
+      "libs/crypto_custody", "libs/protocol_vocab", "libs/crypto_ecdsa",
+    ],
+    "",
+    [],
+  )
+  if arc_rc != 0 {
+    host_rm_rf(tmp)
+    fail("git archive fixture failed: " + arc_err)
+  }
+  let (tar_rc, _, tar_err) = run_capture(
+    ["tar", "-xf", fixture_tar, "-C", pinned_repo],
+    "",
+    [],
+  )
+  if tar_rc != 0 {
+    host_rm_rf(tmp)
+    fail("tar extract fixture failed: " + tar_err)
+  }
+  let (tar_bad_rc, _, _) = run_capture(
+    ["tar", "-xf", fixture_tar, "-C", bad_pin_repo, "libs/silverfire_mt/moon.mod"],
+    "",
+    [],
+  )
+  if tar_bad_rc != 0 {
+    host_rm_rf(tmp)
+    fail("tar extract bad_pin_repo failed")
+  }
+  // Initialize bad_pin_repo with committed mismatched moon pin
+  @fs.write_string_to_file(bad_pin_repo + "/toolchain.lock", bad_pin_toml) catch {
+    _ => fail("write bad_pin_repo toolchain.lock failed")
+  }
+  ignore(run_capture(["git", "init", "-q"], bad_pin_repo, []))
+  ignore(run_capture(["git", "config", "user.name", "Test"], bad_pin_repo, []))
+  ignore(
+    run_capture(
+      ["git", "config", "user.email", "test@example.com"], bad_pin_repo, [],
+    ),
+  )
+  ignore(run_capture(["git", "add", "-A"], bad_pin_repo, []))
+  ignore(run_capture(["git", "commit", "-q", "-m", "bad pin"], bad_pin_repo, []))
+
+  // W2-10 Negative control B: committed mismatched moon binary SHA-256 -> REJECTED before running moon!
+  let (rc_badpin, out_badpin) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", bad_pin_repo + "/libs/silverfire_mt",
+    "--toolchain-lock", bad_pin_repo + "/toolchain.lock", "--format", "json",
   ])
   assert_true(rc_badpin != 0)
   assert_true(out_badpin.contains("SHA-256 mismatch"))
 
+  // Initialize pinned_repo with committed valid moon pin
+  let repo_pinned_lock = pinned_repo + "/toolchain.lock"
+  @fs.write_string_to_file(repo_pinned_lock, pinned_toml) catch {
+    _ => fail("write pinned_repo toolchain.lock failed")
+  }
+  ignore(run_capture(["git", "init", "-q"], pinned_repo, []))
+  ignore(run_capture(["git", "config", "user.name", "Test"], pinned_repo, []))
+  ignore(
+    run_capture(
+      ["git", "config", "user.email", "test@example.com"], pinned_repo, [],
+    ),
+  )
+  ignore(run_capture(["git", "add", "-A"], pinned_repo, []))
+  ignore(run_capture(["git", "commit", "-q", "-m", "pinned fixture"], pinned_repo, []))
+  let tree_oid = match rm_resolve_git_tree_oid(pinned_repo) {
+    Ok(t) => t
+    Err(e) => {
+      host_rm_rf(tmp)
+      fail("cannot resolve pinned_repo git tree OID: " + e)
+    }
+  }
+  let fx_mt_pkg = pinned_repo + "/libs/silverfire_mt"
+  let fx_web_pkg = pinned_repo + "/libs/silverfire_mt_web"
+
   // W2-10 Negative control C: spoofed explicit --tree OID -> REJECTED!
   let (rc_spoof, out_spoof) = exec_mars_inproc([
-    "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
-    pinned_lock_path, "--tree", "ffffffffffffffffffffffffffffffffffffffff", "--format",
-    "json",
+    "mars1", "frozen-build", "--package", fx_mt_pkg, "--toolchain-lock",
+    repo_pinned_lock, "--tree", "ffffffffffffffffffffffffffffffffffffffff",
+    "--format", "json",
   ])
   assert_true(rc_spoof != 0)
   assert_true(out_spoof.contains("does not match actual repository git tree OID"))
@@ -84,14 +248,14 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   let mt_rcpt = tmp + "/silverfire_mt.receipt.json"
   let web_rcpt = tmp + "/silverfire_mt_web.receipt.json"
 
-  // 1. Live `mars1 frozen-build` executing REAL `moon build --frozen` on `libs/silverfire_mt` & `libs/silverfire_mt_web`
+  // 1. Live `mars1 frozen-build` executing REAL `moon build --frozen` on pinned scratch repo's `libs/silverfire_mt` & `libs/silverfire_mt_web`
   let (rc_mt, out_mt) = exec_mars_inproc([
     "mars1",
     "frozen-build",
     "--package",
-    "../silverfire_mt",
+    fx_mt_pkg,
     "--toolchain-lock",
-    pinned_lock_path,
+    repo_pinned_lock,
     "--tree",
     tree_oid,
     "--target-dir",
@@ -115,9 +279,9 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
     "mars1",
     "frozen-build",
     "--package",
-    "../silverfire_mt_web",
+    fx_web_pkg,
     "--toolchain-lock",
-    pinned_lock_path,
+    repo_pinned_lock,
     "--tree",
     tree_oid,
     "--target-dir",
@@ -136,12 +300,14 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   assert_true(out_web.contains("\"--frozen\""))
   assert_true(out_web.contains("\"package_dir\":\"libs/silverfire_mt_web\""))
 
-  // 2. Live `mars1 verify-frozen-builds --freeze-gate` with BOTH distinct pinned receipts -> PASSES (Q14-12..15)
+  // 2. Live `mars1 verify-frozen-builds --repo-root <pinned_repo> --freeze-gate` with BOTH distinct pinned receipts -> PASSES (Q14-12..15)
   let (v_ok_rc, v_ok_out) = exec_mars_inproc([
     "mars1",
     "verify-frozen-builds",
+    "--repo-root",
+    pinned_repo,
     "--toolchain-lock",
-    pinned_lock_path,
+    repo_pinned_lock,
     "--tree",
     tree_oid,
     "--receipt",
@@ -168,8 +334,10 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   let (v_no_web_rc, v_no_web_out) = exec_mars_inproc([
     "mars1",
     "verify-frozen-builds",
+    "--repo-root",
+    pinned_repo,
     "--toolchain-lock",
-    pinned_lock_path,
+    repo_pinned_lock,
     "--tree",
     tree_oid,
     "--receipt",
@@ -185,8 +353,10 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   let (v_no_mt_rc, v_no_mt_out) = exec_mars_inproc([
     "mars1",
     "verify-frozen-builds",
+    "--repo-root",
+    pinned_repo,
     "--toolchain-lock",
-    pinned_lock_path,
+    repo_pinned_lock,
     "--tree",
     tree_oid,
     "--receipt",
@@ -199,7 +369,7 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   assert_true(v_no_mt_out.contains("\"silverfire_mt_verdict\":\"failed\""))
 
   // 5. W2-10 Negative control: single hybrid receipt claiming hoskinson/silverfire_mt in libs/silverfire_mt_web -> MUST REJECT!
-  let tc_dig = match t08_compute_toolchain_digest(pinned_lock_path) {
+  let tc_dig = match t08_compute_toolchain_digest(repo_pinned_lock) {
     Ok(d) => d
     Err(e) => {
       host_rm_rf(tmp)
@@ -212,7 +382,7 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
     "libs/silverfire_mt_web",
     tree_oid,
     tc_dig,
-    t08_read_moon_version(moon_exe, "../silverfire_mt"),
+    t08_read_moon_version(moon_exe, fx_mt_pkg),
     [moon_exe, "build", "--frozen", "--deny-warn"],
     lock_h,
     lock_h,
@@ -229,8 +399,9 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
     _ => fail("write hybrid receipt failed")
   }
   let (v_hyb_rc, v_hyb_out) = exec_mars_inproc([
-    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
-    tree_oid, "--receipt", hybrid_p, "--freeze-gate", "--format", "json",
+    "mars1", "verify-frozen-builds", "--repo-root", pinned_repo,
+    "--toolchain-lock", repo_pinned_lock, "--tree", tree_oid, "--receipt",
+    hybrid_p, "--freeze-gate", "--format", "json",
   ])
   assert_true(v_hyb_rc != 0)
   assert_true(v_hyb_out.contains("\"ok\":false"))
@@ -240,15 +411,15 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   // 5b. W2-10 r3 Negative control: narrowing --build-path . omits cmd/selune_mcw (silverfire_mt) and wasm_export/js_export (silverfire_mt_web) -> MUST fail freeze gate!
   let mt_partial_rcpt = tmp + "/silverfire_mt_partial.receipt.json"
   let (rc_mt_p, _) = exec_mars_inproc([
-    "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
-    pinned_lock_path, "--tree", tree_oid, "--build-path", ".", "--target-dir",
+    "mars1", "frozen-build", "--package", fx_mt_pkg, "--toolchain-lock",
+    repo_pinned_lock, "--tree", tree_oid, "--build-path", ".", "--target-dir",
     tmp + "/build-sfmt", "--output", mt_partial_rcpt, "--format", "json",
   ])
   assert_eq(rc_mt_p, 0)
   let (v_part_mt_rc, v_part_mt_out) = exec_mars_inproc([
-    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
-    tree_oid, "--receipt", mt_partial_rcpt, "--receipt", web_rcpt, "--freeze-gate",
-    "--format", "json",
+    "mars1", "verify-frozen-builds", "--repo-root", pinned_repo,
+    "--toolchain-lock", repo_pinned_lock, "--tree", tree_oid, "--receipt",
+    mt_partial_rcpt, "--receipt", web_rcpt, "--freeze-gate", "--format", "json",
   ])
   assert_true(v_part_mt_rc != 0)
   assert_true(v_part_mt_out.contains("missing-required-build-target"))
@@ -256,15 +427,15 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
 
   let web_partial_rcpt = tmp + "/silverfire_mt_web_partial.receipt.json"
   let (rc_web_p, _) = exec_mars_inproc([
-    "mars1", "frozen-build", "--package", "../silverfire_mt_web", "--toolchain-lock",
-    pinned_lock_path, "--tree", tree_oid, "--build-path", ".", "--target-dir",
+    "mars1", "frozen-build", "--package", fx_web_pkg, "--toolchain-lock",
+    repo_pinned_lock, "--tree", tree_oid, "--build-path", ".", "--target-dir",
     tmp + "/build-sfmt-web", "--output", web_partial_rcpt, "--format", "json",
   ])
   assert_eq(rc_web_p, 0)
   let (v_part_web_rc, v_part_web_out) = exec_mars_inproc([
-    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
-    tree_oid, "--receipt", mt_rcpt, "--receipt", web_partial_rcpt, "--freeze-gate",
-    "--format", "json",
+    "mars1", "verify-frozen-builds", "--repo-root", pinned_repo,
+    "--toolchain-lock", repo_pinned_lock, "--tree", tree_oid, "--receipt",
+    mt_rcpt, "--receipt", web_partial_rcpt, "--freeze-gate", "--format", "json",
   ])
   assert_true(v_part_web_rc != 0)
   assert_true(v_part_web_out.contains("missing-required-build-target"))
@@ -274,21 +445,22 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   // Also test silverfire_mt_web building ONLY wasm_export (omitting js_export) -> MUST fail!
   let web_wasm_only_rcpt = tmp + "/silverfire_mt_web_wasm_only.receipt.json"
   let (rc_web_wo, _) = exec_mars_inproc([
-    "mars1", "frozen-build", "--package", "../silverfire_mt_web", "--toolchain-lock",
-    pinned_lock_path, "--tree", tree_oid, "--target", "wasm-gc", "--target-dir",
+    "mars1", "frozen-build", "--package", fx_web_pkg, "--toolchain-lock",
+    repo_pinned_lock, "--tree", tree_oid, "--target", "wasm-gc", "--target-dir",
     tmp + "/build-sfmt-web", "--output", web_wasm_only_rcpt, "--format", "json",
   ])
   assert_eq(rc_web_wo, 0)
   let (v_wo_rc, v_wo_out) = exec_mars_inproc([
-    "mars1", "verify-frozen-builds", "--toolchain-lock", pinned_lock_path, "--tree",
-    tree_oid, "--receipt", mt_rcpt, "--receipt", web_wasm_only_rcpt, "--freeze-gate",
-    "--format", "json",
+    "mars1", "verify-frozen-builds", "--repo-root", pinned_repo,
+    "--toolchain-lock", repo_pinned_lock, "--tree", tree_oid, "--receipt",
+    mt_rcpt, "--receipt", web_wasm_only_rcpt, "--freeze-gate", "--format",
+    "json",
   ])
   assert_true(v_wo_rc != 0)
   assert_true(v_wo_out.contains("missing-required-build-target"))
   assert_true(v_wo_out.contains("js_export"))
-  // Note: temporary pinned_lock_path positive above is FIXTURE evidence only; the frozen repo toolchain.lock
-  // lacks moon_binary_sha256_<arch> and is rejected fail-closed in Negative control A above.
+  // Note: pinned_repo positive above is FIXTURE evidence on an isolated scratch Git repo tracking its own pinned toolchain.lock in HEAD;
+  // the real frozen repo toolchain.lock lacks moon_binary_sha256_<arch> and rejects both unpinned and external-lock attempts in Negative controls A/A2/A3 above.
 
   // 6. Negative control Q14-12: tamper receipt JSON bytes -> MUST FAIL closed
   let raw_mt = @fs.read_file_to_string(mt_rcpt) catch { _ => "" }
@@ -302,8 +474,10 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   let (v_tamp_rc, v_tamp_out) = exec_mars_inproc([
     "mars1",
     "verify-frozen-builds",
+    "--repo-root",
+    pinned_repo,
     "--toolchain-lock",
-    pinned_lock_path,
+    repo_pinned_lock,
     "--tree",
     tree_oid,
     "--receipt",
