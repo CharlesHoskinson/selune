@@ -2314,6 +2314,79 @@ test "W4-02 fu CLI: reject Q01-01 cross-row command Q01-02 and Q14-14 libs/silve
   assert_eq(rc_trav, 1)
   assert_true(out_trav.contains("Q14-14[missing-silverfire-mt-frozen-receipt]"))
   assert_true(out_trav.contains("\"verified_passed_count\":120"))
+
+  // Astra W4-02 fu2 exact probe: --target-dir libs/silverfire_mt examples/silverfire-noncrypto
+  let bad_tdir = @ev.ReceiptV2::create(
+    kind=@ev.Evidence,
+    result=@ev.Passed,
+    evidence_level=@ev.L1,
+    tree~,
+    dirty_count=0,
+    row="Q14-14",
+    method_name="frozen-build",
+    backend="moon-build",
+    checker_digest=@ev.sha256_utf8_hex("mars1-cli"),
+    toolchain_digest=tc_dig,
+    limits=q14_cli_wb_limits(),
+    reads=[
+      {
+        path: "libs/silverfire_mt/moon.mod",
+        sha256: @ev.sha256_utf8_hex("name = \"hoskinson/silverfire_mt\"\n"),
+      },
+    ],
+    attachments=[],
+    per_goal_axioms=[],
+    named_assumptions=[],
+    issuer={ id: "lane-v1", role: @ev.BackendLane },
+    provenance={
+      ..q14_cli_wb_prov("moon"),
+      command: [
+        "moon", "build", "--frozen", "--target-dir", "libs/silverfire_mt",
+        "examples/silverfire-noncrypto",
+      ],
+    },
+    extensions=[
+      { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+      { key: "x-v1.check-subject", value: @ev.ExtString("requirement:Q14-14") },
+      {
+        key: "x-v1.check-command",
+        value: @ev.ExtString(
+          "moon build --frozen --target-dir libs/silverfire_mt examples/silverfire-noncrypto",
+        ),
+      },
+      { key: "x-build.package", value: @ev.ExtString("libs/silverfire_mt") },
+      { key: "x-build.frozen", value: @ev.ExtBool(true) },
+    ],
+  ).unwrap()
+  let bad_tdir_raw = bad_tdir.to_canonical_bytes()
+  let bad_tdir_env = @ev.sha256_bytes_hex(bad_tdir_raw)
+  let rcpt_dir_3 = tmp + "/receipts_tdir"
+  ignore(run_capture(["cp", "-r", rcpt_dir, rcpt_dir_3], ".", []))
+  @fs.write_bytes_to_file(rcpt_dir_3 + "/Q14-14.json", bad_tdir_raw) catch {
+    _ => ()
+  }
+  let tsv_3 = StringBuilder(capacity=8192)
+  for id in ids {
+    let e = if id == "Q14-14" {
+      bad_tdir_env
+    } else {
+      base_envs.get(id).unwrap()
+    }
+    tsv_3.write_string(id + "\t" + e + "\n")
+  }
+  let tsv_3_path = tmp + "/tsv_tdir.tsv"
+  @fs.write_string_to_file(tsv_3_path, tsv_3.to_string()) catch { _ => () }
+  let (rc_tdir, out_tdir) = exec_mars_inproc([
+    "mars1", "check-v1-freeze", "--min-req-set", min_set_path,
+    "--expected-min-set-sha256", actual_sha, "--run-open", ro_path,
+    "--expected-run-open-envelope", ro_env, "--plan", plan_path,
+    "--trusted-issuer", "coordinator:coord-v1", "--trusted-issuer",
+    "backend:lane-v1", "--receipt-dir", rcpt_dir_3, "--expected-envelopes",
+    tsv_3_path, "--repo-root", repo_dir,
+  ])
+  assert_eq(rc_tdir, 1)
+  assert_true(out_tdir.contains("Q14-14[missing-silverfire-mt-frozen-receipt]"))
+  assert_true(out_tdir.contains("\"verified_passed_count\":120"))
   host_rm_rf(tmp)
 }
 

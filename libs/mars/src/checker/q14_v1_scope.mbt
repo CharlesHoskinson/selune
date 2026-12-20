@@ -272,36 +272,6 @@ fn q14_has_windows_drive_prefix(s : String) -> Bool {
 }
 
 ///|
-fn q14_resolve_rel_path_lenient(raw : String) -> String? {
-  let s = raw.trim().to_owned()
-  if s == "" ||
-    s.contains("\\") ||
-    s.has_prefix("/") ||
-    q14_has_windows_drive_prefix(s) {
-    return None
-  }
-  let segs : Array[String] = []
-  for part_v in s.split("/") {
-    let part = part_v.to_owned()
-    if part == "" || part == "." {
-      continue
-    }
-    if part == ".." {
-      if segs.is_empty() {
-        return None
-      }
-      ignore(segs.pop())
-    } else {
-      segs.push(part)
-    }
-  }
-  if segs.is_empty() {
-    return None
-  }
-  Some(segs.join("/"))
-}
-
-///|
 fn q14_normalize_rel_path(raw : String) -> String? {
   let s = raw.trim().to_owned()
   if s == "" ||
@@ -411,61 +381,216 @@ fn q14_tokens_target_row_id(
 }
 
 ///|
-fn q14_tokens_have_conflicting_lib_pkg(
-  tokens : Array[String],
-  expected_pkg : String,
-) -> Bool {
-  let exp_norm = match q14_normalize_rel_path(expected_pkg) {
-    Some(p) => p
-    None => return true
+fn q14_expected_moon_package_name(expected_pkg : String) -> String? {
+  match expected_pkg {
+    "libs/silverfire_mt" => Some("hoskinson/silverfire_mt")
+    "libs/silverfire_mt_web" => Some("hoskinson/silverfire_mt_web")
+    _ => None
   }
-  for i in 1..<tokens.length() {
-    let tok = tokens[i]
-    if q14_token_has_raw_traversal_or_backslash(tok) {
-      return true
-    }
-    let cand = q14_extract_token_path_candidate(tok)
-    if cand == "" {
-      continue
-    }
-    if cand.has_prefix("/") || q14_has_windows_drive_prefix(cand) {
-      return true
-    }
-    if cand.contains("/") || cand == "libs" {
-      match q14_resolve_rel_path_lenient(cand) {
-        None => return true
-        Some(resolved) =>
-          if resolved.has_prefix("libs/") &&
-            resolved != exp_norm &&
-            !resolved.has_prefix(exp_norm + "/") {
-            return true
-          }
-      }
-    }
-  }
-  false
 }
 
 ///|
-fn q14_tokens_target_lib_pkg(
+fn q14_is_allowed_moon_target(val : String) -> Bool {
+  val == "native" ||
+  val == "wasm" ||
+  val == "wasm-gc" ||
+  val == "js" ||
+  val == "llvm" ||
+  val == "all"
+}
+
+///|
+fn q14_is_positive_decimal_int(raw : String) -> Bool {
+  let chars = raw.to_array()
+  if chars.is_empty() || chars.length() > 9 {
+    return false
+  }
+  if chars[0] < '1' || chars[0] > '9' {
+    return false
+  }
+  for i in 1..<chars.length() {
+    if !q14_is_ascii_digit(chars[i]) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn q14_is_safe_non_input_option_val(
+  val : String,
+  allow_leading_dash : Bool,
+) -> Bool {
+  if val == "" ||
+    q14_has_raw_traversal_or_backslash(val) ||
+    q14_has_windows_drive_prefix(val) {
+    return false
+  }
+  if !allow_leading_dash && val.has_prefix("-") {
+    return false
+  }
+  true
+}
+
+///|
+fn q14_path_targets_libs_dir(val : String) -> Bool {
+  if val == "libs" ||
+    val.has_prefix("libs/") ||
+    val.contains("/libs/") ||
+    val.has_suffix("/libs") {
+    return true
+  }
+  match q14_normalize_rel_path(val) {
+    Some(norm) => norm == "libs" || norm.has_prefix("libs/")
+    None => false
+  }
+}
+
+///|
+fn q14_split_flag_eq(tok : String) -> (String, String?) {
+  let chars = tok.to_array()
+  for i in 0..<chars.length() {
+    if chars[i] == '=' {
+      let k = StringBuilder(capacity=i)
+      for a in 0..<i {
+        k.write_char(chars[a])
+      }
+      let v = StringBuilder(capacity=chars.length() - i - 1)
+      for b in (i + 1)..<chars.length() {
+        v.write_char(chars[b])
+      }
+      return (k.to_string(), Some(v.to_string()))
+    }
+  }
+  (tok, None)
+}
+
+///|
+/// Strict allow-list `moon build` CLI parser (`W4-02` fu2):
+/// Parses `tokens[2..]` separating zero-arg boolean flags, option-with-operand
+/// flags (both `--flag val` and `--flag=val`), and positional operands.
+/// Rejects ANY unknown flag, missing operand, path traversal, non-libs
+/// positional operand, or command lacking an effective build input targeting
+/// `expected_pkg` (never crediting `--target-dir` or other non-input options).
+fn q14_parse_moon_build_argv_strict(
   tokens : Array[String],
   expected_pkg : String,
 ) -> Bool {
   let exp_norm = match q14_normalize_rel_path(expected_pkg) {
-    Some(p) => p
-    None => return false
+    Some(p) if p.has_prefix("libs/") => p
+    _ => return false
   }
-  for i in 1..<tokens.length() {
-    let cand = q14_extract_token_path_candidate(tokens[i])
-    match q14_normalize_rel_path(cand) {
-      Some(norm) =>
-        if norm == exp_norm || norm.has_prefix(exp_norm + "/") {
-          return true
+  if tokens.length() < 3 ||
+    q14_basename(tokens[0]) != "moon" ||
+    tokens[1] != "build" {
+    return false
+  }
+  let mut saw_frozen = false
+  let mut has_valid_build_input = false
+  let mut i = 2
+  while i < tokens.length() {
+    let tok = tokens[i]
+    if tok == "" || q14_token_has_raw_traversal_or_backslash(tok) {
+      return false
+    }
+    if tok.has_prefix("-") {
+      let (flag, eq_val) = q14_split_flag_eq(tok)
+      if flag == "--frozen" ||
+        flag == "--deny-warn" ||
+        flag == "--release" ||
+        flag == "--debug" ||
+        flag == "--quiet" ||
+        flag == "--verbose" {
+        if eq_val is Some(_) {
+          return false
         }
-      None => ()
+        if flag == "--frozen" {
+          saw_frozen = true
+        }
+        i = i + 1
+        continue
+      }
+      let is_known_opt = flag == "--target" ||
+        flag == "--target-dir" ||
+        flag == "--output-json" ||
+        flag == "--warn-list" ||
+        flag == "--jobs" ||
+        flag == "-j" ||
+        flag == "--profile" ||
+        flag == "--directory" ||
+        flag == "-C" ||
+        flag == "--manifest-path" ||
+        flag == "--package" ||
+        flag == "-p"
+      if !is_known_opt {
+        return false
+      }
+      let (opt_val, next_i) = match eq_val {
+        Some(v) => (v, i + 1)
+        None =>
+          if i + 1 < tokens.length() {
+            (tokens[i + 1], i + 2)
+          } else {
+            return false
+          }
+      }
+      if opt_val == "" || q14_has_raw_traversal_or_backslash(opt_val) {
+        return false
+      }
+      if flag == "--target" {
+        if !q14_is_allowed_moon_target(opt_val) {
+          return false
+        }
+      } else if flag == "--target-dir" || flag == "--output-json" {
+        if !q14_is_safe_non_input_option_val(opt_val, false) ||
+          q14_path_targets_libs_dir(opt_val) {
+          return false
+        }
+      } else if flag == "--warn-list" {
+        if !q14_is_safe_non_input_option_val(opt_val, true) ||
+          opt_val.contains("/") {
+          return false
+        }
+      } else if flag == "--jobs" || flag == "-j" {
+        if !q14_is_positive_decimal_int(opt_val) {
+          return false
+        }
+      } else if flag == "--profile" {
+        if !q14_is_safe_non_input_option_val(opt_val, false) ||
+          opt_val.contains("/") {
+          return false
+        }
+      } else if flag == "--directory" || flag == "-C" {
+        match q14_normalize_rel_path(opt_val) {
+          Some(norm) if norm == exp_norm => has_valid_build_input = true
+          _ => return false
+        }
+      } else if flag == "--manifest-path" {
+        match q14_normalize_rel_path(opt_val) {
+          Some(norm) if norm == exp_norm + "/moon.mod" =>
+            has_valid_build_input = true
+          _ => return false
+        }
+      } else if flag == "--package" || flag == "-p" {
+        match q14_expected_moon_package_name(exp_norm) {
+          Some(exp_pkg_name) if opt_val == exp_pkg_name => ()
+          _ => return false
+        }
+      } else {
+        return false
+      }
+      i = next_i
+    } else {
+      match q14_normalize_rel_path(tok) {
+        Some(norm) if norm.has_prefix("libs/") &&
+          (norm == exp_norm || norm.has_prefix(exp_norm + "/")) =>
+          has_valid_build_input = true
+        _ => return false
+      }
+      i = i + 1
     }
   }
-  false
+  saw_frozen && has_valid_build_input
 }
 
 ///|
@@ -478,39 +603,20 @@ fn q14_frozen_build_command_valid(
   pkg_ext : String?,
   frozen_ext : String?,
 ) -> Bool {
-  if cmd_tokens.length() < 3 {
-    return false
-  }
-  if q14_has_version_or_help_token(cmd_tokens) ||
-    q14_has_version_or_help_token(check_tokens) {
-    return false
-  }
-  if q14_tokens_have_path_traversal(cmd_tokens) ||
-    q14_tokens_have_path_traversal(check_tokens) {
-    return false
-  }
-  if q14_basename(tool) != "moon" ||
-    q14_basename(cmd_tokens[0]) != "moon" ||
-    cmd_tokens[1] != "build" {
-    return false
-  }
-  if !cmd_tokens.iter().any(fn(t) { t == "--frozen" }) ||
-    !check_tokens.iter().any(fn(t) { t == "--frozen" }) {
+  if q14_basename(tool) != "moon" {
     return false
   }
   if !q14_command_matches_check_command(cmd_tokens, check_tokens, tool) {
     return false
   }
-  if q14_tokens_have_conflicting_lib_pkg(cmd_tokens, expected_pkg) ||
-    q14_tokens_have_conflicting_lib_pkg(check_tokens, expected_pkg) {
+  if !q14_parse_moon_build_argv_strict(cmd_tokens, expected_pkg) ||
+    !q14_parse_moon_build_argv_strict(check_tokens, expected_pkg) {
     return false
   }
-  let pkg_in_cmd = q14_tokens_target_lib_pkg(cmd_tokens, expected_pkg)
-  let pkg_in_check = q14_tokens_target_lib_pkg(check_tokens, expected_pkg)
   let mod_ok = q14_reads_contain_path(reads, expected_pkg + "/moon.mod")
   let pkg_ext_ok = pkg_ext == Some(expected_pkg)
   let frz_ext_ok = frozen_ext == Some("true")
-  pkg_ext_ok && frz_ext_ok && mod_ok && pkg_in_cmd && pkg_in_check
+  pkg_ext_ok && frz_ext_ok && mod_ok
 }
 
 ///|

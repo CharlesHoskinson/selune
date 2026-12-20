@@ -3420,3 +3420,272 @@ test "W4-04 fu: reject Stage 5 row STAGE-EV-stage-2, unrelated.ec command, forei
     .any(fn(r) { r.contains("Q14-07[stage-evidence-input-mismatch]") }),
   )
 }
+
+///|
+test "W4-02 fu2: strict allow-list moon build parser rejects output-dir spoof, non-libs positional, unknown flags, and requires approved build input" {
+  let (min_ids, raw_set, set_sha) = q14_wb_make_min_set_121()
+  let (issuers, gv, att) = q14_wb_make_verifier()
+  let tree = q14_wb_tree40("a")
+  let tc_dig = "tc:sha256:" + q14_wb_sha64("toolchain-w402-fu2")
+  let (ro_raw, ro_env, _) = q14_wb_make_run_open(issuers, tree, tc_dig, set_sha)
+  let rs = @ev.ReadStore::new()
+  let mt_rd = rs.store_utf8(
+    path="libs/silverfire_mt/moon.mod",
+    "name = \"hoskinson/silverfire_mt\"\n",
+  )
+  let mt_web_rd = rs.store_utf8(
+    path="libs/silverfire_mt_web/moon.mod",
+    "name = \"hoskinson/silverfire_mt_web\"\n",
+  )
+  let base_subs : Array[V1RequirementReceiptSubmission] = []
+  for id in min_ids {
+    let (raw, env, _) = q14_wb_make_evidence_receipt(
+      id,
+      tree,
+      0,
+      tc_dig,
+      @ev.Passed,
+      run_open_env=ro_env,
+      read_store=Some(rs),
+    )
+    base_subs.push({
+      expected_req_id: id,
+      receipt_bytes: raw,
+      expected_envelope_sha256: env,
+      path_id: "active-lane",
+      disabled: false,
+      stubbed: false,
+      omitted_from_active: false,
+    })
+  }
+
+  let run_with_build_cmd = fn(
+    target_row : String,
+    pkg_dir : String,
+    pkg_rd : @ev.ReadEntry,
+    cmd_argv : Array[String],
+    check_cmd : String,
+  ) -> V1FreezeGateResult {
+    let r = @ev.ReceiptV2::create(
+      kind=@ev.Evidence,
+      result=@ev.Passed,
+      evidence_level=@ev.L1,
+      tree~,
+      dirty_count=0,
+      row=target_row,
+      method_name="frozen-build",
+      backend="moon-build",
+      checker_digest=q14_wb_sha64("mars1-checker"),
+      toolchain_digest=tc_dig,
+      limits=q14_wb_limits(),
+      reads=[pkg_rd],
+      attachments=[],
+      per_goal_axioms=[],
+      named_assumptions=[],
+      issuer={ id: "lane-v1", role: @ev.BackendLane },
+      provenance={ ..q14_wb_prov("moon"), command: cmd_argv },
+      extensions=[
+        { key: "x-v1.run-open-envelope", value: @ev.ExtString(ro_env) },
+        {
+          key: "x-v1.check-subject",
+          value: @ev.ExtString("requirement:" + target_row),
+        },
+        { key: "x-v1.check-command", value: @ev.ExtString(check_cmd) },
+        { key: "x-build.package", value: @ev.ExtString(pkg_dir) },
+        { key: "x-build.frozen", value: @ev.ExtBool(true) },
+      ],
+    ).unwrap()
+    let raw = r.to_canonical_bytes()
+    let env = @ev.sha256_bytes_hex(raw)
+    let subs = base_subs.map(fn(s) {
+      if s.expected_req_id == target_row {
+        { ..s, receipt_bytes: raw, expected_envelope_sha256: env }
+      } else {
+        s
+      }
+    })
+    evaluate_v1_freeze_gate(
+      Some(raw_set),
+      Some(ro_raw),
+      ro_env,
+      set_sha,
+      min_ids,
+      subs,
+      tree,
+      0,
+      tc_dig,
+      gv,
+      att,
+      read_store=Some(rs),
+    )
+  }
+
+  // Negative probes on Q14-14 (starting with Astra's exact output-directory probe)
+  let bad_mt_cmds : Array[(Array[String], String)] = [
+    (
+      [
+        "moon", "build", "--frozen", "--target-dir", "libs/silverfire_mt",
+        "examples/silverfire-noncrypto",
+      ],
+      "moon build --frozen --target-dir libs/silverfire_mt examples/silverfire-noncrypto",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "--target-dir=libs/silverfire_mt",
+        "examples/silverfire-noncrypto",
+      ],
+      "moon build --frozen --target-dir=libs/silverfire_mt examples/silverfire-noncrypto",
+    ),
+    (
+      ["moon", "build", "--frozen", "--target-dir", "libs/silverfire_mt"],
+      "moon build --frozen --target-dir libs/silverfire_mt",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "libs/silverfire_mt",
+        "examples/silverfire-noncrypto",
+      ],
+      "moon build --frozen libs/silverfire_mt examples/silverfire-noncrypto",
+    ),
+    (
+      ["moon", "build", "--frozen", "--target-dir", "_build/out"],
+      "moon build --frozen --target-dir _build/out",
+    ),
+    (
+      ["moon", "build", "--frozen", "--dry-run", "libs/silverfire_mt"],
+      "moon build --frozen --dry-run libs/silverfire_mt",
+    ),
+    (
+      ["moon", "build", "--frozen", "libs/silverfire_mt", "--target-dir"],
+      "moon build --frozen libs/silverfire_mt --target-dir",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "-p", "hoskinson/silverfire_mt_web",
+        "libs/silverfire_mt",
+      ],
+      "moon build --frozen -p hoskinson/silverfire_mt_web libs/silverfire_mt",
+    ),
+    (
+      ["moon", "build", "--frozen", "-C", "libs/silverfire_mt_web"],
+      "moon build --frozen -C libs/silverfire_mt_web",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "--manifest-path",
+        "libs/silverfire_mt_web/moon.mod",
+      ],
+      "moon build --frozen --manifest-path libs/silverfire_mt_web/moon.mod",
+    ),
+    (
+      ["moon", "build", "--frozen", "-p", "hoskinson/silverfire_mt"],
+      "moon build --frozen -p hoskinson/silverfire_mt",
+    ),
+  ]
+  for pair in bad_mt_cmds {
+    let (argv, chk) = pair
+    let res = run_with_build_cmd(
+      "Q14-14", "libs/silverfire_mt", mt_rd, argv, chk,
+    )
+    assert_false(res.ok)
+    assert_eq(res.verified_passed_ids.length(), 120)
+    assert_true(
+      res.reasons
+      .iter()
+      .any(fn(r) { r.contains("Q14-14[missing-silverfire-mt-frozen-receipt]") }),
+    )
+  }
+
+  // Symmetric negative probes on Q14-15 (libs/silverfire_mt_web)
+  let bad_web_cmds : Array[(Array[String], String)] = [
+    (
+      [
+        "moon", "build", "--frozen", "--target-dir", "libs/silverfire_mt_web",
+        "examples/silverfire-noncrypto",
+      ],
+      "moon build --frozen --target-dir libs/silverfire_mt_web examples/silverfire-noncrypto",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "--target-dir=libs/silverfire_mt_web",
+        "examples/silverfire-noncrypto",
+      ],
+      "moon build --frozen --target-dir=libs/silverfire_mt_web examples/silverfire-noncrypto",
+    ),
+    (
+      ["moon", "build", "--frozen", "--target-dir", "libs/silverfire_mt_web"],
+      "moon build --frozen --target-dir libs/silverfire_mt_web",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "libs/silverfire_mt_web",
+        "examples/silverfire-noncrypto",
+      ],
+      "moon build --frozen libs/silverfire_mt_web examples/silverfire-noncrypto",
+    ),
+  ]
+  for pair in bad_web_cmds {
+    let (argv, chk) = pair
+    let res = run_with_build_cmd(
+      "Q14-15", "libs/silverfire_mt_web", mt_web_rd, argv, chk,
+    )
+    assert_false(res.ok)
+    assert_eq(res.verified_passed_ids.length(), 120)
+    assert_true(
+      res.reasons
+      .iter()
+      .any(fn(r) {
+        r.contains("Q14-15[missing-silverfire-mt-web-frozen-receipt]")
+      }),
+    )
+  }
+
+  // Positive approved build commands (positional, -C, --directory=, --manifest-path, -p + dir, --target-dir outside libs/)
+  let good_mt_cmds : Array[(Array[String], String)] = [
+    (
+      [
+        "moon", "build", "--frozen", "--deny-warn", "--target", "native",
+        "--target-dir", "_build/mt", "libs/silverfire_mt",
+      ],
+      "moon build --frozen --deny-warn --target native --target-dir _build/mt libs/silverfire_mt",
+    ),
+    (
+      ["moon", "build", "--frozen", "-C", "libs/silverfire_mt"],
+      "moon build --frozen -C libs/silverfire_mt",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "--directory=libs/silverfire_mt", "-p",
+        "hoskinson/silverfire_mt",
+      ],
+      "moon build --frozen --directory=libs/silverfire_mt -p hoskinson/silverfire_mt",
+    ),
+    (
+      [
+        "moon", "build", "--frozen", "--manifest-path",
+        "libs/silverfire_mt/moon.mod", "--release", "-j", "4",
+      ],
+      "moon build --frozen --manifest-path libs/silverfire_mt/moon.mod --release -j 4",
+    ),
+  ]
+  for pair in good_mt_cmds {
+    let (argv, chk) = pair
+    let res = run_with_build_cmd(
+      "Q14-14", "libs/silverfire_mt", mt_rd, argv, chk,
+    )
+    assert_true(res.ok)
+    assert_eq(res.verified_passed_ids.length(), 121)
+  }
+  let res_web_ok = run_with_build_cmd(
+    "Q14-15",
+    "libs/silverfire_mt_web",
+    mt_web_rd,
+    [
+      "moon", "build", "--frozen", "--target=wasm-gc",
+      "--directory=libs/silverfire_mt_web", "--package=hoskinson/silverfire_mt_web",
+    ],
+    "moon build --frozen --target=wasm-gc --directory=libs/silverfire_mt_web --package=hoskinson/silverfire_mt_web",
+  )
+  assert_true(res_web_ok.ok)
+  assert_eq(res_web_ok.verified_passed_ids.length(), 121)
+}
