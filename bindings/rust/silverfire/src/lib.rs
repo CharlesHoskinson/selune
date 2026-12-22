@@ -589,6 +589,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn linked_c_client_matches_rust_version_and_layout() {
+        assert_eq!(runtime_abi_version(), SF_ABI_VERSION);
+        assert_eq!(verify_abi_layout(), Ok(()));
+    }
+
+    #[test]
     fn abi_constants_and_outcome_decoding_match_c_header() {
         assert_eq!(SF_ABI_VERSION, 0x0001_0000);
         assert_eq!(SF_MAX_WORKERS, 32);
