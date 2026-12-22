@@ -708,8 +708,8 @@ test "Bridge 1: MARS checker enforces Rust code_pin MARS-E056 for comments and a
 }
 
 ///|
-test "Bridge 1 polish (Fable N6/N8 + Astra NOTE): non-ident impl ambiguity, auto C block comment, lexical edge cases" {
-  // 1. Fable N6: `impl Enc for [u8; 32] { fn encode }` + top-level `fn encode` -> Ambiguous (MARS-E056)
+test "Rust declaration checks for non-ident impl ambiguity, auto C block comment, lexical edge cases" {
+  // 1. `impl Enc for [u8; 32] { fn encode }` + top-level `fn encode` -> Ambiguous (MARS-E056)
   let rs_anon_impl =
     #|pub trait Enc { fn encode(&self) -> u64; }
     #|pub fn encode(x: u64) -> u64 { x }
@@ -755,7 +755,7 @@ test "Bridge 1 polish (Fable N6/N8 + Astra NOTE): non-ident impl ambiguity, auto
   assert_true(ag_has_code(r_enc.diagnostics, "MARS-E056"))
   assert_true(ag_has_msg_substr(r_enc.diagnostics, "ambiguous"))
 
-  // 2. Fable N8: `"auto"` mode preserves base non-nested C `/* /* */` comment behavior
+  // 2. `"auto"` mode preserves base non-nested C `/* /* */` comment behavior
   let c_auto = "/* a /* b */ int real_c_fn(void) { return 0; }"
   assert_eq(verify_source_symbol(c_auto, "real_c_fn"), Matched("real_c_fn"))
   // While `.rs` mode strictly nests `/* a /* b */ fn still_commented() {} */`
@@ -763,7 +763,7 @@ test "Bridge 1 polish (Fable N6/N8 + Astra NOTE): non-ident impl ambiguity, auto
   assert_eq(verify_source_symbol_in_file("nest.rs", rs_nested, "still_commented"), NotFound)
   assert_eq(verify_source_symbol_in_file("nest.rs", rs_nested, "after_nested"), Matched("after_nested"))
 
-  // 3. Astra NOTE: unterminated raw string consumes remainder (fail-closed NotFound)
+  // 3. unterminated raw string consumes remainder (fail-closed NotFound)
   let rs_unterm =
     #|pub fn before_unterm() -> u64 { 1 }
     #|pub const BROKEN: &str = r#"
@@ -771,7 +771,7 @@ test "Bridge 1 polish (Fable N6/N8 + Astra NOTE): non-ident impl ambiguity, auto
   assert_eq(verify_source_symbol_in_file("unterm.rs", rs_unterm, "before_unterm"), Matched("before_unterm"))
   assert_eq(verify_source_symbol_in_file("unterm.rs", rs_unterm, "after_unterm"), NotFound)
 
-  // 4. Astra NOTE: escaped byte quote `b'\''`, raw identifier `r#match`, macro body, and trait default body
+  // 4. escaped byte quote `b'\''`, raw identifier `r#match`, macro body, and trait default body
   let rs_edge =
     #|pub const BYTE_Q: u8 = b'\'';
     #|pub const BYTE_OPEN: u8 = b'{';
@@ -792,6 +792,10 @@ test "Bridge 1 polish (Fable N6/N8 + Astra NOTE): non-ident impl ambiguity, auto
   assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "BYTE_Q"), Matched("BYTE_Q"))
   assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "after_byte_quote"), Matched("after_byte_quote"))
   assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "r#match"), Matched("r#match"))
+  assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "gen_stub"), Matched("gen_stub"))
+  let dup = "impl Display for X { fn fmt(&self) {} } impl Debug for X { fn fmt(&self) {} }"
+  assert_true(verify_source_symbol_in_file("edge.rs", dup, "X::fmt") is Ambiguous(_))
+  assert_true(verify_source_symbol_in_file("edge.rs", dup, "fmt") is Ambiguous(_))
   assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "inside_macro_body"), NotFound)
   assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "WithDefault"), Matched("WithDefault"))
   assert_eq(verify_source_symbol_in_file("edge.rs", rs_edge, "trait_default_method"), NotFound)

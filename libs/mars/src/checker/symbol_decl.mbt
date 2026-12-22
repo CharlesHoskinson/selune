@@ -473,11 +473,12 @@ fn sd_push_decl(
   seen : Map[String, Bool],
   canonical : String,
   bare : String,
+  keep_duplicates? : Bool = false,
 ) -> Unit {
   if canonical == "" || bare == "" {
     return
   }
-  if !seen.contains(canonical) {
+  if keep_duplicates || !seen.contains(canonical) {
     seen[canonical] = true
     out.push((canonical, bare))
   }
@@ -1449,14 +1450,30 @@ fn sd_extract_rust_scope(
       continue
     }
     let (kw, after_kw) = sd_read_ident(s, i)
-    if kw == "fn" {
+    if kw == "macro_rules" {
+      let bang = sd_rust_skip_ws(s, after_kw, end)
+      if bang < end && s.code_unit_at(bang).to_int() == 33 {
+        let j = sd_rust_skip_ws(s, bang + 1, end)
+        let (name, after_name) = sd_rust_read_ident(s, j, end)
+        let body = sd_rust_skip_ws(s, after_name, end)
+        if sd_rust_valid_name(name) && body < end {
+          let ch = s.code_unit_at(body).to_int()
+          if ch == 123 || ch == 40 || ch == 91 {
+            sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
+          }
+        }
+        i = sd_rust_skip_item_tail(s, after_name, end)
+      } else {
+        i = after_kw
+      }
+    } else if kw == "fn" {
       let j = sd_rust_skip_ws(s, after_kw, end)
       let (name, after_name) = sd_rust_read_ident(s, j, end)
       let nxt = sd_rust_skip_ws(s, after_name, end)
       if sd_rust_valid_name(name) && nxt < end {
         let nc = s.code_unit_at(nxt).to_int()
         if nc == 40 || nc == 60 {
-          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
         }
       }
       i = sd_rust_skip_item_tail(s, after_name, end)
@@ -1472,7 +1489,7 @@ fn sd_extract_rust_scope(
           nw == "where" ||
           (kw == "struct" && (nc == 40 || nc == 59))
         if ok {
-          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
         }
       }
       i = sd_rust_skip_item_tail(s, after_name, end)
@@ -1489,7 +1506,7 @@ fn sd_extract_rust_scope(
           nc == 59 ||
           nc == 61 ||
           nw == "where" {
-          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
         }
       }
       i = sd_rust_skip_item_tail(s, after_name, end)
@@ -1501,7 +1518,7 @@ fn sd_extract_rust_scope(
         let nc = s.code_unit_at(nxt).to_int()
         let (nw, _) = sd_read_ident(s, nxt)
         if nc == 60 || nc == 58 || nc == 61 || nc == 59 || nw == "where" {
-          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
         }
       }
       i = sd_rust_skip_to_semi(s, after_name, end)
@@ -1512,7 +1529,7 @@ fn sd_extract_rust_scope(
       if sd_rust_valid_name(name) &&
         nxt < end &&
         s.code_unit_at(nxt).to_int() == 58 {
-        sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+        sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
       }
       i = sd_rust_skip_to_semi(s, after_name, end)
     } else if kw == "static" {
@@ -1528,7 +1545,7 @@ fn sd_extract_rust_scope(
       if sd_rust_valid_name(name) &&
         nxt < end &&
         s.code_unit_at(nxt).to_int() == 58 {
-        sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+        sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
       }
       i = sd_rust_skip_to_semi(s, after_name, end)
     } else if kw == "mod" {
@@ -1538,7 +1555,7 @@ fn sd_extract_rust_scope(
       if sd_rust_valid_name(name) && nxt < end {
         let nc = s.code_unit_at(nxt).to_int()
         if nc == 123 || nc == 59 {
-          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name)
+          sd_push_decl(out, seen, sd_rust_qualify(prefix, name), name, keep_duplicates=true)
         }
       }
       if nxt < end && s.code_unit_at(nxt).to_int() == 123 {
@@ -1670,6 +1687,8 @@ pub fn verify_source_symbol_in_file(
   let decls = extract_source_declarations(path, content)
   let matches : Array[String] = []
   let matched_seen : Map[String, Bool] = Map([])
+  // Separate Rust impls can declare the same canonical method name.
+  let rust = sd_detect_lang(path) == "rs"
   let is_qualified = symbol.contains("::") || symbol.contains(".")
   for d in decls {
     let canon = d.0
@@ -1681,7 +1700,7 @@ pub fn verify_source_symbol_in_file(
     } else {
       canon == symbol || bare == symbol
     }
-    if ok && !matched_seen.contains(canon) {
+    if ok && (rust || !matched_seen.contains(canon)) {
       matched_seen[canon] = true
       matches.push(canon)
     }
