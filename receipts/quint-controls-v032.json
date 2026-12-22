@@ -3,12 +3,12 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-22T21:06:30Z",
-  "base_ref": "silverfire-v1.0.0-rc.1",
-  "base_sha": "b3e1e75a67881e791d0b0790e648f2f280e4ba13",
+  "generated_at_utc": "2026-12-22T21:25:14Z",
+  "base_ref": "silverfire-v1.1.0",
+  "base_sha": "1ce93c706e1139d1c8962c084d0de9e6f13ee673",
   "head_ref": "HEAD",
-  "git_head": "4da33a1de8cc24cbed6bec6b7e9ba5b3f87938af",
-  "git_tree_sha": "c72f8b2e6dcc046463eeab9e6e611dca3fe6908e",
+  "git_head": "8baf6013961ceeb4ec5da0d9cbdd8847f407321f",
+  "git_tree_sha": "7f6b078105663ed15fa57be30221e6246188c944",
   "include_dirty": false,
   "runner_path": "spec/run_quint_controls.sh",
   "runner_sha256": "56c7c39c033cf725d6c61a89e9db4e2fb4a800b61c50fedfffd1c6abd4dd0596",
@@ -24,18 +24,6 @@
     {
       "path": "ffi/conformance/vectors.json",
       "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/silverfire_mt/moon.pkg",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/mt_native.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/mt_native_wbtest.mbt",
-      "model_id": "silverfire_multicore"
     }
   ],
   "sampling_policy": {
