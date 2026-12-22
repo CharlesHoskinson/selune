@@ -723,6 +723,9 @@ function main() {
       resolvedBinPath: resolvedMoonBin,
       env: baseEnv,
     });
+    if (!moonQ05.verified_pinned_execution || moonQ05.lock_pin_status !== "pinned_verified") {
+      throw new Error("MARS build requires the verified MoonBit compiler");
+    }
     const { marsBinDir, mars1Path } = buildMars1(repoRoot, tmpDir, baseEnv);
     const marsEnv = {
       ...baseEnv,
@@ -958,22 +961,17 @@ function main() {
           ? fs.realpathSync(mars1Path)
           : resolveExecutableOnPath(spec.executable, spec.env);
       const lockToolName = spec.executable;
-      let q05 = verifyBinaryWithQ05({
+      const q05 = verifyBinaryWithQ05({
         toolchainCliBin,
         lockPath: resolvedLockPath,
         lockToolName,
         resolvedBinPath: resolvedBin,
         env: spec.env,
       });
-      // For mars1 (source-built via moon), if mars1 is not individually pinned in lock,
-      // inherit moon's Q05 verification status (still unpinned if moon is unpinned!)
-      if (spec.tool === "mars" && q05.lock_pin_status === "unpinned_provisional" && moonQ05.verified_pinned_execution) {
-        q05 = {
-          ...q05,
-          lock_pin_status: "pinned_verified",
-          verified_pinned_execution: true,
-          q05_detail: `content-bound mars1 built by Q05-verified moon (${moonQ05.executable_sha256})`,
-        };
+      // The compiler pin alone cannot identify the executable it produced.
+      if (spec.tool === "mars" && q05.lock_pin_status !== "pin_mismatch" &&
+          (!q05.verified_pinned_execution || q05.lock_pin_status !== "pinned_verified")) {
+        throw new Error("MARS verification requires an independent mars1 pin");
       }
       if (q05.lock_pin_status === "pin_mismatch") {
         throw new Error(

@@ -666,6 +666,16 @@ const WORKSPACE_TOOL_SPECS = {
     relCandidates: ["hoskinson/agentic_toolchain/cmd/cmd.exe", "cmd/cmd.exe"],
   },
 };
+// The locked hash of these binaries depends on the working directory and the MoonBit home that the build sees.
+// Change the paths only together with the matching binary hash in toolchain.lock.
+const LOCKED_BUILDS = {
+  "libs/mars": {
+    lockSection: "mars1",
+    hiddenDir: "/home/charl/code",
+    virtualCwd: "/home/charl/code/selune-sf-v11-rc121/libs/mars",
+    virtualMoonHome: "/home/charl/.moon",
+  },
+};
 const LOCK_PIN_STATUSES = new Set([
   "pinned_verified",
   "unpinned_provisional",
@@ -2250,7 +2260,6 @@ function replayInstalledToolRecord(params = {}) {
   try {
     let q05BinInfo = null;
     let resolvedToolBin = null;
-    let marsDirectBin = null;
 
     const tcBuilt = getOrBuildToolchainCli(realRepoRoot, effCache);
     const toolchainCliBin = tcBuilt.bin;
@@ -2347,7 +2356,15 @@ function replayInstalledToolRecord(params = {}) {
         };
       }
       resolvedToolBin = marsRealBin;
-      marsDirectBin = marsQ05.verified_pinned_execution ? null : marsRealBin;
+      if (!marsQ05.verified_pinned_execution || marsQ05.lock_pin_status !== "pinned_verified") {
+        return {
+          ok: false, exitCode: 126, durationMs: Date.now() - startedAt,
+          problems: ["Independent mars1 pin required"], snippet: "",
+          executable_path: marsRealBin, executable_sha256: marsQ05.executable_sha256,
+          lock_pin_status: marsQ05.lock_pin_status, verified_pinned_execution: false,
+          release_credit: false, verdict: "unsupported", defectCode: "T17_TOOL_BINARY_UNPINNED",
+        };
+      }
       q05BinInfo = {
         executable_path: "content-bound:libs/mars/cmd",
         executable_sha256: marsQ05.executable_sha256,
@@ -2665,17 +2682,7 @@ function replayInstalledToolRecord(params = {}) {
             verdict: "failed",
           };
         }
-        if (marsDirectBin) {
-          const direct = runCmd(marsDirectBin, rawArgs, {
-            cwd: tmpReplayRoot,
-            env: cleanEnv,
-            timeoutMs: 300000,
-          });
-          res = { blocked: false, ...direct };
-        } else {
-          const binToRun = resolvedToolBin || getOrBuildMars1(realRepoRoot, effCache).bin;
-          res = runVerified("mars1", binToRun, rawArgs, tmpReplayRoot, cleanEnv);
-        }
+        res = runVerified("mars1", resolvedToolBin, rawArgs, tmpReplayRoot, cleanEnv);
       } else {
         const rawArgs = record.command.slice(1);
         const argCheck = validateReadOnlyDirectArgs(toolId, rawArgs, tmpReplayRoot);
@@ -3468,9 +3475,13 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       sha256Buffer(lock.buffer) === "5942a84206b71eaf4f9a15f7e7ff75298a04a16763437daae491d079696feff4" &&
       gitIsAncestor(repoRoot, qualification);
     const lockBase = fixtureLockFreezeCommit || (qualified ? qualification : null);
-    const specFreezePaths = lockBase
-      ? REQUIRED_FROZEN_PATHS.filter((p) => p !== "toolchain.lock")
-      : REQUIRED_FROZEN_PATHS;
+    // The published RC2 update changed only pages.yml under .github.
+    // Check the entire directory against the merged revision, including modes.
+    const pagesBase = "deb5af8032b1a181144a48c3df51b76dc621d9f2";
+    const mergedPages = qualified && gitIsAncestor(repoRoot, pagesBase);
+    const specFreezePaths = REQUIRED_FROZEN_PATHS.filter(
+      p => !(lockBase && p === "toolchain.lock") && !(mergedPages && p === ".github")
+    );
     const diffCommitted = gitRun(repoRoot, [
       "diff",
       "--name-only",
@@ -3499,6 +3510,13 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
     ]);
     if ([diffCommitted, diffWorktree, statusFrozen].some(r => r.status !== 0)) {
       changed.add("frozen path comparison failed");
+    }
+    if (mergedPages) {
+      const pages = ["diff", "--quiet", pagesBase];
+      if (gitRun(repoRoot, [...pages, "HEAD", "--", ".github"]).status !== 0 ||
+          gitRun(repoRoot, [...pages, "--", ".github"]).status !== 0) {
+        changed.add(".github");
+      }
     }
     if (lockBase) {
       const lockDiffCommitted = gitRun(repoRoot, [
@@ -5780,6 +5798,58 @@ function validateBundleFiles(repoRoot, manifestPath, receiptPath, opts = {}) {
   return verifyProvisionalRc(repoRoot, manifestPath, receiptPath, opts);
 }
 
+// Sandbox for a build whose binary hash is locked: the sources and the generated workspace stay as derived,
+// only the working directory and MOON_HOME are virtual. Returns null for a tool that is not in LOCKED_BUILDS.
+function lockedBuildSandbox({ realRepoRoot, modRelDir, wsDir, slotDir, env }) {
+  const spec = LOCKED_BUILDS[modRelDir];
+  if (!spec) return null;
+  const lockText = readTrackedBlobAtHead(realRepoRoot, "toolchain.lock") || "";
+  const pins = lockText
+    .split(/^(?=\[)/m)
+    .filter((s) => s.startsWith(`[${spec.lockSection}]\n`))
+    .flatMap((s) => [...s.matchAll(/^binary_sha256_linux_x86_64\s*=\s*"([0-9a-f]{64})"\s*$/gm)])
+    .map((m) => m[1]);
+  if (process.platform !== "linux" || process.arch !== "x64" || pins.length !== 1) {
+    throw new SetupError(
+      `T17_LOCKED_BUILD_PIN_MISSING: need exactly one [${spec.lockSection}] linux x86_64 hash in HEAD:toolchain.lock, found ${pins.length} (host ${process.platform}-${process.arch})`
+    );
+  }
+  const moonHome = path.resolve(env.MOON_HOME || path.join(os.homedir(), ".moon"));
+  if (!fs.existsSync(path.join(moonHome, "bin", "moon"))) {
+    throw new SetupError(`T17_LOCKED_BUILD_SANDBOX_UNAVAILABLE: no bin/moon under MOON_HOME '${moonHome}'`);
+  }
+  // In a checkout that is itself at the virtual path, mount only the workspace file so the sources stay visible.
+  const wsMount =
+    path.join(realRepoRoot, modRelDir) === spec.virtualCwd
+      ? [path.join(wsDir, "moon.work"), path.join(spec.virtualCwd, "moon.work")]
+      : [wsDir, spec.virtualCwd];
+  const tmpDir = path.join(slotDir, "tmp");
+  fs.mkdirSync(tmpDir, { recursive: true });
+  return {
+    lockedSha256: pins[0],
+    virtualCwd: spec.virtualCwd,
+    virtualMoonHome: spec.virtualMoonHome,
+    moonHome,
+    args: [
+      "--die-with-parent",
+      "--unshare-net",
+      "--ro-bind", "/", "/",
+      "--dev", "/dev",
+      "--proc", "/proc",
+      "--tmpfs", spec.hiddenDir,
+      "--ro-bind", moonHome, spec.virtualMoonHome,
+      "--ro-bind", realRepoRoot, realRepoRoot,
+      "--ro-bind", ...wsMount,
+      "--bind", slotDir, slotDir,
+      "--setenv", "MOON_HOME", spec.virtualMoonHome,
+      "--setenv", "PATH", `${path.join(spec.virtualMoonHome, "bin")}:${env.PATH}`,
+      "--setenv", "TMPDIR", tmpDir,
+      "--chdir", spec.virtualCwd,
+      "--",
+    ],
+  };
+}
+
 function buildContentBoundToolBin({
   repoRoot,
   head,
@@ -5840,7 +5910,11 @@ function buildContentBoundToolBin({
     targetDir,
     buildTargetArg,
   ];
-  const res = runCmd("moon", buildArgs, { cwd: buildCwd, env, timeoutMs: 600000 });
+  // A locked build has no fallback: if bwrap or a mount is unavailable, this fails.
+  const sandbox = lockedBuildSandbox({ realRepoRoot, modRelDir, wsDir, slotDir, env });
+  const res = sandbox
+    ? runCmd("bwrap", [...sandbox.args, "moon", ...buildArgs], { cwd: buildCwd, env, timeoutMs: 600000 })
+    : runCmd("moon", buildArgs, { cwd: buildCwd, env, timeoutMs: 600000 });
   if (res.status !== 0) {
     throw new SetupError(
       `Frozen release build failed for '${name}' (${modRelDir}/${pkgArg}, rc=${res.status}):\n${
@@ -5866,6 +5940,11 @@ function buildContentBoundToolBin({
   }
 
   const digest = sha256File(builtPath);
+  if (sandbox && digest !== sandbox.lockedSha256) {
+    throw new SetupError(
+      `T17_LOCKED_BUILD_HASH_MISMATCH: '${name}' got=${digest} expected=${sandbox.lockedSha256} from HEAD:toolchain.lock (MOON_HOME=${sandbox.moonHome}, commit=${head})`
+    );
+  }
   const manifestObj = {
     schema: "silverfire-t17-live-tool-build-manifest/1",
     name,
@@ -5877,6 +5956,7 @@ function buildContentBoundToolBin({
     deny_warn: true,
     profile: "release",
     command: ["moon", ...buildArgs],
+    ...(sandbox && { sandbox }),
     exit_code: res.status,
     moon_work_path: wsMoonWorkPath,
     moon_work_sha256: closure.moonWorkSha256,
@@ -6239,7 +6319,13 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     resolvedBins[exe] = { path: lk.path, sha256: sha256File(lk.path) };
   }
 
-  const baseLockText = fs.readFileSync(path.join(repoRoot, "toolchain.lock"), "utf8");
+  // The live lock may already carry these pins. Build every fixture from the recorded
+  // spec-freeze lock, which pins neither moon nor a drwatt conformance record.
+  const freezeLock = gitShowFileBuffer(repoRoot, SPEC_FREEZE_COMMIT, "toolchain.lock");
+  if (!freezeLock.ok) {
+    throw new SetupError(`Selftest cannot read the spec-freeze toolchain.lock: ${freezeLock.reason}`);
+  }
+  const baseLockText = freezeLock.buffer.toString("utf8");
   const buildLockText = ({ includeMoon = true } = {}) => {
     let txt = baseLockText;
     if (includeMoon) {
@@ -6398,6 +6484,33 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     };
   };
 
+  // Historical control: this tree with the exact spec-freeze lock, records unchanged.
+  const historicalRepo = createScratchRepoClone(repoRoot, parentDir, "historical-lock-repo");
+  fs.writeFileSync(path.join(historicalRepo, "toolchain.lock"), freezeLock.buffer);
+  if (gitRun(historicalRepo, ["diff", "--quiet", "HEAD", "--", "toolchain.lock"]).status !== 0) {
+    const commitHistorical = gitRun(historicalRepo, [
+      "-c",
+      "user.name=Charles Hoskinson",
+      "-c",
+      "user.email=charles.hoskinson@gmail.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--quiet",
+      "-m",
+      "selftest fixture: restore spec-freeze toolchain.lock",
+      "--",
+      "toolchain.lock",
+    ]);
+    if (commitHistorical.status !== 0) {
+      throw new SetupError(
+        `Selftest fixture git commit of the spec-freeze lock failed: ${
+          commitHistorical.stderr || commitHistorical.stdout
+        }`
+      );
+    }
+  }
+
   const pinnedFixture = buildCommittedScratchFixture(
     "pinned-repo",
     buildLockText({ includeMoon: true })
@@ -6417,6 +6530,7 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     unpinnedMoonManifestPath: unpinnedMoonFixture.manifestPath,
     unpinnedMoonReceiptPath: unpinnedMoonFixture.receiptPath,
     unpinnedMoonBaseCommit: unpinnedMoonFixture.baseCommit,
+    historicalRepo,
     resolvedBins,
   };
 }
@@ -7367,10 +7481,10 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         );
       },
     }),
-    // (45) SF90-11 honest non-pass on real frozen toolchain.lock: unpinned moon MUST NOT be credited
+    // (45) SF90-11 honest non-pass on the spec-freeze toolchain.lock: unpinned moon MUST NOT be credited
     runCase({
       name: "neg_45_sf90_11_frozen_lock_unpinned_moon_rejected",
-      repoRoot,
+      repoRoot: pinnedBase.historicalRepo,
       manifestPath,
       receiptPath,
       approvedBase: baselineBase,
@@ -7378,6 +7492,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
       useScratchRepo: false,
       runProductionVerify: true,
       expectedCodes: ["T17_TOOL_BINARY_UNPINNED", "T17_TOOLCHAIN_LOCK_Q05_REJECTED"],
+      forbiddenCodes: ["T17_TOOLCHAIN_LOCK_MISMATCH"],
       mutate: () => {},
       postAssert: (res) => {
         const mp = (res.liveToolReplays || []).find((r) => r.tool === "moon-prove");
@@ -7522,6 +7637,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
     // (49) SF90-11 Astra r2 repro #2: direct call to exported replayInstalledToolRecord on frozen lock
     // MUST NEVER run tool directly or report ok=true/verdict='proved'; returns unsupported!
     (() => {
+      const repoRoot = pinnedBase.historicalRepo;
       const moonRecPath = path.join(
         repoRoot,
         "docs/evidence/silverfire-v1-provisional-rc/installed-tools/moon-prove.result.json"
@@ -7617,8 +7733,9 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
             ],
       };
     })(),
-    // (50) SF90-11 CLI real-tree check on frozen toolchain.lock: exits 1 with Moon verdict='unsupported', verified_pinned_execution=false
+    // (50) SF90-11 CLI check on the spec-freeze toolchain.lock: exits 1 with Moon verdict='unsupported', verified_pinned_execution=false
     (() => {
+      const repoRoot = pinnedBase.historicalRepo;
       const cliRes = runCmd(
         process.execPath,
         [
@@ -7659,7 +7776,8 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
           mp.lock_pin_status === "unpinned_provisional" &&
           mp.release_credit === false &&
           codes.includes("T17_TOOL_BINARY_UNPINNED") &&
-          codes.includes("T17_TOOLCHAIN_LOCK_Q05_REJECTED")
+          codes.includes("T17_TOOLCHAIN_LOCK_Q05_REJECTED") &&
+          !codes.includes("T17_TOOLCHAIN_LOCK_MISMATCH")
       );
       return {
         name: "neg_50_sf90_11_cli_real_tree_frozen_lock_honest_unsupported",

@@ -107,12 +107,15 @@ function makeContext(opts, work) {
   if (!fs.existsSync(verifier)) throw new Setup("NO_VERIFIER: " + verifier);
   const marker = path.join(work, "moon-called");
   const shim = newDir(path.join(work, "shim"));
-  for (const n of ["moon", "moonc", "python", "python3"]) fs.writeFileSync(path.join(shim, n), '#!/bin/sh\necho "$0 $*" >> "' + marker + '"\nexit 86\n', { mode: 0o700 });
-  const env = { ...process.env, PATH: shim + ":" + process.env.PATH, TMPDIR: newDir(path.join(work, "tmp")) };
+  for (const n of ["moon", "moonc", "bwrap", "python", "python3"]) fs.writeFileSync(path.join(shim, n), '#!/bin/sh\necho "$0 $*" >> "' + marker + '"\nexit 86\n', { mode: 0o700 });
+  // The MARS build runs in bwrap, so the stand-in for that is what an intact checkout reaches.
+  const moonHome = newDir(path.join(work, "moon-home"));
+  fs.cpSync(shim, path.join(moonHome, "bin"), { recursive: true });
+  const env = { ...process.env, PATH: shim + ":" + process.env.PATH, MOON_HOME: moonHome, TMPDIR: newDir(path.join(work, "tmp")) };
 
   // Disposable repository: only the closure members of the real HEAD, borrowed objects, no remote.
   const fx = newDir(path.join(work, "fixture"));
-  const dirs = [...new Set(TOOLS.flatMap((t) => oracle(repo, t).members))].sort(cmp);
+  const dirs = [...new Set(TOOLS.flatMap((t) => oracle(repo, t).members)), "toolchain.lock"].sort(cmp);
   git(fx, ["init", "-q", "--initial-branch=fixture"]);
   fs.writeFileSync(path.join(fx, ".git/objects/info/alternates"), git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "objects"]) + "\n");
   git(fx, ["update-index", "--index-info"], git(repo, ["ls-tree", "-r", "HEAD", "--", ...dirs]) + "\n");
@@ -218,6 +221,7 @@ const RUN = {
         fs.renameSync(path.join(c.fx, rel), aside);
         let r;
         try { r = drive(tool); } finally { fs.renameSync(aside, path.join(c.fx, rel)); }
+        c.moonOnAbsence ||= r.moon;
         need(!r.moon, tool + " called moon with " + rel + " absent");
         same(r.text, MISSING + ": requiring=" + by + " missing=hoskinson/agentic_toolchain@0.1.0 missing_path=" + rel + " commit=" + head + " (materialized member " + kind + " absent from checkout)", tool + " absence diagnostic");
         out.push(tool + ":" + kind);
@@ -327,8 +331,9 @@ function main(argv) {
       const row = { name, ok: true };
       try { const detail = RUN[name](ctx); if (detail) row.detail = detail; }
       catch (e) { if (!(e instanceof Defect)) throw e; row.ok = false; row.error = e.message; }
-      // checkout_absence reaches the stand-in on purpose for its intact control and checks each refusal itself.
-      row.moon_called = name === "checkout_absence" ? !row.ok : fs.existsSync(ctx.marker) && fs.readFileSync(ctx.marker, "utf8").length > seen;
+      // checkout_absence reaches the stand-in on purpose for its intact control, so it reports only calls made
+      // while a member was absent.
+      row.moon_called = name === "checkout_absence" ? Boolean(ctx.moonOnAbsence) : fs.existsSync(ctx.marker) && fs.readFileSync(ctx.marker, "utf8").length > seen;
       if (row.moon_called) row.ok = false;
       results.push(row);
     }

@@ -1,0 +1,209 @@
+{
+  "schema": "selune-coordinator-gameplan/1",
+  "run_id": "sf-v11-pilot",
+  "warden_armed_tick0": true,
+  "tick0_receipt_sha256": "e66a88ec8786937ee67173e330879c44f5c9fbb9682ef877d304246dfc201e13",
+  "frozen_paths": [
+    "held_out_tests",
+    "toolchain.lock",
+    "bin/selune",
+    ".github",
+    "openspec/changes/silverfire-v1-0-0",
+    "spec/SILVERFIRE.mars",
+    "spec/SELUNE.mars",
+    "requirements.json",
+    "spec/minimum-requirement-set.txt",
+    "coordinator/silverfire-v1"
+  ],
+  "last_heartbeat_s": 1797818102,
+  "coordinator_direct_edits": 0,
+  "installed_formal_tools": [
+    "moon-prove",
+    "quint",
+    "lean4",
+    "mars",
+    "drwatt",
+    "openspec",
+    "z3",
+    "cvc5",
+    "bitwuzla",
+    "cbmc"
+  ],
+  "host_budget": {
+    "free_ram_mb": 33640,
+    "per_cell_cap_mb": 8192,
+    "disk_avail_gb": 211,
+    "disk_stop_flag": false
+  },
+  "cells": [
+    {
+      "id": "coordinator",
+      "role": "coordinator",
+      "state": "active",
+      "write_paths": [
+        "coordinator/silverfire-v1-1"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1797818102,
+      "memory_cap_mb": 2048
+    },
+    {
+      "id": "warden",
+      "role": "warden",
+      "state": "active",
+      "write_paths": [],
+      "assigned_task": "",
+      "last_progress_s": 1797818102,
+      "memory_cap_mb": 2048
+    },
+    {
+      "id": "cell-spec",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "openspec/changes/silverfire-v1-1-0"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1797818102,
+      "memory_cap_mb": 4096
+    },
+    {
+      "id": "cell-pilot",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "docs/coordinator/silverfire-v1-provisional-rc",
+        "docs/evidence/silverfire-v1-provisional-rc",
+        "receipts/quint-controls-v032.json",
+        "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1797818102,
+      "memory_cap_mb": 8192
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T01-reg01-spec",
+      "title": "WORKFLOW.md Steps 1-2 (Capture & Specify): Author openspec/changes/silverfire-v1-1-0 REG-01..03 and WF-01 EARS specs, DrWatt requirements.json, hardcoded-list audit, candidate.mjs per-tool moon.work retention, native C1-C4 cache controls + cache-route.sh 21-case routing test, distinct MODULE_MISMATCH/MISSING_MODULE/VERSION_MISMATCH controls, and separate external /2 snapshot tick (run/tick-<tree>/snapshot-*) plus lead-owned retained wall-clock liveness index (run/live/retained/<tree>/<heartbeat_s>/) requiring all 10 WD-COORD IDs (001-008, DISK, RAM) for review",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [],
+      "write_paths": [
+        "openspec/changes/silverfire-v1-1-0"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "drwatt",
+        "openspec"
+      ]
+    },
+    {
+      "id": "T02-reg01-fix-and-resync",
+      "title": "WORKFLOW.md Steps 3-4 (Build & Review): Reproduce exit-98 baseline refusal at b3e1e75a, replace all hardcoded member/source lists in verify_provisional_rc.mjs with moon.mod name@version closure, keep per-tool (warden, mars, toolchain) source root + raw temporary moon.work + sha256 checked with candidate.mjs, pass native C1-C4 dirty-source/restoration cache controls (cache-probe.sh) plus augmenting 21-case routing check (bash cache-route.sh <commit> capped scope GIT_NO_LAZY_FETCH=1) and distinct MODULE_MISMATCH/MISSING_MODULE/VERSION_MISMATCH pre-build controls, resync T17 artifacts and Quint receipt, and pass Astra bounded audit",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [
+        "T01-reg01-spec"
+      ],
+      "write_paths": [
+        "docs/coordinator/silverfire-v1-provisional-rc",
+        "docs/evidence/silverfire-v1-provisional-rc",
+        "receipts/quint-controls-v032.json",
+        "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
+      ],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "mars",
+        "quint",
+        "drwatt",
+        "openspec"
+      ]
+    },
+    {
+      "id": "T03-full-gate-set-final-tree",
+      "title": "WORKFLOW.md Steps 5-6 (Replay & Decide): Replay full gate set on exact candidate tree via coordinator and DBOS (separate external /2 snapshot tick at run/tick-<tree>/snapshot-* with --coordinator-now and lead-owned retained wall-clock liveness at run/live/retained/<tree>/<heartbeat_s>/ with verified SHA256SUMS, both requiring gate_pass=true, numeric counts.critical=0 and counts.high=0, all 10 WD-COORD IDs WD-COORD-001..008/DISK/RAM executed, and live HEAD^{tree} without faking committed heartbeats; release builds from clean isolated checkouts verifying empty git status --porcelain --untracked-files=all and node /home/charl/teamwork_projects/silverfire-v1-1-0/source-check.mjs before and after every build with outputs written under run/ outside the checkout, preserving exact raw executable sha256 with no normalized digest substitute, recording independent rebuild paths separately with path and raw hash when built in different directories, and byte-for-byte match on same-path clean restoration; mars fresh; formal replay; suites; dual-prelude proofs; provisional RC --live-tools; candidate.mjs for warden/mars/toolchain; native C1-C4 + cache-route.sh; and review-quint.mjs exact inventory/recomputed summary/raw comparison against tracked receipts/quint-controls-v032.json with receipt wherever tracked reference matches final tree) recording per-job source root, raw moon.work + sha256, exact command, terminal receipt, and separated verdicts",
+      "wave": 3,
+      "priority": "Q1",
+      "status": "queued",
+      "depends_on": [
+        "T02-reg01-fix-and-resync"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "moon-prove",
+        "quint",
+        "lean4",
+        "mars",
+        "drwatt",
+        "openspec",
+        "z3",
+        "cvc5",
+        "bitwuzla",
+        "cbmc"
+      ]
+    },
+    {
+      "id": "T04-isolated-recovery-drill",
+      "title": "WORKFLOW.md Step 7 (Recover): Run isolated git archive baseline (b3e1e75a) and candidate exports side by side without reverting sf-v1.1/integration, verifying baseline preserves old exit-98/rc-255 refusal and candidate passes with recorded source root, raw moon.work + sha256, exact commands, and terminal receipts",
+      "wave": 4,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T03-full-gate-set-final-tree"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "mars",
+        "drwatt",
+        "openspec"
+      ]
+    },
+    {
+      "id": "T05-dbos-interruption-drill",
+      "title": "WORKFLOW.md Step 5 / PILOT-PLAN P5b (Lead-Owned Isolated DBOS Interruption Drill): Keep sf-v1-agenda.service up; use fresh isolated DBOS journals and a dedicated local worker running the real candidate decision (interrupt.sh pattern), SIGKILL during replay, one automatic restart with no resubmission, verified by resumed.mjs (creation bound, attempts, operation order, latest start, completion bound), one terminal result per job, zero duplicate approvals or publications (owned by lead; strictly separate from synthetic recovery-test.mjs)",
+      "wave": 4,
+      "priority": "Q2",
+      "status": "queued",
+      "depends_on": [
+        "T03-full-gate-set-final-tree"
+      ],
+      "write_paths": [],
+      "assigned_cell": "",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "unknown",
+      "claimed_verdict": "unknown",
+      "has_positive_control": false,
+      "required_tools": [
+        "mars",
+        "drwatt",
+        "openspec"
+      ]
+    }
+  ]
+}

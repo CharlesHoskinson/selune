@@ -1,0 +1,17 @@
+{
+  "schema": "selune-coordinator-tick0/2",
+  "ok": true,
+  "run_id": "sf-v11-pilot",
+  "warden_id": "warden",
+  "observed_at_s": 1797818102,
+  "warden_tick": {
+    "path": "/home/charl/teamwork_projects/silverfire-v1-1-0/run/warden/tick0.json",
+    "sha256": "8bc134c4a88c2366c0af50160a213fe2af0cef6934207c6ddeecbfed81312f6e",
+    "gate_pass": true,
+    "critical": 0,
+    "high": 0,
+    "scope": "all",
+    "tree": "83a9288b4fb54781a6fc7147f09683f0cadeed9d"
+  },
+  "notes": "Clean baseline Tick 0 on /home/charl/code/selune-sf-v11 (sf-v1.1/integration at refs/sf-v1.1/baseline b3e1e75a, tree 83a9288b, dirty_count=0, LEAD-2026-12-19-01 SELUNE_WARDEN_SCRATCH_DIR=/dev/shm)."
+}
