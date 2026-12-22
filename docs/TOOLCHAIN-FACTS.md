@@ -2,8 +2,9 @@
 
 Verified: 2026-11-29 on `Linux aarch64` (`linux-aarch64`)
 Lock file: [`toolchain.lock`](../toolchain.lock)
-Canonical `ToolchainDigest`: `tc:sha256:317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47`
-*(Previous digest before the 2026-12-11 R1 lock completion: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`. Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
+Canonical `ToolchainDigest`: `tc:sha256:5942a84206b71eaf4f9a15f7e7ff75298a04a16763437daae491d079696feff4` (SHA-256 of the raw lock bytes)
+Q05 lock-set digest printed by `doctor` and `lock-digest`: `tc:sha256:fc6fd835a53d1880d21666063ac8a402d8fa895de262f15f929ac18b2f2b1343` (also covers the lock filename)
+*(Digest before the v1.1.0 pins: `tc:sha256:317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47`. Previous digest before the 2026-12-11 R1 lock completion: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`. Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
 
 ---
 

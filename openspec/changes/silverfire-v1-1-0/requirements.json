@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "REG-01",
+      "uid": "a1b2c3d4-1101-4a01-8b01-000000000001",
+      "statement": "When the provisional RC verifier builds a tool in an isolated workspace, the verifier shall populate the workspace with every local module in the tool's transitive dependency closure derived from moon.mod files at the approved tree, never from a hand-kept list.",
+      "statement_digest": "sha256-ears-utf8-v1:418a09ad1f0d929c6f12d16120874f6a54e74294939aef4d404645655952fc7f",
+      "specification": "specs/provisional-rc-workspace/spec.md#requirement-reg-01-derived-local-workspace-closure",
+      "check": [
+        "node",
+        "../../../docs/coordinator/silverfire-v1-provisional-rc/test_reg01_workspace_closure.mjs",
+        "--mode",
+        "reg-01",
+        "--json"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "REG-02",
+      "uid": "a1b2c3d4-1101-4a01-8b01-000000000002",
+      "statement": "If a local module in a tool's moon.mod dependency closure is missing, untracked, or fails name or version matching at the approved tree, then the provisional RC verifier shall fail with a specific diagnostic before invoking any build.",
+      "statement_digest": "sha256-ears-utf8-v1:2723e1133594b2bf6747463f1e24241d41aca7f50c57e9e95e7e470b0077ef70",
+      "specification": "specs/provisional-rc-workspace/spec.md#requirement-reg-02-fail-closed-on-missing-or-mismatched-workspace-module",
+      "check": [
+        "node",
+        "../../../docs/coordinator/silverfire-v1-provisional-rc/test_reg01_workspace_closure.mjs",
+        "--mode",
+        "reg-02",
+        "--json"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "REG-03",
+      "uid": "a1b2c3d4-1101-4a01-8b01-000000000003",
+      "statement": "When the provisional RC verifier builds or caches a local tool, the verifier shall derive every workspace member list and source-tree cache key from the approved tree's moon.mod closure and record the source root, raw temporary moon.work, sha256, exact command and terminal receipt for each tool.",
+      "statement_digest": "sha256-ears-utf8-v1:e048173e1f2eb5f7a471ab989d6d99cedeebd1e4228269e11546e3640f5ae45c",
+      "specification": "specs/provisional-rc-workspace/spec.md#requirement-reg-03-eliminate-hardcoded-member-lists-and-record-workspace-receipts",
+      "check": [
+        "node",
+        "../../../docs/coordinator/silverfire-v1-provisional-rc/test_reg01_workspace_closure.mjs",
+        "--mode",
+        "reg-03",
+        "--json"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "WF-01",
+      "uid": "a1b2c3d4-1101-4a01-8b01-000000000004",
+      "statement": "When evaluating a Silverfire v1.1 release decision, the coordinator and replay runner shall execute the full gate set, including provisional RC --live-tools, on the exact candidate tree and record implementation, independent review, replay and release eligibility separately.",
+      "statement_digest": "sha256-ears-utf8-v1:3a7e3ddeae595caf81b22c3135c598e4c0ef85dd545395e1671bee10124539a3",
+      "specification": "specs/provisional-rc-workspace/spec.md#requirement-wf-01-full-gate-set-on-exact-final-tree-before-release-decision",
+      "check": [
+        "node",
+        "../../../docs/coordinator/silverfire-v1-provisional-rc/check_release_review.mjs"
+      ],
+      "timeout": 120
+    }
+  ]
+}

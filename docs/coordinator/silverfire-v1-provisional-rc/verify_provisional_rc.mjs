@@ -638,8 +638,34 @@ const FORBIDDEN_DIRECT_REPLAY_FLAG_PREFIXES = [
   "--target-dir=",
 ];
 
-const MARS_SOURCE_PATHS = ["libs/mars", "libs/evidence", "vendor/moonbitlang_x"];
-const TOOLCHAIN_SOURCE_PATHS = ["libs/toolchain", "vendor/moonbitlang_x"];
+const WORKSPACE_TOOL_MOD_DIRS = {
+  warden: "libs/warden",
+  mars: "libs/mars",
+  toolchain: "libs/toolchain",
+};
+const WORKSPACE_TOOL_SPECS = {
+  warden: {
+    name: "selune_warden",
+    modRelDir: "libs/warden",
+    pkgArg: "cmd/selune_warden",
+    relCandidates: [
+      "hoskinson/selune_warden/cmd/selune_warden/selune_warden.exe",
+      "cmd/selune_warden/selune_warden.exe",
+    ],
+  },
+  mars: {
+    name: "mars1",
+    modRelDir: "libs/mars",
+    pkgArg: "cmd",
+    relCandidates: ["hoskinson/agentic_mars/cmd/cmd.exe", "cmd/cmd.exe"],
+  },
+  toolchain: {
+    name: "toolchain-cli",
+    modRelDir: "libs/toolchain",
+    pkgArg: "cmd",
+    relCandidates: ["hoskinson/agentic_toolchain/cmd/cmd.exe", "cmd/cmd.exe"],
+  },
+};
 const LOCK_PIN_STATUSES = new Set([
   "pinned_verified",
   "unpinned_provisional",
@@ -651,10 +677,320 @@ const PUBLISHED_EARS_VECTORS_COUNT = 21;
 
 let activeProcessToolCache = null;
 
+function parseMoonStringArray(rawArrayStr, contextLabel) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(rawArrayStr).replace(/,\s*\]$/, "]"));
+  } catch (err) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: malformed array in ${contextLabel}: ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    );
+  }
+  if (
+    !Array.isArray(parsed) ||
+    !parsed.every((item) => typeof item === "string" && item.trim().length > 0)
+  ) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: invalid string array in ${contextLabel}`
+    );
+  }
+  return parsed;
+}
+
+function parseMoonWorkMembers(content, workFileLabel) {
+  const m = /^\s*members\s*=\s*(\[[^\]]*\])\s*$/.exec(String(content || ""));
+  if (!m) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: malformed moon.work (${workFileLabel})`
+    );
+  }
+  return parseMoonStringArray(m[1], workFileLabel);
+}
+
+function parseMoonModManifest(content, modFileLabel) {
+  const src = String(content || "");
+  const readSingleField = (key) => {
+    const matches = [...src.matchAll(new RegExp(`^${key}\\s*=\\s*"([^"]+)"\\s*$`, "gm"))];
+    if (matches.length !== 1) {
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: expected exactly 1 '${key}' field in ${modFileLabel}, found ${matches.length}`
+      );
+    }
+    return matches[0][1];
+  };
+  const name = readSingleField("name");
+  const version = readSingleField("version");
+  const blocks = [...src.matchAll(/^\s*import\s*\{([^}]*)\}/gm)];
+  const importKeywords = src.match(/^\s*import\b/gm) || [];
+  if (blocks.length !== importKeywords.length) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: unsupported import syntax in ${modFileLabel}`
+    );
+  }
+  const imports = blocks.flatMap((blk) =>
+    parseMoonStringArray(`[${blk[1]}]`, `${modFileLabel} import block`)
+  );
+  return { name, version, id: `${name}@${version}`, imports };
+}
+
+function readTrackedBlobAtHead(realRepoRoot, relPath) {
+  const lsRes = gitRun(realRepoRoot, ["ls-tree", "HEAD", "--", relPath]);
+  if (lsRes.status !== 0 || !/^100644 blob [0-9a-f]{40}\t/.test(lsRes.stdout.trim())) {
+    return null;
+  }
+  const showRes = gitRun(realRepoRoot, ["show", `HEAD:${relPath}`]);
+  if (showRes.status !== 0) {
+    return null;
+  }
+  return showRes.stdout;
+}
+
+function deriveWorkspaceClosure(repoRoot, modRelDir) {
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  const head = gitRevParse(realRepoRoot, "HEAD");
+  if (!head || !HEX40_RE.test(head) || head === ZERO_HEX40) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: cannot derive tracked closure without valid non-zero HEAD (${String(head)})`
+    );
+  }
+  const normTarget = path.posix.normalize(String(modRelDir || "").replace(/\\/g, "/"));
+  if (!normTarget || normTarget === "." || normTarget.startsWith("..") || path.posix.isAbsolute(normTarget)) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: invalid target module path '${String(modRelDir)}' commit=${head}`
+    );
+  }
+  const workRelPath = path.posix.join(normTarget, "moon.work");
+  const workContent = readTrackedBlobAtHead(realRepoRoot, workRelPath);
+  if (workContent === null) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${normTarget} missing_path=${workRelPath} commit=${head} (not tracked at HEAD)`
+    );
+  }
+
+  const rawMembers = parseMoonWorkMembers(workContent, workRelPath);
+  const memberEntries = [];
+  const missingManifestMembers = new Map();
+  const byPath = new Map();
+  const byName = new Map();
+  const seenNormalizedPaths = new Set();
+
+  for (const rawRel of rawMembers) {
+    if (path.posix.isAbsolute(rawRel)) {
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${normTarget} missing_path=${rawRel} commit=${head} (absolute member path escapes repo root)`
+      );
+    }
+    const relMember = path.posix.normalize(path.posix.join(normTarget, rawRel));
+    if (relMember === "." || relMember === ".." || relMember.startsWith("../")) {
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${normTarget} missing_path=${relMember} commit=${head} (member escapes repo root)`
+      );
+    }
+    if (seenNormalizedPaths.has(relMember)) {
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: duplicate workspace member '${relMember}' in '${workRelPath}' commit=${head}`
+      );
+    }
+    seenNormalizedPaths.add(relMember);
+
+    const candidateAbs = path.resolve(realRepoRoot, relMember);
+    if (!candidateAbs.startsWith(realRepoRoot + path.sep)) {
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${normTarget} missing_path=${relMember} commit=${head} (member escapes repo root)`
+      );
+    }
+    if (fs.existsSync(candidateAbs)) {
+      const realMemberAbs = fs.realpathSync(candidateAbs);
+      if (!realMemberAbs.startsWith(realRepoRoot + path.sep)) {
+        throw new SetupError(
+          `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${normTarget} missing_path=${relMember} commit=${head} (symlink escapes repo root)`
+        );
+      }
+    }
+
+    const modRelPath = path.posix.join(relMember, "moon.mod");
+    const modContent = readTrackedBlobAtHead(realRepoRoot, modRelPath);
+    if (modContent === null) {
+      missingManifestMembers.set(relMember, modRelPath);
+      continue;
+    }
+    const parsedMod = parseMoonModManifest(modContent, modRelPath);
+    if (byName.has(parsedMod.name)) {
+      const prev = byName.get(parsedMod.name);
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: duplicate module name '${parsedMod.name}' in '${prev.relPath}/moon.mod' (${prev.id}) and '${relMember}/moon.mod' (${parsedMod.id}) commit=${head}`
+      );
+    }
+    const entry = {
+      relPath: relMember,
+      absPath: path.join(realRepoRoot, relMember),
+      name: parsedMod.name,
+      version: parsedMod.version,
+      id: parsedMod.id,
+      imports: parsedMod.imports,
+    };
+    memberEntries.push(entry);
+    byPath.set(relMember, entry);
+    byName.set(parsedMod.name, entry);
+  }
+
+  const rootEntry = byPath.get(normTarget);
+  if (!rootEntry) {
+    const missingRootMod = missingManifestMembers.get(normTarget) || path.posix.join(normTarget, "moon.mod");
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${normTarget} missing_path=${missingRootMod} commit=${head} (target manifest absent or untracked at HEAD)`
+    );
+  }
+
+  const allImportedNames = new Set();
+  for (const entry of memberEntries) {
+    for (const depSpec of entry.imports) {
+      const parts = depSpec.split("@");
+      if (parts.length === 2 && parts[0]) {
+        allImportedNames.add(parts[0]);
+      }
+    }
+  }
+
+  const visitedByPath = new Map();
+  const firstRequirer = new Map();
+  const queue = [rootEntry];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (visitedByPath.has(cur.relPath)) continue;
+    visitedByPath.set(cur.relPath, cur);
+
+    for (const depSpec of cur.imports) {
+      const parts = depSpec.split("@");
+      if (parts.length !== 2 || !parts[0] || !parts[1]) {
+        throw new SetupError(
+          `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: requiring=${cur.id} (${cur.relPath}/moon.mod) invalid import '${depSpec}' commit=${head}`
+        );
+      }
+      const [depName, depVersion] = parts;
+      const found = byName.get(depName);
+      if (!found) {
+        const renamedMatches = memberEntries.filter(
+          (m) => m.relPath !== normTarget && !allImportedNames.has(m.name)
+        );
+        if (renamedMatches.length > 0 && missingManifestMembers.size === 0) {
+          const observedDesc = renamedMatches
+            .map((m) => `${m.id} (${m.relPath}/moon.mod)`)
+            .join(", ");
+          throw new SetupError(
+            `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: requiring=${cur.id} (${cur.relPath}/moon.mod) expected=${depName}@${depVersion} observed=${observedDesc} commit=${head}`
+          );
+        }
+        const missingPathsDesc =
+          missingManifestMembers.size > 0
+            ? ` missing_paths=[${[...missingManifestMembers.values()].join(", ")}]`
+            : ` missing_path=${workRelPath}`;
+        throw new SetupError(
+          `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${cur.id} (${cur.relPath}/moon.mod) missing=${depName}@${depVersion}${missingPathsDesc} commit=${head}`
+        );
+      }
+      if (found.version !== depVersion) {
+        throw new SetupError(
+          `T17_WORKSPACE_CLOSURE_VERSION_MISMATCH: requiring=${cur.id} (${cur.relPath}/moon.mod) expected=${depName}@${depVersion} observed=${found.id} (${found.relPath}/moon.mod) commit=${head}`
+        );
+      }
+      if (!visitedByPath.has(found.relPath)) {
+        if (!firstRequirer.has(found.relPath)) firstRequirer.set(found.relPath, cur);
+        queue.push(found);
+      }
+    }
+  }
+
+  if (missingManifestMembers.size > 0) {
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${rootEntry.id} (${rootEntry.relPath}/moon.mod) missing_paths=[${[
+        ...missingManifestMembers.values(),
+      ].join(", ")}] commit=${head}`
+    );
+  }
+
+  if (visitedByPath.size !== memberEntries.length) {
+    const extras = memberEntries.filter((m) => !visitedByPath.has(m.relPath));
+    const observedDesc = extras.map((m) => `${m.id} (${m.relPath}/moon.mod)`).join(", ");
+    throw new SetupError(
+      `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: requiring=${rootEntry.id} (${rootEntry.relPath}/moon.mod) unexpected_unreferenced_members=${observedDesc} commit=${head}`
+    );
+  }
+
+  // The build compiles checkout files, so each member of the HEAD closure must also be present in the
+  // checkout with the same module identity (name, version, imports).
+  for (const entry of visitedByPath.values()) {
+    const requirer = firstRequirer.get(entry.relPath) || entry;
+    const modRelPath = `${entry.relPath}/moon.mod`;
+    const refuseAbsent = (missingPath, kind) => {
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MISSING_MODULE: requiring=${requirer.id} (${requirer.relPath}/moon.mod) missing=${entry.id} missing_path=${missingPath} commit=${head} (materialized member ${kind} absent from checkout)`
+      );
+    };
+    const dirStat = fs.lstatSync(entry.absPath, { throwIfNoEntry: false });
+    if (!dirStat || !dirStat.isDirectory()) refuseAbsent(entry.relPath, "directory");
+    const modStat = fs.lstatSync(path.join(entry.absPath, "moon.mod"), { throwIfNoEntry: false });
+    if (!modStat || !modStat.isFile()) refuseAbsent(modRelPath, "manifest");
+    const local = parseMoonModManifest(
+      fs.readFileSync(path.join(entry.absPath, "moon.mod"), "utf8"),
+      modRelPath
+    );
+    if (
+      local.id !== entry.id ||
+      JSON.stringify(local.imports) !== JSON.stringify(entry.imports)
+    ) {
+      throw new SetupError(
+        `T17_WORKSPACE_CLOSURE_MODULE_MISMATCH: requiring=${requirer.id} (${requirer.relPath}/moon.mod) expected=${entry.id} observed=${local.id} (${modRelPath}) commit=${head} (checkout module identity differs from HEAD)`
+      );
+    }
+  }
+
+  const members = [...visitedByPath.keys()].sort();
+  const absMembers = members.map((relPath) => path.join(realRepoRoot, relPath)).sort();
+  const modules = members.map((relPath) => visitedByPath.get(relPath).id);
+  const memberTrees = {};
+  let allTreesValid = true;
+  for (const relPath of members) {
+    const t = gitRevParse(realRepoRoot, `HEAD:${relPath}`);
+    if (!t || !HEX40_RE.test(t) || t === ZERO_HEX40) {
+      allTreesValid = false;
+      memberTrees[relPath] = null;
+    } else {
+      memberTrees[relPath] = t;
+    }
+  }
+  const closureFingerprint = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(members.map((relPath) => [relPath, memberTrees[relPath]])))
+    .digest("hex");
+  const moonWorkRaw =
+    "members = [\n" +
+    absMembers.map((m) => `  ${JSON.stringify(m)}`).join(",\n") +
+    "\n]\n";
+  const moonWorkSha256 = crypto.createHash("sha256").update(moonWorkRaw, "utf8").digest("hex");
+
+  return {
+    sourceRoot: realRepoRoot,
+    head,
+    target: normTarget,
+    members,
+    absMembers,
+    modules,
+    memberTrees,
+    allTreesValid,
+    closureFingerprint,
+    moonWorkRaw,
+    moonWorkSha256,
+  };
+}
+
 function createSharedToolCache() {
   let scratchRoot = null;
   const marsBins = new Map();
   const toolchainBins = new Map();
+  const wardenBins = new Map();
   return {
     ensureScratchRoot() {
       if (!scratchRoot) {
@@ -664,6 +1000,7 @@ function createSharedToolCache() {
     },
     marsBins,
     toolchainBins,
+    wardenBins,
     cleanup() {
       if (scratchRoot) {
         fs.rmSync(scratchRoot, { recursive: true, force: true });
@@ -671,11 +1008,21 @@ function createSharedToolCache() {
       }
       marsBins.clear();
       toolchainBins.clear();
+      wardenBins.clear();
     },
   };
 }
 
-function getOrBuildMars1(repoRoot, sharedCache) {
+function getOrBuildClosureTool({
+  repoRoot,
+  sharedCache,
+  cacheMapKey,
+  toolLabel,
+  modRelDir,
+  pkgArg,
+  relCandidates,
+  errorLabel,
+}) {
   const realRepoRoot = fs.realpathSync(repoRoot);
   const head = gitRevParse(realRepoRoot, "HEAD");
   const tree = gitRevParse(realRepoRoot, "HEAD^{tree}");
@@ -688,148 +1035,117 @@ function getOrBuildMars1(repoRoot, sharedCache) {
     tree === ZERO_HEX40
   ) {
     throw new SetupError(
-      `Cannot build content-bound mars1 without valid non-zero HEAD (${String(
+      `Cannot build content-bound ${errorLabel} without valid non-zero HEAD (${String(
         head
       )}) and HEAD^{tree} (${String(tree)})`
     );
   }
 
+  const closure = deriveWorkspaceClosure(realRepoRoot, modRelDir);
   const sourceStatus = gitRun(realRepoRoot, [
     "status",
     "--porcelain",
     "--untracked-files=all",
     "--",
-    ...MARS_SOURCE_PATHS,
+    ...closure.members,
   ]);
-  const marsSourcesClean =
+  const sourcesClean =
     sourceStatus.status === 0 && sourceStatus.stdout.trim().length === 0;
-  const marsTree = gitRevParse(realRepoRoot, "HEAD:libs/mars");
-  const evidenceTree = gitRevParse(realRepoRoot, "HEAD:libs/evidence");
-  const xTree = gitRevParse(realRepoRoot, "HEAD:vendor/moonbitlang_x");
-  const canShareBySourceTrees =
-    marsSourcesClean &&
-    Boolean(sharedCache) &&
-    Boolean(marsTree) &&
-    HEX40_RE.test(marsTree) &&
-    marsTree !== ZERO_HEX40 &&
-    Boolean(evidenceTree) &&
-    HEX40_RE.test(evidenceTree) &&
-    evidenceTree !== ZERO_HEX40 &&
-    Boolean(xTree) &&
-    HEX40_RE.test(xTree) &&
-    xTree !== ZERO_HEX40;
-
-  const key = canShareBySourceTrees
-    ? `mars-trees::${marsTree}::${evidenceTree}::${xTree}`
+  const canShareByClosure =
+    sourcesClean && Boolean(sharedCache) && closure.allTreesValid;
+  const cacheKey = canShareByClosure
+    ? `${toolLabel}-closure::${closure.members
+        .map((m) => `${m}=${closure.memberTrees[m]}`)
+        .join("::")}`
     : null;
-  if (key && sharedCache.marsBins.has(key)) {
-    const cached = sharedCache.marsBins.get(key);
+  const cacheMap = sharedCache ? sharedCache[cacheMapKey] : null;
+
+  if (cacheKey && cacheMap && cacheMap.has(cacheKey)) {
+    const cached = cacheMap.get(cacheKey);
+    if (!sourcesClean || cached.closureFingerprint !== closure.closureFingerprint) {
+      cacheMap.delete(cacheKey);
+      throw new SetupError(
+        `T17_WORKSPACE_CACHE_TRANSITIVE_STALE: cached '${toolLabel}' entry does not match active closure fingerprint`
+      );
+    }
     if (
-      cached.marsTree === marsTree &&
-      cached.evidenceTree === evidenceTree &&
-      cached.xTree === xTree &&
+      cached.cacheKey === cacheKey &&
+      cached.moonWorkSha256 === closure.moonWorkSha256 &&
       fs.existsSync(cached.bin) &&
       sha256File(cached.bin) === cached.sha256
     ) {
       return cached;
     }
-    sharedCache.marsBins.delete(key);
+    cacheMap.delete(cacheKey);
   }
 
   const built = buildContentBoundToolBin({
     repoRoot: realRepoRoot,
     head,
     tree,
-    name: key ? "mars1" : `mars1-${crypto.randomBytes(6).toString("hex")}`,
-    modRelDir: "libs/mars",
-    pkgArg: "cmd",
-    relCandidates: ["hoskinson/agentic_mars/cmd/cmd.exe", "cmd/cmd.exe"],
+    name: cacheKey ? toolLabel : `${toolLabel}-${crypto.randomBytes(6).toString("hex")}`,
+    modRelDir,
+    pkgArg,
+    relCandidates,
     scratchRoot: sharedCache.ensureScratchRoot(),
   });
   const entry = {
     ...built,
-    marsTree,
-    evidenceTree,
-    xTree,
+    sourceRoot: built.sourceRoot || realRepoRoot,
+    cacheKey,
+    closureFingerprint: built.closureFingerprint || closure.closureFingerprint,
+    closureMembers: built.closureMembers || closure.members,
+    closureModules: built.closureModules || closure.modules,
+    memberTrees: closure.memberTrees,
+    moonWorkRaw: built.moonWorkRaw || closure.moonWorkRaw,
+    moonWorkSha256: built.moonWorkSha256 || closure.moonWorkSha256,
   };
-  if (key) {
-    sharedCache.marsBins.set(key, entry);
+  if (cacheKey && cacheMap) {
+    cacheMap.set(cacheKey, entry);
   }
   return entry;
 }
 
+function getOrBuildMars1(repoRoot, sharedCache) {
+  return getOrBuildClosureTool({
+    repoRoot,
+    sharedCache,
+    cacheMapKey: "marsBins",
+    toolLabel: "mars1",
+    modRelDir: "libs/mars",
+    pkgArg: "cmd",
+    relCandidates: ["hoskinson/agentic_mars/cmd/cmd.exe", "cmd/cmd.exe"],
+    errorLabel: "mars1",
+  });
+}
+
 function getOrBuildToolchainCli(repoRoot, sharedCache) {
-  const realRepoRoot = fs.realpathSync(repoRoot);
-  const head = gitRevParse(realRepoRoot, "HEAD");
-  const tree = gitRevParse(realRepoRoot, "HEAD^{tree}");
-  if (
-    !head ||
-    !HEX40_RE.test(head) ||
-    head === ZERO_HEX40 ||
-    !tree ||
-    !HEX40_RE.test(tree) ||
-    tree === ZERO_HEX40
-  ) {
-    throw new SetupError(
-      `Cannot build content-bound libs/toolchain Q05 CLI without valid non-zero HEAD (${String(
-        head
-      )}) and HEAD^{tree} (${String(tree)})`
-    );
-  }
-  const sourceStatus = gitRun(realRepoRoot, [
-    "status",
-    "--porcelain",
-    "--untracked-files=all",
-    "--",
-    ...TOOLCHAIN_SOURCE_PATHS,
-  ]);
-  const tcSourcesClean =
-    sourceStatus.status === 0 && sourceStatus.stdout.trim().length === 0;
-  const tcTree = gitRevParse(realRepoRoot, "HEAD:libs/toolchain");
-  const xTree = gitRevParse(realRepoRoot, "HEAD:vendor/moonbitlang_x");
-  const canShare =
-    tcSourcesClean &&
-    Boolean(sharedCache) &&
-    Boolean(tcTree) &&
-    HEX40_RE.test(tcTree) &&
-    tcTree !== ZERO_HEX40 &&
-    Boolean(xTree) &&
-    HEX40_RE.test(xTree) &&
-    xTree !== ZERO_HEX40;
-
-  const key = canShare ? `toolchain-trees::${tcTree}::${xTree}` : null;
-  if (key && sharedCache.toolchainBins.has(key)) {
-    const cached = sharedCache.toolchainBins.get(key);
-    if (
-      cached.tcTree === tcTree &&
-      cached.xTree === xTree &&
-      fs.existsSync(cached.bin) &&
-      sha256File(cached.bin) === cached.sha256
-    ) {
-      return cached;
-    }
-    sharedCache.toolchainBins.delete(key);
-  }
-
-  const built = buildContentBoundToolBin({
-    repoRoot: realRepoRoot,
-    head,
-    tree,
-    name: key ? "toolchain-cli" : `toolchain-cli-${crypto.randomBytes(6).toString("hex")}`,
+  return getOrBuildClosureTool({
+    repoRoot,
+    sharedCache,
+    cacheMapKey: "toolchainBins",
+    toolLabel: "toolchain-cli",
     modRelDir: "libs/toolchain",
     pkgArg: "cmd",
     relCandidates: ["hoskinson/agentic_toolchain/cmd/cmd.exe", "cmd/cmd.exe"],
-    scratchRoot: sharedCache.ensureScratchRoot(),
+    errorLabel: "libs/toolchain Q05 CLI",
   });
-  const entry = {
-    ...built,
-    tcTree,
-    xTree,
-  };
-  if (key) {
-    sharedCache.toolchainBins.set(key, entry);
-  }
-  return entry;
+}
+
+function getOrBuildWarden(repoRoot, sharedCache) {
+  return getOrBuildClosureTool({
+    repoRoot,
+    sharedCache,
+    cacheMapKey: "wardenBins",
+    toolLabel: "selune_warden",
+    modRelDir: "libs/warden",
+    pkgArg: "cmd/selune_warden",
+    relCandidates: [
+      "hoskinson/selune_warden/cmd/selune_warden/selune_warden.exe",
+      "cmd/selune_warden/selune_warden.exe",
+    ],
+    errorLabel: "selune_warden",
+  });
 }
 
 function resolveExecutableOnPath(exeName, env) {
@@ -3143,7 +3459,16 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       gitIsAncestor(repoRoot, rawFixtureLockFreeze)
         ? rawFixtureLockFreeze
         : null;
-    const specFreezePaths = fixtureLockFreezeCommit
+    // The 1.1.0 qualification branch has one additional frozen input. Restrict
+    // that exception to descendants with the exact reviewed lock. All other
+    // paths retain the original spec freeze. No caller-supplied override.
+    const qualification = "910de5b6e72991589b2e5c1baf800792d8495c59";
+    const lock = gitShowFileBuffer(repoRoot, qualification, "toolchain.lock");
+    const qualified = lock.ok &&
+      sha256Buffer(lock.buffer) === "5942a84206b71eaf4f9a15f7e7ff75298a04a16763437daae491d079696feff4" &&
+      gitIsAncestor(repoRoot, qualification);
+    const lockBase = fixtureLockFreezeCommit || (qualified ? qualification : null);
+    const specFreezePaths = lockBase
       ? REQUIRED_FROZEN_PATHS.filter((p) => p !== "toolchain.lock")
       : REQUIRED_FROZEN_PATHS;
     const diffCommitted = gitRun(repoRoot, [
@@ -3172,11 +3497,14 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       ...diffWorktree.stdout.split("\n").map((s) => s.trim()).filter(Boolean),
       ...statusFrozen.stdout.split("\n").map((s) => s.trim()).filter(Boolean),
     ]);
-    if (fixtureLockFreezeCommit) {
+    if ([diffCommitted, diffWorktree, statusFrozen].some(r => r.status !== 0)) {
+      changed.add("frozen path comparison failed");
+    }
+    if (lockBase) {
       const lockDiffCommitted = gitRun(repoRoot, [
         "diff",
         "--name-only",
-        fixtureLockFreezeCommit,
+        lockBase,
         "HEAD",
         "--",
         "toolchain.lock",
@@ -3184,10 +3512,13 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       const lockDiffWorktree = gitRun(repoRoot, [
         "diff",
         "--name-only",
-        fixtureLockFreezeCommit,
+        lockBase,
         "--",
         "toolchain.lock",
       ]);
+      if ([lockDiffCommitted, lockDiffWorktree].some(r => r.status !== 0)) {
+        changed.add("toolchain.lock");
+      }
       for (const s of [
         ...lockDiffCommitted.stdout.split("\n"),
         ...lockDiffWorktree.stdout.split("\n"),
@@ -5458,11 +5789,13 @@ function buildContentBoundToolBin({
   pkgArg,
   relCandidates,
   scratchRoot,
-  workspaceMembers = null,
 }) {
   if (!HEX40_RE.test(head) || head === ZERO_HEX40 || !HEX40_RE.test(tree) || tree === ZERO_HEX40) {
     throw new SetupError(`Invalid HEAD (${head}) or tree (${tree}) for content-bound tool build`);
   }
+
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  const closure = deriveWorkspaceClosure(realRepoRoot, modRelDir);
 
   const slotDir = path.join(scratchRoot, `${head.slice(0, 16)}-${tree.slice(0, 16)}`, name);
   const targetDir = path.join(slotDir, "target");
@@ -5479,44 +5812,21 @@ function buildContentBoundToolBin({
   delete env.SELUNE_WARDEN_BIN;
   delete env.WARDEN_BIN;
 
-  const realRepoRoot = fs.realpathSync(repoRoot);
-  let buildCwd;
-  let buildTargetArg;
-
-  if (Array.isArray(workspaceMembers) && workspaceMembers.length > 0) {
-    // Ephemeral workspace moon.work pointing strictly to verified tracked in-repo paths
-    const wsDir = path.join(slotDir, "ws");
-    fs.mkdirSync(wsDir, { recursive: true });
-    const resolvedMembers = [];
-    for (const relMember of workspaceMembers) {
-      const tracked = gitRun(repoRoot, ["ls-files", "--", relMember]);
-      if (tracked.status !== 0 || tracked.stdout.trim().length === 0) {
-        throw new SetupError(
-          `Workspace member '${relMember}' for '${name}' has no tracked files in repo`
-        );
-      }
-      const absMember = fs.realpathSync(path.resolve(realRepoRoot, relMember));
-      if (!absMember.startsWith(realRepoRoot + path.sep)) {
-        throw new SetupError(`Workspace member '${relMember}' escapes repo root`);
-      }
-      resolvedMembers.push(absMember);
-    }
-    const moonWorkContent =
-      "members = [\n" +
-      resolvedMembers.map((m) => `  ${JSON.stringify(m)},`).join("\n") +
-      "\n]\n";
-    fs.writeFileSync(path.join(wsDir, "moon.work"), moonWorkContent, "utf8");
-    buildCwd = wsDir;
-    buildTargetArg = fs.realpathSync(path.resolve(realRepoRoot, modRelDir, pkgArg));
-    if (!buildTargetArg.startsWith(realRepoRoot + path.sep)) {
-      throw new SetupError(`Package path '${modRelDir}/${pkgArg}' escapes repo root`);
-    }
-  } else {
-    buildCwd = fs.realpathSync(path.resolve(realRepoRoot, modRelDir));
-    if (!buildCwd.startsWith(realRepoRoot + path.sep)) {
-      throw new SetupError(`Module directory '${modRelDir}' escapes repo root`);
-    }
-    buildTargetArg = pkgArg;
+  // Ephemeral workspace moon.work derived strictly from moon.work + moon.mod name@version closure
+  const wsDir = path.join(slotDir, "ws");
+  fs.mkdirSync(wsDir, { recursive: true });
+  const wsMoonWorkPath = path.join(wsDir, "moon.work");
+  fs.writeFileSync(wsMoonWorkPath, closure.moonWorkRaw, "utf8");
+  const actualMoonWorkSha = sha256File(wsMoonWorkPath);
+  if (actualMoonWorkSha !== closure.moonWorkSha256) {
+    throw new SetupError(
+      `Ephemeral moon.work digest mismatch for '${name}': got=${actualMoonWorkSha} expected=${closure.moonWorkSha256}`
+    );
+  }
+  const buildCwd = wsDir;
+  const buildTargetArg = fs.realpathSync(path.resolve(realRepoRoot, modRelDir, pkgArg));
+  if (!buildTargetArg.startsWith(realRepoRoot + path.sep)) {
+    throw new SetupError(`Package path '${modRelDir}/${pkgArg}' escapes repo root`);
   }
 
   const buildArgs = [
@@ -5561,9 +5871,18 @@ function buildContentBoundToolBin({
     name,
     head,
     tree,
+    source_root: realRepoRoot,
+    mod_rel_dir: modRelDir,
     frozen: true,
     deny_warn: true,
     profile: "release",
+    command: ["moon", ...buildArgs],
+    exit_code: res.status,
+    moon_work_path: wsMoonWorkPath,
+    moon_work_sha256: closure.moonWorkSha256,
+    closure_members: closure.members,
+    closure_modules: closure.modules,
+    closure_fingerprint: closure.closureFingerprint,
     bin: builtPath,
     sha256: digest,
   };
@@ -5575,9 +5894,12 @@ function buildContentBoundToolBin({
     !isPlainObject(verified) ||
     verified.head !== head ||
     verified.tree !== tree ||
+    verified.source_root !== realRepoRoot ||
     verified.frozen !== true ||
     verified.deny_warn !== true ||
     verified.profile !== "release" ||
+    verified.moon_work_sha256 !== closure.moonWorkSha256 ||
+    sha256File(verified.moon_work_path) !== verified.moon_work_sha256 ||
     verified.bin !== builtPath ||
     sha256File(verified.bin) !== verified.sha256
   ) {
@@ -5591,6 +5913,15 @@ function buildContentBoundToolBin({
     sha256: verified.sha256,
     head,
     tree,
+    sourceRoot: realRepoRoot,
+    moonWorkPath: wsMoonWorkPath,
+    moonWorkRaw: closure.moonWorkRaw,
+    moonWorkSha256: closure.moonWorkSha256,
+    closureMembers: closure.members,
+    closureModules: closure.modules,
+    closureFingerprint: closure.closureFingerprint,
+    command: ["moon", ...buildArgs],
+    exitCode: res.status,
     manifestPath: buildManifestPath,
   };
 }
@@ -5606,6 +5937,12 @@ function runLiveTools(repoRoot) {
     );
   }
 
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  // Pre-build closure gate across all three isolated tools before any build or tool invocation
+  for (const toolKey of ["warden", "mars", "toolchain"]) {
+    deriveWorkspaceClosure(realRepoRoot, WORKSPACE_TOOL_MOD_DIRS[toolKey]);
+  }
+
   const scratchRoot = fs.mkdtempSync(
     path.join(os.tmpdir(), `sf-t17-live-${head.slice(0, 8)}-${tree.slice(0, 8)}-`)
   );
@@ -5614,9 +5951,9 @@ function runLiveTools(repoRoot) {
   try {
     // 1. Build (or reuse verified in-process content-bound) native libs/mars binary strictly with --frozen --deny-warn --release
     const marsResolved = activeProcessToolCache
-      ? getOrBuildMars1(repoRoot, activeProcessToolCache)
+      ? getOrBuildMars1(realRepoRoot, activeProcessToolCache)
       : buildContentBoundToolBin({
-          repoRoot,
+          repoRoot: realRepoRoot,
           head,
           tree,
           name: "mars1",
@@ -5725,25 +6062,47 @@ function runLiveTools(repoRoot) {
       );
     }
 
-    // 4. Build content-and-tree-bound native libs/warden binary strictly with --frozen --deny-warn --release
-    const wardenResolved = buildContentBoundToolBin({
-      repoRoot,
-      head,
-      tree,
-      name: "selune_warden",
-      modRelDir: "libs/warden",
-      pkgArg: "cmd/selune_warden",
-      relCandidates: [
-        "hoskinson/selune_warden/cmd/selune_warden/selune_warden.exe",
-        "cmd/selune_warden/selune_warden.exe",
-      ],
-      scratchRoot,
-      workspaceMembers: [
-        "libs/warden",
-        "libs/coordinator",
-        "libs/evidence",
-        "vendor/moonbitlang_x",
-      ],
+    // 4. Build content-and-tree-bound native libs/warden and libs/toolchain binaries strictly from derived closures
+    const wardenResolved = activeProcessToolCache
+      ? getOrBuildWarden(realRepoRoot, activeProcessToolCache)
+      : buildContentBoundToolBin({
+          repoRoot: realRepoRoot,
+          head,
+          tree,
+          name: "selune_warden",
+          modRelDir: "libs/warden",
+          pkgArg: "cmd/selune_warden",
+          relCandidates: [
+            "hoskinson/selune_warden/cmd/selune_warden/selune_warden.exe",
+            "cmd/selune_warden/selune_warden.exe",
+          ],
+          scratchRoot,
+        });
+    const toolchainResolved = activeProcessToolCache
+      ? getOrBuildToolchainCli(realRepoRoot, activeProcessToolCache)
+      : buildContentBoundToolBin({
+          repoRoot: realRepoRoot,
+          head,
+          tree,
+          name: "toolchain-cli",
+          modRelDir: "libs/toolchain",
+          pkgArg: "cmd",
+          relCandidates: [
+            "hoskinson/agentic_toolchain/cmd/cmd.exe",
+            "cmd/cmd.exe",
+          ],
+          scratchRoot,
+        });
+    const toolRecordFor = (resolved) => ({
+      source_root: resolved.sourceRoot,
+      moon_work_raw: resolved.moonWorkRaw,
+      moon_work_sha256: resolved.moonWorkSha256,
+      closure_members: resolved.closureMembers,
+      closure_modules: resolved.closureModules,
+      closure_fingerprint: resolved.closureFingerprint,
+      bin_sha256: resolved.sha256,
+      command: resolved.command,
+      exit_code: resolved.exitCode,
     });
     results.build_binding = {
       head,
@@ -5753,6 +6112,12 @@ function runLiveTools(repoRoot) {
       profile: "release",
       mars1_sha256: marsResolved.sha256,
       selune_warden_sha256: wardenResolved.sha256,
+      toolchain_cli_sha256: toolchainResolved.sha256,
+      tools: {
+        warden: toolRecordFor(wardenResolved),
+        mars: toolRecordFor(marsResolved),
+        toolchain: toolRecordFor(toolchainResolved),
+      },
     };
 
     const wgRes = runCmd(wardenResolved.bin, ["gate", "--root", repoRoot], {
@@ -7409,6 +7774,9 @@ function parseArgs(argv) {
     negReleaseCredit: false,
     negCheckRaw: false,
     selftest: false,
+    checkWorkspaceClosure: null,
+    buildWorkspaceTool: null,
+    captureDir: null,
     json: false,
     repoRoot: DEFAULT_REPO_ROOT,
     manifestPath: null,
@@ -7429,6 +7797,25 @@ function parseArgs(argv) {
       opts.negCheckRaw = true;
     } else if (a === "--selftest") {
       opts.selftest = true;
+    } else if (a === "--check-workspace-closure") {
+      if (i + 1 >= argv.length) {
+        throw new SetupError("--check-workspace-closure requires a tool name (warden, mars, toolchain)");
+      }
+      opts.checkWorkspaceClosure = argv[++i].trim();
+      if (!Object.prototype.hasOwnProperty.call(WORKSPACE_TOOL_MOD_DIRS, opts.checkWorkspaceClosure)) {
+        throw new SetupError(`Unsupported tool for --check-workspace-closure: ${opts.checkWorkspaceClosure}`);
+      }
+    } else if (a === "--build-workspace-tool") {
+      if (i + 1 >= argv.length) {
+        throw new SetupError("--build-workspace-tool requires a tool name (warden, mars, toolchain)");
+      }
+      opts.buildWorkspaceTool = argv[++i].trim();
+      if (!Object.prototype.hasOwnProperty.call(WORKSPACE_TOOL_SPECS, opts.buildWorkspaceTool)) {
+        throw new SetupError(`Unsupported tool for --build-workspace-tool: ${opts.buildWorkspaceTool}`);
+      }
+    } else if (a === "--capture-dir") {
+      if (i + 1 >= argv.length) throw new SetupError("--capture-dir requires a path");
+      opts.captureDir = path.resolve(argv[++i]);
     } else if (a === "--json") {
       opts.json = true;
     } else if (a === "--repo-root") {
@@ -7459,7 +7846,7 @@ function parseArgs(argv) {
     } else if (a === "-h" || a === "--help") {
       console.log(
         [
-          "Usage: node verify_provisional_rc.mjs [--verify --approved-base SHA40 --approved-run-id RUN_ID] [--live-tools] [--selftest] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--json]",
+          "Usage: node verify_provisional_rc.mjs [--verify --approved-base SHA40 --approved-run-id RUN_ID] [--live-tools] [--selftest] [--check-workspace-closure warden|mars|toolchain] [--build-workspace-tool warden|mars|toolchain --capture-dir DIR] [--neg-release-credit [--neg-check-raw]] [--repo-root DIR] [--manifest PATH] [--receipt PATH] [--json]",
           "",
           "Exit codes: 0 = pass, 1 = contract defect, 98 = setup/CLI error.",
         ].join("\n")
@@ -7475,10 +7862,12 @@ function parseArgs(argv) {
     !opts.liveTools &&
     !opts.negReleaseCredit &&
     !opts.negCheckRaw &&
-    !opts.selftest
+    !opts.selftest &&
+    !opts.checkWorkspaceClosure &&
+    !opts.buildWorkspaceTool
   ) {
     throw new SetupError(
-      "At least one mode flag is required (--verify, --live-tools, --selftest, --neg-release-credit)"
+      "At least one mode flag is required (--verify, --live-tools, --selftest, --neg-release-credit, --check-workspace-closure, --build-workspace-tool)"
     );
   }
 
@@ -7583,6 +7972,62 @@ function main() {
         report.defects.push(...vr.defects);
         finalExit = 1;
       }
+    }
+
+    if (opts.checkWorkspaceClosure) {
+      const toolKey = opts.checkWorkspaceClosure;
+      const closure = deriveWorkspaceClosure(opts.repoRoot, WORKSPACE_TOOL_MOD_DIRS[toolKey]);
+      report.workspace_closure = {
+        tool: toolKey,
+        source_root: closure.sourceRoot,
+        head: report.head_commit,
+        tree: report.head_tree,
+        members: closure.members,
+        modules: closure.modules,
+        closure_fingerprint: closure.closureFingerprint,
+        moon_work_raw: closure.moonWorkRaw,
+        moon_work_sha256: closure.moonWorkSha256,
+      };
+    }
+
+    if (opts.buildWorkspaceTool) {
+      const toolKey = opts.buildWorkspaceTool;
+      const spec = WORKSPACE_TOOL_SPECS[toolKey];
+      const built = buildContentBoundToolBin({
+        repoRoot: opts.repoRoot,
+        head: report.head_commit,
+        tree: report.head_tree,
+        name: spec.name,
+        modRelDir: spec.modRelDir,
+        pkgArg: spec.pkgArg,
+        relCandidates: spec.relCandidates,
+        scratchRoot: sharedToolCache.ensureScratchRoot(),
+      });
+      let capturedMoonWorkPath = null;
+      if (opts.captureDir) {
+        fs.mkdirSync(opts.captureDir, { recursive: true });
+        capturedMoonWorkPath = path.join(opts.captureDir, `${toolKey}.moon.work`);
+        fs.writeFileSync(capturedMoonWorkPath, built.moonWorkRaw, "utf8");
+        if (sha256File(capturedMoonWorkPath) !== built.moonWorkSha256) {
+          throw new SetupError(`Captured moon.work sha256 mismatch for ${toolKey}`);
+        }
+      }
+      report.workspace_build = {
+        tool: toolKey,
+        commit: report.head_commit,
+        tree: report.head_tree,
+        source_root: built.sourceRoot,
+        moon_work_path: capturedMoonWorkPath || built.moonWorkPath,
+        moon_work_raw: built.moonWorkRaw,
+        moon_work_sha256: built.moonWorkSha256,
+        closure_members: built.closureMembers,
+        closure_modules: built.closureModules,
+        closure_fingerprint: built.closureFingerprint,
+        bin_sha256: built.sha256,
+        command: built.command,
+        exit_code: built.exitCode,
+        release_credit: false,
+      };
     }
 
     if (opts.liveTools) {
@@ -7717,7 +8162,7 @@ function main() {
   process.exit(finalExit);
 }
 
-export { verifyProvisionalRc, replayInstalledToolRecord, INSTALLED_TOOL_POLICIES };
+export { verifyProvisionalRc, replayInstalledToolRecord, INSTALLED_TOOL_POLICIES, deriveWorkspaceClosure };
 
 const isDirectExecution =
   typeof process.argv[1] === "string" &&
