@@ -364,11 +364,12 @@ let k_max_parse_depth : Int = 512
 
 ///|
 priv struct Parser {
+  variant : BuiltinVariant
   lexer : Lexer
   mut cur : TokenKind
   scopes : Array[String]
   mut version : Version
-  mut depth : Int
+  mut depth : Int32
 }
 
 ///|
@@ -694,17 +695,48 @@ fn Parser::parse_value_constant(self : Parser) -> Constant raise CodecErr {
     p.expect_rparen()
     (ccy, toks)
   })
-  let mut val = LedgerValue::empty()
-  for entry in entries {
-    for tok_pair in entry.1 {
-      let sum = val.lookup_coin(entry.0, tok_pair.0) + tok_pair.1
-      match val.insert_coin(entry.0, tok_pair.0, sum) {
-        Err(e) => codec_err(e)
-        Ok(nv) => val = nv
+  if self.variant is Conway {
+    let mut val = LedgerValue::empty()
+    for entry in entries {
+      for tok_pair in entry.1 {
+        let sum = val.lookup_coin(entry.0, tok_pair.0) + tok_pair.1
+        match val.insert_coin(entry.0, tok_pair.0, sum) {
+          Err(e) => codec_err(e)
+          Ok(nv) => val = nv
+        }
       }
     }
+    return Constant::Value(val)
   }
-  Constant::Value(val)
+  // Upstream accepts only the canonical form: currencies and the tokens of
+  // each currency in strictly ascending order, no empty token list, and no
+  // zero quantity.
+  let zero = @bigint.BigInt::from_int(0)
+  let out : Array[LedgerCurrencyEntry] = []
+  let mut total = 0
+  for i = 0; i < entries.length(); i = i + 1 {
+    let (ccy, toks) = entries[i]
+    if i > 0 && compare_bytes(entries[i - 1].0, ccy) >= 0 {
+      codec_err("value currency symbols are not in strictly ascending order")
+    }
+    if toks.length() == 0 {
+      codec_err("value currency has an empty token list")
+    }
+    let tokens : Array[LedgerTokenEntry] = []
+    for j = 0; j < toks.length(); j = j + 1 {
+      let (name, quantity) = toks[j]
+      if j > 0 && compare_bytes(toks[j - 1].0, name) >= 0 {
+        codec_err("value token names are not in strictly ascending order")
+      }
+      if quantity == zero {
+        codec_err("value quantity is zero")
+      }
+      tokens.push({ name, quantity, })
+    }
+    total = total + tokens.length()
+    out.push({ currency: ccy, tokens, })
+  }
+  Constant::Value({ entries: out, size: total, })
 }
 
 ///|
@@ -837,7 +869,8 @@ fn Parser::parse_paren_term(self : Parser) -> Term raise CodecErr {
     "builtin" => {
       let bname = self.expect_ident()
       match DefaultFunction::from_name(bname) {
-        Some(f) => Term::Builtin(f)
+        Some(f) if self.variant.admits_builtin(V3, f) => Term::Builtin(f)
+        Some(_) => codec_err("unknown builtin: " + bname)
         None => codec_err("unknown builtin: " + bname)
       }
     }
@@ -877,9 +910,13 @@ fn Parser::parse_paren_term(self : Parser) -> Term raise CodecErr {
 }
 
 ///|
-fn parse_uplc_program_raising(src : String) -> Program raise CodecErr {
-  let lexer : Lexer = { bytes: @utf8.encode(src), pos: 0 }
+fn parse_uplc_program_raising(
+  src : String,
+  variant~ : BuiltinVariant = Conway,
+) -> Program raise CodecErr {
+  let lexer : Lexer = { bytes: @utf8.encode(src), pos: 0, }
   let p : Parser = {
+    variant,
     lexer,
     cur: Eof,
     scopes: [],
@@ -894,12 +931,12 @@ fn parse_uplc_program_raising(src : String) -> Program raise CodecErr {
   let minor = parse_uint_decimal(p.expect_number())
   p.expect_dot()
   let patch = parse_uint_decimal(p.expect_number())
-  let version : Version = { major, minor, patch }
+  let version : Version = { major, minor, patch, }
   p.version = version
   let term = p.parse_term()
   p.expect_rparen()
   match p.cur {
-    Eof => { version, term }
+    Eof => { version, term, }
     LexError(e) => codec_err(e)
     _ => codec_err("trailing tokens after UPLC program")
   }
@@ -911,6 +948,15 @@ pub fn parse_uplc_program(src : String) -> Result[Program, String] {
   try {
     Ok(parse_uplc_program_raising(src))
   } catch {
+    Syntax(e) => Err(e)
+    FreeVar(_, name) => Err("free variable: " + name)
+  }
+}
+
+///|
+/// Parse an upstream conformance test, requiring canonical Value constants.
+pub fn parse_upstream_test_program(src : String) -> Result[Program, String] {
+  Ok(parse_uplc_program_raising(src, variant=VariantG)) catch {
     Syntax(e) => Err(e)
     FreeVar(_, name) => Err("free variable: " + name)
   }

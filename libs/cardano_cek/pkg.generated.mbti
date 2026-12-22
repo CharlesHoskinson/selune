@@ -21,6 +21,8 @@ pub fn decode_plutus_data_cbor(Bytes) -> Result[PlutusData, String]
 
 pub fn decode_plutus_data_cbor_with_limits(Bytes, CborDecodeLimits) -> Result[PlutusData, String]
 
+pub fn decode_upstream_test_program(Bytes) -> Result[Program, String]
+
 pub fn encode_flat_program(Program) -> Result[Bytes, String]
 
 pub fn encode_plutus_data_cbor(PlutusData) -> Bytes
@@ -43,9 +45,13 @@ pub fn eval_term(Term, budget? : ExBudget, cost_model? : CostModel, restricting?
 
 pub fn eval_uplc_text(String, budget? : ExBudget, restricting? : Bool) -> Result[EvalResult, CekError]
 
+pub fn eval_upstream_test_program(Program) -> Result[EvalResult, CekError]
+
 pub fn keccak_256(Bytes) -> Bytes
 
 pub fn parse_uplc_program(String) -> Result[Program, String]
+
+pub fn parse_upstream_test_program(String) -> Result[Program, String]
 
 pub fn pretty_program(Program) -> String
 
@@ -244,6 +250,11 @@ pub(all) enum DefaultFunction {
   ValueData
   UnValueData
   ScaleValue
+  MultiIndexArray
+  Policies
+  AssetCount
+  KeepPolicies
+  DropPolicies
 }
 pub fn DefaultFunction::arity(Self) -> Int32
 pub fn DefaultFunction::force_count(Self) -> Int32

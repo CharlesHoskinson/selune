@@ -122,9 +122,7 @@ pub fn PlutusVersion::allows_program_version(
 ) -> Bool {
   match self {
     V1 | V2 => v.major == 1U && v.minor == 0U && v.patch == 0U
-    V3 =>
-      (v.major == 1U && v.minor == 0U && v.patch == 0U) ||
-      (v.major == 1U && v.minor == 1U && v.patch == 0U)
+    V3 => v.major == 1U && v.minor <= 1U && v.patch == 0U
   }
 }
 
@@ -744,11 +742,16 @@ pub(all) enum DefaultFunction {
   ValueData
   UnValueData
   ScaleValue
+  MultiIndexArray
+  Policies
+  AssetCount
+  KeepPolicies
+  DropPolicies
 }
 
 ///|
-/// Table indexed by FLAT tag `0..=100`: `(fn, canonical_name, arity, force_count)`.
-let k_builtin_meta : Array[(DefaultFunction, String, Int, Int)] = [
+/// Table indexed by FLAT tag `0..=105`: `(fn, canonical_name, arity, force_count)`.
+let k_builtin_meta : Array[(DefaultFunction, String, Int32, Int32)] = [
   (AddInteger, "addInteger", 2, 0),
   (SubtractInteger, "subtractInteger", 2, 0),
   (MultiplyInteger, "multiplyInteger", 2, 0),
@@ -850,6 +853,11 @@ let k_builtin_meta : Array[(DefaultFunction, String, Int, Int)] = [
   (ValueData, "valueData", 1, 0),
   (UnValueData, "unValueData", 1, 0),
   (ScaleValue, "scaleValue", 2, 0),
+  (MultiIndexArray, "multiIndexArray", 2, 1),
+  (Policies, "policies", 1, 0),
+  (AssetCount, "assetCount", 1, 0),
+  (KeepPolicies, "keepPolicies", 2, 0),
+  (DropPolicies, "dropPolicies", 2, 0),
 ]
 
 ///|
@@ -891,7 +899,7 @@ pub fn DefaultFunction::from_name(name : String) -> DefaultFunction? {
 }
 
 ///|
-pub fn DefaultFunction::to_tag(self : DefaultFunction) -> Int {
+pub fn DefaultFunction::to_tag(self : DefaultFunction) -> Int32 {
   match self {
     AddInteger => 0
     SubtractInteger => 1
@@ -994,6 +1002,11 @@ pub fn DefaultFunction::to_tag(self : DefaultFunction) -> Int {
     ValueData => 98
     UnValueData => 99
     ScaleValue => 100
+    MultiIndexArray => 101
+    Policies => 102
+    AssetCount => 103
+    KeepPolicies => 104
+    DropPolicies => 105
   }
 }
 
@@ -1018,4 +1031,38 @@ pub(all) enum Term {
 pub(all) struct Program {
   version : Version
   term : Term
+}
+
+///|
+/// Upstream conformance has its own entry points. Ledger paths always use
+/// Conway admission rules, even when handed a program parsed by a test tool.
+priv enum BuiltinVariant {
+  Conway
+  VariantG
+}
+
+///|
+fn BuiltinVariant::admits_version(
+  self : BuiltinVariant,
+  language : PlutusVersion,
+  v : Version,
+) -> Bool {
+  language.allows_program_version(v) ||
+  (
+    self is VariantG &&
+    language is V3 &&
+    v.major == 1U &&
+    v.minor == 2U &&
+    v.patch == 0U
+  )
+}
+
+///|
+fn BuiltinVariant::admits_builtin(
+  self : BuiltinVariant,
+  language : PlutusVersion,
+  f : DefaultFunction,
+) -> Bool {
+  language.allows_builtin(f) ||
+  (self is VariantG && language is V3 && f.to_tag() >= 101 && f.to_tag() <= 105)
 }

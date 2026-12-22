@@ -97,11 +97,12 @@ priv enum MachineState {
 priv struct Machine {
   version : PlutusVersion
   cost_model : CostModel
+  variant : BuiltinVariant
   restricting : Bool
   mut spent_budget : ExBudget
   mut remaining_budget : ExBudget
-  unbudgeted : Array[Int]
-  mut unbudgeted_total : Int
+  unbudgeted : Array[Int32]
+  mut unbudgeted_total : Int32
   logs : Array[String]
 }
 
@@ -111,12 +112,14 @@ fn Machine::new(
   cost_model : CostModel,
   budget : ExBudget,
   restricting : Bool,
+  variant~ : BuiltinVariant = Conway,
 ) -> Machine {
   {
     version,
     cost_model,
+    variant,
     restricting,
-    spent_budget: { cpu: 0L, mem: 0L },
+    spent_budget: { cpu: 0L, mem: 0L, },
     remaining_budget: budget,
     unbudgeted: Array::make(9, 0),
     unbudgeted_total: 0,
@@ -381,8 +384,9 @@ fn discharge_value_bounded(
 fn validate_program_for_version(
   prog : Program,
   version : PlutusVersion,
+  variant~ : BuiltinVariant = Conway,
 ) -> Unit raise EvalErr {
-  if !version.allows_program_version(prog.version) {
+  if !variant.admits_version(version, prog.version) {
     raise EvalErr(
       CekError::DecodeError(
         "UPLC program version " +
@@ -417,11 +421,10 @@ fn validate_program_for_version(
                 ),
               )
             }
-          Builtin(f) => {
-            if f.is_bls() || !version.allows_builtin(f) {
+          Builtin(f) =>
+            if f.is_bls() || !variant.admits_builtin(version, f) {
               raise EvalErr(CekError::UnsupportedBuiltin(f.name()))
             }
-          }
           Constr(_, fields) => {
             if !allow_sop {
               raise EvalErr(
@@ -456,17 +459,19 @@ fn validate_program_for_version(
 fn Machine::try_call_builtin(
   self : Machine,
   fn_tag : DefaultFunction,
-  forces : Int,
+  forces : Int32,
   args : Array[CekValue],
 ) -> CekValue raise EvalErr {
   if forces == fn_tag.force_count() && args.length() == fn_tag.arity() {
-    if fn_tag.is_bls() || !self.version.allows_builtin(fn_tag) {
+    if fn_tag.is_bls() || !self.variant.admits_builtin(self.version, fn_tag) {
       raise EvalErr(CekError::UnsupportedBuiltin(fn_tag.name()))
     }
     self.flush_unbudgeted()
-    let (s0, s1, s2) = builtin_cost_sizes(fn_tag, args)
-    self.spend_budget(self.cost_model.builtin_cost_for(fn_tag, s0, s1, s2))
-    execute_builtin(fn_tag, args, self.logs, self.version)
+    let (s0, s1, s2) = builtin_cost_sizes(self.variant, fn_tag, args)
+    self.spend_budget(
+      self.cost_model.builtin_cost_for(self.variant, fn_tag, s0, s1, s2),
+    )
+    execute_builtin(fn_tag, args, self.logs, self.variant, self.version)
   } else {
     BuiltinVal(fn_tag, forces, args)
   }
@@ -615,6 +620,35 @@ fn case_on_constant(
 }
 
 ///|
+/// `case` on a `data` value (upstream `caseBuiltinData`). A `Constr tag fields`
+/// selects branch `tag` and applies it to one argument: the fields as a
+/// `list data`. Every other `data` value is an evaluation failure.
+fn case_on_data(
+  cd : CekData,
+  env : Env,
+  branches : Array[Term],
+  ctx : Frame,
+) -> MachineState raise EvalErr {
+  match cd.kind {
+    DConstr(tag, fields) => {
+      if tag >= branches.length().to_uint64() {
+        raise EvalErr(CekError::MissingCaseBranch(tag))
+      }
+      let field_vals = fields.map(fn(f) { DataVal(f) })
+      Compute(
+        transfer_arg_stack(
+          [ListVal(PlutusType::Data, CekList::from_values(field_vals))],
+          ctx,
+        ),
+        env,
+        branches[tag.to_int()],
+      )
+    }
+    _ => raise EvalErr(CekError::NonConstrScrutinized)
+  }
+}
+
+///|
 fn Machine::eval_return(
   self : Machine,
   ctx : Frame,
@@ -656,7 +690,11 @@ fn Machine::eval_return(
           if tag >= branches.length().to_uint64() {
             raise EvalErr(CekError::MissingCaseBranch(tag))
           }
-          Compute(transfer_arg_stack(fields, parent), env, branches[tag.to_int()])
+          Compute(
+            transfer_arg_stack(fields, parent),
+            env,
+            branches[tag.to_int()],
+          )
         }
         ListVal(elem_t, lst) => {
           if branches.length() < 1 || branches.length() > 2 {
@@ -683,6 +721,10 @@ fn Machine::eval_return(
           }
           Compute(transfer_arg_stack([fst, snd], parent), env, branches[0])
         }
+        DataVal(cd) if self.variant is VariantG =>
+          case_on_data(cd, env, branches, parent)
+        Con(Data(d)) if self.variant is VariantG =>
+          case_on_data(CekData::from_plutus(d), env, branches, parent)
         Con(c) => case_on_constant(c, env, branches, parent)
         _ => raise EvalErr(CekError::NonConstrScrutinized)
       }
@@ -853,11 +895,33 @@ pub fn eval_uplc_text(
 /// Decode FLAT-encoded UPLC bytes and evaluate on the CEK machine.
 pub fn eval_flat_bytes(
   flat_bytes : Bytes,
-  budget? : ExBudget = ExBudget::default_budget(),
-  restricting? : Bool = true,
+  budget~ : ExBudget = ExBudget::default_budget(),
+  restricting~ : Bool = true,
 ) -> Result[EvalResult, CekError] {
   match decode_flat_program(flat_bytes) {
     Err(e) => Err(CekError::DecodeError(e))
     Ok(prog) => eval_program(prog, budget~, restricting~)
+  }
+}
+
+///|
+/// Evaluate a trusted upstream test vector with the upstream testing costs.
+/// This unmetered entry point is for conformance tests only.
+pub fn eval_upstream_test_program(
+  program : Program,
+) -> Result[EvalResult, CekError] {
+  try {
+    validate_program_for_version(program, V3, variant=VariantG)
+    Ok(
+      Machine::new(
+        V3,
+        CostModel::default(),
+        ExBudget::unlimited(),
+        false,
+        variant=VariantG,
+      ).run(program.term),
+    )
+  } catch {
+    EvalErr(e) => Err(e)
   }
 }

@@ -783,6 +783,17 @@ fn unwrap_int(v : CekValue) -> BigInt raise EvalErr {
 }
 
 ///|
+/// An integer argument that upstream reads as a 64-bit `Int`. A value outside
+/// the Int64 range is an evaluation failure.
+fn unwrap_int64_arg(v : CekValue, name : String) -> BigInt raise EvalErr {
+  let n = unwrap_int(v)
+  if n < k_bi_i64_min || n > k_bi_i64_max {
+    eval_fail(name + ": integer argument is outside the 64-bit range")
+  }
+  n
+}
+
+///|
 fn unwrap_bytes(v : CekValue) -> Bytes raise EvalErr {
   match v {
     Con(ByteString(bs)) => bs
@@ -877,9 +888,51 @@ fn arg_bs_mem(v : CekValue) -> Int64 {
 }
 
 ///|
-fn arg_str_mem(v : CekValue) -> Int64 {
+/// Size of a string argument of `appendString`, `equalsString` and `encodeUtf8`.
+/// Conway uses the existing UTF-8 byte measure.
+/// Variant G: the UTF-8 byte length divided by 4, rounded down (upstream
+/// `TextCostedByByteLength`).
+fn arg_str_mem(variant : BuiltinVariant, v : CekValue) -> Int64 {
   match v {
-    Con(String(s)) => string_ex_mem(s)
+    Con(String(s)) =>
+      match variant {
+        Conway => string_ex_mem(s)
+        VariantG => string_ex_mem(s) / 4L
+      }
+    _ => 0L
+  }
+}
+
+///|
+fn arg_val_outer_size(v : CekValue) -> Int64 {
+  match v {
+    Con(Value(lv)) => lv.entries.length().to_int64()
+    _ => 0L
+  }
+}
+
+///|
+/// Upstream `ValueOuterDepth`: `floor(log2(outer size)) + 1`, and 1 for the
+/// empty value.
+fn arg_val_outer_depth(v : CekValue) -> Int64 {
+  match v {
+    Con(Value(lv)) => {
+      let outer = lv.entries.length()
+      if outer > 0 {
+        (log2_floor_int(outer) + 1).to_int64()
+      } else {
+        1L
+      }
+    }
+    _ => 0L
+  }
+}
+
+///|
+fn arg_array_len(v : CekValue) -> Int64 {
+  match v {
+    ArrayVal(_, items) => items.length().to_int64()
+    Con(ProtoArray(_, items)) => items.length().to_int64()
     _ => 0L
   }
 }
@@ -950,6 +1003,7 @@ fn arg_int_literal(v : CekValue) -> Int64 {
 ///|
 /// Extract `(s0, s1, s2)` ExMem cost inputs for a saturated builtin call.
 fn builtin_cost_sizes(
+  variant : BuiltinVariant,
   f : DefaultFunction,
   args : Array[CekValue],
 ) -> (Int64, Int64, Int64) {
@@ -990,14 +1044,14 @@ fn builtin_cost_sizes(
     | VerifyEcdsaSecp256k1Signature
     | VerifySchnorrSecp256k1Signature =>
       (arg_bs_mem(args[0]), arg_bs_mem(args[1]), arg_bs_mem(args[2]))
-    AppendString | EqualsString => (arg_str_mem(args[0]), arg_str_mem(args[1]), 0L)
-    EncodeUtf8 => (arg_str_mem(args[0]), 0L, 0L)
+    AppendString | EqualsString =>
+      (arg_str_mem(variant, args[0]), arg_str_mem(variant, args[1]), 0L)
+    EncodeUtf8 => (arg_str_mem(variant, args[0]), 0L, 0L)
     DecodeUtf8 => (arg_bs_mem(args[0]), 0L, 0L)
     InsertCoin => (arg_val_depth(args[3]), 0L, 0L)
     EqualsData => (arg_data_mem(args[0]), arg_data_mem(args[1]), 0L)
     SerialiseData => (arg_data_mem(args[0]), 0L, 0L)
-    IntegerToByteString =>
-      (1L, arg_size_mem(args[1]), arg_int_mem(args[2]))
+    IntegerToByteString => (1L, arg_size_mem(args[1]), arg_int_mem(args[2]))
     ByteStringToInteger => (1L, arg_bs_mem(args[1]), 0L)
     AndByteString | OrByteString | XorByteString =>
       (1L, arg_bs_mem(args[1]), arg_bs_mem(args[2]))
@@ -1012,6 +1066,10 @@ fn builtin_cost_sizes(
     ValueData => (arg_val_size(args[0]), 0L, 0L)
     UnValueData => (arg_data_nodes(args[0]), 0L, 0L)
     ScaleValue => (arg_int_mem(args[0]), arg_val_size(args[1]), 0L)
+    MultiIndexArray => (arg_array_len(args[0]), arg_list_len(args[1]), 0L)
+    Policies => (arg_val_outer_size(args[0]), 0L, 0L)
+    KeepPolicies | DropPolicies =>
+      (arg_list_len(args[0]), arg_val_outer_depth(args[1]), 0L)
     Bls12_381_G1_scalarMul => (arg_int_mem(args[0]), 18L, 0L)
     Bls12_381_G2_scalarMul => (arg_int_mem(args[0]), 36L, 0L)
     Bls12_381_G1_hashToGroup | Bls12_381_G2_hashToGroup =>
@@ -1021,6 +1079,14 @@ fn builtin_cost_sizes(
     _ => (0L, 0L, 0L)
   }
 }
+
+///|
+/// Upstream `maximumIndexCount` for `multiIndexArray`.
+let k_multi_index_max : Int32 = 1024
+
+///|
+/// Upstream `policyFilterMaxIds` for `keepPolicies` and `dropPolicies`.
+let k_policy_filter_max_ids : Int32 = 256
 
 ///|
 fn eval_bitwise_combine(
@@ -1078,11 +1144,13 @@ fn execute_builtin(
   f : DefaultFunction,
   args : Array[CekValue],
   logs : Array[String],
+  variant : BuiltinVariant,
   version : PlutusVersion,
 ) -> CekValue raise EvalErr {
   match f {
     // --- Integers ---
-    AddInteger => Con(Constant::Integer(unwrap_int(args[0]) + unwrap_int(args[1])))
+    AddInteger =>
+      Con(Constant::Integer(unwrap_int(args[0]) + unwrap_int(args[1])))
     SubtractInteger =>
       Con(Constant::Integer(unwrap_int(args[0]) - unwrap_int(args[1])))
     MultiplyInteger =>
@@ -1138,7 +1206,11 @@ fn execute_builtin(
       let a = unwrap_bytes(args[0])
       let b = unwrap_bytes(args[1])
       let out = Array::makei(a.length() + b.length(), fn(i) {
-        if i < a.length() { a[i] } else { b[i - a.length()] }
+        if i < a.length() {
+          a[i]
+        } else {
+          b[i - a.length()]
+        }
       })
       Con(Constant::ByteString(Bytes::from_array(out)))
     }
@@ -1158,7 +1230,11 @@ fn execute_builtin(
         }
       }
       let out = Array::makei(bs.length() + 1, fn(i) {
-        if i == 0 { byte_val.to_byte() } else { bs[i - 1] }
+        if i == 0 {
+          byte_val.to_byte()
+        } else {
+          bs[i - 1]
+        }
       })
       Con(Constant::ByteString(Bytes::from_array(out)))
     }
@@ -1186,14 +1262,23 @@ fn execute_builtin(
       Con(Constant::ByteString(Bytes::from_array(out)))
     }
     LengthOfByteString =>
-      Con(Constant::Integer(@bigint.BigInt::from_int(unwrap_bytes(args[0]).length())))
+      Con(
+        Constant::Integer(
+          @bigint.BigInt::from_int(unwrap_bytes(args[0]).length()),
+        ),
+      )
     IndexByteString => {
       let bs = unwrap_bytes(args[0])
       let idx_bi = unwrap_int(args[1])
-      if idx_bi < k_bigint_zero || idx_bi >= @bigint.BigInt::from_int(bs.length()) {
+      if idx_bi < k_bigint_zero ||
+        idx_bi >= @bigint.BigInt::from_int(bs.length()) {
         eval_fail("indexByteString index out of bounds")
       }
-      Con(Constant::Integer(@bigint.BigInt::from_int(bs[idx_bi.to_int()].to_int() & 0xff)))
+      Con(
+        Constant::Integer(
+          @bigint.BigInt::from_int(bs[idx_bi.to_int()].to_int() & 0xff),
+        ),
+      )
     }
     EqualsByteString =>
       Con(Constant::Boolean(unwrap_bytes(args[0]) == unwrap_bytes(args[1])))
@@ -1211,7 +1296,8 @@ fn execute_builtin(
       )
 
     // --- Cryptography ---
-    Sha2_256 => Con(Constant::ByteString(@ccodec.sha256_bytes(unwrap_bytes(args[0]))))
+    Sha2_256 =>
+      Con(Constant::ByteString(@ccodec.sha256_bytes(unwrap_bytes(args[0]))))
     Sha3_256 => Con(Constant::ByteString(sha3_256(unwrap_bytes(args[0]))))
     Blake2b_256 => Con(Constant::ByteString(blake2b_256(unwrap_bytes(args[0]))))
     Blake2b_224 => Con(Constant::ByteString(blake2b_224(unwrap_bytes(args[0]))))
@@ -1259,15 +1345,15 @@ fn execute_builtin(
     }
 
     // --- Strings ---
-    AppendString => Con(Constant::String(unwrap_string(args[0]) + unwrap_string(args[1])))
+    AppendString =>
+      Con(Constant::String(unwrap_string(args[0]) + unwrap_string(args[1])))
     EqualsString =>
       Con(Constant::Boolean(unwrap_string(args[0]) == unwrap_string(args[1])))
-    EncodeUtf8 => Con(Constant::ByteString(@utf8.encode(unwrap_string(args[0]))))
+    EncodeUtf8 =>
+      Con(Constant::ByteString(@utf8.encode(unwrap_string(args[0]))))
     DecodeUtf8 => {
       let bs = unwrap_bytes(args[0])
-      try {
-        Con(Constant::String(strict_utf8_decode(bs)))
-      } catch {
+      Con(Constant::String(strict_utf8_decode(bs))) catch {
         Syntax(e) => eval_fail(e)
         FreeVar(_, m) => eval_fail(m)
       }
@@ -1293,7 +1379,11 @@ fn execute_builtin(
     }
     ChooseList => {
       let (_, lst) = unwrap_list(args[0])
-      if lst.is_empty() { args[1] } else { args[2] }
+      if lst.is_empty() {
+        args[1]
+      } else {
+        args[2]
+      }
     }
     MkCons => {
       let elem = args[0]
@@ -1346,7 +1436,8 @@ fn execute_builtin(
     IndexArray => {
       let (_, items) = unwrap_array(args[0])
       let idx_bi = unwrap_int(args[1])
-      if idx_bi < k_bigint_zero || idx_bi >= @bigint.BigInt::from_int(items.length()) {
+      if idx_bi < k_bigint_zero ||
+        idx_bi >= @bigint.BigInt::from_int(items.length()) {
         eval_fail("indexArray index out of bounds")
       }
       items[idx_bi.to_int()]
@@ -1453,7 +1544,11 @@ fn execute_builtin(
         _ => eval_fail("unBData expected B")
       }
     EqualsData =>
-      Con(Constant::Boolean(CekData::equals(unwrap_data(args[0]), unwrap_data(args[1]))))
+      Con(
+        Constant::Boolean(
+          CekData::equals(unwrap_data(args[0]), unwrap_data(args[1])),
+        ),
+      )
     MkPairData =>
       PairVal(
         PlutusType::Data,
@@ -1571,7 +1666,8 @@ fn execute_builtin(
       let idx_bi = unwrap_int(args[1])
       let len_i64 = bs.length().to_int64()
       let total_bits = len_i64 * 8L
-      if idx_bi < k_bigint_zero || idx_bi >= @bigint.BigInt::from_int64(total_bits) {
+      if idx_bi < k_bigint_zero ||
+        idx_bi >= @bigint.BigInt::from_int64(total_bits) {
         eval_fail("readBit index out of bounds")
       }
       let bit_idx = idx_bi.to_int64()
@@ -1605,7 +1701,9 @@ fn execute_builtin(
           out[byte_idx] & (0xff ^ mask)
         }
       }
-      Con(Constant::ByteString(Bytes::from_array(out.map(fn(x) { x.to_byte() }))))
+      Con(
+        Constant::ByteString(Bytes::from_array(out.map(fn(x) { x.to_byte() }))),
+      )
     }
     ReplicateByte => {
       let size_bi = unwrap_int(args[0])
@@ -1624,7 +1722,10 @@ fn execute_builtin(
     }
     ShiftByteString => {
       let bs = unwrap_bytes(args[0])
-      let shift_bi = unwrap_int(args[1])
+      let shift_bi = match variant {
+        Conway => unwrap_int(args[1])
+        VariantG => unwrap_int64_arg(args[1], "shiftByteString")
+      }
       let n = bs.length()
       if n == 0 {
         return Con(Constant::ByteString(bs))
@@ -1675,13 +1776,19 @@ fn execute_builtin(
     }
     RotateByteString => {
       let bs = unwrap_bytes(args[0])
-      let shift_bi = unwrap_int(args[1])
+      let shift_bi = match variant {
+        Conway => unwrap_int(args[1])
+        VariantG => unwrap_int64_arg(args[1], "rotateByteString")
+      }
       let n = bs.length()
       if n == 0 {
         return Con(Constant::ByteString(bs))
       }
       let total_bits = n.to_int64() * 8L
-      let (_, norm_bi) = floor_div_mod(shift_bi, @bigint.BigInt::from_int64(total_bits))
+      let (_, norm_bi) = floor_div_mod(
+        shift_bi,
+        @bigint.BigInt::from_int64(total_bits),
+      )
       let norm = norm_bi.to_int64()
       if norm == 0L {
         return Con(Constant::ByteString(bs))
@@ -1740,22 +1847,30 @@ fn execute_builtin(
     LookupCoin =>
       Con(
         Constant::Integer(
-          unwrap_value(args[2]).lookup_coin(unwrap_bytes(args[0]), unwrap_bytes(args[1])),
+          unwrap_value(args[2]).lookup_coin(
+            unwrap_bytes(args[0]),
+            unwrap_bytes(args[1]),
+          ),
         ),
       )
     UnionValue =>
-      match LedgerValue::union_value(unwrap_value(args[0]), unwrap_value(args[1])) {
+      match
+        LedgerValue::union_value(unwrap_value(args[0]), unwrap_value(args[1])) {
         Err(e) => eval_fail(e)
         Ok(nv) => Con(Constant::Value(nv))
       }
     ValueContains =>
-      match LedgerValue::contains(unwrap_value(args[0]), unwrap_value(args[1])) {
+      match
+        LedgerValue::contains(unwrap_value(args[0]), unwrap_value(args[1])) {
         Err(e) => eval_fail(e)
         Ok(res) => Con(Constant::Boolean(res))
       }
     ValueData => DataVal(CekData::from_plutus(unwrap_value(args[0]).to_data()))
     UnValueData => {
-      let pd = unwrap_data(args[0]).to_plutus_bounded(DischargeBudget::default(), 0)
+      let pd = unwrap_data(args[0]).to_plutus_bounded(
+        DischargeBudget::default(),
+        0,
+      )
       match LedgerValue::from_data(pd) {
         Err(e) => eval_fail(e)
         Ok(lv) => Con(Constant::Value(lv))
@@ -1766,6 +1881,84 @@ fn execute_builtin(
         Err(e) => eval_fail(e)
         Ok(nv) => Con(Constant::Value(nv))
       }
+    MultiIndexArray => {
+      let (elem_t, items) = unwrap_array(args[0])
+      let (_, idx_list) = unwrap_list(args[1])
+      let len = @bigint.BigInt::from_int(items.length())
+      let out : Array[CekValue] = []
+      let mut rest = idx_list
+      let mut n = 0
+      while true {
+        match rest.head_tail() {
+          None => break
+          Some((h, t)) => {
+            if n >= k_multi_index_max {
+              logs.push("multiIndexArray: too many indices (maximum is 1024)")
+              eval_fail("multiIndexArray: too many indices")
+            }
+            let i = unwrap_int(h)
+            if i < k_bigint_zero || i >= len {
+              logs.push("multiIndexArray: array index out of bounds")
+              logs.push("Index: " + i.to_string())
+              eval_fail("multiIndexArray: array index out of bounds")
+            }
+            out.push(items[i.to_int()])
+            n = n + 1
+            rest = t
+          }
+        }
+      }
+      ListVal(elem_t, CekList::from_values(out))
+    }
+    Policies => {
+      let lv = unwrap_value(args[0])
+      ListVal(
+        PlutusType::ByteString,
+        CekList::from_constants(
+          lv.entries.map(fn(e) { Constant::ByteString(e.currency) }),
+        ),
+      )
+    }
+    AssetCount =>
+      Con(
+        Constant::Integer(@bigint.BigInt::from_int(unwrap_value(args[0]).size)),
+      )
+    KeepPolicies | DropPolicies => {
+      let keep = f is KeepPolicies
+      let (_, id_list) = unwrap_list(args[0])
+      let lv = unwrap_value(args[1])
+      // Upstream counts every element, repeated and over-long ids included.
+      if id_list.length() > k_policy_filter_max_ids {
+        eval_fail(f.name() + ": maximum number of policy ids (256) exceeded")
+      }
+      let ids : Array[Bytes] = []
+      let mut rest = id_list
+      while true {
+        match rest.head_tail() {
+          None => break
+          Some((h, t)) => {
+            ids.push(unwrap_bytes(h))
+            rest = t
+          }
+        }
+      }
+      let out : Array[LedgerCurrencyEntry] = []
+      let mut total = 0
+      for entry in lv.entries {
+        let mut listed = false
+        for id in ids {
+          if id == entry.currency {
+            listed = true
+            break
+          }
+        }
+        if listed == keep {
+          out.push(entry)
+          total = total + entry.tokens.length()
+        }
+      }
+      Con(Constant::Value({ entries: out, size: total, }))
+    }
 
     // --- BLS12-381 (honestly marked unsupported until BLS12-381 curve engine exists) ---
     Bls12_381_G1_add
@@ -1786,6 +1979,7 @@ fn execute_builtin(
     | Bls12_381_G2_multiScalarMul
     | Bls12_381_millerLoop
     | Bls12_381_mulMlResult
-    | Bls12_381_finalVerify => raise EvalErr(CekError::UnsupportedBuiltin(f.name()))
+    | Bls12_381_finalVerify =>
+      raise EvalErr(CekError::UnsupportedBuiltin(f.name()))
   }
 }

@@ -172,6 +172,10 @@ priv enum TwoArgCost {
   LinearOnDiagonal(Int64, Int64, Int64)
   QuadInY(Int64, Int64, Int64)
   ConstAboveDiagonal(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64)
+  /// `(minimum, c00, c10, c01, c20, c11, c02)`: the quadratic is evaluated at
+  /// `(max(x, y), min(x, y))`. Upstream `above_and_below_diagonal` ignores its
+  /// `constant` field.
+  AboveBelowDiagonal(Int64, Int64, Int64, Int64, Int64, Int64, Int64)
   WithInteraction(Int64, Int64, Int64, Int64)
 }
 
@@ -183,6 +187,31 @@ fn max_i64(a : Int64, b : Int64) -> Int64 {
 ///|
 fn min_i64(a : Int64, b : Int64) -> Int64 {
   if a < b { a } else { b }
+}
+
+///|
+fn quadratic_in_x_and_y(
+  min_v : Int64,
+  c00 : Int64,
+  c10 : Int64,
+  c01 : Int64,
+  c20 : Int64,
+  c11 : Int64,
+  c02 : Int64,
+  x : Int64,
+  y : Int64,
+) -> Int64 {
+  let raw = sat_add_i64(
+    sat_add_i64(
+      sat_add_i64(c00, sat_mul_i64(c10, x)),
+      sat_add_i64(sat_mul_i64(c01, y), sat_mul_i64(c20, sat_mul_i64(x, x))),
+    ),
+    sat_add_i64(
+      sat_mul_i64(c11, sat_mul_i64(x, y)),
+      sat_mul_i64(c02, sat_mul_i64(y, y)),
+    ),
+  )
+  max_i64(min_v, raw)
 }
 
 ///|
@@ -198,7 +227,11 @@ fn TwoArgCost::eval(self : TwoArgCost, x : Int64, y : Int64) -> Int64 {
     MinSize(i, s) => sat_add_i64(i, sat_mul_i64(s, min_i64(x, y)))
     MaxSize(i, s) => sat_add_i64(i, sat_mul_i64(s, max_i64(x, y)))
     LinearOnDiagonal(i, s, c) =>
-      if x == y { sat_add_i64(i, sat_mul_i64(s, x)) } else { c }
+      if x == y {
+        sat_add_i64(i, sat_mul_i64(s, x))
+      } else {
+        c
+      }
     QuadInY(c0, c1, c2) =>
       sat_add_i64(
         sat_add_i64(c0, sat_mul_i64(c1, y)),
@@ -208,18 +241,20 @@ fn TwoArgCost::eval(self : TwoArgCost, x : Int64, y : Int64) -> Int64 {
       if x < y {
         c
       } else {
-        let raw = sat_add_i64(
-          sat_add_i64(
-            sat_add_i64(c00, sat_mul_i64(c10, x)),
-            sat_add_i64(sat_mul_i64(c01, y), sat_mul_i64(c20, sat_mul_i64(x, x))),
-          ),
-          sat_add_i64(
-            sat_mul_i64(c11, sat_mul_i64(x, y)),
-            sat_mul_i64(c02, sat_mul_i64(y, y)),
-          ),
-        )
-        max_i64(min_v, raw)
+        quadratic_in_x_and_y(min_v, c00, c10, c01, c20, c11, c02, x, y)
       }
+    AboveBelowDiagonal(min_v, c00, c10, c01, c20, c11, c02) =>
+      quadratic_in_x_and_y(
+        min_v,
+        c00,
+        c10,
+        c01,
+        c20,
+        c11,
+        c02,
+        max_i64(x, y),
+        min_i64(x, y),
+      )
     WithInteraction(c00, c10, c01, c11) =>
       sat_add_i64(
         sat_add_i64(c00, sat_mul_i64(c10, x)),
@@ -469,19 +504,20 @@ pub fn CostModel::language_view_tag(self : CostModel) -> String {
 ///|
 fn CostModel::builtin_cost_for(
   self : CostModel,
+  variant : BuiltinVariant,
   fn_tag : DefaultFunction,
   s0 : Int64,
   s1 : Int64,
   s2 : Int64,
 ) -> ExBudget {
-  let base = builtin_cost(fn_tag, s0, s1, s2)
+  let base = builtin_cost(variant, fn_tag, s0, s1, s2)
   if self.builtin_cpu_overrides.length() == 0 {
     return base
   }
   let name = fn_tag.name()
   for ov in self.builtin_cpu_overrides {
     if ov.0 == name {
-      return { cpu: ov.1, mem: base.mem }
+      return { cpu: ov.1, mem: base.mem, }
     }
   }
   base
@@ -514,8 +550,11 @@ fn eval_three(
 }
 
 ///|
-/// Compute the Cardano Conway (Plutus V3) ExBudget cost for a builtin invocation.
+/// Compute the ExBudget cost for a builtin invocation. The constants are those of
+/// the existing Conway schedule and the upstream testing schedule
+/// (`VariantG`) at IntersectMBO/plutus commit 0485f672.
 fn builtin_cost(
+  variant : BuiltinVariant,
   fn_tag : DefaultFunction,
   s0 : Int64,
   s1 : Int64,
@@ -526,24 +565,27 @@ fn builtin_cost(
       eval_two(MaxSize(1L, 1L), MaxSize(100788L, 420L), s0, s1)
     MultiplyInteger =>
       eval_two(AddedSizes(0L, 1L), MultipliedSizes(90434L, 519L), s0, s1)
-    DivideInteger | QuotientInteger =>
-      eval_two(
-        SubtractedSizes(0L, 1L, 1L),
-        ConstAboveDiagonal(85848L, 85848L, 123203L, 1716L, 7305L, 57L, 549L, -900L),
-        s0,
-        s1,
-      )
-    RemainderInteger | ModInteger =>
-      eval_two(
-        LinearInY(0L, 1L),
-        ConstAboveDiagonal(85848L, 85848L, 123203L, 1716L, 7305L, 57L, 549L, -900L),
-        s0,
-        s1,
-      )
-    EqualsInteger =>
-      eval_two(TwoConst(1L), MinSize(51775L, 558L), s0, s1)
-    LessThanInteger =>
-      eval_two(TwoConst(1L), MinSize(44749L, 541L), s0, s1)
+    DivideInteger | QuotientInteger | RemainderInteger | ModInteger => {
+      let mem = match fn_tag {
+        DivideInteger | QuotientInteger => SubtractedSizes(0L, 1L, 1L)
+        _ => LinearInY(0L, 1L)
+      }
+      let cpu = match (variant, fn_tag) {
+        (Conway, _) =>
+          ConstAboveDiagonal(
+            85848L, 85848L, 123203L, 1716L, 7305L, 57L, 549L, -900L,
+          )
+        (VariantG, DivideInteger) | (VariantG, ModInteger) =>
+          AboveBelowDiagonal(85848L, 123203L, 1716L, 7305L, 57L, 960L, -900L)
+        (VariantG, _) =>
+          ConstAboveDiagonal(
+            85848L, 85848L, 123203L, 1716L, 7305L, 57L, 960L, -900L,
+          )
+      }
+      eval_two(mem, cpu, s0, s1)
+    }
+    EqualsInteger => eval_two(TwoConst(1L), MinSize(51775L, 558L), s0, s1)
+    LessThanInteger => eval_two(TwoConst(1L), MinSize(44749L, 541L), s0, s1)
     LessThanEqualsInteger =>
       eval_two(TwoConst(1L), MinSize(43285L, 552L), s0, s1)
     AppendByteString =>
@@ -552,63 +594,59 @@ fn builtin_cost(
       eval_two(AddedSizes(0L, 1L), LinearInY(72010L, 178L), s0, s1)
     SliceByteString =>
       eval_three(ThreeLinearInZ(4L, 0L), ThreeLinearInZ(20467L, 1L), s0, s1, s2)
-    LengthOfByteString => { cpu: 22100L, mem: 10L }
-    IndexByteString => { cpu: 13169L, mem: 4L }
-    EqualsByteString =>
-      eval_two(TwoConst(1L), LinearOnDiagonal(29498L, 38L, 24548L), s0, s1)
+    LengthOfByteString => { cpu: 22100L, mem: 10L, }
+    IndexByteString => { cpu: 13169L, mem: 4L, }
+    EqualsByteString => {
+      let cpu = match variant {
+        Conway => LinearOnDiagonal(29498L, 38L, 24548L)
+        VariantG => LinearOnDiagonal(28755L, 75L, 30623L)
+      }
+      eval_two(TwoConst(1L), cpu, s0, s1)
+    }
     LessThanByteString | LessThanEqualsByteString =>
       eval_two(TwoConst(1L), MinSize(28999L, 74L), s0, s1)
-    Sha2_256 =>
-      eval_one(OneConst(4L), OneLinear(270652L, 22588L), s0)
-    Sha3_256 =>
-      eval_one(OneConst(4L), OneLinear(1457325L, 64566L), s0)
-    Blake2b_256 =>
-      eval_one(OneConst(4L), OneLinear(201305L, 8356L), s0)
-    Blake2b_224 =>
-      eval_one(OneConst(4L), OneLinear(207616L, 8310L), s0)
-    Keccak_256 =>
-      eval_one(OneConst(4L), OneLinear(2261318L, 64571L), s0)
-    Ripemd_160 =>
-      eval_one(OneConst(3L), OneLinear(1964219L, 24520L), s0)
+    Sha2_256 => eval_one(OneConst(4L), OneLinear(270652L, 22588L), s0)
+    Sha3_256 => eval_one(OneConst(4L), OneLinear(1457325L, 64566L), s0)
+    Blake2b_256 => eval_one(OneConst(4L), OneLinear(201305L, 8356L), s0)
+    Blake2b_224 => eval_one(OneConst(4L), OneLinear(207616L, 8310L), s0)
+    Keccak_256 => eval_one(OneConst(4L), OneLinear(2261318L, 64571L), s0)
+    Ripemd_160 => eval_one(OneConst(3L), OneLinear(1964219L, 24520L), s0)
     VerifyEd25519Signature =>
       eval_three(ThreeConst(10L), ThreeLinearInY(53384111L, 14333L), s0, s1, s2)
-    VerifyEcdsaSecp256k1Signature => { cpu: 43053543L, mem: 10L }
+    VerifyEcdsaSecp256k1Signature => { cpu: 43053543L, mem: 10L, }
     VerifySchnorrSecp256k1Signature =>
       eval_three(ThreeConst(10L), ThreeLinearInY(43574283L, 26308L), s0, s1, s2)
     AppendString =>
       eval_two(AddedSizes(4L, 1L), AddedSizes(1000L, 59957L), s0, s1)
     EqualsString =>
       eval_two(TwoConst(1L), LinearOnDiagonal(1000L, 60594L, 39184L), s0, s1)
-    EncodeUtf8 =>
-      eval_one(OneLinear(4L, 2L), OneLinear(1000L, 42921L), s0)
-    DecodeUtf8 =>
-      eval_one(OneLinear(4L, 2L), OneLinear(91189L, 769L), s0)
-    IfThenElse => { cpu: 76049L, mem: 1L }
-    ChooseUnit => { cpu: 61462L, mem: 4L }
-    Trace => { cpu: 59498L, mem: 32L }
-    FstPair => { cpu: 141895L, mem: 32L }
-    SndPair => { cpu: 141992L, mem: 32L }
-    ChooseList => { cpu: 132994L, mem: 32L }
-    MkCons => { cpu: 72362L, mem: 32L }
-    HeadList => { cpu: 83150L, mem: 32L }
-    TailList => { cpu: 81663L, mem: 32L }
-    NullList => { cpu: 74433L, mem: 32L }
-    ChooseData => { cpu: 94375L, mem: 32L }
-    ConstrData => { cpu: 22151L, mem: 32L }
-    MapData => { cpu: 68246L, mem: 32L }
-    ListData => { cpu: 33852L, mem: 32L }
-    IData => { cpu: 15299L, mem: 32L }
-    BData => { cpu: 11183L, mem: 32L }
-    UnConstrData => { cpu: 24588L, mem: 32L }
-    UnMapData => { cpu: 24623L, mem: 32L }
-    UnListData => { cpu: 25933L, mem: 32L }
-    UnIData => { cpu: 20744L, mem: 32L }
-    UnBData => { cpu: 20142L, mem: 32L }
-    EqualsData =>
-      eval_two(TwoConst(1L), MinSize(898148L, 27279L), s0, s1)
-    MkPairData => { cpu: 11546L, mem: 32L }
-    MkNilData => { cpu: 7243L, mem: 32L }
-    MkNilPairData => { cpu: 7391L, mem: 32L }
+    EncodeUtf8 => eval_one(OneLinear(4L, 2L), OneLinear(1000L, 42921L), s0)
+    DecodeUtf8 => eval_one(OneLinear(4L, 2L), OneLinear(91189L, 769L), s0)
+    IfThenElse => { cpu: 76049L, mem: 1L, }
+    ChooseUnit => { cpu: 61462L, mem: 4L, }
+    Trace => { cpu: 59498L, mem: 32L, }
+    FstPair => { cpu: 141895L, mem: 32L, }
+    SndPair => { cpu: 141992L, mem: 32L, }
+    ChooseList => { cpu: 132994L, mem: 32L, }
+    MkCons => { cpu: 72362L, mem: 32L, }
+    HeadList => { cpu: 83150L, mem: 32L, }
+    TailList => { cpu: 81663L, mem: 32L, }
+    NullList => { cpu: 74433L, mem: 32L, }
+    ChooseData => { cpu: 94375L, mem: 32L, }
+    ConstrData => { cpu: 22151L, mem: 32L, }
+    MapData => { cpu: 68246L, mem: 32L, }
+    ListData => { cpu: 33852L, mem: 32L, }
+    IData => { cpu: 15299L, mem: 32L, }
+    BData => { cpu: 11183L, mem: 32L, }
+    UnConstrData => { cpu: 24588L, mem: 32L, }
+    UnMapData => { cpu: 24623L, mem: 32L, }
+    UnListData => { cpu: 25933L, mem: 32L, }
+    UnIData => { cpu: 20744L, mem: 32L, }
+    UnBData => { cpu: 20142L, mem: 32L, }
+    EqualsData => eval_two(TwoConst(1L), MinSize(898148L, 27279L), s0, s1)
+    MkPairData => { cpu: 11546L, mem: 32L, }
+    MkNilData => { cpu: 7243L, mem: 32L, }
+    MkNilPairData => { cpu: 7391L, mem: 32L, }
     SerialiseData =>
       eval_one(OneLinear(0L, 2L), OneLinear(955506L, 213312L), s0)
     IntegerToByteString =>
@@ -620,12 +658,7 @@ fn builtin_cost(
         s2,
       )
     ByteStringToInteger =>
-      eval_two(
-        LinearInY(0L, 1L),
-        QuadInY(1006041L, 43623L, 251L),
-        s0,
-        s1,
-      )
+      eval_two(LinearInY(0L, 1L), QuadInY(1006041L, 43623L, 251L), s0, s1)
     AndByteString | OrByteString | XorByteString =>
       eval_three(
         LinearInMaxYZ(0L, 1L),
@@ -636,19 +669,23 @@ fn builtin_cost(
       )
     ComplementByteString =>
       eval_one(OneLinear(0L, 1L), OneLinear(107878L, 680L), s0)
-    ReadBit => { cpu: 95336L, mem: 1L }
+    ReadBit => { cpu: 95336L, mem: 1L, }
     WriteBits =>
-      eval_three(ThreeLinearInX(0L, 1L), ThreeLinearInY(281145L, 18848L), s0, s1, s2)
+      eval_three(
+        ThreeLinearInX(0L, 1L),
+        ThreeLinearInY(281145L, 18848L),
+        s0,
+        s1,
+        s2,
+      )
     ReplicateByte =>
       eval_two(LinearInX(1L, 1L), LinearInX(180194L, 159L), s0, s1)
     ShiftByteString =>
       eval_two(LinearInX(0L, 1L), LinearInX(158519L, 8942L), s0, s1)
     RotateByteString =>
       eval_two(LinearInX(0L, 1L), LinearInX(159378L, 8813L), s0, s1)
-    CountSetBits =>
-      eval_one(OneConst(1L), OneLinear(107490L, 3298L), s0)
-    FindFirstSetBit =>
-      eval_one(OneConst(1L), OneLinear(106057L, 655L), s0)
+    CountSetBits => eval_one(OneConst(1L), OneLinear(107490L, 3298L), s0)
+    FindFirstSetBit => eval_one(OneConst(1L), OneLinear(106057L, 655L), s0)
     ExpModInteger =>
       eval_three(
         ThreeLinearInZ(0L, 1L),
@@ -657,23 +694,35 @@ fn builtin_cost(
         s1,
         s2,
       )
-    DropList =>
-      eval_two(TwoConst(4L), LinearInX(116711L, 1957L), s0, s1)
-    LengthOfArray => { cpu: 231883L, mem: 10L }
-    ListToArray =>
-      eval_one(OneLinear(7L, 1L), OneLinear(1000L, 24838L), s0)
-    IndexArray => { cpu: 232010L, mem: 32L }
+    DropList => eval_two(TwoConst(4L), LinearInX(116711L, 1957L), s0, s1)
+    LengthOfArray => { cpu: 231883L, mem: 10L, }
+    ListToArray => eval_one(OneLinear(7L, 1L), OneLinear(1000L, 24838L), s0)
+    IndexArray => { cpu: 232010L, mem: 32L, }
     InsertCoin =>
-      eval_one(OneLinear(45L, 21L), OneLinear(356924L, 18413L), s0)
+      match variant {
+        Conway => eval_one(OneLinear(45L, 21L), OneLinear(356924L, 18413L), s0)
+        VariantG =>
+          eval_one(OneLinear(47L, 27L), OneLinear(390841L, 30257L), s0)
+      }
     LookupCoin =>
       eval_three(ThreeConst(1L), ThreeLinearInZ(219951L, 9444L), s0, s1, s2)
     UnionValue =>
-      eval_two(
-        AddedSizes(24L, 21L),
-        WithInteraction(1000L, 172116L, 183150L, 6L),
-        s0,
-        s1,
-      )
+      match variant {
+        Conway =>
+          eval_two(
+            AddedSizes(24L, 21L),
+            WithInteraction(1000L, 172116L, 183150L, 6L),
+            s0,
+            s1,
+          )
+        VariantG =>
+          eval_two(
+            AddedSizes(26L, 29L),
+            WithInteraction(1000L, 228052L, 228052L, 3L),
+            s0,
+            s1,
+          )
+      }
     ValueContains =>
       eval_two(
         TwoConst(1L),
@@ -682,35 +731,65 @@ fn builtin_cost(
         s1,
       )
     ValueData =>
-      eval_one(OneLinear(2L, 22L), OneLinear(199604L, 39211L), s0)
+      match variant {
+        Conway => eval_one(OneLinear(2L, 22L), OneLinear(199604L, 39211L), s0)
+        VariantG => eval_one(OneLinear(2L, 22L), OneLinear(1000L, 38159L), s0)
+      }
     UnValueData =>
-      eval_one(OneLinear(11L, 1L), OneQuad(1000L, 204904L, 1L), s0)
+      match variant {
+        Conway => eval_one(OneLinear(11L, 1L), OneQuad(1000L, 204904L, 1L), s0)
+        VariantG =>
+          eval_one(OneLinear(14L, 18L), OneQuad(1000L, 128595L, 1L), s0)
+      }
     ScaleValue =>
-      eval_two(LinearInY(12L, 21L), LinearInY(1000L, 277577L), s0, s1)
-    Bls12_381_G1_add => { cpu: 962335L, mem: 18L }
-    Bls12_381_G1_neg => { cpu: 267929L, mem: 18L }
+      match variant {
+        Conway =>
+          eval_two(LinearInY(12L, 21L), LinearInY(1000L, 277577L), s0, s1)
+        VariantG =>
+          eval_two(LinearInY(14L, 29L), LinearInY(1000L, 383231L), s0, s1)
+      }
+    MultiIndexArray =>
+      eval_two(LinearInY(4L, 3L), QuadInY(326163L, 12304L, 2L), s0, s1)
+    Policies => eval_one(OneLinear(4L, 3L), OneLinear(930912L, 13220L), s0)
+    AssetCount => { cpu: 129043L, mem: 10L, }
+    KeepPolicies =>
+      eval_two(
+        MultipliedSizes(32L, 32L),
+        MultipliedSizes(335279L, 57077L),
+        s0,
+        s1,
+      )
+    DropPolicies =>
+      eval_two(
+        MultipliedSizes(32L, 36L),
+        MultipliedSizes(345402L, 57932L),
+        s0,
+        s1,
+      )
+    Bls12_381_G1_add => { cpu: 962335L, mem: 18L, }
+    Bls12_381_G1_neg => { cpu: 267929L, mem: 18L, }
     Bls12_381_G1_scalarMul =>
       eval_two(TwoConst(18L), LinearInX(76433006L, 8868L), s0, s1)
-    Bls12_381_G1_equal => { cpu: 442008L, mem: 1L }
-    Bls12_381_G1_compress => { cpu: 2780678L, mem: 6L }
-    Bls12_381_G1_uncompress => { cpu: 52948122L, mem: 18L }
+    Bls12_381_G1_equal => { cpu: 442008L, mem: 1L, }
+    Bls12_381_G1_compress => { cpu: 2780678L, mem: 6L, }
+    Bls12_381_G1_uncompress => { cpu: 52948122L, mem: 18L, }
     Bls12_381_G1_hashToGroup =>
       eval_two(TwoConst(18L), LinearInX(52538055L, 3756L), s0, s1)
     Bls12_381_G1_multiScalarMul =>
       eval_two(TwoConst(18L), LinearInX(321837444L, 25087669L), s0, s1)
-    Bls12_381_G2_add => { cpu: 1995836L, mem: 36L }
-    Bls12_381_G2_neg => { cpu: 284546L, mem: 36L }
+    Bls12_381_G2_add => { cpu: 1995836L, mem: 36L, }
+    Bls12_381_G2_neg => { cpu: 284546L, mem: 36L, }
     Bls12_381_G2_scalarMul =>
       eval_two(TwoConst(36L), LinearInX(158221314L, 26549L), s0, s1)
-    Bls12_381_G2_equal => { cpu: 901022L, mem: 1L }
-    Bls12_381_G2_compress => { cpu: 3227919L, mem: 12L }
-    Bls12_381_G2_uncompress => { cpu: 74698472L, mem: 36L }
+    Bls12_381_G2_equal => { cpu: 901022L, mem: 1L, }
+    Bls12_381_G2_compress => { cpu: 3227919L, mem: 12L, }
+    Bls12_381_G2_uncompress => { cpu: 74698472L, mem: 36L, }
     Bls12_381_G2_hashToGroup =>
       eval_two(TwoConst(36L), LinearInX(166917843L, 4307L), s0, s1)
     Bls12_381_G2_multiScalarMul =>
       eval_two(TwoConst(36L), LinearInX(617887431L, 67302824L), s0, s1)
-    Bls12_381_millerLoop => { cpu: 254006273L, mem: 72L }
-    Bls12_381_mulMlResult => { cpu: 2174038L, mem: 72L }
-    Bls12_381_finalVerify => { cpu: 333849714L, mem: 1L }
+    Bls12_381_millerLoop => { cpu: 254006273L, mem: 72L, }
+    Bls12_381_mulMlResult => { cpu: 2174038L, mem: 72L, }
+    Bls12_381_finalVerify => { cpu: 333849714L, mem: 1L, }
   }
 }

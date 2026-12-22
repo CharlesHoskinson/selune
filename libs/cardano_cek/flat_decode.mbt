@@ -195,11 +195,12 @@ fn strict_utf8_decode(bs : Bytes) -> String raise CodecErr {
 ///|
 priv struct FlatReader {
   buffer : Bytes
-  mut pos : Int
-  mut used_bits : Int
+  mut pos : Int32
+  mut used_bits : Int32
   limits : FlatDecodeLimits
   budget : DecodeBudget
   language : PlutusVersion
+  variant : BuiltinVariant
   mut version : Version
 }
 
@@ -633,7 +634,7 @@ fn decode_flat_term_list(
 }
 
 ///|
-fn decode_flat_term(r : FlatReader, depth : Int) -> Term raise FlatErr {
+fn decode_flat_term(r : FlatReader, depth : Int32) -> Term raise FlatErr {
   r.check_depth(depth)
   r.consume_node()
   let tag = r.bits(4)
@@ -647,22 +648,20 @@ fn decode_flat_term(r : FlatReader, depth : Int) -> Term raise FlatErr {
       Term::Apply(f, a)
     }
     4 => {
-      let tags : Array[Int] = []
+      let tags : Array[Int32] = []
       while r.bit() {
         if tags.length() >= r.limits.max_type_tags {
           flat_err(TypeTagLimitExceeded(r.limits.max_type_tags))
         }
         tags.push(r.bits(4))
       }
-      let idx_ref : Ref[Int] = { val: 0 }
+      let idx_ref : Ref[Int32] = { val: 0, }
       let typ = parse_flat_type(r, tags, idx_ref, depth + 1)
       if idx_ref.val != tags.length() {
         flat_err(TrailingTypeTags(tags.length() - idx_ref.val))
       }
       if !r.language.allows_constant_type(typ) {
-        flat_err(
-          UnsupportedConstructForVersion("constant type", r.version),
-        )
+        flat_err(UnsupportedConstructForVersion("constant type", r.version))
       }
       Term::Constant(decode_flat_constant_value(r, typ, depth + 1))
     }
@@ -672,7 +671,7 @@ fn decode_flat_term(r : FlatReader, depth : Int) -> Term raise FlatErr {
       let fn_tag = r.bits(7)
       match DefaultFunction::from_tag(fn_tag) {
         Some(f) => {
-          if !r.language.allows_builtin(f) {
+          if !r.variant.admits_builtin(r.language, f) {
             flat_err(UnsupportedBuiltinForLanguage(f.name(), r.language))
           }
           Term::Builtin(f)
@@ -697,8 +696,43 @@ fn decode_flat_term(r : FlatReader, depth : Int) -> Term raise FlatErr {
       let scrut = decode_flat_term(r, depth + 1)
       Term::Case(scrut, decode_flat_term_list(r, depth + 1))
     }
-    _ => flat_err(MalformedEncoding("invalid FLAT term tag: " + tag.to_string()))
+    _ =>
+      flat_err(MalformedEncoding("invalid FLAT term tag: " + tag.to_string()))
   }
+}
+
+///|
+/// The first variable of `term` whose de Bruijn index is 0 or is larger than the
+/// number of enclosing `lam` binders, if one exists.
+fn first_free_var(term : Term) -> Int32? {
+  let stack : Array[(Term, Int32)] = [(term, 0)]
+  while true {
+    match stack.pop() {
+      None => break
+      Some((t, binders)) =>
+        match t {
+          Var(i) => if i < 1 || i > binders { return Some(i) }
+          Lambda(body) => stack.push((body, binders + 1))
+          Delay(inner) | Force(inner) => stack.push((inner, binders))
+          Apply(f, a) => {
+            stack.push((a, binders))
+            stack.push((f, binders))
+          }
+          Constr(_, fields) =>
+            for i = fields.length() - 1; i >= 0; i = i - 1 {
+              stack.push((fields[i], binders))
+            }
+          Case(scrut, branches) => {
+            for i = branches.length() - 1; i >= 0; i = i - 1 {
+              stack.push((branches[i], binders))
+            }
+            stack.push((scrut, binders))
+          }
+          Constant(_) | Builtin(_) | Error => ()
+        }
+    }
+  }
+  None
 }
 
 ///|
@@ -706,8 +740,34 @@ fn decode_flat_term(r : FlatReader, depth : Int) -> Term raise FlatErr {
 /// and Plutus language profile, returning a structured `FlatDecodeError` on every violation.
 pub fn decode_flat_program_strict(
   bytes : Bytes,
-  language? : PlutusVersion = V3,
-  limits? : FlatDecodeLimits = FlatDecodeLimits::default(),
+  language~ : PlutusVersion = V3,
+  limits~ : FlatDecodeLimits = FlatDecodeLimits::default(),
+) -> Result[Program, FlatDecodeError] {
+  decode_flat_variant(bytes, language, limits, Conway)
+}
+
+///|
+/// Decode upstream test files with the integer limit bounded by the input cap.
+pub fn decode_upstream_test_program(bytes : Bytes) -> Result[Program, String] {
+  let limits = FlatDecodeLimits::default()
+  match
+    decode_flat_variant(
+      bytes,
+      V3,
+      { ..limits, max_integer_bits: limits.max_bytes * 8, },
+      VariantG,
+    ) {
+    Ok(p) => Ok(p)
+    Err(e) => Err(e.to_message())
+  }
+}
+
+///|
+fn decode_flat_variant(
+  bytes : Bytes,
+  language : PlutusVersion,
+  limits : FlatDecodeLimits,
+  variant : BuiltinVariant,
 ) -> Result[Program, FlatDecodeError] {
   if bytes.length() > limits.max_bytes {
     return Err(InputTooLarge(bytes.length(), limits.max_bytes))
@@ -726,13 +786,14 @@ pub fn decode_flat_program_strict(
       limits,
       budget,
       language,
+      variant,
       version: Version::v1_0_0(),
     }
     let major = r.word_uint()
     let minor = r.word_uint()
     let patch = r.word_uint()
-    let version : Version = { major, minor, patch }
-    if !language.allows_program_version(version) {
+    let version : Version = { major, minor, patch, }
+    if !variant.admits_version(language, version) {
       return Err(InvalidVersion(version))
     }
     r.version = version
@@ -741,7 +802,17 @@ pub fn decode_flat_program_strict(
     if r.pos != r.buffer.length() || r.used_bits != 0 {
       return Err(TrailingBytes(r.buffer.length() - r.pos))
     }
-    Ok({ version, term })
+    // Upstream refuses an open term when it decodes a script.
+    if variant is VariantG {
+      match first_free_var(term) {
+        Some(idx) =>
+          return Err(
+            MalformedEncoding("free variable: index " + idx.to_string()),
+          )
+        None => ()
+      }
+    }
+    Ok({ version, term, })
   } catch {
     Decode(e) => Err(e)
   }
