@@ -2160,7 +2160,7 @@ fn CellRegistryDB::set_queue_status(self : CellRegistryDB, cell_id : String, sta
     Err(e) => { ignore(conn.exec("ROLLBACK")); conn.close(); return Err(e) }
   }
   let now = now_ms_from_meta(meta)
-  let u = match conn.prepare("UPDATE queue_entries SET status = ?, updated_ms = ? WHERE cell = ? AND commit_oid = ?") {
+  let u = match conn.prepare("UPDATE queue_entries SET status = ?1, updated_ms = ?2 WHERE cell = ?3 AND commit_oid = ?4 AND (status != 'landed' OR ?1 = 'landed')") {
     Ok(s) => s
     Err(e) => { ignore(conn.exec("ROLLBACK")); conn.close(); return Err(e) }
   }

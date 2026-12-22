@@ -2107,6 +2107,10 @@ fn WorktreeCellsManager::supervisor_publish(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
+  match self.recover_landed_queue() {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let mut rec = match self.db.get_cell(cell_id) {
     Ok(Some(r)) => r
     Ok(None) => return Err(CellErr("cell not found: " + cell_id))
@@ -2127,7 +2131,7 @@ fn WorktreeCellsManager::supervisor_publish(
   }
   match self.db.get_queue_entry(cell_id) {
     Ok(Some(qe)) if qe.status == "landed" =>
-      return Err(InvalidTransition("landed -> submitted"))
+      return Err(InvalidTransition("landed -> submitted: " + cell_id + " already landed at " + qe.commit_oid))
     Ok(_) => ()
     Err(e) => return Err(e)
   }
@@ -2205,7 +2209,18 @@ fn WorktreeCellsManager::supervisor_publish(
       expected_old_oid=old_candidate_oid,
     )
     match run_cmd_checked(pub_cmd, env=[("CELL_ROLE", "supervisor")]) {
-      Err(e) => return Err(e)
+      Err(e) => {
+        // Publication may have consumed the old ref after our initial read.
+        match self.recover_landed_queue() {
+          Err(problem) => return Err(problem)
+          Ok(_) => ()
+        }
+        match self.db.get_queue_entry(cell_id) {
+          Ok(Some(qe)) if qe.status == "landed" =>
+            return Err(InvalidTransition("cell " + cell_id + " already landed at " + qe.commit_oid))
+          _ => return Err(e)
+        }
+      }
       Ok(_) => ()
     }
     let updated = match self.db.transition(
@@ -3011,6 +3026,10 @@ fn WorktreeCellsManager::reconcile(
   let startup_grace_ms = meta_get_i64(cfg, "startup_grace_ms", 3_000L)
 
   if !dry_run {
+    match self.recover_landed_queue() {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
     ignore(self.db.expire_leases(role="collector"))
   }
 
@@ -3857,6 +3876,10 @@ fn WorktreeCellsManager::freeze_member_commits(
   self : WorktreeCellsManager,
   cell_ids : Array[String],
 ) -> Result[Array[(String, String)], HostError] {
+  match self.recover_landed_queue() {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let frozen : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
   for cid in cell_ids {
@@ -4178,7 +4201,22 @@ fn WorktreeCellsManager::land_candidate(
   let mt = if equivalent_base {
     run_cmd(["git", "-C", self.hub_path, "rev-parse", "--verify", frozen_oid + "^{tree}"])
   } else {
-    run_cmd(@cells.build_merge_tree_args(self.hub_path, head, frozen_oid))
+    // Project and hub land through separate commits. If this exact hub
+    // tip was paired with a project ancestor of the cell with the same
+    // tree, use that common state even across project-only commits.
+    let mapped = "refs/selune/landings/" + head
+    let use_mapping = match (self.head_oid(git_ref=mapped + "^{tree}"),
+      self.head_oid(git_ref=head + "^{tree}")) {
+      (Ok(a), Ok(b)) if a == b =>
+        run_cmd(["git", "-C", self.hub_path, "merge-base", "--is-ancestor",
+          mapped, frozen_oid + "^1"]).returncode == 0
+      _ => false
+    }
+    if use_mapping {
+      run_cmd(["git", "-C", self.hub_path, "rev-parse", "--verify", frozen_oid + "^{tree}"])
+    } else {
+      run_cmd(@cells.build_merge_tree_args(self.hub_path, head, frozen_oid))
+    }
   }
   let tree_oid : String = if mt.returncode == 0 {
     let lines = str_split_lines(mt.stdout)

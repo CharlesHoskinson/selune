@@ -256,6 +256,28 @@ test "gap23_cli_land_batch_emits_frozen_batch_receipt_and_lands_ordered_candidat
   let main_b = run_cmd(["git", "-C", mgr.hub_path, "show", "refs/heads/main:b.mbt"]).stdout
   assert_true(str_index_of(main_a, "10") >= 0 && str_index_of(main_b, "20") >= 0)
 
+  // Only one member was recorded before interruption. A subsequent
+  // submission for the other cell must never inherit its predecessor's landing.
+  let tip = mgr.head_oid().unwrap()
+  let conn = mgr.db.connect().unwrap()
+  conn.exec("UPDATE queue_entries SET status='pending', commit_oid='" + oid1 +
+    "' WHERE cell='" + c2.cell + "'").unwrap()
+  conn.close()
+  mgr.db.record_journal(op_id="land-" + str_prefix(tip, 12), op_type="land",
+    cell=c1.cell + "," + c2.cell, phase="git_landed").unwrap()
+  let recovered = WorktreeCellsManager::new(lab)
+  recovered.recover_landed_queue().unwrap()
+  assert_eq(mgr.db.get_queue_entry(c1.cell).unwrap().unwrap().status, "landed")
+  assert_eq(mgr.db.get_queue_entry(c2.cell).unwrap().unwrap().status, "pending")
+  let restore = mgr.db.connect().unwrap()
+  restore.exec("UPDATE queue_entries SET commit_oid='" + oid2 +
+    "' WHERE cell='" + c2.cell + "'").unwrap()
+  restore.close()
+  recovered.recover_landed_queue().unwrap()
+  recovered.recover_landed_queue().unwrap()
+  assert_eq(mgr.db.get_queue_entry(c2.cell).unwrap().unwrap().status, "landed")
+  assert_eq(mgr.head_oid().unwrap(), tip)
+
   // Verify BatchResult JSON contains ordered frozen_batch_receipt (candidate_id, commit_sha)
   let c3 = mgr.create_cell(task="batch-c", base=Some(mgr.head_oid().unwrap())).unwrap()
   let oid3 = cell_commit_file(mgr, c3, "c.mbt", "pub fn c() -> Int { 30 }\n", "c3").unwrap()
@@ -959,6 +981,21 @@ test "cp1_cas_resubmit_idempotent_fix_land_batch_and_fail_closed" {
   assert_eq(main_status, "FIXED\n")
   let qe_landed = mgr.db.get_queue_entry(c1.cell).unwrap().unwrap()
   assert_eq(qe_landed.status, "landed")
+
+  // Simulate interruption on both sides of the journal phase update.
+  let landed_tip = mgr.head_oid().unwrap()
+  for phase in ["cas_pending", "git_landed"] {
+    let conn = mgr.db.connect().unwrap()
+    conn.exec("UPDATE queue_entries SET status='pending' WHERE cell='" + c1.cell + "'").unwrap()
+    conn.close()
+    mgr.db.record_journal(op_id="land-" + str_prefix(landed_tip, 12), op_type="land", cell=c1.cell, phase~).unwrap()
+    let restarted = WorktreeCellsManager::new(lab)
+    restarted.recover_landed_queue().unwrap()
+    restarted.recover_landed_queue().unwrap()
+    assert_eq(restarted.db.get_queue_entry(c1.cell).unwrap().unwrap().status, "landed")
+    assert_eq(restarted.head_oid().unwrap(), landed_tip)
+    assert_true(restarted.db.set_queue_status(c1.cell, "conflict", oid2) is Err(_))
+  }
 
   // 6. Re-submitting an already-landed cell MUST fail closed with InvalidTransition!
   assert_true(mgr.supervisor_publish(c1.cell) is Err(InvalidTransition(_)))

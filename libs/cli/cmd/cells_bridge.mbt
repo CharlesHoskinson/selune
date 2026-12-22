@@ -91,6 +91,50 @@ fn run_cells_ctl(
 }
 
 ///|
+/// Create a ref once. A private cell HEAD can be absent from the shared
+/// object store. In that case receive-pack cannot enumerate all worktrees.
+/// Stream the selected commit's closure without inspecting private stores,
+/// validate the pack, then use the same create-only lease and ref hook.
+fn import_hub_revision(
+  repo : String,
+  hub : String,
+  target : String,
+  oid : String,
+  env : Map[String, String],
+) -> Result[Unit, String] {
+  let push = match exec_cmd(
+    ["git", "-C", repo, "push", "--no-follow-tags",
+     "--force-with-lease=\{target}:", hub, "\{oid}:\{target}"], env~,
+  ) {
+    Ok(r) => r
+    Err(e) => return Err("cells base import failed: " + e)
+  }
+  if push.exit_code == 0 { return Ok(()) }
+  if !push.stderr.contains("bad object worktrees/") || target == "refs/heads/main" {
+    return Err("cells base import failed for " + oid + ": " + push.stderr.trim().to_owned())
+  }
+  // Limit the transfer to new history if a recent parent is already shared.
+  let script =
+    #|set -euo pipefail
+    #|revs=$3
+    #|while read -r parent; do
+    #|  if git -C "$2" cat-file -e "$parent^{commit}" 2>/dev/null; then
+    #|    revs+=$'\n'^"$parent"
+    #|    break
+    #|  fi
+    #|done < <(git -C "$1" rev-list --first-parent --max-count=64 --skip=1 "$3")
+    #|printf '%s\n' "$revs" | git -C "$1" pack-objects --stdout --revs |
+    #|  git -C "$2" unpack-objects --strict
+    #|git -C "$2" cat-file -e "$3^{commit}"
+    #|git -C "$2" update-ref --no-deref "$4" "$3" ""
+  match exec_cmd(["bash", "-c", script, "import-base", repo, hub, oid, target], env~) {
+    Ok(r) if r.exit_code == 0 => Ok(())
+    Ok(r) => Err("cells base import failed for " + oid + ": " + r.stderr.trim().to_owned())
+    Err(e) => Err(e)
+  }
+}
+
+///|
 pub fn ensure_cells_hub_synced(
   repo : String,
   hub_dir : String,
@@ -128,14 +172,9 @@ pub fn ensure_cells_hub_synced(
     Ok(r) if r.exit_code == 1 => main
     _ => return Err("cannot inspect cells hub main")
   }
-  match exec_cmd(
-    ["git", "-C", repo, "push", "--no-follow-tags",
-     "--force-with-lease=\{target}:", hub_git, "\{base_sha}:\{target}"],
-    env=queue_env,
-  ) {
-    Ok(r) if r.exit_code == 0 => ()
-    Ok(r) => return Err("cells base import failed for \{base_sha}: \{r.stderr.trim().to_owned()}")
-    Err(e) => return Err("cells base import failed for \{base_sha}: \{e}")
+  match import_hub_revision(repo, hub_git, target, base_sha, queue_env) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   Ok((hub_abs, base_sha))
 }
@@ -266,6 +305,18 @@ pub fn land_and_reclaim_cell(
   cell_id : String,
   reason : String,
 ) -> Result[(Bool, Bool), String] {
+  match land_submitted_cell(hub_dir, cell_id) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match reclaim_landed_cell(hub_dir, cell_id, reason) {
+    Ok(r) => Ok((true, r))
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn land_submitted_cell(hub_dir : String, cell_id : String) -> Result[String, String] {
   let land_res = match
     run_cells_ctl(hub_dir, [
       "land",
@@ -281,6 +332,11 @@ pub fn land_and_reclaim_cell(
   if !landed {
     return Err("cells land did not land cell \{cell_id}: \{canonical_json(land_res)}")
   }
+  Ok(jget_str_or(land_res, "head", ""))
+}
+
+///|
+fn reclaim_landed_cell(hub_dir : String, cell_id : String, reason : String) -> Result[Bool, String] {
   let rec_res = match
     run_cells_ctl(hub_dir, ["reclaim", "--cell", cell_id, "--reason", reason]) {
     Ok(j) => j
@@ -289,7 +345,7 @@ pub fn land_and_reclaim_cell(
   let reclaimed = jget_str_or(rec_res, "status", "") == "reclaimed" ||
     jget_str_or(rec_res, "state", "") == "reclaimed" ||
     jget_bool(rec_res, "reclaimed").unwrap_or(true)
-  Ok((landed, reclaimed))
+  Ok(reclaimed)
 }
 
 ///|

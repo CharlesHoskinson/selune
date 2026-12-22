@@ -1710,6 +1710,22 @@ fn cmd_commit_with_hook(
     Err(e) => return Err(e)
   }
   let cand_id = jget_str_or(cand, "candidate_id", candidate_id_arg)
+  // Retry after a lost reply or interrupted publication. Never land a second
+  // edit, or trust journal paths to run a hub command during recovery.
+  if jget_str(cand, "status") == Some("committed") {
+    match (jget_str(cand, "landing_id"), jget_str(cand, "landed_revision")) {
+      (Some(landing), Some(rev)) => {
+        let path = path_join(adir, "journal/\{safe_filename_id(landing)}.json")
+        match read_json_file(path) {
+          Ok(j) if jget_str(j, "candidate_id") == Some(cand_id) &&
+            jget_str(j, "intended_revision") == Some(rev) &&
+            jget_str(j, "cell_id") is Some(_) => return Ok(cell_commit_receipt(j))
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
   let val_ms = jget_int(cand, "validation_compute_ms").unwrap_or(0)
   let active_cell_hub : String? = match jget_str(cand, "cell_hub") {
     Some(h) if !h.is_empty() => Some(h)
@@ -2485,6 +2501,14 @@ fn cmd_commit_with_hook(
     ("phase", jstr("intent_logged")),
     ("created_at_ms", jint64(now_ms())),
   ])
+  match (active_cell_hub, active_cell_id) {
+    (Some(hub), Some(id)) if !hub.is_empty() && !id.is_empty() => {
+      journal_m["cell_hub"] = jstr(hub)
+      journal_m["cell_id"] = jstr(id)
+      journal_m["cell_sync_status"] = jstr("reconciliation_required")
+    }
+    _ => ()
+  }
   match write_json_atomic(jpath, Json::object(journal_m)) {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -2576,6 +2600,10 @@ fn cmd_commit_with_hook(
     ) {
     Ok(_) => ()
     Err(e) => {
+      if journal_ref.val.get("cell_id") is Some(_) &&
+        jget_str(Json::object(journal_ref.val), "phase") == Some("ref_updated") {
+        return Ok(cell_commit_receipt(Json::object(journal_ref.val), failure=Some(e)))
+      }
       if e == "candidate_cancelled" {
         emit_metric_event(
           repo,
@@ -2622,29 +2650,47 @@ fn cmd_commit_with_hook(
   let fin = match
     finish_landed_journal(repo, Json::object(journal_ref.val), jpath) {
     Ok(f) => f
+    Err(e) if journal_ref.val.get("cell_id") is Some(_) =>
+      return Ok(cell_commit_receipt(Json::object(journal_ref.val), failure=Some(e)))
     Err(e) => return Err(e)
   }
 
   // Gap V2-1 / O2: Land and reclaim the submitted `libs/cells` worktree cell cleanly.
   let mut cell_landed = false
   let mut cell_reclaimed = false
+  let mut cell_error : String? = None
+  // Project CAS and journal completion have already succeeded. Do not
+  // report a failed project commit or invite a duplicate edit on retry.
   match (active_cell_hub, active_cell_id) {
     (Some(chub), Some(cid_cell)) if !chub.is_empty() && !cid_cell.is_empty() => {
       if active_cell_state != Some("submitted") || active_cell_ref is None {
         match submit_worktree_cell(chub, cid_cell, "agentic_commit") {
-          Ok(cref) => {
-            active_cell_ref = Some(cref)
-            active_cell_state = Some("submitted")
-          }
-          Err(e) => return Err(e)
+          Ok(cref) => active_cell_ref = Some(cref)
+          Err(e) => cell_error = Some(e)
         }
       }
-      match land_and_reclaim_cell(chub, cid_cell, "agentic_commit_landed") {
-        Ok((l, r)) => {
-          cell_landed = l
-          cell_reclaimed = r
+      if cell_error is None {
+        match land_submitted_cell(chub, cid_cell) {
+          Ok(hub_head) => {
+            cell_landed = true
+            // Bind this hub merge to the project revision. The controller
+            // independently checks tree equality and ancestry before use.
+            if !hub_head.is_empty() {
+              let env = moon_env_map()
+              env["CELL_ROLE"] = "queue"
+              match import_hub_revision(repo, path_join(chub, "hub.git"),
+                "refs/selune/landings/" + hub_head, intended_sha, env) {
+                Err(e) => cell_error = Some("landing mapping: " + e)
+                Ok(_) => ()
+              }
+            }
+            match reclaim_landed_cell(chub, cid_cell, "agentic_commit_landed") {
+              Ok(r) => cell_reclaimed = r
+              Err(e) => cell_error = Some(cell_error.map(fn(msg) { msg + ", " }).unwrap_or("") + e)
+            }
+          }
+          Err(e) => cell_error = Some(e)
         }
-        Err(e) => return Err(e)
       }
     }
     _ => ()
@@ -2694,6 +2740,25 @@ fn cmd_commit_with_hook(
   ]
   match (active_cell_hub, active_cell_id) {
     (Some(chub), Some(cid_cell)) if !chub.is_empty() && !cid_cell.is_empty() => {
+      let sync = if !cell_landed { "reconciliation_required" }
+        else if cell_error is Some(_) { "maintenance_required" } else { "landed" }
+      let saved = match read_json_file(jpath) {
+        Ok(Object(record)) if record.get("landing_id") == Some(jstr(landing_id)) &&
+          record.get("phase") == Some(jstr("completed")) => {
+          record["cell_sync_status"] = jstr(sync)
+          record["cell_landed"] = jbool(cell_landed)
+          record["cell_reclaimed"] = jbool(cell_reclaimed)
+          match cell_error {
+            Some(msg) => record["cell_sync_error"] = jstr(msg)
+            None => ()
+          }
+          write_json_atomic(jpath, Json::object(record))
+        }
+        _ => Err("missing or incomplete landing journal")
+      }
+      if saved is Err(e) {
+        cell_error = Some(cell_error.map(fn(msg) { msg + ", " }).unwrap_or("") + "sync receipt: " + e)
+      }
       out_entries.push(("cell_hub", jstr(chub)))
       out_entries.push(("cell_id", jstr(cid_cell)))
       match active_cell_ref {
@@ -2702,6 +2767,13 @@ fn cmd_commit_with_hook(
       }
       out_entries.push(("cell_landed", jbool(cell_landed)))
       out_entries.push(("cell_reclaimed", jbool(cell_reclaimed)))
+      match cell_error {
+        Some(msg) => {
+          out_entries.push(("cell_sync_error", jstr(msg)))
+          out_entries.push(("cell_sync_status", jstr(if cell_landed { "maintenance_required" } else { "reconciliation_required" })))
+        }
+        None => out_entries.push(("cell_sync_status", jstr("landed")))
+      }
     }
     _ => ()
   }
@@ -2852,4 +2924,29 @@ pub fn cmd_revert(repo : String, revision_arg : String) -> Result[Json, String] 
       ("status", jstr("proposed")),
     ]),
   )
+}
+
+///|
+/// Only called after a confirmed project ref update. Until the controller
+/// reports a landing, the hub needs reconciliation, even after WAL recovery.
+fn cell_commit_receipt(journal : Json, failure? : String? = None) -> Json {
+  let out : Map[String, Json] = Map([])
+  for field in ["landing_id", "candidate_id", "cell_id", "cell_hub", "cell_sync_status",
+    "cell_sync_error", "cell_landed", "cell_reclaimed"] {
+    match jget(journal, field) {
+      Some(v) => out[field] = v
+      None => ()
+    }
+  }
+  out["status"] = jstr("committed")
+  out["revision"] = jstr(jget_str_or(journal, "intended_revision", ""))
+  if failure is Some(msg) {
+    out["project_sync_status"] = jstr("recovery_required")
+    out["project_sync_error"] = jstr(msg)
+  } else {
+    out["project_sync_status"] = jstr(if jget_str(journal, "phase") == Some("completed") {
+      "completed"
+    } else { "recovery_required" })
+  }
+  Json::object(out)
 }
