@@ -586,12 +586,18 @@ fn apply_rename_via_moon_ide(
   new_name : String,
   rename_transforms? : Array[(String, String, String)] = [],
   repo? : String? = None,
+  target_revision? : String? = None,
 ) -> Result[Array[String], String] {
   let canon_sym0 = match resolve_canonical_symbol_in_worktree(wt, symbol) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let (loc, _via_rename) = match
+  let (loc, _via_rename) = if symbol.has_prefix("def:") && symbol.contains("#") {
+    match resolve_edit_fn(wt, symbol, rename_transforms, repo, target_revision) {
+      Ok(pair) => pair
+      Err(e) => return Err(e)
+    }
+  } else { match
     find_fn_with_rename_fallback(wt, canon_sym0, rename_transforms, repo~) {
     Ok(pair) => pair
     Err(_) =>
@@ -599,6 +605,7 @@ fn apply_rename_via_moon_ide(
         Ok(pair) => pair
         Err(e) => return Err(e)
       }
+  }
   }
   let bare_name = {
     let text_opt = read_file_str(loc.file_abs)
@@ -800,6 +807,7 @@ pub fn apply_operation(
       new_name,
       rename_transforms~,
       repo~,
+      target_revision~,
     )
   }
 
@@ -1114,8 +1122,9 @@ pub fn apply_operation(
     let (region_start, region_end) = match jget_str(op, "enclosing_symbol") {
       Some(enc_sym) =>
         if !enc_sym.is_empty() {
-          match find_fn_with_rename_fallback(wt, enc_sym, rename_transforms, repo~) {
-            Ok((loc, _)) => (loc.brace_idx, loc.end_idx + 1)
+          match resolve_edit_fn(wt, enc_sym, rename_transforms, repo, target_revision) {
+            Ok((loc, _)) if loc.file_rel == rel_file => (loc.brace_idx, loc.end_idx + 1)
+            Ok(_) => return Err("ExtractFunction file does not contain " + enc_sym)
             Err(e) => return Err("ExtractFunction enclosing_symbol not found: \{e}")
           }
         } else {

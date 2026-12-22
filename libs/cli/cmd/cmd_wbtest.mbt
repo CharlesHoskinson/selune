@@ -693,9 +693,11 @@ test "Gap #1: recorded Rename preserves LogicalDefId & BodyDigest across revisio
   assert_eq(first.file_abs, path_join(pkg_dir, "auth.mbt"))
   assert_eq(second.file_abs, extra)
   assert_true(resolve_edit_fn(tmp, reused, [], Some(tmp), Some(rev1)) is Err(_))
-  for kind in ["ReplaceBody", "ChangeSignature"] {
+  for kind in ["ReplaceBody", "ChangeSignature", "Rename", "ExtractFunction"] {
     let unknown = "def:packages/auth/fn/normalize_subject#999"
-    let op = jobj([("op", jstr(kind)), ("symbol", jstr(unknown)),
+    let op = jobj([("op", jstr(kind)), ("symbol", jstr(unknown)), ("new_name", jstr("renamed")),
+      ("enclosing_symbol", jstr(unknown)), ("file", jstr("packages/auth/extra.mbt")),
+      ("old_text", jstr("s")), ("call_replacement", jstr("f(s)")), ("new_fn_code", jstr("fn f(s : String) -> String { s }")),
       ("new_body", jstr("s")), ("new_signature", jstr("pub fn normalize_subject(s : String) -> String"))])
     match apply_operation(tmp, op, repo=Some(tmp), target_revision=Some(rev4)) {
       Err(msg) => assert_true(msg.contains(unknown))

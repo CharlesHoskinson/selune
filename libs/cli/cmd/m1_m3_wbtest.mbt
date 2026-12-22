@@ -529,6 +529,23 @@ test "Gap V2-1 / O2: agentic propose --cell-hub + validate + commit routes throu
   }
   assert_true(ensure_cells_hub_synced(tmp, hub_dir, "missing-base") is Err(_))
   assert_eq(git_run_ok(hub, ["rev-parse", "refs/heads/main"]).unwrap(), before)
+  let second_base = get_head_revision(tmp)
+  let plan2 = jobj([
+    ("base", jstr(second_base)),
+    ("operations", jarr([jobj([("op", jstr("ReplaceBody")), ("symbol", jstr(calc_lid)), ("new_body", jstr("x + 3"))])])),
+    ("read_set", jarr([])),
+  ])
+  assert_true(write_json_atomic(plan_path, plan2) is Ok(_))
+  let (pc, po) = dispatch_cli(["--repo", tmp, "propose", "--base", second_base, "--plan", plan_path, "--cell-hub", hub_dir])
+  if pc != 0 { fail(po) }
+  let next = jget_str_or(parse_json_str(po).unwrap(), "candidate_id", "")
+  let (vc, vo) = dispatch_cli(["--repo", tmp, "validate", "--candidate", next, "--timeout-s", "120"])
+  if vc != 0 { fail(vo) }
+  let (cc, co) = dispatch_cli(["--repo", tmp, "commit", "--candidate", next])
+  if cc != 0 { fail(co) }
+  assert_eq(jget_bool(parse_json_str(co).unwrap(), "cell_landed"), Some(true))
+  assert_eq(git_run_ok(hub, ["rev-parse", "refs/heads/main^1"]).unwrap(), before)
+  assert_eq(git_run_ok(hub, ["rev-parse", "refs/heads/main^{tree}"]).unwrap(), git_run_ok(tmp, ["rev-parse", "HEAD^{tree}"]).unwrap())
   // And M1 trace file proves `worktree:<cid>` bracket ran on the real CLI commit path!
   let cq_traces = read_file_str(path_join(tmp, ".agentic/traces/commit_queue.jsonl")).unwrap()
   assert_true(cq_traces.contains("resource=worktree:" + cid))

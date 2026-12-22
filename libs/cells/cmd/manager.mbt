@@ -3983,12 +3983,16 @@ fn WorktreeCellsManager::verify_and_cas_land(
     return Err(StaleHeadCas("stale CAS landing: " + str_trim(cas.stderr)))
   }
   ignore(self.db.record_journal(op_id~, op_type="land", cell=cell_csv, phase="git_landed"))
+  let incomplete : Array[String] = []
   for pair in receipt.member_commits {
     let (cid, expected_oid) = pair
     match self.db.set_queue_status(cid, "landed", expected_oid) {
-      Err(e) => return Err(MemberCommitMismatch("Git landed " + new_commit + ", queue reconciliation incomplete: " + e.message()))
+      Err(e) => incomplete.push(cid + ": " + e.message())
       Ok(_) => ()
     }
+  }
+  if !incomplete.is_empty() {
+    return Err(MemberCommitMismatch("Git landed " + new_commit + ", queue reconciliation incomplete: " + str_join(incomplete, ", ")))
   }
   ignore(self.db.record_journal(op_id~, op_type="land", cell=cell_csv, phase="completed"))
   Ok(new_commit)
@@ -4162,8 +4166,20 @@ fn WorktreeCellsManager::land_candidate(
         Err(e) => return Err(e)
       }
   }
-  // Wired directly to `@cells.build_merge_tree_args`!
-  let mt = run_cmd(@cells.build_merge_tree_args(self.hub_path, head, frozen_oid))
+  // The project and hub can have different commits for the same tree.
+  // When a cell starts from that exact tree, its direct child represents
+  // the full change. The landing commit still keeps both parents and must
+  // pass validation and the same compare-and-swap as a three-way merge.
+  let equivalent_base = match (self.head_oid(git_ref=head + "^{tree}"),
+    self.head_oid(git_ref=frozen_oid + "^1^{tree}")) {
+    (Ok(current), Ok(parent)) => current == parent
+    _ => false
+  }
+  let mt = if equivalent_base {
+    run_cmd(["git", "-C", self.hub_path, "rev-parse", "--verify", frozen_oid + "^{tree}"])
+  } else {
+    run_cmd(@cells.build_merge_tree_args(self.hub_path, head, frozen_oid))
+  }
   let tree_oid : String = if mt.returncode == 0 {
     let lines = str_split_lines(mt.stdout)
     if lines.length() > 0 { str_trim(lines[0]) } else { "" }
