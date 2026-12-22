@@ -43,6 +43,11 @@ info() {
 usage() {
   cat <<'EOF'
 Usage: selune hygiene [OPTIONS]
+       selune hygiene --ct-report [--revision REF] [--harness-digests FILE]
+
+The separate read-only CT report compares the four receipts at the selected
+Git commit. It does not run or change the release gates. Digest files are
+JSON objects keyed by aarch64 or x86_64 with independent sha256:<hex> values.
 
 Unified SIM-1 pre-commit & pre-freeze gate (pure POSIX bash + native MoonBit,
 zero Python). Runs all selected checks without short-circuiting and exits 1 if

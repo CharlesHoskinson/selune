@@ -396,7 +396,19 @@ fi
 CC_BIN="$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || command -v gcc 2>/dev/null || true)"
 if [ -n "$CC_BIN" ]; then
   CC_VER="$("$CC_BIN" --version 2>/dev/null | head -n 1 || true)"
-  record_check 1 "c-compiler" "required" "ok" "$CC_VER" "$CC_BIN" "clang $PIN_CLANG" "" "Required for Tier 1 native MoonBit builds/tests, C stubs, and libs/syntax bridge"
+  probe_dir=$(mktemp -d "${TMPDIR:-/tmp}/selune-doctor-cc-XXXXXXXX")
+  if "$CC_BIN" -x c - -o "$probe_dir/probe" >/dev/null 2>&1 <<'C' && [ -x "$probe_dir/probe" ]; then
+#include <errno.h>
+#include <stdio.h>
+int main(void) { errno = 0; return puts("ready") < 0 || errno != 0; }
+C
+    record_check 1 "c-compiler" "required" "ok" "$CC_VER" "$CC_BIN" "clang $PIN_CLANG" "" "C compile and link probe passed with libc headers"
+  else
+    record_check 1 "c-compiler" "required" "missing" "$CC_VER" "$CC_BIN" "clang $PIN_CLANG" \
+      'Install libc development headers and a linker, or use Containerfile --target tier1' \
+      "Compiler found but a C program with errno.h and stdio.h could not be linked"
+  fi
+  rm -rf "${probe_dir:?}"
 else
   record_check 1 "c-compiler" "required" "missing" "" "" "clang $PIN_CLANG" \
     'Install a C compiler (Arch: sudo pacman -S clang | Debian/Ubuntu: sudo apt-get install -y clang | Fedora: sudo dnf install clang | macOS: xcode-select --install)' \
@@ -1207,9 +1219,11 @@ printf '%sSelûne Environment Doctor%s (%s/%s, wsl=%s, fs=%s)\n' \
   "$C_BOLD$C_CYAN" "$C_RESET" "$OS_NAME" "$ARCH_NAME" "$IS_WSL" "$FS_TYPE"
 printf 'Repository : %s\n' "$ROOT"
 printf 'Lock file  : %s (%s)\n' "$LOCK_DIGEST" "$LOCK_STATUS"
+printf 'Container alternative    Containerfile --target tier1 or --target tier2\n'
+printf 'External vendors are needed only by workflows that use those checkouts. Tier 0 does not require them.\n'
 printf 'Vendors    : %d/%d verified against toolchain.lock\n' "$VENDOR_OK_COUNT" "$VENDOR_TOTAL"
 
-print_tier_human "Tier 0: 2-Minute Core (MoonBit 1.0 RC1 portable wasm-gc/js libs & starter)" "$TIER0_STATE" "${TIER0_JSON[@]}"
+print_tier_human "Tier 0: 2-Minute Core (MoonBit portable wasm-gc/js libs & starter)" "$TIER0_STATE" "${TIER0_JSON[@]}"
 print_tier_human "Tier 1: Local Agent Workflow (native tests, C/libsqlite3, CLI, MCP, cells, MARS)" "$TIER1_STATE" "${TIER1_JSON[@]}"
 print_tier_human "Tier 2: Formal Verification (moon prove, Quint/Veil 2.0, Lean 4, DrWatt)" "$TIER2_STATE" "${TIER2_JSON[@]}"
 

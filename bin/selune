@@ -293,6 +293,7 @@ Getting Started & Environment:
   hello                         Run the 60-second starter (examples/hello-selune)
 
 Testing, Hygiene & Formal Verification:
+  test --portable silverfire_mt Run the portable Silverfire suite on wasm-gc and js
   test [--all-targets] [--fail-fast] [lib] [-- <moon args>]
                                 Run `moon test --deny-warn` on one lib or all libs/
   hygiene [--docs|--full|--strict]
@@ -394,6 +395,11 @@ cmd_init() {
 }
 
 cmd_hygiene() {
+  if [ "${1:-}" = "--ct-report" ]; then
+    shift
+    (export SELUNE_REPORT_CWD="$PWD"; cd "$REPO_ROOT" && node scripts/ct-release-report.mjs "$@")
+    return $?
+  fi
   local hygiene_sh="$REPO_ROOT/scripts/selune-hygiene.sh"
   [ -f "$hygiene_sh" ] || die "scripts/selune-hygiene.sh not found at $hygiene_sh."
   local is_help=0
@@ -904,6 +910,17 @@ test_single_lib() {
 cmd_test() {
   require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
 
+  if [[ ${1:-} == --portable ]]; then
+    if [[ $# != 2 || ${2:-} != silverfire_mt ]]; then
+      die 'Usage: selune test --portable silverfire_mt'
+    fi
+    local backend
+    for backend in wasm-gc js; do
+      (cd "$REPO_ROOT/libs/silverfire_mt" && moon check --target "$backend" . &&
+        moon test --target "$backend" --frozen --deny-warn .) || return 1
+    done
+    return 0
+  fi
   local target_lib=""
   local fail_fast=0
   local extra_args=()
@@ -912,7 +929,8 @@ cmd_test() {
     case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune test [--all-targets] [--fail-fast] [lib] [-- <moon test args...>]
+Usage: selune test --portable silverfire_mt
+       selune test [--all-targets] [--fail-fast] [lib] [-- <moon test args...>]
 
 Runs `moon test --deny-warn` on a single library under libs/ (e.g. `cli`
 or `libs/cli`) or across all MoonBit modules in libs/. Pass `--all-targets`
@@ -1061,6 +1079,8 @@ Options passed through to libs/sim/cmd:
   --schedules <n>                    Number of DST schedules
   --seed <u64>                       Campaign base PRNG seed
   --schedule-seed <u64>              Exact per-schedule seed for dst-one
+  --record <file>                    Record the schedule or the first failing campaign trace
+  --compare <file>                   Replay dst-one and show the first difference
   --mutant <name>                    none | allow-cancelled-publish | accept-stale-read-set
 EOF
     return 0
@@ -2188,6 +2208,13 @@ cmd_warden() {
   fi
   local sub="$1"
   shift
+  if [ "$sub" = gate ]; then
+    for arg in "$@"; do
+      if [ "$arg" = --since ]; then
+        exec bash "$REPO_ROOT/scripts/warden-since.sh" "$bin" "$REPO_ROOT" "$@"
+      fi
+    done
+  fi
   local has_root=0
   local project_scope=0
   local arg=""
@@ -2343,13 +2370,16 @@ cmd_check_ct_digest_single() {
 }
 
 cmd_check_ct_digest() {
+  local list_scope=0
   local root_dir="$REPO_ROOT"
   local -a receipt_paths=()
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune check-ct-digest [--root DIR] [RECEIPT_JSON ...]
+Usage: selune check-ct-digest [--list-scope] [--root DIR] [RECEIPT_JSON ...]
+
+--list-scope prints the sorted source paths without running any build checks.
 
 Recomputes the canonical SHA-256 source digest across all CT-scope source files
 listed in `digest_provenance.canonical_source_files` (verifying `libs/crypto_ffi/csrc/mbcrypto.c`
@@ -2365,6 +2395,7 @@ EOF
         root_dir="$2"
         shift 2
         ;;
+      --list-scope) list_scope=1; shift ;;
       -*)
         die "Unknown option for check-ct-digest: $1"
         ;;
@@ -2384,6 +2415,10 @@ EOF
     )
   fi
 
+  if [ "$list_scope" -eq 1 ]; then
+    jq -er '.digest_provenance.canonical_source_files[]' "${receipt_paths[@]}" | LC_ALL=C sort -u
+    return
+  fi
   local rp=""
   for rp in "${receipt_paths[@]}"; do
     cmd_check_ct_digest_single "$root_dir" "$rp" || return 1
@@ -4206,6 +4241,7 @@ case "$SUBCMD" in
   -h|--help|help)      usage ;;
   -v|--version|version) echo "selune 0.7.0 (pure-moonbit, repo=${REPO_ROOT}, lock=$(toolchain_lock_digest))" ;;
   doctor)              cmd_doctor "$@" ;;
+  checklist)           exec bash "$REPO_ROOT/scripts/contributor-checklist.sh" "$@" ;;
   update)              cmd_update "$@" ;;
   setup-vendor)        cmd_setup_vendor "$@" ;;
   init)                cmd_init "$@" ;;

@@ -1,5 +1,7 @@
 # Contributing to Selûne (`CharlesHoskinson/selune`)
 
+Start with [the contributor checklist](docs/ISSUE-WORKFLOWS.md) and `./bin/selune checklist origin/master`. The [Containerfile](Containerfile) provides tier1 and tier2 build targets.
+
 Thank you for contributing to **Selûne**, the reproducible, compiler-backed, content-addressed programming platform for MoonBit 1.0 RC1 agent fleets.
 
 ---

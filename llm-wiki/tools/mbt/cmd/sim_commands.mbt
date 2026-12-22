@@ -1161,31 +1161,16 @@ fn compute_sim_lint(
     null_names.push(name)
   }
   @core.sort_strings_lex(null_names)
-  for name in null_names {
-    let n = match used_null.get(name) {
-      Some(c) => c
-      None => 0
+  if !null_names.is_empty() {
+    let mut attempts = 0
+    let examples : Array[String] = []
+    for name in null_names {
+      attempts += used_null.get(name).unwrap_or(0)
+      if examples.length() < 3 { examples.push(name) }
     }
-    let why = match reg_opt {
-      Some(reg) =>
-        match reg.get(name) {
-          Some(spec) =>
-            match spec.collector {
-              CollectorNull(r) => r
-              _ => ""
-            }
-          None => ""
-        }
-      None => ""
-    }
-    warns.push(
-      "metric '" +
-      name +
-      "' has no collector (" +
-      n.to_string() +
-      " open attempts cannot be observed automatically): " +
-      why,
-    )
+    warns.push(null_names.length().to_string() + " metrics have no collector (" +
+      attempts.to_string() + " open attempts). Examples include " +
+      examples.join(", ") + ". See the metric registry for details.")
   }
   if legacy_no_ev.length() > 0 {
     warns.push(

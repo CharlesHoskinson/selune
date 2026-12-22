@@ -19,6 +19,11 @@ trap 'rm -rf "${T:?}"' EXIT
 
 FIX="$T/repo"
 mkdir -p "$FIX/scripts" "$FIX/bin" "$FIX/spec" "$T/home" "$T/xdg"
+# Exercise the bootstrap sequence offline, including the two pre-build steps.
+mkdir -p "$FIX/spec/patches"
+printf '#!/bin/sh\n[ "$1" = spec ]\n' >"$FIX/scripts/fetch-lean-deps.sh"
+printf '#!/bin/sh\ntest -f lean-toolchain\n' >"$FIX/spec/patches/apply-quint-lean-lean436.sh"
+chmod +x "$FIX/scripts/fetch-lean-deps.sh" "$FIX/spec/patches/apply-quint-lean-lean436.sh"
 cp "$DOCTOR_SRC" "$FIX/scripts/doctor.sh"
 cp "$SELUNE_SRC" "$FIX/bin/selune"
 chmod +x "$FIX/scripts/doctor.sh" "$FIX/bin/selune"
@@ -38,7 +43,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/deploy-pages@v4
 WFEOF
-printf 'leanprover/lean4:v4.35.0\n' >"$FIX/spec/lean-toolchain"
+printf 'leanprover/lean4:v4.36.0\n' >"$FIX/spec/lean-toolchain"
 printf '{"version": "1.1.0", "packages": []}\n' >"$FIX/spec/lake-manifest.json"
 printf 'name = "fixture-spec"\n' >"$FIX/spec/lakefile.toml"
 
@@ -58,7 +63,7 @@ mk_stub clangok clang 'echo "clang version 23.1.3"'
 # lean: like elan, the version depends on whether the cwd carries a lean-toolchain file.
 mk_stub lean lean 'if [ "${1:-}" = "--version" ]; then
   if [ -n "${STUB_LEAN_GARBAGE:-}" ]; then echo "lean: toolchain not installed"; exit 0; fi
-  if [ -f lean-toolchain ]; then v="${STUB_SPEC_LEAN:-4.35.0}"; else v="${STUB_PATH_LEAN:-4.35.0}"; fi
+  if [ -f lean-toolchain ]; then v="${STUB_SPEC_LEAN:-4.36.0}"; else v="${STUB_PATH_LEAN:-4.36.0}"; fi
   echo "Lean (version $v, x86_64-unknown-linux-gnu, commit deadbeef, Release)"; exit 0
 fi
 if [ -n "${STUB_VEIL_FAIL:-}" ]; then echo "error: unknown module prefix Veil" >&2; exit 1; fi
@@ -130,51 +135,51 @@ EOF
 # F1a: quint veil status alone is not enough; spec/.lake and a matching receipt are.
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing without spec/.lake" missing "$(st "$J" quint-veil)"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil ok with matching receipt" ok "$(st "$J" quint-veil)"
-write_receipt 4.35.0 failed "$MF_SHA"
+write_receipt 4.36.0 failed "$MF_SHA"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when receipt veil_import=failed" missing "$(st "$J" quint-veil)"
-write_receipt 4.35.0 passed 0000
+write_receipt 4.36.0 passed 0000
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when lake-manifest changed" missing "$(st "$J" quint-veil)"
 write_receipt 4.34.0 passed "$MF_SHA"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when receipt Lean differs" missing "$(st "$J" quint-veil)"
 # Finding 11: one JSON object, real digests, the Veil artifact still present.
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 printf '{"veil_import":"failed"}\n' >>"$FIX/spec/.lake/selune-formal-bootstrap.json"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when receipt is two JSON objects" missing "$(st "$J" quint-veil)"
 mv "$FIX/spec/lean-toolchain" "$T/lean-toolchain.bak"
-write_receipt 4.35.0 passed "$MF_SHA" missing
-J="$(STUB_SPEC_LEAN=4.35.0 doctor_json "${GOOD[@]}" --)"
+write_receipt 4.36.0 passed "$MF_SHA" missing
+J="$(STUB_SPEC_LEAN=4.36.0 doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when toolchain digests are both 'missing'" missing "$(st "$J" quint-veil)"
 mv "$T/lean-toolchain.bak" "$FIX/spec/lean-toolchain"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 rm -f "$OLEAN"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when Veil artifact is gone" missing "$(st "$J" quint-veil)"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 sed -i 's#selune-formal-bootstrap/1#selune-formal-bootstrap/2#; s#"veil_import"#"veil_olean": ".lake/packages/veil/.lake/build/lib/lean/Veil.olean", "veil_olean_sha256": "'"$(printf '0%.0s' $(seq 64))"'", "veil_import"#' "$FIX/spec/.lake/selune-formal-bootstrap.json"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when /2 artifact digest differs" missing "$(st "$J" quint-veil)"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 
 # Round 2 finding 11: the artifact must be exactly the smoke's Veil.olean inside spec/.lake.
 as_v2() { # rel_path sha
   sed -i 's#selune-formal-bootstrap/1#selune-formal-bootstrap/2#; s#"veil_import"#"veil_olean": "'"$1"'", "veil_olean_sha256": "'"$2"'", "veil_import"#' "$FIX/spec/.lake/selune-formal-bootstrap.json"
 }
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 as_v2 ".lake/packages/veil/.lake/build/lib/lean/Veil.olean" "$(sha256sum "$OLEAN" | awk '{print $1}')"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil ok with a /2 receipt naming the real artifact" ok "$(st "$J" quint-veil)"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 as_v2 "lake-manifest.json" "$MF_SHA"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when veil_olean names another file" missing "$(st "$J" quint-veil)"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 mkdir -p "$T/outside/lib/lean"; echo olean >"$T/outside/lib/lean/Veil.olean"
 rm -rf "$FIX/spec/.lake/packages/veil/.lake/build"
 ln -s "$T/outside" "$FIX/spec/.lake/packages/veil/.lake/build"
@@ -182,14 +187,14 @@ as_v2 ".lake/packages/veil/.lake/build/lib/lean/Veil.olean" "$(sha256sum "$T/out
 J="$(doctor_json "${GOOD[@]}" --)"
 check "quint-veil missing when the artifact resolves outside spec/.lake" missing "$(st "$J" quint-veil)"
 rm -f "$FIX/spec/.lake/packages/veil/.lake/build"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 
 # F1b: an unparsable Lean version is not ok; a PATH Lean off the pin is reported.
 J="$(STUB_LEAN_GARBAGE=1 doctor_json "${GOOD[@]}" --)"
 check "lean warn on unparsable version" warn "$(st "$J" lean)"
 J="$(STUB_LEAN_GARBAGE=1 doctor_json "${GOOD[@]}" -- --strict-tier 2)"
 check "lean fail on unparsable version under --strict-tier 2" fail "$(st "$J" lean)"
-J="$(STUB_PATH_LEAN=4.36.0 doctor_json "${GOOD[@]}" --)"
+J="$(STUB_PATH_LEAN=4.35.0 doctor_json "${GOOD[@]}" --)"
 check "lean ok when spec/ resolves the pin" ok "$(st "$J" lean)"
 check "lean-on-path warn when PATH Lean differs from pin" warn "$(st "$J" lean-on-path)"
 
@@ -283,6 +288,7 @@ awk -v sha="$CLANG_STUB_SHA" 'BEGIN{in_clang=0} /^\[clang\]/{in_clang=1} /^\[/{i
 printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256sum "$FIX/toolchain.lock" | awk '{print $1}')" >"$FIX/libs/toolchain/types.mbt"
 J="$(doctor_json clangok "${GOOD[@]}" --)"
 check "clang ok when stub version and sha match lock" ok "$(st "$J" clang)"
+check "a version-only compiler cannot satisfy the libc link probe" missing "$(jq -r '.tiers.tier1.checks[] | select(.name=="c-compiler") | .status' <<<"$J")"
 awk 'BEGIN{in_clang=0} /^\[clang\]/{in_clang=1} /^\[/{if($0!="[clang]") in_clang=0} in_clang && /^binary_sha256_linux_x86_64 =/{sub(/"[^"]*"/, "\"0000000000000000000000000000000000000000000000000000000000000000\"")} {print}' "$FIX/toolchain.lock" >"$T/lock.clangsha" && mv "$T/lock.clangsha" "$FIX/toolchain.lock"
 J="$(doctor_json clangok "${GOOD[@]}" --)"
 check "clang fail when lock binary sha differs from binary" fail "$(st "$J" clang)"
@@ -342,7 +348,7 @@ BR="$FIX/spec/.lake/selune-formal-bootstrap.json"
 rc=0; sb || rc=$?
 check "spec-build passes with Veil import" 0 "$rc"
 check "bootstrap receipt veil_import=passed" passed "$(jq -r '.veil_import // "absent"' "$BR" 2>/dev/null || echo absent)"
-check "bootstrap receipt lean_version from spec/" 4.35.0 "$(jq -r '.lean_version // "absent"' "$BR" 2>/dev/null || echo absent)"
+check "bootstrap receipt lean_version from spec/" 4.36.0 "$(jq -r '.lean_version // "absent"' "$BR" 2>/dev/null || echo absent)"
 check "bootstrap receipt manifest sha" "$MF_SHA" "$(jq -r '.lake_manifest_sha256 // "absent"' "$BR" 2>/dev/null || echo absent)"
 check "spec receipt memory_max default 12G" 12G "$(jq -r '.memory_max' "$T/spec-receipt.json" 2>/dev/null || echo absent)"
 J="$(doctor_json "${GOOD[@]}" --)"
@@ -350,12 +356,12 @@ check "doctor accepts receipt written by spec-build" ok "$(st "$J" quint-veil)"
 rc=0; STUB_VEIL_FAIL=1 sb || rc=$?
 check "spec-build fails when Veil import fails" 1 "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
 check "bootstrap receipt veil_import=failed" failed "$(jq -r '.veil_import // "absent"' "$BR" 2>/dev/null || echo absent)"
-write_receipt 4.35.0 passed "$MF_SHA"
+write_receipt 4.36.0 passed "$MF_SHA"
 rc=0; STUB_BUILD_FAIL=1 sb || rc=$?
 check "failed build removes stale bootstrap receipt" absent "$([ -f "$BR" ] && echo present || echo absent)"
 
 # Finding 7: prior receipt invalidated before the build, sorry and write failures fail.
-write_receipt 4.35.0 passed "$MF_SHA"; : >"$STUB_LAKE_LOG"
+write_receipt 4.36.0 passed "$MF_SHA"; : >"$STUB_LAKE_LOG"
 rc=0; sb || rc=$?
 check "prior bootstrap receipt removed before lake build" 0 "$(grep -c receipt-present-during-build "$STUB_LAKE_LOG" || true)"
 check "bootstrap receipt records the Veil artifact digest" "$(sha256sum "$OLEAN" | awk '{print $1}')" "$(jq -r '.veil_olean_sha256 // "absent"' "$BR" 2>/dev/null || echo absent)"
@@ -386,8 +392,8 @@ check "spec-build runs once the lock is free" 0 "$rc"
 # Finding 10: lean-on-path through ./bin/selune doctor sees the caller's PATH, not the wrapper's.
 mkdir -p "$HOME/.elan/bin"
 cp "$T/stub/lean/lean" "$HOME/.elan/bin/lean"
-mk_stub lean436 lean 'echo "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit deadbeef, Release)"'
-J="$(PATH="$T/stub/z3ok:$T/stub/cvc5ok:$T/stub/quint:$T/stub/lean436:$BASE_PATH" XDG_RUNTIME_DIR="$T/xdg" "$FIX/bin/selune" doctor --json || true)"
+mk_stub lean435 lean 'echo "Lean (version 4.35.0, x86_64-unknown-linux-gnu, commit deadbeef, Release)"'
+J="$(PATH="$T/stub/z3ok:$T/stub/cvc5ok:$T/stub/quint:$T/stub/lean435:$BASE_PATH" XDG_RUNTIME_DIR="$T/xdg" "$FIX/bin/selune" doctor --json || true)"
 check "lean-on-path via ./bin/selune doctor reports the caller's Lean" warn "$(st "$J" lean-on-path)"
 rm -rf "${HOME:?}/.elan"
 

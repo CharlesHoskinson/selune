@@ -3501,7 +3501,7 @@ test "Note 8 mutation-killer: small-order R=identity with algebraically valid S=
   // Craft a signature (R, S) where R = identity (0, 1) (order 1, small-order) and
   // S = (k * a) mod L using the true clamped private scalar `a` so the exact cofactorless
   // equation `[S]B == R + [k]A` holds algebraically. Only `point_is_small_order(pt_r)`
-  // rejects this signature — killing `if point_is_small_order(pt_r) -> if false` at ed25519.mbt:574!
+  // rejects this signature — killing `if point_is_small_order(pt_r) -> if false` in ed25519_verify_strict.
   let seed = make_bytes32(995)
   let h = sha512(seed)
   let a = clamp_scalar(h)

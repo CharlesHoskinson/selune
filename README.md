@@ -64,6 +64,8 @@ Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, T
 
 ## Quickstart
 
+See the [contributor checklist and Containerfile targets](docs/ISSUE-WORKFLOWS.md) for portable tests, native setup and change-specific gates.
+
 This walkthrough takes you from a fresh clone to a landed change. You rename a function in the bundled LedgerFlow application through the staged workflow, and the queue builds, validates and commits the change. The commands run on Linux and WSL2.
 
 ### Install the pinned toolchain
