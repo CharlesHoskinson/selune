@@ -3156,6 +3156,67 @@ function verifyRepoEvidenceFile(repoRoot, evidenceRef) {
   return { ok: true, resolved: realTarget };
 }
 
+// The recovered Odin checkout changes the two queue examples. Only an
+// independently supplied, verified descendant with those exact inputs may
+// use the new ledger partition. Historical Tyr evidence keeps its own rules.
+function isOdinQualification(repoRoot, opts) {
+  const base = opts.approvedBase;
+  const qualified = "910de5b6e72991589b2e5c1baf800792d8495c59";
+  return opts.approvedBaseValid === true && HEX40_RE.test(base) &&
+    gitRun(repoRoot, ["merge-base", "--is-ancestor", qualified, base]).status === 0 &&
+    gitRun(repoRoot, ["diff", "--quiet", qualified, base, "--",
+      "toolchain.lock", "libs", "vendor", "bin", "mars-next", "spec", "held_out_tests", "requirements.json", "*.mars"]).status === 0;
+}
+
+function exactOdinSweep(ms) {
+  const passed = [
+    "examples/hello-selune/obligations.mars",
+    "examples/silverfire-noncrypto/obligations.mars",
+    "examples/silverfire-noncrypto/trust_catalog.mars",
+    "libs/coordinator/obligations.mars",
+    "libs/jenevelle/obligations.mars",
+    "libs/jenevelle/obligations_v2.mars",
+    "libs/ramdisk/obligations.mars",
+    "mars-next/examples/diffo-import/obligations.mars",
+    "mars-next/examples/production-link/obligations.mars",
+    "mars-next/examples/queue-diffo/obligations.mars",
+    "mars-next/examples/selune_commit_queue/obligations.mars",
+    "mars-next/examples/token_escrow/obligations.mars",
+    "mars-next/lib/LeanRuntime-v4.35.0.mars",
+    "mars-next/lib/LeanRuntime-v4.36.0.mars",
+    "spec/SELUNE.mars"
+  ];
+  const failed = [
+    "games/selunecraft/obligations.mars",
+    "libs/jenevelle/obligations_v3.mars",
+    "openspec/changes/jenevelle-parallax-2d/obligations_parallax.mars",
+    "openspec/changes/jenevelle-v4/obligations_v4.mars",
+    "openspec/changes/jenevelle-v5/obligations_v5.mars",
+    "openspec/changes/jenevelle-v6-threejs-parity/obligations_v6.mars",
+    "openspec/changes/queue-scheduler-trace/obligations.mars",
+    "openspec/changes/selune-cardano-ledger-v040/obligations.mars",
+    "openspec/changes/selune-cardano-ledger/obligations.mars",
+    "openspec/changes/selune-ecdsa/obligations.mars",
+    "openspec/changes/selune-jasmin-silverfire/obligations.mars",
+    "openspec/changes/selune-v030/obligations.mars",
+    "openspec/changes/selune-v030/verification/multicore/obligations.mars",
+    "openspec/changes/selune-v032-hardening/obligations.mars",
+    "openspec/changes/selune-v040-crypto-factory/obligations.mars",
+    "openspec/changes/selune-v040-silverfire-closure/obligations.mars",
+    "openspec/changes/selune-wasm-signing/obligations.mars",
+    "openspec/changes/selunecraft-v3/obligations.mars"
+  ];
+  const same = (list, expected) => Array.isArray(list) &&
+    list.every(x => typeof x === "string") &&
+    JSON.stringify([...list].sort()) === JSON.stringify(expected);
+  return ms.exit_code === 1 && ms.passed_count === passed.length &&
+    ms.failed_count === failed.length + 1 &&
+    ms.preexisting_non_silverfire_failed_count === failed.length &&
+    same(ms.passed_ledgers, passed) &&
+    same(ms.preexisting_non_silverfire_failed_ledgers, failed) &&
+    same(ms.frozen_silverfire_failed_ledgers, ["spec/SILVERFIRE.mars"]);
+}
+
 function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
   const replayTargets = [];
   if (!isPlainObject(manifest)) {
@@ -3244,11 +3305,12 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       "manifest.tag_created"
     );
   }
-  if (manifest.provisional_host_label !== "host=tyr provisional") {
+  const host = isOdinQualification(repoRoot, opts) ? "host=odin provisional" : "host=tyr provisional";
+  if (manifest.provisional_host_label !== host) {
     addDefect(
       defects,
       "T17_HOST_LABEL_INVALID",
-      `Expected provisional_host_label 'host=tyr provisional', got '${String(
+      `Expected provisional_host_label '${host}', got '${String(
         manifest.provisional_host_label
       )}'`,
       "manifest.provisional_host_label"
@@ -5326,14 +5388,18 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
       }
     }
     const ms = sg.mars_repo_sweep;
+    const odin = isOdinQualification(repoRoot, opts);
+    if (odin && receipt.provisional_host_label !== "host=odin provisional") {
+      addDefect(defects, "T17_HOST_LABEL_INVALID", "Expected the Odin receipt", "receipt.provisional_host_label");
+    }
     if (
       !isPlainObject(ms) ||
       ms.verdict !== "failed" ||
       ms.total_ledgers !== 34 ||
-      ms.passed_count !== 13 ||
-      ms.failed_count !== 21 ||
       ms.frozen_silverfire_failed_count !== 1 ||
-      ms.preexisting_non_silverfire_failed_count !== 20 ||
+      (odin ? !exactOdinSweep(ms) :
+        ms.passed_count !== 13 || ms.failed_count !== 21 ||
+        ms.preexisting_non_silverfire_failed_count !== 20) ||
       ms.passed_count + ms.failed_count !== ms.total_ledgers ||
       ms.frozen_silverfire_failed_count + ms.preexisting_non_silverfire_failed_count !==
         ms.failed_count
@@ -5341,6 +5407,7 @@ function validateReceipt(receipt, manifest, manifestSha256, repoRoot, defects, o
       addDefect(
         defects,
         "T17_HYGIENE_MARS_SWEEP_INVALID",
+        odin ? "Expected the qualified Odin ledger partition with 15 passes and 19 failures" :
         "hygiene_breakdown.subgates.mars_repo_sweep must honestly record verdict='failed', 13/34 passed (21 failed = 1 frozen Silverfire ledger + 20 pre-existing non-Silverfire Selune ledgers)",
         "receipt.hygiene_breakdown.subgates.mars_repo_sweep"
       );
@@ -6326,6 +6393,17 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     throw new SetupError(`Selftest cannot read the spec-freeze toolchain.lock: ${freezeLock.reason}`);
   }
   const baseLockText = freezeLock.buffer.toString("utf8");
+  // A MARS build needs one [mars1] pin in the lock. Copy the live one, never the hash of a new build:
+  // a wrong live pin must still fail the positive cases. The historical fixture gets no pin.
+  const liveLock = gitShowFileBuffer(repoRoot, "HEAD", "toolchain.lock");
+  const marsSections = (liveLock.ok ? liveLock.buffer.toString("utf8") : "")
+    .split(/^(?=\[)/m)
+    .filter((s) => s.startsWith("[mars1]\n"));
+  if (marsSections.length !== 1) {
+    throw new SetupError(
+      `Selftest needs exactly one [mars1] section in HEAD:toolchain.lock, found ${marsSections.length}`
+    );
+  }
   const buildLockText = ({ includeMoon = true } = {}) => {
     let txt = baseLockText;
     if (includeMoon) {
@@ -6337,6 +6415,7 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     txt += `\n[quint]\nversion = "0.35.0"\nbinary_sha256_${archSuffix} = "${resolvedBins.quint.sha256}"\n`;
     txt += `\n[elan]\nversion = "4.36.0"\nbinary_sha256_${archSuffix} = "${resolvedBins.elan.sha256}"\n`;
     txt += `\n[openspec]\nversion = "2.2.0"\nbinary_sha256_${archSuffix} = "${resolvedBins.openspec.sha256}"\n`;
+    txt += `\n${marsSections[0].trimEnd()}\n`;
     txt +=
       `\n[reader_conformance.drwatt]\n` +
       `reader_name = "drwatt"\n` +
