@@ -3179,7 +3179,7 @@ function browserExclusion(repoRoot, log, status) {
 
 function isOdinQualification(repoRoot, opts) {
   if (opts.silverfireOnly === true) {
-    const source = "72c7a32285263ff54b8e0b50d4da5331e505c367";
+    const source = "38faf1c54de44764c66580536fbddb801dadd7fc";
     return opts.approvedBaseValid === true && HEX40_RE.test(opts.approvedBase) &&
       gitRun(repoRoot, ["merge-base", "--is-ancestor", source, opts.approvedBase]).status === 0 &&
       gitRun(repoRoot, ["diff", "--quiet", source, opts.approvedBase, "--", ".",
