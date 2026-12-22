@@ -249,7 +249,7 @@ Replace `--max-w 16` with `--max-w 24` on x86-64 hosts. Confirm `parity_all_w` i
 
 This guide shows you how to build `libsilverfire.so.1` / `libsilverfire.a` and call Silverfire's frozen v1.0 ABI (`SF_ABI_VERSION = 0x00010000`) from C11, C++20, Rust, and Haskell, plus how to call the separate portable TypeScript/ESM verification package (`bindings/ts/`).
 
-**Prerequisites:** Built `selune_mcw.exe` binary, C11/C++20 compiler (`clang` / `clang++`), `make`, plus the target host toolchain (`cargo` for Rust, `node` and `tsc` for TypeScript, `cabal` and `ghc` for Haskell).
+**Prerequisites:** MoonBit, C11/C++20 compiler (`clang` / `clang++`), `make`, plus the target host toolchain (`cargo` for Rust, `node` and `tsc` for TypeScript, `cabal` and `ghc` for Haskell).
 
 ### 1. Build `libsilverfire` and verify its exported symbol allowlist
 
@@ -259,10 +259,11 @@ Build the C11 static and shared libraries (`ffi/c/build/libsilverfire.a` and `ff
 make -C ffi/c all check-exports
 ```
 
-Before running the C, C++, and Rust tests (or linking the Haskell library), export `SELUNE_MCW_BIN` pointing at the `selune_mcw.exe` built in [How to run process-isolated multicore batch verification and audit `selune_mcw` for zero secret symbols](#how-to-run-process-isolated-multicore-batch-verification-and-audit-selune_mcw-for-zero-secret-symbols):
+Build the crypto worker for the C ABI. It verifies both sets of known-answer tests and returns the crypto digest when the client requests `--crypto-ready`.
 
 ```bash
-export SELUNE_MCW_BIN="$(pwd)/libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe"
+(cd libs/silverfire_mt_crypto && moon build --target native --release --frozen --deny-warn cmd/selune_mcw_crypto)
+export SELUNE_MCW_BIN="$PWD/libs/silverfire_mt_crypto/_build/native/release/build/hoskinson/silverfire_mt_crypto/cmd/selune_mcw_crypto/selune_mcw_crypto.exe"
 ```
 
 Run the full C11 conformance, fork-reap, ASan/UBSan, and TSan suites:
@@ -359,28 +360,23 @@ rm -f "${TMP_BIN:?}"
 
 ### 4. Call from Rust (`bindings/rust/`)
 
-Use `silverfire` (safe RAII wrapper over `#![no_std]` `silverfire-sys`). Point `SILVERFIRE_LIB_DIR` to `ffi/c/build` and set `SILVERFIRE_LINK_KIND=static` (default) or `dylib`:
+The [Rust adapter](../../../bindings/rust/README.md) builds the C library automatically. Open the crypto worker once and reuse the handle.
 
 ```rust
-use silverfire::{Context, ContextConfig, MtPoolLimits, VerifyOutcome};
+use silverfire::{Silverfire, Profile, VerifyOutcome};
 
-silverfire::verify_abi_layout()?;
-let cfg = ContextConfig::new(worker_bin_path)?;
-let ctx = Context::open(&cfg)?;
-let outcome: VerifyOutcome = ctx.ecdsa_verify_cip49(&pub33, &digest32, &sig64)?;
-let pool = ctx.open_mt_pool(MtPoolLimits::new(4))?;
+let sf = Silverfire::open(worker_bin_path)?;
+let digest = sf.sha256(message)?;
+let outcome: VerifyOutcome = sf.verify(Profile::Secp256k1Cip49, &pub33, &digest, &sig64)?;
+sf.close()?;
 ```
 
-Verify formatting, type-check, and run the Rust unit tests:
+From the repository root, run the unit tests and live verification corpus with jq installed.
 
 ```bash
-cd bindings/rust
-cargo fmt --check
-SILVERFIRE_LINK_KIND=static SILVERFIRE_LIB_DIR="$(cd ../../ffi/c/build && pwd)" cargo check
-SILVERFIRE_LINK_KIND=static SILVERFIRE_LIB_DIR="$(cd ../../ffi/c/build && pwd)" cargo test
+cargo test --manifest-path bindings/rust/Cargo.toml --workspace --locked --offline
+bindings/rust/conformance.sh "$SELUNE_MCW_BIN"
 ```
-
-If you link dynamically (`SILVERFIRE_LINK_KIND=dylib`), set `LD_LIBRARY_PATH="$(cd ../../ffi/c/build && pwd)"` when running test or application binaries.
 
 ### 5. Call from TypeScript / ESM (`bindings/ts/`)
 

@@ -819,7 +819,7 @@ static sf_status_t sf_spawn_and_handshake_worker_fd(
   int fa_init = 0, attr_init = 0;
   char path_copy[SF_MAX_PATH_LEN];
   char fd_buf[16], wid_buf[32], ppid_buf[32];
-  char *argv[8];
+  char *argv[9];
   char *envp[2];
   pid_t child = -1;
   int child_pidfd = -1;
@@ -929,7 +929,9 @@ static sf_status_t sf_spawn_and_handshake_worker_fd(
   argv[4] = wid_buf;
   argv[5] = "--ppid";
   argv[6] = ppid_buf;
-  argv[7] = NULL;
+  /* The core-only worker cannot attest the ECDSA tables. */
+  argv[7] = "--crypto-ready";
+  argv[8] = NULL;
   envp[0] = "LC_ALL=C";
   envp[1] = NULL;
 
@@ -1095,7 +1097,7 @@ static void sf_atfork_child(void) {
 
 static void sf_global_init(void) {
   /* Canonical KAT-verified warmed public-table digest matching
-   * libs/silverfire_mt/ops.mbt::verify_public_tables_and_digest()
+   * libs/silverfire_mt_crypto/adapter.mbt::verify_crypto_public_tables_and_digest()
    * (aa6136bdb71780b929b5fb09c986d51adabd2d8150a8aac9d8aa8329c570d974). */
   static const uint8_t table_prefix[] =
       "silverfire_mt:public-tables:v3:k1+p256-kat-verified:";

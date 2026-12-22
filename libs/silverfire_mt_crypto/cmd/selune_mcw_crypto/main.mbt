@@ -274,12 +274,16 @@ fn main {
   let mut sock_fd = 3
   let mut worker_id = 0
   let mut expected_ppid = 0
+  let mut crypto_ready = false
   let mut self_check = false
   let mut pool_check_bin = ""
   let mut i = 1
   while i < args.length() {
     let flag = args[i]
-    if flag == "--self-check" {
+    if flag == "--crypto-ready" {
+      crypto_ready = true
+      i = i + 1
+    } else if flag == "--self-check" {
       self_check = true
       i = i + 1
     } else if flag == "--pool-check" && i + 1 < args.length() {
@@ -339,20 +343,23 @@ fn main {
       return
     }
   }
-  match @mt_crypto.verify_crypto_public_tables_and_digest() {
-    Ok(_) => ()
+  let crypto_digest = match @mt_crypto.verify_crypto_public_tables_and_digest() {
+    Ok(d) => d
     Err(_) => {
       send_error_best_effort(sock_fd, 0UL, b"crypto_public_table_kat_failed")
       return
     }
   }
-  let table_digest = match @mt.verify_public_tables_and_digest() {
+  let core_digest = match @mt.verify_public_tables_and_digest() {
     Ok(d) => d
     Err(_) => {
       send_error_best_effort(sock_fd, 0UL, b"public_table_kat_failed")
       return
     }
   }
+  // The C ABI pins the crypto KATs. The native pool pins the core KATs.
+  // Both sets must pass before either handshake can succeed.
+  let table_digest = if crypto_ready { crypto_digest } else { core_digest }
   let ready_payload = match
     @mt.encode_ready_payload(worker_id, pid, build_digest, table_digest) {
     Ok(p) => p

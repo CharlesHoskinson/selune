@@ -31,6 +31,7 @@ pub const SF_ERR_UNSUPPORTED: sf_status_t = -7;
 pub const SF_ERR_SPAWN_FAILED: sf_status_t = -8;
 pub const SF_ERR_HANDSHAKE_MISMATCH: sf_status_t = -9;
 pub const SF_ERR_CANCELLED: sf_status_t = -10;
+pub const SF_ERR_FORKED: sf_status_t = -11;
 
 pub type sf_verify_outcome_t = i32;
 

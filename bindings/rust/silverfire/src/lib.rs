@@ -18,6 +18,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use silverfire_sys as sys;
+mod adapter;
+pub use adapter::Silverfire;
 
 pub use sys::{
     SF_ABI_MAJOR, SF_ABI_MINOR, SF_ABI_VERSION, SF_CAP_CUSTODY_SIGN, SF_CAP_ECDSA_VERIFY,
@@ -39,6 +41,7 @@ pub enum Error {
     SpawnFailed,
     HandshakeMismatch,
     Cancelled,
+    Forked,
     UnknownStatus(i32),
     InvalidOutcomeCode(i32),
 }
@@ -57,6 +60,7 @@ impl Error {
             sys::SF_ERR_SPAWN_FAILED => Err(Self::SpawnFailed),
             sys::SF_ERR_HANDSHAKE_MISMATCH => Err(Self::HandshakeMismatch),
             sys::SF_ERR_CANCELLED => Err(Self::Cancelled),
+            sys::SF_ERR_FORKED => Err(Self::Forked),
             other => Err(Self::UnknownStatus(other)),
         }
     }
@@ -75,6 +79,7 @@ impl fmt::Display for Error {
             Self::SpawnFailed => write!(f, "failed to spawn selune-mcw worker process"),
             Self::HandshakeMismatch => write!(f, "worker READY handshake digest mismatch"),
             Self::Cancelled => write!(f, "Silverfire batch cancelled"),
+            Self::Forked => write!(f, "Silverfire context cannot be reused after fork"),
             Self::UnknownStatus(c) => write!(f, "unknown Silverfire status code {c}"),
             Self::InvalidOutcomeCode(c) => write!(f, "invalid sf_verify_outcome_t code {c}"),
         }
@@ -610,6 +615,7 @@ mod tests {
             Error::from_status(sys::SF_ERR_CANCELLED),
             Err(Error::Cancelled)
         );
+        assert_eq!(Error::from_status(sys::SF_ERR_FORKED), Err(Error::Forked));
         assert_eq!(Error::from_status(-99), Err(Error::UnknownStatus(-99)));
 
         assert_eq!(

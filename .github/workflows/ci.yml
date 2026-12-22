@@ -95,6 +95,15 @@ jobs:
           test -x "${MCW_BIN}"
           echo "SELUNE_MCW_BIN=${MCW_BIN}" >> "${GITHUB_ENV}"
 
+      - name: Verify the Silverfire Rust adapter against the crypto worker
+        run: |
+          set -euo pipefail
+          (cd libs/silverfire_mt_crypto && moon build --target native --release --deny-warn cmd/selune_mcw_crypto)
+          worker="$PWD/libs/silverfire_mt_crypto/_build/native/release/build/hoskinson/silverfire_mt_crypto/cmd/selune_mcw_crypto/selune_mcw_crypto.exe"
+          "$worker" --self-check
+          cargo test --manifest-path bindings/rust/Cargo.toml --workspace --locked --offline
+          bindings/rust/conformance.sh "$worker"
+
       - name: Build selune adapter runner binary
         run: |
           set -euo pipefail
