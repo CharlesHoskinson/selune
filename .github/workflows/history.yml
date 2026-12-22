@@ -1,0 +1,45 @@
+name: Append-only history
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the event baseline
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != "$(git rev-parse HEAD)" ]]
+          git merge-base --is-ancestor "$BASE" HEAD
+          echo "SELUNE_WIKI_BASELINE_REF=$BASE" >> "$GITHUB_ENV"
+      - name: Install MoonBit
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          pin=$(awk -F'"' '$1 == "moon = " { print $2; exit }' toolchain.lock)
+          installed=$("$HOME/.moon/bin/moon" version)
+          if [[ -z "$pin" || "$installed" != "moon $pin" ]]; then
+            echo "::error::Expected moon $pin from toolchain.lock, got $installed"
+            exit 1
+          fi
+          "$HOME/.moon/bin/moon" update
+      - name: Verify wiki history and SIM observations
+        env:
+          SELUNE_WIKI_REQUIRE_BASELINE: '1'
+        run: |
+          set -euo pipefail
+          ./bin/selune wiki lint
+          ./bin/selune wiki sim lint
