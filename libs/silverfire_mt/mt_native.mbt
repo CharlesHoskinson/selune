@@ -2340,8 +2340,9 @@ pub fn MtPool::run_batch(
         } else {
           let ss = inflight_start[w]
           let sc = inflight_count[w]
+          let failure = queued_failure(self.fds[w], w, ss, sc)
           teardown_and_reap(self, 20)
-          return Err(WorkerLost(w, ss, sc))
+          return Err(failure)
         }
       }
     }
@@ -2398,8 +2399,9 @@ pub fn MtPool::run_batch(
           } else {
             let ss = inflight_start[w]
             let sc = inflight_count[w]
+            let failure = queued_failure(self.fds[w], w, ss, sc)
             teardown_and_reap(self, 20)
-            return Err(WorkerLost(w, ss, sc))
+            return Err(failure)
           }
         }
       }
@@ -2662,4 +2664,37 @@ pub fn MtPool::run_batch(
       route=IsolatedClone3,
     ),
   )
+}
+
+///|
+/// A worker may close its socket after sending an ERROR and before our
+/// first write. Inspect only an already queued, bounded frame. Never wait
+/// for more data, retry a request, or accept a response on this path.
+fn queued_failure(fd : Int, w : Int, ss : Int, sc : Int) -> MtBatchError {
+  let lost = MtBatchError::WorkerLost(w, ss, sc)
+  let header = FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
+  if ffi_sfmt_nb_read(fd, header, header.length(), 0, header.length()) != header.length() {
+    return lost
+  }
+  let hdr = match decode_header_from_fixed(header, header.length()) {
+    Ok(hdr) => hdr
+    Err(_) => return lost
+  }
+  if hdr.msg_type != MSG_ERROR || hdr.payload_len > 4096 {
+    return lost
+  }
+  let body = FixedArray::make(hdr.payload_len, b'\x00')
+  if body.length() > 0 &&
+    ffi_sfmt_nb_read(fd, body, body.length(), 0, body.length()) != body.length() {
+    return lost
+  }
+  match decode_worker_to_host_from_fixed(hdr, body, body.length()) {
+    Ok(Error(epoch~, detail~)) =>
+      if detail.length() == 0 {
+        ProtocolError("worker \{w} reported ERROR frame (epoch=\{epoch})")
+      } else {
+        ProtocolError("worker \{w} reported ERROR frame (epoch=\{epoch}): \{detail}")
+      }
+    _ => lost
+  }
 }

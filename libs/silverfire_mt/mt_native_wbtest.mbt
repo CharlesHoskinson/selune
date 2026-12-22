@@ -264,7 +264,7 @@ test "Trap 1 & Trap 6: 50 open/run/close lifecycles under allocator churn with e
     pool.close()
     assert_false(pool.is_open())
     for i = 0; i < pids.length(); i = i + 1 {
-      assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+      wb_expect_gone(pids[i])
     }
   }
 
@@ -334,7 +334,7 @@ test "Trap 3: deadline exceeded and cancel kill worker group with confirmed wait
   }
   assert_false(pool.is_open())
   for i = 0; i < pids.length(); i = i + 1 {
-    assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+    wb_expect_gone(pids[i])
   }
 
   // Part B: cancel() kills process group and guarantees quiescence before returning Cancelled.
@@ -352,7 +352,7 @@ test "Trap 3: deadline exceeded and cancel kill worker group with confirmed wait
   pool2.cancel()
   assert_false(pool2.is_open())
   for i = 0; i < pids2.length(); i = i + 1 {
-    assert_eq(wb_sfmt_pid_is_alive(pids2[i]), 0)
+    wb_expect_gone(pids2[i])
   }
   match pool2.run_batch(Sha256, [b"a"]) {
     Err(Cancelled) => ()
@@ -428,7 +428,7 @@ test "Trap 5: SIGKILL live worker yields deterministic WorkerLost and clean pool
   }
   assert_false(pool.is_open())
   for i = 0; i < pids.length(); i = i + 1 {
-    assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+    wb_expect_gone(pids[i])
   }
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
@@ -676,8 +676,8 @@ test "R1 (D2-06): ready-then-dead worker during handshake returns WorkerLost fai
     }
     Err(e) => fail("expected WorkerLost(0, 0, 0), got \{e}")
   }
-  assert_eq(wb_sfmt_pid_is_alive(pids[0]), 0)
-  assert_eq(wb_sfmt_pid_is_alive(pids[1]), 0)
+  wb_expect_gone(pids[0])
+  wb_expect_gone(pids[1])
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
 
@@ -726,7 +726,7 @@ test "R1 (D2-10): epoch-0 worker MSG_ERROR is forwarded as ProtocolError rather 
   }
   assert_false(pool.is_open())
   for i = 0; i < pids.length(); i = i + 1 {
-    assert_eq(wb_sfmt_pid_is_alive(pids[i]), 0)
+    wb_expect_gone(pids[i])
   }
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
@@ -1228,13 +1228,14 @@ test "R1-09 & B-06 & R1-28: Linux pidfd 3-state reap (CONFIRMED/RETRYABLE/OWNERS
   // Pause worker 1 via pidfd_send_signal SIGSTOP (19) so a graceful-only teardown (`flags=0`)
   // cleanly observes CONFIRMED_EXITED on worker 0 and RETRYABLE_STILL_RUNNING on worker 1!
   assert_eq(wb_sfmt_signal_pidfd(pool.pidfds[1], 19), 0)
-  teardown_and_reap_with_flags(pool, 5, 0)
+  wb_expect_stopped(real_pid1)
+  teardown_and_reap_with_flags(pool, 100, 0)
   assert_true(pool.is_quarantined())
   assert_false(pool.has_ownership_lost())
   assert_false(pool.is_open())
   assert_eq(pool.pidfds[0], -1) // worker 0 confirmed exited & pidfd closed
   assert_true(pool.pidfds[1] >= 0) // worker 1 stable pidfd retained for safe retry
-  assert_eq(wb_sfmt_pid_is_alive(real_pid0), 0)
+  wb_expect_gone(real_pid0)
   assert_eq(pool.worker_pids().length(), 1)
   assert_eq(pool.worker_pids()[0], real_pid1)
   // Quarantined pool MUST refuse any batch execution!
@@ -1251,7 +1252,7 @@ test "R1-09 & B-06 & R1-28: Linux pidfd 3-state reap (CONFIRMED/RETRYABLE/OWNERS
   assert_false(pool.has_ownership_lost())
   assert_false(pool.is_open())
   assert_eq(pool.pidfds[1], -1)
-  assert_eq(wb_sfmt_pid_is_alive(real_pid1), 0)
+  wb_expect_gone(real_pid1)
 
   // 3. R1-09: `OWNERSHIP_LOST` disposition on pool teardown closes invalid pidfd,
   //    NEVER signals numeric PIDs, marks `ownership_lost`, and refuses `run_batch`!
@@ -1599,6 +1600,7 @@ test "SFC-015/SFC-038: unified C+MoonBit pidfd quarantine retry, confirmed reap,
   let mbt_q_pid = out_pid[0]
   let mbt_q_pfd = out_pidfd[0]
   assert_eq(wb_sfmt_signal_pidfd(mbt_q_pfd, 19), 0) // SIGSTOP so graceful reap retains it
+  wb_expect_stopped(mbt_q_pid)
   assert_eq(ffi_sfmt_close_fd(out_fd[0]), 0)
   startup_quarantined_pidfds.push(mbt_q_pfd)
 
@@ -1635,7 +1637,7 @@ test "SFC-015/SFC-038: unified C+MoonBit pidfd quarantine retry, confirmed reap,
   let reaped_both = retry_reap_startup_quarantine().unwrap()
   assert_eq(reaped_both, 2)
   assert_eq(startup_quarantine_total_count(), 0)
-  assert_eq(wb_sfmt_pid_is_alive(mbt_q_pid), 0)
+  wb_expect_gone(mbt_q_pid)
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 
   // 3. Queue-full (64/64) fail-closed pre-launch reservation: fill all 64 slots,
@@ -1701,4 +1703,35 @@ test "SFC-015/SFC-038: unified C+MoonBit pidfd quarantine retry, confirmed reap,
   assert_eq(rec2.route, IsolatedClone3)
   full_recovered.close()
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+extern "c" fn wb_pause_us(us : Int) -> Int = "usleep"
+
+///|
+/// Sending SIGSTOP only queues it. Observe the actual stop before closing
+/// the socket, so EOF cannot win the race against signal delivery.
+fn wb_expect_stopped(pid : Int) -> Unit raise {
+  let deadline = ffi_sfmt_monotonic_ms() + 1000L
+  let buf = FixedArray::make(512, b'\x00')
+  while ffi_sfmt_monotonic_ms() < deadline {
+    let f = @fs.open("/proc/\{pid}/status", mode=ReadOnly)
+    defer f.close()
+    let n = f.read_into(buf.mut_view())
+    if @utf8.decode(fixed_slice_to_bytes(buf, n)).contains("State:\tT (stopped)") {
+      return
+    }
+    ignore(wb_pause_us(1000))
+  }
+  fail("worker \{pid} did not enter stopped state")
+}
+
+///|
+/// A pidfd can report exit before procfs has removed the task directory.
+fn wb_expect_gone(pid : Int) -> Unit raise {
+  let deadline = ffi_sfmt_monotonic_ms() + 1000L
+  while wb_sfmt_pid_is_alive(pid) != 0 && ffi_sfmt_monotonic_ms() < deadline {
+    ignore(wb_pause_us(1000))
+  }
+  assert_eq(wb_sfmt_pid_is_alive(pid), 0)
 }
