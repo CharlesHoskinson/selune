@@ -170,7 +170,7 @@ int main() {
   std::vector<EcdsaVec> ec_vecs;
   load_corpus(vpath, sha_vecs, ec_vecs);
   CHECK(sha_vecs.size() == 5U);
-  CHECK(ec_vecs.size() == 37U);
+  CHECK(ec_vecs.size() == 38U);
 
   /* 1. ABI version, runtime layout check, status_name(Forked), and D3-14 outcome decoder validation */
   CHECK(sf::Context::abi_version() == SF_ABI_VERSION);
@@ -201,7 +201,7 @@ int main() {
   CHECK(binfo.version == "0.3.0");
   CHECK(binfo.protocol == "SFMT-v1-hdr32");
 
-  /* 3. Execute ALL canonical SHA-256 (5) and ECDSA (37) vectors from vectors.json (D3-06) */
+  /* 3. Execute ALL canonical SHA-256 (5) and ECDSA (38) vectors from vectors.json (D3-06) */
   for (const auto &sv : sha_vecs) {
     const auto d = ctx.sha256(sv.msg);
     CHECK(std::equal(d.begin(), d.end(), sv.digest.begin()));

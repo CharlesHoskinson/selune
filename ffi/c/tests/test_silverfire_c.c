@@ -1704,7 +1704,7 @@ int main(void) {
   size_t sha_count = 0U, ec_count = 0U;
   load_conformance_corpus(vec_path, sha_vecs, &sha_count, 16U, ec_vecs, &ec_count, 64U);
   CHECK(sha_count == 5U);
-  CHECK(ec_count == 37U);
+  CHECK(ec_count == 38U);
 
   test_abi_layout_and_constants();
   test_negative_controls_and_lifecycle(worker_bin);

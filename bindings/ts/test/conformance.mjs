@@ -270,11 +270,17 @@ await check("D3-05 strict hexToBytes rejects malformed/non-hex inputs & D3-16 sh
   );
 });
 
-await check("D3-06 canonical ffi/conformance/vectors.json corpus (5 SHA-256 + 37 ECDSA single-shot & batch)", async () => {
+await check("D3-06 canonical ffi/conformance/vectors.json corpus (5 SHA-256 + 38 ECDSA single-shot & batch)", async () => {
   const corpusUrl = new URL("../../../ffi/conformance/vectors.json", import.meta.url);
   const corpus = JSON.parse(await readFile(corpusUrl, "utf8"));
   assert.equal(corpus.sha256.length, 5);
-  assert.equal(corpus.ecdsa.length, 37);
+  assert.equal(corpus.ecdsa.length, 38);
+  const coverage = new Set(corpus.ecdsa.map(v => [v.profile, v.expected_outcome].join("/")));
+  for (const profile of [1, 2, 3]) {
+    for (const outcome of [0, 1, 2]) {
+      assert.ok(coverage.has([profile, outcome].join("/")), "missing profile/outcome pair");
+    }
+  }
 
   for (const sv of corpus.sha256) {
     const got = await sf.sha256Hex(sf.hexToBytes(sv.message_hex));

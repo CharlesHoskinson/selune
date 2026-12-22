@@ -450,6 +450,17 @@
       "signature_hex": "75f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc3d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca80",
       "expected_outcome": 2,
       "expected_outcome_name": "malformed_input"
+    },
+    {
+      "id": "matt-corallo-k1-der-invalid-signature",
+      "profile": 2,
+      "profile_name": "secp256k1_bitcoin_der",
+      "message_ascii": "Matt Corallo likes ponies a little too much..... :)",
+      "pubkey_hex": "021200e400e8a6e322d27d8422785460bdfd6dc01af951692e97b3f4c2d332db41",
+      "digest_hex": "68e1e1c508c5328f049a312702dc07846d12e07d2bd9aadc7a83ea944a5eb8e7",
+      "signature_hex": "3044022075f4b63a5f8d99a571846b16ba1dd870fbdacc3c10a0025a539b4e8678e664bc02203d99764a878ca8b49c71037b2386024dfe6387986f98b0c8fd784ec99879ca81",
+      "expected_outcome": 1,
+      "expected_outcome_name": "invalid_signature"
     }
   ]
 }
