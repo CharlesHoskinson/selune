@@ -1214,3 +1214,17 @@ int32_t mbt_cli_sql_finalize(int32_t stmt_id) {
   g_cli_stmt_db[stmt_id] = -1;
   return rc;
 }
+
+// A competing pre-tool hook must not deliver the same warnings twice.
+int mbt_cli_watch_lock(const char *path) {
+  int fd = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
+  if (fd >= 0 && cli_flock_retry(fd, LOCK_EX | LOCK_NB) != 0) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+void mbt_cli_watch_unlock(int fd) {
+  close(fd);
+}

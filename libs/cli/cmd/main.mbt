@@ -192,7 +192,7 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     let a = raw_args[i]
     if a == "--help" || a == "-h" {
       return Err(
-        "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics> [options]",
+        "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|watch|watch-check|watch-dismiss|watch-off|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics> [options]",
       )
     } else if (a == "--repo" || a == "--repo-root") && i + 1 < n {
       repo = raw_args[i + 1]
@@ -610,14 +610,14 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     if a == "--help" || a == "-h" {
       return (
         0,
-        "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
+        "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|watch|watch-check|watch-dismiss|watch-off|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
       )
     }
   }
   if raw_args.length() == 1 && raw_args[0] == "help" {
     return (
       0,
-      "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
+      "usage: agentic [--repo PATH] [--module REL] [--state-dir DIR] [--traceparent HDR] <lock|publish|find|watch|watch-check|watch-dismiss|watch-off|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|dreamscape sync|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
     )
   }
   let parsed = match parse_cli_argv(raw_args) {
@@ -656,7 +656,18 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     recover_pending_landings(repo)
   }
 
-  let res : Result[Json, String] = if parsed.read_only &&
+  let watching = ["watch", "watch-check", "watch-dismiss", "watch-off"].contains(parsed.cmd)
+  let agent = get_env_opt("SELUNE_WATCH_AGENT").unwrap_or("")
+  let advisory = if !parsed.read_only && parsed.cmd == "validate" && !agent.is_empty() {
+    match watch_command(repo, agent, "watch-check") {
+      Ok(info) => jget_arr(info, "warnings")
+      Err(e) => [jobj([("unavailable", jstr(e))])]
+    }
+  } else { [] }
+  let res : Result[Json, String] = if watching && !parsed.read_only {
+    watch_command(repo, parsed.name.unwrap_or(agent), parsed.cmd,
+      caller=parsed.def_id.unwrap_or(""), explicit=parsed.symbol.unwrap_or(""), revision=parsed.revision)
+  } else if parsed.read_only &&
     (parsed.cmd == "propose" ||
       parsed.cmd == "validate" ||
       parsed.cmd == "commit" ||
@@ -957,10 +968,11 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       let final_json = if !is_schema_pure {
         match result_json {
           Object(m) => {
-            if m.get("traceparent") is None {
+            if m.get("traceparent") is None || !advisory.is_empty() {
               let out_m : Map[String, Json] = Map([])
               m.each((k, v) => out_m[k] = v)
               out_m["traceparent"] = jstr(trace_ctx.to_header())
+              if !advisory.is_empty() { out_m["dependency_warnings"] = jarr(advisory) }
               Json::object(out_m)
             } else {
               result_json
@@ -993,6 +1005,9 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
         ("error", jstr(err_msg)),
         ("traceparent", jstr(trace_ctx.to_header())),
       ])
+      if err_json is Object(m) && !advisory.is_empty() {
+        m["dependency_warnings"] = jarr(advisory)
+      }
       (1, pretty_json(err_json))
     }
   }
