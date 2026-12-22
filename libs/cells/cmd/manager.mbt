@@ -3966,15 +3966,16 @@ fn WorktreeCellsManager::verify_and_cas_land(
 
   let op_id = "land-" + str_prefix(new_commit, 12)
   let cell_csv = str_join(member_cells, ",")
-  ignore(
-    self.db.record_journal(
+  match self.db.record_journal(
       op_id~, op_type="land", cell=cell_csv, phase="cas_pending",
       expected_head=Some(expected_head), target_commit=Some(new_commit),
       validated_tree=Some(actual_tree),
       members_json=Some(json_str_arr(member_cells)),
       receipt_json=Some(receipt.to_json()),
-    )
-  )
+  ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   // Lock main and every evaluated candidate in a single Git transaction.
   let cas = publish_frozen_batch(self.hub_path, expected_head, new_commit, receipt.member_commits)
   if cas.returncode != 0 {

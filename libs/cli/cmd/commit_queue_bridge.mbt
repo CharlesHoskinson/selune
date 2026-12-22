@@ -2053,10 +2053,15 @@ fn cmd_commit_with_hook(
         Err(_) => head_snap
       }
       let head_edit_snap = build_edit_workspace_snapshot(replay_wt, head_snap)
+      // The typed replayer tracks interface and body digests only. Closure
+      // reads are checked against head_snap above and pinned in the queue below.
+      let replay_reads = read_set_json.filter(fn(entry) {
+        !jget_str_or(entry, "seen", "").has_prefix("cl:sha256:")
+      })
       let edit_plan = cli_ops_to_edit_plan(
         cand_base,
         operations,
-        read_set_json,
+        replay_reads,
         base_snap,
         head_snap,
       )
@@ -2495,6 +2500,7 @@ fn cmd_commit_with_hook(
     let lid = jget_str_or(d, "logical_id", "")
     head_digests_map[lid] = jget_str_or(d, "interface_digest", "")
     head_digests_map[lid + "#body"] = jget_str_or(d, "body_digest", "")
+    head_digests_map[lid + "#closure"] = jget_str_or(d, "closure_digest", "")
   }
   let q_read_set : Array[@q.ReadEntry] = []
   if !active_read_set_entries.is_empty() {
@@ -2533,6 +2539,13 @@ fn cmd_commit_with_hook(
           seen_version: 0,
         })
       }
+    }
+  }
+  for entry in read_set_json {
+    let seen = jget_str_or(entry, "seen", "")
+    if seen.has_prefix("cl:sha256:") {
+      let lid = resolve_def_id(head_snap, jget_str_or(entry, "logical", ""))
+      q_read_set.push({ logical_id: lid + "#closure", seen_digest: seen, seen_version: 0 })
     }
   }
   let journal_ref : Ref[Map[String, Json]] = { val: journal_m }
