@@ -4120,7 +4120,7 @@ test "SF90-02 CLI: --check-crypto-pack-stages rejects inconclusive sibling (time
 }
 
 ///|
-test "SF90-07 CLI: check-v1-freeze REJECTS frozen toolchain.lock (missing moon_binary_sha256_linux_x86_64, Q14-14/Q14-15 uncredited) and PASSES with pinned scratch lock + separate T08 fixture builds" {
+test "SF90-07 CLI: check-v1-freeze REJECTS unpinned fixture lock (missing moon_binary_sha256_linux_x86_64, Q14-14/Q14-15 uncredited) and PASSES with pinned scratch lock + separate T08 fixture builds" {
   let tmp = "/dev/shm/mars1_sf90_07_cli_test"
   host_rm_rf(tmp)
   let repo_frozen = tmp + "/repo_frozen"
@@ -4160,9 +4160,20 @@ test "SF90-07 CLI: check-v1-freeze REJECTS frozen toolchain.lock (missing moon_b
   issuers.register_master_coordinator("coord-v1")
   issuers.register_backend_lane("lane-v1")
 
-  // --- A. Unmodified frozen toolchain.lock (missing moon_binary_sha256_linux_x86_64) -> MUST REJECT! ---
+  // Derive both fixtures from the same scratch input. The release lock
+  // already has a Linux pin, which would invalidate the missing-pin case.
+  let source_lock = @fs.read_file_to_string("../../toolchain.lock") catch {
+    _ => fail("read source lock")
+  }
+  let unpinned = split_lines_lf(source_lock).filter(line =>
+    !line.trim().to_owned().has_prefix("moon_binary_sha256_linux_x86_64 =")
+  )
+  let fixture_lock = tmp + "/unpinned.toml"
+  @fs.write_string_to_file(fixture_lock, unpinned.join("\n")) catch {
+    _ => fail("write missing-pin fixture")
+  }
   let (f_tree, f_tc) = q14_cli_wb_init_clean_git_repo(
-    repo_frozen, "../../toolchain.lock",
+    repo_frozen, fixture_lock,
   )
   let f_ro = @ev.issue_run_open_receipt(
     issuer={ id: "coord-v1", role: @ev.MasterCoordinator },
@@ -4298,7 +4309,7 @@ test "SF90-07 CLI: check-v1-freeze REJECTS frozen toolchain.lock (missing moon_b
   // --- B. Pinned scratch toolchain.lock + separate valid T08 fixture builds -> PASS 121/121! ---
   let moon_pin = @ev.sha256_utf8_hex("sf90-07-real-moon-bin-pin")
   let (p_tree, p_tc) = q14_cli_wb_init_pinned_git_repo(
-    repo_pinned, "../../toolchain.lock", moon_pin,
+    repo_pinned, fixture_lock, moon_pin,
   )
   let (mt_fbr_path, web_fbr_path) = q14_cli_wb_write_t08_prereqs(
     tmp, p_tree, p_tc, moon_pin,
