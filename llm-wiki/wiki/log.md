@@ -311,3 +311,8 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 - Added contributor checks and a release evidence report. See [issue workflows](../../docs/ISSUE-WORKFLOWS.md) for examples.
 - Added recovery tests for interrupted publication, dependency warnings, [function reservations](../../docs/COORDINATOR-FUNCTION-RESERVATIONS.md) and [simulator step traces](../../docs/SIM-STEP-TRACES.md).
 - The noncrypto checksum builds locally. Strict cross-host reproducibility remains open.
+
+## [2026-12-22 15:32] qa | Jasmin build and reproducibility
+
+- Added a [build guide](../../docs/JASMIN-BUILD.md), a separate inventory for current build inputs and local workflow checks for assembly, ABI contracts and the noncrypto checksum.
+- Kept generated files out of the tracked tree during tests and generation. Strict host parity still requires matching raw output for every target and a pinned compiler environment.

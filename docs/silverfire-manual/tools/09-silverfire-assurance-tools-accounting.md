@@ -298,14 +298,14 @@ Stage names match [`pipelines/10-assurance-pipeline.md`](../pipelines/10-assuran
 - **Role:** Coq-verified Interaction-Tree (`it_compile_prog_to_asmP`, `0` Coq `Admitted`) cryptographic assembly compiler emitting x86-64 ADX/BMI2 (`MULX`/`ADCX`/`ADOX`) field and coarse point kernels and stock ARMv8-A scalar leaves, paired with static Data-Oblivious / Speculative Constant-Time typing (`jasmin-ct --doit --sct`) and Apron + PPL abstract-interpretation memory/overflow safety checking (`jasmin-checksafety`).
 - **Version & Binary / CLI Path:** Jasmin `2026.09.0`: `$HOME/.local/opt/jasmin-2026.09.0/bin/{jasminc,jasmin-ct,jasmin-checksafety}` (symlinked into `$HOME/.local/bin/`; `aarch64` native OCaml 5.2.1 build on `muninn` and `x86_64` Debian Trixie package on `huginn`; SHA-256s pinned in [`JASMIN-MANIFEST.json`](../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json) and `toolchain.lock`).
 - **Evidence Ceiling (`L0`–`L3`, Crypto Lattice):** **`L2`** (Coq-verified semantic preservation + static DOIT/SCT + Apron safety; permanently capped below `L3` by `JasminSf024` unlinked Coq CT preservation and `JasminSf023`/`A4` hardware timing boundary).
-- **Exact Inputs & Scope Bounds:** `9` `.jazz` sources under [`libs/crypto_jasmin/jazz/`](../../../libs/crypto_jasmin/jazz/):
-  - **x86-64** CT/field (`-stack-zero loopSCT`, `6` files): `secp256k1_fp.jazz` (`8` slices), `secp256k1_fn.jazz` (`4`), `p256_fp_mont.jazz` (`10`), `p256_fn_mont.jazz` (`4`), `secp256k1_point_ct.jazz` (`2`), `p256_point_ct.jazz` (`2`) -> **`30/30` x86-64 DOIT + SCT slices**; first `4` field files -> **`26/26` x86-64 `jasmin-checksafety` slices** (+ P-256 RCB sub-slices).
-  - **x86-64** verify-only public (`2` files, `-wall`): `secp256k1_point_pub.jazz` (`3` exports), `p256_point_pub.jazz`.
-  - **ARM64** standalone stock leaves (`1` file, `-arch armv8a -stack-zero loop -wall`): `sfj_arm_leaves.jazz` -> **`3/3` ARM64 `--doit` slices** (no SCT, no `jasmin-checksafety`).
-- **Exact Outputs / Receipts:** `9` generated `.s` files under `libs/crypto_jasmin/gen/{x86_64,aarch64}/` (`8/9` dual-host bit-identical across `muninn` and `huginn`; `1/9` host-pinned public exception `p256_point_pub.s`: `e5f48125...` aarch64 vs `356e5a0f...` x86-64, recorded in `JasminSf002`, open and deferred to `v0.3.2`) recorded in [`libs/crypto_jasmin/gen/JASMIN-MANIFEST.json`](../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json) (`44` SHA-256 entries across `9` assembly targets, `31` C11 sources, and `4` precomputed tables).
-- **Read-Only Invocation:** (Run inside `libs/crypto_jasmin/` or via `make -C libs/crypto_jasmin`; `repro` writes temporary outputs only under `BUILD_DIR`, default `/tmp/selune-crypto-jasmin-build`, and leaves committed `gen/` files untouched; for assembly regeneration with `make gen`, see [`manual/how-to-guides.md`](../manual/how-to-guides.md#1-build-verify-and-check-reproducibility-of-jasmin-x86-64-and-arm64-ct-kernels).)
+The [current build inventory](../../JASMIN-BUILD.md) covers nine x86-64 targets, including the noncrypto checksum, and seven ARM64 targets. Six host digest pairs differ and one second-host measurement is missing. Cross-host parity remains open. The historical nine-target count and host exception do not describe the current gate.
+
+Run the local inventory checks separately from release verification.
+
   ```bash
-  make -C libs/crypto_jasmin repro check-jasmin
+  make -C libs/crypto_jasmin check-local
+  make -C libs/crypto_jasmin check-jasmin
+  make -C libs/crypto_jasmin repro RECEIPT_OUT="$PWD/jasmin-repro.json"
   # Concrete per-slice checks (working directory: libs/crypto_jasmin):
   (cd libs/crypto_jasmin && jasmin-ct --arch=x86-64 --doit --slice=sfj_k1_sign_core_ct_x86 jazz/x86_64/secp256k1_point_ct.jazz)
   (cd libs/crypto_jasmin && jasmin-ct --arch=x86-64 --sct  --slice=sfj_k1_sign_core_ct_x86 jazz/x86_64/secp256k1_point_ct.jazz)

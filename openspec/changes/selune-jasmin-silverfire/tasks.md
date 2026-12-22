@@ -74,6 +74,8 @@ R1 precedes R2, R3, R4 and R8. R2 precedes R7. R3 precedes R5. R4 precedes R6. R
 
 ## Make targets to implement
 
+The commands below describe the proposed interface. For supported targets and flags, use the [current build guide](../../../docs/JASMIN-BUILD.md). The Makefile currently uses `BUILD_DIR` and `RECEIPT_OUT`. It has no `bench`, `browser-check`, `worker-check` or `release-check` target.
+
 Implement these targets in `libs/crypto_jasmin/Makefile`. Accept `TARGET=x86_64` or `TARGET=aarch64`. Require an explicit `OUT` directory for generated test and proof artifacts. The commands for each native target run on its native execution host. Run `repro` on both hosts for both targets. Define `SLICE` and the safety parameter map per export in the manifest.
 
 ```sh

@@ -1,0 +1,56 @@
+{
+  "schema": "selune.jasmin.build/1",
+  "release_sha256": "6d224750da6b08ea7ab21e3245a853c97a5bdda32a54fad72e865dea136cdec5",
+  "artifacts": [
+    {
+      "id": "noncrypto_bounded_checksum_x86_64",
+      "target_arch": "x86-64",
+      "source": "jazz/x86_64/noncrypto_bounded_checksum.jazz",
+      "source_sha256": "94f6e5519d5eac8366391d0841c5559d8d3bedfe4c3a2416469efcff349c43ca",
+      "generated_asm": "gen/x86_64/noncrypto_bounded_checksum.s",
+      "flags": "-arch x86-64 -wall",
+      "compile_cmd": "jasminc -arch x86-64 -wall -o gen/x86_64/noncrypto_bounded_checksum.s jazz/x86_64/noncrypto_bounded_checksum.jazz",
+      "isolation_class": "noncrypto",
+      "exports": [
+        "sfj_noncrypto_adler16_step",
+        "sfj_noncrypto_adler16_block4"
+      ],
+      "generated_sha256_huginn": "2e17e0eb2ea5e90093be9657e4c5881421c488504d8000e0f8af96eaa0bde08c",
+      "generated_sha256_muninn": null,
+      "dual_host_bit_identical": false,
+      "strict_raw_parity_required": true,
+      "committed_sha256": "2e17e0eb2ea5e90093be9657e4c5881421c488504d8000e0f8af96eaa0bde08c"
+    }
+  ],
+  "inputs": {
+    "Makefile": "92b1a21a9b714f40340158424d221ff3e5d483b5b77b5db90c4d0af2f51a6969",
+    "cbmc/cbmc_harness_noncrypto_checksum.c": "698864d9455087e1bad914776af83eae33516de74ce3ee6136ee688504cba31c",
+    "csrc/verify_manifest.sh": "37edb21d95652ff18d799860fee12258252ce10e6df845c0497573757a55d864",
+    "ffi_contracts.json": "93701820705d10669d6631a8098ffbdcce188c74b127e885fbbe9df79790c9f3",
+    "rewrite_gate/cmd/rewrite_gate_cli/cli_wbtest.mbt": "0fd1c2175eab77c513fa38b210b59317ffc1e74aee80659be5b8317c4d14041a",
+    "rewrite_gate/cmd/rewrite_gate_cli/main.mbt": "a5825c06e6e4207cc7775987b292748387255968ae8676b820b6f6db4f431d6d",
+    "rewrite_gate/cmd/rewrite_gate_cli/moon.pkg": "b054fe7e5847a37a75c783a672ab3501a5ca48234f9a86036bee778f8868b6cb",
+    "rewrite_gate/gate.mbt": "cf6192831d58d9aa5ce171adb11a8f322e89e7843c17133f77806e25ed8b875e",
+    "rewrite_gate/gate_wbtest.mbt": "6f493bf8ea59391a075906d3219f5e9c524d87c6561342b5eb7b3d7a1dcee8c6",
+    "rewrite_gate/jazz_parse.mbt": "c4798d3df8c8561015d11777ca023fc7fa3f7f69f5ed12194b43e3ca10d655eb",
+    "rewrite_gate/moon.mod": "65d657ef6f86b1bf7e753a97efa82e234955f1a4bb9957a972b3bad310da82a9",
+    "rewrite_gate/moon.pkg": "47ae603f0445039fb52c9de16046e427af7e728c4fc8ff64e675b04c4c21228d",
+    "rewrite_gate/moon.work": "14cda41c2b1a3613b56c8ef3e7f270f11564b4724ca99a117b499de591faeadd",
+    "rewrite_gate/os_ro_native.mbt": "44884ed6324627a05c2817e71fdab2766f7df69e40fd4aae8fe60a5469c07633",
+    "rewrite_gate/os_ro_nonnative.mbt": "94abd4f9fbd286943d0b74ba5cc3abb6fe6737f34a262f0b50eec8ff715b0f9e",
+    "rewrite_gate/os_ro_stub.c": "3d91c74a666abb89436d6fc25440b31062e3a053e9b558d0cdb3086e24bcbbe5",
+    "rewrite_gate/pack_aarch64.mbt": "75d5c8c4e08771be150418003e9ba2d5cf04d33b46fc3e6d0461412405fec5fb",
+    "rewrite_gate/pack_aarch64_wbtest.mbt": "453b308d243ca5dabfb15fc491e05ca7aa90c6a74da54a4eeb1ccddc0dd140ac",
+    "rewrite_gate/pkg.generated.mbti": "42eaf8dc281c3f63c5ccccd6f6ed8e43c0d2449c20ea822f25958482f678b389",
+    "rewrite_gate/proofs/moon.pkg": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+    "rewrite_gate/proofs/pkg.generated.mbti": "4110c391961c3f0fb62a0f748157e2b41828879f1119941f2f325932f803b805",
+    "rewrite_gate/proofs/rewrite_gate_kernel.mbt": "6c1418b120e5d577b23751bd75a677c8574379cf7984a79e87b8522877947962",
+    "rewrite_gate/proofs/rewrite_gate_kernel_wbtest.mbt": "e51f1d3c6b0c51e46a72483627c5df4f871fe19f53e09aa14bc7b9c3a728898d",
+    "rewrite_gate/proofs/rewrite_gate_spec.mbtp": "dfea2add8410ca64dbd6f907b922e84b09081544943207157291fd4f646dc586",
+    "rewrite_gate/rewrite_gate_wbtest.mbt": "e80334c935df0a2d0fb2c45fb326a30f6d277cfaa60af175ae759f2af114d8c7",
+    "rewrite_gate/security_wbtest.mbt": "4b42bf1ece8b6651052374ca2151f94355095f027e26077a86aabfc1a1e4afee",
+    "rewrite_gate/types.mbt": "0d5af9a7421574bccb6393d72acb0b6eb1d8fa039201ca47989d0c836f7b8f24",
+    "test/test_noncrypto_checksum.c": "0eeb2a1d93b19e04a7a773f302d277b8cf3df61caf862164780d76bb3120001a",
+    "test/verify_ffi_contracts.sh": "c49d8233d7c78890f7b0514ef4ababc27ecbdd62a5cfd923b98e8b589aa5183e"
+  }
+}

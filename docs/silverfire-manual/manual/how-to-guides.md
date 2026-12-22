@@ -514,8 +514,11 @@ Run the verification targets in [libs/crypto_jasmin/Makefile](../../../libs/cryp
 ```bash
 cd libs/crypto_jasmin
 
-# 1. Regenerate assembly under gen/ and verify 8/9 cross-host + 1/9 host-pinned repro
-make gen repro
+# 1. Verify local inputs and stage fresh assembly in a separate directory.
+make check-local
+make gen
+# The strict comparison writes a fresh receipt, including on parity failure.
+make repro
 
 # 2. Verify DOIT constant-time, speculative CT (--sct), and memory safety (jasmin-checksafety)
 make check-jasmin
@@ -530,7 +533,7 @@ make check-cbmc
 make test
 ```
 
-**Reproducibility expectation (`JASMIN-MANIFEST.json:394`):** `make repro` verifies `8/9` Jasmin assembly files as dual-host bit-identical across `aarch64` and `x86_64`, plus `1/9` host-pinned exception for `gen/x86_64/p256_point_pub.s` (`p256_point_pub_x86_64`, committed `aarch64` SHA-256 `e5f48125...`, regenerated `x86_64` SHA-256 `356e5a0f...`; tracked under open `v0.3.2` row `JasminSf002`), confirming same-host determinism and verifying the committed hash on every host. Note that `make gen` writes regenerated `.s` files under `libs/crypto_jasmin/gen/`; run `make repro` alone if you want read-only reproducibility checking without modifying tracked `.s` files.
+The [Jasmin build guide](../../JASMIN-BUILD.md) describes the active inventory and how to interpret each receipt. Strict parity requires every target to match both host records and the committed assembly. The gate still reports differences.
 
 - **To run `jasmin-ct` or `jasmin-checksafety` on a single x86-64 slice directly** (for example `sfj_k1_fp_mul`):
   ```bash

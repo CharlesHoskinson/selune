@@ -32,7 +32,17 @@ endif
 GCC ?= gcc
 CLANG ?= clang
 HOST_ARCH := $(shell uname -m)
-BUILD_DIR ?= /tmp/selune-crypto-jasmin-build
+# Never share object files across checkouts. The field and point recipes
+# still share objects within one directory, so serialize their writers.
+.NOTPARALLEL:
+.DELETE_ON_ERROR:
+CHECKOUT_ID := $(shell printf '%s' "$(CURDIR)" | sha256sum | cut -c1-16)
+BUILD_DIR ?= $(or $(TMPDIR),/tmp)/selune-jasmin-$(CHECKOUT_ID)
+ifeq ($(strip $(BUILD_DIR)),)
+$(error BUILD_DIR cannot be empty)
+endif
+RECEIPT_OUT ?=
+JASMIN_TOOLS := ../../tools/jasmin
 
 SECP256K1_CFLAGS ?= -I$(HOME)/.local/include
 SECP256K1_LIBS ?= -L$(HOME)/.local/lib -Wl,-rpath,$(HOME)/.local/lib -lsecp256k1
@@ -112,10 +122,6 @@ REPRO_GATE_TEST_SCRIPT := ../../tools/jasmin/test_jasmin_repro_gate.sh
 JASMIN_OPAM_EXPORT ?=
 P256_FULL_WIRE_MODE ?= ssh
 
-ALL_ASM := $(K1_FP_ASM) $(K1_FN_ASM) $(P256_FP_ASM) $(P256_FN_ASM) \
-           $(K1_PT_PUB_ASM) $(K1_PT_CT_ASM) $(P256_PT_PUB_ASM) $(P256_PT_CT_ASM) \
-           $(ARM_LEAVES_ASM) $(ARM64_EXTRA_ASM)
-
 K1_FP_ALL_SLICES := sfj_k1_fp_mul sfj_k1_fp_sqr sfj_k1_fp_add sfj_k1_fp_sub sfj_k1_fp_neg sfj_k1_fp_cselect sfj_k1_fp_inv_ct sfj_k1_fp_sqrt_pub
 K1_FN_CT_SLICES := sfj_k1_fn_mul sfj_k1_fn_add sfj_k1_fn_sub sfj_k1_fn_inv_ct
 P256_FP_ALL_SLICES := sfj_p256_fp_to_mont sfj_p256_fp_from_mont sfj_p256_fp_mul_mont sfj_p256_fp_sqr_mont sfj_p256_fp_add sfj_p256_fp_sub sfj_p256_fp_neg sfj_p256_fp_cselect sfj_p256_fp_inv_ct sfj_p256_fp_sqrt_pub
@@ -135,66 +141,60 @@ P256_FN_SAFETY_PARAM := sfj_p256_fn_mul>outp,ap,bp;|sfj_p256_fn_add>outp,ap,bp;|
         check-ct-asm-arm64 check-cbmc check-manifest field-check point-check \
         test test-k1 test-p256 test-arm64-jasmin-abi nm-check check-elf clean
 
-all: gen field-check point-check nm-check
+all: verify-inputs field-check point-check nm-check
 
-test: field-check point-check nm-check check-elf
+.PHONY: prepare-build check-local test-checksum check-ffi inventory
+prepare-build:
+	@dir="$(BUILD_DIR)"; \
+	if [[ ! -e "$$dir" ]]; then \
+	  mkdir -p "$$(dirname "$$dir")"; mkdir -m 700 "$$dir"; \
+	  printf '%s\n' "$(CURDIR)" >"$$dir/.selune-jasmin-owner"; \
+	fi; \
+	test -d "$$dir" && test ! -L "$$dir" && test "$$(realpath "$$dir")" != / || exit 1; \
+	if [[ -f "$$dir/.selune-jasmin-owner" ]]; then grep -Fxq "$(CURDIR)" "$$dir/.selune-jasmin-owner"; fi
+
+# Ordinary tests consume the tracked assembly. Never rebuild it implicitly.
+test: verify-inputs field-check point-check nm-check check-elf
+check-local: check-manifest check-ffi
+ifeq ($(HOST_ARCH),x86_64)
+test check-local: test-checksum
+test-checksum: | prepare-build
+	$(CC) $(CFLAGS_COMMON) -Wl,-z,noexecstack test/test_noncrypto_checksum.c gen/x86_64/noncrypto_bounded_checksum.s -o "$(BUILD_DIR)/test_noncrypto_checksum"
+	"$(BUILD_DIR)/test_noncrypto_checksum"
+	@echo "PASS checksum ABI and arithmetic"
+else
+test-checksum:
+	@echo "unsupported: checksum requires x86-64 SysV" >&2; exit 2
+check-local:
+	@echo "unsupported: checksum requires x86-64 SysV"
+endif
+
+check-ffi:
+	@bash test/verify_ffi_contracts.sh
+
+inventory:
+	@bash "$(JASMIN_TOOLS)/build_manifest.sh" .
 
 check-repro: repro
 
-gen: $(ALL_ASM)
+gen: | prepare-build
+	@bash "$(JASMIN_TOOLS)/generate.sh" "$(BUILD_DIR)" "$(JASMINC)" "$(TOOLCHAIN_LOCK)"
 
-$(K1_FP_ASM): $(K1_FP_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-$(K1_FN_ASM): $(K1_FN_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-$(P256_FP_ASM): $(P256_FP_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-$(P256_FN_ASM): $(P256_FN_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-$(K1_PT_PUB_ASM): $(K1_PT_PUB_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-$(K1_PT_CT_ASM): $(K1_PT_CT_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-$(P256_PT_PUB_ASM): $(P256_PT_PUB_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-$(P256_PT_CT_ASM): $(P256_PT_CT_JAZZ)
-	@mkdir -p gen/x86_64
-	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
-
-gen/aarch64/%.s: jazz/aarch64/%.jazz
-	@mkdir -p gen/aarch64
-	$(JASMINC) -arch armv8a -stack-zero loop -wall -o $@ $<
-	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
+# Stale headers can affect several independent link recipes.
+NATIVE_TESTS := $(addprefix $(BUILD_DIR)/test_,secp256k1_field p256_field secp256k1_point p256_point arm64_jasmin_abi)
+$(NATIVE_TESTS): Makefile $(wildcard csrc/*.h csrc/aarch64/*.h) | prepare-build
+check-jasmin-x86 check-jasmin-arm check-ct-asm-arm64 nm-check check-manifest repro: | prepare-build
 
 # SFC-012 strict raw byte parity gate: pins OCaml 5.3.0, opam lock digest,
 # jasminc 2026.09.0 binary SHA-256, identical canonical build path, and strict
-# N/N (9/9 baseline or (9+K)/(9+K) with ARM64 targets) byte parity with ZERO
+# N/N byte parity across all discovered and registered targets with ZERO
 # host-pinned exceptions and ZERO normalized-diff fallbacks.
 repro: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT)
 	@set -euo pipefail; \
-	args=(--root . --manifest gen/JASMIN-MANIFEST.json --jasminc "$(JASMINC)"); \
+	receipt="$(RECEIPT_OUT)"; \
+	if [[ -z "$$receipt" ]]; then receipt="$$(mktemp -d "$(BUILD_DIR)/repro.XXXXXXXX")/repro.json"; fi; \
+	echo "Strict reproducibility receipt: $$receipt"; \
+	args=(--root . --manifest gen/JASMIN-MANIFEST.json --jasminc "$(JASMINC)" --receipt-out "$$receipt"); \
 	if [ -n "$(JASMIN_OPAM_EXPORT)" ]; then \
 		args+=(--opam-export "$(JASMIN_OPAM_EXPORT)"); \
 	fi; \
@@ -202,7 +202,7 @@ repro: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT)
 
 check-repro-gate: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT) $(HUGINN_P256_SCRIPT) $(REPRO_GATE_TEST_SCRIPT)
 	@set -euo pipefail; \
-	bash "$(REPRO_GATE_TEST_SCRIPT)"
+	JASMINC="$(JASMINC)" bash "$(REPRO_GATE_TEST_SCRIPT)"
 
 check-p256-full-wire: $(HUGINN_P256_SCRIPT)
 	@set -euo pipefail; \
@@ -262,9 +262,8 @@ check-jasmin-x86: $(K1_FP_JAZZ) $(K1_FN_JAZZ) $(P256_FP_JAZZ) $(P256_FN_JAZZ) $(
 		$(JASMIN_CT) --arch=x86-64 --doit --slice="$$s" $(P256_PT_CT_JAZZ); \
 		$(JASMIN_CT) --arch=x86-64 --sct --slice="$$s" $(P256_PT_CT_JAZZ); \
 	done; \
-	rcb_dir="$(BUILD_DIR)/rcb-safety"; \
-	rm -rf "$${rcb_dir:?}"; \
-	mkdir -p "$$rcb_dir"; \
+	rcb_dir="$$(mktemp -d "$(BUILD_DIR)/rcb-safety.XXXXXXXX")"; \
+	trap 'rm -rf "$${rcb_dir:?}"' EXIT; \
 	rcb_jazz="$${rcb_dir}/p256_rcb_safety_wrapper.jazz"; \
 	printf '%s\n' \
 		'from P256 require "p256_point_ct.jazz"' \
@@ -289,8 +288,7 @@ check-jasmin-x86: $(K1_FP_JAZZ) $(K1_FN_JAZZ) $(P256_FP_JAZZ) $(P256_FN_JAZZ) $(
 	grep -Fq 'No Safety Violation' <<< "$$out_dbl" || { echo "FAIL: rcb_dbl_ct safety missing No Safety Violation" >&2; exit 1; }; \
 	out_madd="$$($(JASMIN_SAFETY) -I P256=jazz/x86_64 --arch=x86-64 --slice=sfj_p256_rcb_madd_ct_safety --param="sfj_p256_rcb_madd_ct_safety>out_ptr,in_ptr,q_ptr;" "$$rcb_jazz" 2>&1)"; \
 	printf '%s\n' "$$out_madd"; \
-	grep -Fq 'No Safety Violation' <<< "$$out_madd" || { echo "FAIL: rcb_madd_ct safety missing No Safety Violation" >&2; exit 1; }; \
-	rm -rf "$${rcb_dir:?}"
+	grep -Fq 'No Safety Violation' <<< "$$out_madd" || { echo "FAIL: rcb_madd_ct safety missing No Safety Violation" >&2; exit 1; }
 	@echo "PASS: check-jasmin-x86 (R3+R4+R5+R6 CT/SCT + R3+R4 safety + P-256 RCB rcb_dbl_ct/rcb_madd_ct safety)"
 
 check-jasmin-arm: $(ARM_LEAVES_JAZZ)
@@ -315,9 +313,8 @@ check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct
 	@set -euo pipefail; \
 	test -n "$(BUILD_DIR)" || exit 1; \
 	test "$(BUILD_DIR)" != "/" || exit 1; \
-	ct_dir="$(BUILD_DIR)/ct-arm64"; \
-	rm -rf "$${ct_dir:?}"; \
-	mkdir -p "$$ct_dir"; \
+	ct_dir="$$(mktemp -d "$(BUILD_DIR)/ct-arm64.XXXXXXXX")"; \
+	trap 'rm -rf "$${ct_dir:?}"' EXIT; \
 	for tu in secp256k1_field_ct p256_field_ct; do \
 		c_src="csrc/aarch64/$${tu}.c"; \
 		gcc_s="$${ct_dir}/$${tu}_gcc.s"; \
@@ -390,10 +387,13 @@ check-cbmc: check-bitwuzla-pin csrc/cbmc_harness_k1_field.c csrc/cbmc_harness_p2
 	PATH="$(dir $(BITWUZLA_BIN)):$(PATH)" $(CBMC) -Icsrc -Icsrc/aarch64 $(CBMC_SAFETY_FLAGS) csrc/cbmc_harness_p256_point.c
 	PATH="$(dir $(BITWUZLA_BIN)):$(PATH)" $(CBMC) -Icsrc -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 $(CBMC_SAFETY_FLAGS) cbmc/cbmc_harness_schnorr_batch.c
 
-check-manifest: gen/JASMIN-MANIFEST.json csrc/verify_manifest.sh Makefile
+.PHONY: verify-inputs
+verify-inputs: gen/JASMIN-MANIFEST.json gen/JASMIN-BUILD.json csrc/verify_manifest.sh Makefile
+	@bash csrc/verify_manifest.sh --verify .
+
+check-manifest: verify-inputs
 	@set -euo pipefail; \
 	test -n "$(BUILD_DIR)" && test "$(BUILD_DIR)" != "/" || exit 1; \
-	bash csrc/verify_manifest.sh --verify .; \
 	bash csrc/verify_manifest.sh --neg-control "$(BUILD_DIR)" .
 
 field-check: test-k1 test-p256
@@ -459,9 +459,8 @@ nm-check: $(K1_PT_PUB_ASM) $(P256_PT_PUB_ASM) csrc/sf_jasmin_dispatch.c csrc/sf_
 	@set -euo pipefail; \
 	test -n "$(BUILD_DIR)" || exit 1; \
 	test "$(BUILD_DIR)" != "/" || exit 1; \
-	nm_dir="$(BUILD_DIR)/nm"; \
-	rm -rf "$${nm_dir:?}"; \
-	mkdir -p "$$nm_dir"; \
+	nm_dir="$$(mktemp -d "$(BUILD_DIR)/nm.XXXXXXXX")"; \
+	trap 'rm -rf "$${nm_dir:?}"' EXIT; \
 	$(CC) $(CFLAGS_DISPATCH_X86) -DSFJ_PUB_ONLY=1 -c csrc/sf_jasmin_dispatch.c -o "$$nm_dir/sf_jasmin_dispatch_pub.o"; \
 	$(CC) $(CFLAGS_COMMON) -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 -c csrc/sf_jasmin_pub_bridge.c -o "$$nm_dir/sf_jasmin_pub_bridge.o"; \
 	$(CC) $(CFLAGS_COMMON) -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 -c csrc/sf_schnorr_batch_pub.c -o "$$nm_dir/sf_schnorr_batch_pub.o"; \
@@ -587,9 +586,8 @@ nm-check: csrc/sf_jasmin_dispatch.c csrc/sf_jasmin_pub_bridge.c csrc/sf_schnorr_
 	@set -euo pipefail; \
 	test -n "$(BUILD_DIR)" || exit 1; \
 	test "$(BUILD_DIR)" != "/" || exit 1; \
-	nm_dir="$(BUILD_DIR)/nm"; \
-	rm -rf "$${nm_dir:?}"; \
-	mkdir -p "$$nm_dir"; \
+	nm_dir="$$(mktemp -d "$(BUILD_DIR)/nm.XXXXXXXX")"; \
+	trap 'rm -rf "$${nm_dir:?}"' EXIT; \
 	$(CC) $(CFLAGS_DISPATCH_ARM) -DSFJ_PUB_ONLY=1 -c csrc/sf_jasmin_dispatch.c -o "$$nm_dir/sf_jasmin_dispatch_pub.o"; \
 	$(CC) $(CFLAGS_COMMON) -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 -c csrc/sf_jasmin_pub_bridge.c -o "$$nm_dir/sf_jasmin_pub_bridge.o"; \
 	$(CC) $(CFLAGS_COMMON) -DSFJ_PUB_ONLY=1 -DSFJ_SECP_PUB_ONLY=1 -DSFJ_P256_PUB_ONLY=1 -c csrc/sf_schnorr_batch_pub.c -o "$$nm_dir/sf_schnorr_batch_pub.o"; \
@@ -679,4 +677,9 @@ else ifeq ($(HOST_ARCH),aarch64)
 endif
 
 clean:
-	rm -rf /tmp/selune-crypto-jasmin-build
+	@dir="$(BUILD_DIR)"; test -e "$$dir" || exit 0; \
+	if [[ -L "$$dir" || ! -f "$$dir/.selune-jasmin-owner" ]] || \
+	   ! grep -Fxq "$(CURDIR)" "$$dir/.selune-jasmin-owner"; then \
+	  echo "Refusing to clean an unowned directory: $$dir" >&2; exit 1; \
+	fi; \
+	rm -rf -- "$${dir:?}"

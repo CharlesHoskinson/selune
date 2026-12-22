@@ -25,18 +25,22 @@ file_sha256() {
 
 verify_root() {
     local root="$1"
-    local manifest="${root}/gen/JASMIN-MANIFEST.json"
-    local makefile="${root}/Makefile"
-
-    test -s "$manifest" || { echo "FAIL: missing manifest $manifest" >&2; return 1; }
-    test -s "$makefile" || { echo "FAIL: missing Makefile $makefile" >&2; return 1; }
-    jq empty "$manifest" >/dev/null 2>&1 || { echo "FAIL: invalid JSON in $manifest" >&2; return 1; }
+    local manifest
+    test -s "$root/Makefile" || { echo "FAIL: missing Makefile" >&2; return 1; }
+    manifest=$(mktemp)
+    if ! bash "$tools/build_manifest.sh" "$root" >"$manifest" ||
+       ! jq -e -f "$tools/validate_targets.jq" "$manifest" >/dev/null; then
+        echo "FAIL: invalid build inventory or target bindings" >&2
+        rm -f "${manifest:?}"
+        return 1
+    fi
+    local makefile="$root/Makefile"
 
     local pinned_list
     pinned_list="$(mktemp)"
 
     cleanup_pinned() {
-        rm -f "${pinned_list:?}"
+        rm -f "${pinned_list:?}" "${manifest:?}"
     }
 
     # 1. Verify all Jasmin sources & generated assemblies in .artifacts[]
@@ -65,7 +69,7 @@ verify_root() {
             return 1
         fi
         printf '%s\n%s\n' "$src" "$asm" >> "$pinned_list"
-    done < <(jq -r '.artifacts[] | [.source, .source_sha256, .generated_asm, .generated_sha256_muninn] | @tsv' "$manifest")
+    done < <(jq -r '.artifacts[] | [.source, .source_sha256, .generated_asm, (.generated_sha256_muninn // .committed_sha256)] | @tsv' "$manifest")
 
     # 2. Verify all transitive build, C11, script, and CBMC files in .c11_sources
     local c11_count=0
@@ -88,15 +92,16 @@ verify_root() {
         return 1
     fi
 
-    # 3. Transitive completeness: every file under crypto_jasmin (except JASMIN-MANIFEST.json itself) must be pinned
+    # 3. Pin all build inputs. The rewrite tool's local MoonBit caches
+    # contain generated outputs and fetched packages, never native inputs.
     local unpinned=0
     while IFS= read -r rel; do
-        [ "$rel" = "gen/JASMIN-MANIFEST.json" ] && continue
+        case "$rel" in gen/JASMIN-MANIFEST.json|gen/JASMIN-BUILD.json) continue ;; esac
         if ! grep -Fqx "$rel" "$pinned_list"; then
             echo "FAIL: unpinned transitive build input detected: ${rel}" >&2
             unpinned=$((unpinned + 1))
         fi
-    done < <(cd "$root" && find . -type f ! -name '*.o' | sed 's|^\./||' | sort)
+    done < <(cd "$root" && find . \( -path ./rewrite_gate/_build -o -path ./rewrite_gate/.mooncakes \) -prune -o -type f ! -name '*.o' -print | sed 's|^\./||' | sort)
 
     if [ "$unpinned" -ne 0 ]; then
         echo "FAIL: ${unpinned} unpinned file(s) under ${root}" >&2
@@ -170,7 +175,14 @@ verify_root() {
     local dep_pkg
     for dep_pkg in crypto_ffi crypto_ecdsa; do
         local dep_dir="${root}/../${dep_pkg}/sfj_ct_deps"
-        [ -d "$dep_dir" ] || continue
+        if [[ ! -d "$dep_dir" ]]; then
+            if [[ -e "$root/../../.git" ]]; then
+                echo "FAIL: missing mirror directory $dep_dir" >&2
+                cleanup_pinned
+                return 1
+            fi
+            continue
+        fi
         local pair dep_file orig_file got_dep want_dep
         for pair in \
             "arm_k1_point_ct_s.h:gen/aarch64/secp256k1_point_ct.s" \
@@ -202,15 +214,15 @@ run_neg_controls() {
     local scratch="$1"
     local root="$2"
     test -n "$scratch" && test "$scratch" != "/" || { echo "FAIL: invalid scratch dir" >&2; exit 2; }
-    local stage="${scratch}/manifest-neg-stage"
-    rm -rf "${stage:?}"
-    mkdir -p "$stage"
+    local stage
+    mkdir -p "$scratch"
+    stage=$(mktemp -d "$scratch/manifest-neg.XXXXXXXX")
 
     clone_stage() {
         local dst="$1"
         rm -rf "${dst:?}"
         mkdir -p "$dst"
-        (cd "$root" && tar -cf - --exclude='*.o' .) | (cd "$dst" && tar -xf -)
+        (cd "$root" && tar -cf - --exclude='*.o' --exclude='./rewrite_gate/_build' --exclude='./rewrite_gate/.mooncakes' .) | (cd "$dst" && tar -xf -)
     }
 
     assert_fails() {
@@ -244,8 +256,8 @@ run_neg_controls() {
     sed -i 's/--pointer-overflow-check//g' "${stage}/c4/Makefile"
     local c4_sha
     c4_sha="$(file_sha256 "${stage}/c4/Makefile")"
-    jq --arg s "$c4_sha" '.c11_sources.Makefile = $s' "${stage}/c4/gen/JASMIN-MANIFEST.json" > "${stage}/c4/gen/JASMIN-MANIFEST.json.tmp"
-    mv "${stage}/c4/gen/JASMIN-MANIFEST.json.tmp" "${stage}/c4/gen/JASMIN-MANIFEST.json"
+    jq --arg s "$c4_sha" '.inputs.Makefile = $s' "${stage}/c4/gen/JASMIN-BUILD.json" > "${stage}/c4/gen/JASMIN-BUILD.json.tmp"
+    mv "${stage}/c4/gen/JASMIN-BUILD.json.tmp" "${stage}/c4/gen/JASMIN-BUILD.json"
     assert_fails "missing_cbmc_safety_flag" "${stage}/c4"
 
     # Control 5: Missing P-256 RCB safety check (rcb_madd_ct) even with re-pinned Makefile hash
@@ -253,14 +265,18 @@ run_neg_controls() {
     sed -i 's/rcb_madd_ct/omitted_slice/g' "${stage}/c5/Makefile"
     local c5_sha
     c5_sha="$(file_sha256 "${stage}/c5/Makefile")"
-    jq --arg s "$c5_sha" '.c11_sources.Makefile = $s' "${stage}/c5/gen/JASMIN-MANIFEST.json" > "${stage}/c5/gen/JASMIN-MANIFEST.json.tmp"
-    mv "${stage}/c5/gen/JASMIN-MANIFEST.json.tmp" "${stage}/c5/gen/JASMIN-MANIFEST.json"
+    jq --arg s "$c5_sha" '.inputs.Makefile = $s' "${stage}/c5/gen/JASMIN-BUILD.json" > "${stage}/c5/gen/JASMIN-BUILD.json.tmp"
+    mv "${stage}/c5/gen/JASMIN-BUILD.json.tmp" "${stage}/c5/gen/JASMIN-BUILD.json"
     assert_fails "missing_rcb_safety_slice" "${stage}/c5"
 
     # Control 6: Missing ARM64 link-closure / CBMC separation metadata
     clone_stage "${stage}/c6"
     jq 'del(.assurance_gates.arm64_link_closure)' "${stage}/c6/gen/JASMIN-MANIFEST.json" > "${stage}/c6/gen/JASMIN-MANIFEST.json.tmp"
     mv "${stage}/c6/gen/JASMIN-MANIFEST.json.tmp" "${stage}/c6/gen/JASMIN-MANIFEST.json"
+    local c6_sha
+    c6_sha=$(file_sha256 "$stage/c6/gen/JASMIN-MANIFEST.json")
+    jq --arg s "$c6_sha" '.release_sha256 = $s' "$stage/c6/gen/JASMIN-BUILD.json" > "$stage/c6/build.tmp"
+    mv "$stage/c6/build.tmp" "$stage/c6/gen/JASMIN-BUILD.json"
     assert_fails "missing_arm64_link_closure_metadata" "${stage}/c6"
 
     rm -rf "${stage:?}"
@@ -274,6 +290,7 @@ require_cmd tar
 
 [ $# -ge 1 ] || usage
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tools="$script_dir/../../../tools/jasmin"
 default_root="$(cd "${script_dir}/.." && pwd)"
 
 case "$1" in

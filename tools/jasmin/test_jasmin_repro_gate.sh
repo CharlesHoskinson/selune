@@ -31,6 +31,8 @@ require_cmd awk
 require_cmd tar
 require_cmd clang
 require_cmd readlink
+require_cmd git
+require_cmd node
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -217,13 +219,14 @@ installed: ["binsec.0.11.3" "ocaml-base-compiler.5.3.0" "unisim_archisec.0.0.14"
 EOF
 OPAM_BASE_ONLY_SHA="$(file_sha256 "$OPAM_BASE_ONLY")"
 
-# Build a clean baseline 9/9 passing staged crypto_jasmin root
+# Build a synthetic positive fixture from every active target.
 PASS_BASE="${STAGE}/pass_base"
 mkdir -p "$PASS_BASE"
 (cd "$LIVE_ROOT" && tar -cf - jazz gen Makefile) | (cd "$PASS_BASE" && tar -xf -)
 
-# Ensure all 9 .s files in PASS_BASE match real host jasminc (handles x86_64 p256_point_pub.s
-# if run on huginn as well as muninn) and pin all 9 as dual-host identical in staged manifest.
+bash "$SCRIPT_DIR/build_manifest.sh" "$LIVE_ROOT" > "$PASS_BASE/gen/JASMIN-MANIFEST.json"
+rm -f "${PASS_BASE:?}/gen/JASMIN-BUILD.json"
+# The synthetic two-host pins below exist only in this temporary fixture.
 mkdir -p "${PASS_BASE}/gen/x86_64" "${PASS_BASE}/gen/aarch64"
 while IFS=$'\t' read -r art_id src asm flags; do
     # shellcheck disable=SC2086
@@ -306,15 +309,21 @@ assert_reject() {
     local opam_f="$4"
     local want_code="$5"
     shift 5
+    local stage_log="$STAGE/${label}.log"
     local rcp="${STAGE}/${label}_receipt.json"
     if bash "$VERIFY_SCRIPT" \
         --root "$root" \
         --jasminc "$jbin" \
         --opam-export "$opam_f" \
         --host-key "$HOST_KEY" \
-        --receipt-out "$rcp" "$@" >/dev/null 2>&1; then
+        --receipt-out "$rcp" "$@" >"$stage_log" 2>&1; then
         echo "FAIL [neg-control ${label}]: expected rejection (${want_code}) but gate passed!" >&2
         cat "$rcp" >&2 || true
+        exit 1
+    fi
+    if [[ ! -s "$rcp" ]]; then
+        echo "FAIL [neg-control ${label}]: verifier did not produce a receipt" >&2
+        tail -10 "$stage_log" >&2
         exit 1
     fi
     if ! jq -e --arg code "$want_code" '
@@ -530,6 +539,14 @@ jq '
 mv "$tmp_m" "${STAGE}/nc14e/gen/JASMIN-MANIFEST.json"
 assert_reject "nc14e_duplicate_target_id_masking_drop_rejected" "${STAGE}/nc14e" "$SHIM_530" "$OPAM_530" "TARGET_INVENTORY_MISMATCH"
 
+clone_pass_base "$STAGE/x86flags"
+jq '(.artifacts[] | select(.id=="secp256k1_fp_x86_64").flags) = "-arch x86-64 -wall"' \
+    "$PASS_BASE/gen/JASMIN-MANIFEST.json" > "$STAGE/x86flags/gen/JASMIN-MANIFEST.json"
+assert_reject "x86_flags" "$STAGE/x86flags" "$SHIM_530" "$OPAM_530" "TARGET_INVENTORY_MISMATCH"
+clone_pass_base "$STAGE/x86orphan"
+touch "$STAGE/x86orphan/gen/x86_64/orphan.s"
+assert_reject "x86_orphan_assembly" "$STAGE/x86orphan" "$SHIM_530" "$OPAM_530" "TARGET_INVENTORY_MISMATCH"
+
 # NC-14f (R1-#12): Unregistered ARMv8-A .jazz source in jazz/aarch64/ missing from manifest MUST fail closed
 clone_pass_base "${STAGE}/nc14f"
 cat > "${STAGE}/nc14f/jazz/aarch64/unregistered_arm64_target.jazz" <<'EOF'
@@ -564,7 +581,7 @@ else
             jq '{verdict, toolchain, summary, failures}' "$LIVE_RCP" >&2
             exit 1
         }
-        echo "PASS [SFC-012 live host fail-closed] muninn OCaml 5.2.1 + unpinned opam lock + host divergence honestly rejected (${BASE_TARGET_COUNT}/${BASE_TARGET_COUNT} per-host deterministic, inventory exact match)"
+        echo "PASS [SFC-012 live host fail-closed] ARM64 profile OCaml 5.2.1 + unpinned opam lock + host divergence honestly rejected (${BASE_TARGET_COUNT}/${BASE_TARGET_COUNT} per-host deterministic, inventory exact match)"
     else
         jq -e --argjson n "$BASE_TARGET_COUNT" '
             .verdict == "FAIL" and
@@ -578,7 +595,7 @@ else
             jq '{verdict, toolchain, summary, failures}' "$LIVE_RCP" >&2
             exit 1
         }
-        echo "PASS [SFC-012 live host fail-closed] huginn unpinned opam lock + host divergence honestly rejected (${BASE_TARGET_COUNT}/${BASE_TARGET_COUNT} per-host deterministic, inventory exact match)"
+        echo "PASS [SFC-012 live host fail-closed] x86-64 profile unpinned opam lock + host divergence honestly rejected (${BASE_TARGET_COUNT}/${BASE_TARGET_COUNT} per-host deterministic, inventory exact match)"
     fi
 fi
 
@@ -624,4 +641,4 @@ if ! grep -q "SELF_COMPARISON_FORBIDDEN" "$NC20_ERR"; then
 fi
 echo "PASS [SFC-013 neg-control rejected] nc20_cli_ssh_frozen_ref_head_sha (SELF_COMPARISON_FORBIDDEN before SSH)"
 
-echo "PASS [C06 ALL REPRO & FULL-WIRE CONTROLS] SFC-012 (3/3 positive + 20/20 negative/live) + SFC-013 (3/3 positive + 20/20 negative) verified"
+echo "PASS [C06 ALL REPRO & FULL-WIRE CONTROLS] SFC-012 (3/3 positive + 22/22 negative/live) + SFC-013 (3/3 positive + 20/20 negative) verified"

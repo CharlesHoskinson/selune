@@ -188,6 +188,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [[ -n "$RECEIPT_OUT" && ( -e "$RECEIPT_OUT" || -L "$RECEIPT_OUT" ) ]]; then
+    echo "FAIL [RECEIPT_EXISTS]: choose a fresh path, preserving $RECEIPT_OUT" >&2
+    exit 1
+fi
 ROOT_DIR="$(cd "$ROOT_DIR" && pwd)"
 if [ -z "$MANIFEST_PATH" ]; then
     MANIFEST_PATH="${ROOT_DIR}/gen/JASMIN-MANIFEST.json"
@@ -198,6 +202,7 @@ if [ -z "$JASMINC_BIN" ]; then
 fi
 
 HOST_ARCH="$(uname -m)"
+OBSERVED_HOST="$(uname -n)"
 if [ -z "$HOST_KEY" ]; then
     case "$HOST_ARCH" in
         aarch64) HOST_KEY="muninn_aarch64" ;;
@@ -217,6 +222,15 @@ add_failure() {
     echo "FAIL [${code}]: ${msg}" >&2
 }
 
+# Compose the current build only for the repository manifest. Standalone
+# manifests (including test fixtures) still undergo the complete strict checks.
+BUILD_MANIFEST=""
+if [[ -e "$ROOT_DIR/gen/JASMIN-BUILD.json" && "$MANIFEST_PATH" -ef "$ROOT_DIR/gen/JASMIN-MANIFEST.json" ]]; then
+    BUILD_MANIFEST=$(mktemp)
+    trap 'rm -f "${BUILD_MANIFEST:?}"' EXIT
+    bash "$SCRIPT_DIR/build_manifest.sh" "$ROOT_DIR" > "$BUILD_MANIFEST"
+    MANIFEST_PATH="$BUILD_MANIFEST"
+fi
 # 1. Manifest presence and strict v0.4.0 policy validation
 if [ ! -s "$MANIFEST_PATH" ]; then
     echo "FAIL [MANIFEST_MISSING]: missing manifest ${MANIFEST_PATH}" >&2
@@ -384,13 +398,6 @@ BASELINE_9_IDS_JSON='[
   "p256_point_ct_x86_64"
 ]'
 
-DISCOVERED_ARM64_STEMS_JSON="$(
-    shopt -s nullglob
-    for f in "${ROOT_DIR}/jazz/aarch64/"*.jazz; do
-        basename "$f" .jazz
-    done | jq -R -s 'split("\n") | map(select(length > 0)) | sort | unique'
-)"
-
 DISCOVERED_EXTRA_IDS_JSON="$(
     shopt -s nullglob
     {
@@ -400,7 +407,10 @@ DISCOVERED_EXTRA_IDS_JSON="$(
         for f in "${ROOT_DIR}/gen/aarch64/"*.s; do
             printf '%s_armv8a\n' "$(basename "$f" .s)"
         done
-        for f in "${ROOT_DIR}/jazz/x86_64/"*.jazz; do
+        for f in "$ROOT_DIR/gen/x86_64/"*.s; do
+            printf '%s_x86_64\n' "$(basename "$f" .s)"
+        done
+        for f in "$ROOT_DIR/jazz/x86_64/"*.jazz; do
             printf '%s_x86_64\n' "$(basename "$f" .jazz)"
         done
     } | jq -R -s 'split("\n") | map(select(length > 0)) | sort | unique'
@@ -455,28 +465,9 @@ if [ -n "$EXTRA_TARGET_IDS" ]; then
     INVENTORY_EXACT_MATCH=false
 fi
 
-# Verify every registered ARMv8-A .jazz source binds to exact target_arch/source/generated_asm
-ARM64_BIND_ERR="$(jq -r --argjson stems "$DISCOVERED_ARM64_STEMS_JSON" '
-    [
-        $stems[] as $s |
-        ($s + "_armv8a") as $id |
-        ([ .artifacts[] | select(.id == $id) ]) as $matches |
-        if ($matches | length) != 1 then
-            empty
-        else
-            $matches[0] |
-            if (.target_arch != "armv8a") or
-               (.source != ("jazz/aarch64/" + $s + ".jazz")) or
-               (.generated_asm != ("gen/aarch64/" + $s + ".s")) then
-                "\($id)(arch=\(.target_arch),src=\(.source),asm=\(.generated_asm))"
-            else
-                empty
-            end
-        end
-    ] | join(",")
-' "$MANIFEST_PATH")"
-if [ -n "$ARM64_BIND_ERR" ]; then
-    add_failure "TARGET_INVENTORY_MISMATCH" "ARMv8-A target manifest binding mismatch: ${ARM64_BIND_ERR}"
+# Bind the path, architecture and exact compiler options on both backends.
+if ! jq -e -f "$SCRIPT_DIR/validate_targets.jq" "$MANIFEST_PATH" >/dev/null; then
+    add_failure "TARGET_INVENTORY_MISMATCH" "invalid artifact path, architecture or compiler flags"
     INVENTORY_EXACT_MATCH=false
 fi
 
@@ -497,6 +488,7 @@ cleanup() {
         esac
     fi
     rm -f "${RESULTS_TMP:?}"
+    if [[ -n "$BUILD_MANIFEST" ]]; then rm -f "${BUILD_MANIFEST:?}"; fi
     if [ "$LOCK_FD_OPEN" -eq 1 ]; then
         exec 9>&- || true
     fi
@@ -504,29 +496,23 @@ cleanup() {
 trap cleanup EXIT
 
 CANONICAL_READY=0
-if [ "$INVENTORY_EXACT_MATCH" = "true" ] && [ -n "$JASMINC_REAL" ] && [ -x "$JASMINC_REAL" ]; then
-    case "$CANONICAL_BUILD_PATH" in
-        /tmp/selune-jasmin-repro-*|/mnt/ai-scratch/selune-jasmin-repro-*)
-            STAGE_ROOT="$(dirname "$CANONICAL_BUILD_PATH")"
-            # If CANONICAL_BUILD_PATH is e.g. /tmp/selune-jasmin-repro-v040/libs/crypto_jasmin,
-            # derive the top-level /tmp/selune-jasmin-repro-* directory for locking & cleanup.
-            if [[ "$CANONICAL_BUILD_PATH" =~ ^(/tmp/selune-jasmin-repro-[^/]+|/mnt/ai-scratch/selune-jasmin-repro-[^/]+) ]]; then
-                STAGE_ROOT="${BASH_REMATCH[1]}"
-            fi
-            LOCK_FILE="${STAGE_ROOT}.lock"
-            exec 9>"$LOCK_FILE"
-            LOCK_FD_OPEN=1
-            flock -x 9
-            rm -rf "${STAGE_ROOT:?}"
-            mkdir -p "${CANONICAL_BUILD_PATH}" "${STAGE_ROOT}/home" "${STAGE_ROOT}/out1" "${STAGE_ROOT}/out2"
-            cp -a "${ROOT_DIR}/jazz" "${CANONICAL_BUILD_PATH}/jazz"
-            CANONICAL_READY=1
-            ;;
-        *)
-            # Already recorded CANONICAL_PATH_MISMATCH above; do not stage unsafe paths.
-            CANONICAL_READY=0
-            ;;
-    esac
+if [[ "$CANONICAL_BUILD_PATH" != "$MANIFEST_CANONICAL_PATH" ||
+      ! "$CANONICAL_BUILD_PATH" =~ ^(/tmp|/mnt/ai-scratch)/selune-jasmin-repro-[A-Za-z0-9_-]+/libs/crypto_jasmin$ ]]; then
+    add_failure "CANONICAL_PATH_MISMATCH" "refusing to stage outside the exact canonical directory"
+elif [ "$INVENTORY_EXACT_MATCH" = "true" ] && [ -n "$JASMINC_REAL" ] && [ -x "$JASMINC_REAL" ]; then
+    stage=${CANONICAL_BUILD_PATH%/libs/crypto_jasmin}
+    exec 9>>"$stage.lock"
+    LOCK_FD_OPEN=1
+    flock -x 9
+    # Never delete another run’s directory, even after an interrupted build.
+    if mkdir -m 700 "$stage"; then
+        STAGE_ROOT=$stage
+        mkdir -p "$CANONICAL_BUILD_PATH" "$stage/home" "$stage/out1" "$stage/out2"
+        cp -a "$ROOT_DIR/jazz" "$CANONICAL_BUILD_PATH/jazz"
+        CANONICAL_READY=1
+    else
+        add_failure "STAGE_OCCUPIED" "staging directory unavailable or occupied: $stage"
+    fi
 fi
 
 SAFE_PATH="/usr/bin:/bin"
@@ -736,6 +722,7 @@ fi
 if [ -n "$RECEIPT_OUT" ]; then
     mkdir -p "$(dirname "$RECEIPT_OUT")"
     FAILURES_JSON="$(printf '%s\n' "${FAILURES[@]:-}" | jq -R -s 'split("\n") | map(select(length > 0))')"
+    set -o noclobber
     ARTIFACTS_JSON="$(jq -s '.' "$RESULTS_TMP")"
     jq -n \
         --arg schema "silverfire.jasmin.sfc012.repro.receipt.v040" \
@@ -743,6 +730,8 @@ if [ -n "$RECEIPT_OUT" ]; then
         --arg verdict "$VERDICT" \
         --arg host_key "$HOST_KEY" \
         --arg host_arch "$HOST_ARCH" \
+        --arg observed_host "$OBSERVED_HOST" \
+        --arg inventory_sha256 "$(file_sha256 "$MANIFEST_PATH")" \
         --arg measured_at_utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
         --arg canonical_build_path "$CANONICAL_BUILD_PATH" \
         --arg required_ocaml_version "$REQ_OCAML_VER" \
@@ -774,6 +763,9 @@ if [ -n "$RECEIPT_OUT" ]; then
             allow_normalized_diff_fallback: false,
             host_key: $host_key,
             host_arch: $host_arch,
+            observed_host: $observed_host,
+            inventory_sha256: $inventory_sha256,
+            host_key_role: "compiler_profile",
             measured_at_utc: $measured_at_utc,
             canonical_build_path: $canonical_build_path,
             toolchain: {
@@ -808,7 +800,7 @@ if [ "$VERDICT" = "PASS" ]; then
 fi
 
 if [ "$DIAG_PER_HOST" -eq 1 ]; then
-    echo "DIAG [SFC-012 per-host determinism] ${PER_HOST_DET_MATCHED}/${EXPECTED_TOTAL_TARGETS} deterministic across 2 rebuilds on ${HOST_KEY}; strict parity=${STRICT_MATCHED}/${EXPECTED_TOTAL_TARGETS}" >&2
+    echo "DIAG [SFC-012 per-host determinism] ${PER_HOST_DET_MATCHED}/${EXPECTED_TOTAL_TARGETS} deterministic across 2 rebuilds on $OBSERVED_HOST (profile $HOST_KEY); strict parity=${STRICT_MATCHED}/${EXPECTED_TOTAL_TARGETS}" >&2
 fi
-echo "FAIL [SFC-012 strict repro gate] ${STRICT_MATCHED}/${EXPECTED_TOTAL_TARGETS} strict raw matches, ${#FAILURES[@]} gate failure(s) on ${HOST_KEY}" >&2
+echo "FAIL [SFC-012 strict repro gate] ${STRICT_MATCHED}/${EXPECTED_TOTAL_TARGETS} strict raw matches, ${#FAILURES[@]} gate failure(s) on $OBSERVED_HOST (profile $HOST_KEY)" >&2
 exit 1

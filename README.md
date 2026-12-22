@@ -969,6 +969,8 @@ Silverfire pairs the skeleton with a layered verification stack, the evidence wa
 
 ### Speed
 
+See the [Jasmin build guide](docs/JASMIN-BUILD.md) for local checks, isolated assembly generation and strict cross-host receipts.
+
 The first public production Jasmin ECDSA verifies `secp256k1` in **16.13 µs** and `P-256` in **29.09 µs** — faster than `libsecp256k1 v0.8.0` (`17.65 µs`) and OpenSSL `3.6.5` (`37.98 µs`) on both x86-64 and ARM64.
 
 <p align="center">

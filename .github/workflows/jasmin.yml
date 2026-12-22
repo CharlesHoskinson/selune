@@ -1,0 +1,38 @@
+name: Jasmin build checks
+on:
+  pull_request:
+    paths:
+      - 'libs/crypto_jasmin/**'
+      - 'libs/crypto_ffi/sfj_ct_deps/**'
+      - 'libs/crypto_ecdsa/sfj_ct_deps/**'
+      - 'tools/jasmin/**'
+      - 'toolchain.lock'
+      - '.github/workflows/jasmin.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'libs/crypto_jasmin/**'
+      - 'libs/crypto_ffi/sfj_ct_deps/**'
+      - 'libs/crypto_ecdsa/sfj_ct_deps/**'
+      - 'tools/jasmin/**'
+      - 'toolchain.lock'
+      - '.github/workflows/jasmin.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify both sibling packages against the assembly in this checkout
+        run: make -C libs/crypto_jasmin verify-inputs
+      - name: Check inventory, FFI contracts, checksum and build isolation
+        run: bash tools/jasmin/test_build.sh
+      - name: Check tracked files for unexpected changes
+        run: test -z "$(git status --porcelain)"
