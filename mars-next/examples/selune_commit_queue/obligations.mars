@@ -1,8 +1,8 @@
 mars 1.0
 module SeluneQueue version 1.0.0
--- The original manifest has legacy labels only. This pinned overlay supplies UUIDs
--- for all 18 original statements. Only SEL-005 concerns the merge queue.
-source drwatt "../../../requirements.json" identities "identities.json" sha256 "289e6cdb54e2f2db89fdfcca7608a5b5173024c2f45bd31808c6525c10594c79"
+-- This overlay retains 34 legacy identities and mirrors 299 identities supplied
+-- by the manifest. Each digest binds the exact requirement statement.
+source drwatt "../../../requirements.json" identities "identities.json" sha256 "5ab913922be2d48d1db05f37afdcb693d5c9e770c13ea9948e7d65316c02e6c5"
 
 trust LeanRuntime:
   note "Compiler hooks inspected by the Lean 4.35.0 audit of the model proof. The kernel uses standard logical axioms."

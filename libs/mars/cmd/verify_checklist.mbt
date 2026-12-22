@@ -222,33 +222,6 @@ fn is_uuid_v4_lower(s : String) -> Bool {
 }
 
 ///|
-fn slugify_md_heading(text : String) -> String {
-  let sb = StringBuilder()
-  let mut prev_dash = false
-  for i in 0..<text.length() {
-    let c = text.code_unit_at(i).to_int()
-    if c >= 65 && c <= 90 {
-      sb.write_char((c + 32).unsafe_to_char())
-      prev_dash = false
-    } else if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) {
-      sb.write_char(c.unsafe_to_char())
-      prev_dash = false
-    } else if c == 45 || c == 32 || c == 95 {
-      if !prev_dash && sb.to_string().length() > 0 {
-        sb.write_char('-')
-        prev_dash = true
-      }
-    }
-  }
-  let res = sb.to_string()
-  if res.has_suffix("-") && res.length() > 1 {
-    res.unsafe_substring(start=0, end=res.length() - 1)
-  } else {
-    res
-  }
-}
-
-///|
 fn md_has_anchor(md_text : String, anchor : String) -> Bool {
   let target = to_lower_ascii(anchor)
   for raw_line in split_lines_lf(md_text) {
@@ -259,7 +232,7 @@ fn md_has_anchor(md_text : String, anchor : String) -> Bool {
         p = p + 1
       }
       let heading = trim_str(line.unsafe_substring(start=p, end=line.length()))
-      if slugify_md_heading(heading) == target {
+      if @identity.compute_drwatt_slug(heading) == target {
         return true
       }
     }

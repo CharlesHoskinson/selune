@@ -375,22 +375,25 @@ fn verify_golden_examples(
               Some(Object(cm)) =>
                 match cm.get("MUST") {
                   Some(Object(mm)) => {
-                    let (mp, mo) = match mm.get("model") {
+                    let (mp, mo, mn) = match mm.get("model") {
                       Some(Object(x)) =>
-                        (json_int_field(x, "proved"), json_int_field(x, "owed"))
-                      _ => (None, None)
+                        (json_int_field(x, "proved"), json_int_field(x, "owed"), json_int_field(x, "not_audited"))
+                      _ => (None, None, None)
                     }
-                    let (ip, io) = match mm.get("implementation") {
+                    let (ip, io, inn) = match mm.get("implementation") {
                       Some(Object(x)) =>
-                        (json_int_field(x, "proved"), json_int_field(x, "owed"))
-                      _ => (None, None)
+                        (json_int_field(x, "proved"), json_int_field(x, "owed"), json_int_field(x, "not_audited"))
+                      _ => (None, None, None)
                     }
                     if mp != Some(0) ||
+                       mn != Some(4) || inn != Some(1) ||
+                       mn != json_int_field(dc, "unaudited_must_model_not_audited") ||
+                       inn != json_int_field(dc, "unaudited_must_impl_not_audited") ||
                        mo != json_int_field(dc, "unaudited_must_model_owed") ||
                        ip != Some(0) ||
                        io != json_int_field(dc, "unaudited_must_impl_owed") {
                       return Err(
-                        label + ": unaudited status granted unverified proof credit: " + uout,
+                        label + ": unaudited proof or obligation counts mismatch: " + uout,
                       )
                     }
                   }

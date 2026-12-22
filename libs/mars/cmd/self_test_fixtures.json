@@ -90,7 +90,7 @@
           "hash": "68f6df5ba3c11ae2d4e37aaf24e0fd87efe0845730b635f434e2b157ae5db198",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "covers",
@@ -110,7 +110,7 @@
           "hash": "7fd20fefa140672fdc7c4f1179492f457cc7c0803deebce877883085d6e727cf",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "covers",
@@ -130,7 +130,7 @@
           "hash": "3da64815388258b1fab4a11c0f2f9e3bc2fc18c91128b6ae7f78e2359fd1b068",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "covers",
@@ -150,7 +150,7 @@
           "hash": "5e0aef6590c9213c39e86ba9c79428b9540f5bf8391d5db719f05f4f57f8e04e",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "covers",
@@ -170,7 +170,7 @@
           "hash": "685940b0bcbacd193a2120f8ea720f70618bb7d25b10dd215de4ac2624ed0148",
           "priority": "MUST",
           "scope": "implementation",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "WHERE",
@@ -257,8 +257,8 @@
         }
       ],
       "deep_checks": {
-        "unaudited_must_model_owed": 4,
-        "unaudited_must_impl_owed": 4,
+        "unaudited_must_model_owed": 0,
+        "unaudited_must_impl_owed": 3,
         "unaudited_blockers": 8,
         "audited_must_model_proved": 4,
         "audited_must_impl_proved": 1,
@@ -275,7 +275,9 @@
         "exercise_block": "Protocol",
         "exercise_witness": "wit_settled",
         "exercise_matrix_len": 12,
-        "coverage_total": 10
+        "coverage_total": 10,
+        "unaudited_must_model_not_audited": 4,
+        "unaudited_must_impl_not_audited": 1
       },
       "expected_module_sha256": "f46d2a8bde302e6d4c0d9b12713a15615865b6726df9f7242d07ac16348a4d86"
     },
@@ -333,7 +335,7 @@
           "hash": "20169ff0805f1c1f67fc5d5e01e3a809f6db05eef7e93ac2536d1137be3ac8f7",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "priority",
@@ -352,7 +354,7 @@
           "hash": "1280d835d0bd86a0adf6544eb128f9dc9c07a49e31da86c5c57582d7fde7c704",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "priority",
@@ -371,7 +373,7 @@
           "hash": "023410b1e91229f8b430052032dad8ef8ba9961b3b16f933027e4e3103f8fe44",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "priority",
@@ -390,7 +392,7 @@
           "hash": "731fe37089903760300d1c6497b217e405803bbbbce99d18429473fdb69f9932",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "priority",
@@ -409,7 +411,7 @@
           "hash": "af16d850aedfa1c9e429f43125e9d6d6c06deabc432d1c32cc8d7821410ae4ea",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "priority",
@@ -428,7 +430,7 @@
           "hash": "5c2e13951a50e9f44e1e701b08311f44c1c2c99eedc647177abd0bd7875f6df6",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "priority",
@@ -447,7 +449,7 @@
           "hash": "cc5a600b18e9ff2766f852cb5dbeca86215078e2d172cda43a9e360f66623608",
           "priority": "MUST",
           "scope": "model",
-          "status": "owed",
+          "status": "not-audited",
           "field_keys": [
             "THE",
             "priority",

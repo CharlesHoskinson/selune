@@ -2,6 +2,8 @@
 # ToolchainDigest = "tc:sha256:" + sha256(exact bytes of this file)
 
 [moonbit]
+moon_binary_sha256_linux_x86_64 = "82b2248c851c1ed56862c022da0c73a6addd11b1c5738552574ad759baf12164"
+moonc_binary_sha256_linux_x86_64 = "ce05be916dee5dfabaacebd623009ea597acdec85161cc46adb9ff8f819cb60e"
 arches = ["linux-x86_64", "linux-aarch64"]
 core = "1.0.0-rc2+ca74ebe6d"
 moon = "0.1.20261207 (454d7df 2026-12-07)"
@@ -130,3 +132,45 @@ actions_configure_pages_tag = "v5"
 actions_configure_pages = "983d7736d9b0ae728b81ab479565c72886d7745b"
 actions_deploy_pages_tag = "v4"
 actions_deploy_pages = "d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e"
+
+[elan]
+version_string = "4.2.4"
+binary_sha256_linux_x86_64 = "e0f4b30b29c565625189744847dfef5f132b6322c5e452dbebfeae780c9749e5"
+
+[lean4]
+version_string = "4.36.0"
+binary_sha256_linux_x86_64 = "db7f559d05795e7af52e42bc966c90240a39dcb9712161c54c97afa546e20c00"
+
+[moonc-prove]
+version_string = "1.0.0-rc2+ca74ebe6d"
+binary_sha256_linux_x86_64 = "5018252e4c381e0ca20b70865e2280aae4c32e655ebd3890fd36e0a5fb488aec"
+
+[openspec]
+version_string = "2.2.0"
+binary_sha256_linux_x86_64 = "ca136f0e9fd4951dcf93d8ed729ebc97b2d97d3980cd9dc9d42fc80e32e797c6"
+
+[quint]
+version_string = "0.35.0"
+binary_sha256_linux_x86_64 = "4e8e20625162401e2934d8c7e8789a53c057fb578a8f0f47d2883a5e44b4d009"
+
+[reader_conformance.drwatt.linux-x86_64]
+reader_name = "drwatt"
+reader_binary_sha256 = "7b88abcc17e7befe2ed2629a72104d4102a30d2091d0b1514f89d457c16d2dce"
+vectors_sha256 = "b7dc717795a4fe5e20c0bf07fb013232fc0c187d56010a9c112dbd95d43aacc1"
+verdict = "passed"
+passed_count = 21
+total_count = 21
+failures = []
+
+[mars1]
+version_string = "1.1.0"
+binary_sha256_linux_x86_64 = "79fdbc49f51eba8facfac3f7c125d48fbd95eb6820a20f0805fb6fea33a87d8f"
+
+[reader_conformance.mars1.linux-x86_64]
+reader_name = "mars1"
+reader_binary_sha256 = "79fdbc49f51eba8facfac3f7c125d48fbd95eb6820a20f0805fb6fea33a87d8f"
+vectors_sha256 = "b7dc717795a4fe5e20c0bf07fb013232fc0c187d56010a9c112dbd95d43aacc1"
+verdict = "passed"
+passed_count = 21
+total_count = 21
+failures = []
