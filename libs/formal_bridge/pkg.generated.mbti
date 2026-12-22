@@ -70,6 +70,10 @@ pub fn compile_c_file_to_llvm_ir(String, String, ToolPaths) -> Result[(String, S
 
 pub fn compile_c_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
 
+pub fn compile_rust_file_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
+
+pub fn compile_rust_to_llvm_ir(String, String, ToolPaths) -> Result[(String, String), String]
+
 pub fn compute_contract_row_digest(ContractRowIR) -> String
 
 pub fn compute_effective_run_cap(RegisteredBackendPlugin, BackendMode, BackendReceipt) -> LatticeLevel
@@ -220,11 +224,19 @@ pub fn run_lean_file_on_disk(String, String, String, String, String, ToolPaths) 
 
 pub fn run_lean_file_with_expected_type_on_disk(String, String, String, String, String, String, ToolPaths) -> (ImplProofReceipt, EvidenceLevel, String)
 
+pub fn run_ll_file_ct_verification(String, String, String, String, Array[Int32], String, String, ToolPaths) -> ImplProofReceipt
+
+pub fn run_llvm_ct_file_verification(String, String, String, String, Array[Int32], String, String, ToolPaths) -> ImplProofReceipt
+
 pub fn run_llvm_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
 
 pub fn run_manifest_bundle(ReleaseManifest, String, ToolPaths, String) -> Result[ImplReceiptBundle, String]
 
 pub fn run_prove_all(BackendRegistry, ProveAllPlan, execute_tools? : Array[String]?) -> Result[CoordinatorStatusReport, BackendError]
+
+pub fn run_rust_ct_verification(String, String, String, String, Array[Int32], String, ToolPaths) -> ImplProofReceipt
+
+pub fn run_rust_file_ct_verification(String, String, String, String, Array[Int32], String, String, ToolPaths) -> ImplProofReceipt
 
 pub fn run_silverfire_dogfood_bundle(ToolPaths, String) -> ImplReceiptBundle
 
