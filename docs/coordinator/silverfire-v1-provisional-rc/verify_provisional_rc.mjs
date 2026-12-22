@@ -3161,11 +3161,28 @@ function verifyRepoEvidenceFile(repoRoot, evidenceRef) {
 // use the new ledger partition. Historical Tyr evidence keeps its own rules.
 function isOdinQualification(repoRoot, opts) {
   const base = opts.approvedBase;
-  const qualified = "910de5b6e72991589b2e5c1baf800792d8495c59";
+  // Ledger inputs include files outside their module directories. Compare
+  // the entire recovered tree except this reader and the twelve QA and
+  // Quint outputs. Additional files, including new ledgers, count as changes.
+  const qualified = "5c36cc1a3ac6b51f21ce04bee3543faf98602618";
   return opts.approvedBaseValid === true && HEX40_RE.test(base) &&
     gitRun(repoRoot, ["merge-base", "--is-ancestor", qualified, base]).status === 0 &&
     gitRun(repoRoot, ["diff", "--quiet", qualified, base, "--",
-      "toolchain.lock", "libs", "vendor", "bin", "mars-next", "spec", "held_out_tests", "requirements.json", "*.mars"]).status === 0;
+      ".",
+      ":(exclude,literal)docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/block-biome.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/fault-suite.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/glb-59-audit.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/golden-parity.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/kernel-bypass.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/playtest-bot.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/verify-web-v3.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/visual-world-mutants.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/children/visual-world.json",
+      ":(exclude,literal)games/selunecraft/spec/receipts/selunecraftqa-latest.json",
+      ":(exclude,literal)receipts/quint-controls-v032.json",
+      ":(exclude,literal)docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
+    ]).status === 0;
 }
 
 function exactOdinSweep(ms) {
@@ -3305,7 +3322,16 @@ function validateManifestStructure(manifest, repoRoot, defects, opts = {}) {
       "manifest.tag_created"
     );
   }
-  const host = isOdinQualification(repoRoot, opts) ? "host=odin provisional" : "host=tyr provisional";
+  const odinBase = isOdinQualification(repoRoot, opts);
+  if (odinBase) {
+    const status = gitRun(repoRoot, ["--no-optional-locks", "status", "--porcelain=v1", "-uall"]);
+    if (gitRevParse(repoRoot, "HEAD") !== opts.approvedBase ||
+        status.status !== 0 || status.stdout !== "") {
+      addDefect(defects, "T17_ODIN_CHECKOUT_MISMATCH",
+        "Odin qualification requires a clean checkout at the approved commit", "manifest.base_integration_commit");
+    }
+  }
+  const host = odinBase ? "host=odin provisional" : "host=tyr provisional";
   if (manifest.provisional_host_label !== host) {
     addDefect(
       defects,
