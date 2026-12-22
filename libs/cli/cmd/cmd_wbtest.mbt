@@ -677,6 +677,40 @@ test "Gap #1: recorded Rename preserves LogicalDefId & BodyDigest across revisio
   }
   assert_true(after_rb2.contains("pub fn canonicalize_subject(input : String) -> String {\ninput.trim().to_owned()\n}"))
 
+  let previous_registry = load_logical_id_registry(tmp)
+  // Reuse the original spelling in a separate declaration. A sequence
+  // number must resolve against the selected revision, even on replay.
+  let extra = path_join(pkg_dir, "extra.mbt")
+  assert_true(write_file_str_atomic(extra, "///|\npub fn normalize_subject(s : String) -> String { s }\n") is Ok(_))
+  assert_true(git_run_ok(tmp, ["add", "."]) is Ok(_))
+  assert_true(git_run_ok(tmp, ["commit", "-q", "-m", "reuse original spelling"]) is Ok(_))
+  let rev4 = get_head_revision(tmp)
+  let snap4 = load_or_publish_snapshot(tmp, revision=Some(rev4)).unwrap()
+  let reused = jget_str_or(wb_find_json_def(snap4, "normalize_subject"), "logical_id", "")
+  assert_not_eq(reused, lid1)
+  let (first, _) = resolve_edit_fn(tmp, lid1, [], Some(tmp), Some(rev4)).unwrap()
+  let (second, _) = resolve_edit_fn(tmp, reused, [], Some(tmp), Some(rev4)).unwrap()
+  assert_eq(first.file_abs, path_join(pkg_dir, "auth.mbt"))
+  assert_eq(second.file_abs, extra)
+  assert_true(resolve_edit_fn(tmp, reused, [], Some(tmp), Some(rev1)) is Err(_))
+  for kind in ["ReplaceBody", "ChangeSignature"] {
+    let unknown = "def:packages/auth/fn/normalize_subject#999"
+    let op = jobj([("op", jstr(kind)), ("symbol", jstr(unknown)),
+      ("new_body", jstr("s")), ("new_signature", jstr("pub fn normalize_subject(s : String) -> String"))])
+    match apply_operation(tmp, op, repo=Some(tmp), target_revision=Some(rev4)) {
+      Err(msg) => assert_true(msg.contains(unknown))
+      Ok(_) => fail("unknown logical ID selected a declaration")
+    }
+  }
+  let read = jobj([("logical", jstr(jget_str_or(caller2, "logical_id", ""))), ("seen", jstr(caller_cl2))])
+  assert_eq(check_read_set_against_head(snap2, [read]).length(), 0)
+  let stale = check_read_set_against_head(snap3, [read])
+  assert_eq(stale.length(), 1)
+  assert_eq(jget_str_or(stale[0], "reason", ""), "closure_digest_changed")
+
+  // Restore the earlier registry before testing the separate revert scenario.
+  assert_true(save_logical_id_registry(tmp, previous_registry) is Ok(_))
+
   // Reverting the rename preserves the exact same LogicalDefId back on `normalize_subject`
   assert_true(
     apply_revert_renames_to_registry(tmp, "land:sha256:testrevert1", "rev:revert1", rev2)

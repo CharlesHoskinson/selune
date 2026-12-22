@@ -115,36 +115,27 @@ pub fn ensure_cells_hub_synced(
     Ok(s) => s.trim().to_owned()
     Err(e) => return Err("cells base rev resolve failed for \{base_rev}: \{e}")
   }
-  // Sync base_sha into hub.git refs/heads/main under `CELL_ROLE=queue`
-  // (enforced by `libs/cells`'s operator-owned reference-transaction hook).
+  // Initial creation is compare-and-swap. Proposal and replay may import
+  // arbitrary commits, but only landing may advance an existing main.
   let queue_env = moon_env_map()
   queue_env["CELL_ROLE"] = "queue"
-  let cur_main = match
-    exec_cmd(
-      ["git", "--git-dir=\{hub_git}", "rev-parse", "--verify", "refs/heads/main"],
-      env=queue_env,
-    ) {
-    Ok(r) if r.exit_code == 0 => r.stdout.trim().to_owned()
-    _ => ""
+  let main = "refs/heads/main"
+  let target = match exec_cmd(
+    ["git", "--git-dir=\{hub_git}", "show-ref", "--verify", "--quiet", main],
+    env=queue_env,
+  ) {
+    Ok(r) if r.exit_code == 0 => "refs/selune/bases/" + base_sha
+    Ok(r) if r.exit_code == 1 => main
+    _ => return Err("cannot inspect cells hub main")
   }
-  if cur_main != base_sha {
-    match
-      exec_cmd(
-        [
-          "git",
-          "-C",
-          repo,
-          "push",
-          "--force",
-          hub_git,
-          "\{base_sha}:refs/heads/main",
-        ],
-        env=queue_env,
-      ) {
-      Ok(r) if r.exit_code == 0 => ()
-      Ok(r) => return Err("cells hub sync push failed: \{r.stderr.trim().to_owned()}")
-      Err(e) => return Err("cells hub sync push exec failed: \{e}")
-    }
+  match exec_cmd(
+    ["git", "-C", repo, "push", "--no-follow-tags",
+     "--force-with-lease=\{target}:", hub_git, "\{base_sha}:\{target}"],
+    env=queue_env,
+  ) {
+    Ok(r) if r.exit_code == 0 => ()
+    Ok(r) => return Err("cells base import failed for \{base_sha}: \{r.stderr.trim().to_owned()}")
+    Err(e) => return Err("cells base import failed for \{base_sha}: \{e}")
   }
   Ok((hub_abs, base_sha))
 }

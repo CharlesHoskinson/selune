@@ -20,7 +20,7 @@ pub fn append_file_str(String, String) -> Result[Unit, String]
 
 pub fn apply_landed_renames_to_registry(String, String, String, Array[@json.Json], wt? : String?) -> Result[Array[PersistedRename], String]
 
-pub fn apply_operation(String, @json.Json, rename_transforms? : Array[(String, String, String)], repo? : String?, rename_applied? : @ref.Ref[Bool]?) -> Result[Array[String], String]
+pub fn apply_operation(String, @json.Json, rename_transforms? : Array[(String, String, String)], repo? : String?, rename_applied? : @ref.Ref[Bool]?, target_revision? : String?) -> Result[Array[String], String]
 
 pub fn apply_revert_renames_to_registry(String, String, String, String) -> Result[Array[PersistedRename], String]
 

@@ -719,12 +719,50 @@ fn apply_rename_via_moon_ide(
 
 ///|
 /// Apply one typed EditOp to worktree `wt`.
+fn resolve_edit_fn(
+  wt : String,
+  symbol : String,
+  transforms : Array[(String, String, String)],
+  repo : String?,
+  revision : String?,
+) -> Result[(FnLocation, Bool), String] {
+  if !symbol.has_prefix("def:") || !symbol.contains("#") {
+    return find_fn_with_rename_fallback(wt, symbol, transforms, repo~)
+  }
+  // A stable ID may still spell a name that now belongs to someone else.
+  let r = match repo {
+    Some(path) => path
+    None => return Err("missing repository for logical ID " + symbol)
+  }
+  let snap = match load_or_publish_snapshot(r, revision~) {
+    Ok(value) => value
+    Err(e) => return Err("cannot resolve " + symbol + ": " + e)
+  }
+  for d in jget_arr(snap, "definitions") {
+    if jget_str_or(d, "logical_id", "") == symbol {
+      let pkg = jget_str_or(d, "package", "")
+      let name = jget_str_or(d, "name", "")
+      if pkg.is_empty() || name.is_empty() || jget_str_or(d, "kind", "") != "fn" {
+        return Err("not a function at this revision: " + symbol)
+      }
+      let (_, _, old_name) = parse_symbol_ref(symbol)
+      return match find_fn_in_worktree(wt, "def:\{pkg}/fn/\{name}") {
+        Ok(loc) if loc.owner_pkg == pkg => Ok((loc, old_name != name))
+        _ => Err("cannot locate function for " + symbol)
+      }
+    }
+  }
+  Err("unknown logical ID at this revision: " + symbol)
+}
+
+///|
 pub fn apply_operation(
   wt : String,
   op : Json,
   rename_transforms? : Array[(String, String, String)] = [],
   repo? : String? = None,
   rename_applied? : Ref[Bool]? = None,
+  target_revision? : String? = None,
 ) -> Result[Array[String], String] {
   let kind = {
     let k1 = jget_str_or(op, "op", "")
@@ -786,7 +824,7 @@ pub fn apply_operation(
       return Err("ReplaceBody requires symbol and new_body")
     }
     let (loc, target_renamed) = match
-      find_fn_with_rename_fallback(wt, sym, rename_transforms, repo~) {
+      resolve_edit_fn(wt, sym, rename_transforms, repo, target_revision) {
       Ok(pair) => pair
       Err(e) => return Err(e)
     }
@@ -836,7 +874,7 @@ pub fn apply_operation(
       return Err("ChangeSignature requires symbol and new_signature")
     }
     let (loc, target_renamed) = match
-      find_fn_with_rename_fallback(wt, sym, rename_transforms, repo~) {
+      resolve_edit_fn(wt, sym, rename_transforms, repo, target_revision) {
       Ok(pair) => pair
       Err(e) => return Err(e)
     }
@@ -1402,7 +1440,7 @@ pub fn cmd_propose(
 
   let changed_raw : Array[String] = []
   for op in operations {
-    match apply_operation(wt, op, repo=Some(repo)) {
+    match apply_operation(wt, op, repo=Some(repo), target_revision=Some(base)) {
       Ok(cfs) =>
         for cf in cfs {
           changed_raw.push(cf)

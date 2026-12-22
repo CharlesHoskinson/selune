@@ -1819,6 +1819,21 @@ fn cmd_commit_with_hook(
   let operations = jget_arr(cand, "operations")
   let mut active_read_set_entries : Array[@edit.ReadEntry] = []
 
+  // Replay can translate an interface across a rename. It cannot replace
+  // a closure read with an interface read, even if another symbol changed.
+  for mismatch in mismatches {
+    if jget_str_or(mismatch, "seen", "").has_prefix("cl:sha256:") {
+      let lid = jget_str_or(mismatch, "logical", "")
+      return Ok(jobj([
+        ("status", jstr("conflict")),
+        ("candidate_id", jstr(cand_id)),
+        ("head", jstr(head_rev)),
+        ("mismatches", jarr(mismatches)),
+        ("reason", jstr("closure_digest_changed:" + lid)),
+      ]))
+    }
+  }
+
   // Fast-path stale read-set check (Gap 4 / Gap 5): reject stale body or interface reads
   // even when HEAD == cand_base!
   if head_rev == cand_base && !read_set_json.is_empty() && !mismatches.is_empty() {
@@ -2120,6 +2135,7 @@ fn cmd_commit_with_hook(
             rename_transforms=available_renames,
             repo=Some(repo),
             rename_applied=Some(rename_used),
+            target_revision=Some(head_rev),
           ) {
           Ok(cfs) =>
             for cf in cfs {
