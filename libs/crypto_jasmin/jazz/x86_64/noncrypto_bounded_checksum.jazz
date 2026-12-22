@@ -1,5 +1,5 @@
 // Silverfire v1.0.0 Non-Crypto Straight-Line Bounded Checksum Kernel (<= 200 lines)
-// Target: x86-64 (SysV AMD64 ABI), jasminc 2026.09.1, -stack-zero loopSCT
+// Target: x86-64 (SysV AMD64 ABI), jasminc 2026.09.0, -arch x86-64 -wall
 //
 // Functional contract (matches examples/silverfire-noncrypto/checksum.mbt and
 // proofs/jasmin/proofs/NonCrypto_bounded_checksum_spec.ec):
@@ -33,12 +33,12 @@ inline fn adler16_reduce_u64(reg u64 x) -> reg u64 {
 
   r = x;
 
-  _, cf1, _, _, _ = #CMP_64(x, ADLER16_MOD);
-  sub1 = x - ADLER16_MOD;
+  sub1 = x;
+  _, cf1, _, _, _, sub1 = #SUB_64(sub1, ADLER16_MOD);
   r = sub1 if !cf1;
 
-  _, cf2, _, _, _ = #CMP_64(x, ADLER16_MOD2);
-  sub2 = x - ADLER16_MOD2;
+  sub2 = x;
+  _, cf2, _, _, _, sub2 = #SUB_64(sub2, ADLER16_MOD2);
   r = sub2 if !cf2;
 
   return r;
@@ -93,21 +93,26 @@ export fn sfj_noncrypto_adler16_block4(
   reg u64 bufp
 ) -> reg u64 {
   reg u64 msf s1 s2 b0 b1 b2 b3 packed;
+  reg u8 next_byte;
 
   msf = #init_msf();
   outp = #protect(outp, msf);
   bufp = #protect(bufp, msf);
 
-  b0 = (64u) (u8) [bufp + 0];
+  next_byte = [:u8 bufp + 0];
+  b0 = (64u) next_byte;
   s1, s2 = adler16_step_u64(s1_in, s2_in, b0);
 
-  b1 = (64u) (u8) [bufp + 1];
+  next_byte = [:u8 bufp + 1];
+  b1 = (64u) next_byte;
   s1, s2 = adler16_step_u64(s1, s2, b1);
 
-  b2 = (64u) (u8) [bufp + 2];
+  next_byte = [:u8 bufp + 2];
+  b2 = (64u) next_byte;
   s1, s2 = adler16_step_u64(s1, s2, b2);
 
-  b3 = (64u) (u8) [bufp + 3];
+  next_byte = [:u8 bufp + 3];
+  b3 = (64u) next_byte;
   s1, s2 = adler16_step_u64(s1, s2, b3);
 
   [outp + 0] = s1;
