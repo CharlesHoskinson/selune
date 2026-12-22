@@ -518,6 +518,17 @@ test "Gap V2-1 / O2: agentic propose --cell-hub + validate + commit routes throu
   // And the repo working tree now carries the landed edit!
   let landed_src = read_file_str(path_join(tmp, "main.mbt")).unwrap()
   assert_true(landed_src.contains("x + 2"))
+  // Import both the earlier and current project revisions after landing.
+  // Neither may replace the hub's merge commit, including on repeated import.
+  let hub = path_join(hub_dir, "hub.git")
+  let before = git_run_ok(hub, ["rev-parse", "refs/heads/main"]).unwrap()
+  for rev in [base_rev, get_head_revision(tmp), base_rev] {
+    let (_, imported) = ensure_cells_hub_synced(tmp, hub_dir, rev).unwrap()
+    assert_eq(git_run_ok(hub, ["rev-parse", "refs/heads/main"]).unwrap(), before)
+    assert_eq(git_run_ok(hub, ["rev-parse", "--verify", imported + "^{commit}"]).unwrap().trim().to_owned(), imported)
+  }
+  assert_true(ensure_cells_hub_synced(tmp, hub_dir, "missing-base") is Err(_))
+  assert_eq(git_run_ok(hub, ["rev-parse", "refs/heads/main"]).unwrap(), before)
   // And M1 trace file proves `worktree:<cid>` bracket ran on the real CLI commit path!
   let cq_traces = read_file_str(path_join(tmp, ".agentic/traces/commit_queue.jsonl")).unwrap()
   assert_true(cq_traces.contains("resource=worktree:" + cid))
