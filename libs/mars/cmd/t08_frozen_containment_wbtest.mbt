@@ -9,7 +9,7 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
     None => fail("cannot create temp dir")
   }
   let base_lock_path = "../../toolchain.lock"
-  let base_lock_toml = @fs.read_file_to_string(base_lock_path) catch {
+  let source_lock = @fs.read_file_to_string(base_lock_path) catch {
     _ => {
       host_rm_rf(tmp)
       fail("cannot read base toolchain.lock")
@@ -23,8 +23,12 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   }
   let host_arch = t08_detect_host_arch()
   let pin_key = "moon_binary_sha256_" + host_arch
+  // Build the missing, valid and wrong pin cases from the same scratch input.
+  let base_lock_toml = split_lines_lf(source_lock).filter(line =>
+    !line.trim().to_owned().has_prefix(pin_key + " =")
+  ).join("\n")
   let pinned_lock_path = tmp + "/pinned_toolchain.lock"
-  let pinned_toml = base_lock_toml.replace(
+  let pinned_toml = "# T08 external fixture\n" + base_lock_toml.replace(
     old="[moonbit]\n",
     new="[moonbit]\n" + pin_key + " = \"" + real_moon_sha + "\"\n",
   )
@@ -55,14 +59,6 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
       fail("cannot resolve git tree OID: " + e)
     }
   }
-
-  // W2-10 Negative control A: unpinned tracked toolchain.lock on real repo -> REJECTED before running moon!
-  let (rc_unpin, out_unpin) = exec_mars_inproc([
-    "mars1", "frozen-build", "--package", "../silverfire_mt", "--toolchain-lock",
-    base_lock_path, "--format", "json",
-  ])
-  assert_true(rc_unpin != 0)
-  assert_true(out_unpin.contains("W2-10"))
 
   // SF90-07 r3 Negative control A2: external pinned --toolchain-lock against unmodified real repo -> MUST EXIT 1!
   let (rc_ext_fb, out_ext_fb) = exec_mars_inproc([
@@ -190,10 +186,6 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
     host_rm_rf(tmp)
     fail("tar extract bad_pin_repo failed")
   }
-  // Initialize bad_pin_repo with committed mismatched moon pin
-  @fs.write_string_to_file(bad_pin_repo + "/toolchain.lock", bad_pin_toml) catch {
-    _ => fail("write bad_pin_repo toolchain.lock failed")
-  }
   ignore(run_capture(["git", "init", "-q"], bad_pin_repo, []))
   ignore(run_capture(["git", "config", "user.name", "Test"], bad_pin_repo, []))
   ignore(
@@ -201,6 +193,27 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
       ["git", "config", "user.email", "test@example.com"], bad_pin_repo, [],
     ),
   )
+  // W2-10 requires a tracked lock with no pin for this host.
+  let scratch_lock = bad_pin_repo + "/toolchain.lock"
+  @fs.write_string_to_file(scratch_lock, base_lock_toml) catch {
+    _ => fail("write missing-pin lock failed")
+  }
+  assert_eq(run_capture(["git", "add", "-A"], bad_pin_repo, []).0, 0)
+  assert_eq(
+    run_capture(["git", "commit", "-q", "-m", "missing pin"], bad_pin_repo, []).0,
+    0,
+  )
+  let (rc_unpin, out_unpin) = exec_mars_inproc([
+    "mars1", "frozen-build", "--package", bad_pin_repo + "/libs/silverfire_mt", "--toolchain-lock",
+    scratch_lock, "--format", "json",
+  ])
+  assert_true(rc_unpin != 0)
+  assert_true(out_unpin.contains("W2-10"))
+
+  // Initialize bad_pin_repo with committed mismatched moon pin
+  @fs.write_string_to_file(bad_pin_repo + "/toolchain.lock", bad_pin_toml) catch {
+    _ => fail("write bad_pin_repo toolchain.lock failed")
+  }
   ignore(run_capture(["git", "add", "-A"], bad_pin_repo, []))
   ignore(run_capture(["git", "commit", "-q", "-m", "bad pin"], bad_pin_repo, []))
 
@@ -460,7 +473,7 @@ test "T08 CLI (Q14-12..Q14-15, W2-10): pinned moon build --frozen on silverfire_
   assert_true(v_wo_out.contains("missing-required-build-target"))
   assert_true(v_wo_out.contains("js_export"))
   // Note: pinned_repo positive above is FIXTURE evidence on an isolated scratch Git repo tracking its own pinned toolchain.lock in HEAD;
-  // the real frozen repo toolchain.lock lacks moon_binary_sha256_<arch> and rejects both unpinned and external-lock attempts in Negative controls A/A2/A3 above.
+  // A uses a committed missing-pin fixture. A2 and A3 check external bytes against the real tree.
 
   // 6. Negative control Q14-12: tamper receipt JSON bytes -> MUST FAIL closed
   let raw_mt = @fs.read_file_to_string(mt_rcpt) catch { _ => "" }
