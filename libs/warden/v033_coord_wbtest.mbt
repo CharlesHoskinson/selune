@@ -123,7 +123,10 @@ test "WD-COORD positive controls: disabled run and valid armed gameplan pass wit
 
   // 2. Clean armed plan passes with 0 findings
   let clean = make_clean_coord_plan()
-  let res = check_coordinator_gameplan(snap_from_coord_plan(clean, 1100L))
+  let snap = snap_from_coord_plan(clean, 1100L)
+  let v2 = @coord.GameplanV2::from_v1(clean)
+  assert_eq(check_coordinator_gameplan({ ..snap, plan_content: v2.to_json() }).length(), 0)
+  let res = check_coordinator_gameplan(snap)
   assert_eq(res.length(), 0)
 }
 

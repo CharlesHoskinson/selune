@@ -235,6 +235,14 @@ fn j_req_str_arr(
 ///|
 /// Strict typed parser for `gameplan.json` (`selune-coordinator-gameplan/1`).
 pub fn parse_gameplan_json(raw : String) -> Result[Gameplan, String] {
+  match parse_gameplan_root(raw) {
+    Ok(root) => parse_gameplan_object(root)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn parse_gameplan_root(raw : String) -> Result[Map[String, Json], String] {
   if raw.length() > 65536 {
     return Err("gameplan exceeds 65536 UTF-16 code units")
   }
@@ -245,10 +253,15 @@ pub fn parse_gameplan_json(raw : String) -> Result[Gameplan, String] {
   ) catch {
     err => return Err("invalid JSON: " + err.to_string())
   }
-  let root = match parsed {
-    Object(m) => m
-    _ => return Err("root must be JSON object")
+  match parsed {
+    Object(m) => Ok(m)
+    _ => Err("root must be JSON object")
   }
+}
+
+///|
+/// Decodes the fields of a `selune-coordinator-gameplan/1` object.
+fn parse_gameplan_object(root : Map[String, Json]) -> Result[Gameplan, String] {
   if root.length() != 11 {
     return Err("missing or unknown gameplan fields")
   }

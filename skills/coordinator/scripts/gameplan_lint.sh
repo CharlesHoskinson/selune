@@ -191,7 +191,7 @@ if [[ -e "$twin" || -L "$twin" || $# -ge 2 || "$pin" != none ]]; then
   digest=$(printf '%s' "$raw" | sha256sum)
   [[ $pin =~ ^[0-9a-f]{64}$ && ${digest%% *} == "$pin" && $(sha256sum < "$twin") == "$digest" ]] ||
     fail 'JSON companion SHA-256 does not match'
-  jq -e 'type=="object" and .schema=="selune-coordinator-gameplan/1" and
+  jq -e 'type=="object" and (.schema=="selune-coordinator-gameplan/1" or .schema=="selune-coordinator-gameplan/2") and
     (.cells|type=="array") and (.tasks|type=="array") and (.frozen_paths|type=="array")' <<< "$raw" >/dev/null ||
     fail 'invalid JSON companion shape'
   machine_rows=$(jq -er '.cells[] | [.id,.role,.memory_cap_mb] | @tsv' <<< "$raw") || fail 'invalid JSON roster'
@@ -298,13 +298,15 @@ if [[ -e "$twin" || -L "$twin" || $# -ge 2 || "$pin" != none ]]; then
       [[ "$help" == *coordinator* && "$help" == *lint* ]] || fail 'unexpected Selune coordinator help output'
       "$selune" coordinator lint --json "$raw" || fail 'native coordinator rejected the JSON companion'
     elif [[ "$help" == *"Unknown command: coordinator"* || "$help" == *"unknown command: coordinator"* || "$help" == *"unknown command 'coordinator'"* || "$help" == *"Unknown subcommand: coordinator"* || "$help" == *"unknown subcommand: coordinator"* ]]; then
+      if jq -e '.schema=="selune-coordinator-gameplan/2"' <<< "$raw" >/dev/null; then fail 'function reservations require native coordinator lint'; fi
       printf 'GAMEPLAN_LINT=STATIC_ONLY native coordinator is absent\n'
     else
       printf '%s\n' "$help" >&2
       fail 'Selune coordinator could not start'
     fi
   else
-    printf 'GAMEPLAN_LINT=STATIC_ONLY native coordinator is absent\n'
+    if jq -e '.schema=="selune-coordinator-gameplan/2"' <<< "$raw" >/dev/null; then fail 'function reservations require native coordinator lint'; fi
+      printf 'GAMEPLAN_LINT=STATIC_ONLY native coordinator is absent\n'
   fi
 else
   printf 'GAMEPLAN_LINT=STATIC_ONLY JSON companion is absent\n'

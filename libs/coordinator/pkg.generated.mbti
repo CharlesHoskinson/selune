@@ -9,6 +9,8 @@ import {
 // Values
 pub const GAMEPLAN_SCHEMA : String = "selune-coordinator-gameplan/1"
 
+pub const GAMEPLAN_SCHEMA_V2 : String = "selune-coordinator-gameplan/2"
+
 pub const HANG_CUTOFF_SEC : Int32 = 1800
 
 pub const HANG_CUTOFF_SEC_I64 : Int64 = 1800
@@ -53,6 +55,8 @@ pub fn cell_state_pair_allowed(CellState, RuntimeCellState) -> Bool
 
 pub fn check_disjoint_ownership(Gameplan) -> Array[CoordFinding]
 
+pub fn check_function_reservations(GameplanV2) -> Array[CoordFinding]
+
 pub fn check_task_dag(Gameplan) -> (Array[String], Array[CoordFinding])
 
 pub fn close_unified_cell(UnifiedCell, AuditApproval, ReplayOutcome) -> Result[UnifiedCell, String]
@@ -92,6 +96,8 @@ pub fn evaluate_candidate_with_retry_cap(String, Array[@agentic_evidence.Evidenc
 pub fn evaluate_coordinator_warden(Gameplan, Int32) -> AuditReport
 
 pub fn evaluate_coordinator_warden_i64(Gameplan, Int64) -> AuditReport
+
+pub fn evaluate_gameplan_v2(GameplanV2, Int64) -> AuditReport
 
 pub fn evaluate_hill_climb_candidate(PipelineStage, HillClimbCandidate, HillClimbCandidate, Array[(String, String)]) -> HillClimbAdmissibility
 
@@ -147,6 +153,8 @@ pub fn lint_gameplan_live_arming_with_resolver(String, String, String, &RepoTree
 
 pub fn lint_gameplan_plan_only_json(String) -> Array[CoordFinding]
 
+pub fn lint_gameplan_v2(GameplanV2) -> Array[CoordFinding]
+
 pub fn lint_gameplan_with_tick0_json(String, String, String, String, clock_now_s? : Int64) -> Array[CoordFinding]
 
 pub fn lint_json_time_fields_int64(String) -> Array[CoordFinding]
@@ -163,9 +171,13 @@ pub fn obligation_row_is_satisfied(PipelineObligationNode, @agentic_evidence.Evi
 
 pub fn open_pipeline_run(run_id~ : String, issuer~ : @agentic_evidence.ReceiptIssuer, registry~ : @agentic_evidence.IssuerRegistry, tree~ : String, dirty_count~ : Int32, toolchain_digest~ : String, checker_digest~ : String, target~ : String, claim~ : String, budget~ : String, min_requirements_sha256~ : String, limits~ : @agentic_evidence.ReceiptLimits, provenance~ : @agentic_evidence.ReceiptProvenance, used_backends? : Array[String]) -> Result[(PipelineRunState, @agentic_evidence.ReceiptV2), String]
 
+pub fn parse_any_gameplan_json(String) -> Result[AnyGameplan, String]
+
 pub fn parse_check_definition_json(String) -> Result[CheckDefinition, String]
 
 pub fn parse_gameplan_json(String) -> Result[Gameplan, String]
+
+pub fn parse_gameplan_v2_json(String) -> Result[GameplanV2, String]
 
 pub fn parse_i64_epoch_str(String) -> Result[Int64, String]
 
@@ -259,6 +271,8 @@ pub fn schedule_backfill(Gameplan, now_s? : Int32) -> (Gameplan, Array[BackfillD
 
 pub fn schedule_backfill_i64(Gameplan, now_s? : Int64) -> (Gameplan, Array[BackfillDecision])
 
+pub fn schedule_backfill_v2(GameplanV2, now_s? : Int64) -> BackfillV2
+
 pub fn select_abba_candidate(PipelineRunState, AbbaBenchmarkSession, BenchmarkNoiseFloor) -> Result[AbbaSelectorDecision, String]
 
 pub fn severity_from_tag(String) -> FindingSeverity?
@@ -339,6 +353,14 @@ pub(all) struct AbbaSelectorDecision {
   reject_reason : String
 }
 
+pub(all) enum AnyGameplan {
+  V1(Gameplan)
+  V2(GameplanV2)
+}
+pub fn AnyGameplan::audit(Self, Int64) -> AuditReport
+pub fn AnyGameplan::lint(Self) -> Array[CoordFinding]
+pub fn AnyGameplan::plan(Self) -> Gameplan
+
 #derive(Eq, @debug.Debug)
 pub(all) enum AuditApproval {
   Pending
@@ -371,6 +393,15 @@ pub(all) struct BackfillDecision {
   wave : Int32
 }
 pub fn BackfillDecision::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackfillV2 {
+  next : GameplanV2
+  decisions : Array[BackfillDecision]
+  waiting : Array[FunctionWait]
+  path_fallbacks : Array[PathFallback]
+}
+pub fn BackfillV2::to_json(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BenchmarkConfig {
@@ -591,6 +622,48 @@ pub(all) struct ForeignContractDischarge {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FunctionDeclaration {
+  task_id : String
+  revision : String
+  complete : Bool
+  body_only : Bool
+  reads : Array[FunctionRef]
+  edits : Array[FunctionRef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FunctionRef {
+  logical_id : String
+  file : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FunctionReservation {
+  cell_id : String
+  task_id : String
+  reads : Array[FunctionRef]
+  edits : Array[FunctionRef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FunctionReservations {
+  host_enforced : Bool
+  revision : String
+  declarations : Array[FunctionDeclaration]
+  grants : Array[FunctionReservation]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FunctionWait {
+  task_id : String
+  function : FunctionRef
+  requested : String
+  held : String
+  holder_cell : String
+  holder_task : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Gameplan {
   schema : String
   run_id : String
@@ -605,6 +678,14 @@ pub(all) struct Gameplan {
   tasks : Array[TaskRecord]
 }
 pub fn Gameplan::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GameplanV2 {
+  plan : Gameplan
+  functions : FunctionReservations
+}
+pub fn GameplanV2::from_v1(Gameplan) -> Self
+pub fn GameplanV2::to_json(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HillClimbAdmissibility {
@@ -671,6 +752,12 @@ pub fn LintMode::to_tag(Self) -> String
 pub(all) struct MergeHoldDecision {
   allowed : Bool
   holding_finding_ids : Array[String]
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PathFallback {
+  task_id : String
   reason : String
 }
 

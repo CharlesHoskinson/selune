@@ -154,19 +154,8 @@ fn has_dispatchable_work(gp : Gameplan) -> Bool {
 }
 
 ///|
-/// Proposes deterministic assignments using `Int64` epoch seconds (`Q08-25`).
-/// The caller applies them through the live cell manager.
-pub fn schedule_backfill_i64(
-  gp : Gameplan,
-  now_s? : Int64,
-) -> (Gameplan, Array[BackfillDecision]) {
-  let now = now_s.unwrap_or(gp.last_heartbeat_s)
-  let audit = evaluate_coordinator_warden_i64(gp, now)
-  if audit.findings
-    .iter()
-    .any(fn(f) { f.code != "WD-COORD-001" && f.severity != Info }) {
-    return (gp, [])
-  }
+/// Indices of ready tasks in dispatch order: priority, then wave, then id.
+fn ready_task_order(gp : Gameplan) -> Array[Int32] {
   let done = build_done_task_set(gp)
   let candidates : Array[Int32] = []
   for i in 0..<gp.tasks.length() {
@@ -185,6 +174,12 @@ pub fn schedule_backfill_i64(
       ta.id.compare(tb.id)
     }
   })
+  candidates
+}
+
+///|
+/// Indices of idle workers in id order.
+fn idle_worker_order(gp : Gameplan) -> Array[Int32] {
   let workers : Array[Int32] = []
   for i in 0..<gp.cells.length() {
     if gp.cells[i].role == Worker && gp.cells[i].state == Idle {
@@ -192,6 +187,25 @@ pub fn schedule_backfill_i64(
     }
   }
   workers.sort_by(fn(a, b) { gp.cells[a].id.compare(gp.cells[b].id) })
+  workers
+}
+
+///|
+/// Proposes deterministic assignments using `Int64` epoch seconds (`Q08-25`).
+/// The caller applies them through the live cell manager.
+pub fn schedule_backfill_i64(
+  gp : Gameplan,
+  now_s? : Int64,
+) -> (Gameplan, Array[BackfillDecision]) {
+  let now = now_s.unwrap_or(gp.last_heartbeat_s)
+  let audit = evaluate_coordinator_warden_i64(gp, now)
+  if audit.findings
+    .iter()
+    .any(fn(f) { f.code != "WD-COORD-001" && f.severity != Info }) {
+    return (gp, [])
+  }
+  let candidates = ready_task_order(gp)
+  let workers = idle_worker_order(gp)
   let cells = gp.cells.copy()
   let tasks = gp.tasks.copy()
   let decisions : Array[BackfillDecision] = []

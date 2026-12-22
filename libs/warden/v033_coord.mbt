@@ -77,8 +77,8 @@ fn coord_finding_remediation(code : String) -> String {
   }
 }
 
-///| Evaluate an active coordinator run snapshot via `@coord.parse_gameplan_json`
-/// and `@coord.evaluate_coordinator_warden(plan, now_s)`.
+///| Evaluate an active coordinator run snapshot via `@coord.parse_any_gameplan_json`
+/// and `plan.audit(now_s)`.
 /// Emits zero findings when `snap.enabled` is false so standard non-coordinator
 /// repository ticks incur zero false positives.
 pub fn check_coordinator_gameplan(
@@ -122,7 +122,7 @@ pub fn check_coordinator_gameplan(
     })
     return findings
   }
-  match @coord.parse_gameplan_json(snap.plan_content) {
+  match @coord.parse_any_gameplan_json(snap.plan_content) {
     Err(err) => {
       findings.push({
         id: "WD-COORD-003",
@@ -135,14 +135,14 @@ pub fn check_coordinator_gameplan(
       findings
     }
     Ok(plan) => {
-      let report = @coord.evaluate_coordinator_warden(plan, snap.now_s.to_int())
+      let report = plan.audit(snap.now_s)
       for cf in report.findings {
         findings.push({
           id: cf.code,
           category: "coordinator",
           severity: map_coord_severity(cf.severity),
           title: coord_finding_title(cf.code),
-          evidence: label + " (" + plan.run_id + "): " + cf.message,
+          evidence: label + " (" + plan.plan().run_id + "): " + cf.message,
           remediation: coord_finding_remediation(cf.code),
         })
       }

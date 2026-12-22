@@ -228,7 +228,19 @@ pub fn evaluate_coordinator_warden_i64(
   gp : Gameplan,
   now_s : Int64,
 ) -> AuditReport {
-  let findings = lint_gameplan(gp)
+  finish_audit(gp, now_s, lint_gameplan(gp), () => has_dispatchable_work(gp))
+}
+
+///|
+/// Adds the runtime checks to `findings` and builds the report. The caller
+/// supplies the structural findings and the test for dispatchable work, so
+/// both gameplan schemas share one evaluator.
+fn finish_audit(
+  gp : Gameplan,
+  now_s : Int64,
+  findings : Array[CoordFinding],
+  dispatchable : () -> Bool,
+) -> AuditReport {
   let mut active_workers = 0
   let mut idle_workers = 0
   let mut lost_workers = 0
@@ -245,7 +257,7 @@ pub fn evaluate_coordinator_warden_i64(
 
   let queued = count_unblocked_queued(gp)
   let unfinished = gp.tasks.iter().any(fn(task) { task.status != Done })
-  if idle_workers > MAX_IDLE_WORKERS_WITH_BACKLOG && has_dispatchable_work(gp) {
+  if idle_workers > MAX_IDLE_WORKERS_WITH_BACKLOG && dispatchable() {
     findings.push(
       coord_finding(
         "WD-COORD-001",

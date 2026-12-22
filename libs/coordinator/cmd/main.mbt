@@ -222,7 +222,7 @@ fn dispatch_cli_with_providers(
       if !time_findings.is_empty() {
         return render_lint_result(@coord.PlanOnly, false, None, time_findings)
       }
-      let gp = match @coord.parse_gameplan_json(raw_json) {
+      let gp = match @coord.parse_any_gameplan_json(raw_json) {
         Ok(g) => g
         Err(e) => return cli_error(e)
       }
@@ -230,7 +230,7 @@ fn dispatch_cli_with_providers(
         @coord.PlanOnly,
         false,
         None,
-        @coord.lint_gameplan(gp),
+        gp.lint(),
       )
     }
 
@@ -274,7 +274,7 @@ fn dispatch_cli_with_providers(
     if !time_findings.is_empty() {
       return render_lint_result(@coord.LiveArming, false, None, time_findings)
     }
-    let gp = match @coord.parse_gameplan_json(raw_json) {
+    let gp = match @coord.parse_any_gameplan_json(raw_json) {
       Ok(g) => g
       Err(e) => return cli_error(e)
     }
@@ -296,7 +296,7 @@ fn dispatch_cli_with_providers(
           ],
         )
     }
-    if gp.warden_armed_tick0 {
+    if gp.plan().warden_armed_tick0 {
       match (tick0_receipt_json, tick0_report_json) {
         (Some(rcpt), Some(rep)) => {
           let (resolved_tree, findings) = @coord.lint_gameplan_live_arming_with_resolver(
@@ -361,11 +361,11 @@ fn dispatch_cli_with_providers(
           @coord.LiveArming,
           false,
           None,
-          @coord.lint_gameplan(gp),
+          gp.lint(),
         )
     }
   }
-  let gp = match @coord.parse_gameplan_json(raw_json) {
+  let gp = match @coord.parse_any_gameplan_json(raw_json) {
     Ok(g) => g
     Err(e) => return cli_error(e)
   }
@@ -378,14 +378,19 @@ fn dispatch_cli_with_providers(
           return cli_error("authoritative coordinator clock unavailable: " + e)
       }
   }
-  let rep = @coord.evaluate_coordinator_warden_i64(gp, now)
+  let rep = gp.audit(now)
   if sub == "backfill" {
     if rep.findings
       .iter()
       .any(fn(f) { f.code != "WD-COORD-001" && f.severity != @coord.Info }) {
       return (1, rep.to_json())
     }
-    let (next_gp, decisions) = @coord.schedule_backfill_i64(gp, now_s=now)
+    let plan = match gp {
+      @coord.V2(v2) =>
+        return (0, @coord.schedule_backfill_v2(v2, now_s=now).to_json())
+      @coord.V1(plan) => plan
+    }
+    let (next_gp, decisions) = @coord.schedule_backfill_i64(plan, now_s=now)
     let buf = StringBuilder()
     buf.write_string("{\"dispatched_count\":")
     buf.write_string(decisions.length().to_string())

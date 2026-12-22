@@ -1114,14 +1114,14 @@ pub fn lint_gameplan_plan_only_json(raw_plan_json : String) -> Array[CoordFindin
   for tf in lint_json_time_fields_int64(raw_plan_json) {
     findings.push(tf)
   }
-  let gp = match parse_gameplan_json(raw_plan_json) {
+  let any_plan = match parse_any_gameplan_json(raw_plan_json) {
     Ok(g) => g
     Err(e) => {
       findings.push(coord_finding("WD-COORD-005", Critical, e))
       return findings
     }
   }
-  for f in lint_gameplan(gp) {
+  for f in any_plan.lint() {
     findings.push(f)
   }
   findings
@@ -1142,14 +1142,15 @@ fn lint_gameplan_with_tick0_internal(
   for tf in lint_json_time_fields_int64(raw_plan_json) {
     findings.push(tf)
   }
-  let gp = match parse_gameplan_json(raw_plan_json) {
+  let any_plan = match parse_any_gameplan_json(raw_plan_json) {
     Ok(g) => g
     Err(e) => {
       findings.push(coord_finding("WD-COORD-005", Critical, e))
       return findings
     }
   }
-  for f in lint_gameplan(gp) {
+  let gp = any_plan.plan()
+  for f in any_plan.lint() {
     findings.push(f)
   }
   match
