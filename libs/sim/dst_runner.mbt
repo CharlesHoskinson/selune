@@ -212,6 +212,7 @@ pub(all) struct DstCampaignSummary {
 }
 
 ///|
+#derive(Debug)
 priv enum SimOp {
   OpPropose(Int)
   OpLease(Int)
@@ -416,7 +417,7 @@ fn inject_mutant_accept_stale_read_set(
 
 ///|
 fn ensure_candidate_leases(
-  queue : @q.CommitQueue,
+  queue : TracedQueue,
   env : SimEnv,
   cand_id : String,
   cov : DstCoverageCounters,
@@ -429,7 +430,7 @@ fn ensure_candidate_leases(
     return true
   }
   let now = (env.clock.now_ms)()
-  if queue.leases.holds_all(cand_id, cand.needs_leases, now) {
+  if queue.raw.leases.holds_all(cand_id, cand.needs_leases, now) {
     return true
   }
   for res in cand.needs_leases {
@@ -439,7 +440,7 @@ fn ensure_candidate_leases(
         cov.lease_conflicts = cov.lease_conflicts + 1L
         // Expire any stale/competing short hotspot lease once arrivals have stopped
         (env.clock.advance_ms)(5001L)
-        let reaped = queue.leases.reap_expired((env.clock.now_ms)())
+        let reaped = queue.raw.leases.reap_expired((env.clock.now_ms)())
         if !reaped.is_empty() {
           env.stats.lease_expiries = env.stats.lease_expiries + reaped.length()
         }
@@ -469,6 +470,34 @@ fn has_active_candidates(
 }
 
 ///|
+fn note_not_proposed(
+  rec : StepRecorder,
+  key : String,
+  cand : @q.CandidateState?,
+) -> Unit {
+  rec.note(() => {
+    match cand {
+      Some(c) => "skipped: \{key} is \{@debug.to_string(c.status)}, not Proposed"
+      None => "skipped: \{key} does not exist"
+    }
+  })
+}
+
+///|
+fn note_no_prefix(rec : StepRecorder, k : Int, queue : TracedQueue) -> Unit {
+  rec.note(() => {
+    "skipped: no prefix of \{k} in a queue of \{queue.raw.queue.length()}"
+  })
+}
+
+///|
+fn note_injected(rec : StepRecorder, injected : Bool) -> Unit {
+  if injected {
+    rec.note(() => "test fault injected")
+  }
+}
+
+///|
 /// Execute one single-threaded deterministic schedule for the EXACT `schedule_seed`
 /// directly against the REAL `CommitQueue` + `SimEnv` (`ValidationServices`),
 /// without re-mixing `schedule_seed`.
@@ -479,6 +508,26 @@ pub fn run_one_dst_schedule(
   check_liveness? : Bool = true,
   max_quiescence_steps? : Int = 64,
 ) -> DstScheduleResult {
+  run_dst_schedule(
+    schedule_seed,
+    faults,
+    mutant,
+    check_liveness,
+    max_quiescence_steps,
+    StepRecorder::new(false, 0),
+  )
+}
+
+///|
+/// The schedule itself. `rec` observes the run and does not change it.
+fn run_dst_schedule(
+  schedule_seed : UInt64,
+  faults : FaultConfig,
+  mutant : DstMutant,
+  check_liveness : Bool,
+  max_quiescence_steps : Int,
+  rec : StepRecorder,
+) -> DstScheduleResult {
   let tc = "tc:sha256:dst-m4"
   let init_digests : Map[String, String] = {
     "def:1": "if:sha256:def1:v1",
@@ -486,10 +535,13 @@ pub fn run_one_dst_schedule(
   }
   let env = SimEnv::new(schedule_seed, "rev:0", init_digests, tc, faults)
   let cache = @q.InMemoryEvidenceCache::new()
-  let queue = @q.CommitQueue::new_quint_domain(
-    env.services,
-    toolchain_digest=tc,
-    cache=cache.as_adapter(),
+  let queue = TracedQueue::new(
+    @q.CommitQueue::new_quint_domain(
+      rec.watch_services(env.services),
+      toolchain_digest=tc,
+      cache=rec.watch_cache(cache.as_adapter()),
+    ),
+    rec,
   )
   let rng = env.rng
   let sched : SimScheduler[SimOp] = SimScheduler::new()
@@ -610,11 +662,14 @@ pub fn run_one_dst_schedule(
   let mut first_detail = ""
 
   while !sched.is_empty() {
-    let op = match sched.next_event(rng, faults.reorder_bps, env.stats) {
+    let pending = if rec.active { sched.ready.copy() } else { [] }
+    let (index, op) = match
+      sched.next_indexed_event(rng, faults.reorder_bps, env.stats) {
       Some(o) => o
       None => break
     }
     steps = steps + 1L
+    rec.begin("schedule", pending, index, () => @debug.to_string(op))
     match op {
       OpPropose(cid) => {
         let shape = 1 + rng.next_int(4)
@@ -671,7 +726,7 @@ pub fn run_one_dst_schedule(
             }
             ignore(queue.validate_candidate(key))
           }
-          _ => ()
+          other => note_not_proposed(rec, key, other)
         }
       }
       OpStaleAttack(cid) => {
@@ -711,13 +766,13 @@ pub fn run_one_dst_schedule(
               }
             }
           }
-          _ => ()
+          other => note_not_proposed(rec, key, other)
         }
       }
       OpEnqueue(cid) => {
         ignore(queue.step_quint(StepEnqueue(cid)))
         if mutant == AcceptStaleReadSet {
-          ignore(inject_mutant_accept_stale_read_set(queue, cand_keys))
+          note_injected(rec, inject_mutant_accept_stale_read_set(queue.raw, cand_keys))
         }
       }
       OpReplay(cid) => {
@@ -726,24 +781,30 @@ pub fn run_one_dst_schedule(
       }
       OpSpecEval(k) =>
         // Real whole-program check goes through SimEnv.services.compiler (injects "Passes Alone, Fails Together" & crashes!)
-        if k >= 1 && k <= queue.queue.length() {
+        if k >= 1 && k <= queue.raw.queue.length() {
           ignore(queue.eval_spec_batch(k))
+        } else {
+          note_no_prefix(rec, k, queue)
         }
       OpPublish(k) => {
-        if k >= 1 && k <= queue.queue.length() {
+        if k >= 1 && k <= queue.raw.queue.length() {
           ignore(queue.publish_batch(k))
+        } else {
+          note_no_prefix(rec, k, queue)
         }
         match mutant {
           AllowCancelledPublish =>
-            ignore(inject_mutant_allow_cancelled_publish(queue))
+            note_injected(rec, inject_mutant_allow_cancelled_publish(queue.raw))
           AcceptStaleReadSet =>
-            ignore(inject_mutant_accept_stale_read_set(queue, cand_keys))
+            note_injected(rec, inject_mutant_accept_stale_read_set(queue.raw, cand_keys))
           Clean => ()
         }
       }
       OpBisect(k) =>
-        if k >= 1 && k <= queue.queue.length() {
+        if k >= 1 && k <= queue.raw.queue.length() {
           ignore(queue.bisect_batch(k))
+        } else {
+          note_no_prefix(rec, k, queue)
         }
       OpCancel(cid) =>
         if rng.chance_bps(faults.cancel_bps * 5) {
@@ -755,26 +816,34 @@ pub fn run_one_dst_schedule(
             Ok(_) => env.stats.cancellations = env.stats.cancellations + 1
             Err(_) => ()
           }
+        } else {
+          rec.note(() => "skipped: the seed did not select this cancellation")
         }
       OpClockJump =>
         if rng.chance_bps(faults.lease_expire_bps * 5) {
           (env.clock.advance_ms)(600L)
-          let reaped = queue.leases.reap_expired((env.clock.now_ms)())
+          let reaped = queue.raw.leases.reap_expired((env.clock.now_ms)())
           if !reaped.is_empty() {
             env.stats.lease_expiries = env.stats.lease_expiries +
               reaped.length()
           }
+          rec.note(() => "clock moved 600 ms, \{reaped.length()} leases expired")
+        } else {
+          rec.note(() => "skipped: the seed did not select this clock jump")
         }
       OpRevert(cid) =>
-        if queue.head_rev_seq >= 1 {
+        if queue.raw.head_rev_seq >= 1 {
           let shape = 1 + rng.next_int(4)
-          let target = 1 + rng.next_int(queue.head_rev_seq)
+          let target = 1 + rng.next_int(queue.raw.head_rev_seq)
           ignore(queue.step_quint(StepProposeRevert(cid, shape, target)))
+        } else {
+          rec.note(() => "skipped: no accepted revision to revert")
         }
     }
 
+    rec.finish(queue.raw, cand_keys, (env.clock.now_ms)())
     observe_queue_coverage(
-      queue,
+      queue.raw,
       cand_keys,
       prev_statuses,
       ever_enqueued,
@@ -784,7 +853,7 @@ pub fn run_one_dst_schedule(
 
     // Check ALL 5 global commit invariants after EVERY step!
     inv_checks = inv_checks + 1L
-    let invs = queue.check_invariants()
+    let invs = queue.raw.check_invariants()
     if !invs.is_empty() {
       violations = violations + invs.length()
       if first_detail.is_empty() {
@@ -800,16 +869,17 @@ pub fn run_one_dst_schedule(
   // `max_quiescence_steps`.
   if violations == 0 && check_liveness {
     while quiescence_steps < max_quiescence_steps &&
-      has_active_candidates(queue, cand_keys) {
+      has_active_candidates(queue.raw, cand_keys) {
       quiescence_steps = quiescence_steps + 1
       steps = steps + 1L
+      rec.begin("quiescence", [], -1, () => "drive unfinished candidates")
       let mut progressed = false
 
-      if !queue.queue.is_empty() {
-        let qlen = queue.queue.length()
+      if !queue.raw.queue.is_empty() {
+        let qlen = queue.raw.queue.length()
         let mut best_pass = 0
         for k in 1..<=qlen {
-          if queue.spec_results.get(k) == Some(SpecPass) {
+          if queue.raw.spec_results.get(k) == Some(SpecPass) {
             best_pass = k
           }
         }
@@ -817,13 +887,13 @@ pub fn run_one_dst_schedule(
           // Ensure batch members hold required hotspot leases (which may have expired
           // during an earlier OpClockJump) before publishing.
           for idx in 0..<best_pass {
-            ignore(ensure_candidate_leases(queue, env, queue.queue[idx], cov))
+            ignore(ensure_candidate_leases(queue, env, queue.raw.queue[idx], cov))
           }
           match queue.publish_batch(best_pass) {
             Ok(_) => progressed = true
             Err(_) => {
               // Concurrent expiry/conflict made this prefix inadmissible -> bisect!
-              queue.spec_results[best_pass] = SpecFail
+              queue.raw.spec_results[best_pass] = SpecFail
               ignore(queue.bisect_batch(best_pass))
               progressed = true
             }
@@ -831,7 +901,7 @@ pub fn run_one_dst_schedule(
         } else {
           let mut fail_k = 0
           for k in 1..<=qlen {
-            if queue.spec_results.get(k) == Some(SpecFail) {
+            if queue.raw.spec_results.get(k) == Some(SpecFail) {
               fail_k = k
               break
             }
@@ -840,14 +910,14 @@ pub fn run_one_dst_schedule(
             if fail_k == 1 {
               // Ensure head candidate holds its required lease so bisect_batch(1)
               // marks an alone-invalid / crashing head candidate Failed instead of spinning.
-              ignore(ensure_candidate_leases(queue, env, queue.queue[0], cov))
+              ignore(ensure_candidate_leases(queue, env, queue.raw.queue[0], cov))
             }
             ignore(queue.bisect_batch(fail_k))
             progressed = true
           } else {
             // Evaluate head prefix (holding required lease if needed)
-            ignore(ensure_candidate_leases(queue, env, queue.queue[0], cov))
-            let target_k = if queue.spec_results.get(qlen) == Some(SpecPending) {
+            ignore(ensure_candidate_leases(queue, env, queue.raw.queue[0], cov))
+            let target_k = if queue.raw.spec_results.get(qlen) == Some(SpecPending) {
               qlen
             } else {
               1
@@ -863,7 +933,7 @@ pub fn run_one_dst_schedule(
         for key in cand_keys {
           match queue.candidates.get(key) {
             Some(c) if c.status == Validated => {
-              if !queue.read_set_matches_head(c) {
+              if !queue.raw.read_set_matches_head(c) {
                 ignore(queue.replay_candidate(key))
               } else {
                 ignore(ensure_candidate_leases(queue, env, key, cov))
@@ -882,7 +952,7 @@ pub fn run_one_dst_schedule(
         for key in cand_keys {
           match queue.candidates.get(key) {
             Some(c) if c.status == Proposed => {
-              if !queue.read_set_matches_head(c) {
+              if !queue.raw.read_set_matches_head(c) {
                 ignore(queue.replay_candidate(key))
               } else {
                 if c.obligations.is_empty() {
@@ -904,8 +974,9 @@ pub fn run_one_dst_schedule(
         }
       }
 
+      rec.finish(queue.raw, cand_keys, (env.clock.now_ms)())
       observe_queue_coverage(
-        queue,
+        queue.raw,
         cand_keys,
         prev_statuses,
         ever_enqueued,
@@ -914,7 +985,7 @@ pub fn run_one_dst_schedule(
       )
 
       inv_checks = inv_checks + 1L
-      let q_invs = queue.check_invariants()
+      let q_invs = queue.raw.check_invariants()
       if !q_invs.is_empty() {
         violations = violations + q_invs.length()
         if first_detail.is_empty() {
@@ -948,7 +1019,7 @@ pub fn run_one_dst_schedule(
 
   // Final end-of-schedule invariant check
   inv_checks = inv_checks + 1L
-  let final_invs = queue.check_invariants()
+  let final_invs = queue.raw.check_invariants()
   if !final_invs.is_empty() {
     violations = violations + final_invs.length()
     if first_detail.is_empty() {
@@ -956,7 +1027,7 @@ pub fn run_one_dst_schedule(
     }
   }
 
-  let m = queue.metrics
+  let m = queue.raw.metrics
   cov.bisections = m.bisections.to_int64()
   cov.replays = m.replays.to_int64()
   cov.replay_conflicts = m.replay_conflicts.to_int64()
@@ -971,7 +1042,7 @@ pub fn run_one_dst_schedule(
   }
 
   let mut h = schedule_seed
-  h = mix_u64(h, queue.head_rev_seq.to_uint64())
+  h = mix_u64(h, queue.raw.head_rev_seq.to_uint64())
   h = mix_u64(h, m.commits.to_uint64())
   h = mix_u64(h, m.replays.to_uint64())
   h = mix_u64(h, m.bisections.to_uint64())

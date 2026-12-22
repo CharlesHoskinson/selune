@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/string",
   "moonbitlang/x/fs",
+  "hoskinson/agentic_runtime" @rt,
   "hoskinson/agentic_runtime/host_proc" @hp,
   "hoskinson/agentic_sim" @sim,
 }

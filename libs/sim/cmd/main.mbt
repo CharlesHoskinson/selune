@@ -4,6 +4,7 @@
 /// - `dst <N>`: high-volume seeded fault-injected DST campaign with coverage + bounded liveness
 ///   (stdout-only by default; requires explicit `--out <path>` to write JSON report!)
 /// - `dst-one --schedule-seed <U64>`: exact single-seed replay without re-mixing
+///   (`--record FILE` saves a step trace, `--compare FILE` replays and compares one)
 /// - `dst-mutant <N>`: planted-bug negative control verified via `check_invariants` + exact replay
 /// - `dst-real <N>`: sample-seed DST through real Git repos/worktrees/CAS + real `moon`
 /// - `fleet`: M7 10 / 100 / 1,000 concurrent agent fleet load simulation
@@ -14,7 +15,7 @@ fn print_help() -> Unit {
   println("")
   println("Subcommands:")
   println(
-    "  dst [N] [--seed U64] [--out PATH] [--negative-control] [--mutant NAME]",
+    "  dst [N] [--seed U64] [--out PATH] [--record FILE] [--negative-control] [--mutant NAME]",
   )
   println(
     "      Run N fault-injected DST schedules (default 1000000) with state coverage",
@@ -22,11 +23,18 @@ fn print_help() -> Unit {
   println(
     "      and bounded liveness checks. Stdout-only unless --out PATH is given.",
   )
-  println("  dst-one --schedule-seed <U64> [--mutant NAME] [--out PATH]")
+  println("  dst-one --schedule-seed <U64> [--mutant NAME] [--out PATH] [--record FILE]")
   println(
     "      Replay ONE exact schedule_seed directly (no splitmix64 re-mixing).",
   )
-  println("  dst-mutant [N] [--seed U64] [--mutant NAME] [--out PATH]")
+  println("  dst-one --compare FILE [--out PATH] [--record FILE]")
+  println(
+    "      Replay the seed and settings saved in FILE and show the first difference.",
+  )
+  println(
+    "      Exit code: 0 complete match, 1 different, 2 incomplete comparison.",
+  )
+  println("  dst-mutant [N] [--seed U64] [--mutant NAME] [--out PATH] [--record FILE]")
   println(
     "      Run N schedules (default 500) with a planted queue bug and verify",
   )
@@ -62,6 +70,9 @@ fn print_help() -> Unit {
   )
   println("  --negative-control     Run dst in planted-bug negative-control mode")
   println("  --out FILE             Write JSON report to FILE (never overwrites checked-in reports by default)")
+  println("  --record FILE          Save a step trace: the dst-one run, or the first failing")
+  println("                         schedule of dst/dst-mutant")
+  println("  --compare FILE         Compare a dst-one replay with a saved trace or report")
   println("  --dst-out FILE         Alias for --out on dst/all")
   println("  --fleet-out FILE       Alias for --out on fleet/all")
   println("  --repo-root DIR        Repository root for locating spec/traces and toolchain.lock")
@@ -143,16 +154,146 @@ fn run_conformance_cmd(trace_dir : String) -> Unit {
 }
 
 ///|
+/// The commit of `repo_root`, with `-dirty` for uncommitted changes, or
+/// `unknown`.
+fn selune_revision(repo_root : String) -> String {
+  let request : @rt.ProcessRequest = {
+    program: "git",
+    args: [
+      "-C", repo_root, "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*",
+    ],
+    cwd: None,
+    env: Map([]),
+    timeout_ms: 10000L,
+  }
+  match (@hp.real_process_service().exec)(request) {
+    Success(out) if out.exit_code == 0 => {
+      let text = out.stdout.trim().to_owned()
+      if text.is_empty() {
+        "unknown"
+      } else {
+        text
+      }
+    }
+    _ => "unknown"
+  }
+}
+
+///|
+fn write_trace(path : String, trace : @sim.DstTrace) -> Unit {
+  write_json_if_requested(path, "DST trace", @sim.dst_trace_to_json(trace))
+  if trace.truncated {
+    println("NOTE: the trace holds only the first \{trace.steps.length()} steps")
+  }
+}
+
+///|
+/// Saves the first failing schedule of a campaign.
+fn record_first_failure(
+  summary : @sim.DstCampaignSummary,
+  faults : @sim.FaultConfig,
+  record_path : String,
+  repo_root : String,
+) -> Unit {
+  if record_path.is_empty() {
+    return
+  }
+  if summary.invariant_violations == 0 && summary.liveness_violations == 0 {
+    println("No failing schedule: no trace written to \{record_path}")
+    return
+  }
+  write_trace(
+    record_path,
+    @sim.record_dst_schedule(
+      summary.first_violation_seed,
+      faults,
+      mutant=summary.mutant,
+      revision=selune_revision(repo_root),
+    ),
+  )
+}
+
+///|
+fn run_dst_compare_cmd(
+  compare_path : String,
+  schedule_seed : UInt64?,
+  mutant : @sim.DstMutant?,
+  out_path : String,
+  record_path : String,
+  repo_root : String,
+) -> Unit {
+  if record_path == compare_path || out_path == compare_path {
+    abort("--record and --out must not overwrite the --compare file")
+  }
+  let text = @fs.read_file_to_string(compare_path) catch {
+    err => abort("failed to read \{compare_path}: \{@debug.to_string(err)}")
+  }
+  let recording = match @sim.parse_dst_recording(text) {
+    Ok(r) => r
+    Err(e) => abort("cannot compare \{compare_path}: \{e}")
+  }
+  if schedule_seed is Some(seed) && seed != recording.schedule_seed {
+    abort("--schedule-seed \{seed} is not the saved seed \{recording.schedule_seed}")
+  }
+  if mutant is Some(m) && m != recording.mutant {
+    abort("--mutant differs from the saved setting \{@sim.dst_mutant_name(recording.mutant)}")
+  }
+  println(
+    "=== DST TRACE COMPARISON (schedule_seed=\{recording.schedule_seed}, mutant=\{@sim.dst_mutant_name(recording.mutant)}) ===",
+  )
+  let observed = recording.replay(revision=selune_revision(repo_root))
+  let comparison = recording.compare(observed)
+  for line in recording.report(observed, comparison) {
+    println(line)
+  }
+  if !record_path.is_empty() {
+    write_trace(record_path, observed)
+  }
+  if !out_path.is_empty() {
+    write_schedule_report(out_path, observed.result)
+  }
+  if comparison.difference is Some(_) {
+    @env.exit(1)
+  } else if !comparison.is_complete_match() {
+    @env.exit(2)
+  }
+}
+
+///|
+fn write_schedule_report(
+  out_path : String,
+  res : @sim.DstScheduleResult,
+) -> Unit {
+  let root : Map[String, Json] = Map([])
+  root["schema"] = Json::string("moonbit-dst-schedule/1")
+  root["schedule"] = @sim.dst_schedule_result_to_json(res)
+  write_json_if_requested(out_path, "DST schedule", Json::object(root))
+}
+
+///|
 fn run_dst_one_cmd(
   schedule_seed : UInt64,
   mutant : @sim.DstMutant,
   out_path : String,
+  record_path : String,
+  repo_root : String,
 ) -> Unit {
   println(
     "=== DST SINGLE-SEED REPLAY (schedule_seed=\{schedule_seed}, mutant=\{@sim.dst_mutant_name(mutant)}) ===",
   )
   let faults = @sim.FaultConfig::adversarial()
-  let res = @sim.run_one_dst_schedule(schedule_seed, faults, mutant~)
+  let res = if record_path.is_empty() {
+    @sim.run_one_dst_schedule(schedule_seed, faults, mutant~)
+  } else {
+    let trace = @sim.record_dst_schedule(
+      schedule_seed,
+      faults,
+      mutant~,
+      revision=selune_revision(repo_root),
+    )
+    write_trace(record_path, trace)
+    trace.result
+  }
   println(
     "schedule_seed=\{res.schedule_seed} steps=\{res.steps} quiescence_steps=\{res.quiescence_steps} inv_checks=\{res.invariant_checks} violations=\{res.invariant_violations} liveness_violations=\{res.liveness_violations}",
   )
@@ -162,10 +303,7 @@ fn run_dst_one_cmd(
   print_coverage_line(res.coverage)
   println("schedule_checksum=\{res.schedule_checksum}")
 
-  let root : Map[String, Json] = Map([])
-  root["schema"] = Json::string("moonbit-dst-schedule/1")
-  root["schedule"] = @sim.dst_schedule_result_to_json(res)
-  write_json_if_requested(out_path, "DST schedule", Json::object(root))
+  write_schedule_report(out_path, res)
 
   if mutant == Clean {
     if res.invariant_violations != 0 || res.liveness_violations != 0 {
@@ -193,6 +331,8 @@ fn run_dst_mutant_cmd(
   seed : UInt64,
   mutant : @sim.DstMutant,
   out_path : String,
+  record_path : String,
+  repo_root : String,
 ) -> Unit {
   let active_mutant = if mutant == Clean {
     @sim.DstMutant::AllowCancelledPublish
@@ -218,6 +358,7 @@ fn run_dst_mutant_cmd(
       "DST MUTANT NEGATIVE CONTROL FAILED: planted bug \{@sim.dst_mutant_name(active_mutant)} produced 0 violations across \{schedules} schedules!",
     )
   }
+  record_first_failure(summary, faults, record_path, repo_root)
   // Verify exact single-seed replay reproduces the EXACT same violation!
   let replay = @sim.run_one_dst_schedule(
     summary.first_violation_seed,
@@ -298,7 +439,13 @@ fn run_dst_real_cmd(
 }
 
 ///|
-fn run_dst_cmd(schedules : Int, seed : UInt64, out_path : String) -> Unit {
+fn run_dst_cmd(
+  schedules : Int,
+  seed : UInt64,
+  out_path : String,
+  record_path : String,
+  repo_root : String,
+) -> Unit {
   println(
     "=== M4 DETERMINISTIC SIMULATION TESTING (\{schedules} schedules, seed=\{seed}) ===",
   )
@@ -315,6 +462,7 @@ fn run_dst_cmd(schedules : Int, seed : UInt64, out_path : String) -> Unit {
   )
   print_coverage_line(summary.coverage)
   println("campaign_checksum=\{summary.campaign_checksum}")
+  record_first_failure(summary, faults, record_path, repo_root)
   if summary.invariant_violations != 0 || summary.liveness_violations != 0 {
     abort(
       "M4 DST FAILED: inv_violations=\{summary.invariant_violations} liveness_violations=\{summary.liveness_violations} (first seed=\{summary.first_violation_seed}: \{summary.first_violation_detail})",
@@ -429,6 +577,9 @@ fn main {
   let mut schedule_seed : UInt64 = 0UL
   let mut negative_control = false
   let mut mutant : @sim.DstMutant = Clean
+  let mut mutant_set = false
+  let mut record_path = ""
+  let mut compare_path = ""
   let mut positional_idx = 0
   let mut i = 1
   while i < args.length() {
@@ -518,6 +669,17 @@ fn main {
         Ok(m) => m
         Err(e) => abort(e)
       }
+      mutant_set = true
+      i = i + 2
+    } else if a == "--record" || a == "--compare" {
+      if i + 1 >= args.length() || args[i + 1].is_empty() {
+        abort("missing value for \{a}")
+      }
+      if a == "--record" {
+        record_path = args[i + 1]
+      } else {
+        compare_path = args[i + 1]
+      }
       i = i + 2
     } else if a == "--negative-control" {
       negative_control = true
@@ -566,26 +728,63 @@ fn main {
     fleet_out
   }
 
+  if !compare_path.is_empty() && mode != "dst-one" {
+    abort("--compare works only with dst-one")
+  }
+  if !record_path.is_empty() &&
+    mode != "dst-one" &&
+    mode != "dst" &&
+    mode != "dst-mutant" {
+    abort("--record works only with dst-one, dst and dst-mutant")
+  }
+
   match mode {
     "conformance" => run_conformance_cmd(trace_dir)
     "dst" =>
       if negative_control || mutant != Clean {
         let count = if schedules_set { schedules } else { 500 }
-        run_dst_mutant_cmd(count, dst_seed, mutant, effective_dst_out)
+        run_dst_mutant_cmd(
+          count, dst_seed, mutant, effective_dst_out, record_path, resolved_root,
+        )
       } else {
-        run_dst_cmd(schedules, dst_seed, effective_dst_out)
+        run_dst_cmd(
+          schedules, dst_seed, effective_dst_out, record_path, resolved_root,
+        )
       }
     "dst-one" => {
+      if !compare_path.is_empty() {
+        run_dst_compare_cmd(
+          compare_path,
+          if has_schedule_seed {
+            Some(schedule_seed)
+          } else {
+            None
+          },
+          if mutant_set {
+            Some(mutant)
+          } else {
+            None
+          },
+          effective_dst_out,
+          record_path,
+          resolved_root,
+        )
+        return
+      }
       if !has_schedule_seed {
         abort(
           "dst-one requires --schedule-seed <U64> (pass --help for usage)",
         )
       }
-      run_dst_one_cmd(schedule_seed, mutant, effective_dst_out)
+      run_dst_one_cmd(
+        schedule_seed, mutant, effective_dst_out, record_path, resolved_root,
+      )
     }
     "dst-mutant" => {
       let count = if schedules_set { schedules } else { 500 }
-      run_dst_mutant_cmd(count, dst_seed, mutant, effective_dst_out)
+      run_dst_mutant_cmd(
+        count, dst_seed, mutant, effective_dst_out, record_path, resolved_root,
+      )
     }
     "dst-real" => {
       let count = if schedules_set { schedules } else { 2 }
@@ -594,7 +793,7 @@ fn main {
     "fleet" => run_fleet_cmd(effective_fleet_out, lock_path)
     "all" => {
       run_conformance_cmd(trace_dir)
-      run_dst_cmd(schedules, dst_seed, dst_out)
+      run_dst_cmd(schedules, dst_seed, dst_out, "", resolved_root)
       run_fleet_cmd(fleet_out, lock_path)
     }
     _ => {

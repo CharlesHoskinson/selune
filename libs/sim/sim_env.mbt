@@ -130,6 +130,17 @@ pub fn[T] SimScheduler::next_event(
   reorder_bps : Int,
   stats : SimFaultStats,
 ) -> T? {
+  self.next_indexed_event(rng, reorder_bps, stats).map(fn(event) { event.1 })
+}
+
+///|
+/// Like `next_event`, and also returns the index of the event in `ready`.
+fn[T] SimScheduler::next_indexed_event(
+  self : SimScheduler[T],
+  rng : SimRng,
+  reorder_bps : Int,
+  stats : SimFaultStats,
+) -> (Int, T)? {
   let n = self.ready.length()
   if n == 0 {
     return None
@@ -142,7 +153,7 @@ pub fn[T] SimScheduler::next_event(
   }
   let chosen = self.ready.remove(idx)
   self.dispatched = self.dispatched + 1
-  Some(chosen)
+  Some((idx, chosen))
 }
 
 ///|

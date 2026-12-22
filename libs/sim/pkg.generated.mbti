@@ -13,6 +13,8 @@ import {
 }
 
 // Values
+pub const DST_TRACE_SCHEMA : String = "selune-dst-trace/1"
+
 pub const V030_REPLAY_FORMAT_VERSION : Int32 = 1
 
 pub const V030_SCHEDULER_FORMAT_VERSION : Int32 = 1
@@ -57,6 +59,8 @@ pub fn dst_schedule_seed_at(UInt64, Int32) -> UInt64
 
 pub fn dst_summary_to_json(DstCampaignSummary) -> @json.Json
 
+pub fn dst_trace_to_json(DstTrace) -> @json.Json
+
 pub fn find_first_divergent_event(NormalizedTrace, NormalizedTrace) -> TraceDivergence?
 
 pub fn fleet_load_report_to_json(FleetLoadReport) -> @json.Json
@@ -71,6 +75,8 @@ pub fn optional_nondet(@json.Json, String) -> Result[@json.Json?, String]
 
 pub fn parse_dst_mutant(String) -> Result[DstMutant, String]
 
+pub fn parse_dst_recording(String) -> Result[DstRecording, String]
+
 pub fn parse_itf(String) -> Result[ItfTrace, ConnectError]
 
 pub fn parse_itf_with_config(String, TraceConfig) -> Result[ItfTrace, ConnectError]
@@ -80,6 +86,8 @@ pub fn percentile_i64(Array[Int64], Int32) -> Int64
 pub fn project_queue_to_snapshot(@agentic_queue.CommitQueue) -> CommitQueueSnapshot
 
 pub fn real_git_dst_summary_to_json(RealGitDstSummary) -> @json.Json
+
+pub fn record_dst_schedule(UInt64, FaultConfig, mutant? : DstMutant, check_liveness? : Bool, max_quiescence_steps? : Int32, revision? : String, max_steps? : Int32) -> DstTrace
 
 pub fn[D, S : Eq + @debug.Debug] replay(ItfTrace, D, (D, String, @json.Json) -> Result[D, String], (D) -> S, (@json.Json) -> Result[S, String]) -> Result[ReplaySummary, ConnectError]
 
@@ -222,6 +230,21 @@ pub(all) struct DstCampaignSummary {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DstCandidateTrace {
+  id : String
+  status : String
+  evidence_ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DstComparison {
+  compared : Array[String]
+  unknown : Array[String]
+  difference : DstDifference?
+}
+pub fn DstComparison::is_complete_match(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DstCoverageCounters {
   mut status_proposed : Int64
   mut status_validated : Int64
@@ -244,11 +267,34 @@ pub fn DstCoverageCounters::add_from(Self, Self) -> Unit
 pub fn DstCoverageCounters::new() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DstDifference {
+  step : Int32?
+  operation : String
+  field : String
+  expected : String
+  observed : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DstMutant {
   Clean
   AllowCancelledPublish
   AcceptStaleReadSet
 }
+
+pub struct DstRecording {
+  schedule_seed : UInt64
+  mutant : DstMutant
+  faults : FaultConfig
+  check_liveness : Bool
+  max_quiescence_steps : Int32
+  revision : String?
+  assumed : Array[String]
+  // private fields
+}
+pub fn DstRecording::compare(Self, DstTrace) -> DstComparison
+pub fn DstRecording::replay(Self, revision? : String) -> DstTrace
+pub fn DstRecording::report(Self, DstTrace, DstComparison) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DstScheduleResult {
@@ -275,6 +321,34 @@ pub(all) struct DstScheduleResult {
   first_violation_detail : String
   coverage : DstCoverageCounters
   schedule_checksum : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DstTrace {
+  revision : String
+  schedule_seed : UInt64
+  mutant : DstMutant
+  faults : FaultConfig
+  check_liveness : Bool
+  max_quiescence_steps : Int32
+  truncated : Bool
+  steps : Array[DstTraceStep]
+  result : DstScheduleResult
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DstTraceStep {
+  step : Int32
+  phase : String
+  pending : Array[String]
+  chosen_index : Int32
+  operation : String
+  outcome : Array[String]
+  services : Array[String]
+  time_ms : Int64
+  candidates : Array[DstCandidateTrace]
+  evidence_ledger_size : Int32
+  accepted_commits : Int32
 }
 
 pub struct DualStreamRng {
