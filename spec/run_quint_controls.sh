@@ -106,7 +106,7 @@ resolve_model_for_path() {
     libs/crypto_custody/*|spec/CustodyWalAnchor.qnt)
       echo "CustodyWalAnchor"
       ;;
-    libs/crypto_ffi/*|ffi/c/*|spec/VaultSplitFfiProtocol.qnt)
+    libs/crypto_ffi/*|ffi/c/*|ffi/conformance/vectors.json|spec/VaultSplitFfiProtocol.qnt)
       echo "VaultSplitFfiProtocol"
       ;;
     libs/silverfire_mt/*|libs/silverfire_mt_web/*|models/quint/silverfire_multicore.qnt)
@@ -458,7 +458,7 @@ jq -n \
       },
       {
         scope: "stateful_ffi",
-        paths: ["libs/crypto_ffi/", "libs/crypto_ffi/csrc/", "ffi/c/", "spec/VaultSplitFfiProtocol.qnt"],
+        paths: ["libs/crypto_ffi/", "libs/crypto_ffi/csrc/", "ffi/c/", "ffi/conformance/vectors.json", "spec/VaultSplitFfiProtocol.qnt"],
         model_id: "VaultSplitFfiProtocol"
       },
       {
