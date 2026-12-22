@@ -331,6 +331,16 @@
       }
     },
     {
+      "id": "pkg:libs/dbos",
+      "class_id": "Package",
+      "label": "libs/dbos",
+      "props": {
+        "file_path": "libs/dbos/moon.mod",
+        "package_dir": "libs/dbos",
+        "moon_module": "hoskinson/selune_dbos"
+      }
+    },
+    {
       "id": "pkg:libs/cache",
       "class_id": "Package",
       "label": "libs/cache",
@@ -2659,6 +2669,11 @@
     {
       "src": "plane:agentic-core",
       "dst": "pkg:libs/adapter",
+      "rel": "owns_package"
+    },
+    {
+      "src": "plane:agentic-core",
+      "dst": "pkg:libs/dbos",
       "rel": "owns_package"
     },
     {
