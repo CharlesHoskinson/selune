@@ -1,0 +1,6 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/selune_dbos",
+  "moonbitlang/core/env",
+}

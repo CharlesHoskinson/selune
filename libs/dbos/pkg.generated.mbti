@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_dbos"
+
+// Values
+pub fn evidence(String, String) -> String
+
+pub fn outcome(Int32) -> String
+
+pub fn plan(String, String, String, String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_dbos/proofs"
+
+// Values
+pub fn allow_proof(Bool, Bool, Int32) -> Bool
+
+pub fn can_certify(Bool, Bool) -> Bool
+
+pub fn category(Int32) -> Int32
+
+pub fn valid_prefix(Int32, Int32, Bool, Bool) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
