@@ -6396,14 +6396,19 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
   // A MARS build needs one [mars1] pin in the lock. Copy the live one, never the hash of a new build:
   // a wrong live pin must still fail the positive cases. The historical fixture gets no pin.
   const liveLock = gitShowFileBuffer(repoRoot, "HEAD", "toolchain.lock");
-  const marsSections = (liveLock.ok ? liveLock.buffer.toString("utf8") : "")
-    .split(/^(?=\[)/m)
-    .filter((s) => s.startsWith("[mars1]\n"));
-  if (marsSections.length !== 1) {
-    throw new SetupError(
-      `Selftest needs exactly one [mars1] section in HEAD:toolchain.lock, found ${marsSections.length}`
-    );
-  }
+  const sections = (liveLock.ok ? liveLock.buffer.toString("utf8") : "")
+    .split(/^(?=\[)/m);
+  // The lock reader checks the conformance record whenever both the
+  // compiler and MARS are pinned. Keep the reviewed pair together.
+  const fixtureSection = (header) => {
+    const matches = sections.filter(s => s.startsWith(header + "\n"));
+    if (matches.length !== 1) {
+      throw new SetupError("Selftest needs exactly one " + header + " in HEAD:toolchain.lock");
+    }
+    return matches[0].trimEnd();
+  };
+  const marsPin = fixtureSection("[mars1]");
+  const marsReader = fixtureSection("[reader_conformance.mars1.linux-x86_64]");
   const buildLockText = ({ includeMoon = true } = {}) => {
     let txt = baseLockText;
     if (includeMoon) {
@@ -6415,7 +6420,7 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     txt += `\n[quint]\nversion = "0.35.0"\nbinary_sha256_${archSuffix} = "${resolvedBins.quint.sha256}"\n`;
     txt += `\n[elan]\nversion = "4.36.0"\nbinary_sha256_${archSuffix} = "${resolvedBins.elan.sha256}"\n`;
     txt += `\n[openspec]\nversion = "2.2.0"\nbinary_sha256_${archSuffix} = "${resolvedBins.openspec.sha256}"\n`;
-    txt += `\n${marsSections[0].trimEnd()}\n`;
+    txt += "\n" + marsPin + "\n\n" + marsReader + "\n";
     txt +=
       `\n[reader_conformance.drwatt]\n` +
       `reader_name = "drwatt"\n` +
