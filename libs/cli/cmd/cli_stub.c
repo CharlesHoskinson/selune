@@ -1,4 +1,7 @@
 #define _GNU_SOURCE
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#endif
 #include <sqlite3.h>
 #include <dirent.h>
 #include <errno.h>
@@ -790,10 +793,18 @@ static int cli_quick_check_ok(sqlite3 *db) {
 }
 
 static int cli_stat_same(const struct stat *a, const struct stat *b) {
-  return a->st_ino == b->st_ino &&
-         a->st_size == b->st_size &&
-         a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
-         a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+#if defined(__APPLE__)
+    /* Darwin spells it st_mtimespec (POSIX st_mtim is glibc-only). */
+    return a->st_ino == b->st_ino &&
+           a->st_size == b->st_size &&
+           a->st_mtimespec.tv_sec == b->st_mtimespec.tv_sec &&
+           a->st_mtimespec.tv_nsec == b->st_mtimespec.tv_nsec;
+#else
+    return a->st_ino == b->st_ino &&
+           a->st_size == b->st_size &&
+           a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
+           a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+#endif
 }
 
 int32_t mbt_cli_sql_open(const uint8_t *path_buf, int32_t path_len) {
