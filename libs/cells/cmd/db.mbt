@@ -2146,7 +2146,7 @@ fn CellRegistryDB::list_queue_entries(self : CellRegistryDB, status? : String? =
 }
 
 ///|
-fn CellRegistryDB::set_queue_status(self : CellRegistryDB, cell_id : String, status : String) -> Result[Unit, HostError] {
+fn CellRegistryDB::set_queue_status(self : CellRegistryDB, cell_id : String, status : String, expected_oid : String) -> Result[Unit, HostError] {
   let conn = match self.connect() {
     Ok(c) => c
     Err(e) => return Err(e)
@@ -2160,16 +2160,22 @@ fn CellRegistryDB::set_queue_status(self : CellRegistryDB, cell_id : String, sta
     Err(e) => { ignore(conn.exec("ROLLBACK")); conn.close(); return Err(e) }
   }
   let now = now_ms_from_meta(meta)
-  let u = match conn.prepare("UPDATE queue_entries SET status = ?, updated_ms = ? WHERE cell = ?") {
+  let u = match conn.prepare("UPDATE queue_entries SET status = ?, updated_ms = ? WHERE cell = ? AND commit_oid = ?") {
     Ok(s) => s
     Err(e) => { ignore(conn.exec("ROLLBACK")); conn.close(); return Err(e) }
   }
   u.bind_text(1, status)
   u.bind_i64(2, now)
   u.bind_text(3, cell_id)
+  u.bind_text(4, expected_oid)
   match u.exec_done() {
     Err(e) => { ignore(conn.exec("ROLLBACK")); conn.close(); return Err(e) }
     Ok(_) => ()
+  }
+  if conn.changes() != 1 {
+    ignore(conn.exec("ROLLBACK"))
+    conn.close()
+    return Err(MemberCommitMismatch("queue entry no longer matches " + cell_id + " at " + expected_oid))
   }
   // Dogfood #7 (#190): After landing, ensure cell is immediately eligible for reclaim even if still created/running!
   if status == "landed" {

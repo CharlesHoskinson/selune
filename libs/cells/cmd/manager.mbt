@@ -3975,9 +3975,8 @@ fn WorktreeCellsManager::verify_and_cas_land(
       receipt_json=Some(receipt.to_json()),
     )
   )
-  // Wired directly to `@cells.build_cas_land_args`!
-  let cas_cmd = @cells.build_cas_land_args(self.hub_path, new_commit, expected_head)
-  let cas = run_cmd(cas_cmd, env=[("CELL_ROLE", "queue")])
+  // Lock main and every evaluated candidate in a single Git transaction.
+  let cas = publish_frozen_batch(self.hub_path, expected_head, new_commit, receipt.member_commits)
   if cas.returncode != 0 {
     ignore(self.db.record_journal(op_id~, op_type="land", cell=cell_csv, phase="cas_refused"))
     return Err(StaleHeadCas("stale CAS landing: " + str_trim(cas.stderr)))
@@ -3985,13 +3984,10 @@ fn WorktreeCellsManager::verify_and_cas_land(
   ignore(self.db.record_journal(op_id~, op_type="land", cell=cell_csv, phase="git_landed"))
   for pair in receipt.member_commits {
     let (cid, expected_oid) = pair
-    ignore(
-      run_cmd(
-        ["git", "-C", self.hub_path, "update-ref", "-d", "refs/candidates/" + cid, expected_oid],
-        env=[("CELL_ROLE", "queue")],
-      )
-    )
-    ignore(self.db.set_queue_status(cid, "landed"))
+    match self.db.set_queue_status(cid, "landed", expected_oid) {
+      Err(e) => return Err(MemberCommitMismatch("Git landed " + new_commit + ", queue reconciliation incomplete: " + e.message()))
+      Ok(_) => ()
+    }
   }
   ignore(self.db.record_journal(op_id~, op_type="land", cell=cell_csv, phase="completed"))
   Ok(new_commit)
@@ -4183,7 +4179,7 @@ fn WorktreeCellsManager::land_candidate(
       Some(t) => t
       None => {
         ignore(self.db.inc_counter("textual_conflicts", delta=1L))
-        ignore(self.db.set_queue_status(cell_id, "conflict"))
+        ignore(self.db.set_queue_status(cell_id, "conflict", frozen_oid))
         let fresh_cell : String? = if recreate_on_conflict {
           match self.recreate_conflicted_cell(cell_id, head) {
             Ok(fid) => Some(fid)
@@ -4234,7 +4230,7 @@ fn WorktreeCellsManager::land_candidate(
   }
   if !receipt.passed {
     ignore(self.db.inc_counter("validation_failures", delta=1L))
-    ignore(self.db.set_queue_status(cell_id, "validation_failed"))
+    ignore(self.db.set_queue_status(cell_id, "validation_failed", frozen_oid))
     return Ok({
       cell: cell_id,
       status: "validation_failed",
@@ -4330,7 +4326,7 @@ fn WorktreeCellsManager::converge_batch(
           None => {
             conflicts.push(cid)
             ignore(self.db.inc_counter("textual_conflicts", delta=1L))
-            ignore(self.db.set_queue_status(cid, "conflict"))
+            ignore(self.db.set_queue_status(cid, "conflict", cand_oid))
             continue
           }
         }
@@ -4387,7 +4383,7 @@ fn WorktreeCellsManager::converge_batch(
       if clean_ids.length() == 1 {
         val_failed.push(clean_ids[0])
         failure_receipts.push(receipt)
-        ignore(self.db.set_queue_status(clean_ids[0], "validation_failed"))
+        ignore(self.db.set_queue_status(clean_ids[0], "validation_failed", clean_pairs[0].1))
         return Ok(())
       }
       let mid = clean_ids.length() / 2
@@ -4626,4 +4622,22 @@ fn WorktreeCellsManager::collect_metrics_json(self : WorktreeCellsManager) -> Re
       ("worktree_count", snap.worktree_count.to_string()),
     ])
   )
+}
+
+///|
+fn publish_frozen_batch(
+  hub : String,
+  expected_head : String,
+  new_commit : String,
+  members : Array[(String, String)],
+) -> CmdOutput {
+  // NUL framing keeps ref names and object IDs separate from commands.
+  let payload = StringBuilder()
+  payload.write_string("update refs/heads/main\u0000" + new_commit + "\u0000" + expected_head + "\u0000")
+  for pair in members {
+    let (cid, oid) = pair
+    payload.write_string("delete refs/candidates/" + cid + "\u0000" + oid + "\u0000")
+  }
+  run_cmd(["git", "-C", hub, "update-ref", "--stdin", "-z"],
+    env=[("CELL_ROLE", "queue")], stdin_text=Some(payload.to_string()))
 }

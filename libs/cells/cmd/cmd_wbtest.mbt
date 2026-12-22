@@ -937,6 +937,15 @@ test "cp1_cas_resubmit_idempotent_fix_land_batch_and_fail_closed" {
   assert_eq(qe_resub.commit_oid, oid2)
   assert_eq(qe_resub.status, "pending")
 
+  // A stale validation and publication for oid1 must not affect oid2.
+  assert_true(mgr.db.set_queue_status(c1.cell, "validation_failed", oid1) is Err(_))
+  assert_true(mgr.db.set_queue_status(c1.cell, "conflict", oid1) is Err(_))
+  assert_true(mgr.db.set_queue_status(c1.cell, "landed", oid1) is Err(_))
+  assert_true(publish_frozen_batch(mgr.hub_path, base, oid1, [(c1.cell, oid1)]).returncode != 0)
+  assert_eq(mgr.head_oid().unwrap(), base)
+  assert_eq(mgr.head_oid(git_ref="refs/candidates/" + c1.cell).unwrap(), oid2)
+  assert_eq(mgr.db.get_queue_entry(c1.cell).unwrap().unwrap().status, "pending")
+
   // 5. Re-submitted fix lands cleanly via CLI `land-batch`!
   let land_rc = run_cli([
     "cells_ctl", "--root", lab, "land-batch",

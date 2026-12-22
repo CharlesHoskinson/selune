@@ -1442,7 +1442,7 @@ fn LiveCellControllerDriver::queue_finalize_land(self : LiveCellControllerDriver
   match run_cmd_checked(["git", "-C", mgr.hub_path, "update-ref", "-d", "refs/candidates/" + cid, frozen_oid], env=[("CELL_ROLE", "queue")]) {
     Err(e) => return Err(e); Ok(_) => ()
   }
-  ignore(mgr.db.set_queue_status(cid, "landed"))
+  ignore(mgr.db.set_queue_status(cid, "landed", frozen_oid))
   ignore(mgr.db.record_journal(op_id=prep.land_op_id, op_type="land", cell=cid, phase="completed"))
   self.record("queueFinalizeLand(" + c.to_string() + ")", "finalize_land " + cid)
 }
@@ -1495,7 +1495,7 @@ fn LiveCellControllerDriver::queue_reject_conflict(self : LiveCellControllerDriv
   ignore(mgr.db.record_journal(op_id="prep-" + cid, op_type="prep", cell=cid, phase="cleared"))
   let qe = mgr.db.get_queue_entry(cid).unwrap().unwrap()
   ignore(run_cmd(["git", "-C", mgr.hub_path, "update-ref", "-d", "refs/candidates/" + cid, qe.commit_oid], env=[("CELL_ROLE", "queue")]))
-  ignore(mgr.db.set_queue_status(cid, "conflict"))
+  ignore(mgr.db.set_queue_status(cid, "conflict", qe.commit_oid))
   self.record("queueRejectConflict(" + c.to_string() + ")", "reject_conflict " + cid)
 }
 
