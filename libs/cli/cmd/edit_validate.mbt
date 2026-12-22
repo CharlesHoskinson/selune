@@ -749,11 +749,12 @@ fn resolve_edit_fn(
     if jget_str_or(d, "logical_id", "") == symbol {
       let pkg = jget_str_or(d, "package", "")
       let name = jget_str_or(d, "name", "")
-      if pkg.is_empty() || name.is_empty() || jget_str_or(d, "kind", "") != "fn" {
+      let kind = jget_str_or(d, "kind", "")
+      if pkg.is_empty() || name.is_empty() || (kind != "fn" && kind != "method") {
         return Err("not a function at this revision: " + symbol)
       }
       let (_, _, old_name) = parse_symbol_ref(symbol)
-      return match find_fn_in_worktree(wt, "def:\{pkg}/fn/\{name}") {
+      return match find_fn_in_worktree(wt, "def:\{pkg}/\{kind}/\{name}") {
         Ok(loc) if loc.owner_pkg == pkg => Ok((loc, old_name != name))
         _ => Err("cannot locate function for " + symbol)
       }

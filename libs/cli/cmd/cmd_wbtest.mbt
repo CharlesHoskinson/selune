@@ -704,6 +704,20 @@ test "Gap #1: recorded Rename preserves LogicalDefId & BodyDigest across revisio
       Ok(_) => fail("unknown logical ID selected a declaration")
     }
   }
+  let methods = path_join(pkg_dir, "methods.mbt")
+  let src = "///|\npub struct One { value : Int }\n///|\npub fn One::read(self : One) -> Int { self.value }\n///|\npub struct Two { value : Int }\n///|\npub fn Two::read(self : Two) -> Int { self.value }\n"
+  assert_true(write_file_str_atomic(methods, src) is Ok(_))
+  assert_true(git_run_ok(tmp, ["add", "packages/auth/methods.mbt"]) is Ok(_))
+  assert_true(git_run_ok(tmp, ["commit", "-q", "-m", "two receivers"]) is Ok(_))
+  let rev5 = get_head_revision(tmp)
+  let snap5 = load_or_publish_snapshot(tmp, revision=Some(rev5)).unwrap()
+  let method_id = jget_str_or(wb_find_json_def(snap5, "Two::read"), "logical_id", "")
+  assert_true(method_id.contains("/method/Two::read#"))
+  let op = jobj([("op", jstr("ReplaceBody")), ("symbol", jstr(method_id)), ("new_body", jstr("self.value + 1"))])
+  assert_true(apply_operation(tmp, op, repo=Some(tmp), target_revision=Some(rev5)) is Ok(_))
+  let changed = read_file_str(methods).unwrap()
+  assert_true(changed.contains("One::read(self : One) -> Int { self.value }"))
+  assert_true(changed.contains("Two::read(self : Two) -> Int {\nself.value + 1\n}"))
   let read = jobj([("logical", jstr(jget_str_or(caller2, "logical_id", ""))), ("seen", jstr(caller_cl2))])
   assert_eq(check_read_set_against_head(snap2, [read]).length(), 0)
   let stale = check_read_set_against_head(snap3, [read])
