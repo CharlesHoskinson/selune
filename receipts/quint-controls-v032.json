@@ -3,18 +3,26 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-22T22:33:17Z",
+  "generated_at_utc": "2026-12-23T00:32:07Z",
   "base_ref": "silverfire-v1.1.0",
   "base_sha": "1ce93c706e1139d1c8962c084d0de9e6f13ee673",
   "head_ref": "HEAD",
-  "git_head": "8c396a8d734956bea06c7ab78cb1982878437325",
-  "git_tree_sha": "7543239cfc68d66e612886750408c28d463e789e",
+  "git_head": "901bf7c8c95cfd7fa37032942ec653efd0da16b2",
+  "git_tree_sha": "925073a672a02ae3f7a9127b2bc2bd82790475e1",
   "include_dirty": false,
   "runner_path": "spec/run_quint_controls.sh",
   "runner_sha256": "56c7c39c033cf725d6c61a89e9db4e2fb4a800b61c50fedfffd1c6abd4dd0596",
   "checked_affected_paths": [
     {
+      "path": "ffi/c/Makefile",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
       "path": "ffi/c/src/silverfire_client.c",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "ffi/c/tests/test_reap_fault.c",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
@@ -24,6 +32,14 @@
     {
       "path": "ffi/conformance/vectors.json",
       "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/crypto_ffi/moon.work",
+      "model_id": "VaultSplitFfiProtocol"
+    },
+    {
+      "path": "libs/silverfire_mt/test/check_sfmt_symbols.sh",
+      "model_id": "silverfire_multicore"
     }
   ],
   "sampling_policy": {
