@@ -5,7 +5,9 @@ tools=$(cd "$(dirname "$0")" && pwd)
 out=${1:?build directory}
 compiler=${2:?jasminc}
 lock=${3:?toolchain.lock}
-profile="jasminc_binary_sha256_linux_$(uname -m)"
+arch=$(uname -m)
+[[ $arch != arm64 ]] || arch=aarch64
+profile="jasminc_binary_sha256_linux_$arch"
 pin=$(awk -F'"' -v key="$profile" '$1 == key " = " { print $2; exit }' "$lock")
 exe=$(command -v -- "$compiler") || { echo "Missing Jasmin compiler: $compiler" >&2; exit 1; }
 exe=$(realpath "$exe")

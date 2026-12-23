@@ -316,3 +316,8 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 
 - Added a [build guide](../../docs/JASMIN-BUILD.md), a separate inventory for current build inputs and local workflow checks for assembly, ABI contracts and the noncrypto checksum.
 - Kept generated files out of the tracked tree during tests and generation. Strict host parity still requires matching raw output for every target and a pinned compiler environment.
+
+## [2026-12-22 17:28] qa | Silverfire host portability
+
+- Added the [dependency list](../../SILVERFIRE-DEPENDENCIES.json) and [setup guide](../../docs/SILVERFIRE-DEPENDENCIES.md). The checker selects tools by build profile.
+- Tested staged C installation, worker selection, missing tools, explicit SSH destinations and browser image relocation. Kept historical compiler and browser identities separate from live tool discovery.

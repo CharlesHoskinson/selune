@@ -28,6 +28,12 @@
 #include <nettle/sha2.h>
 #include <nettle/hmac.h>
 #include <nettle/version.h>
+
+#ifdef SF_NETTLE_LENGTH_ARG
+#define SF_DIGEST_LENGTH SHA256_DIGEST_SIZE,
+#else
+#define SF_DIGEST_LENGTH
+#endif
 #include <gmp.h>
 
 #ifdef HAVE_LIBSECP256K1
@@ -748,7 +754,7 @@ static int32_t nettle_sha256_bench(void *vctx, int iters) {
     for (int i = 0; i < iters; i++) {
         sha256_init(&ctx);
         sha256_update(&ctx, c->len, c->buf);
-        sha256_digest(&ctx, out);
+        sha256_digest(&ctx, SF_DIGEST_LENGTH out);
         acc ^= first4_le(out) ^ i;
     }
     return acc;
@@ -762,7 +768,7 @@ static int32_t nettle_hmac_bench(void *vctx, int iters) {
     for (int i = 0; i < iters; i++) {
         hmac_sha256_set_key(&ctx, 32, HMAC_KEY_32B);
         hmac_sha256_update(&ctx, 32, INPUT_32B);
-        hmac_sha256_digest(&ctx, out);
+        hmac_sha256_digest(&ctx, SF_DIGEST_LENGTH out);
         acc ^= first4_le(out) ^ i;
     }
     return acc;
@@ -801,7 +807,7 @@ static void nettle_det_random(void *vctx, size_t length, uint8_t *dst) {
         sha256_init(&s);
         sha256_update(&s, 32, rng->seed);
         sha256_update(&s, sizeof(rng->counter), (const uint8_t *)&rng->counter);
-        sha256_digest(&s, blk);
+        sha256_digest(&s, SF_DIGEST_LENGTH blk);
         rng->counter++;
         size_t take = (length - pos < 32) ? (length - pos) : 32;
         memcpy(dst + pos, blk, take);

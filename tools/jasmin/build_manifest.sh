@@ -18,7 +18,8 @@ jq -es --arg sha "$sha" '
     ($b.inputs | to_entries | any(
         (.key | path | not) or (.value | digest | not) or
         (.key as $k | ($base.c11_sources | has($k)) and
-         $k != "Makefile" and $k != "csrc/verify_manifest.sh")))
+         $k != "Makefile" and $k != "csrc/verify_manifest.sh" and
+         $k != "csrc/check_relational_elf.sh")))
     then error("invalid build input or replacement of a release input") else . end |
   $base | .c11_sources += $b.inputs | .artifacts += $b.artifacts |
   if (.artifacts | unique_field("id") and unique_field("source") and unique_field("generated_asm") and

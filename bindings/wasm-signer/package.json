@@ -17,6 +17,7 @@
     "check-wasm": "node ./scripts/sync_wasm.mjs --check",
     "test:conformance": "node ./test/conformance.mjs",
     "test:e2e": "node ./test/playwright_e2e.mjs",
+    "check:browser-image": "node ./scripts/browser_image.mjs",
     "test:timing": "node ./test/scoped_timing.mjs",
     "typecheck": "tsc --noEmit -p ./tsconfig.json"
   },

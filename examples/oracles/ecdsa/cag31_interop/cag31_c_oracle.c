@@ -36,6 +36,12 @@
 #include <nettle/sha2.h>
 #include <nettle/hmac.h>
 #include <nettle/version.h>
+
+#ifdef SF_NETTLE_LENGTH_ARG
+#define SF_DIGEST_LENGTH SHA256_DIGEST_SIZE,
+#else
+#define SF_DIGEST_LENGTH
+#endif
 #include <gmp.h>
 
 static void hex_encode(const uint8_t *in, size_t len, char *out) {
@@ -332,7 +338,7 @@ static void det_prng_fill(void *ctx_ptr, size_t length, uint8_t *dst) {
         sha256_init(&sc);
         sha256_update(&sc, 32, prng->seed);
         sha256_update(&sc, 8, ctr);
-        sha256_digest(&sc, block);
+        sha256_digest(&sc, SF_DIGEST_LENGTH block);
         size_t take = (length - pos < 32) ? (length - pos) : 32;
         memcpy(dst + pos, block, take);
         pos += take;
@@ -375,7 +381,7 @@ static int nettle_sign_p256(
         struct hmac_sha256_ctx hctx;
         hmac_sha256_set_key(&hctx, 32, priv);
         hmac_sha256_update(&hctx, 32, digest);
-        hmac_sha256_digest(&hctx, prng.seed);
+        hmac_sha256_digest(&hctx, SF_DIGEST_LENGTH prng.seed);
         prng.counter = 1;
 
         dsa_signature_init(&sig);
@@ -553,27 +559,27 @@ static int nettle_rfc6979_secp256k1_k(const uint8_t priv[32], const uint8_t dige
     hmac_sha256_update(&h, 1, &zero);
     hmac_sha256_update(&h, 32, priv);
     hmac_sha256_update(&h, 32, h1);
-    hmac_sha256_digest(&h, K);
+    hmac_sha256_digest(&h, SF_DIGEST_LENGTH K);
 
     hmac_sha256_set_key(&h, 32, K);
     hmac_sha256_update(&h, 32, V);
-    hmac_sha256_digest(&h, V);
+    hmac_sha256_digest(&h, SF_DIGEST_LENGTH V);
 
     hmac_sha256_set_key(&h, 32, K);
     hmac_sha256_update(&h, 32, V);
     hmac_sha256_update(&h, 1, &one);
     hmac_sha256_update(&h, 32, priv);
     hmac_sha256_update(&h, 32, h1);
-    hmac_sha256_digest(&h, K);
+    hmac_sha256_digest(&h, SF_DIGEST_LENGTH K);
 
     hmac_sha256_set_key(&h, 32, K);
     hmac_sha256_update(&h, 32, V);
-    hmac_sha256_digest(&h, V);
+    hmac_sha256_digest(&h, SF_DIGEST_LENGTH V);
 
     for (int attempt = 0; attempt < 64; attempt++) {
         hmac_sha256_set_key(&h, 32, K);
         hmac_sha256_update(&h, 32, V);
-        hmac_sha256_digest(&h, V);
+        hmac_sha256_digest(&h, SF_DIGEST_LENGTH V);
         mpz_import(k_out, 32, 1, 1, 1, 0, V);
         if (mpz_sgn(k_out) > 0 && mpz_cmp(k_out, G_SECP.n) < 0) {
             return 1;
@@ -581,10 +587,10 @@ static int nettle_rfc6979_secp256k1_k(const uint8_t priv[32], const uint8_t dige
         hmac_sha256_set_key(&h, 32, K);
         hmac_sha256_update(&h, 32, V);
         hmac_sha256_update(&h, 1, &zero);
-        hmac_sha256_digest(&h, K);
+        hmac_sha256_digest(&h, SF_DIGEST_LENGTH K);
         hmac_sha256_set_key(&h, 32, K);
         hmac_sha256_update(&h, 32, V);
-        hmac_sha256_digest(&h, V);
+        hmac_sha256_digest(&h, SF_DIGEST_LENGTH V);
     }
     return 0;
 }

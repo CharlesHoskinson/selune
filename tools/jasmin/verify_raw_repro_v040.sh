@@ -25,7 +25,7 @@ Options:
   --ocamlc <path>          Optional path to ocamlc executable to cross-check version
   --opam-export <file>     Path to pinned opam switch export or C03 lock file
   --canonical-path <dir>   Expected canonical build path (must match manifest pin)
-  --host-key <key>         Manifest host key (muninn_aarch64 | huginn_x86_64; auto-detected)
+  --host-key <key>         Manifest host key (linux_aarch64 | linux_x86_64; auto-detected)
   --receipt-out <file>     Write structured JSON verification receipt to <file>
   --allow-per-host-only    Report per-host 2-rebuild determinism diagnostics (still exits non-zero
                            if strict SFC-012 gate fails; never admits a failing strict gate)
@@ -197,22 +197,15 @@ if [ -z "$MANIFEST_PATH" ]; then
     MANIFEST_PATH="${ROOT_DIR}/gen/JASMIN-MANIFEST.json"
 fi
 
-if [ -z "$JASMINC_BIN" ]; then
-    JASMINC_BIN="$(PATH="$HOME/.local/bin:$HOME/.local/opt/jasmin-2026.09.0/bin:$PATH" command -v jasminc || true)"
-fi
-
+JASMINC_BIN="$(command -v -- "${JASMINC_BIN:-jasminc}" || true)"
 HOST_ARCH="$(uname -m)"
 OBSERVED_HOST="$(uname -n)"
-if [ -z "$HOST_KEY" ]; then
-    case "$HOST_ARCH" in
-        aarch64) HOST_KEY="muninn_aarch64" ;;
-        x86_64)  HOST_KEY="huginn_x86_64" ;;
-        *)
-            echo "FAIL [UNSUPPORTED_HOST_ARCH]: unmapped host arch '${HOST_ARCH}'; pass --host-key explicitly" >&2
-            exit 1
-            ;;
-    esac
-fi
+# Accept architecture profiles on the CLI, preserving release keys in receipts.
+case "${HOST_KEY:-$HOST_ARCH}" in
+    arm64|aarch64|linux_aarch64|muninn_aarch64) HOST_KEY="muninn_aarch64" ;;
+    x86_64|linux_x86_64|huginn_x86_64) HOST_KEY="huginn_x86_64" ;;
+    *) echo "FAIL [UNSUPPORTED_HOST_ARCH]: unknown compiler profile" >&2; exit 1 ;;
+esac
 
 FAILURES=()
 add_failure() {
@@ -282,7 +275,7 @@ if [ -n "$CANONICAL_PATH_OVERRIDE" ]; then
 fi
 
 case "$CANONICAL_BUILD_PATH" in
-    /tmp/*|/mnt/ai-scratch/*)
+    /tmp/*)
         case "$CANONICAL_BUILD_PATH" in
             *..*)
                 add_failure "CANONICAL_PATH_MISMATCH" "canonical_build_path must not contain '..': '${CANONICAL_BUILD_PATH}'"
@@ -290,7 +283,7 @@ case "$CANONICAL_BUILD_PATH" in
         esac
         ;;
     *)
-        add_failure "CANONICAL_PATH_MISMATCH" "canonical_build_path must be an absolute path under /tmp/ or /mnt/ai-scratch/: '${CANONICAL_BUILD_PATH}'"
+        add_failure "CANONICAL_PATH_MISMATCH" "canonical_build_path must be an absolute path under /tmp/: '${CANONICAL_BUILD_PATH}'"
         ;;
 esac
 
@@ -482,7 +475,7 @@ LOCK_FD_OPEN=0
 cleanup() {
     if [ -n "$STAGE_ROOT" ]; then
         case "$STAGE_ROOT" in
-            /tmp/selune-jasmin-repro-*|/mnt/ai-scratch/selune-jasmin-repro-*)
+            /tmp/selune-jasmin-repro-*)
                 rm -rf "${STAGE_ROOT:?}"
                 ;;
         esac
@@ -497,7 +490,7 @@ trap cleanup EXIT
 
 CANONICAL_READY=0
 if [[ "$CANONICAL_BUILD_PATH" != "$MANIFEST_CANONICAL_PATH" ||
-      ! "$CANONICAL_BUILD_PATH" =~ ^(/tmp|/mnt/ai-scratch)/selune-jasmin-repro-[A-Za-z0-9_-]+/libs/crypto_jasmin$ ]]; then
+      ! "$CANONICAL_BUILD_PATH" =~ ^/tmp/selune-jasmin-repro-[A-Za-z0-9_-]+/libs/crypto_jasmin$ ]]; then
     add_failure "CANONICAL_PATH_MISMATCH" "refusing to stage outside the exact canonical directory"
 elif [ "$INVENTORY_EXACT_MATCH" = "true" ] && [ -n "$JASMINC_REAL" ] && [ -x "$JASMINC_REAL" ]; then
     stage=${CANONICAL_BUILD_PATH%/libs/crypto_jasmin}

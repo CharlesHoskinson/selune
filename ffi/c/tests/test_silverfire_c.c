@@ -51,7 +51,8 @@ static int g_checks_passed = 0;
 static const char *get_worker_bin_path(void) {
   const char *p = getenv("SELUNE_MCW_BIN");
   if (p && p[0] == '/') return p;
-  return "/home/hoskinson/moonbit-agentic-platform/libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe";
+  fputs("Set SELUNE_MCW_BIN to the absolute path of the Silverfire crypto worker.\n", stderr);
+  exit(2);
 }
 
 static const char *get_vectors_json_path(void) {

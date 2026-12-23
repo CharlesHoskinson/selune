@@ -10,5 +10,8 @@ Safe GHC (`+RTS -N`) Foreign Function Interface to Silverfire v1.0 (`ffi/c/inclu
 
 ## Building (When GHC/Cabal & `libsilverfire` Are Installed)
 ```bash
-cabal build --extra-include-dirs=../../ffi/c/include --extra-lib-dirs=../../ffi/c
+# From the repository root
+make -C ffi/c all
+cd bindings/haskell
+cabal build --extra-include-dirs="$PWD/../../ffi/c/include" --extra-lib-dirs="$PWD/../../ffi/c/build"
 ```

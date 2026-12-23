@@ -39,7 +39,8 @@ fn main() {
         // Always rebuild when Cargo detects a changed compiler or input.
         let status = Command::new("make")
             .current_dir(src)
-            .args(["-B", "all"])
+            .arg("-B")
+            .arg(if kind == "static" { "static" } else { "shared" })
             .arg(format!("BUILD_DIR={}", out.display()))
             .status()
             .expect("need make and a full checkout containing ffi/c, or set SILVERFIRE_LIB_DIR");

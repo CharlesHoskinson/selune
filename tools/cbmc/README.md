@@ -17,11 +17,11 @@ mandatory non-vacuity negative control.
 ## Running
 
 ```bash
-./tools/cbmc/run_cbmc.sh --out /mnt/ai-scratch/selune-cbmc/cbmc-receipt.json
+./tools/cbmc/run_cbmc.sh --out ./cbmc-receipt.json
 ```
 
 Options:
-- `--out PATH`: JSON receipt destination (default `/mnt/ai-scratch/selune-cbmc/cbmc-receipt.json`)
+- `--out PATH`: JSON receipt destination (default `./cbmc-receipt.json`)
 - `--cbmc-bin PATH`: Override `cbmc` binary path
 - `--bitwuzla-bin PATH`: Override `bitwuzla` binary path
 - `--solver auto|cadical|bitwuzla`: Override backend selection

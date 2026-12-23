@@ -8,21 +8,21 @@
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
 
-JASMINC ?= $(shell command -v jasminc || echo $(HOME)/.local/bin/jasminc)
-JASMIN_CT ?= $(shell command -v jasmin-ct || echo $(HOME)/.local/bin/jasmin-ct)
-JASMIN_SAFETY ?= $(shell command -v jasmin-checksafety || echo $(HOME)/.local/bin/jasmin-checksafety)
-CBMC ?= $(shell command -v cbmc || echo $(HOME)/.local/bin/cbmc)
+JASMINC ?= $(shell command -v jasminc || echo jasminc)
+JASMIN_CT ?= $(shell command -v jasmin-ct || echo jasmin-ct)
+JASMIN_SAFETY ?= $(shell command -v jasmin-checksafety || echo jasmin-checksafety)
+CBMC ?= $(shell command -v cbmc || echo cbmc)
 
 # Explicit Bitwuzla pin (L06-01): solver is never chosen from PATH or ~/.local/bin.
 # Version and per-arch sha256 come from toolchain.lock; the binary comes from
-# BITWUZLA_BIN / SELUNE_BITWUZLA_BIN or the side-by-side candidate tree.
+# BITWUZLA_BIN / SELUNE_BITWUZLA_BIN only. No machine-specific cache fallback.
 TOOLCHAIN_LOCK ?= $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../../toolchain.lock)
 LOCK_ARCH := $(if $(filter x86_64,$(shell uname -m)),linux_x86_64,$(if $(filter aarch64 arm64,$(shell uname -m)),linux_aarch64,linux_$(shell uname -m)))
 bitwuzla_lock_val = $(shell awk -v sec="[bitwuzla]" -v k="$(1)" '$$0==sec{in_sec=1;next} /^\[/{in_sec=0} in_sec && $$1==k {gsub(/"/,"",$$3); print $$3; exit}' "$(TOOLCHAIN_LOCK)" 2>/dev/null)
 cbmc_lock_val = $(shell awk -v sec="[cbmc]" -v k="$(1)" '$$0==sec{in_sec=1;next} /^\[/{in_sec=0} in_sec && $$1==k {gsub(/"/,"",$$3); print $$3; exit}' "$(TOOLCHAIN_LOCK)" 2>/dev/null)
 BITWUZLA_VERSION := $(call bitwuzla_lock_val,version)
 BITWUZLA_SHA256 := $(call bitwuzla_lock_val,binary_sha256_$(LOCK_ARCH))
-BITWUZLA_BIN ?= $(if $(SELUNE_BITWUZLA_BIN),$(SELUNE_BITWUZLA_BIN),$(HOME)/.cache/selune-candidates/bitwuzla-$(BITWUZLA_VERSION)/Bitwuzla-Linux-x86_64-static/bin/bitwuzla)
+BITWUZLA_BIN ?= $(SELUNE_BITWUZLA_BIN)
 CBMC_VERSION_LOCK := $(call cbmc_lock_val,version)
 CBMC_SHA256 := $(call cbmc_lock_val,binary_sha256_$(LOCK_ARCH))
 
@@ -31,7 +31,7 @@ CC := clang
 endif
 GCC ?= gcc
 CLANG ?= clang
-HOST_ARCH := $(shell uname -m)
+HOST_ARCH := $(shell uname -m | sed s/^arm64$$/aarch64/)
 # Never share object files across checkouts. The field and point recipes
 # still share objects within one directory, so serialize their writers.
 .NOTPARALLEL:
@@ -44,8 +44,9 @@ endif
 RECEIPT_OUT ?=
 JASMIN_TOOLS := ../../tools/jasmin
 
-SECP256K1_CFLAGS ?= -I$(HOME)/.local/include
-SECP256K1_LIBS ?= -L$(HOME)/.local/lib -Wl,-rpath,$(HOME)/.local/lib -lsecp256k1
+PKG_CONFIG ?= pkg-config
+SECP256K1_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags libsecp256k1 2>/dev/null)
+SECP256K1_LIBS ?= $(shell $(PKG_CONFIG) --libs libsecp256k1 2>/dev/null || echo -lsecp256k1)
 
 CFLAGS_COMMON := -std=c11 -O2 -Wall -Wextra -Werror -fno-lto -Icsrc
 CFLAGS_DISPATCH_X86 := $(CFLAGS_COMMON) -mno-adx -mno-bmi2
@@ -117,10 +118,11 @@ ARM64_EXTRA_CT_SPECS ?= \
 
 # v0.4.0 Strict Reproducibility & Full-Wire P-256 Gate scripts (SFC-012 / SFC-013)
 REPRO_V040_SCRIPT := ../../tools/jasmin/verify_raw_repro_v040.sh
-HUGINN_P256_SCRIPT := ../../tools/jasmin/run_huginn_full_wire_p256.sh
+P256_SCRIPT := ../../tools/jasmin/run_huginn_full_wire_p256.sh
 REPRO_GATE_TEST_SCRIPT := ../../tools/jasmin/test_jasmin_repro_gate.sh
 JASMIN_OPAM_EXPORT ?=
-P256_FULL_WIRE_MODE ?= ssh
+P256_FULL_WIRE_MODE ?= local
+export P256_SSH_HOST
 
 K1_FP_ALL_SLICES := sfj_k1_fp_mul sfj_k1_fp_sqr sfj_k1_fp_add sfj_k1_fp_sub sfj_k1_fp_neg sfj_k1_fp_cselect sfj_k1_fp_inv_ct sfj_k1_fp_sqrt_pub
 K1_FN_CT_SLICES := sfj_k1_fn_mul sfj_k1_fn_add sfj_k1_fn_sub sfj_k1_fn_inv_ct
@@ -200,21 +202,21 @@ repro: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT)
 	fi; \
 	bash "$(REPRO_V040_SCRIPT)" "$${args[@]}"
 
-check-repro-gate: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT) $(HUGINN_P256_SCRIPT) $(REPRO_GATE_TEST_SCRIPT)
+check-repro-gate: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT) $(P256_SCRIPT) $(REPRO_GATE_TEST_SCRIPT)
 	@set -euo pipefail; \
 	JASMINC="$(JASMINC)" bash "$(REPRO_GATE_TEST_SCRIPT)"
 
-check-p256-full-wire: $(HUGINN_P256_SCRIPT)
+check-p256-full-wire: $(P256_SCRIPT)
 	@set -euo pipefail; \
-	bash "$(HUGINN_P256_SCRIPT)" --mode "$(P256_FULL_WIRE_MODE)"
+	bash "$(P256_SCRIPT)" --mode "$(P256_FULL_WIRE_MODE)"
 
-check-p256-full-wire-smoke: $(HUGINN_P256_SCRIPT)
+check-p256-full-wire-smoke: $(P256_SCRIPT)
 	@set -euo pipefail; \
-	bash "$(HUGINN_P256_SCRIPT)" --mode smoke
+	bash "$(P256_SCRIPT)" --mode smoke
 
-check-p256-full-wire-neg: $(HUGINN_P256_SCRIPT)
+check-p256-full-wire-neg: $(P256_SCRIPT)
 	@set -euo pipefail; \
-	bash "$(HUGINN_P256_SCRIPT)" --mode neg-control
+	bash "$(P256_SCRIPT)" --mode neg-control
 
 check-jasmin: check-jasmin-x86 check-jasmin-arm
 

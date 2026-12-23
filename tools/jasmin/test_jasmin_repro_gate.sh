@@ -40,7 +40,7 @@ VERIFY_SCRIPT="${SCRIPT_DIR}/verify_raw_repro_v040.sh"
 P256_SCRIPT="${SCRIPT_DIR}/run_huginn_full_wire_p256.sh"
 LIVE_ROOT="${REPO_ROOT}/libs/crypto_jasmin"
 
-REAL_JASMINC="${JASMINC:-$(PATH="$HOME/.local/bin:$HOME/.local/opt/jasmin-2026.09.0/bin:$PATH" command -v jasminc || true)}"
+REAL_JASMINC="$(command -v -- "${JASMINC:-jasminc}" || true)"
 if [ -z "$REAL_JASMINC" ] || [ ! -x "$REAL_JASMINC" ]; then
     echo "FAIL [JASMINC_MISSING]: real jasminc 2026.09.0 required to run live repro gate controls" >&2
     exit 1
@@ -49,7 +49,7 @@ REAL_JASMINC="$(readlink -f "$REAL_JASMINC")"
 
 HOST_ARCH="$(uname -m)"
 case "$HOST_ARCH" in
-    aarch64) HOST_KEY="muninn_aarch64" ;;
+    aarch64|arm64) HOST_KEY="muninn_aarch64" ;;
     x86_64)  HOST_KEY="huginn_x86_64" ;;
     *)
         echo "FAIL [UNSUPPORTED_HOST_ARCH]: ${HOST_ARCH}" >&2
@@ -57,10 +57,7 @@ case "$HOST_ARCH" in
         ;;
 esac
 
-SCRATCH_BASE="/mnt/ai-scratch"
-if [ ! -d "$SCRATCH_BASE" ] || [ ! -w "$SCRATCH_BASE" ]; then
-    SCRATCH_BASE="${TMPDIR:-/tmp}"
-fi
+SCRATCH_BASE="${TMPDIR:-/tmp}"
 STAGE="$(mktemp -d "${SCRATCH_BASE}/selune-c06-repro-gate.XXXXXX")"
 TEST_CANONICAL_STAGE="/tmp/selune-jasmin-repro-test-$$"
 TEST_CANONICAL_LOCK="/tmp/selune-jasmin-repro-test-$$.lock"

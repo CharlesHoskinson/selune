@@ -1,6 +1,6 @@
 # Building and checking Jasmin
 
-From the repository root, start with the local checks.
+Use the [Silverfire dependency guide](SILVERFIRE-DEPENDENCIES.md) for the complete list. From the repository root, start with the local checks.
 
 ```bash
 make -C libs/crypto_jasmin check-local
@@ -20,6 +20,12 @@ On Linux these commands need Bash, GNU Make, jq, coreutils, tar and a C compiler
 | `check-repro-gate` | Exercise positive fixtures, deliberate faults and the live comparison. Includes full-wire controls. Synthetic fixture results only test the checker. |
 
 The default output directory is specific to a checkout. Pass a different absolute `BUILD_DIR` for concurrent jobs in one checkout. `make clean` removes only a directory created by this Makefile for that checkout. A pre-existing, unmarked directory stays under your control.
+
+## Select tools and hosts
+
+The local build uses `PATH` and explicit tool overrides. The native tests use `pkg-config libsecp256k1` or standard compiler and linker search paths. For shared libraries under a private prefix, configure the runtime loader with `LD_LIBRARY_PATH` or include an explicit rpath in `SECP256K1_LIBS`. The locked solver check requires an explicit `BITWUZLA_BIN` or `SELUNE_BITWUZLA_BIN` and verifies its digest. The strict checker accepts `--host-key linux_x86_64` and `--host-key linux_aarch64` as aliases for the historical compiler profiles.
+
+The P-256 full-wire benchmark defaults to local x86-64 execution. It compares the committed candidate against a distinct pinned baseline. For an authorized remote run, set `P256_SSH_HOST` to the SSH alias and pass `P256_FULL_WIRE_MODE=ssh`. The smoke target also requires an explicit destination. Install the tools on the remote noninteractive shell's `PATH`. The connection uses batch mode. The benchmark uses the historical baseline record regardless of where the comparison runs. The absolute threshold belongs to the reference machine. A run on other hardware is diagnostic only, even if it meets that threshold.
 
 ## Regenerate for review
 
@@ -46,7 +52,7 @@ If the verifier reports `STAGE_OCCUPIED`, check the named canonical build direct
 
 ## Inventory and evidence
 
-[The release manifest](../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json) is itself an input to existing ECDSA receipts. [The build inventory](../libs/crypto_jasmin/gen/JASMIN-BUILD.json) pins that exact file and records the added checksum, supporting files and two revised build scripts. The resolver permits replacement of the Makefile and its verifier digests only. A second entry cannot replace a release kernel. The checksum has a committed digest and a Huginn digest. Its Muninn digest is unknown.
+[The release manifest](../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json) is itself an input to existing ECDSA receipts. [The build inventory](../libs/crypto_jasmin/gen/JASMIN-BUILD.json) pins that exact file and records the added checksum, supporting files and three revised build inputs. The resolver permits replacement of only the Makefile, input verifier and relational ELF probe digests. A second entry cannot replace a release kernel. The checksum has a committed digest and a Huginn digest. Its Muninn digest is unknown.
 
 The composed view has 16 targets across two architectures. The recorded host hashes match for nine, differ for six and lack a second measurement for one. These counts describe metadata. Only the strict comparison checks actual output. The earlier nine-target summary in the release record is historical.
 

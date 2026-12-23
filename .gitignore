@@ -24,6 +24,7 @@ __pycache__/
 !plugins/**/wit/*.wit
 libs/syntax/bridge/mbt-ts-bridge
 libs/crypto_ffi/build/
+ffi/c/build/
 
 # Vendor repositories (reconstructed reproducibly via scripts/fetch-vendor.sh)
 tools/vendor/

@@ -374,14 +374,13 @@ test "Q12-17 live OS read-only checker-cell check and Q12-20 live crypto-domain-
   assert_true(live_pack.entries_inspected >= 12)
 
   // Q12-17 real OS read-only directory verification using scratch dir
-  let base_dir = "/home/charl/.cache/ai-scratch/w4-t15-cache/q12_17_wb_cell"
-  let ref_file = base_dir + "/ref.jazz"
-  let _ = @fs.create_dir("/home/charl/.cache/ai-scratch/w4-t15-cache") catch {
-    _ => ()
+  let scratch = match @env.get_env_var("TMPDIR") {
+    Some(dir) if dir != "" => dir
+    _ => "/tmp"
   }
-  let _ = @fs.create_dir(base_dir) catch { _ => () }
-  let _ = wb_chmod_path(base_dir, 0o755)
-  let _ = wb_chmod_path(ref_file, 0o644)
+  let base_dir = "\{scratch}/q12_17_wb_cell_\{@env.now()}"
+  let ref_file = base_dir + "/ref.jazz"
+  @fs.create_dir(base_dir) catch { _ => abort("cannot create private checker cell") }
   @fs.write_string_to_file(ref_file, wb_ref_jazz()) catch {
     _ => abort("failed to write test checker file")
   }

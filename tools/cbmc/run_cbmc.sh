@@ -8,7 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-OUT_PATH="/mnt/ai-scratch/selune-cbmc/cbmc-receipt.json"
+OUT_PATH="./cbmc-receipt.json"
 CBMC_BIN="${CBMC_BIN:-}"
 BITWUZLA_BIN="${BITWUZLA_BIN:-}"
 SOLVER_MODE="auto"
@@ -22,9 +22,9 @@ Usage: tools/cbmc/run_cbmc.sh [OPTIONS]
 
 Options:
   --out PATH           Write JSON receipt to PATH
-                       (default: /mnt/ai-scratch/selune-cbmc/cbmc-receipt.json)
-  --cbmc-bin PATH      Path to cbmc binary (default: auto-detect PATH / ~/.local/bin/cbmc)
-  --bitwuzla-bin PATH  Path to bitwuzla binary (default: auto-detect PATH / ~/.local/bin/bitwuzla)
+                       (default: ./cbmc-receipt.json)
+  --cbmc-bin PATH      Path to cbmc binary (default: auto-detect PATH)
+  --bitwuzla-bin PATH  Path to bitwuzla binary (default: auto-detect PATH)
   --solver MODE        auto | cadical | bitwuzla (default: auto; uses bitwuzla for SF-01
                        when available and cadical for arena/sfmt/neg-control)
   --memory-max SIZE    systemd-run MemoryMax cap per CBMC invocation (default: 12G)
@@ -83,10 +83,8 @@ esac
 if [[ -z "${CBMC_BIN}" ]]; then
   if command -v cbmc >/dev/null 2>&1; then
     CBMC_BIN="$(command -v cbmc)"
-  elif [[ -x "${HOME}/.local/bin/cbmc" ]]; then
-    CBMC_BIN="${HOME}/.local/bin/cbmc"
   else
-    echo "error: cbmc binary not found in PATH or ~/.local/bin/cbmc" >&2
+    echo "error: cbmc binary not found in PATH" >&2
     exit 127
   fi
 fi
@@ -94,8 +92,6 @@ fi
 if [[ -z "${BITWUZLA_BIN}" ]]; then
   if command -v bitwuzla >/dev/null 2>&1; then
     BITWUZLA_BIN="$(command -v bitwuzla)"
-  elif [[ -x "${HOME}/.local/bin/bitwuzla" ]]; then
-    BITWUZLA_BIN="${HOME}/.local/bin/bitwuzla"
   fi
 fi
 
@@ -110,7 +106,7 @@ if [[ -n "${BITWUZLA_BIN}" ]]; then
 fi
 
 # Honor disk governor STOP flag when present.
-if [[ -e "/run/user/$(id -u)/disk-governor/STOP" ]]; then
+if [[ -e "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/disk-governor/STOP" ]]; then
   echo "error: disk-governor STOP flag is active; refusing to run CBMC" >&2
   exit 1
 fi
@@ -130,9 +126,6 @@ if command -v systemd-run >/dev/null 2>&1; then
 fi
 
 TMP_BASE="${TMPDIR:-/tmp}"
-if [[ -d "/mnt/ai-scratch" && -w "/mnt/ai-scratch" ]]; then
-  TMP_BASE="/mnt/ai-scratch"
-fi
 WORK_DIR="$(mktemp -d "${TMP_BASE}/cbmc-run-XXXXXX")"
 cleanup() {
   if [[ "${KEEP_RAW_JSON}" -eq 0 && -n "${WORK_DIR:-}" && -d "${WORK_DIR}" ]]; then

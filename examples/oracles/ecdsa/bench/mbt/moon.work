@@ -11,4 +11,5 @@ members = [
   "../../../../../libs/protocol_vocab",
   "../../../../../libs/crypto_ecdsa",
   "../../../../../libs/crypto_ffi",
+  "../../../../../vendor/moonbitlang_x",
 ]

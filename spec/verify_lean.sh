@@ -13,20 +13,6 @@ set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 
-# Prepend user toolchain dirs when present.
-for _dir in \
-  "${HOME:-}/.elan/bin" \
-  "${HOME:-}/.moon/bin" \
-  "${HOME:-}/.local/bin" \
-  "${HOME:-}/.local/share/mise/installs/node/latest/bin"; do
-  if [ -d "$_dir" ]; then
-    case ":${PATH}:" in
-      *":${_dir}:"*) ;;
-      *) PATH="${_dir}:${PATH}" ;;
-    esac
-  fi
-done
-export PATH
 export LC_ALL="${LC_ALL:-C}"
 export TZ="${TZ:-UTC}"
 

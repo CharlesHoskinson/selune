@@ -6,6 +6,12 @@ on:
       - 'libs/crypto_ffi/sfj_ct_deps/**'
       - 'libs/crypto_ecdsa/sfj_ct_deps/**'
       - 'tools/jasmin/**'
+      - 'SILVERFIRE-DEPENDENCIES.json'
+      - 'scripts/*silverfire*.sh'
+      - 'ffi/c/**'
+      - 'libs/silverfire_mt/test/check_sfmt_symbols.sh'
+      - 'bindings/wasm-signer/scripts/browser_image.mjs'
+      - 'bindings/wasm-signer/test/browser_image_test.mjs'
       - 'toolchain.lock'
       - '.github/workflows/jasmin.yml'
   push:
@@ -15,6 +21,12 @@ on:
       - 'libs/crypto_ffi/sfj_ct_deps/**'
       - 'libs/crypto_ecdsa/sfj_ct_deps/**'
       - 'tools/jasmin/**'
+      - 'SILVERFIRE-DEPENDENCIES.json'
+      - 'scripts/*silverfire*.sh'
+      - 'ffi/c/**'
+      - 'libs/silverfire_mt/test/check_sfmt_symbols.sh'
+      - 'bindings/wasm-signer/scripts/browser_image.mjs'
+      - 'bindings/wasm-signer/test/browser_image_test.mjs'
       - 'toolchain.lock'
       - '.github/workflows/jasmin.yml'
 
@@ -34,5 +46,7 @@ jobs:
         run: make -C libs/crypto_jasmin verify-inputs
       - name: Check inventory, FFI contracts, checksum and build isolation
         run: bash tools/jasmin/test_build.sh
+      - name: Verify Silverfire dependencies, staging and host selection
+        run: bash scripts/test-silverfire-portability.sh
       - name: Check tracked files for unexpected changes
         run: test -z "$(git status --porcelain)"

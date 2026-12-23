@@ -1,0 +1,230 @@
+{
+  "schema": "silverfire.dependencies/1",
+  "lock": "toolchain.lock",
+  "profiles": {
+    "client": {
+      "commands": [
+        "cc",
+        "make",
+        "ar",
+        "nm",
+        "awk",
+        "grep",
+        "ln"
+      ],
+      "requires": [
+        "Linux",
+        "C11",
+        "POSIX threads",
+        "ELF linker with version scripts"
+      ],
+      "runtime": [
+        "matching Silverfire crypto worker",
+        "Linux /proc and pidfd support"
+      ]
+    },
+    "worker": {
+      "commands": [
+        "cc",
+        "moon",
+        "moonc",
+        "make"
+      ],
+      "requires": [
+        "Linux UAPI headers defining CLONE_AUTOREAP",
+        "MoonBit and core from toolchain.lock",
+        "vendored moonbitlang/x",
+        "libs/silverfire_mt_crypto/moon.work"
+      ],
+      "runtime": [
+        "native MoonBit pool requires clone3 with CLONE_AUTOREAP"
+      ]
+    },
+    "cpp": {
+      "extends": [
+        "client"
+      ],
+      "commands": [
+        "c++"
+      ],
+      "requires": [
+        "C++20"
+      ]
+    },
+    "rust": {
+      "commands": [
+        "cargo",
+        "rustc",
+        "make",
+        "cc",
+        "ar"
+      ],
+      "requires": [
+        "Rust 2021",
+        "C11",
+        "Linux",
+        "POSIX threads"
+      ],
+      "runtime": [
+        "matching Silverfire crypto worker"
+      ]
+    },
+    "haskell": {
+      "extends": [
+        "client"
+      ],
+      "commands": [
+        "ghc",
+        "cabal"
+      ],
+      "requires": [
+        "base >=4.16 and <5",
+        "bytestring >=0.11 and <0.13"
+      ]
+    },
+    "web": {
+      "commands": [
+        "node"
+      ],
+      "requires": [
+        "Node.js >=22 for conformance",
+        "TypeScript for optional type checking"
+      ]
+    },
+    "browser": {
+      "extends": [
+        "web"
+      ],
+      "commands": [],
+      "requires": [
+        "Playwright",
+        "Chromium",
+        "matching browser and worker digests for timing"
+      ],
+      "lock": "bindings/wasm-signer/chromium-runtime-lock.json"
+    },
+    "jasmin": {
+      "commands": [
+        "bash",
+        "make",
+        "jq",
+        "clang",
+        "awk",
+        "grep",
+        "sed",
+        "find",
+        "sort",
+        "tar",
+        "sha256sum",
+        "realpath",
+        "mktemp",
+        "xargs"
+      ],
+      "requires": [
+        "GNU Make and coreutils",
+        "Linux"
+      ]
+    },
+    "native": {
+      "extends": [
+        "jasmin"
+      ],
+      "commands": [
+        "nm",
+        "readelf",
+        "objdump",
+        "ld.lld"
+      ],
+      "requires": [
+        "OpenSSL development files",
+        "libsecp256k1 development files",
+        "ELF assembler and linker"
+      ],
+      "optional": [
+        "pkg-config"
+      ]
+    },
+    "generate": {
+      "extends": [
+        "jasmin"
+      ],
+      "commands": [
+        "jasminc"
+      ],
+      "requires": [
+        "matching compiler digest for this Linux architecture"
+      ]
+    },
+    "repro": {
+      "extends": [
+        "generate"
+      ],
+      "commands": [
+        "flock",
+        "strings",
+        "cmp",
+        "od",
+        "readlink"
+      ],
+      "requires": [
+        "OCaml 5.3.0",
+        "pinned opam switch export",
+        "canonical build directory from the release manifest"
+      ]
+    },
+    "assurance": {
+      "extends": [
+        "native",
+        "generate"
+      ],
+      "commands": [
+        "jasmin-ct",
+        "jasmin-checksafety",
+        "cbmc",
+        "bitwuzla",
+        "binsec",
+        "openssl",
+        "node",
+        "git",
+        "llvm-objdump"
+      ],
+      "requires": [
+        "explicit BITWUZLA_BIN",
+        "independently pinned binaries and release records"
+      ],
+      "optional": [
+        "ssh for explicit remote runs"
+      ]
+    },
+    "interop": {
+      "extends": [
+        "worker",
+        "web"
+      ],
+      "commands": [
+        "clang",
+        "pkg-config"
+      ],
+      "requires": [
+        "OpenSSL, libgcrypt, Nettle, Hogweed and GMP development files"
+      ],
+      "optional": [
+        "libsecp256k1 for benchmarks"
+      ]
+    }
+  },
+  "additional_checks": {
+    "protocol": [
+      "Quint",
+      "Node.js",
+      "Java"
+    ],
+    "proofs": [
+      "Lean",
+      "Lake",
+      "Z3",
+      "CVC5",
+      "EasyCrypt"
+    ]
+  }
+}

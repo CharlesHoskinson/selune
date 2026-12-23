@@ -4,7 +4,7 @@
  *
  * Uses Node's built-in `node:test` and `node:assert/strict` (zero Python, zero external deps).
  * Compiles live scratch ELFs (both aarch64 and x86_64) and independent invariant/timing
- * receipts under `/mnt/ai-scratch/selune-v040-c05/test-elfs` and removes scratch files in teardown.
+ * receipts in a private temporary directory and removes scratch files in teardown.
  */
 
 import assert from "node:assert/strict";
@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { tmpdir } from "node:os";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -44,7 +45,7 @@ const BASELINE_RECEIPT_PATH = path.join(
   REPO_ROOT,
   "receipts/sfc-latency-attribution-baseline-v040.json"
 );
-const TEST_ELF_DIR = `/mnt/ai-scratch/selune-v040-c05/test-elfs-${process.pid}`;
+const TEST_ELF_DIR = fs.mkdtempSync(path.join(tmpdir(), "selune-test-elfs-"));
 
 const AUTHORITATIVE_MBCRYPTO_SHA = "c".repeat(64);
 
@@ -483,7 +484,6 @@ function makeCompleteValidBundle(
 }
 
 before(() => {
-  fs.mkdirSync(TEST_ELF_DIR, { recursive: true });
 
   // 1. Native host (arm64) clean prod + marked ablation + stripped ablation + forbidden switch ELFs
   const prodSrc = path.join(TEST_ELF_DIR, "clean_prod.c");

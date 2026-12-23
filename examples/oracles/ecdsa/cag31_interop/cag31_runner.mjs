@@ -44,13 +44,13 @@ const CURVE_PARAMS = {
 function parseArgs(argv) {
   const opts = {
     count: 1000,
-    out: path.join(REPO_ROOT, "openspec/changes/selune-ecdsa/receipts/cag31-multi-oracle-receipt.json"),
-    cOracle: path.join("/mnt/ai-scratch/selune-cag31-build/cag31_c_oracle"),
+    out: path.join(__dirname, "_build/cag31-multi-oracle-receipt.json"),
+    cOracle: path.join(__dirname, "_build/cag31_c_oracle"),
     sfOracle: path.join(
       __dirname,
       "mbt/_build/native/release/build/hoskinson/cag31_silverfire_oracle/cag31_silverfire_oracle.exe"
     ),
-    workDir: "/mnt/ai-scratch/selune-cag31-work",
+    workDir: os.tmpdir(),
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
@@ -299,8 +299,10 @@ function nodeCryptoSignBatch(curve, cases, sfRows, outPath) {
 
 function main() {
   const opts = parseArgs(process.argv);
-  fs.rmSync(opts.workDir, { recursive: true, force: true });
   fs.mkdirSync(opts.workDir, { recursive: true });
+  const stage = fs.mkdtempSync(path.join(opts.workDir, "silverfire-cag31-"));
+  opts.workDir = stage;
+  process.once("exit", () => fs.rmSync(stage, { recursive: true, force: true }));
 
   const cVersions = JSON.parse(
     execFileSync(opts.cOracle, ["versions"], { encoding: "utf8" })
@@ -498,11 +500,9 @@ function main() {
     };
   }
 
-  // Clean up temporary work directory
-  fs.rmSync(opts.workDir, { recursive: true, force: true });
-
   // Hash all harness sources deterministically
   const harnessFiles = [
+    "examples/oracles/ecdsa/nettle_compat.mk",
     "examples/oracles/ecdsa/cag31_interop/Makefile",
     "examples/oracles/ecdsa/cag31_interop/cag31_c_oracle.c",
     "examples/oracles/ecdsa/cag31_interop/cag31_runner.mjs",

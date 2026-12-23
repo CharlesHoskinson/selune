@@ -2146,7 +2146,7 @@ pub fn check_host_safety(
       category: "host-safety",
       severity: Severity::Critical,
       title: "Disk governor STOP flag is active",
-      evidence: "/run/user/1000/disk-governor/STOP exists; heavy builds and worktrees MUST halt immediately.",
+      evidence: "The current user’s disk-governor/STOP flag is set. Halt heavy builds and worktree creation immediately.",
       remediation: "Free disk space on root btrfs filesystem and wait for disk-governor to clear STOP before continuing.",
     })
   }

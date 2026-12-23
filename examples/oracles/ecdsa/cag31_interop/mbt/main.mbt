@@ -455,7 +455,7 @@ fn main {
   let in_path = args[3]
   let out_path = args[4]
   if cmd == "sign-batch" {
-    let jdir = if args.length() >= 6 { args[5] } else { "/mnt/ai-scratch/selune-cag31-jbatch" }
+    let jdir = if args.length() >= 6 { args[5] } else { out_path + ".journal" }
     run_sign_batch(curve, in_path, out_path, jdir)
   } else if cmd == "verify-batch" {
     run_verify_batch(curve, in_path, out_path)

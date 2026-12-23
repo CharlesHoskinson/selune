@@ -27,7 +27,7 @@ Usage:
   run_huginn_full_wire_p256.sh --mode <smoke|evaluate|neg-control|local|ssh> [options]
 
 Modes:
-  smoke        Read-only SSH check against huginn (x86_64) verifying toolchain, CPU flags,
+  smoke        Read-only SSH check against the specified x86_64 host verifying toolchain, CPU flags,
                jasminc 2026.09.0 (OCaml 5.3.0), local baseline receipt pin, and distinct
                pinned baseline ref resolution (zero dirty state)
   evaluate     Evaluate a candidate measurement or emitted receipt JSON against SFC-013
@@ -39,12 +39,12 @@ Modes:
                missing/tampered raw_pairs/digest, reported BCa UCB mismatch)
   local        Build independent baseline (<frozen-ref>) and candidate (HEAD) binaries
                from clean git archives and run paired full-wire verification locally (x86_64)
-  ssh          Transfer a git bundle containing BOTH <frozen-ref> and HEAD to huginn,
+  ssh          Transfer a git bundle containing BOTH <frozen-ref> and HEAD to the specified host,
                clone an ephemeral repo, build BOTH distinct commits independently, verify
                the receipt locally, and clean up the remote temp dir on EXIT (dirty_state=false)
 
 Options:
-  --host <ssh-host>            SSH target host (default: huginn)
+  --host <ssh-host>            SSH target host (required for ssh/smoke, or set P256_SSH_HOST)
   --baseline-json <file>       Baseline receipt JSON (default: openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json)
   --candidate-json <file>      Candidate measurement or receipt JSON (required for --mode evaluate)
   --receipt-out <file>         Write structured SFC-013 JSON verdict/receipt to <file>
@@ -75,8 +75,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 EXPECTED_BASELINE_SHA256="c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442"
 EXPECTED_HUGINN_JASMINC_SHA256="4f4fadf709e2c6dbdd40cac149406cce6b2e5c6e6bb9f8eccd0b16f9db5c92b4"
 
-MODE="smoke"
-SSH_HOST="huginn"
+MODE="local"
+SSH_HOST="${P256_SSH_HOST:-}"
 BASELINE_JSON="${REPO_ROOT}/openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json"
 CANDIDATE_JSON=""
 RECEIPT_OUT=""
@@ -160,6 +160,13 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+if [[ "$MODE" == ssh || "$MODE" == smoke ]]; then
+    if [[ ! "$SSH_HOST" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ ]]; then
+        echo "FAIL [SSH_HOST_REQUIRED]: specify an SSH alias with --host or P256_SSH_HOST" >&2
+        exit 2
+    fi
+fi
 
 verify_baseline_pin() {
     if [ ! -s "$BASELINE_JSON" ]; then
@@ -614,12 +621,12 @@ const wpAll = cand?.corpora?.wycheproof_p256_all || cand?.candidate?.wycheproof_
 
 // 1. Unconditional execution guard (never skipped when asm unchanged)
 if (cand.assembly_unchanged_skip === true || cand.unconditional_execution === false) {
-  fail("UNCONDITIONAL_CHECK_SKIPPED", "SFC-013 must run unconditionally on huginn even when assembly bytes match");
+  fail("UNCONDITIONAL_CHECK_SKIPPED", "SFC-013 must run unconditionally on x86_64 even when assembly bytes match");
 }
 
 // 2. Host architecture guard
 if (cand.host_arch !== "x86_64") {
-  fail("WRONG_HOST_ARCH", `expected host_arch='x86_64' (huginn), got '${cand.host_arch}'`);
+  fail("WRONG_HOST_ARCH", `expected host_arch='x86_64', got '${cand.host_arch}'`);
 }
 
 // 3. Exact wire boundary guard (reject preparsed C limbs 25.76 us even if asm matches)
@@ -1067,6 +1074,9 @@ const report = {
   admission_status: admissionStatus,
   measured_at_utc: new Date().toISOString(),
   host_arch: cand.host_arch || null,
+  observed_host: cand.observed_host || null,
+  observed_cpu: cand.observed_cpu || null,
+  reference_host_match: Boolean(cand.observed_host && cand.observed_host === base.hardware?.host),
   measurement_boundary: cand.measurement_boundary || null,
   assembly_bytes_match: asmMatchOut,
   unconditional_execution: cand.unconditional_execution !== false && cand.assembly_unchanged_skip !== true,
@@ -1119,7 +1129,7 @@ if (passed) {
 NODE_EOF
 }
 
-run_smoke_huginn() {
+run_smoke_remote() {
     require_cmd ssh
     verify_baseline_pin
     resolve_comparator_refs
@@ -1131,7 +1141,6 @@ run_smoke_huginn() {
     local remote_json
     remote_json="$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" '
         set -euo pipefail
-        export PATH="$HOME/.local/bin:$HOME/.local/opt/jasmin-2026.09.0/bin:$HOME/.moon/bin:$HOME/.local/share/mise/shims:$PATH"
         arch="$(uname -m)"
         kernel="$(uname -r)"
         has_adx="$(grep -m1 -oE "\badx\b" /proc/cpuinfo || true)"
@@ -1259,14 +1268,14 @@ run_smoke_huginn() {
     if [ "$ok" -ne 1 ]; then
         exit 1
     fi
-    echo "PASS [SFC-013 huginn read-only smoke] arch=${r_arch} adx/bmi2=true jasminc=2026.09.0 (OCaml ${r_jc_ocaml}, sha256=${r_jc_sha:0:12}...) baseline=${base_med}us/${base_p95}us comparator=${FROZEN_REF}(${BASELINE_COMMIT:0:12})..${CANDIDATE_REF_RESOLVED}(${CANDIDATE_COMMIT:0:12}) dirty_state=false"
+    echo "PASS [SFC-013 remote read-only smoke] arch=${r_arch} adx/bmi2=true jasminc=2026.09.0 (OCaml ${r_jc_ocaml}, sha256=${r_jc_sha:0:12}...) baseline=${base_med}us/${base_p95}us comparator=${FROZEN_REF}(${BASELINE_COMMIT:0:12})..${CANDIDATE_REF_RESOLVED}(${CANDIDATE_COMMIT:0:12}) dirty_state=false"
 }
 
 run_local_full_wire() {
     local cur_arch
     cur_arch="$(uname -m)"
     if [ "$cur_arch" != "x86_64" ]; then
-        echo "FAIL [WRONG_HOST_ARCH]: --mode local requires x86_64 (huginn), got '${cur_arch}'" >&2
+        echo "FAIL [WRONG_HOST_ARCH]: --mode local requires x86_64, got '${cur_arch}'" >&2
         exit 1
     fi
     verify_baseline_pin
@@ -1488,6 +1497,8 @@ if (baseAsmSha) comparatorProvenance.baseline_asm_sha256 = baseAsmSha;
 if (candAsmSha) comparatorProvenance.candidate_asm_sha256 = candAsmSha;
 
 const payload = {
+  observed_host: require("node:os").hostname(),
+  observed_cpu: require("node:os").cpus()[0]?.model ?? null,
   host_arch: "x86_64",
   measurement_boundary: "full_wire_moonbit_ffi_verify",
   unconditional_execution: true,
@@ -1531,7 +1542,7 @@ run_ssh_full_wire() {
 
     local run_id
     run_id="sfc013-$(date -u +%Y%m%dT%H%M%SZ)-$$"
-    local remote_stage="/tmp/selune-${run_id}"
+    local remote_stage="selune-${run_id}"
     local remote_out bundle_file recheck_out
     remote_out="$(mktemp "${TMPDIR:-/tmp}/selune-sfc013-remote.XXXXXX.json")"
     bundle_file="$(mktemp "${TMPDIR:-/tmp}/selune-sfc013-bundle.XXXXXX.bundle")"
@@ -1547,7 +1558,7 @@ run_ssh_full_wire() {
     ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_HOST" \
         "bash -c '
             set -euo pipefail
-            stage=\"\$1\"
+            stage=\"\$(mktemp -d \"\${TMPDIR:-/tmp}/\$1.XXXXXXXX\")\"
             pairs=\"\$2\"
             frozen_ref=\"\$3\"
             cand_ref=\"\$4\"
@@ -1556,9 +1567,7 @@ run_ssh_full_wire() {
             frozen_full_ref=\"\$7\"
             cleanup_remote() { rm -rf \"\${stage:?}\"; }
             trap cleanup_remote EXIT
-            mkdir -p \"\$stage\"
             cat > \"\$stage/repo.bundle\"
-            export PATH=\"\$HOME/.local/bin:\$HOME/.local/opt/jasmin-2026.09.0/bin:\$HOME/.moon/bin:\$HOME/.local/share/mise/shims:\$PATH\"
             export GIT_NO_LAZY_FETCH=1
             git -c advice.detachedHead=false clone -q \"\$stage/repo.bundle\" \"\$stage/repo\"
             if [ -n \"\$frozen_full_ref\" ] && [ \"\$frozen_full_ref\" != \"HEAD\" ]; then
@@ -1596,7 +1605,7 @@ run_ssh_full_wire() {
         exit 1
     fi
     if [ "$verdict" != "PASS" ] || [ "$admitted_flag" != "true" ]; then
-        echo "FAIL [SFC-013 remote huginn run]: verdict=${verdict} admitted=${admitted_flag}" >&2
+        echo "FAIL [SFC-013 remote run]: verdict=${verdict} admitted=${admitted_flag}" >&2
         exit 1
     fi
 
@@ -1604,7 +1613,7 @@ run_ssh_full_wire() {
         mkdir -p "$(dirname "$RECEIPT_OUT")"
         cp "$remote_out" "$RECEIPT_OUT"
     fi
-    echo "PASS [SFC-013 remote huginn full-wire run] pairs=${PAIRS} baseline=${FROZEN_REF}(${BASELINE_COMMIT:0:12}) candidate=${CANDIDATE_REF_RESOLVED}(${CANDIDATE_COMMIT:0:12}) dirty_state=false"
+    echo "PASS [SFC-013 remote full-wire run] pairs=${PAIRS} baseline=${FROZEN_REF}(${BASELINE_COMMIT:0:12}) candidate=${CANDIDATE_REF_RESOLVED}(${CANDIDATE_COMMIT:0:12}) dirty_state=false"
 }
 
 run_neg_controls() {
@@ -1954,7 +1963,7 @@ FIX_EOF
 
 case "$MODE" in
     smoke)
-        run_smoke_huginn
+        run_smoke_remote
         ;;
     evaluate)
         [ -n "$CANDIDATE_JSON" ] || { echo "FAIL: --candidate-json is required for --mode evaluate" >&2; usage; }

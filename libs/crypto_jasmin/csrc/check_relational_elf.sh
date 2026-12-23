@@ -339,7 +339,7 @@ run_probe() {
     local binsec_bin="${BINSEC:-}"
     local expected_version="$PINNED_BINSEC_VERSION"
     local timeout_s="$DEFAULT_TIMEOUT_S"
-    local peer_host_note="huginn x86_64 probed via ssh: binsec not installed"
+    local peer_host_note="no peer observation supplied"
 
     while [ "$#" -gt 0 ]; do
         case "$1" in

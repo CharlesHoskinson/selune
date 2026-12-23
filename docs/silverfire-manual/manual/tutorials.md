@@ -1,5 +1,7 @@
 # Silverfire Tutorials
 
+For current builds see the [Silverfire dependency guide](../../SILVERFIRE-DEPENDENCIES.md). Building the worker requires Linux headers with `CLONE_AUTOREAP`. Check them with `scripts/silverfire-doctor.sh worker` from the repository root.
+
 These four hands-on lessons walk through Silverfire on `v0.3.1` (`"Silverfire Crucible"`, release tag at commit `14a7922`, with Final RC benchmark and browser receipts executed on source `c4ebcfd`) from a clean checkout of the repository. Follow them in order from the repository root. Every step uses concrete commands and files already in the workspace. Tutorials 1 and 4 write MoonBit build output under `_build/`, and Tutorial 2 overwrites one tracked receipt under `bindings/wasm-signer/dist/` before restoring it so later checks stay clean.
 
 Before starting Tutorial 1, confirm your host has these prerequisites:

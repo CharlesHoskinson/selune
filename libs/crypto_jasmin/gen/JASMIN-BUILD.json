@@ -23,7 +23,8 @@
     }
   ],
   "inputs": {
-    "Makefile": "92b1a21a9b714f40340158424d221ff3e5d483b5b77b5db90c4d0af2f51a6969",
+    "Makefile": "8d2f1539fd8fba540f9787b535ed2e9ff9a4bf6298a1f97529e381840866d1e7",
+    "csrc/check_relational_elf.sh": "6b6f0f6cc71cab627362ae54b4dd912d8a674cff9093b9856b22e12c93cb25fd",
     "cbmc/cbmc_harness_noncrypto_checksum.c": "698864d9455087e1bad914776af83eae33516de74ce3ee6136ee688504cba31c",
     "csrc/verify_manifest.sh": "37edb21d95652ff18d799860fee12258252ce10e6df845c0497573757a55d864",
     "ffi_contracts.json": "93701820705d10669d6631a8098ffbdcce188c74b127e885fbbe9df79790c9f3",
@@ -34,7 +35,7 @@
     "rewrite_gate/gate_wbtest.mbt": "6f493bf8ea59391a075906d3219f5e9c524d87c6561342b5eb7b3d7a1dcee8c6",
     "rewrite_gate/jazz_parse.mbt": "c4798d3df8c8561015d11777ca023fc7fa3f7f69f5ed12194b43e3ca10d655eb",
     "rewrite_gate/moon.mod": "65d657ef6f86b1bf7e753a97efa82e234955f1a4bb9957a972b3bad310da82a9",
-    "rewrite_gate/moon.pkg": "47ae603f0445039fb52c9de16046e427af7e728c4fc8ff64e675b04c4c21228d",
+    "rewrite_gate/moon.pkg": "3fbd6e18a2b7c345c91a1fdba657233c07c568570ff394e3128de02d29a251cd",
     "rewrite_gate/moon.work": "14cda41c2b1a3613b56c8ef3e7f270f11564b4724ca99a117b499de591faeadd",
     "rewrite_gate/os_ro_native.mbt": "44884ed6324627a05c2817e71fdab2766f7df69e40fd4aae8fe60a5469c07633",
     "rewrite_gate/os_ro_nonnative.mbt": "94abd4f9fbd286943d0b74ba5cc3abb6fe6737f34a262f0b50eec8ff715b0f9e",
@@ -48,7 +49,7 @@
     "rewrite_gate/proofs/rewrite_gate_kernel_wbtest.mbt": "e51f1d3c6b0c51e46a72483627c5df4f871fe19f53e09aa14bc7b9c3a728898d",
     "rewrite_gate/proofs/rewrite_gate_spec.mbtp": "dfea2add8410ca64dbd6f907b922e84b09081544943207157291fd4f646dc586",
     "rewrite_gate/rewrite_gate_wbtest.mbt": "e80334c935df0a2d0fb2c45fb326a30f6d277cfaa60af175ae759f2af114d8c7",
-    "rewrite_gate/security_wbtest.mbt": "4b42bf1ece8b6651052374ca2151f94355095f027e26077a86aabfc1a1e4afee",
+    "rewrite_gate/security_wbtest.mbt": "4cc1dc91c9ab0cf9c12db4489c861490036ddb50144d2ac070f57653c41b2926",
     "rewrite_gate/types.mbt": "0d5af9a7421574bccb6393d72acb0b6eb1d8fa039201ca47989d0c836f7b8f24",
     "test/test_noncrypto_checksum.c": "0eeb2a1d93b19e04a7a773f302d277b8cf3df61caf862164780d76bb3120001a",
     "test/verify_ffi_contracts.sh": "c49d8233d7c78890f7b0514ef4ababc27ecbdd62a5cfd923b98e8b589aa5183e"

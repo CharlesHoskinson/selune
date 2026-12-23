@@ -26,11 +26,7 @@ done
 
 FORBIDDEN_RE='(^|[^[:alnum:]_])(kill|killpg|waitpid|posix_spawn|posix_spawnp|posix_spawn_file_actions_init|posix_spawnattr_init|pidfd_spawn|pidfd_spawnp|fork|vfork|pthread_create)([^[:alnum:]_]|$)'
 
-WORK_DIR="/mnt/ai-scratch/sfmt-sym-scan-$$"
-if [[ ! -d /mnt/ai-scratch ]]; then
-  WORK_DIR="/tmp/sfmt-sym-scan-$$"
-fi
-mkdir -p "${WORK_DIR}"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sfmt-sym-scan.XXXXXXXX")"
 cleanup() {
   rm -rf "${WORK_DIR:?}"
 }

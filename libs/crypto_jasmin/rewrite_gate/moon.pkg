@@ -10,6 +10,11 @@ import {
   "moonbitlang/x/fs",
 }
 
+#cfg(target="native")
+import {
+  "moonbitlang/core/env",
+} for "wbtest"
+
 options(
   "native-stub": [ "os_ro_stub.c" ],
   targets: {

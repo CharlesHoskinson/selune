@@ -46,14 +46,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -z "$OUT_DIR" ]; then
-  if [ -d "/mnt/ai-scratch" ] && [ -w "/mnt/ai-scratch" ]; then
-    OUT_DIR="/mnt/ai-scratch/selune-stage0-${ARCH}-${CC_BIN}"
-  else
-    OUT_DIR="/tmp/selune-stage0-${ARCH}-${CC_BIN}"
-  fi
+  OUT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/selune-stage0.XXXXXXXX")"
+  echo "Stage 0 output: $OUT_DIR" >&2
 fi
-
-export PATH="$HOME/.local/bin:$PATH"
 
 case "$ARCH" in
   aarch64|x86_64) ;;

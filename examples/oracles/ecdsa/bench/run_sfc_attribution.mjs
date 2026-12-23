@@ -46,7 +46,7 @@ const GUARD_SCRIPT = path.join(REPO_ROOT, "tools/bench/ablation_marker_guard.sh"
 function parseArgs(argv) {
   const opts = {
     out: path.join(REPO_ROOT, "receipts/sfc-latency-attribution-baseline-v040.json"),
-    scratchDir: "/mnt/ai-scratch/selune-v040-c05/attribution-run",
+    scratchDir: os.tmpdir(),
     pairs: 100,
     iters: 120,
     microIters: 4000,
@@ -1561,6 +1561,11 @@ function buildCurveAttribution({
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  fs.mkdirSync(opts.scratchDir, { recursive: true });
+  const stage = fs.mkdtempSync(path.join(opts.scratchDir, "silverfire-attribution-"));
+  opts.scratchDir = stage;
+  if (opts.keepArtifacts) console.error("Build directory", stage);
+  else process.once("exit", () => fs.rmSync(stage, { recursive: true, force: true }));
   const hostInfo = detectHostInfo(opts.cpu);
   const gitInfo = getGitInfo();
 
@@ -1776,10 +1781,6 @@ function main() {
 
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   fs.writeFileSync(opts.out, JSON.stringify(finalReceipt, null, 2) + "\n", "utf8");
-
-  if (!opts.keepArtifacts && opts.scratchDir.startsWith("/mnt/ai-scratch/selune-v040-c05/")) {
-    fs.rmSync(opts.scratchDir, { recursive: true, force: true });
-  }
 
   console.log(
     JSON.stringify(

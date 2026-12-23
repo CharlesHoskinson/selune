@@ -18,18 +18,18 @@ Zero-Python reproducible benchmark and cross-implementation interoperability sui
 
 ## Optional `libsecp256k1` Discovery
 
-`Makefile` automatically probes `PKG_CONFIG_PATH="$HOME/.local/lib/pkgconfig:$HOME/.local/lib64/pkgconfig:$PKG_CONFIG_PATH" pkg-config --exists libsecp256k1`, links with `-DHAVE_LIBSECP256K1=1` and `-Wl,-rpath`, and falls back cleanly on hosts without `libsecp256k1` installed.
+The Makefile uses `pkg-config --exists libsecp256k1` and respects `PKG_CONFIG_PATH`. For shared libraries under a private prefix, also configure the runtime loader, for example with `LD_LIBRARY_PATH`. Run the shell driver so the native and MoonBit builds and Node runner use the same `BENCH_BUILD_DIR`.
 
 ## Re-Running in One Command
 
 ```bash
 chmod +x ./run_bench.sh
-systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=2G -- ./run_bench.sh
+./run_bench.sh
 ```
 
 Outputs:
-- `openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json` (override with `BENCH_RECEIPT_PATH`)
-- `/mnt/ai-scratch/mbt-cells/bench-cell-09/benchmark-table.md` (override with `BENCH_TABLE_MD_PATH`)
+- `_build/ecdsa-benchmarks.json` (override with `BENCH_RECEIPT_PATH`)
+- `_build/benchmark-table.md` (override with `BENCH_TABLE_MD_PATH`)
 
 ## Lean reference comparison
 

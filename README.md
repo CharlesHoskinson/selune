@@ -916,6 +916,8 @@ The subcommand `recheck` measures the attempt with its collector and adds the wi
 
 ## Silverfire
 
+Start with the [Silverfire dependency guide](docs/SILVERFIRE-DEPENDENCIES.md) or the [machine-readable list](SILVERFIRE-DEPENDENCIES.json). Run `scripts/silverfire-doctor.sh --list` to choose a build profile.
+
 <p align="center">
   <a href="https://charleshoskinson.github.io/selune/silverfire/"><img src="design/art/silverfire/silverfire-logo-hero.png" alt="Silverfire, the constant-time, safe-multicore cryptographic building library of Selûne" width="300"></a>
 </p>

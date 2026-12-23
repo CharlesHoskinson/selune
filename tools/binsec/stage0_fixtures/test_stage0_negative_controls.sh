@@ -8,12 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 VERIFY_SH="${SCRIPT_DIR}/build_and_verify_stage0.sh"
 
-TMP_ROOT="/mnt/ai-scratch/selune-stage0-selftest"
-if [ ! -d "/mnt/ai-scratch" ] || [ ! -w "/mnt/ai-scratch" ]; then
-  TMP_ROOT="/tmp/selune-stage0-selftest"
-fi
-rm -rf "${TMP_ROOT:?}"
-mkdir -p "${TMP_ROOT:?}"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/selune-stage0-test.XXXXXXXX")"
 trap 'rm -rf "${TMP_ROOT:?}"' EXIT
 
 echo "=== Negative Control 1: Fail-Closed when BINSEC is absent ==="

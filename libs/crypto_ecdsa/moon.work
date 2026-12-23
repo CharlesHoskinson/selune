@@ -8,4 +8,5 @@ members = [
   "../crypto_curve",
   "../crypto_custody",
   "../protocol_vocab",
+  "../../vendor/moonbitlang_x",
 ]

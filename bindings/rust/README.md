@@ -1,5 +1,7 @@
 # Silverfire for Rust
 
+For current builds see the [Silverfire dependency guide](../../docs/SILVERFIRE-DEPENDENCIES.md). Building the worker requires Linux headers with `CLONE_AUTOREAP`. Check them with `scripts/silverfire-doctor.sh worker` from the repository root.
+
 Use `silverfire::Silverfire` for SHA-256 and public ECDSA verification on Linux x86-64.
 It supports secp256k1 CIP-49, secp256k1 Bitcoin DER and P-256 DER. A worker runs
 in a separate process. A batch pool starts only when you open one.

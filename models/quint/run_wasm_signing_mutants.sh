@@ -12,8 +12,9 @@ SEED="${QUINT_SEED:-67}"
 MUTANT_SAMPLES="${QUINT_MUTANT_SAMPLES:-2000}"
 MUTANT_STEPS="${QUINT_MUTANT_STEPS:-40}"
 
-if [[ -e "/run/user/1000/disk-governor/STOP" ]]; then
-  echo "ERROR: /run/user/1000/disk-governor/STOP exists; aborting heavy Quint run." >&2
+stop="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/disk-governor/STOP"
+if [[ -e "$stop" ]]; then
+  echo "ERROR: $stop exists; aborting heavy Quint run." >&2
   exit 1
 fi
 

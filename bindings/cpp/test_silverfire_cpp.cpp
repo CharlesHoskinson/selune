@@ -60,7 +60,8 @@ std::vector<uint8_t> from_hex(const std::string &hex) {
 std::string worker_bin() {
   const char *p = std::getenv("SELUNE_MCW_BIN");
   if (p && p[0] == '/') return std::string(p);
-  return "/home/hoskinson/moonbit-agentic-platform/libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe";
+  std::cerr << "Set SELUNE_MCW_BIN to the absolute path of the Silverfire crypto worker.\n";
+  std::exit(2);
 }
 
 std::string vectors_path() {
