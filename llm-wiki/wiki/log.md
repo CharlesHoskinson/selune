@@ -326,3 +326,7 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 
 - The [Linux installer](../../scripts/install-locked-tools.sh) checks archive hashes, executable pins where measured and MoonBit versions. The [setup guide](../../docs/DEVEX-ONBOARDING.md) covers separate install directories and the glibc requirement for Z3.
 - The environment doctor and native toolchain probes now read `MOON_HOME`. Core check metadata supports IDE queries in a new installation.
+
+## [2026-12-22 17:59] qa | Clang on hosted runners
+
+- The [hosted check](https://github.com/CharlesHoskinson/selune/actions/runs/51213025130) detected a distribution Clang that differed from the lock. Formal CI jobs now install the pinned x86-64 driver and runtime from the verified LLVM archive.

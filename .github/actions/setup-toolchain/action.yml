@@ -2,7 +2,7 @@ name: Set up Selûne build tools
 description: Install the locked Linux toolchain in a fresh runner directory
 inputs:
   formal:
-    description: Install Z3, cvc5 and Quint as well
+    description: Install Clang, Z3, cvc5 and Quint on x86-64
     default: 'false'
 runs:
   using: composite
@@ -22,9 +22,10 @@ runs:
         prefix=$(mktemp -d "$RUNNER_TEMP/selune.XXXXXXXX")
         tools=(moonbit)
         if [[ $FORMAL == true ]]; then
-          tools+=(z3 cvc5)
+          tools+=(z3 cvc5 clang)
           npm install --no-audit --no-fund --prefix "$prefix" -g "@informalsystems/quint@$QUINT_VERSION"
           "$prefix/bin/quint" --version
+          echo "$prefix/llvm/bin" >> "$GITHUB_PATH"
         fi
         scripts/install-locked-tools.sh "$prefix" "${tools[@]}"
         export MOON_HOME="$prefix/moon"

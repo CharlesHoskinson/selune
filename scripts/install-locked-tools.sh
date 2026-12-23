@@ -21,7 +21,7 @@ if [[ ${1:-} == --versions ]]; then
   done
   exit 0
 fi
-(( $# >= 2 )) && [[ -n $1 ]] || die "usage: $0 PREFIX {moonbit|z3|cvc5} ..."
+(( $# >= 2 )) && [[ -n $1 ]] || die "usage: $0 PREFIX {moonbit|z3|cvc5|clang} ..."
 arch=$(uname -m)
 case "$(uname -s)/$arch" in
   Linux/x86_64)
@@ -121,12 +121,38 @@ install_solver() {
   ln "$tmp/$tool" "$prefix/bin/$tool"
 }
 
+install_clang() {
+  [[ $arch == x86_64 ]] || die "no locked LLVM archive for $arch"
+  local version major tag archive digest
+  version=$(pin clang version)
+  expect "$version" "$(pin platform clang)" clang
+  major=${version%%.*}
+  tag=$(pin clang release_tag)
+  archive=$(pin clang archive_linux_x86_64)
+  digest=$(pin clang archive_sha256_linux_x86_64)
+  fetch "https://github.com/llvm/llvm-project/releases/download/$tag/$archive" "$digest" llvm.tar.xz
+  # Install the C/C++ drivers and their built-in headers and runtimes only.
+  mkdir "$tmp/llvm"
+  tar -xJf "$tmp/llvm.tar.xz" -C "$tmp/llvm" --strip-components=1 --wildcards \
+    "*/bin/clang-$major" "*/lib/clang/$major/*"
+  binary clang "" "$tmp/llvm/bin/clang-$major"
+  ln -s "clang-$major" "$tmp/llvm/bin/clang"
+  ln -s "clang-$major" "$tmp/llvm/bin/clang++"
+  "$tmp/llvm/bin/clang" --version
+  mv -T "$tmp/llvm" "$prefix/llvm"
+}
+
 for tool in "$@"; do
   case "$tool" in
     moonbit) dest=$prefix/moon ;;
+    clang) dest=$prefix/llvm ;;
     z3|cvc5) dest=$prefix/bin/$tool ;;
     *) die "unknown tool $tool" ;;
   esac
   [[ ! -e $dest && ! -L $dest ]] || die "$dest already exists"
-  if [[ $tool == moonbit ]]; then install_moonbit; else install_solver "$tool"; fi
+  case "$tool" in
+    moonbit) install_moonbit ;;
+    clang) install_clang ;;
+    *) install_solver "$tool" ;;
+  esac
 done

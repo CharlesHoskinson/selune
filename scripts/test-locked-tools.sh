@@ -31,7 +31,9 @@ grep -Fxq original "$tmp/prefix/moon/marker"
 reject 'unknown tool' "$installer" "$tmp/prefix" unknown
 reject 'z3 expected' env Z3_VERSION=0 "$installer" "$tmp/prefix" z3
 reject 'archive hash' env CVC5_ARCHIVE_SHA256=invalid "$installer" "$tmp/prefix" cvc5
-for tool in moonbit z3 cvc5; do
+tools=(moonbit z3 cvc5)
+if [[ $(uname -m) == x86_64 ]]; then tools+=(clang); fi
+for tool in "${tools[@]}"; do
   reject 'FAILED' "$installer" "$tmp/empty prefix" "$tool"
   test -z "$(ls -A "$tmp/empty prefix")"
 done

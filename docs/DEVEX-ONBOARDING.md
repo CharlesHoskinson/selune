@@ -69,6 +69,13 @@ export PATH="$MOON_HOME/bin:$prefix/bin:$PATH"
 
 The [installer](../scripts/install-locked-tools.sh) needs Bash, curl, tar, gzip and GNU coreutils. It verifies the archives before unpacking and refuses to replace existing tools. Use a new prefix when changing releases. On macOS, see [the development image](MACOS.md). To use an existing installation, set `MOON_HOME` to its root and put `$MOON_HOME/bin` first on `PATH`.
 
+The doctor rejects a detected Clang whose version or binary hash differs from `toolchain.lock`, even for a Tier 0 invocation. On Linux x86-64 the optional Clang install downloads the LLVM archive (about 2 GB) and extracts the compiler, headers and runtimes. It requires `xz`. Choose the same prefix as above.
+
+```bash
+scripts/install-locked-tools.sh "$prefix" clang
+export PATH="$prefix/llvm/bin:$PATH"
+```
+
 ### Tier 1 — Local Agent Workflow (Linux / WSL2 recommended)
 
 **Additional required tools**: a C compiler (`clang`, `cc` or `gcc`) and SQLite development headers and library (`libsqlite3-dev` / `sqlite3.h` + `-lsqlite3`, probed via a compile/link check in `doctor.sh`). This tier also requires `git >= 2.51` (2.38 for `git merge-tree --write-tree`, 2.51 so that cells `git gc` can run `prune_now`), `node >= 22` (pinned `26.13.1` for stateless MCP and site verifiers) and `bwrap` (`0.13.1`, Linux namespace sandbox). Optional helpers: `sqlite3` CLI and `tree-sitter` CLI.
