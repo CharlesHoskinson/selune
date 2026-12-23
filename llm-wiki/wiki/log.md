@@ -321,3 +321,8 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 
 - Added the [dependency list](../../SILVERFIRE-DEPENDENCIES.json) and [setup guide](../../docs/SILVERFIRE-DEPENDENCIES.md). The checker selects tools by build profile.
 - Tested staged C installation, worker selection, missing tools, explicit SSH destinations and browser image relocation. Kept historical compiler and browser identities separate from live tool discovery.
+
+## [2026-12-22 17:51] qa | Portable toolchain setup
+
+- The [Linux installer](../../scripts/install-locked-tools.sh) checks archive hashes, executable pins where measured and MoonBit versions. The [setup guide](../../docs/DEVEX-ONBOARDING.md) covers separate install directories and the glibc requirement for Z3.
+- The environment doctor and native toolchain probes now read `MOON_HOME`. Core check metadata supports IDE queries in a new installation.

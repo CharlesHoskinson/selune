@@ -26,35 +26,15 @@ jobs:
           git config --global user.name "Selune CI"
           git config --global user.email "selune-ci@example.invalid"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap clang jq sqlite3 unzip
 
-      - name: Install pinned SMT solvers (Z3 5.3.3 & CVC5 1.4.2)
-        run: |
-          set -euo pipefail
-          Z3_ZIP="$(mktemp -t z3.XXXXXX.zip)"
-          CVC5_ZIP="$(mktemp -t cvc5.XXXXXX.zip)"
-          curl -fsSL "https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-x64-glibc-2.39.zip" -o "${Z3_ZIP}"
-          sudo unzip -qo -j "${Z3_ZIP}" "z3-5.3.3-x64-glibc-2.39/bin/z3" -d /usr/local/bin
-          sudo chmod 755 /usr/local/bin/z3
-          curl -fsSL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip" -o "${CVC5_ZIP}"
-          sudo unzip -qo -j "${CVC5_ZIP}" "cvc5-Linux-x86_64-static/bin/cvc5" -d /usr/local/bin
-          sudo chmod 755 /usr/local/bin/cvc5
-          rm -f "${Z3_ZIP:?}" "${CVC5_ZIP:?}"
-          z3 --version
-          cvc5 --version | head -n 1
-
-      - name: Install pinned Quint CLI (0.35.0)
-        run: |
-          npm install -g @informalsystems/quint@0.35.0
-          quint --version
+      - name: Install locked build tools
+        uses: ./.github/actions/setup-toolchain
+        with:
+          formal: 'true'
 
       - name: Install elan and pinned Lean 4 toolchain
         run: |
@@ -64,12 +44,6 @@ jobs:
           LEAN_TC="$(cat spec/lean-toolchain)"
           "${HOME}/.elan/bin/elan" toolchain install "${LEAN_TC}"
           "${HOME}/.elan/bin/elan" default "${LEAN_TC}"
-
-      - name: Install MoonBit toolchain
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
-          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
-          "${HOME}/.moon/bin/moon" update
 
       - name: Toolchain and sandbox capability preflight
         run: |
@@ -224,21 +198,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y clang jq
 
-      - name: Install MoonBit toolchain
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
-          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
-          "${HOME}/.moon/bin/moon" update
+      - name: Install locked build tools
+        uses: ./.github/actions/setup-toolchain
 
       - name: C constant-time assembly and LLVM-IR gate (mbcrypto_rfc6979_select_candidate_ct)
         run: make -C libs/crypto_ffi/csrc ct-asm-check
@@ -290,41 +256,15 @@ jobs:
           git config --global user.name "Selune CI"
           git config --global user.email "selune-ci@example.invalid"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap clang jq sqlite3 unzip
 
-      - name: Install pinned Quint CLI (0.35.0)
-        run: |
-          npm install -g @informalsystems/quint@0.35.0
-          quint --version
-
-      - name: Install pinned SMT solvers (Z3 5.3.3 & CVC5 1.4.2)
-        run: |
-          set -euo pipefail
-          Z3_ZIP="$(mktemp -t z3.XXXXXX.zip)"
-          CVC5_ZIP="$(mktemp -t cvc5.XXXXXX.zip)"
-          curl -fsSL "https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-x64-glibc-2.39.zip" -o "${Z3_ZIP}"
-          sudo unzip -qo -j "${Z3_ZIP}" "z3-5.3.3-x64-glibc-2.39/bin/z3" -d /usr/local/bin
-          sudo chmod 755 /usr/local/bin/z3
-          curl -fsSL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip" -o "${CVC5_ZIP}"
-          sudo unzip -qo -j "${CVC5_ZIP}" "cvc5-Linux-x86_64-static/bin/cvc5" -d /usr/local/bin
-          sudo chmod 755 /usr/local/bin/cvc5
-          rm -f "${Z3_ZIP:?}" "${CVC5_ZIP:?}"
-          z3 --version
-          cvc5 --version | head -n 1
-
-      - name: Install MoonBit toolchain
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
-          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
-          "${HOME}/.moon/bin/moon" update
+      - name: Install locked build tools
+        uses: ./.github/actions/setup-toolchain
+        with:
+          formal: 'true'
 
       - name: Install elan and pinned Lean 4 toolchain
         run: |
@@ -407,21 +347,13 @@ jobs:
           git config --global user.name "Selune CI"
           git config --global user.email "selune-ci@example.invalid"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap clang sqlite3
 
-      - name: Install MoonBit toolchain
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
-          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
-          "${HOME}/.moon/bin/moon" update
+      - name: Install locked build tools
+        uses: ./.github/actions/setup-toolchain
 
       - name: Sandbox capability preflight
         run: |

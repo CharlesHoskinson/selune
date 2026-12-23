@@ -4,3 +4,4 @@
 !scripts/
 scripts/*
 !scripts/macos/
+!scripts/install-locked-tools.sh

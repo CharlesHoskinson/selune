@@ -28,7 +28,7 @@ The checker needs Bash, jq and standard Linux utilities. It reports missing comm
 | `assurance` | Task-specific tools include jasmin-ct, jasmin-checksafety, CBMC, Bitwuzla, BINSEC, LLVM utilities and OpenSSL. Proof and protocol jobs use the relevant Lean, Lake, EasyCrypt, Z3, CVC5, Quint and Java tools. A missing binary pin blocks the corresponding release check. |
 | `interop` and benchmarks | Node.js, Clang, Make, MoonBit, OpenSSL, libgcrypt, Nettle with Hogweed, GMP and their development files. Add pkg-config and libsecp256k1 for that benchmark engine. The build probes the installed Nettle digest signature. |
 
-Current [toolchain pins](../toolchain.lock) include MoonBit `1.0.0-rc2+ca74ebe6d`, moon `0.1.20261207`, Clang 23.1.3, Jasmin 2026.09.0, CBMC 6.11.0 and Bitwuzla 0.11.1. The [linked analyzer lock](../tools/toolchain-locks/binsec-tool-lock.json) governs that separate analysis. Use the lock for the selected job. The platform container and the older tutorials describe different toolchain versions.
+Current [toolchain pins](../toolchain.lock) include MoonBit `1.0.0-rc2+ca74ebe6d`, moon `0.1.20261207`, Clang 23.1.3, Jasmin 2026.09.0, CBMC 6.11.0 and Bitwuzla 0.11.1. The [linked analyzer lock](../tools/toolchain-locks/binsec-tool-lock.json) governs that separate analysis. Use the lock for the selected job. The [Linux setup guide](DEVEX-ONBOARDING.md) and [container](../Containerfile) use the locked MoonBit release. The container uses distribution packages for Clang and SQLite. Verify their versions separately before reproducing release evidence. The shared client does not require MoonBit or the solvers.
 
 ## Configure this host
 

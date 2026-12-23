@@ -70,7 +70,7 @@ This walkthrough takes you from a fresh clone to a landed change. You rename a f
 
 ### Install the pinned toolchain
 
-The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc2+ca74ebe6d`, so install that exact release. The MoonBit installer takes the version as an argument.
+The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc2+ca74ebe6d`, so install that exact release. On Linux, the [verified installer](docs/DEVEX-ONBOARDING.md) checks archive hashes and supports a custom prefix. The upstream MoonBit installer below takes the version as an argument.
 
 ```bash
 git clone https://github.com/CharlesHoskinson/selune.git

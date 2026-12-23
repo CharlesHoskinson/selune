@@ -348,6 +348,20 @@ fn path_join(base : String, name : String) -> String {
 }
 
 ///|
+/// Match the CLI default, including installations outside the user's home.
+fn moon_home_path(relative : String) -> String {
+  let root = host_getenv("MOON_HOME")
+  if !root.is_empty() {
+    return path_join(root, relative)
+  }
+  let home = host_getenv("HOME")
+  if home.is_empty() {
+    return ""
+  }
+  path_join(path_join(home, ".moon"), relative)
+}
+
+///|
 fn path_parent(p : String) -> String {
   let clean = if p.length() > 1 && p.has_suffix("/") {
     p[0:p.length() - 1].to_owned()
@@ -611,9 +625,9 @@ fn resolve_moon_binary_path(
       let custom_path = find_env_var_value(env_list, "PATH")
       let found = host_which("moon", custom_path)
       let resolved = if found.is_empty() {
-        let home = host_getenv("HOME")
-        if !home.is_empty() && custom_path.is_empty() {
-          host_which("moon", path_join(path_join(home, ".moon"), "bin"))
+        let moon_bin = moon_home_path("bin")
+        if !moon_bin.is_empty() && custom_path.is_empty() {
+          host_which("moon", moon_bin)
         } else {
           ""
         }
@@ -1126,14 +1140,7 @@ fn cli_run_prove_verified(
   if machine_int {
     let pdir = match prelude_dir_opt {
       Some(d) => d
-      None => {
-        let home = host_getenv("HOME")
-        if home.is_empty() {
-          ""
-        } else {
-          path_join(path_join(home, ".moon"), "lib/prelude_proof_machine_int")
-        }
-      }
+      None => moon_home_path("lib/prelude_proof_machine_int")
     }
     match
       cli_prepare_prove_machine_int_with_lock(
@@ -1669,7 +1676,7 @@ fn detect_smt_solver() -> (String?, String) {
   let home = host_getenv("HOME")
   let cur_path = host_getenv("PATH")
   let local_bin = if home.is_empty() { "" } else { path_join(home, ".local/bin") }
-  let moon_bin = if home.is_empty() { "" } else { path_join(home, ".moon/bin") }
+  let moon_bin = moon_home_path("bin")
   let mut full_path = cur_path
   if !local_bin.is_empty() && !full_path.contains(local_bin) {
     full_path = if full_path.is_empty() {
@@ -1707,7 +1714,10 @@ fn run_selftest_solverless_prove_probe(
   moon_bin_override : String?,
 ) -> Result[(String, String), String] {
   let home = host_getenv("HOME")
-  let moon_bin = path_join(home, ".moon/bin")
+  let moon_bin = moon_home_path("bin")
+  if moon_bin.is_empty() {
+    return Err("solverless probe requires MOON_HOME or HOME")
+  }
   let tmpdir = host_getenv("TMPDIR")
   let solverless_env : Array[(String, String)] = [
     ("HOME", home),
@@ -1716,6 +1726,10 @@ fn run_selftest_solverless_prove_probe(
     ("TZ", "UTC"),
     ("NO_COLOR", "1"),
   ]
+  let moon_home = host_getenv("MOON_HOME")
+  if !moon_home.is_empty() {
+    solverless_env.push(("MOON_HOME", moon_home))
+  }
   if !tmpdir.is_empty() {
     solverless_env.push(("TMPDIR", tmpdir))
   }

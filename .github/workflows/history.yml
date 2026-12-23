@@ -27,46 +27,12 @@ jobs:
       - name: Install MoonBit
         run: |
           set -euo pipefail
-          MOONBIT_VERSION="1.0.0-rc2+ca74ebe6d"
-          MOONBIT_VERSION_ENC="${MOONBIT_VERSION//+/%2B}"
-          MOONBIT_BIN_SHA256="bfc70b6806cc3f4bee8a15ef5ead4b74f152982801168cee663de4cc77d2d4ca"
-          MOONBIT_CORE_SHA256="34512ac4ba2847b4c372424dd068baf82a862a7c103bedac259f5b977cff8b64"
-          LOCKED_TC="$(awk -F'"' '/^toolchain = "/ { print $2; exit }' toolchain.lock)"
-          test "${LOCKED_TC}" = "${MOONBIT_VERSION}" || {
-            echo "toolchain.lock mismatch: expected ${MOONBIT_VERSION}, got ${LOCKED_TC}" >&2
-            exit 1
-          }
-          MOON_HOME="${HOME}/.moon"
-          mkdir -p "${MOON_HOME}/lib"
-          MOONBIT_TGZ="$(mktemp)"
-          CORE_TGZ="$(mktemp)"
-          curl -fsSL "https://cli.moonbitlang.com/binaries/${MOONBIT_VERSION_ENC}/moonbit-linux-x86_64.tar.gz" -o "${MOONBIT_TGZ}"
-          curl -fsSL "https://cli.moonbitlang.com/cores/core-${MOONBIT_VERSION_ENC}.tar.gz" -o "${CORE_TGZ}"
-          printf '%s  %s\n' "${MOONBIT_BIN_SHA256}" "${MOONBIT_TGZ}" | sha256sum -c -
-          printf '%s  %s\n' "${MOONBIT_CORE_SHA256}" "${CORE_TGZ}" | sha256sum -c -
-          tar -xzf "${MOONBIT_TGZ}" -C "${MOON_HOME}"
-          ln -sfn moon "${MOON_HOME}/bin/moonx"
-          chmod +x "${MOON_HOME}/bin/"* "${MOON_HOME}/bin/internal/tcc"
-          tar -xzf "${CORE_TGZ}" -C "${MOON_HOME}/lib"
-          rm -f "${MOONBIT_TGZ:?}" "${CORE_TGZ:?}"
-          export PATH="${MOON_HOME}/bin:${PATH}"
-          moon -C "${MOON_HOME}/lib/core" bundle --warn-list -a --all
-          moon -C "${MOON_HOME}/lib/core" bundle --warn-list -a --target wasm-gc --quiet
-          moon version --all
-          LOCKED_MOONC="$(awk -F'"' '/^moonc = "/ { print $2; exit }' toolchain.lock)"
-          ACTUAL_MOONC="$(moonc -v)"
-          test "${ACTUAL_MOONC}" = "${LOCKED_MOONC}" || {
-            echo "moonc -v mismatch: expected '${LOCKED_MOONC}', got '${ACTUAL_MOONC}'" >&2
-            exit 1
-          }
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-          pin=$(awk -F'"' '$1 == "moon = " { print $2; exit }' toolchain.lock)
-          installed=$("$HOME/.moon/bin/moon" version)
-          if [[ -z "$pin" || "$installed" != "moon $pin" ]]; then
-            echo "::error::Expected moon $pin from toolchain.lock, got $installed"
-            exit 1
-          fi
-          "$HOME/.moon/bin/moon" update
+          prefix=$(mktemp -d "$RUNNER_TEMP/selune.XXXXXXXX")
+          scripts/install-locked-tools.sh "$prefix" moonbit
+          export MOON_HOME="$prefix/moon"
+          echo "MOON_HOME=$MOON_HOME" >> "$GITHUB_ENV"
+          echo "$MOON_HOME/bin" >> "$GITHUB_PATH"
+          "$MOON_HOME/bin/moon" update
       - name: Verify wiki history and SIM observations
         env:
           SELUNE_WIKI_REQUIRE_BASELINE: '1'

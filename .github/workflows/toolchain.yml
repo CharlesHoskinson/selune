@@ -1,0 +1,45 @@
+name: Locked Linux toolchain
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &inputs
+      - 'toolchain.lock'
+      - 'Containerfile'
+      - '.dockerignore'
+      - 'scripts/*locked-tools.sh'
+      - 'scripts/doctor.sh'
+      - 'libs/toolchain/**'
+      - '.github/actions/setup-toolchain/**'
+      - '.github/workflows/toolchain.yml'
+  push:
+    branches: [master]
+    paths: *inputs
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: scripts/test-locked-tools.sh
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          formal: 'true'
+      - name: Verify the installed tools and run the portable and native tests
+        run: |
+          set -euo pipefail
+          actual=$(printf 'node=%s\nquint=%s' "$(node -p 'process.versions.node')" "$(quint --version)")
+          test "$actual" = "$(scripts/install-locked-tools.sh --versions)"
+          z3 --version
+          cvc5 --version
+          scripts/doctor.sh --strict-tier 0
+          (cd examples/hello-selune && moon test --frozen --target wasm-gc --deny-warn)
+          (cd libs/identity && moon test --frozen --target wasm-gc --deny-warn)
+          (cd libs/toolchain && moon test --frozen --target native --deny-warn)
+          git diff --exit-code

@@ -97,7 +97,7 @@ prepend_if_dir_missing() {
   fi
 }
 
-prepend_if_dir_missing "$HOME/.moon/bin" "MoonBit"
+prepend_if_dir_missing "${MOON_HOME:-$HOME/.moon}/bin" "MoonBit"
 prepend_if_dir_missing "$HOME/.local/bin" "Z3/CVC5/Quint/Graphify"
 prepend_if_dir_missing "$HOME/.elan/bin" "Lean 4"
 prepend_if_dir_missing "$HOME/.cargo/bin" "Cargo/DrWatt"
@@ -247,10 +247,11 @@ record_check() {
 }
 
 # ============================================================================
-# Probe Tier 0 — 2-Minute Core (MoonBit 1.0 RC1 — Zero Python)
+# Probe Tier 0 — 2-Minute Core (MoonBit 1.0 RC2 — Zero Python)
 # ============================================================================
 PIN_MOON="$(read_lock_val moonbit moon)"
-PIN_MOONC="$(read_lock_val moonbit toolchain)"
+PIN_MOONC="$(read_lock_val moonbit moonc)"
+MOON_FIX='Install the locked MoonBit release using docs/DEVEX-ONBOARDING.md and put "$MOON_HOME/bin" first on PATH'
 
 MOON_BIN="$(command -v moon 2>/dev/null || true)"
 if [ -n "$MOON_BIN" ]; then
@@ -260,42 +261,42 @@ if [ -n "$MOON_BIN" ]; then
     record_check 0 "moon" "required" "ok" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" "" "Matches toolchain.lock pin"
   elif [ -n "$PIN_MOON" ] && [ "$STRICT_EXPLICIT" -eq 1 ]; then
     record_check 0 "moon" "required" "fail" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" \
-      'moon upgrade' \
+      "$MOON_FIX" \
       "Moon CLI version ($MOON_VER_NORM) differs from toolchain.lock ($PIN_MOON) under --strict-tier $STRICT_TIER"
   elif [ -n "$PIN_MOON" ]; then
     record_check 0 "moon" "required" "warn" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" \
-      'moon upgrade' \
+      "$MOON_FIX" \
       "Moon CLI version ($MOON_VER_NORM) differs from toolchain.lock ($PIN_MOON); fails under --strict-tier 0/1/2"
   else
     record_check 0 "moon" "required" "ok" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" "" "MoonBit build system"
   fi
 else
   record_check 0 "moon" "required" "missing" "" "" "$PIN_MOON" \
-    'curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash && export PATH="$HOME/.moon/bin:$PATH"' \
+    "$MOON_FIX" \
     "MoonBit build system not found"
 fi
 
 MOONC_BIN="$(command -v moonc 2>/dev/null || true)"
 if [ -n "$MOONC_BIN" ]; then
   MOONC_VER="$(moonc -v 2>/dev/null | head -n 1 || true)"
-  if [ -n "$PIN_MOONC" ] && printf '%s' "$MOONC_VER" | grep -Fq "$PIN_MOONC"; then
+  if [ -n "$PIN_MOONC" ] && [ "$MOONC_VER" = "$PIN_MOONC" ]; then
     record_check 0 "moonc" "required" "ok" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" "" "Matches toolchain.lock pin"
   elif [ "$STRICT_EXPLICIT" -eq 1 ] || [ "$STRICT_TIER" -ge 1 ]; then
     record_check 0 "moonc" "required" "fail" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" \
-      'moon upgrade' \
+      "$MOON_FIX" \
       "Compiler version differs from toolchain.lock ($PIN_MOONC) under --strict-tier $STRICT_TIER"
   else
     record_check 0 "moonc" "required" "warn" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" \
-      'moon upgrade' \
+      "$MOON_FIX" \
       "Compiler version differs from toolchain.lock ($PIN_MOONC)"
   fi
 else
   record_check 0 "moonc" "required" "missing" "" "" "$PIN_MOONC" \
-    'curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash' \
+    "$MOON_FIX" \
     "MoonBit compiler not found"
 fi
 
-# Zero-Python platform: Selûne runs 100% pure MoonBit 1.0 RC1 (zero Python files or hooks).
+# Zero-Python platform: Selûne runs 100% pure MoonBit 1.0 RC2 (zero Python files or hooks).
 
 # ============================================================================
 # Probe Tier 1 — Local Agent Workflow (Git >= 2.51, Node >= 22, bwrap, sqlite3, clang)
@@ -639,7 +640,7 @@ for spec in "jasminc jasmin" "jasmin-ct jasmin" "jasmin-checksafety jasmin" "eas
   else record_check 2 "$1" "optional" "warn" "" "" "$JPIN" "" "Not installed on this host; lock pin exists, binary check is NEEDS-RUN here"; fi
 done
 PIN_WHY3="$(read_lock_val verification why3)"
-WHY3_META="$HOME/.moon/lib/why3/META"
+WHY3_META="${MOON_HOME:-$HOME/.moon}/lib/why3/META"
 if [ -f "$WHY3_META" ] && grep -Fq "version = \"$PIN_WHY3\"" "$WHY3_META" 2>/dev/null; then
   record_check 2 "why3" "required" "ok" "$PIN_WHY3" "$WHY3_META" "$PIN_WHY3" "" "Bundled Why3 META matches toolchain.lock"
 else
@@ -708,7 +709,7 @@ if [ -d "$WF_DIR" ]; then
       CI_MISMATCH="${CI_MISMATCH:+$CI_MISMATCH, }$act@$ref lock-tag=$locktag"
     else CI_TAG_REFS="${CI_TAG_REFS:+$CI_TAG_REFS, }$act@$ref"; fi
   done <<EOF
-$(grep -rhE 'uses:[[:space:]]*actions/[a-z0-9-]+@' "$WF_DIR" 2>/dev/null | sort -u || true)
+$(grep -rhE 'uses:[[:space:]]*actions/[a-z0-9-]+@' "$WF_DIR" "$ROOT/.github/actions" 2>/dev/null | sort -u || true)
 EOF
 fi
 CI_PROBLEM="${CI_MISSING:+missing: $CI_MISSING }${CI_INVALID:+invalid: $CI_INVALID }${CI_UNLOCKED:+used but not locked: $CI_UNLOCKED }${CI_MISMATCH:+mismatch: $CI_MISMATCH}"

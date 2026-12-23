@@ -1,0 +1,34 @@
+name: Set up Selûne build tools
+description: Install the locked Linux toolchain in a fresh runner directory
+inputs:
+  formal:
+    description: Install Z3, cvc5 and Quint as well
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: versions
+      shell: bash
+      run: scripts/install-locked-tools.sh --versions >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: ${{ steps.versions.outputs.node }}
+    - shell: bash
+      env:
+        FORMAL: ${{ inputs.formal }}
+        QUINT_VERSION: ${{ steps.versions.outputs.quint }}
+      run: |
+        set -euo pipefail
+        prefix=$(mktemp -d "$RUNNER_TEMP/selune.XXXXXXXX")
+        tools=(moonbit)
+        if [[ $FORMAL == true ]]; then
+          tools+=(z3 cvc5)
+          npm install --no-audit --no-fund --prefix "$prefix" -g "@informalsystems/quint@$QUINT_VERSION"
+          "$prefix/bin/quint" --version
+        fi
+        scripts/install-locked-tools.sh "$prefix" "${tools[@]}"
+        export MOON_HOME="$prefix/moon"
+        echo "MOON_HOME=$MOON_HOME" >> "$GITHUB_ENV"
+        echo "$MOON_HOME/bin" >> "$GITHUB_PATH"
+        echo "$prefix/bin" >> "$GITHUB_PATH"
+        "$MOON_HOME/bin/moon" update

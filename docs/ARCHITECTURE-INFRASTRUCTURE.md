@@ -1,6 +1,6 @@
 # Selûne — Dependency Graph & Infrastructure Architecture
 
-This document provides the exact, code-verified **module & toolchain dependency graph** (derived from `moon.mod`, `moon.pkg`, `moon.work`, bridges, and specs) and the **production infrastructure architecture** for **Selûne**, the agentic programming platform wrapping **MoonBit 1.0 RC1**.
+This document provides the exact, code-verified **module & toolchain dependency graph** (derived from `moon.mod`, `moon.pkg`, `moon.work`, bridges, and specs) and the **production infrastructure architecture** for **Selûne**, the agentic programming platform wrapping **MoonBit 1.0 RC2**.
 
 ---
 
@@ -16,14 +16,14 @@ This document provides the exact, code-verified **module & toolchain dependency 
 
   [EXTERNAL TOOLCHAIN & SYSTEM LAYER — pinned in toolchain.lock]
   +---------------------+  +----------------------+  +------------------+  +--------------+
-  | MoonBit 1.0 RC1     |  | Git (Authoritative)  |  | Bubblewrap 0.13  |  | SQLite 3.54  |
+  | MoonBit 1.0 RC2     |  | Git (Authoritative)  |  | Bubblewrap 0.13  |  | SQLite 3.54  |
   | moonc/moon/moon ide |  | worktree/merge-tree  |  | --unshare-all    |  | WAL + Shards |
   | moon prove + Why3   |  | CAS update-ref/hooks |  | --unshare-net    |  | Evidence DB  |
   +----------+----------+  +----------+-----------+  +--------+---------+  +------+-------+
              |                        |                       |                   |
   +----------+----------+  +----------+-----------+  +--------+---------+  +------+-------+
-  | Z3 5.3.3 / CVC5 1.4 |  | Quint 0.35 + Veil 2  |  | Clang 23.1.3 +   |  | Node 26.13 + |
-  | SMT Backends        |  | + Lean 4.35.0 Kernel |  | Tree-sitter 0.26 |  | Python 3.14  |
+  | Z3 5.5.0 / CVC5 1.5 |  | Quint 0.35 + Veil 2  |  | Clang 23.1.3 +   |  | Node 26.13 + |
+  | SMT Backends        |  | + Lean 4.36.0 Kernel |  | Tree-sitter 0.26 |  | Python 3.14  |
   +---------------------+  +----------------------+  +------------------+  +--------------+
                                           |
   [FOUNDATION LAYER — MoonBit 1.0 RC2 Standard Packages]
@@ -247,7 +247,7 @@ This document provides the exact, code-verified **module & toolchain dependency 
 | **Optional Knowledge & Context Overlay** | `llm-wiki/` + `SIM` ([`llm-wiki/wiki/index.md`](../llm-wiki/wiki/index.md), [`llm-wiki/SIM.md`](../llm-wiki/SIM.md), pure-MoonBit `llm-wiki/tools/wiki-tool`, [`docs/WIKI-LLM-WORKFLOW.md`](WIKI-LLM-WORKFLOW.md)), `libs/knowledge` (`wiki.mbt` + Graphify `0.9.121`), `libs/export` (OGS 1.1.0, Cypher, SCIP) | Compiled index-first Markdown knowledge base (zero vector DB) + SIM root-cause ledger; **Graphify is opt-in only**; **Neo4j/OGS omitted from hot path** (sensitivity model in [`reports/BENCHMARK-REPORT.md`](../reports/BENCHMARK-REPORT.md)) | **Fail-open, zero commit-path dependency (Core Principle #5)** — missing, stale, or corrupt wiki/overlay degrades cleanly to authoritative compiler facts; primary source always wins |
 | **Isolated Execution Plane** | `libs/cells`, `libs/edit`, `bwrap` | Ephemeral locked `git worktree` + private `GIT_OBJECT_DIRECTORY` per agent cell (`refs/cells/<id>`), bounded by collector-fenced 6-phase lunar GC | `bwrap --unshare-all --unshare-net`; supervisor-owned object import & CAS landing; live-lease cells cannot be reclaimed; positive empty-cgroup confirmation required |
 | **Convergence & Verification Plane** | `libs/runtime`, `libs/queue`, `libs/validate`, `libs/evidence`, `libs/cache`, `libs/policy`, `libs/crypto_ffi` | Speculative batching via object-store `git merge-tree --write-tree` + exclusive validation slots; horizontal sandbox workers | **Fail-closed** on policy weakening, drift (`CacheDriftError`), sandbox escape (14/14 blocked), timeout (`non-servable`), or mismatched candidate digest |
-| **Formal Assurance & MARS Plane** | `libs/mars`, `mars-next/`, `libs/sim`, `spec/*.qnt`, `spec/*_proofs.lean`, `spec/SELUNE.mars`, `moon prove` | Offline & CI verification: 1M seeded DST schedules (`libs/sim/dst-report.json`), Quint + Veil 2.0 bounded MC (15.94M cell states under `mcStateBound` + 4.06M queue states), Lean 4.35.0 kernel proofs ([`spec/commit_queue_proofs.lean`](../spec/commit_queue_proofs.lean), [`spec/cell_lifecycle_proofs.lean`](../spec/cell_lifecycle_proofs.lean)), Why3 + Z3/CVC5 | Standard axioms only (`propext`, `Classical.choice`, `Quot.sound`); zero `sorry` in audited proofs; tracked in [`spec/SELUNE.mars`](../spec/SELUNE.mars) |
+| **Formal Assurance & MARS Plane** | `libs/mars`, `mars-next/`, `libs/sim`, `spec/*.qnt`, `spec/*_proofs.lean`, `spec/SELUNE.mars`, `moon prove` | Offline & CI verification: 1M seeded DST schedules (`libs/sim/dst-report.json`), Quint + Veil 2.0 bounded MC (15.94M cell states under `mcStateBound` + 4.06M queue states), Lean 4.36.0 kernel proofs ([`spec/commit_queue_proofs.lean`](../spec/commit_queue_proofs.lean), [`spec/cell_lifecycle_proofs.lean`](../spec/cell_lifecycle_proofs.lean)), Why3 + Z3/CVC5 | Standard axioms only (`propext`, `Classical.choice`, `Quot.sound`); zero `sorry` in audited proofs; tracked in [`spec/SELUNE.mars`](../spec/SELUNE.mars) |
 | **Interactive Showcases & Sites** | [`mars-site/index.html`](../mars-site/index.html) (Three.js Celestial Proof Orrery), [`games/selunecraft/index.html`](../games/selunecraft/index.html) + [`games/selunecraft/play.sh`](../games/selunecraft/play.sh) (`assets/selunecraft-{logo,icon}.png`), `site/` | Zero-install Tier 0 static HTML/Wasm-GC/WebGL2/Three.js applications with zero external CDN dependencies | Verified offline in headless Chromium via pure-MoonBit JS verifiers (`./bin/selune verify-site`, `./bin/selune verify-mars-site`, `games/selunecraft/web/verify_mbt`); graceful WebGL2 fallback |
 
 ---
