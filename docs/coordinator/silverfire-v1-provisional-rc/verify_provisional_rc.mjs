@@ -6497,8 +6497,19 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
 
   // Build a self-contained scratch Git repository whose own verified Git tree commits
   // the fixture toolchain.lock (zero external --lock override anywhere!).
-  const buildCommittedScratchFixture = (dirName, lockText) => {
+  const buildCommittedScratchFixture = (dirName, lockText, historical = false) => {
     const fixtureRepo = createScratchRepoClone(repoRoot, parentDir, dirName);
+    // Exercise v1's frozen inputs in the disposable clone. Keep the current
+    // verifier and compiler sources, and leave the real checkout untouched.
+    const pagesRevision = "deb5af8032b1a181144a48c3df51b76dc621d9f2";
+    const snapshot = gitIsAncestor(fixtureRepo, pagesRevision) ? pagesRevision : SPEC_FREEZE_COMMIT;
+    const restored = gitRun(fixtureRepo, [
+      "restore", "--source", snapshot, "--staged", "--worktree", "--",
+      "bin/selune", ".github", "spec/SELUNE.mars",
+    ]);
+    if (restored.status !== 0) {
+      throw new SetupError(`Selftest failed to stage the frozen inputs: ${restored.stderr}`);
+    }
     const lockAbs = path.join(fixtureRepo, "toolchain.lock");
     fs.writeFileSync(lockAbs, lockText, "utf8");
     const lockSha = sha256File(lockAbs);
@@ -6572,18 +6583,20 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
           rec.executable_sha256 = resolvedBins[rec.executable].sha256;
         }
         rec.lock_sha256 = lockSha;
-        rec.lock_pin_status = "pinned_verified";
-        rec.verified_pinned_execution = true;
-        rec.q05_detail = "pinned scratch fixture verified via libs/toolchain Q05";
-        rec.verdict = policy.expectedVerdict;
+        if (!historical) {
+          rec.lock_pin_status = "pinned_verified";
+          rec.verified_pinned_execution = true;
+          rec.q05_detail = "pinned scratch fixture verified via libs/toolchain Q05";
+          rec.verdict = policy.expectedVerdict;
+        }
         rec.release_credit = false;
         rec.record_sha256 = computeToolRecordSha256(rec);
         fs.writeFileSync(recAbs, JSON.stringify(rec, null, 2) + "\n", "utf8");
         updatedRelPaths.push(entry.evidence_ref);
 
-        entry.verdict = policy.expectedVerdict;
-        entry.lock_pin_status = "pinned_verified";
-        entry.verified_pinned_execution = true;
+        entry.verdict = rec.verdict;
+        entry.lock_pin_status = rec.lock_pin_status;
+        entry.verified_pinned_execution = rec.verified_pinned_execution;
         entry.executable_sha256 = rec.executable_sha256;
         entry.evidence_sha256 = sha256File(recAbs);
       }
@@ -6630,32 +6643,10 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     };
   };
 
-  // Historical control: this tree with the exact spec-freeze lock, records unchanged.
-  const historicalRepo = createScratchRepoClone(repoRoot, parentDir, "historical-lock-repo");
-  fs.writeFileSync(path.join(historicalRepo, "toolchain.lock"), freezeLock.buffer);
-  if (gitRun(historicalRepo, ["diff", "--quiet", "HEAD", "--", "toolchain.lock"]).status !== 0) {
-    const commitHistorical = gitRun(historicalRepo, [
-      "-c",
-      "user.name=Charles Hoskinson",
-      "-c",
-      "user.email=charles.hoskinson@gmail.com",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--quiet",
-      "-m",
-      "selftest fixture: restore spec-freeze toolchain.lock",
-      "--",
-      "toolchain.lock",
-    ]);
-    if (commitHistorical.status !== 0) {
-      throw new SetupError(
-        `Selftest fixture git commit of the spec-freeze lock failed: ${
-          commitHistorical.stderr || commitHistorical.stdout
-        }`
-      );
-    }
-  }
+  // Use the exact historical lock with the current executable identities.
+  // A stale RC2 executable hash would test a digest mismatch before the
+  // missing compiler pin. Keep the original provisional status and zero credit.
+  const historical = buildCommittedScratchFixture("historical-lock-repo", baseLockText, true);
 
   const pinnedFixture = buildCommittedScratchFixture(
     "pinned-repo",
@@ -6676,7 +6667,7 @@ function createPinnedScratchBaseline(repoRoot, manifestPath, receiptPath, parent
     unpinnedMoonManifestPath: unpinnedMoonFixture.manifestPath,
     unpinnedMoonReceiptPath: unpinnedMoonFixture.receiptPath,
     unpinnedMoonBaseCommit: unpinnedMoonFixture.baseCommit,
-    historicalRepo,
+    historical,
     resolvedBins,
   };
 }
@@ -7630,10 +7621,10 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
     // (45) SF90-11 honest non-pass on the spec-freeze toolchain.lock: unpinned moon MUST NOT be credited
     runCase({
       name: "neg_45_sf90_11_frozen_lock_unpinned_moon_rejected",
-      repoRoot: pinnedBase.historicalRepo,
-      manifestPath,
-      receiptPath,
-      approvedBase: baselineBase,
+      repoRoot: pinnedBase.historical.repo,
+      manifestPath: pinnedBase.historical.manifestPath,
+      receiptPath: pinnedBase.historical.receiptPath,
+      approvedBase: pinnedBase.historical.baseCommit,
       fixtureLockFreezeCommit: null,
       useScratchRepo: false,
       runProductionVerify: true,
@@ -7783,7 +7774,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
     // (49) SF90-11 Astra r2 repro #2: direct call to exported replayInstalledToolRecord on frozen lock
     // MUST NEVER run tool directly or report ok=true/verdict='proved'; returns unsupported!
     (() => {
-      const repoRoot = pinnedBase.historicalRepo;
+      const repoRoot = pinnedBase.historical.repo;
       const moonRecPath = path.join(
         repoRoot,
         "docs/evidence/silverfire-v1-provisional-rc/installed-tools/moon-prove.result.json"
@@ -7802,7 +7793,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         repoRoot,
         inputAbsInRepo: path.join(repoRoot, moonRec.input_path),
         sharedCache: activeProcessToolCache,
-        approvedBaseCommit: baselineBase,
+        approvedBaseCommit: pinnedBase.historical.baseCommit,
       });
       const z3Res = replayInstalledToolRecord({
         toolId: "z3",
@@ -7811,7 +7802,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         repoRoot,
         inputAbsInRepo: path.join(repoRoot, z3Rec.input_path),
         sharedCache: activeProcessToolCache,
-        approvedBaseCommit: baselineBase,
+        approvedBaseCommit: pinnedBase.historical.baseCommit,
       });
       const extOverrideRes = replayInstalledToolRecord({
         toolId: "moon-prove",
@@ -7820,7 +7811,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
         repoRoot,
         inputAbsInRepo: path.join(repoRoot, moonRec.input_path),
         sharedCache: activeProcessToolCache,
-        approvedBaseCommit: baselineBase,
+        approvedBaseCommit: pinnedBase.historical.baseCommit,
         lockPath: path.join(repoRoot, "toolchain.lock"),
       });
 
@@ -7881,7 +7872,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
     })(),
     // (50) SF90-11 CLI check on the spec-freeze toolchain.lock: exits 1 with Moon verdict='unsupported', verified_pinned_execution=false
     (() => {
-      const repoRoot = pinnedBase.historicalRepo;
+      const repoRoot = pinnedBase.historical.repo;
       const cliRes = runCmd(
         process.execPath,
         [
@@ -7890,7 +7881,7 @@ function runSelftest(repoRoot, manifestPath, receiptPath, opts = {}) {
           "--repo-root",
           repoRoot,
           "--approved-base",
-          baselineBase,
+          pinnedBase.historical.baseCommit,
           "--approved-run-id",
           baselineRunId,
           "--json",
