@@ -3,8 +3,12 @@ title: Selune Workstream Status
 type: synthesis
 tags: status, audit, verification, roadmap, remediation
 sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; mars-next/SUMMARY.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; docs/WIKI-LLM-WORKFLOW.md; openspec/changes/selune-v030/proposal.md; openspec/changes/selune-v030/PLAN-15-CELLS.md; docs/ECDSA-MODELING-WORKFLOW.md; openspec/changes/selune-ecdsa/category-diagrams-spec.md; openspec/changes/selune-v030/verification/multicore/obligations.mars; docs/CARDANO-CONWAY-WORKFLOW.md; docs/audit-governance/BOUNDED-AUDIT-PROTOCOL.md; skills/halmos/SKILL.md; skills/warden/SKILL.md; docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md; docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md; skills/crypto-assurance/SKILL.md; docs/CARDANO-LEDGER-V040-REQUIREMENTS.md; docs/architecture/README.md; docs/diataxis-framework/DIATAXIS-RUBRIC.md
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
+
+## December 23 compiler upgrade
+
+MoonBit 1.0 RC3 and the vendored moonbitlang/x 0.5.10 package passed the [workspace checks](../../../scripts/check-moon-workspaces.sh). Three earlier observations now refer to their original files at cb96eefc. The release snapshots below describe their own toolchains.
 
 ## December 22 issue follow-up
 

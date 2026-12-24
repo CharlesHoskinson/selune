@@ -133,10 +133,6 @@ resolve_mbt_native_bin() {
   local mod_dir="$1"
   local preferred_bin="$2"
   local pkg_arg="${3:-cmd}"
-  if [ -x "$preferred_bin" ]; then
-    printf '%s\n' "$preferred_bin"
-    return 0
-  fi
   local exe_name
   exe_name="$(basename "$preferred_bin")"
   local mod_name=""
@@ -162,7 +158,7 @@ resolve_mbt_native_bin() {
     )
   fi
   local cand
-  for cand in "${candidates[@]}"; do
+  for cand in "${candidates[@]}" "$preferred_bin"; do
     if [ -n "$cand" ] && [ -x "$cand" ]; then
       printf '%s\n' "$cand"
       return 0
@@ -175,8 +171,7 @@ resolve_mbt_native_bin() {
 RESOLVED_MBT_BIN=""
 
 # Build a MoonBit native release executable when absent, stale, or toolchain/deps changed.
-# Supports offline/vendored `--frozen`, deterministic MoonBit 1.0 RC3 binary path resolution,
-# and first-party `--deny-warn` (without failing on third-party vendored deprecation warnings).
+# Build the pinned workspace without a registry or warning exceptions.
 ensure_mbt_native_bin() {
   local mod_dir="$1"
   local bin_path="$2"
@@ -186,21 +181,13 @@ ensure_mbt_native_bin() {
   resolved_bin="$(resolve_mbt_native_bin "$mod_dir" "$bin_path" "$pkg_arg" || true)"
   [ -n "$resolved_bin" ] || resolved_bin="$bin_path"
 
-  # Under nounset, Bash before 4.4 needs a guard for empty arrays.
-  local frozen_flag=()
-  local frozen_mode="unfrozen"
-  if [ -f "$mod_dir/moon.lock" ] || [ -f "$mod_dir/.mooncakes/.moon-lock" ] || [ -d "$mod_dir/.mooncakes/moonbitlang" ] || [ "${SELUNE_OFFLINE:-0}" = "1" ]; then
-    frozen_flag=(--frozen)
-    frozen_mode="frozen"
-  fi
-
   local moon_ver="unknown"
   if command -v moon >/dev/null 2>&1; then
     moon_ver="$(moon version 2>/dev/null | head -n 1 || echo unknown)"
   fi
   local stamp_file="${resolved_bin}.selune-stamp"
   local expected_stamp
-  expected_stamp="$(toolchain_lock_digest)|${moon_ver}|${frozen_mode}|${pkg_arg}"
+  expected_stamp="$(toolchain_lock_digest)|${moon_ver}|frozen-deny-warn|${pkg_arg}"
 
   local need_build=0
   if [ ! -x "$resolved_bin" ] || [ "$rebuild_env" = "1" ] || [ "${SELUNE_REBUILD_ALL:-0}" = "1" ]; then
@@ -220,11 +207,7 @@ ensure_mbt_native_bin() {
 
   if [ "$need_build" -eq 1 ]; then
     require_cmd moon "Install MoonBit 1.0 RC3: https://www.moonbitlang.com/download/"
-    info "Building native MoonBit binary ($(basename "$mod_dir"), ${frozen_mode}) ..." >&2
-    local has_third_party_work=0
-    if [ -f "$mod_dir/moon.work" ] && grep -Eq 'moonbitlang|vendor|\.mooncakes' "$mod_dir/moon.work" 2>/dev/null; then
-      has_third_party_work=1
-    fi
+    info "Building native MoonBit binary ($(basename "$mod_dir"), frozen) ..." >&2
     local build_log
     build_log="$(mktemp "${TMPDIR:-/tmp}/selune-mbt-build.XXXXXX.log")"
     local build_rc=0
@@ -236,21 +219,8 @@ ensure_mbt_native_bin() {
       if [ -n "$pkg_arg" ]; then
         IFS=' ' read -r -a pkg_args <<< "$pkg_arg" || true
       fi
-      if [ "$has_third_party_work" -eq 1 ]; then
-        # Enforce --deny-warn on first-party package, then build release binary without
-        # failing on third-party vendored deprecation warnings (e.g. moonbitlang/x).
-        if [ "${#pkg_args[@]}" -gt 0 ]; then
-          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release "${pkg_args[@]}"
-        else
-          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release
-        fi
-      else
-        if [ "${#pkg_args[@]}" -gt 0 ]; then
-          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release --deny-warn "${pkg_args[@]}"
-        else
-          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release --deny-warn
-        fi
-      fi
+      # The expansion also works for empty arrays on Bash before 4.4.
+      run_scoped moon build --frozen --target native --release --deny-warn ${pkg_args[@]+"${pkg_args[@]}"}
     ) >"$build_log" 2>&1 || build_rc=$?
     cat "$build_log" >&2
     local emitted_bin=""
@@ -478,13 +448,11 @@ cmd_hello() {
   info "Running 60-second starter in examples/hello-selune ..."
   (
     cd "$hello_dir" || exit 1
-    local frozen_flag=()
-    [ -d ".mooncakes" ] && [ -f "moon.lock" ] && frozen_flag=(--frozen)
-    run_scoped moon check --no-mbti ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
-    run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
+    run_scoped moon check --no-mbti --frozen --deny-warn
+    run_scoped moon test --frozen --deny-warn
     if has_smt_solver; then
       info "SMT solver detected — running moon prove on examples/hello-selune ..."
-      run_scoped moon prove ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
+      run_scoped moon prove --frozen --deny-warn
     else
       info "Skipping moon prove (Tier 2 optional: install z3 or cvc5 to discharge formal proofs; run './bin/selune doctor')."
     fi
@@ -573,11 +541,6 @@ test_single_lib() {
     target_args=(--target native)
   else
     primary_label="custom"
-  fi
-
-  local frozen_flag=()
-  if [ -f "$lib_dir/moon.lock" ] || [ -f "$lib_dir/.mooncakes/.moon-lock" ] || [ -d "$lib_dir/.mooncakes/moonbitlang" ] || [ "${SELUNE_OFFLINE:-0}" = "1" ]; then
-    frozen_flag=(--frozen)
   fi
 
   # For non-release `moon test`, supply the test-only C compiler wrapper so
@@ -816,7 +779,7 @@ test_single_lib() {
     elif [ -n "$test_cc_wrapper" ]; then
       export MOON_CC_WRAPPER="$test_cc_wrapper"
     fi
-    run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn ${target_args[@]+"${target_args[@]}"} ${extra_args[@]+"${extra_args[@]}"} ${local_pkg_args[@]+"${local_pkg_args[@]}"}
+    run_scoped moon test --frozen --deny-warn ${target_args[@]+"${target_args[@]}"} ${extra_args[@]+"${extra_args[@]}"} ${local_pkg_args[@]+"${local_pkg_args[@]}"}
   ) || target_rc=$?
   if [ "$target_rc" -ne 0 ]; then
     [ "$rc" -eq 0 ] && rc="$target_rc"
@@ -844,7 +807,7 @@ test_single_lib() {
       elif [ -n "$test_cc_wrapper" ]; then
         export MOON_CC_WRAPPER="$test_cc_wrapper"
       fi
-      run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn --target wasm-gc --filter 'panic *' ${local_pkg_args[@]+"${local_pkg_args[@]}"}
+      run_scoped moon test --frozen --deny-warn --target wasm-gc --filter 'panic *' ${local_pkg_args[@]+"${local_pkg_args[@]}"}
     ) >"$panic_log" 2>&1 || panic_rc=$?
     cat "$panic_log"
     local panic_total="" panic_passed="" panic_failed="" panic_unsupported="0"
@@ -889,7 +852,7 @@ test_single_lib() {
           elif [ -n "$test_cc_wrapper" ]; then
             export MOON_CC_WRAPPER="$test_cc_wrapper"
           fi
-          run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn --target "$pt" ${extra_args[@]+"${extra_args[@]}"} ${pt_pkg_args[@]+"${pt_pkg_args[@]}"}
+          run_scoped moon test --frozen --deny-warn --target "$pt" ${extra_args[@]+"${extra_args[@]}"} ${pt_pkg_args[@]+"${pt_pkg_args[@]}"}
         ) || target_rc=$?
         if [ "$target_rc" -ne 0 ]; then
           [ "$rc" -eq 0 ] && rc="$target_rc"
@@ -916,7 +879,7 @@ cmd_test() {
     fi
     local backend
     for backend in wasm-gc js; do
-      (cd "$REPO_ROOT/libs/silverfire_mt" && moon check --no-mbti --target "$backend" . &&
+      (cd "$REPO_ROOT/libs/silverfire_mt" && moon check --no-mbti --frozen --deny-warn --target "$backend" . &&
         moon test --target "$backend" --frozen --deny-warn .) || return 1
     done
     return 0
@@ -1028,10 +991,10 @@ cmd_facts() {
   fi
   if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
     ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_FACTS:-0}"
-    exec "$bin" --help
+    exec "$RESOLVED_MBT_BIN" --help
   fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_FACTS:-0}"
-  exec "$bin" "$@"
+  exec "$RESOLVED_MBT_BIN" "$@"
 }
 
 cmd_identity() {
@@ -1051,7 +1014,7 @@ EOF
   local mod_dir="$REPO_ROOT/libs/identity"
   local bin="$mod_dir/_build/native/release/build/cli/cli.exe"
   ensure_mbt_native_bin "$mod_dir" "$bin" "cli" "${SELUNE_REBUILD_IDENTITY:-0}"
-  exec "$bin" "$@"
+  exec "$RESOLVED_MBT_BIN" "$@"
 }
 
 cmd_sim() {
@@ -1100,6 +1063,7 @@ EOF
     bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
   fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_SIM:-0}"
+  bin="$RESOLVED_MBT_BIN"
 
   local has_repo_root=0
   local arg
@@ -1196,7 +1160,7 @@ spec_formal_bootstrap() {
       cd "$spec_dir" \
         && "$REPO_ROOT/scripts/fetch-lean-deps.sh" spec \
         && ./patches/apply-quint-lean-lean436.sh \
-        && run_scoped env -u LEAN_PATH -u GIT_NO_LAZY_FETCH lake build --try-cache Veil \
+        && run_scoped env -u LEAN_PATH lake build --try-cache Veil \
         && run_scoped env -u LEAN_PATH lake env lean "$smoke"
     } 2>&1
   )"; then
@@ -1320,8 +1284,8 @@ EOF
     set -o pipefail
     export SELUNE_MEMORY_MAX="$spec_mem"
     cd "$REPO_ROOT/spec"
-    "$REPO_ROOT/scripts/fetch-lean-deps.sh" spec
-    ./patches/apply-quint-lean-lean436.sh
+    "$REPO_ROOT/scripts/fetch-lean-deps.sh" spec || exit 1
+    ./patches/apply-quint-lean-lean436.sh || exit 1
     if [ "${SELUNE_LAKE_SERIAL:-0}" = "1" ]; then
       local cpu_prefix=()
       if command -v taskset >/dev/null 2>&1; then
@@ -1330,14 +1294,14 @@ EOF
       for tgt in ecdsa_algebra_proofs silverfire_field_bv_proofs wasm_signing_algebra_proofs EcdsaProofAudit cardano_conway_proofs commit_queue_proofs ProofAudit ""; do
         if [ -n "$tgt" ]; then
           info "spec-build target: ${tgt}"
-          run_scoped env -u GIT_NO_LAZY_FETCH -u LEAN_PATH ${cpu_prefix[@]+"${cpu_prefix[@]}"} lake build --try-cache "$tgt"
+          run_scoped env -u LEAN_PATH ${cpu_prefix[@]+"${cpu_prefix[@]}"} lake build --try-cache "$tgt" || exit $?
         else
           info "spec-build target: all default targets"
-          run_scoped env -u GIT_NO_LAZY_FETCH -u LEAN_PATH ${cpu_prefix[@]+"${cpu_prefix[@]}"} lake build --try-cache
+          run_scoped env -u LEAN_PATH ${cpu_prefix[@]+"${cpu_prefix[@]}"} lake build --try-cache || exit $?
         fi
       done
     else
-      run_scoped env -u GIT_NO_LAZY_FETCH -u LEAN_PATH lake build --try-cache
+      run_scoped env -u LEAN_PATH lake build --try-cache
     fi
   ) 2>&1 | tee "$log_file" || rc=$?
 
@@ -1396,7 +1360,7 @@ Starts the hardened pure-MoonBit native stateless MCP 2026-07-28 server (libs/mc
 or runs the pure-MoonBit stateless integration test suite (`selune mcp test`).
 
 Subcommands:
-  test [--receipt <path>]       Run `(cd libs/mcp && moon run --target native cmd/test_stateless)`
+  test [--receipt <path>]       Run `(cd libs/mcp && moon run --frozen --deny-warn --target native cmd/test_stateless)`
 
 Server Options:
   --transport stdio|http        Transport mode (default: stdio)
@@ -1449,7 +1413,7 @@ EOF
     local rc=0
     (
       cd "$mod_dir"
-      run_scoped moon run --target native cmd/test_stateless
+      run_scoped moon run --frozen --deny-warn --target native cmd/test_stateless
     ) || rc=$?
     local status_word="failed"
     [ "$rc" -eq 0 ] && status_word="passed"
@@ -1457,7 +1421,7 @@ EOF
       mkdir -p "$(dirname "$receipt_path")"
       cat >"$receipt_path" <<EOF
 {
-  "command": "(cd libs/mcp && moon run --target native cmd/test_stateless)",
+  "command": "(cd libs/mcp && moon run --frozen --deny-warn --target native cmd/test_stateless)",
   "timestamp_utc": "${ts_utc}",
   "git_head": "${git_head}",
   "toolchain_lock": "$(toolchain_lock_digest)",
@@ -1470,14 +1434,14 @@ EOF
     return "$rc"
   fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/server" "${SELUNE_REBUILD_MCP:-0}"
-  exec "$bin" "$@"
+  exec "$RESOLVED_MBT_BIN" "$@"
 }
 
 cmd_cells() {
   local mod_dir="$REPO_ROOT/libs/cells"
   local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_CELLS:-0}"
-  exec "$bin" "$@"
+  exec "$RESOLVED_MBT_BIN" "$@"
 }
 
 cmd_dreamscape() {
@@ -1487,7 +1451,7 @@ cmd_dreamscape() {
     bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
   fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_DREAMSCAPE:-${SELUNE_REBUILD_RAMDISK:-0}}"
-  exec "$bin" "$@"
+  exec "$RESOLVED_MBT_BIN" "$@"
 }
 
 cmd_mars() {
@@ -1656,17 +1620,15 @@ prove_target_path() {
     rel_pkg="${abs_target#"$mod_root"/}"
   fi
 
-  local frozen_flag=()
-  [ -d "$mod_root/.mooncakes" ] && [ -f "$mod_root/moon.lock" ] && frozen_flag=(--frozen)
 
   info "Proving ${raw_target} (module: ${mod_root#"$REPO_ROOT"/}) ..."
   local rc=0
   (
     cd "$mod_root" || exit 1
     if [ -n "$rel_pkg" ]; then
-      run_scoped moon prove ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn ${prove_opts[@]+"${prove_opts[@]}"} "$rel_pkg"
+      run_scoped moon prove --frozen --deny-warn ${prove_opts[@]+"${prove_opts[@]}"} "$rel_pkg"
     else
-      run_scoped moon prove ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn ${prove_opts[@]+"${prove_opts[@]}"}
+      run_scoped moon prove --frozen --deny-warn ${prove_opts[@]+"${prove_opts[@]}"}
     fi
   ) || rc=$?
 
@@ -2114,7 +2076,7 @@ cmd_e2e() {
     bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
   fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_BENCH:-0}"
-  run_scoped "$bin" e2e "$@"
+  run_scoped "$RESOLVED_MBT_BIN" e2e "$@"
 }
 
 cmd_bench() {
@@ -2124,7 +2086,7 @@ cmd_bench() {
     bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
   fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_BENCH:-0}"
-  run_scoped "$bin" run-bench "$@"
+  run_scoped "$RESOLVED_MBT_BIN" run-bench "$@"
 }
 
 cmd_verify_site() {
@@ -2132,7 +2094,7 @@ cmd_verify_site() {
   [ -f "$mod_dir/moon.mod" ] || die "Pure-MoonBit site verifier not found at $mod_dir"
   require_cmd moon "Install MoonBit 1.0 RC3."
   require_cmd node "Install Node.js 22+."
-  (cd "$mod_dir" && run_scoped moon run --target js cmd -- "$@")
+  (cd "$mod_dir" && run_scoped moon run --frozen --deny-warn --target js cmd -- "$@")
 }
 
 cmd_verify_mars_site() {
@@ -2140,7 +2102,7 @@ cmd_verify_mars_site() {
   [ -f "$mod_dir/moon.mod" ] || die "Pure-MoonBit mars-site verifier not found at $mod_dir"
   require_cmd moon "Install MoonBit 1.0 RC3."
   require_cmd node "Install Node.js 22+."
-  (cd "$mod_dir" && run_scoped moon run --target js cmd -- "$@")
+  (cd "$mod_dir" && run_scoped moon run --frozen --deny-warn --target js cmd -- "$@")
 }
 
 cmd_playtest_live() {
@@ -3760,7 +3722,7 @@ EOF
           cd "$REPO_ROOT/$bmod" || exit 1
           unset MOON_CC_WRAPPER
           export SELUNE_RELEASE_BUILD=1
-          run_scoped moon build --target native --release "$bpkg"
+          run_scoped moon build --frozen --deny-warn --target native --release "$bpkg"
         ) >&2; then
           obj_pre_errs+=("failed to build canonical linked CT target binary (${bmod})")
         elif [ ! -x "$target_bin" ]; then

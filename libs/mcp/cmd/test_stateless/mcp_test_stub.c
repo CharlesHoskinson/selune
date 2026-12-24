@@ -1011,24 +1011,6 @@ int32_t mbt_mcp_chmod(const uint8_t *path_blob, int32_t path_len, int32_t mode) 
   return rc == 0 ? 0 : -1;
 }
 
-int32_t mbt_mcp_symlink(
-    const uint8_t *target_blob,
-    int32_t target_len,
-    const uint8_t *link_blob,
-    int32_t link_len) {
-  char *target = copy_cstr(target_blob, target_len);
-  char *linkp = copy_cstr(link_blob, link_len);
-  if (!target || !linkp) {
-    free(target);
-    free(linkp);
-    return -1;
-  }
-  int rc = symlink(target, linkp);
-  free(target);
-  free(linkp);
-  return rc == 0 ? 0 : -1;
-}
-
 int32_t mbt_mcp_unlink(const uint8_t *path_blob, int32_t path_len) {
   char *p = copy_cstr(path_blob, path_len);
   if (!p) return -1;

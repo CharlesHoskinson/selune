@@ -1,6 +1,6 @@
 ///|
 /// Pure `moon prove` formal arithmetic and platform guard kernels (`SCR-010`, `SCR-023`).
-/// MIRROR_SOURCE_SHA256 libs/crypto_execution/coordinator.mbt de3f960eed31b44fce123225ac4d2bd4551b4b346ac68aa7c4b7137b4eba323a
+/// MIRROR_SOURCE_SHA256 libs/crypto_execution/coordinator.mbt ff03213d98ed724326596764cedba6150ec813ff8a64804d5866a8b5bb1d8b7b
 ///
 /// PACKAGE TAXONOMY & SCOPE BOUNDARY (standalone verification package
 /// `hoskinson/selune_crypto_proofs`; NOT imported by `libs/crypto_*`):

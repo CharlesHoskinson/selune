@@ -3,10 +3,12 @@ title: Selune Knowledge Base Overview
 type: overview
 tags: selune, overview, index, architecture, verification, llm-wiki
 sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; docs/MARS.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; mars-next/SUMMARY.md; mars-next/spec/MARS-1.0-SPEC.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/WIKI-LLM-WORKFLOW.md; openspec/changes/selune-v030/proposal.md; openspec/changes/selune-v030/PLAN-15-CELLS.md; docs/ECDSA-MODELING-WORKFLOW.md; openspec/changes/selune-ecdsa/category-diagrams-spec.md; openspec/changes/selune-v030/verification/multicore/obligations.mars; docs/CARDANO-CONWAY-WORKFLOW.md; docs/audit-governance/BOUNDED-AUDIT-PROTOCOL.md; skills/halmos/SKILL.md; skills/warden/SKILL.md; docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md; docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md; skills/crypto-assurance/SKILL.md; docs/CARDANO-LEDGER-V040-REQUIREMENTS.md; docs/architecture/README.md; docs/diataxis-framework/DIATAXIS-RUBRIC.md
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 ## Working on the current branch
+
+For the current compiler and dependency versions, use the [toolchain lock](../../toolchain.lock). MoonBit 1.0 RC3 checks all 84 tracked modules with the vendored dependencies and an empty registry.
 
 The current branch adds optional dependency warnings, function reservations and simulator trace comparison. See [contributor checks](../../docs/ISSUE-WORKFLOWS.md) for the local test commands and evidence report. The v0.4.0 description below records the earlier release.
 

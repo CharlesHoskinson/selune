@@ -330,3 +330,8 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 ## [2026-12-22 17:59] qa | Clang on hosted runners
 
 - The [hosted check](https://github.com/CharlesHoskinson/selune/actions/runs/51213025130) detected a distribution Clang that differed from the lock. Formal CI jobs now install the pinned x86-64 driver and runtime from the verified LLVM archive.
+
+## [2026-12-23 20:41] audit | MoonBit RC3 workspace and historical evidence
+
+- The [toolchain lock](../../toolchain.lock) pins MoonBit RC3. The [workspace check](../../scripts/check-moon-workspaces.sh) covered all 84 tracked modules with a fresh registry.
+- The former evidence files for the [formal bridge](../sim/formal-to-impl-verification-gap.md), [multicore](../sim/moonbit-nonatomic-rc-multicore.md) and [arbitration](../sim/step6-arbitration-fix-recheck.md) observations matched the recorded hashes at cb96eefc. Each observation now also cites that revision.

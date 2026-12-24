@@ -104,15 +104,6 @@ extern "C" fn c_mkdir_p(path_blob : Bytes, path_len : Int, mode : Int) -> Int = 
 extern "C" fn c_chmod(path_blob : Bytes, path_len : Int, mode : Int) -> Int = "mbt_mcp_chmod"
 
 ///|
-#borrow(target_blob, link_blob)
-extern "C" fn c_symlink(
-  target_blob : Bytes,
-  target_len : Int,
-  link_blob : Bytes,
-  link_len : Int,
-) -> Int = "mbt_mcp_symlink"
-
-///|
 #borrow(path_blob)
 extern "C" fn c_unlink(path_blob : Bytes, path_len : Int) -> Int = "mbt_mcp_unlink"
 
@@ -492,17 +483,6 @@ fn chmod_path(path : String, mode : Int) -> Result[Unit, String] {
   let rc = c_chmod(b, b.length(), mode)
   if rc != 0 {
     return Err("chmod failed for '\{path}'")
-  }
-  Ok(())
-}
-
-///|
-fn symlink_path(target : String, link_path : String) -> Result[Unit, String] {
-  let tb = encode_utf8(target)
-  let lb = encode_utf8(link_path)
-  let rc = c_symlink(tb, tb.length(), lb, lb.length())
-  if rc != 0 {
-    return Err("symlink failed: '\{link_path}' -> '\{target}'")
   }
   Ok(())
 }

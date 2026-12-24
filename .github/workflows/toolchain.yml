@@ -4,6 +4,7 @@ on:
   pull_request:
     paths: &inputs
       - 'toolchain.lock'
+      - 'bin/selune'
       - 'Containerfile'
       - '.dockerignore'
       - 'scripts/*locked-tools.sh'
@@ -50,4 +51,7 @@ jobs:
           (cd examples/hello-selune && moon test --frozen --target wasm-gc --deny-warn)
           (cd libs/identity && moon test --frozen --target wasm-gc --deny-warn)
           (cd libs/toolchain && moon test --frozen --target native --deny-warn)
+          ./bin/selune cells --help
+          ./bin/selune identity toolchain-digest toolchain.lock
+          ./bin/selune dreamscape --help
           git diff --exit-code

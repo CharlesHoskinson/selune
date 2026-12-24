@@ -4,7 +4,7 @@
 /// (`libs/crypto_field/{fe9,mont,params,secp256k1,p256}.mbt`).
 /// Parity verified against `libs/crypto_field/{fe9,mont}.mbt` (2026-12-02, split-chain
 /// `fe9_secp_reduce_d17` + fused Stage-4 `fe9_p256_reduce_d17`).
-/// MIRROR_SOURCE_SHA256 libs/crypto_field/fe9.mbt a33d7ea859a0028680a230ac966db993da85c54c82cbce43e1c953ab979bec80
+/// MIRROR_SOURCE_SHA256 libs/crypto_field/fe9.mbt a4aec7721fd4f98d727fb7e7dc462d36e7588e5351622d78ff57699fd284b740
 /// MIRROR_SOURCE_SHA256 libs/crypto_field/mont.mbt c44b0353c14ed8884a171d87872be66b3b66a50f7e4d4a377ac3fbc33e3da89a
 ///
 /// Category: CRYPTOGRAPHIC_FIELD_AND_MONTGOMERY_KERNELS (19 `moon prove` goals +

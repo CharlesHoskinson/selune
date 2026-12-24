@@ -460,35 +460,35 @@ fn run_git(repo : String, args : Array[String]) -> Unit raise TestFail {
 }
 
 ///|
+/// Publish Ledgerflow as a standalone module. Its parent workspace is outside
+/// the fixture. Stage the pinned dependency in Moon's frozen package cache so
+/// the test inventory covers the application, as it does for external clients.
+fn copy_ledgerflow(platform_root : String, dst : String) -> Unit raise TestFail {
+  let ignore = [".git", ".agentic", "_build", ".mooncakes", "moon.work"]
+  unwrap_res(copytree(platform_root + "/beta-app/ledgerflow", dst, ignore))
+  unwrap_res(mkdir_p(dst + "/.mooncakes/moonbitlang"))
+  unwrap_res(
+    copytree(
+      platform_root + "/vendor/moonbitlang_x",
+      dst + "/.mooncakes/moonbitlang/x",
+      ignore,
+    ),
+  )
+}
+
+///|
 fn setup_repo(platform_root : String, run_dir : String) -> String raise TestFail {
-  let ledgerflow_src = platform_root + "/beta-app/ledgerflow"
   let scratch_repo = run_dir + "/mcp_e2e_ledgerflow"
   if path_exists(scratch_repo) {
     unwrap_res(rmtree(scratch_repo))
   }
-  unwrap_res(
-    copytree(ledgerflow_src, scratch_repo, [
-      ".git", ".agentic", "_build", ".mooncakes",
-    ]),
-  )
+  copy_ledgerflow(platform_root, scratch_repo)
   run_git(scratch_repo, ["init", "-b", "master"])
   run_git(scratch_repo, ["add", "."])
   run_git(scratch_repo, [
     "-c", "user.name=Selune Test", "-c",
     "user.email=selune-test@example.invalid", "commit", "-m", "mcp test baseline",
   ])
-  let mc_candidates = [
-    ledgerflow_src + "/.mooncakes",
-    platform_root + "/libs/mcp/.mooncakes",
-    platform_root + "/libs/cli/.mooncakes",
-  ]
-  for cand_mc in mc_candidates {
-    if path_exists(cand_mc + "/moonbitlang/x") {
-      let real_mc = unwrap_res(realpath_of(cand_mc))
-      unwrap_res(symlink_path(real_mc, scratch_repo + "/.mooncakes"))
-      break
-    }
-  }
   unwrap_res(realpath_of(scratch_repo))
 }
 
@@ -922,12 +922,7 @@ fn test_read_only_no_landing_recovery_or_mutation(
   run_dir : String,
 ) -> Unit raise TestFail {
   let ro_repo_raw = run_dir + "/mcp_p1_4_ro_guard"
-  let ledgerflow_src = platform_root + "/beta-app/ledgerflow"
-  unwrap_res(
-    copytree(ledgerflow_src, ro_repo_raw, [
-      ".git", ".agentic", "_build", ".mooncakes",
-    ]),
-  )
+  copy_ledgerflow(platform_root, ro_repo_raw)
   run_git(ro_repo_raw, ["init", "-b", "master"])
   run_git(ro_repo_raw, ["add", "."])
   run_git(ro_repo_raw, [

@@ -103,7 +103,7 @@ fn run_cli(args : Array[String]) -> Int {
   let (cmd, flags, shard_args, pos) = parse_cli_args(args)
   if cmd.length() == 0 || flags.contains("--help") || flags.contains("-h") {
     print_usage()
-    return if cmd.length() == 0 { 1 } else { 0 }
+    return if flags.contains("--help") || flags.contains("-h") { 0 } else { 1 }
   }
   let ddl_override = flags.get("--ddl")
 

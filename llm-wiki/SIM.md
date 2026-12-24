@@ -218,6 +218,7 @@ Disclosed in docs/ECDSA-MODELING-WORKFLOW.md and openspec/changes/selune-ecdsa/r
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@9cca012d4aad5b8e2595f1e0451083060d48386a1a72852a05a1776282cdf242
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@c228a663765d2f9d8c7e6751f34f6cab2eb4df4267350011528ed48eda2d6818
 - evidence: path:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json@7563efbf3cdd5847345354fd5472b89bf03e887b66729506a1a82cc19137ba1f
+- evidence: commit:cb96eefc59b0e6b710c2df9add87cea1ba5d1ab3:openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json
 
 ### mont-mul-jump-table-lowering (fixed)
 Root cause: Loop-indexed match expressions in constant-time MoonBit field kernels (mont_mul_u256) lower under GCC x86-64 to indirect jump tables (jmp *%rdx) that fail branchless objdump CT auditing while missing straight-line ARM64 umaddl unrolling
@@ -274,6 +275,7 @@ Unanimous 3-0 decision recorded in openspec/changes/selune-v030/verification/mul
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@26a53b3d5e52ccba5275b80fd585919756a170f91023e142dcae6195491fd537
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@adefe47065ca1177fcb6e516ed06d78b8959fd3d816b8e1748b12a4270e26233
 - evidence: path:openspec/changes/selune-v030/verification/multicore/obligations.mars@257a0c7e3d2824107771594c0d0164b999e2e06280c2c75d2a35889cd3b8bde2
+- evidence: commit:cb96eefc59b0e6b710c2df9add87cea1ba5d1ab3:openspec/changes/selune-v030/verification/multicore/obligations.mars
 
 ### native-boxed-struct-alloc-storm (fixed)
 Root cause: Native MoonBit boxed-struct field limbs trigger ~1.36M mi_malloc allocations per ECDSA verify, throttling single-core throughput by 51x to 57x
@@ -368,6 +370,7 @@ Post-arbitration Step-6 FixThenGateRecheck receipts pinned in llm-wiki/sim/obser
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@dd80300fa69d72c28d15a1982614bc419e9e972a4f3898e8c5eb9a2bb7a242e6
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@cbcc1335298865822feddcfc21761d816771e8756ab45efd605a2fdf0d53ea7a
 - evidence: path:libs/formal_bridge/fixtures/release-manifest.json@82013d08924606a3d61b7084111c4b7c6bb66045b7f723c2b623931f9c941c60
+- evidence: commit:cb96eefc59b0e6b710c2df9add87cea1ba5d1ab3:libs/formal_bridge/fixtures/release-manifest.json
 
 ### svg-geometry-misses-visual-overlap (fixed)
 Root cause: Structural SVG geometry checks alone miss semantic visual defects (overlapping copy spider on secret wire, cross-band counterfactual slash, truncated continuation chips, heavy UI boxes, and bracketed ASCII arrow tags) that appear on rendered 2x Chromium SVGs
