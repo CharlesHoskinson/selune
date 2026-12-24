@@ -4,13 +4,13 @@
 /// with a live `selune.web.v3` ABI v3 bridge instance and canvas handle.
 
 ///|
-pub struct BrowserCanvasPort {
-  priv canvas_id : String
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
-  priv mut wasm_inst : Int
-  priv mut wasm_canvas : Int
-  priv mut next_raf : Int
+struct BrowserCanvasPort {
+  canvas_id : String
+  mut bootstrapped : Bool
+  mut disposed : Bool
+  mut wasm_inst : Int
+  mut wasm_canvas : Int
+  mut next_raf : Int
 }
 
 ///|

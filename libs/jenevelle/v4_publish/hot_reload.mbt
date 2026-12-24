@@ -10,13 +10,13 @@
 ///    Stale completions are discarded while leaving the active revision and clip intact.
 
 ///|
-pub struct HotReloadCoordinator {
-  priv mut active_scene : ActiveRuntimeScene?
-  priv mut pending_ticket : DecodeTicket?
-  priv mut current_epoch : Int
-  priv mut next_ticket_id : Int
-  priv mut discarded_offer_count : Int
-  priv mut discarded_completion_count : Int
+struct HotReloadCoordinator {
+  mut active_scene : ActiveRuntimeScene?
+  mut pending_ticket : DecodeTicket?
+  mut current_epoch : Int
+  mut next_ticket_id : Int
+  mut discarded_offer_count : Int
+  mut discarded_completion_count : Int
 }
 
 ///|

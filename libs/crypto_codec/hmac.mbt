@@ -157,9 +157,9 @@ fn hmac_sha256_into_regs(st : Sha256Regs, key : Bytes, message : Bytes) -> Unit 
 /// Streaming RFC 2104 HMAC-SHA-256 state.
 /// `finalize()` operates on a snapshot of the internal hashers so callers may
 /// read intermediate MACs without mutating the running state.
-pub struct HmacSha256 {
-  priv inner : Sha256Hasher
-  priv outer_state : Sha256Regs
+struct HmacSha256 {
+  inner : Sha256Hasher
+  outer_state : Sha256Regs
 }
 
 ///|

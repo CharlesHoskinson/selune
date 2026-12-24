@@ -14,4 +14,5 @@ members = [
   "../../libs/crypto_vm",
   "../../libs/cardano_cek",
   "../../libs/cardano_ledger",
+  "../../vendor/moonbitlang_x",
 ]

@@ -91,10 +91,10 @@ pub(all) enum LedgerError {
 ///|
 /// Double-entry accounting ledger maintaining exact mathematical conservation
 /// of value (`trial_balance_exact() == 0N`) and overflow-free account balances.
-pub struct Ledger {
-  priv accounts : Map[String, Account]
-  priv entries : Array[Entry]
-  priv entries_by_tx : Map[String, Entry]
+struct Ledger {
+  accounts : Map[String, Account]
+  entries : Array[Entry]
+  entries_by_tx : Map[String, Entry]
 }
 
 ///|

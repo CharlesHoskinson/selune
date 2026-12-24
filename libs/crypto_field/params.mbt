@@ -190,9 +190,9 @@ pub(all) enum ChainOp {
 /// Explicit fixed addition-chain schedule (`slots[0]` = input `x`, result in `out_slot`).
 /// Private fields prevent external callers from mutating cached schedules in place.
 #derive(Eq, Debug)
-pub struct AdditionChain {
-  priv ops : Array[ChainOp]
-  priv out_slot : Int
+struct AdditionChain {
+  ops : Array[ChainOp]
+  out_slot : Int
 }
 
 ///|

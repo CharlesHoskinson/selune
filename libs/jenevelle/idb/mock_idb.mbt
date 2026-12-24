@@ -356,17 +356,17 @@ fn MockIdbCluster::take_fault(
 ///|
 /// Deterministic multi-client mock implementing `IndexedDbPort` identically
 /// across `native`, `js`, and `wasm-gc` (`SWB2-030`).
-pub struct MockIndexedDbPort {
-  priv adapter_id : Int64
-  priv cluster : MockIdbCluster
-  priv client_id : String
-  priv mut conn_id : Int
-  priv mut schema : IdbSchema?
-  priv mut current_rev : RevisionToken
-  priv mut last_notice_rev : RevisionToken
-  priv mut closing : Bool
-  priv mut hold_on_versionchange : Bool
-  priv mut defer_commits : Bool
+struct MockIndexedDbPort {
+  adapter_id : Int64
+  cluster : MockIdbCluster
+  client_id : String
+  mut conn_id : Int
+  mut schema : IdbSchema?
+  mut current_rev : RevisionToken
+  mut last_notice_rev : RevisionToken
+  mut closing : Bool
+  mut hold_on_versionchange : Bool
+  mut defer_commits : Bool
 }
 
 ///|

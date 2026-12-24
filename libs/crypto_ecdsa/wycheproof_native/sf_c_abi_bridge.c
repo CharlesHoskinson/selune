@@ -5,7 +5,7 @@
  * Compiles the real exported Silverfire C11 ABI client (`ffi/c/src/silverfire_client.c`)
  * directly and dispatches every C ABI row of `receipts/verification-precedence-v032.json`
  * through `sf_context_open`, `sf_ecdsa_verify`, `sf_ecdsa_verify_cip49`, and
- * `sf_context_close` against a freshly built `selune_mcw.exe` worker process over
+ * `sf_context_close` against a freshly built `selune_mcw_crypto.exe` worker process over
  * real SFMT v1 AF_UNIX socketpairs.
  *
  * Zero outcome inference; zero hardcoded user or scratch paths; zero raw fork().
@@ -53,7 +53,7 @@ static int wp_copy_str_to_out(const char *src, uint8_t *out, int32_t cap) {
   return (int32_t)len;
 }
 
-static int wp_build_selune_mcw(const char *mt_dir, const char *target_dir) {
+static int wp_build_selune_mcw_crypto(const char *mt_dir, const char *target_dir) {
   char moon_bin[PATH_MAX];
   int use_path_lookup = 1;
   const char *home = getenv("HOME");
@@ -84,7 +84,7 @@ static int wp_build_selune_mcw(const char *mt_dir, const char *target_dir) {
   argv[4] = "native";
   argv[5] = "--target-dir";
   argv[6] = (char *)target_dir;
-  argv[7] = "cmd/selune_mcw";
+  argv[7] = "cmd/selune_mcw_crypto";
   argv[8] = NULL;
 
   pid_t pid = -1;
@@ -118,7 +118,8 @@ int32_t wp_sf_c_abi_layout_ok(void) {
 
 MOONBIT_FFI_EXPORT
 int32_t wp_sf_c_abi_resolve_or_build_worker(uint8_t *out_buf, int32_t out_cap) {
-  const char *env_bin = getenv("SELUNE_MCW_BIN");
+  const char *env_bin = getenv("SELUNE_CRYPTO_MCW_BIN");
+  if (!env_bin || !*env_bin) env_bin = getenv("SELUNE_MCW_BIN");
   if (env_bin && env_bin[0] == '/' && wp_path_is_exec(env_bin)) {
     return wp_copy_str_to_out(env_bin, out_buf, out_cap);
   }
@@ -129,10 +130,10 @@ int32_t wp_sf_c_abi_resolve_or_build_worker(uint8_t *out_buf, int32_t out_cap) {
   }
 
   const char *rel_mt_dirs[4] = {
-    "libs/silverfire_mt",
-    "../silverfire_mt",
-    "../../libs/silverfire_mt",
-    "../../../libs/silverfire_mt"
+    "libs/silverfire_mt_crypto",
+    "../silverfire_mt_crypto",
+    "../../libs/silverfire_mt_crypto",
+    "../../../libs/silverfire_mt_crypto"
   };
 
   char mt_dir[PATH_MAX];
@@ -142,7 +143,7 @@ int32_t wp_sf_c_abi_resolve_or_build_worker(uint8_t *out_buf, int32_t out_cap) {
     char probe_pkg[PATH_MAX];
     int n1 = snprintf(probe_dir, sizeof(probe_dir), "%s/%s", cwd, rel_mt_dirs[i]);
     if (n1 <= 0 || (size_t)n1 >= sizeof(probe_dir)) continue;
-    int n2 = snprintf(probe_pkg, sizeof(probe_pkg), "%s/cmd/selune_mcw/moon.pkg", probe_dir);
+    int n2 = snprintf(probe_pkg, sizeof(probe_pkg), "%s/cmd/selune_mcw_crypto/moon.pkg", probe_dir);
     if (n2 <= 0 || (size_t)n2 >= sizeof(probe_pkg)) continue;
     if (wp_path_exists(probe_pkg)) {
       if (!realpath(probe_dir, mt_dir)) {
@@ -180,7 +181,7 @@ int32_t wp_sf_c_abi_resolve_or_build_worker(uint8_t *out_buf, int32_t out_cap) {
   }
 
   /* Always run incremental moon build so worker binary is bound to current worktree source. */
-  if (wp_build_selune_mcw(mt_dir, target_dir) != 0) {
+  if (wp_build_selune_mcw_crypto(mt_dir, target_dir) != 0) {
     return -4;
   }
 
@@ -188,7 +189,7 @@ int32_t wp_sf_c_abi_resolve_or_build_worker(uint8_t *out_buf, int32_t out_cap) {
   int ne = snprintf(
       exe_path,
       sizeof(exe_path),
-      "%s/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe",
+      "%s/native/release/build/hoskinson/silverfire_mt_crypto/cmd/selune_mcw_crypto/selune_mcw_crypto.exe",
       target_dir);
   if (ne <= 0 || (size_t)ne >= sizeof(exe_path)) {
     return -5;

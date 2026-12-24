@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/silverfire_mt_web"
 
 import {
@@ -236,9 +236,7 @@ pub(all) struct SfmtHeader {
   payload_len : UInt32
 }
 
-pub struct SlotAccumulator {
-  // private fields
-}
+type SlotAccumulator
 pub fn SlotAccumulator::admit_chunk_response(Self, ChunkResponse) -> Result[Bool, MtBatchError]
 pub fn SlotAccumulator::filled(Self) -> Int32
 pub fn SlotAccumulator::finalize(Self) -> Result[MtBatchReceipt, MtBatchError]

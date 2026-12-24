@@ -5,7 +5,7 @@ description: Use when reading, navigating, editing, validating, or committing ch
 
 # MoonBit Agentic Platform Workflow Skill
 
-Use this skill whenever you work inside a repository governed by the MoonBit Agentic Programming Platform. It applies across Claude Code, Antigravity (`agy`), OpenAI Codex, and xAI Grok agents. For the full Selûne platform CLI (MARS, Warden, adapters, cells, dreamscape), see [`.agents/skills/selune/SKILL.md`](../../.agents/skills/selune/SKILL.md); for MoonBit 1.0 RC1 language/toolchain best practices, see [`skills/moonbit/SKILL.md`](../../skills/moonbit/SKILL.md).
+Use this skill whenever you work inside a repository governed by the MoonBit Agentic Programming Platform. It applies across Claude Code, Antigravity (`agy`), OpenAI Codex, and xAI Grok agents. For the full Selûne platform CLI (MARS, Warden, adapters, cells, dreamscape), see [`.agents/skills/selune/SKILL.md`](../../.agents/skills/selune/SKILL.md); for MoonBit 1.0 RC3 language/toolchain best practices, see [`skills/moonbit/SKILL.md`](../../skills/moonbit/SKILL.md).
 
 ## Core Principles
 

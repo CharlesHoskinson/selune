@@ -938,9 +938,9 @@ pub(all) struct PinnedArtifactEntry {
 /// pinned, `status_verified = true` entry in the verifier's `TrustedArtifactRegistry`
 /// on `(lane, claim_id, target_id, source_path, artifact_sha256, statement_digest,
 /// trusted_revision_digest)` with NO empty-string wildcards.
-pub struct TrustedArtifactRegistry {
-  priv entries : Array[PinnedArtifactEntry]
-  priv disk_verified : Bool
+struct TrustedArtifactRegistry {
+  entries : Array[PinnedArtifactEntry]
+  disk_verified : Bool
 }
 
 ///|
@@ -1278,8 +1278,8 @@ pub fn TrustedArtifactRegistry::matches_verified_artifact(
 /// be minted after verifying actual artifact bytes or pinned SHA-256 digests,
 /// canonical statement digest, and trusted revision digest against a verifier-owned
 /// `TrustedArtifactRegistry`.
-pub struct VerifiedEvidenceReceipt {
-  priv inner : EvidenceRef
+struct VerifiedEvidenceReceipt {
+  inner : EvidenceRef
 }
 
 ///|

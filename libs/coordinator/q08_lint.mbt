@@ -386,8 +386,8 @@ pub(open) trait RepoTreeResolver {
 ///|
 /// Coordinator-owned live git repository tree resolver backed by `resolve_repo_tree_oid`
 /// and `resolve_repo_rev_tree_oid`.
-pub struct HostRepoTreeResolver {
-  priv _tag : Unit
+struct HostRepoTreeResolver {
+  _tag : Unit
 }
 
 ///|

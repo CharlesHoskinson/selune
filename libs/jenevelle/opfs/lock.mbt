@@ -372,21 +372,21 @@ pub(all) enum EditReconcileAction {
 ///|
 /// Pure-MoonBit edit, hydration, dirty-residency pin, conflict snapshot, retry,
 /// in-flight persist drain, and unsaved-indicator state machine (`SWB3-042`..`SWB3-047`).
-pub struct ChunkEditController {
-  priv mut world_id : String
-  priv mut world_epoch : UInt64
-  priv mut authority : StorageAuthority
-  priv mut store_open : Bool
-  priv mut writable_refused : Bool
-  priv mut next_edit_seq : UInt64
-  priv mut in_flight_persists : Int
-  priv revision_ceiling : Int
-  priv hydrated : Map[String, Bool]
-  priv known_revs : Map[String, UInt64]
-  priv pending : Map[String, PendingChunkEdit]
-  priv conflicts : Map[String, ConflictSnapshot]
-  priv idle_waiters : Array[() -> Unit]
-  priv mut has_failed_write : Bool
+struct ChunkEditController {
+  mut world_id : String
+  mut world_epoch : UInt64
+  mut authority : StorageAuthority
+  mut store_open : Bool
+  mut writable_refused : Bool
+  mut next_edit_seq : UInt64
+  mut in_flight_persists : Int
+  revision_ceiling : Int
+  hydrated : Map[String, Bool]
+  known_revs : Map[String, UInt64]
+  pending : Map[String, PendingChunkEdit]
+  conflicts : Map[String, ConflictSnapshot]
+  idle_waiters : Array[() -> Unit]
+  mut has_failed_write : Bool
 }
 
 ///|

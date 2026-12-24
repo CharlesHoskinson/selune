@@ -5,15 +5,15 @@
 /// boot, input arbitration, rAF clock, DPR resize, and zero-alloc frame lifecycle.
 
 ///|
-pub struct ShellV3 {
-  priv canvas_ctrl : @canvas.CanvasController
-  priv arena : @arena.StagingArena
-  priv atlas : @atlas_v3.AtlasV3
-  priv hud : @hud_v3.HudState
-  priv mut bootstrapped : Bool
-  priv mut frame_count : Int
-  priv mut max_frame_allocs : Int
-  priv mut last_tick : @canvas.FrameTick?
+struct ShellV3 {
+  canvas_ctrl : @canvas.CanvasController
+  arena : @arena.StagingArena
+  atlas : @atlas_v3.AtlasV3
+  hud : @hud_v3.HudState
+  mut bootstrapped : Bool
+  mut frame_count : Int
+  mut max_frame_allocs : Int
+  mut last_tick : @canvas.FrameTick?
 }
 
 ///|

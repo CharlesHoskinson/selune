@@ -265,20 +265,20 @@ pub(all) struct WsEpochCallbacks {
 
 ///|
 /// Active WebSocket session handle owning bounded FIFO queues, heartbeat, and reconnect (`SWB2-012`, `SWB2-013`).
-pub struct WsSession {
-  priv session_id : Int
-  priv get_state : () -> WsState
-  priv get_epoch : () -> StreamEpoch
-  priv send_fn : (WsMessage) -> WsSendResult
-  priv close_fn : () -> Unit
-  priv flush_outbound_fn : () -> Int
-  priv set_inbound_paused_fn : (Bool) -> Unit
-  priv drain_inbound_fn : () -> Array[WsMessage]
-  priv outbound_len_fn : () -> Int
-  priv outbound_bytes_fn : () -> Int
-  priv inbound_len_fn : () -> Int
-  priv inbound_bytes_fn : () -> Int
-  priv abort_handle_val : @web.AbortHandle
+struct WsSession {
+  session_id : Int
+  get_state : () -> WsState
+  get_epoch : () -> StreamEpoch
+  send_fn : (WsMessage) -> WsSendResult
+  close_fn : () -> Unit
+  flush_outbound_fn : () -> Int
+  set_inbound_paused_fn : (Bool) -> Unit
+  drain_inbound_fn : () -> Array[WsMessage]
+  outbound_len_fn : () -> Int
+  outbound_bytes_fn : () -> Int
+  inbound_len_fn : () -> Int
+  inbound_bytes_fn : () -> Int
+  abort_handle_val : @web.AbortHandle
 }
 
 ///|
@@ -994,11 +994,11 @@ pub fn[C : NetClock] run_ws_session(
 ///|
 /// Live browser WebSocket port on `js`; deterministic `UnsupportedTarget` with
 /// zero egress on `native` and headless `wasm-gc`.
-pub struct BrowserWebSocketPort {
-  priv policy : OriginPolicy
-  priv clock : BrowserNetClock
-  priv jitter : SeededJitter
-  priv mut next_session_id : Int
+struct BrowserWebSocketPort {
+  policy : OriginPolicy
+  clock : BrowserNetClock
+  jitter : SeededJitter
+  mut next_session_id : Int
 }
 
 ///|

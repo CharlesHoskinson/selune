@@ -25,8 +25,8 @@ fn platform_entropy_32(counter : UInt64) -> Bytes {
 
 ///|
 #warnings("-struct_never_constructed")
-pub struct FileJournalSink {
-  priv dir_path : String
+struct FileJournalSink {
+  dir_path : String
 }
 
 ///|

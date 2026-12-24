@@ -1,6 +1,6 @@
 # LedgerFlow: the Selûne beta-test application
 
-`ledgerflow` is a 7-package MoonBit 1.0 RC1 reference application. It exercises Selûne's compiler-derived indexing, checked formal verification (`moon prove`), semantic edits and replay, integrity gates, and held-out acceptance isolation.
+`ledgerflow` is a 7-package MoonBit 1.0 RC3 reference application. It exercises Selûne's compiler-derived indexing, checked formal verification (`moon prove`), semantic edits and replay, integrity gates, and held-out acceptance isolation.
 
 ## Package dependency DAG (7 packages)
 

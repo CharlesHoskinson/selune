@@ -280,18 +280,18 @@ pub fn prepare_asset_in_worker(
 ///|
 /// Main-thread worker-ticket session managing staged preparation, atomic
 /// frame-boundary activation, cancellation, and static checkpoint preservation (`SWB4-046`, `SWB4-048`).
-pub struct V4AssetLoaderSession {
-  priv mut active_asset : V4NormalizedAsset?
-  priv mut active_ticket : V4AssetTicket?
-  priv mut active_checkpoint : V4StaticCheckpoint?
-  priv mut live_ticket : V4AssetTicket?
-  priv mut pending_activation : V4PreparedAssetPacket?
-  priv mut last_refusal : V4RefusalDiagnostic?
-  priv mut in_flight : Int
-  priv mut next_request_gen : Int
-  priv mut frame_index : Int
-  priv cancelled_gens : Array[Int]
-  priv mut stale_discarded_count : Int
+struct V4AssetLoaderSession {
+  mut active_asset : V4NormalizedAsset?
+  mut active_ticket : V4AssetTicket?
+  mut active_checkpoint : V4StaticCheckpoint?
+  mut live_ticket : V4AssetTicket?
+  mut pending_activation : V4PreparedAssetPacket?
+  mut last_refusal : V4RefusalDiagnostic?
+  mut in_flight : Int
+  mut next_request_gen : Int
+  mut frame_index : Int
+  cancelled_gens : Array[Int]
+  mut stale_discarded_count : Int
 }
 
 ///|

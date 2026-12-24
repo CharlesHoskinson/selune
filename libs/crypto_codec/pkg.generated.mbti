@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_crypto_codec"
 
 import {
@@ -152,9 +152,7 @@ pub fn CodecError::size_limit_exceeded(Int32, String) -> Self
 pub fn CodecError::trailing_bytes(Int32, String) -> Self
 
 // Types and methods
-pub struct CanonicalReader {
-  // private fields
-}
+type CanonicalReader
 pub fn CanonicalReader::charge_items(Self, Int32) -> Unit raise CodecError
 pub fn CanonicalReader::finish(Self) -> Unit raise CodecError
 pub fn CanonicalReader::is_eof(Self) -> Bool
@@ -201,9 +199,7 @@ pub fn CanonicalValue::bytes_map_sorted(Array[(Bytes, Self)]) -> Self raise Code
 pub fn CanonicalValue::map_sorted(Array[(String, Self)]) -> Self raise CodecError
 pub fn CanonicalValue::record_sorted(Array[(String, Self)]) -> Self raise CodecError
 
-pub struct CanonicalWriter {
-  // private fields
-}
+type CanonicalWriter
 pub fn CanonicalWriter::charge_items(Self, Int32) -> Unit raise CodecError
 pub fn CanonicalWriter::length(Self) -> Int32
 pub fn CanonicalWriter::new(ceiling? : @agentic_crypto_types.ResourceCeiling) -> Self
@@ -234,9 +230,7 @@ pub struct DecodedSec1Pubkey {
   was_compressed : Bool
 }
 
-pub struct HmacSha256 {
-  // private fields
-}
+type HmacSha256
 pub fn HmacSha256::clone(Self) -> Self
 pub fn HmacSha256::finalize(Self) -> @agentic_crypto_types.Digest32
 pub fn HmacSha256::finalize_bytes(Self) -> Bytes
@@ -274,9 +268,7 @@ pub(all) enum Sec1RejectClass {
   PointNotOnCurve
 }
 
-pub struct Sha256Hasher {
-  // private fields
-}
+type Sha256Hasher
 pub fn Sha256Hasher::clone(Self) -> Self
 pub fn Sha256Hasher::finalize(Self) -> @agentic_crypto_types.Digest32
 pub fn Sha256Hasher::finalize_bytes(Self) -> Bytes
@@ -288,9 +280,7 @@ pub fn Sha256Hasher::update_slice(Self, Bytes, Int32, Int32) -> Unit
 pub fn Sha256Hasher::update_utf8(Self, String) -> Unit raise CodecError
 
 #derive(Eq, @debug.Debug)
-pub struct Transcript {
-  // private fields
-}
+type Transcript
 pub fn Transcript::append_bytes(Self, String, Bytes) -> Unit
 pub fn Transcript::append_canonical(Self, String, CanonicalValue, ceiling? : @agentic_crypto_types.ResourceCeiling) -> Unit raise CodecError
 pub fn Transcript::append_digest32(Self, String, @agentic_crypto_types.Digest32) -> Unit

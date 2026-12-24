@@ -26,8 +26,8 @@ test "SWB-002 idempotent generation from valid curated WebIDL subset" {
   assert_eq(r1, r2)
   match r1 {
     Ok(gen) => {
-      assert_eq(gen.js_source.contains("pub struct DomEl"), true)
-      assert_eq(gen.other_source.contains("pub struct DomEl"), true)
+      assert_eq(gen.js_source.contains("\nstruct DomEl {\n  handle : Int\n}"), true)
+      assert_eq(gen.other_source.contains("\nstruct DomEl {\n  handle : Int\n}"), true)
       assert_eq(gen.js_source.contains("#external"), false)
       assert_eq(gen.other_source.contains("#external"), false)
       assert_eq(gen.js_source.contains("pub fn dom_get(id : String) -> DomEl?"), true)

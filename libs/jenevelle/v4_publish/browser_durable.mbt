@@ -25,11 +25,11 @@ pub fn v4_browser_opfs_filename(digest : String) -> String {
 }
 
 ///|
-pub struct BrowserDurablePublisher {
-  priv db_name : String
-  priv opfs_dir : String
-  priv revision_ceiling : Int
-  priv mut current_epoch : Int
+struct BrowserDurablePublisher {
+  db_name : String
+  opfs_dir : String
+  revision_ceiling : Int
+  mut current_epoch : Int
 }
 
 ///|

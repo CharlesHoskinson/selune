@@ -1,4 +1,5 @@
 members = [
   ".",
   "../../libs/context",
+  "../../vendor/moonbitlang_x",
 ]

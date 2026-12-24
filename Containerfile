@@ -14,7 +14,7 @@
 #     `tier2` for Apple `container` (see `docs/MACOS.md`).
 #
 # Pinned toolchain versions from `toolchain.lock`:
-#   - MoonBit 1.0 RC2 (`1.0.0-rc2+ca74ebe6d`, moon `0.1.20261207`, x `0.5.9`)
+#   - MoonBit 1.0 RC3 (`1.0.0-rc3+59b6157b9`, moon `0.1.20261218`, x `0.5.10`)
 #   - Bubblewrap `0.13.1` (built from official `containers/bubblewrap` v0.13.1
 #     release tarball with SHA-256 verification; verified via `bwrap --version`)
 #   - Node.js `26.13.1` + Quint `0.35.0`
@@ -32,12 +32,12 @@
 #        podman build -f Containerfile \
 #          --build-arg BASE_IMAGE="ubuntu:26.04@sha256:<DIGEST>" \
 #          --build-arg SOURCE_DATE_EPOCH=1764288000 \
-#          -t selune-toolchain:tier1-1.0.0-rc2 .
+#          -t selune-toolchain:tier1-1.0.0-rc3 .
 #   3. Build the optional Tier 2 formal verification image:
 #        podman build -f Containerfile --target tier2 \
 #          --build-arg BASE_IMAGE="ubuntu:26.04@sha256:<DIGEST>" \
 #          --build-arg SOURCE_DATE_EPOCH=1764288000 \
-#          -t selune-toolchain:tier2-1.0.0-rc2 .
+#          -t selune-toolchain:tier2-1.0.0-rc3 .
 #   4. Optional extra checksum assertions: supply MOONBIT_ARCHIVE_SHA256,
 #      MOONBIT_CORE_ARCHIVE_SHA256, NODE_ARCHIVE_SHA256, Z3_ARCHIVE_SHA256,
 #      BWRAP_ARCHIVE_SHA256, and CVC5_ARCHIVE_SHA256 build args for your arch.
@@ -104,9 +104,9 @@ FROM ${BASE_IMAGE} AS tier1
 
 # Exact toolchain pins matching `toolchain.lock`
 ARG SOURCE_DATE_EPOCH=1764288000
-ARG MOONBIT_TOOLCHAIN=1.0.0-rc2+ca74ebe6d
-ARG MOONBIT_X_VERSION=0.5.9
-ARG MOONBIT_X_SHA256=410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86
+ARG MOONBIT_TOOLCHAIN=1.0.0-rc3+59b6157b9
+ARG MOONBIT_X_VERSION=0.5.10
+ARG MOONBIT_X_SHA256=c587149c3724b97f059dbeabd711adf6c829d7a90ad7306d3f41946c0d6550ac
 ARG BWRAP_VERSION=0.13.1
 ARG CLANG_LOCK_VERSION=23.1.3
 ARG SQLITE3_LOCK_VERSION=3.54.0
@@ -126,7 +126,7 @@ ARG MOONBIT_ARCHIVE_SHA256=""
 ARG MOONBIT_CORE_ARCHIVE_SHA256=""
 
 LABEL org.opencontainers.image.title="Selûne Agentic Platform Toolchain (Tier 1 Sealed Image)" \
-      org.opencontainers.image.description="Reproducible Tier 1 sealed MoonBit 1.0 RC2, Bubblewrap 0.13.1, Clang, SQLite3, Z3, Git, Node, and Quint image (zero Python; optional Tier 2 Lean/Veil/CVC5 via --target tier2)" \
+      org.opencontainers.image.description="Reproducible Tier 1 sealed MoonBit 1.0 RC3, Bubblewrap 0.13.1, Clang, SQLite3, Z3, Git, Node, and Quint image (zero Python; optional Tier 2 Lean/Veil/CVC5 via --target tier2)" \
       org.opencontainers.image.licenses="Apache-2.0" \
       selune.tier="1" \
       selune.tier.scope="tier0,tier1" \

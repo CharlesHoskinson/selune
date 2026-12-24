@@ -1,6 +1,6 @@
 # `hello-selune`: 60-second guided starter
 
-A self-contained MoonBit 1.0 RC1 starter that runs Selûne's core workflow in under 60 seconds:
+A self-contained MoonBit 1.0 RC3 starter that runs Selûne's core workflow in under 60 seconds:
 
 - Checked MoonBit implementation (`counter.mbt`): a bounded escrow counter and an atomic transfer step with overflow-free 64-bit arithmetic and no external dependencies.
 - Formal `moon prove` contracts (`counter_spec.mbtp` + `moon.pkg` `proof_enabled = true`): SMT-verified bounds and conservation invariants under both the default `prelude_proof` and `prelude_proof_machine_int`.
@@ -32,7 +32,7 @@ export LC_ALL=C TZ=UTC
 
 | File | Role |
 |---|---|
-| `moon.mod` | Self-contained MoonBit 1.0 RC1 module manifest (`selune/hello_selune`) |
+| `moon.mod` | Self-contained MoonBit 1.0 RC3 module manifest (`selune/hello_selune`) |
 | `moon.pkg` | Package manifest enabling `proof_enabled = true` |
 | `counter_spec.mbtp` | Formal predicates (`add_in_range`, `valid_bounds`, `can_deposit`, `can_withdraw`, `conserves_total`) |
 | `counter.mbt` | Proved checked arithmetic, bounded deposit/withdraw/transfer, and immutable `EscrowCounter` |

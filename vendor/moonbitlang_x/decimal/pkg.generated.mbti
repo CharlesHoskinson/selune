@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/x/decimal"
 
 import {
@@ -47,6 +47,10 @@ pub fn Decimal::from_int(Int32) -> Self
 pub fn Decimal::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Decimal::from_string(String) -> Self?
 #deprecated
+pub fn Decimal::ge(Self, Self) -> Bool
+#deprecated
+pub fn Decimal::gt(Self, Self) -> Bool
+#deprecated
 pub fn Decimal::hash(Self) -> Int32
 #deprecated
 pub fn Decimal::hash_combine(Self, Hasher) -> Unit
@@ -54,20 +58,16 @@ pub fn Decimal::is_negative(Self) -> Bool
 pub fn Decimal::is_positive(Self) -> Bool
 pub fn Decimal::is_zero(Self) -> Bool
 #deprecated
+pub fn Decimal::le(Self, Self) -> Bool
+#deprecated
+pub fn Decimal::lt(Self, Self) -> Bool
+#deprecated
 pub fn Decimal::mul(Self, Self) -> Self
 #deprecated
 pub fn Decimal::neg(Self) -> Self
 pub fn Decimal::new(@bigint.BigInt, Int32) -> Self?
 #deprecated
 pub fn Decimal::not_equal(Self, Self) -> Bool
-#deprecated
-pub fn Decimal::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn Decimal::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn Decimal::op_le(Self, Self) -> Bool
-#deprecated
-pub fn Decimal::op_lt(Self, Self) -> Bool
 #deprecated
 pub fn Decimal::output(Self, &Logger) -> Unit
 pub fn Decimal::round(Self, Int32) -> Self?

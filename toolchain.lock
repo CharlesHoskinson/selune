@@ -2,16 +2,24 @@
 # ToolchainDigest = "tc:sha256:" + sha256(exact bytes of this file)
 
 [moonbit]
-moon_binary_sha256_linux_x86_64 = "82b2248c851c1ed56862c022da0c73a6addd11b1c5738552574ad759baf12164"
-moonc_binary_sha256_linux_x86_64 = "ce05be916dee5dfabaacebd623009ea597acdec85161cc46adb9ff8f819cb60e"
+archive_sha256_linux_x86_64 = "578dae6dfa7abb5d2a3e7c5072457daeacfeb0ae025623a987a576d43cc10e74"
+archive_sha256_linux_aarch64 = "239f401389abe4130bae7c5c9f354e2282ec5de938823ffaecc6bd3d9bec4dfc"
+core_archive_sha256 = "29b5deb23d0deee17dfac59f71a68e74df41d5c6fc3a94a8029a50404c88c5e8"
+moon_binary_sha256_linux_x86_64 = "a6c5692bd2f3103b82d9c17acb0476eff77e446920839eff66f0a6b6151d939b"
+moon_binary_sha256_linux_aarch64 = "332a93a23ac51a2d1c3b68a02dcf8d2d14a1b61cd80f71abb8d5afac698dcace"
+moonc_binary_sha256_linux_x86_64 = "a3da6291c0485b5cfca9fb531e7d1a40beb3c046f633b991e462c25072fd1201"
+moonc_binary_sha256_linux_aarch64 = "80d3b9471f76b18c64971acfbd76198fe7cf8b9ca1c058bb1339ba94a0f309a9"
+moonrun_binary_sha256_linux_x86_64 = "b54c62d068a90741fbe88a433fe8f0fd00ceee80616b144bc06f83e5ba878fcf"
+moonrun_binary_sha256_linux_aarch64 = "8511e33bf86cc1ffd10e2495ef3104933a628e817b811a5738752b3af2de4e97"
+prelude_proof_machine_int_sha256 = "3e677a82231af823320d8c211112ceadd8fe6ade76ffb80dd5e47c6467e571cb"
 arches = ["linux-x86_64", "linux-aarch64"]
-core = "1.0.0-rc2+ca74ebe6d"
-moon = "0.1.20261207 (454d7df 2026-12-07)"
-moonc = "v1.0.0-rc2+ca74ebe6d (2026-12-04)"
-moonrun = "0.1.20261207 (454d7df 2026-12-07)"
-toolchain = "1.0.0-rc2+ca74ebe6d"
-x = "0.5.9"
-x_checksum = "410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86"
+core = "1.0.0-rc3+59b6157b9"
+moon = "0.1.20261218 (6ec65ea 2026-12-18)"
+moonc = "v1.0.0-rc3+59b6157b9 (2026-12-22)"
+moonrun = "0.1.20261218 (6ec65ea 2026-12-18)"
+toolchain = "1.0.0-rc3+59b6157b9"
+x = "0.5.10"
+x_checksum = "c587149c3724b97f059dbeabd711adf6c829d7a90ad7306d3f41946c0d6550ac"
 
 [verification]
 lean = "4.36.0"
@@ -142,8 +150,9 @@ version_string = "4.36.0"
 binary_sha256_linux_x86_64 = "db7f559d05795e7af52e42bc966c90240a39dcb9712161c54c97afa546e20c00"
 
 [moonc-prove]
-version_string = "1.0.0-rc2+ca74ebe6d"
-binary_sha256_linux_x86_64 = "5018252e4c381e0ca20b70865e2280aae4c32e655ebd3890fd36e0a5fb488aec"
+version_string = "1.0.0-rc3+59b6157b9"
+binary_sha256_linux_x86_64 = "f5ccbf55c1d20671f610d9451e5447e3fcb509f3402c101220e5de648456324c"
+binary_sha256_linux_aarch64 = "f89385cd2cc4748128c5dc21bf6eb2dcc732fbed4ffc6d2ac77066982ad520ac"
 
 [openspec]
 version_string = "2.2.0"
@@ -164,11 +173,11 @@ failures = []
 
 [mars1]
 version_string = "1.1.0"
-binary_sha256_linux_x86_64 = "79fdbc49f51eba8facfac3f7c125d48fbd95eb6820a20f0805fb6fea33a87d8f"
+binary_sha256_linux_x86_64 = "d33d2488fe6fff6846a42d7001704dd4ffca9e3bfe8d3ac1266b76815beeb413"
 
 [reader_conformance.mars1.linux-x86_64]
 reader_name = "mars1"
-reader_binary_sha256 = "79fdbc49f51eba8facfac3f7c125d48fbd95eb6820a20f0805fb6fea33a87d8f"
+reader_binary_sha256 = "d33d2488fe6fff6846a42d7001704dd4ffca9e3bfe8d3ac1266b76815beeb413"
 vectors_sha256 = "b7dc717795a4fe5e20c0bf07fb013232fc0c187d56010a9c112dbd95d43aacc1"
 verdict = "passed"
 passed_count = 21

@@ -113,9 +113,9 @@ pub(all) enum WorkerLifecycle {
 /// ownership across the worker boundary (`SWB3-053`, `SWB3-057`).
 /// Moving via `take_transfer()` detaches the handle; any subsequent access
 /// fails deterministically with `UseAfterTransfer`.
-pub struct TransferBytes {
-  priv mut payload : Bytes?
-  priv mut transferred : Bool
+struct TransferBytes {
+  mut payload : Bytes?
+  mut transferred : Bool
 }
 
 ///|

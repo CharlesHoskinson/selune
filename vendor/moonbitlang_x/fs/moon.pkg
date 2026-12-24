@@ -35,5 +35,3 @@ options(
     "fs_wasm.mbt": [ "wasm", "wasm-gc" ],
   },
 )
-
-warnings = "-a"

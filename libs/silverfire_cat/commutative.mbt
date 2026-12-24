@@ -281,9 +281,9 @@ pub fn CommutativeDiagram::deep_clone(
 
 ///|
 /// Private-constructor validated commutative diagram (`SF-CAT-01`: returns deep clones).
-pub struct ValidatedCommutativeDiagram {
-  priv diagram : CommutativeDiagram
-  priv semantic_digest : Digest32
+struct ValidatedCommutativeDiagram {
+  diagram : CommutativeDiagram
+  semantic_digest : Digest32
 }
 
 ///|

@@ -121,12 +121,12 @@ pub fn RingSummary::empty() -> RingSummary {
 ///|
 /// Fixed-capacity rolling ring buffer with an internal scratch buffer so
 /// percentile calculations perform zero heap allocations per query.
-pub struct RingStats {
-  priv cap : Int32
-  priv buf : FixedArray[Double]
-  priv scratch : FixedArray[Double]
-  priv mut count : Int32
-  priv mut head : Int32
+struct RingStats {
+  cap : Int32
+  buf : FixedArray[Double]
+  scratch : FixedArray[Double]
+  mut count : Int32
+  mut head : Int32
 }
 
 ///|

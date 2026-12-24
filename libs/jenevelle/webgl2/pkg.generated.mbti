@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/webgl2"
 
 import {
@@ -111,9 +111,7 @@ pub fn[P : WebGL2Port] BloomPipeline::release(Self, P) -> Unit
 pub fn BloomPipeline::scene_fbo(Self) -> GpuHandle?
 pub fn[P : WebGL2Port] BloomPipeline::transfer_depth(Self, P, GpuHandle?) -> Result[Unit, GlError]
 
-pub struct BrowserWebGL2Port {
-  // private fields
-}
+type BrowserWebGL2Port
 pub fn BrowserWebGL2Port::attach_context_listeners(Self, () -> Unit, (Int32) -> Unit) -> Bool
 pub fn BrowserWebGL2Port::attach_host_bridge(Self, GlHostBridge) -> Unit
 pub fn BrowserWebGL2Port::begin_scene_pass(Self, Double, Double, Double) -> Unit

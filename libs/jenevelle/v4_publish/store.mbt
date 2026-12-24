@@ -45,9 +45,9 @@ pub(open) trait DurableAssetStore {
 ///|
 /// Shared content-addressed OPFS asset namespace (`v4_assets/`), isolated from v3
 /// chunk storage and persisted across writer handles and reloads.
-pub struct SharedOpfsAssetNamespace {
-  priv namespace_id : String
-  priv blobs : Map[String, Bytes]
+struct SharedOpfsAssetNamespace {
+  namespace_id : String
+  blobs : Map[String, Bytes]
 }
 
 ///|
@@ -631,14 +631,14 @@ fn decode_history_entry_json(
 /// `js`/`native`/`wasm-gc` unit & fault-injection suites).
 /// Production browser durability uses the asynchronous `BrowserDurablePublisher`
 /// (`browser_durable.mbt`) over real browser OPFS + async `@idb.BrowserIndexedDb`.
-pub struct DurableIdbOpfsStore[P] {
-  priv idb_port : P
-  priv opfs_ns : SharedOpfsAssetNamespace
-  priv mut authority : @opfs.StorageAuthority
-  priv revision_ceiling : Int
-  priv mut injected_fault : AssetStorageFault?
-  priv abort_next_idb_tx : ((String) -> Unit)?
-  priv transcript_counter : () -> Int
+struct DurableIdbOpfsStore[P] {
+  idb_port : P
+  opfs_ns : SharedOpfsAssetNamespace
+  mut authority : @opfs.StorageAuthority
+  revision_ceiling : Int
+  mut injected_fault : AssetStorageFault?
+  abort_next_idb_tx : ((String) -> Unit)?
+  transcript_counter : () -> Int
 }
 
 ///|
@@ -1007,11 +1007,11 @@ pub impl[P : @idb.IndexedDbPort] DurableAssetStore for DurableIdbOpfsStore[P] wi
 /// Multi-tab / reload-persistent durable cluster sharing one OPFS `v4_assets/`
 /// namespace and one persistent IndexedDB backing cluster across independent
 /// writer handles (`open_writer`, `reload_writer`, `open_fresh_after_crash`).
-pub struct SharedDurableAssetCluster {
-  priv root_idb : @idb.MockIndexedDbPort
-  priv opfs_ns : SharedOpfsAssetNamespace
-  priv authority : @opfs.StorageAuthority
-  priv revision_ceiling : Int
+struct SharedDurableAssetCluster {
+  root_idb : @idb.MockIndexedDbPort
+  opfs_ns : SharedOpfsAssetNamespace
+  authority : @opfs.StorageAuthority
+  revision_ceiling : Int
 }
 
 ///|

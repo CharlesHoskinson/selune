@@ -17,10 +17,10 @@ fn alloc_host_id() -> Int {
 /// Opaque, host-scoped, generation-tagged DOM node handle (`SWB-004`, `SWB-023`).
 /// Cannot be forged from raw integers outside `Host` implementations.
 #derive(Eq, Debug)
-pub struct NodeId {
-  priv host_id : Int
-  priv slot : Int
-  priv gen : Int
+struct NodeId {
+  host_id : Int
+  slot : Int
+  gen : Int
 }
 
 ///|
@@ -3656,11 +3656,11 @@ pub impl Host for BrowserHost with remove_listener(self, listener_id) {
 /// Reusable `DomEl` ID-lookup cache that validates `el_is_connected` on every cache hit
 /// and automatically calls `dom_release` on stale eviction, invalidation, and `clear()`
 /// so zero `DomEl` handles ever leak across `js`, `native`, or `wasm-gc`.
-pub struct ConnectedDomCache {
-  priv entries : Map[String, DomEl]
-  priv mut hits : Int
-  priv mut misses : Int
-  priv mut evictions : Int
+struct ConnectedDomCache {
+  entries : Map[String, DomEl]
+  mut hits : Int
+  mut misses : Int
+  mut evictions : Int
 }
 
 ///|

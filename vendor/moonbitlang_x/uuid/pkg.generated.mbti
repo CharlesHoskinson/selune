@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/x/uuid"
 
 import {
@@ -23,19 +23,19 @@ pub fn UUID::compare(Self, Self) -> Int32
 pub fn UUID::equal(Self, Self) -> Bool
 #deprecated
 pub fn UUID::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+#deprecated
+pub fn UUID::ge(Self, Self) -> Bool
+#deprecated
+pub fn UUID::gt(Self, Self) -> Bool
 pub fn UUID::hash(Self) -> Int32
 #deprecated
 pub fn UUID::hash_combine(Self, Hasher) -> Unit
 #deprecated
+pub fn UUID::le(Self, Self) -> Bool
+#deprecated
+pub fn UUID::lt(Self, Self) -> Bool
+#deprecated
 pub fn UUID::not_equal(Self, Self) -> Bool
-#deprecated
-pub fn UUID::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn UUID::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn UUID::op_le(Self, Self) -> Bool
-#deprecated
-pub fn UUID::op_lt(Self, Self) -> Bool
 #deprecated
 pub fn UUID::output(Self, &Logger) -> Unit
 pub fn UUID::to_bytes(Self) -> Bytes

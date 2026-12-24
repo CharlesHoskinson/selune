@@ -124,13 +124,13 @@ pub fn quantize_bearing_rad(
 }
 
 ///|
-pub struct HudState {
-  priv mut vm : @ui_vm.UiViewModel?
-  priv mut telemetry : HudTelemetry
-  priv mut last_dirty_mask : Int32
-  priv mut dialog : @kit.DialogState?
-  priv mut focus_trap : @kit.FocusTrapState?
-  priv text_cache : Map[String, String]
+struct HudState {
+  mut vm : @ui_vm.UiViewModel?
+  mut telemetry : HudTelemetry
+  mut last_dirty_mask : Int32
+  mut dialog : @kit.DialogState?
+  mut focus_trap : @kit.FocusTrapState?
+  text_cache : Map[String, String]
 }
 
 ///|

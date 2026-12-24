@@ -135,24 +135,24 @@ fn[V] CacheEntry::is_stale_at(self : CacheEntry[V], now_ms : Int) -> Bool {
 
 ///|
 /// Pure TEA `QueryCache[V]` state container (`SWB2-016`..`SWB2-023`).
-pub struct QueryCache[V] {
-  priv config : CacheConfig
-  priv hasher : (QueryKey) -> Int
-  priv slots : Array[CacheEntry[V]?]
-  priv buckets : Map[Int, Array[Int]]
-  priv dep_edges : Array[(QueryKey, Array[QueryKey])]
-  priv pending_mutations : Array[PendingMutation[V]]
-  priv mut entry_count : Int
-  priv mut used_charged_bytes : Int
-  priv mut active_flight_count : Int
-  priv mut next_entry_gen : Int
-  priv mut next_flight_id : Int
-  priv mut next_mutation_id : Int
-  priv mut access_seq : Int
-  priv mut visibility : VisibilityState
-  priv mut connectivity : ConnectivityState
-  priv mut pending_reconnect_refresh : Bool
-  priv mut last_now_ms : Int
+struct QueryCache[V] {
+  config : CacheConfig
+  hasher : (QueryKey) -> Int
+  slots : Array[CacheEntry[V]?]
+  buckets : Map[Int, Array[Int]]
+  dep_edges : Array[(QueryKey, Array[QueryKey])]
+  pending_mutations : Array[PendingMutation[V]]
+  mut entry_count : Int
+  mut used_charged_bytes : Int
+  mut active_flight_count : Int
+  mut next_entry_gen : Int
+  mut next_flight_id : Int
+  mut next_mutation_id : Int
+  mut access_seq : Int
+  mut visibility : VisibilityState
+  mut connectivity : ConnectivityState
+  mut pending_reconnect_refresh : Bool
+  mut last_now_ms : Int
 }
 
 ///|

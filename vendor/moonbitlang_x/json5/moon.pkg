@@ -8,5 +8,3 @@ import {
   "moonbitlang/core/test",
   "moonbitlang/core/debug",
 } for "test"
-
-warnings = "-a"

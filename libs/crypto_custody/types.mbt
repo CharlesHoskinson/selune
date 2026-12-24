@@ -11,12 +11,12 @@
 /// - Intentionally omits `Eq`, `Compare`, `Show`, `Debug`, `ToJson`, `Hash`,
 ///   and `Clone` so callers cannot format, serialize, clone, or directly compare
 ///   handles across trust boundaries.
-pub struct KeyHandle {
-  priv provider_id : String
-  priv slot_id : Int
-  priv generation : Int64
-  priv key_id : String
-  priv key_epoch : Int64
+struct KeyHandle {
+  provider_id : String
+  slot_id : Int
+  generation : Int64
+  key_id : String
+  key_epoch : Int64
 }
 
 ///|
@@ -322,9 +322,9 @@ pub(all) struct KeyCustodyPolicy {
 ///|
 /// Distinct provider-owned authority required to import external key material (`SCR-001`).
 /// Separates key import from normal operational key handles.
-pub struct ProviderImportAuthority {
-  priv provider_id : String
-  priv authority_label : String
+struct ProviderImportAuthority {
+  provider_id : String
+  authority_label : String
 }
 
 ///|
@@ -361,9 +361,9 @@ pub fn ProviderImportAuthority::authority_label(
 /// Write-only envelope for provider-owned key material import (`SCR-001`).
 /// Intentionally omits `Debug`, `Show`, `ToJson`, and public field access so
 /// key material cannot be read back or logged after construction.
-pub struct KeyImportEnvelope {
-  priv custody_policy : KeyCustodyPolicy
-  priv raw_material : FixedArray[Byte]
+struct KeyImportEnvelope {
+  custody_policy : KeyCustodyPolicy
+  raw_material : FixedArray[Byte]
 }
 
 ///|

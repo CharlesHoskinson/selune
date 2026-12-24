@@ -284,8 +284,10 @@ for lf in "${LEAN_FILES[@]}"; do
       win_hi=$((end_ln + 30))
       [ "$win_hi" -gt "$total_ln" ] && win_hi="$total_ln"
       short_sym="${cited_sym##*::}"
-      if ! sed -n "${win_lo},${win_hi}p" "$mbt_abs" | grep -Fq "$cited_sym" \
-        && ! sed -n "${win_lo},${win_hi}p" "$mbt_abs" | grep -Eq "(^|[^a-zA-Z0-9_])${short_sym}([^a-zA-Z0-9_]|$)"; then
+      # Under pipefail, grep -q can give sed SIGPIPE on a successful early match.
+      window="$(sed -n "${win_lo},${win_hi}p" "$mbt_abs")"
+      if ! grep -Fq "$cited_sym" <<< "$window" \
+        && ! grep -Eq "(^|[^a-zA-Z0-9_])${short_sym}([^a-zA-Z0-9_]|$)" <<< "$window"; then
         echo "[b8-lint] FAIL citation (${lf_rel}:${lean_ln}): symbol '${cited_sym}' not found near ${mbt_rel}:${start_ln}-${end_ln} (checked lines ${win_lo}-${win_hi})" >&2
         CITATION_ERRORS=$((CITATION_ERRORS + 1))
       fi

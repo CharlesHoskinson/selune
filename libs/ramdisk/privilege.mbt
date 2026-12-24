@@ -115,9 +115,9 @@ pub(all) struct AuthorizedDispatch {
 }
 
 ///|
-pub struct PrivilegeDispatcher {
-  priv signing_key : String
-  priv consumed_nonces : Map[String, Int64]
+struct PrivilegeDispatcher {
+  signing_key : String
+  consumed_nonces : Map[String, Int64]
 }
 
 ///|

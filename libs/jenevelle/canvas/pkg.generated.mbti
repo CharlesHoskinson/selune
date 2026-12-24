@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/canvas"
 
 import {
@@ -218,17 +218,13 @@ pub(all) struct BackingPoint {
   snapshot_id : Int32
 }
 
-pub struct BrowserCanvasPort {
-  // private fields
-}
+type BrowserCanvasPort
 pub fn BrowserCanvasPort::attach_wasm_bridge(Self, Int32, Int32) -> Unit
 pub fn BrowserCanvasPort::bootstrap(Self) -> Unit
 pub fn BrowserCanvasPort::new_headless(String) -> Self
 pub impl CanvasPort for BrowserCanvasPort
 
-pub struct CanvasController {
-  // private fields
-}
+type CanvasController
 pub fn CanvasController::advance_monotonic_clock(Self, Double) -> FrameTick
 pub fn CanvasController::dispose(Self, &CanvasPort) -> Unit
 pub fn CanvasController::epoch(Self) -> Int32
@@ -294,9 +290,7 @@ pub(all) enum InputOwner {
   Menu
 }
 
-pub struct MockCanvasPort {
-  // private fields
-}
+type MockCanvasPort
 pub fn MockCanvasPort::backing_size(Self) -> (Int32, Int32)
 pub fn MockCanvasPort::fire_raf(Self, Int32, Double) -> Bool
 pub fn MockCanvasPort::lock_exit_count(Self) -> Int32

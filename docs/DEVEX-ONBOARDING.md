@@ -1,6 +1,6 @@
 # Selûne Developer Onboarding & Progressive-Disclosure DevEx Guide
 
-Welcome to **Selûne** (`CharlesHoskinson/selune`), a reproducible, compiler-backed agentic programming platform wrapping **MoonBit 1.0 RC2**.
+Welcome to **Selûne** (`CharlesHoskinson/selune`), a reproducible, compiler-backed agentic programming platform wrapping **MoonBit 1.0 RC3**.
 
 Selûne spans 21 MoonBit libraries, a bubblewrap sandbox, a stateless MCP server, a formal-verification stack (`moon prove`, Quint, Veil 2.0, Lean 4), a MARS 1.0 obligation compiler and a WebAssembly voxel demo. If every tool looks like a day-one prerequisite, a first `git clone` can feel intimidating. This guide answers that with a **3-Tier Progressive-Disclosure Onboarding Architecture** backed by a single self-diagnosing probe (`./scripts/doctor.sh` / `./bin/selune doctor`).
 
@@ -14,7 +14,7 @@ A first-time contributor meets eight setup cases in a fresh checkout. The table 
 |---|---|---|---|
 | 1 | **12+ external tool sprawl** | `moon`, `git`, `node`, `bwrap`, `sqlite3`, `clang`, `tree-sitter`, `z3`, `cvc5`, `quint`, `lean`, `veil`, `drwatt`, `graphify` look equally mandatory in flat checklists | Split strictly into **Tier 0** (`moon` + `git` — zero Python; portable `--target wasm-gc` / `--target js` packages), **Tier 1** (+ C compiler `clang`/`cc`/`gcc`, `libsqlite3-dev`, `node >= 22`, `bwrap` on Linux for native `./bin/selune test`, SQLite-backed modules, and native CLIs), and **Tier 2** (optional formal stack), enforced by `scripts/doctor.sh` |
 | 2 | **22 libraries with scattered entry points** | Commands live across `libs/cli/bin/agentic`, `libs/mcp/bin/agentic-mcp.mjs`, `libs/cells/cmd`, `libs/toolchain/cmd`, `libs/mars` (`mars1`), `games/selunecraft/play.sh` | Unified single entry point `./bin/selune` + matching `Makefile` & `justfile` recipes (`make help` / `./bin/selune --help`) |
-| 3 | **MoonBit 1.0 RC2 manifest surprises** | Older MoonBit tutorials use `moon.mod.json` / `moon.pkg.json` (rejected in 1.0 RC2) and inline local `path` deps (replaced by per-module `moon.work`) | Documented concisely in [`docs/TOOLCHAIN-FACTS.md`](TOOLCHAIN-FACTS.md) and demonstrated in `examples/hello-selune/` |
+| 3 | **MoonBit 1.0 RC3 manifest surprises** | Older MoonBit tutorials use `moon.mod.json` / `moon.pkg.json` (rejected in 1.0 RC3) and inline local `path` deps (replaced by per-module `moon.work`) | Documented concisely in [`docs/TOOLCHAIN-FACTS.md`](TOOLCHAIN-FACTS.md) and demonstrated in `examples/hello-selune/` |
 | 4 | **Linux-only isolation assumptions** | `bwrap` namespaces, `systemd-run --user --scope` cgroup v2 caps, and btrfs `cp --reflink=auto` CoW `_build/` seeding do not exist natively on macOS (and vary in minimal containers) | `./bin/selune` and `scripts/doctor.sh` detect OS/WSL/systemd automatically: Tier 0 pure MoonBit & MARS run identically on Linux, macOS, and WSL2; Linux-only isolation degrades cleanly with explicit status instead of crashing |
 | 5 | **Silent PATH shadowing** | Fresh shells omit `~/.moon/bin`, `~/.local/bin`, and `~/.elan/bin`; Linux distros ship `/usr/bin/node` (`26.12.0`) shadowing mise/nvm Node (`26.13.1`) | `scripts/doctor.sh` detects missing user bin paths and Node version mismatches, printing exact `export PATH=...` commands |
 | 6 | **Empty `tools/vendor/` after clone** | `.gitignore` intentionally excludes third-party vendor repos (`tree-sitter-moonbit`, `parser`, `moonbit-agent-guide`) so the repo stays Apache-2.0 clean | Single-source-of-truth `./scripts/fetch-vendor.sh` reads commit pins straight from `toolchain.lock`, verifies clean remotes, and supports `--verify-only` |
@@ -28,7 +28,7 @@ A first-time contributor meets eight setup cases in a fresh checkout. The table 
 ```
 Tier 0: 2-Minute Core              Tier 1: Local Agent Workflow         Tier 2: Formal Verification
 ─────────────────────────────      ──────────────────────────────       ──────────────────────────────
-moon 1.0 RC2 + git (zero Python)   + clang/cc/gcc + libsqlite3-dev      + z3 / cvc5 (moon prove)
+moon 1.0 RC3 + git (zero Python)   + clang/cc/gcc + libsqlite3-dev      + z3 / cvc5 (moon prove)
                                    + git >= 2.51, node >= 22,           + quint 0.35 + veil 2.0
 Unlocks:                             bwrap 0.13.1 (Linux)               + lean 4.36
 • pure-MoonBit portable libs       + sqlite3/tree-sitter CLI (opt.)     + drwatt / graphify (opt.)
@@ -44,13 +44,13 @@ Unlocks:                             bwrap 0.13.1 (Linux)               + lean 4
 
 ### Tier 0 — 2-Minute Core (Linux, macOS, WSL2)
 
-**Required tools**: MoonBit 1.0 RC2 (`moon`, `moonc`) + `git` (zero Python).
+**Required tools**: MoonBit 1.0 RC3 (`moon`, `moonc`) + `git` (zero Python).
 
 **Exact Tier 0 vs Tier 1 scope**: Tier 0 (`moon` + `git`) compiles and tests **pure-MoonBit portable packages** (`--target wasm-gc` / `--target js`) with no C compiler, SQLite headers or Node/sandbox tooling required. Native test runs (`./bin/selune test`, which defaults to `--target native`) and SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`) require **Tier 1** (`clang`/`cc` + `libsqlite3-dev`). So do native CLIs (including the `mars` native CLI, `agentic`, `wiki` and `./bin/selune hello` end-to-end with `mars check`).
 
 ```bash
 # 1. From this checkout on Linux x86-64 or AArch64, choose a fresh prefix.
-prefix="$HOME/.local/selune-rc2"
+prefix="$HOME/.local/selune-rc3"
 scripts/install-locked-tools.sh "$prefix" moonbit
 export MOON_HOME="$prefix/moon"
 export PATH="$MOON_HOME/bin:$prefix/bin:$PATH"
@@ -60,7 +60,7 @@ export PATH="$MOON_HOME/bin:$prefix/bin:$PATH"
 ./scripts/doctor.sh          # or: ./bin/selune doctor
 
 # 3. Compile and test pure-MoonBit portable packages (zero C compiler / zero libsqlite3)
-(cd examples/hello-selune && moon check --frozen --deny-warn && moon test --frozen --target wasm-gc --deny-warn)
+(cd examples/hello-selune && moon check --frozen --deny-warn --no-mbti && moon test --frozen --target wasm-gc --deny-warn)
 # The toolchain command uses native process and temporary directory helpers.
 # Run the library here and the complete native suite in Tier 1.
 (cd libs/toolchain && moon test --frozen --target wasm-gc --deny-warn -p hoskinson/agentic_toolchain)
@@ -170,7 +170,7 @@ quint test spec/commit_queue_test.qnt
 |---|---|---|
 | `bin/selune`, `Makefile`, `justfile` | Unified ergonomic CLI (`hello`, `test`, `prove`, `mars`, `wiki`, `play`, `docs`) and task-runner entry points | Tier 0–2 |
 | `scripts/doctor.sh`, `scripts/fetch-vendor.sh` | Environment diagnostics (incl. non-blocking `llm-wiki` row) and lock-verified vendor fetcher | Tier 0–2 |
-| `toolchain.lock`, `docs/TOOLCHAIN-FACTS.md` | Canonical pinned toolchain lock (`ToolchainDigest`) and verified MoonBit 1.0 RC2 rules | Tier 0–2 |
+| `toolchain.lock`, `docs/TOOLCHAIN-FACTS.md` | Canonical pinned toolchain lock (`ToolchainDigest`) and verified MoonBit 1.0 RC3 rules | Tier 0–2 |
 | `examples/hello-selune/` | Self-contained 60-second MoonBit + `moon prove` + MARS 1.0 starter (portable `wasm-gc`/`js` at Tier 0; native `./bin/selune hello` + `mars check` at Tier 1) | Tier 0–1 |
 | `llm-wiki/`, [`docs/WIKI-LLM-WORKFLOW.md`](WIKI-LLM-WORKFLOW.md) | Optional, fail-open Karpathy-style compiled knowledge base (`wiki/`, `raw/SOURCES.tsv`), Self-Improvement Memory (`sim/`, [`SIM.md`](../llm-wiki/SIM.md)), and pure-MoonBit native `tools/wiki-tool` (`tools/mbt/`) | Tier 1 |
 | `libs/` (22 MoonBit modules) | Core platform libraries organized by layer: **Foundation** (`toolchain`, `syntax`, `identity`), **Facts & Export** (`facts`, `export`), **Edits & Validation** (`edit`, `evidence`, `cache`, `validate`), **Concurrency & Cells** (`runtime`, `queue`, `cells`, `sim`), **Governance & Context** (`policy`, `context`, `knowledge` incl. `wiki.mbt`, `mars`), **Interfaces & Adapters** (`cli`, `mcp` incl. `agentic_wiki_*`, `adapter`, `telemetry`, `crypto_ffi`); portable root packages build/test at Tier 0 (`wasm-gc`/`js`), while native tests (`./bin/selune test`), native CLIs, and SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`) require Tier 1 | Tier 0–1 |
@@ -181,7 +181,7 @@ quint test spec/commit_queue_test.qnt
 | `schemas/` | Authoritative Draft 2020-12 JSON Schemas, SQLite DDL, and OGS 1.1.0 ontology model | Tier 0–1 |
 | `plugins/` | Agent skill (`SKILL.md`), stateless MCP manifests, Wasm Component guest template, and editor/SARIF bridge | Tier 1 |
 | `design/`, `DESIGN.md`, `site/`, `mars-site/` | Selûne Design Language v2, artwork, ASCII diagrams, documentation website, and interactive Three.js **Celestial Proof Orrery** ([`mars-site/index.html`](../mars-site/index.html)) | Tier 0 |
-| `games/selunecraft/` | SelûneCraft HTML Website & Launcher ([`index.html`](../games/selunecraft/index.html), `play.sh`, `assets/selunecraft-{logo,icon}.png`) wrapping the pure MoonBit 1.0 RC2 Wasm-GC / WebGL2 voxel engine | Tier 0 |
+| `games/selunecraft/` | SelûneCraft HTML Website & Launcher ([`index.html`](../games/selunecraft/index.html), `play.sh`, `assets/selunecraft-{logo,icon}.png`) wrapping the pure MoonBit 1.0 RC3 Wasm-GC / WebGL2 voxel engine | Tier 0 |
 | `tools/vendor/` | Git-ignored upstream syntax/parser/guide checkouts reconstructed via `scripts/fetch-vendor.sh` | Tier 1 |
 
 ---

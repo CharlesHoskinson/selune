@@ -116,10 +116,10 @@ pub(all) struct WdsfCheckOutcome {
 }
 
 ///|
-pub struct WardenCheckRegistry {
-  priv definitions : Map[String, CheckDefinitionRecord]
-  priv packs : Map[String, Bool]
-  priv wdsf_handlers : Map[
+struct WardenCheckRegistry {
+  definitions : Map[String, CheckDefinitionRecord]
+  packs : Map[String, Bool]
+  wdsf_handlers : Map[
     String,
     (@ev.VerifiedReceipt, WdsfExecutionContext) -> (
       @ev.EvidenceStatus,
@@ -2448,13 +2448,13 @@ pub fn default_tick_inventory_for_scope(scope : String) -> TickCheckInventory {
 /// (`record_executed`) or is explicitly skipped with a concrete non-empty reason
 /// (`record_skipped` / `record_overlay_skipped`). Never infers execution from
 /// `ResolvedCheckPlan.active_checks`.
-pub struct TickExecutionRecorder {
-  priv registry : WardenCheckRegistry
-  priv enabled_packs : Array[String]
-  priv active_by_id : Map[String, CheckDefinitionRecord]
-  priv executed_map : Map[String, Bool]
-  priv skipped_map : Map[String, SkippedCheckEntry]
-  priv overlay_records : Array[OverlayTickRecord]
+struct TickExecutionRecorder {
+  registry : WardenCheckRegistry
+  enabled_packs : Array[String]
+  active_by_id : Map[String, CheckDefinitionRecord]
+  executed_map : Map[String, Bool]
+  skipped_map : Map[String, SkippedCheckEntry]
+  overlay_records : Array[OverlayTickRecord]
 }
 
 ///|

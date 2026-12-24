@@ -192,12 +192,12 @@ fn copy_mat4_array(src : Array[Mat4]) -> Array[Mat4] {
 ///|
 /// Transactional scene graph runtime maintaining validated `SceneSnapshot`,
 /// cached topological order, dirty flags, and cached world matrices.
-pub struct SceneGraph {
-  priv mut snapshot : SceneSnapshot
-  priv mut topo_order : Array[Int]
-  priv mut dirty : Array[Bool]
-  priv mut cached_world : Array[Mat4]
-  priv revision_ceiling : Int
+struct SceneGraph {
+  mut snapshot : SceneSnapshot
+  mut topo_order : Array[Int]
+  mut dirty : Array[Bool]
+  mut cached_world : Array[Mat4]
+  revision_ceiling : Int
 }
 
 ///|

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/audio_kernel"
 
 import {
@@ -865,9 +865,7 @@ pub(all) struct SfxV3ActiveVoice {
   started_at_ms : Double
 }
 
-pub struct SfxV3Catalog {
-  // private fields
-}
+type SfxV3Catalog
 pub fn SfxV3Catalog::active_voices_for_category(Self, SfxV3Category) -> Int32
 pub fn SfxV3Catalog::active_voices_for_cue(Self, String) -> Int32
 pub fn SfxV3Catalog::category_cue_count(Self, SfxV3Category) -> Int32

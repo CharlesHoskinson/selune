@@ -1,4 +1,4 @@
-///| Pure MoonBit 1.0 RC1 CLI for Selune Language & Library Adapter validation and discovery.
+///| Pure MoonBit 1.0 RC3 CLI for Selune Language & Library Adapter validation and discovery.
 ///
 /// Subcommands:
 ///   adapter validate <file> [--json]
@@ -439,7 +439,7 @@ fn cmd_check_json(file_path : String) -> Int {
 
 ///|
 fn print_usage() -> Unit {
-  println("selune-adapter — Native MoonBit 1.0 RC1 Language & Library Adapter Validator")
+  println("selune-adapter — Native MoonBit 1.0 RC3 Language & Library Adapter Validator")
   println("Usage:")
   println("  adapter validate <file> [--json]")
   println("  adapter validate-dir <dir> [--json]")

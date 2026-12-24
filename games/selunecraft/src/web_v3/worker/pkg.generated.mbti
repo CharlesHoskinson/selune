@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/web_v3/worker"
 
 import {
@@ -30,9 +30,7 @@ pub(all) struct CompletedV3Chunk {
   from_worker : Bool
 }
 
-pub struct V3WorkerClient {
-  // private fields
-}
+type V3WorkerClient
 pub fn V3WorkerClient::evict_chunk(Self, Int32, Int32) -> Unit
 pub fn V3WorkerClient::mark_hydrated(Self, Int32, Int32, UInt64) -> Unit
 pub fn V3WorkerClient::new(&@hoskinson/jenevelle/worker.WorkerPort, @hoskinson/jenevelle/worker.WorkerModuleConfig, max_retries? : Int32) -> Self

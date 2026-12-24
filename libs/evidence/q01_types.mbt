@@ -514,31 +514,31 @@ pub fn is_valid_tree_sha(s : String) -> Bool {
 /// Immutable, content-addressed `silverfire-evidence/2` Receipt envelope (Q01-01..Q01-14).
 /// All fields are `priv` so callers cannot mutate fields or forge self-digests in place.
 #derive(Eq, Debug)
-pub struct ReceiptV2 {
-  priv schema : String
-  priv kind : ReceiptKind
-  priv result : EvidenceVerdict
-  priv evidence_level : EvidenceLevel
-  priv tree : String
-  priv dirty_count : Int
-  priv row : String
-  priv method_name : String
-  priv backend : String
-  priv checker_digest : String
-  priv toolchain_digest : String
-  priv limits : ReceiptLimits
-  priv reads : Array[ReadEntry]
-  priv attachments : Array[AttachmentRef]
-  priv per_goal_axioms : Array[GoalAxioms]
-  priv named_assumptions : Array[String]
-  priv issuer : ReceiptIssuer
-  priv provenance : ReceiptProvenance
-  priv reference_subject : ReferenceSubject?
-  priv extensions : Array[ExtensionSlot]
-  priv parent_digests : Array[String]
-  priv gate_binding : GateBinding?
-  priv run_open_binding : RunOpenBinding?
-  priv receipt_sha256 : String
+struct ReceiptV2 {
+  schema : String
+  kind : ReceiptKind
+  result : EvidenceVerdict
+  evidence_level : EvidenceLevel
+  tree : String
+  dirty_count : Int
+  row : String
+  method_name : String
+  backend : String
+  checker_digest : String
+  toolchain_digest : String
+  limits : ReceiptLimits
+  reads : Array[ReadEntry]
+  attachments : Array[AttachmentRef]
+  per_goal_axioms : Array[GoalAxioms]
+  named_assumptions : Array[String]
+  issuer : ReceiptIssuer
+  provenance : ReceiptProvenance
+  reference_subject : ReferenceSubject?
+  extensions : Array[ExtensionSlot]
+  parent_digests : Array[String]
+  gate_binding : GateBinding?
+  run_open_binding : RunOpenBinding?
+  receipt_sha256 : String
 }
 
 ///|

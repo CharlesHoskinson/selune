@@ -86,15 +86,15 @@ extern "js" fn js_worker_self_on_msg(cb : (Bytes) -> Unit) -> Bool =
   #| }
 
 ///|
-pub struct BrowserWorkerPort {
-  priv arena : @arena.StagingArena
-  priv mut inst_id : Int
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
-  priv mut ops : WorkerBridgeV3Ops?
-  priv mut next_gen : UInt
-  priv handles : Map[UInt, Int]
-  priv inbox : Array[(UInt, WorkerReplyMsg)]
+struct BrowserWorkerPort {
+  arena : @arena.StagingArena
+  mut inst_id : Int
+  mut bootstrapped : Bool
+  mut disposed : Bool
+  mut ops : WorkerBridgeV3Ops?
+  mut next_gen : UInt
+  handles : Map[UInt, Int]
+  inbox : Array[(UInt, WorkerReplyMsg)]
 }
 
 ///|

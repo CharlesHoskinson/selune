@@ -5,8 +5,8 @@
 
 ///|
 #derive(Eq, Debug)
-pub struct DomEl {
-  priv handle : Int
+struct DomEl {
+  handle : Int
 }
 
 ///|
@@ -20,8 +20,8 @@ fn dom_el_from_handle(handle : Int) -> DomEl? {
 
 ///|
 #derive(Eq, Debug)
-pub struct AudioContext {
-  priv handle : Int
+struct AudioContext {
+  handle : Int
 }
 
 ///|
@@ -35,8 +35,8 @@ fn audio_context_from_handle(handle : Int) -> AudioContext? {
 
 ///|
 #derive(Eq, Debug)
-pub struct OscillatorNode {
-  priv handle : Int
+struct OscillatorNode {
+  handle : Int
 }
 
 ///|
@@ -50,8 +50,8 @@ fn oscillator_node_from_handle(handle : Int) -> OscillatorNode? {
 
 ///|
 #derive(Eq, Debug)
-pub struct GainNode {
-  priv handle : Int
+struct GainNode {
+  handle : Int
 }
 
 ///|
@@ -65,8 +65,8 @@ fn gain_node_from_handle(handle : Int) -> GainNode? {
 
 ///|
 #derive(Eq, Debug)
-pub struct StereoPannerNode {
-  priv handle : Int
+struct StereoPannerNode {
+  handle : Int
 }
 
 ///|
@@ -80,8 +80,8 @@ fn stereo_panner_node_from_handle(handle : Int) -> StereoPannerNode? {
 
 ///|
 #derive(Eq, Debug)
-pub struct AudioDestinationNode {
-  priv handle : Int
+struct AudioDestinationNode {
+  handle : Int
 }
 
 ///|

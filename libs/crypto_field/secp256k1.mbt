@@ -9,15 +9,15 @@
 ///|
 /// Base-field element of `secp256k1` (`0 <= inner < p`).
 #derive(Debug)
-pub struct FpSecp256k1 {
-  priv inner : @core.U256
+struct FpSecp256k1 {
+  inner : @core.U256
 }
 
 ///|
 /// Scalar-field element of `secp256k1` (`0 <= inner < n`).
 /// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
-pub struct FnSecp256k1 {
-  priv inner : @core.U256
+struct FnSecp256k1 {
+  inner : @core.U256
 }
 
 ///|
@@ -33,8 +33,8 @@ pub impl Show for FnSecp256k1 with output(_self, logger) {
 ///|
 /// Guaranteed non-zero `secp256k1` scalar (`1 <= inner < n`).
 /// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
-pub struct NonZeroScalarSecp256k1 {
-  priv inner : FnSecp256k1
+struct NonZeroScalarSecp256k1 {
+  inner : FnSecp256k1
 }
 
 ///|
@@ -55,16 +55,16 @@ pub impl Show for NonZeroScalarSecp256k1 with output(_self, logger) {
 /// Private backing guarantees only `from_nonzero_checked`, `from_u256_checked`, `from_be_bytes`,
 /// or `normalize_low_s_typed_secp256k1` can construct a value, enforcing `q ∘ j = id` in the types.
 #derive(Debug)
-pub struct LowSScalarSecp256k1 {
-  priv inner : NonZeroScalarSecp256k1
+struct LowSScalarSecp256k1 {
+  inner : NonZeroScalarSecp256k1
 }
 
 ///|
 /// Opaque secret `secp256k1` scalar (`1 <= inner < n`, `CRYPTO-Q2`, Bone 5a).
 /// Deliberately omits `Debug`, `Show`, `Eq`, `to_hex_be`, `to_be_bytes`, `to_u256`,
 /// and `inv_public`; exposes constant-time secret operations only.
-pub struct SecretScalarSecp256k1 {
-  priv inner : @core.U256
+struct SecretScalarSecp256k1 {
+  inner : @core.U256
 }
 
 ///|
@@ -72,8 +72,8 @@ pub struct SecretScalarSecp256k1 {
 /// Output of `ct_add_mod_n` on secret operands; supports masked zero check (`is_zero_choice`)
 /// and constant-time secret multiplication without exposing `Debug`, `Show`, `Eq`, `to_u256`,
 /// `to_be_bytes`, `to_hex_be`, or `inv_public`.
-pub struct SecretResidueSecp256k1 {
-  priv inner : @core.U256
+struct SecretResidueSecp256k1 {
+  inner : @core.U256
 }
 
 // ============================================================================

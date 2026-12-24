@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_crypto_custody"
 
 import {
@@ -74,9 +74,7 @@ pub(all) enum CustodyCapability {
   EnclaveAttested(EnclaveAttestation)
 }
 
-pub struct CustodyJournal {
-  // private fields
-}
+type CustodyJournal
 pub fn CustodyJournal::capture_rollback_token(Self) -> RollbackToken
 pub fn CustodyJournal::checkpoint_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn CustodyJournal::clone_snapshot(Self) -> Self
@@ -142,9 +140,7 @@ pub(all) struct EnclaveAttestation {
   verified : Bool
 }
 
-pub struct ExclusiveShareRegistry {
-  // private fields
-}
+type ExclusiveShareRegistry
 pub fn ExclusiveShareRegistry::claim_exclusive_share(Self, String, Int64, String, Int64, Int64) -> Unit raise CustodyError
 pub fn ExclusiveShareRegistry::new() -> Self
 pub fn ExclusiveShareRegistry::verify_exclusive_share(Self, String, Int64, String, Int64, String, String) -> Unit raise CustodyError
@@ -167,9 +163,7 @@ pub(all) struct Fido2UserAuth {
   challenge_digest : @agentic_crypto_types.Digest32
 }
 
-pub struct FileJournalSink {
-  // private fields
-}
+type FileJournalSink
 pub fn FileJournalSink::anchor_file_path(Self) -> String
 pub fn FileJournalSink::close(Self) -> Unit
 pub fn FileJournalSink::dir_path(Self) -> String
@@ -186,9 +180,7 @@ pub fn FileJournalSink::read_external_anchor(Self) -> Result[ExternalRollbackAnc
 pub impl DurableJournalSink for FileJournalSink
 
 #derive(Eq, @debug.Debug)
-pub struct HolderTransferRecord {
-  // private fields
-}
+type HolderTransferRecord
 pub fn HolderTransferRecord::holder_epoch(Self) -> Int64
 pub fn HolderTransferRecord::lineage_id(Self) -> String
 
@@ -201,9 +193,7 @@ pub(all) struct HsmSigningCapability {
   authenticated : Bool
 }
 
-pub struct IsolatedCapacityScheduler {
-  // private fields
-}
+type IsolatedCapacityScheduler
 pub fn IsolatedCapacityScheduler::complete_public_work(Self, String) -> Unit
 pub fn IsolatedCapacityScheduler::hold_unresolved_secret_slot(Self, String) -> Unit
 pub fn IsolatedCapacityScheduler::metrics(Self) -> SecretPoolMetrics
@@ -239,22 +229,16 @@ pub(all) struct KeyCustodyPolicy {
   exclusive_share_epoch : Bool
 }
 
-pub struct KeyHandle {
-  // private fields
-}
+type KeyHandle
 pub fn KeyHandle::key_epoch(Self) -> Int64
 pub fn KeyHandle::key_id(Self) -> String
 pub fn KeyHandle::provider_id(Self) -> String
 pub fn KeyHandle::redacted_label(Self) -> String
 
-pub struct KeyImportEnvelope {
-  // private fields
-}
+type KeyImportEnvelope
 pub fn KeyImportEnvelope::seal_for_import(KeyCustodyPolicy, Bytes) -> Self raise CustodyError
 
-pub struct KeyProvider {
-  // private fields
-}
+type KeyProvider
 pub fn KeyProvider::audit_log(Self) -> Array[AuditEvent]
 pub fn KeyProvider::close_handle(Self, KeyHandle) -> Unit raise CustodyError
 pub fn KeyProvider::create_key(Self, KeyCustodyPolicy, Bytes) -> KeyHandle raise CustodyError
@@ -297,9 +281,7 @@ pub(all) enum KeyPurpose {
   DerivationRoot
 }
 
-pub struct MemoryJournalSink {
-  // private fields
-}
+type MemoryJournalSink
 pub fn MemoryJournalSink::high_water_sequence(Self) -> UInt64
 pub fn MemoryJournalSink::is_persistent_storage(Self) -> Bool
 pub fn MemoryJournalSink::latest_snapshot(Self) -> Bytes?
@@ -342,16 +324,12 @@ pub(all) enum ProviderBackendKind {
   SimulatedTokenBackend(SimulatedTokenProfile)
 }
 
-pub struct ProviderImportAuthority {
-  // private fields
-}
+type ProviderImportAuthority
 pub fn ProviderImportAuthority::authority_label(Self) -> String
 pub fn ProviderImportAuthority::issue(String, String) -> Self raise CustodyError
 pub fn ProviderImportAuthority::provider_id(Self) -> String
 
-pub struct ProviderRegistry {
-  // private fields
-}
+type ProviderRegistry
 pub fn ProviderRegistry::count(Self) -> Int32
 pub fn ProviderRegistry::new() -> Self
 pub fn ProviderRegistry::register(Self, String, ProviderBackendKind) -> Unit raise CustodyError
@@ -392,18 +370,14 @@ pub(all) struct ReconciliationAttribution {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct ReconciliationAuthority {
-  // private fields
-}
+type ReconciliationAuthority
 pub fn ReconciliationAuthority::fresh_recall_epoch(Self) -> Int64
 pub fn ReconciliationAuthority::lineage_id(Self) -> String
 pub fn ReconciliationAuthority::operator_id(Self) -> String
 pub fn ReconciliationAuthority::reason(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct ReconciliationCredential {
-  // private fields
-}
+type ReconciliationCredential
 pub fn ReconciliationCredential::authorize_reconciliation(Self, HolderTransferRecord, String) -> ReconciliationAuthority raise CustodyError
 pub fn ReconciliationCredential::lineage_id(Self) -> String
 pub fn ReconciliationCredential::operator_id(Self) -> String
@@ -438,9 +412,7 @@ pub(all) struct ReservedNonceRecord {
   request_id : String
 }
 
-pub struct RollbackToken {
-  // private fields
-}
+type RollbackToken
 pub fn RollbackToken::export_framed_bytes(Self) -> Bytes
 pub fn RollbackToken::lineage_id(Self) -> String
 pub fn RollbackToken::sequence_u64(Self) -> UInt64

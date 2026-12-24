@@ -80,10 +80,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [
-        0,
-        1
-      ],
+      "secret_param_indices": [0, 1],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -97,10 +94,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [
-        0,
-        1
-      ],
+      "secret_param_indices": [0, 1],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -114,11 +108,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [
-        0,
-        1,
-        2
-      ],
+      "secret_param_indices": [0, 1, 2],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -132,11 +122,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [
-        0,
-        1,
-        2
-      ],
+      "secret_param_indices": [0, 1, 2],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -150,11 +136,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [
-        0,
-        1,
-        2
-      ],
+      "secret_param_indices": [0, 1, 2],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -168,11 +150,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [
-        0,
-        1,
-        2
-      ],
+      "secret_param_indices": [0, 1, 2],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -186,9 +164,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [
-        0
-      ],
+      "secret_param_indices": [0],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -202,9 +178,7 @@
       "expected_theorem_type": "",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [
-        0
-      ],
+      "secret_param_indices": [0],
       "required_property": "llvm_ir_silverfire_v1_relational_ct",
       "max_evidence_level": "L2",
       "require_zero_custom_axioms": false,
@@ -241,10 +215,7 @@
       "target_symbol": "sfv1_adler16_secret_branch_mutant",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [
-        0,
-        1
-      ],
+      "secret_param_indices": [0, 1],
       "required_property": "llvm_ir_silverfire_v1_negative_control",
       "expected_status": "refuted"
     },
@@ -255,10 +226,7 @@
       "target_symbol": "sfv1_adler16_secret_branch_mutant",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [
-        0,
-        1
-      ],
+      "secret_param_indices": [0, 1],
       "required_property": "llvm_ir_silverfire_v1_negative_control",
       "expected_status": "refuted"
     },
@@ -269,10 +237,7 @@
       "target_symbol": "sfv1_ct_secret_leak_mutant",
       "lane": "llvm_ct_smt",
       "solver": "z3",
-      "secret_param_indices": [
-        0,
-        1
-      ],
+      "secret_param_indices": [0, 1],
       "required_property": "llvm_ir_silverfire_v1_negative_control",
       "expected_status": "refuted"
     },
@@ -283,10 +248,7 @@
       "target_symbol": "sfv1_ct_secret_leak_mutant",
       "lane": "llvm_ct_smt",
       "solver": "cvc5",
-      "secret_param_indices": [
-        0,
-        1
-      ],
+      "secret_param_indices": [0, 1],
       "required_property": "llvm_ir_silverfire_v1_negative_control",
       "expected_status": "refuted"
     }
@@ -332,104 +294,71 @@
     {
       "source_id": "PROD-SFV1-BACKEND-IFACE",
       "target_path": "libs/formal_bridge/backend_interface.mbt",
-      "expected_sha256": "3907c4a0c2361893774523f4428c3b523b36c942b7a10c8604d5aaf4b740e66b",
-      "covered_by_obligations": [
-        "SFV1-L3-Q04-PLUGIN-MAX",
-        "SFV1-L3-Q04-GATE-NEEDS-RUN"
-      ],
+      "expected_sha256": "d2ec708d415bfc5f34b3b994141c9a19167f0c0b7b6c5b854f2b55edd8325b03",
+      "covered_by_obligations": ["SFV1-L3-Q04-PLUGIN-MAX", "SFV1-L3-Q04-GATE-NEEDS-RUN"],
       "description": "Silverfire v1.0.0 Q04 uniform backend plugin interface and fail-closed evidence level clamping"
     },
     {
       "source_id": "PROD-SFV1-CONTRACT-IR",
       "target_path": "libs/formal_bridge/contract_ir.mbt",
-      "expected_sha256": "2ff5d5f86415e788d47888f302b2300fa21ad88c5374d9e594213ea9b1a7741c",
-      "covered_by_obligations": [
-        "SFV1-L3-Q07-CONTRACT-IDENTITY",
-        "SFV1-L3-Q07-CALLER-INTERFACE"
-      ],
+      "expected_sha256": "294ead52aa4aa80c5bfa41ba31c07cb1be64a46a801f61983d5e58c7d0f93b87",
+      "covered_by_obligations": ["SFV1-L3-Q07-CONTRACT-IDENTITY", "SFV1-L3-Q07-CALLER-INTERFACE"],
       "description": "Silverfire v1.0.0 Q07 host-language neutral ContractRowIR validator and interface digest binder"
     },
     {
       "source_id": "PROD-SFV1-PROVE-ALL",
       "target_path": "libs/formal_bridge/prove_all.mbt",
       "expected_sha256": "d842e10dd9dac7905f831eb9d9aafdda244ef3ecda9a389cb1a98bf4e8cc8a9d",
-      "covered_by_obligations": [
-        "SFV1-L3-Q04-PLUGIN-MAX",
-        "SFV1-L3-Q04-GATE-NEEDS-RUN"
-      ],
+      "covered_by_obligations": ["SFV1-L3-Q04-PLUGIN-MAX", "SFV1-L3-Q04-GATE-NEEDS-RUN"],
       "description": "Silverfire v1.0.0 Q04/Q14 prove-all orchestrator and release gate evaluator"
     },
     {
       "source_id": "PROD-SFV1-Q16-QA-BRIDGE",
       "target_path": "libs/formal_bridge/q16_qa_bridge.mbt",
       "expected_sha256": "8146d1ada3e75ead586f3200e9f175c2cca86f02bc9fcb7397271d8ccd0eb655",
-      "covered_by_obligations": [
-        "SFV1-L3-Q04-GATE-NEEDS-RUN"
-      ],
+      "covered_by_obligations": ["SFV1-L3-Q04-GATE-NEEDS-RUN"],
       "description": "Silverfire v1.0.0 Q16 formal QA bridge verifier"
     },
     {
       "source_id": "PROD-SFV1-CT-DOMAIN-PACK",
       "target_path": "libs/silverfire_ct/crypto_domain_pack.mbt",
       "expected_sha256": "f8dd0dad60dd81d7fe1714639ea8b4f838d503b8ae7a891070e0a1ba0e94c4e9",
-      "covered_by_obligations": [
-        "SFV1-CT-SELECT-U64-Z3",
-        "SFV1-CT-SELECT-U64-CVC5"
-      ],
+      "covered_by_obligations": ["SFV1-CT-SELECT-U64-Z3", "SFV1-CT-SELECT-U64-CVC5"],
       "description": "Silverfire v1.0.0 Q12 cryptographic domain pack admission and CT evidence policy"
     },
     {
       "source_id": "PROD-SFV1-CT-STATS",
       "target_path": "libs/silverfire_ct/stats.mbt",
-      "expected_sha256": "92f126b31688ada193160e940083477836850a908c98d1d060027f164dcad18e",
-      "covered_by_obligations": [
-        "SFV1-CT-SELECT-U64-Z3",
-        "SFV1-CT-SELECT-U64-CVC5",
-        "SFV1-CT-PUB-DISPATCH-Z3",
-        "SFV1-CT-PUB-DISPATCH-CVC5"
-      ],
+      "expected_sha256": "591f10e4c957a3229fc12f4dd36e382ba6645bc203c29962b2e07a3266ca74b8",
+      "covered_by_obligations": ["SFV1-CT-SELECT-U64-Z3", "SFV1-CT-SELECT-U64-CVC5", "SFV1-CT-PUB-DISPATCH-Z3", "SFV1-CT-PUB-DISPATCH-CVC5"],
       "description": "Silverfire v1.0.0 constant-time Welch t-test statistical harness"
     },
     {
       "source_id": "PROD-SFV1-JASMIN-REWRITE-GATE",
       "target_path": "libs/crypto_jasmin/rewrite_gate/gate.mbt",
       "expected_sha256": "cf6192831d58d9aa5ce171adb11a8f322e89e7843c17133f77806e25ed8b875e",
-      "covered_by_obligations": [
-        "SFV1-CT-SELECT-U64-Z3",
-        "SFV1-CT-SELECT-U64-CVC5"
-      ],
+      "covered_by_obligations": ["SFV1-CT-SELECT-U64-Z3", "SFV1-CT-SELECT-U64-CVC5"],
       "description": "Silverfire v1.0.0 Q15 Jasmin rewrite lane admission gate"
     },
     {
       "source_id": "PROD-SFV1-NONCRYPTO-CHECKSUM",
       "target_path": "examples/silverfire-noncrypto/checksum.mbt",
       "expected_sha256": "cf78877400b228455373d75db412013baade231d0761060ed19725a80e8ce398",
-      "covered_by_obligations": [
-        "SFV1-L3-Q14-ADLER16-PACK",
-        "SFV1-CT-ADLER16-PACK-Z3",
-        "SFV1-CT-ADLER16-PACK-CVC5",
-        "SFV1-CT-ADLER16-STEP-Z3",
-        "SFV1-CT-ADLER16-STEP-CVC5"
-      ],
+      "covered_by_obligations": ["SFV1-L3-Q14-ADLER16-PACK", "SFV1-CT-ADLER16-PACK-Z3", "SFV1-CT-ADLER16-PACK-CVC5", "SFV1-CT-ADLER16-STEP-Z3", "SFV1-CT-ADLER16-STEP-CVC5"],
       "description": "Silverfire v1.0.0 Q14-06/Q14-08 non-crypto bounded Adler-16 checksum MoonBit kernel"
     },
     {
       "source_id": "PROD-SFV1-NONCRYPTO-SPEC",
       "target_path": "examples/silverfire-noncrypto/checksum_spec.mbtp",
       "expected_sha256": "e583efc3fd4789472743e5de76de0f2091bb0fc084e61b28fd3847c129c4c6b2",
-      "covered_by_obligations": [
-        "SFV1-L3-Q14-ADLER16-PACK"
-      ],
+      "covered_by_obligations": ["SFV1-L3-Q14-ADLER16-PACK"],
       "description": "Silverfire v1.0.0 Q14-08 dual-prelude MoonBit specification for bounded Adler-16 checksum"
     },
     {
       "source_id": "PROD-SFV1-NONCRYPTO-JAZZ",
       "target_path": "libs/crypto_jasmin/jazz/x86_64/noncrypto_bounded_checksum.jazz",
-      "expected_sha256": "fe9f6aebc18894b77b1e081c8635c1bb8064e37e098ca1ece6cf51127ae36fec",
-      "covered_by_obligations": [
-        "SFV1-CT-ADLER16-PACK-Z3",
-        "SFV1-CT-ADLER16-STEP-Z3"
-      ],
+      "expected_sha256": "94f6e5519d5eac8366391d0841c5559d8d3bedfe4c3a2416469efcff349c43ca",
+      "covered_by_obligations": ["SFV1-CT-ADLER16-PACK-Z3", "SFV1-CT-ADLER16-STEP-Z3"],
       "description": "Silverfire v1.0.0 Q14-09 non-crypto Jasmin x86-64 bounded Adler-16 checksum kernel"
     }
   ]

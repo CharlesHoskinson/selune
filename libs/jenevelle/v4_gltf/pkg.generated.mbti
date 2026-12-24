@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/v4_gltf"
 
 import {
@@ -187,9 +187,7 @@ pub(all) struct V4AnimSampler {
   stride_floats : Int32
 }
 
-pub struct V4AssetDemandController {
-  // private fields
-}
+type V4AssetDemandController
 pub fn V4AssetDemandController::deferred(Self) -> Array[V4ResourceKind]
 pub fn V4AssetDemandController::open_route(V4RouteManifest) -> Self
 pub fn V4AssetDemandController::recorded_network_log(Self) -> Array[V4NetworkRequest]
@@ -200,9 +198,7 @@ pub fn V4AssetDemandController::select_scene(Self, V4RouteManifest) -> V4Resourc
 pub fn V4AssetDemandController::selected_clip_id(Self) -> String
 pub fn V4AssetDemandController::selected_revision(Self) -> Int32
 
-pub struct V4AssetLoaderSession {
-  // private fields
-}
+type V4AssetLoaderSession
 pub fn V4AssetLoaderSession::active_asset(Self) -> V4NormalizedAsset?
 pub fn V4AssetLoaderSession::active_checkpoint(Self) -> V4StaticCheckpoint?
 pub fn V4AssetLoaderSession::advance_frame_boundary(Self) -> V4LoaderSettlement

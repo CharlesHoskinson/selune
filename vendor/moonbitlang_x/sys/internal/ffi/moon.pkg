@@ -5,5 +5,3 @@ options(
     "sys_wasm.mbt": [ "wasm", "wasm-gc" ],
   },
 )
-
-warnings = "-a"

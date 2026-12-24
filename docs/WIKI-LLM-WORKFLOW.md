@@ -26,7 +26,7 @@ Selune separates machine-checked compiler truth from human and agent architectur
 
 | Layer | Component | Role & Authority |
 | --- | --- | --- |
-| **Compiler & AST Facts** | `libs/facts`, `libs/syntax`, `libs/identity` | Authoritative MoonBit 1.0 RC1 symbols, call graphs, `.mbti` interfaces, and content-addressed IDs. |
+| **Compiler & AST Facts** | `libs/facts`, `libs/syntax`, `libs/identity` | Authoritative MoonBit 1.0 RC3 symbols, call graphs, `.mbti` interfaces, and content-addressed IDs. |
 | **Proofs & Obligations** | `libs/mars`, `mars-next/`, `spec/` | Authoritative MARS 1.0 obligation graphs, Quint/Veil bounded models, and Lean 4 kernel proofs. |
 | **Compiled Repo Knowledge** | `llm-wiki/`, `libs/knowledge` (`wiki.mbt`) | Compiled cross-module context, design rationale, audit trails, playtest findings, and SIM lessons. Advisory; primary source always wins. |
 | **Budgeted Context Packing** | `libs/context` | Packs deterministic, provenance-tagged slices under hard token budgets, enforcing redaction and held-out filters. |
@@ -48,7 +48,7 @@ llm-wiki/
 │   └── <root-cause>.md       # One append-only file per recurring workflow root cause
 ├── tools/
 │   ├── wiki-tool             # POSIX wrapper invoking native MoonBit wiki-tool
-│   └── mbt/                  # Pure MoonBit 1.0 RC1 lint, SIM, collector & moon prove suite
+│   └── mbt/                  # Pure MoonBit 1.0 RC3 lint, SIM, collector & moon prove suite
 └── wiki/
     ├── overview.md           # Project-level synthesis and navigation hub
     ├── index.md              # Generated page catalog (do not edit by hand)

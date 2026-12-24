@@ -1,6 +1,6 @@
 # Testing, Snapshot Discipline, Benchmarking, Coverage, and `moon prove`
 
-Comprehensive verification guide for MoonBit 1.0 RC1 (`moon test`, `moon bench`, `moon coverage`, `moon prove`).
+Comprehensive verification guide for MoonBit 1.0 RC3 (`moon test`, `moon bench`, `moon coverage`, `moon prove`).
 
 ---
 
@@ -53,7 +53,7 @@ moon test --frozen --enable-coverage -p <pkg>
 moon coverage report -f summary
 ```
 
-- **Zero-test filter trap:** Flag `-f` / `--filter` matches test names, not filenames. Passing a filename to `-f` can exit 0 with `Total tests: 0`. Always confirm the reported `Total tests` count covers every intended test before recording a pass.
+- **Zero-test filter trap and negative-control output:** Flag `-f` / `--filter` matches test names, not filenames. Passing a filename to `-f` can exit 0 with `Total tests: 0`. Always confirm the reported `Total tests` count covers every intended test before recording a pass. When a test suite intentionally exercises fail-closed error paths (such as `libs/toolchain` bad-hash self-tests printing `SELF-TEST FAIL: ... exit=126`), read the exit status and `passed`/`failed` totals rather than mistaking expected negative-control output for a live failure.
 - **Bash exit-code safety:** Never run multi-step test wrappers inside a Bash `if` condition (`if run_tests; then ...`), which disables `set -e` inside the function and hides earlier failures. Inside multi-step helpers, check each command explicitly (`moon test ... || return "$?"`) and check the returned status in the caller.
 - **Property-based and differential testing:** Pair unit suites with `moonbitlang/quickcheck` generators or deterministic seeded schedules (`SplitMix64`), and run cross-target differential checksums across `native`, `wasm-gc`, `wasm`, and `js`.
 
@@ -100,7 +100,7 @@ Run **both** preludes with separate `--target-dir` outputs so their `verif/` art
 moon prove --frozen --deny-warn --jobs 4 --target-dir _build/prove-math "$pkg_dir"
 
 # 2. Machine-integer prelude (catches 32-bit/64-bit wraparound and overflow)
-MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" \
+MOON_PROVE_PRELUDE_OVERRIDE="${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int" \
   moon prove --frozen --deny-warn --jobs 4 --target-dir _build/prove-machine "$pkg_dir"
 ```
 

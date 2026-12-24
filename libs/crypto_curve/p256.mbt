@@ -8,19 +8,19 @@
 /// Validated finite affine point on `P-256` (`y^2 == x^3 - 3x + b mod p`).
 /// Private fields enforce that no off-curve or infinity point can be constructed externally.
 #derive(Debug)
-pub struct AffinePointP256 {
-  priv x : @field.FpP256
-  priv y : @field.FpP256
+struct AffinePointP256 {
+  x : @field.FpP256
+  y : @field.FpP256
 }
 
 ///|
 /// Homogeneous projective point on `P-256` (`Y^2 * Z == X^3 - 3 * X * Z^2 + b * Z^3 mod p`).
 /// Identity (point at infinity) is `(0 : 1 : 0)` (`Z == 0`).
 #derive(Debug)
-pub struct ProjectivePointP256 {
-  priv x : @field.FpP256
-  priv y : @field.FpP256
-  priv z : @field.FpP256
+struct ProjectivePointP256 {
+  x : @field.FpP256
+  y : @field.FpP256
+  z : @field.FpP256
 }
 
 ///|

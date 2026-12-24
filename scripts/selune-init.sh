@@ -220,7 +220,7 @@ ensure_adapter_bin() {
   fi
 
   if [ "$need_build" -eq 1 ]; then
-    require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+    require_cmd moon "Install MoonBit 1.0 RC3: https://www.moonbitlang.com/download/"
     info "Building pure MoonBit adapter validator (libs/adapter) ..." >&2
     local frozen_flag=()
     [ -d "$mod_dir/.mooncakes" ] && frozen_flag=(--frozen)

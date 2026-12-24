@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/silverfire_dbos_adapter"
 
 import {
@@ -37,29 +37,21 @@ pub(all) struct DbosAgendaEntry {
   completed : Bool
 }
 
-pub struct DbosArtifactStore {
-  // private fields
-}
+type DbosArtifactStore
 pub fn DbosArtifactStore::new() -> Self
 pub fn DbosArtifactStore::put_corrupt_for_test(Self, String, Bytes) -> Unit
 pub impl @agentic_runtime.ArtifactStore for DbosArtifactStore
 
-pub struct DbosCellRunner {
-  // private fields
-}
+type DbosCellRunner
 pub fn DbosCellRunner::execute_completed(Self, @agentic_runtime.CellRunSpec, DbosArtifactStore) -> Result[DbosCompletedRun, String]
 pub fn DbosCellRunner::new(process_service~ : @agentic_runtime.ProcessService) -> Self
 pub impl @agentic_runtime.CellRunner for DbosCellRunner
 
-pub struct DbosCompletedRun {
-  // private fields
-}
+type DbosCompletedRun
 pub fn DbosCompletedRun::log_artifact_sha256(Self) -> String
 pub fn DbosCompletedRun::record(Self) -> @agentic_runtime.CellRunRecord
 
-pub struct DbosReplayAdapter {
-  // private fields
-}
+type DbosReplayAdapter
 pub fn DbosReplayAdapter::agenda_id(Self) -> String
 pub fn DbosReplayAdapter::artifact_store(Self) -> DbosArtifactStore
 pub fn DbosReplayAdapter::execute_and_record(Self, @agentic_runtime.CellRunSpec, row~ : String, method_name~ : String, backend~ : String, raw_receipt_bytes~ : Bytes, observed_result~ : @agentic_evidence.EvidenceStatus, observed_level~ : @agentic_evidence.EvidenceLevel) -> Result[DbosAgendaEntry, DbosReplayError]

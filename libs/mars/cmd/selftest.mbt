@@ -2157,6 +2157,57 @@ fn run_self_test(
 }
 
 ///|
+/// Check Q03-03 against the running Linux executable and the exact corpus bytes.
+/// Only the inputs feed the reader. The identity library compares the outputs.
+fn verify_ears_reader(path : String) -> Result[Json, String] {
+  let binary = @fs.read_file_to_bytes("/proc/self/exe") catch {
+    _ => return Err("cannot read the running reader at /proc/self/exe")
+  }
+  let corpus = @fs.read_file_to_bytes(path) catch {
+    _ => return Err("cannot read EARS corpus: " + path)
+  }
+  let observations : Array[@identity.ReaderVectorObservation] = []
+  for v in @identity.published_conformance_vectors() {
+    guard @identity.is_valid_uuidv4(v.uid) else {
+      return Err("invalid requirement uid: " + v.name)
+    }
+    observations.push({
+      vector_name: v.name,
+      observed_uid: v.uid,
+      observed_slug: @identity.compute_drwatt_slug(v.heading),
+      observed_digest: compute_drwatt_statement_digest(v.statement),
+    })
+  }
+  let digest = @identity.sha256_bytes_hex(binary)
+  let r = match @identity.evaluate_reader_conformance_corpus_bytes(
+    "mars1", digest, corpus, observations,
+  ) {
+    Err(e) => return Err(e.to_string())
+    Ok(r) => r
+  }
+  match @identity.verify_reader_pin_gate(
+    Some(r),
+    @identity.published_conformance_vectors_sha256(),
+    digest,
+    expected_reader_name=Some("mars1"),
+    published_corpus_bytes=Some(corpus),
+    reader_binary_bytes=Some(binary),
+  ) {
+    Err(e) => return Err(e.to_string())
+    Ok(_) => ()
+  }
+  Ok({
+    "reader_name": Json::string(r.reader_name),
+    "reader_binary_sha256": Json::string(r.reader_binary_sha256),
+    "vectors_sha256": Json::string(r.vectors_sha256),
+    "verdict": Json::string(r.verdict),
+    "passed_count": Json::number(r.passed_count.to_double()),
+    "total_count": Json::number(r.total_count.to_double()),
+    "failures": Json::array(r.failures.map(s => Json::string(s))),
+  })
+}
+
+///|
 fn cmd_self_test(args : Array[String]) -> Unit {
   let mut root_override : String? = None
   let mut fixtures_override : String? = None

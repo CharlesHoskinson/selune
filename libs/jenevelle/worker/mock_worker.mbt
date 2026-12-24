@@ -10,14 +10,14 @@ pub(all) struct PostedWorkerRequest {
 }
 
 ///|
-pub struct MockWorkerPort {
-  priv mut clock_ms : Int64
-  priv mut next_gen : UInt
-  priv mut fail_next_spawn : String?
-  priv auto_handshake : Bool
-  priv posted : Array[PostedWorkerRequest]
-  priv inbox : Array[(UInt, WorkerReplyMsg)]
-  priv terminated : Array[UInt]
+struct MockWorkerPort {
+  mut clock_ms : Int64
+  mut next_gen : UInt
+  mut fail_next_spawn : String?
+  auto_handshake : Bool
+  posted : Array[PostedWorkerRequest]
+  inbox : Array[(UInt, WorkerReplyMsg)]
+  terminated : Array[UInt]
 }
 
 ///|

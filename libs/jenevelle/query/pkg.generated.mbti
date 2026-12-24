@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/query"
 
 import {
@@ -157,9 +157,7 @@ pub(all) struct PinId {
 }
 pub fn PinId::new(String) -> Self
 
-pub struct QueryCache[V] {
-  // private fields
-}
+type QueryCache[V]
 pub fn[V] QueryCache::add_waiter(Self[V], QueryKey, WaiterId, options? : QueryOptions, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
 pub fn[V] QueryCache::apply_host_signals(Self[V], VisibilityState, ConnectivityState, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
 pub fn[V] QueryCache::are_dependencies_resolved(Self[V], QueryKey) -> Bool

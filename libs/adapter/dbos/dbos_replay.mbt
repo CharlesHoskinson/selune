@@ -45,8 +45,8 @@ pub(all) struct DbosAgendaEntry {
 
 ///|
 /// Content-addressed artifact store backing DBOS receipt and replay-log bytes.
-pub struct DbosArtifactStore {
-  priv blobs : Map[String, Bytes]
+struct DbosArtifactStore {
+  blobs : Map[String, Bytes]
 }
 
 ///|
@@ -332,9 +332,9 @@ fn capture_live_execution_identity(
 ///|
 /// Opaque proof token of a completed execution produced exclusively by `DbosCellRunner`.
 /// Cannot be forged from caller-supplied literal log bytes outside the runner.
-pub struct DbosCompletedRun {
-  priv record : @rt.CellRunRecord
-  priv log_artifact_sha256 : String
+struct DbosCompletedRun {
+  record : @rt.CellRunRecord
+  log_artifact_sha256 : String
 }
 
 ///|
@@ -349,8 +349,8 @@ pub fn DbosCompletedRun::log_artifact_sha256(self : DbosCompletedRun) -> String 
 
 ///|
 /// DBOS implementation of `@rt.CellRunner`, backed by a `@rt.ProcessService`.
-pub struct DbosCellRunner {
-  priv process_service : @rt.ProcessService
+struct DbosCellRunner {
+  process_service : @rt.ProcessService
 }
 
 ///|
@@ -459,14 +459,14 @@ pub fn DbosCellRunner::execute_completed(
 }
 
 ///|
-pub struct DbosReplayAdapter {
-  priv agenda_id : String
-  priv by_receipt_sha : Map[String, DbosAgendaEntry]
-  priv by_cell_id : Map[String, DbosAgendaEntry]
-  priv artifact_store : DbosArtifactStore
-  priv runner : DbosCellRunner?
-  priv default_cwd : String?
-  priv verified_completed_runs : Map[String, @rt.CellRunRecord]
+struct DbosReplayAdapter {
+  agenda_id : String
+  by_receipt_sha : Map[String, DbosAgendaEntry]
+  by_cell_id : Map[String, DbosAgendaEntry]
+  artifact_store : DbosArtifactStore
+  runner : DbosCellRunner?
+  default_cwd : String?
+  verified_completed_runs : Map[String, @rt.CellRunRecord]
 }
 
 ///|

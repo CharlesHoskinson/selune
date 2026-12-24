@@ -65,7 +65,7 @@ if (!bin) {
   if (buildRes.error && buildRes.error.code === "ENOENT") {
     process.stderr.write(
       `[agentic-mcp] ERROR: 'moon' CLI not found on PATH (also checked ${moonBin}). ` +
-        "Install MoonBit 1.0 RC1 or build manually: (cd libs/mcp && moon build --target native --release cmd/server)\n"
+        "Install MoonBit 1.0 RC3 or build manually: (cd libs/mcp && moon build --target native --release cmd/server)\n"
     );
     process.exit(127);
   }

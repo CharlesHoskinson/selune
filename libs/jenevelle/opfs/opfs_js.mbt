@@ -213,17 +213,17 @@ extern "js" fn js_web_lock_release(release_id : Int) -> Unit =
   #| }
 
 ///|
-pub struct BrowserOpfsPort {
-  priv arena : @arena.StagingArena
-  priv app_namespace : String
-  priv waiter_deadline_ms : Int64
-  priv pre_commit_deadline_ms : Int64
-  priv mut inst_id : Int
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
-  priv world_dirs : Map[String, Int]
-  priv world_quarantined : Map[String, Array[QuarantinedSlot]]
-  priv world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
+struct BrowserOpfsPort {
+  arena : @arena.StagingArena
+  app_namespace : String
+  waiter_deadline_ms : Int64
+  pre_commit_deadline_ms : Int64
+  mut inst_id : Int
+  mut bootstrapped : Bool
+  mut disposed : Bool
+  world_dirs : Map[String, Int]
+  world_quarantined : Map[String, Array[QuarantinedSlot]]
+  world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
 }
 
 ///|

@@ -13,4 +13,5 @@ members = [
   "../crypto_store",
   "../crypto_vm",
   "../cardano_cek",
+  "../../vendor/moonbitlang_x",
 ]

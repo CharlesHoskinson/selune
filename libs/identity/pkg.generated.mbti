@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_identity"
 
 import {
@@ -600,9 +600,7 @@ pub(all) struct ValidatorReceiptStatus {
 pub fn ValidatorReceiptStatus::from_verified_receipt(VerifiedValidatorReceipt) -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct VerifiedValidatorReceipt {
-  // private fields
-}
+type VerifiedValidatorReceipt
 pub fn VerifiedValidatorReceipt::fallback_python_requested(Self) -> Bool
 pub fn VerifiedValidatorReceipt::payload(Self) -> ValidatorReceiptPayload
 pub fn VerifiedValidatorReceipt::receipt_sha256(Self) -> String

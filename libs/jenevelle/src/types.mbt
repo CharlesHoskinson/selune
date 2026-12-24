@@ -15,9 +15,9 @@ pub(all) enum TargetError {
 ///|
 /// Cooperative cancellation handle for callback-based async WebIDL bindings (`SWB-022`).
 /// JS Promises remain encapsulated inside the JS target adapter.
-pub struct AbortHandle {
-  priv abort_fn : () -> Unit
-  priv mut aborted : Bool
+struct AbortHandle {
+  abort_fn : () -> Unit
+  mut aborted : Bool
 }
 
 ///|

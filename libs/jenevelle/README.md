@@ -4,7 +4,7 @@
 
 # Jenevelle — `libs/jenevelle` (`hoskinson/jenevelle`)
 
-Jenevelle is a MoonBit 1.0 RC1 web runtime with zero external `.mooncakes` dependencies. It provides curated WebIDL bindings, a live Wasm-GC DOM bridge, fault-injectable browser and network ports, a pure TEA `QueryCache`, transactional `IndexedDB` storage, an Elm Architecture runtime, SSR hydration, a typed router, a DevTools/MCP harness, and an accessible headless widget kit across `native`, `js`, and `wasm-gc`.
+Jenevelle is a MoonBit 1.0 RC3 web runtime with zero external `.mooncakes` dependencies. It provides curated WebIDL bindings, a live Wasm-GC DOM bridge, fault-injectable browser and network ports, a pure TEA `QueryCache`, transactional `IndexedDB` storage, an Elm Architecture runtime, SSR hydration, a typed router, a DevTools/MCP harness, and an accessible headless widget kit across `native`, `js`, and `wasm-gc`.
 
 ## Implementation Status
 

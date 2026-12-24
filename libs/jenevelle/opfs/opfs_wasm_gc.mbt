@@ -156,18 +156,18 @@ fn build_live_v3_transport() -> OpfsWasmTransport {
 }
 
 ///|
-pub struct BrowserOpfsPort {
-  priv arena : @arena.StagingArena
-  priv app_namespace : String
-  priv waiter_deadline_ms : Int64
-  priv pre_commit_deadline_ms : Int64
-  priv mut inst_id : Int
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
-  priv mut transport : OpfsWasmTransport?
-  priv world_dirs : Map[String, Int]
-  priv world_quarantined : Map[String, Array[QuarantinedSlot]]
-  priv world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
+struct BrowserOpfsPort {
+  arena : @arena.StagingArena
+  app_namespace : String
+  waiter_deadline_ms : Int64
+  pre_commit_deadline_ms : Int64
+  mut inst_id : Int
+  mut bootstrapped : Bool
+  mut disposed : Bool
+  mut transport : OpfsWasmTransport?
+  world_dirs : Map[String, Int]
+  world_quarantined : Map[String, Array[QuarantinedSlot]]
+  world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
 }
 
 ///|

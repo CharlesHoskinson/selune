@@ -1,6 +1,6 @@
 ---
 name: selune
-description: Universal agentskills.io skill for working inside Selûne (MoonBit 1.0 RC1 Agentic Programming Platform) or any forked/bootstrapped repository across Claude Code, OpenAI Codex, Antigravity (agy), Cursor, OpenCode, and VS Code. Covers `./bin/selune`, the `agentic` semantic workflow & 21 stateless MCP 2026-07-28 tools, pure-MoonBit `./bin/selune mars`, `./bin/selune warden` & `./bin/selune hygiene`, `./bin/selune mbti-refresh`, `llm-wiki/` + SIM upkeep, and Language & Library Plugin Adapters with strict Trust Boundary enforcement.
+description: Universal agentskills.io skill for working inside Selûne (MoonBit 1.0 RC3 Agentic Programming Platform) or any forked/bootstrapped repository across Claude Code, OpenAI Codex, Antigravity (agy), Cursor, OpenCode, and VS Code. Covers `./bin/selune`, the `agentic` semantic workflow & 21 stateless MCP 2026-07-28 tools, pure-MoonBit `./bin/selune mars`, `./bin/selune warden` & `./bin/selune hygiene`, `./bin/selune mbti-refresh`, `llm-wiki/` + SIM upkeep, and Language & Library Plugin Adapters with strict Trust Boundary enforcement.
 ---
 
 # Selûne Universal Agent Skill

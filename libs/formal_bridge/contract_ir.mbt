@@ -2956,9 +2956,9 @@ pub(open) trait LanguageAdapter {
 ///|
 /// Uniform registry dispatching strictly through `&LanguageAdapter` trait objects
 /// with ZERO hard-coded target-language branches (`Q07-02`).
-pub struct LanguageAdapterRegistry {
-  priv adapters : Map[String, &LanguageAdapter]
-  priv order : Array[String]
+struct LanguageAdapterRegistry {
+  adapters : Map[String, &LanguageAdapter]
+  order : Array[String]
 }
 
 ///|

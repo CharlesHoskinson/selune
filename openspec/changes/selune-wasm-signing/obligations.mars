@@ -115,7 +115,7 @@ requirement WasmSign001SeparateSigningPackage:
   priority MUST
   owner "target"
   role gap
-  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine"
+  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "b6125b45eb3e75d1312a37372484ade6ffbc8adfd43d0480b1f6cc38a6c60904" symbol "WasmSignerEngine"
   code_pin "../../../libs/crypto_wasm_signer/compile_fail_fixtures/wasm_gc_reject/fixture.mbt" sha256 "574307046f950addcfcfaf59f1f7a1ae41f200e0c0d442c70eda7c5d0d98f81a" symbol "forbidden_wasm_gc_secret_entry"
   code_pin "../../../libs/crypto_wasm_signer/compile_fail_fixtures/js_reject/fixture.mbt" sha256 "ec4ec7d526fb526391894b91e9158fceb6ad554d42fd72b93a01e5d8e34e523a" symbol "forbidden_js_secret_entry"
   x-evidence.lane "adt-compile-fail"
@@ -132,7 +132,7 @@ requirement WasmSign002ExistingTargetBoundaries:
   priority MUST
   owner "target"
   role gap
-  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "e3ca646ec76826adc26dd5a1435c055e1f82776b600d455e1e9e31e84da90058" symbol "target_ecdsa_capability"
+  code_pin "../../../libs/crypto_ecdsa/sign.mbt" sha256 "77616d303a0243daf4e92530860674ca5369ed572b0074f43182ff1ab2a2d0fa" symbol "target_ecdsa_capability"
   code_pin "../../../libs/crypto_ecdsa/vault_native.mbt" sha256 "3de97cd746f82313425b66508bdad1a762077a0642a0a9e13d2f668d556c61b3" symbol "GuardedSecretVault::open_native_strict"
   code_pin "../../../libs/crypto_ecdsa/vault_managed.mbt" sha256 "995d682044b839b58002a9274d3850f0d637bdfbbb40e2d8c5ed0308c9d8b964" symbol "GuardedSecretVault::open_native_strict"
   x-evidence.lane "adt-compile-fail"
@@ -264,8 +264,8 @@ requirement WasmSign010SingleAttemptWorker:
   priority MUST
   owner "lifecycle"
   role gap
-  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine::begin"
-  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine::sign_once_with_mem"
+  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "b6125b45eb3e75d1312a37372484ade6ffbc8adfd43d0480b1f6cc38a6c60904" symbol "WasmSignerEngine::begin"
+  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "b6125b45eb3e75d1312a37372484ade6ffbc8adfd43d0480b1f6cc38a6c60904" symbol "WasmSignerEngine::sign_once_with_mem"
   code_pin "../../../libs/crypto_wasm_signer/prove_kernels/kernels.mbt" sha256 "8a31766f9bd87f785817d28db2359c83d6394f5fcedab4dfc85d18c0f1d5ed55" symbol "lifecycle_begin_transition"
   code_pin "../../../bindings/wasm-signer/src/worker_controller.mjs" sha256 "ed4e5f66e0ae22d522908ccbfe260fc548f631ac1ea66b15b8d3c64a3ffda76f" symbol "BrowserHardenedWasmSignerController"
   x-evidence.lane "quint"
@@ -283,7 +283,7 @@ requirement WasmSign011SecretClearingandTeardown:
   owner "lifecycle"
   role gap
   code_pin "../../../libs/crypto_wasm_signer/wasm_export/export.mbt" sha256 "ce7670e7981461d7eaf42fd528423f5ec999bb2f002beb258c85b9e8e8375acf" symbol "ws_clear"
-  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine::clear"
+  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "b6125b45eb3e75d1312a37372484ade6ffbc8adfd43d0480b1f6cc38a6c60904" symbol "WasmSignerEngine::clear"
   code_pin "../../../libs/crypto_wasm_signer/prove_kernels/kernels.mbt" sha256 "8a31766f9bd87f785817d28db2359c83d6394f5fcedab4dfc85d18c0f1d5ed55" symbol "abi_secret_wipe_range_ok"
   code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "295bc487cf27c2bf17d5ba79701b3a53e5133cef9195b1364379e3ffd7da0bd0" symbol "verifyCleanupReceipt"
   x-evidence.lane "oracle-replay"
@@ -299,9 +299,9 @@ requirement WasmSign012FreshEntropyGate:
   priority MUST
   owner "entropy"
   role gap
-  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "55cc74b08ba82a2db189c42d2f24a706d2c355f6adf6eaca66281276eae5bb4d" symbol "draw_signing_blinding"
-  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "55cc74b08ba82a2db189c42d2f24a706d2c355f6adf6eaca66281276eae5bb4d" symbol "draw_pubkey_blinding"
-  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "55cc74b08ba82a2db189c42d2f24a706d2c355f6adf6eaca66281276eae5bb4d" symbol "draw_keygen_scalar_and_blinding"
+  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "cf5accccba0fd14d17c591fb168c685b5493d1b0bf7413aa18ae6f26678a33ac" symbol "draw_signing_blinding"
+  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "cf5accccba0fd14d17c591fb168c685b5493d1b0bf7413aa18ae6f26678a33ac" symbol "draw_pubkey_blinding"
+  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "cf5accccba0fd14d17c591fb168c685b5493d1b0bf7413aa18ae6f26678a33ac" symbol "draw_keygen_scalar_and_blinding"
   code_pin "../../../libs/crypto_wasm_signer/prove_kernels/kernels.mbt" sha256 "8a31766f9bd87f785817d28db2359c83d6394f5fcedab4dfc85d18c0f1d5ed55" symbol "rejection_pool_draw_step"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-012"
@@ -389,7 +389,7 @@ requirement WasmSign017InversionBlinding:
   owner "arithmetic"
   role gap
   code_pin "../../../libs/crypto_wasm_signer/blinding.mbt" sha256 "fbd1989c71c21b845839a83fb91d1ebe455eca186c1c4221751d987d8ddaaeac" symbol "compute_masked_ecdsa_s"
-  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "55cc74b08ba82a2db189c42d2f24a706d2c355f6adf6eaca66281276eae5bb4d" symbol "ZeroShareScalar::from_one_based_u256"
+  code_pin "../../../libs/crypto_wasm_signer/entropy.mbt" sha256 "cf5accccba0fd14d17c591fb168c685b5493d1b0bf7413aa18ae6f26678a33ac" symbol "ZeroShareScalar::from_one_based_u256"
   code_pin "../../../libs/crypto_wasm_signer/prove_kernels/kernels.mbt" sha256 "8a31766f9bd87f785817d28db2359c83d6394f5fcedab4dfc85d18c0f1d5ed55" symbol "zero_share_from_one_based_u64"
   x-evidence.lane "moon-prove"
   x-evidence.control "Dual-prelude moon prove (default + machine_int) proves 64-bit scale-invariant model zero_share_from_one_based_u64 alongside production 256-bit ZeroShareScalar::from_one_based_u256 and Lean 4 masked_ecdsa_equation covering uniform [0, n-1] additive key shares including d0 = 0."
@@ -425,7 +425,7 @@ requirement WasmSign019ExactSigningProfiles:
   owner "protocol"
   role gap
   code_pin "../../../libs/crypto_wasm_signer/types.mbt" sha256 "d77630e487e54cd4b4645a7a875d82709af70e09ca19d90235f7a89f322f9136" symbol "SigningProfile::from_id"
-  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine::begin"
+  code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "b6125b45eb3e75d1312a37372484ade6ffbc8adfd43d0480b1f6cc38a6c60904" symbol "WasmSignerEngine::begin"
   code_pin "../../../bindings/wasm-signer/src/framing.mjs" sha256 "517921476fe2c4fe02d997cc3aa350f2c0cd316ef7566ae1fccca1d0c42157d8" symbol "buildCanonicalTranscript"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-019"

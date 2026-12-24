@@ -118,9 +118,9 @@ priv struct PilotJournalEntry {
 
 ///|
 /// Durable provider journal surviving volatile signer loss (`sign.bind`, `sign.recover`, `pilot.*`).
-pub struct PilotSigningProvider {
-  priv aliases : Map[String, @ct.NonceIdentity]
-  priv journal : Map[String, PilotJournalEntry]
+struct PilotSigningProvider {
+  aliases : Map[String, @ct.NonceIdentity]
+  journal : Map[String, PilotJournalEntry]
 }
 
 ///|

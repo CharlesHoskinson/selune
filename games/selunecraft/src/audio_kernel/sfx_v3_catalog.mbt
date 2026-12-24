@@ -681,14 +681,14 @@ pub fn sfx_v3_plan_voice_budget(
 }
 
 ///|
-pub struct SfxV3Catalog {
-  priv specs : Map[String, SfxV3CueSpec]
-  priv replaces_v2 : Map[String, String]
-  priv last_variant : Map[String, Int32]
-  priv rr_cursor : Map[String, Int32]
-  priv last_played_ms : Map[String, Double]
-  priv active_by_cue : Map[String, Int32]
-  priv active_by_cat : Map[String, Int32]
+struct SfxV3Catalog {
+  specs : Map[String, SfxV3CueSpec]
+  replaces_v2 : Map[String, String]
+  last_variant : Map[String, Int32]
+  rr_cursor : Map[String, Int32]
+  last_played_ms : Map[String, Double]
+  active_by_cue : Map[String, Int32]
+  active_by_cat : Map[String, Int32]
 }
 
 ///|

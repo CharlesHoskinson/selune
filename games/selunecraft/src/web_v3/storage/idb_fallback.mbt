@@ -3,11 +3,11 @@
 /// and migrated world metadata adapter (`SC3-A-013`, `SWB3-044`, `SC3-A-018`).
 
 ///|
-pub struct IdbFallbackAdapter[I] {
-  priv port : I
-  priv mut opened : Bool
-  priv mut available : Bool
-  priv mut fail_next_authority_write : Bool
+struct IdbFallbackAdapter[I] {
+  port : I
+  mut opened : Bool
+  mut available : Bool
+  mut fail_next_authority_write : Bool
 }
 
 ///|

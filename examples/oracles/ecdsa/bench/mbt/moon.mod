@@ -4,7 +4,7 @@ license = "Apache-2.0"
 description = "Reproducible 4-target Silverfire ECDSA/SHA-256/HMAC benchmark harness (native, wasm-gc, wasm, js)"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
   "hoskinson/agentic_crypto_types@0.3.0",
   "hoskinson/agentic_crypto_core@0.3.0",
   "hoskinson/agentic_crypto_codec@0.3.0",

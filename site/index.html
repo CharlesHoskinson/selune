@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Selûne — Agentic Programming Platform for MoonBit 1.0 RC1</title>
-  <meta name="description" content="Selûne lets coding agents edit one MoonBit 1.0 RC1 repository in parallel. It isolates changes in Linux worktree cells, validates them hermetically, and commits through Git.">
+  <title>Selûne — Agentic Programming Platform for MoonBit 1.0 RC3</title>
+  <meta name="description" content="Selûne lets coding agents edit one MoonBit 1.0 RC3 repository in parallel. It isolates changes in Linux worktree cells, validates them hermetically, and commits through Git.">
   <link rel="stylesheet" href="css/site.css">
   <script type="module" src="js/site.js"></script>
 </head>
@@ -62,7 +62,7 @@
           </div>
         </div>
         <figure class="hero-media">
-          <img src="assets/01-selune-hero-emblem.png" alt="Selûne Astrolabe of Seven Silver Stars emblem anchoring the MoonBit 1.0 RC1 platform" width="1536" height="1024" loading="eager">
+          <img src="assets/01-selune-hero-emblem.png" alt="Selûne Astrolabe of Seven Silver Stars emblem anchoring the MoonBit 1.0 RC3 platform" width="1536" height="1024" loading="eager">
         </figure>
       </section>
 
@@ -123,7 +123,7 @@
             <h3>Platform &amp; Toolchain Constraints</h3>
             <ul>
               <li><strong>Linux-only sandbox:</strong> Hermetic execution uses Linux <code>bwrap</code>, cgroups v2, and optional btrfs CoW <code>_build</code> seeding. macOS and Windows users can run Tier 0 (<code>moon test</code>, standalone native <code>libs/mars</code>) without Linux namespaces.</li>
-              <li><strong>Pre-release compiler:</strong> Pinned to <strong>MoonBit 1.0 RC1</strong> (compiler <code>moonc v1.0.0-rc1+3c0520448</code>, CLI <code>moon 0.1.20261126</code>)—expect release-candidate churn until 1.0 GA.</li>
+              <li><strong>Pre-release compiler:</strong> Pinned to <strong>MoonBit 1.0 RC3</strong> (compiler <code>moonc v1.0.0-rc3+59b6157b9</code>, CLI <code>moon 0.1.20261218</code>)—expect release-candidate churn until 1.0 GA.</li>
               <li><strong>Proof scope boundary:</strong> All <strong>18/18</strong> Lean 4.35.0 proofs verify <strong>protocol models</strong> (<code>commit_queue.qnt</code> and <code>cell_lifecycle.qnt</code>); code-level refinement (<code>QueueImplementation</code>) remains open.</li>
               <li><strong>Operational footprint:</strong> SQLite index rebuild took <code>3.9 s</code> on 96 facts (7-package Ledgerflow); Lean/Veil/Quint proof checks require a separate formal toolchain install (Tier 2).</li>
             </ul>
@@ -132,7 +132,7 @@
           <article class="panel trust-core">
             <h3>Adopt One Piece at a Time</h3>
             <ul>
-              <li><strong>MARS 1.0 (<code>libs/mars/</code> &amp; <code>mars-next/</code>)</strong> <span class="badge badge-measured">Beta · Standalone</span> — Pure MoonBit 1.0 RC1 requirement-to-proof ledger (zero Python dependency) usable on any language repo without Selûne (<a href="mars.html#standalone">standalone guide</a>).</li>
+              <li><strong>MARS 1.0 (<code>libs/mars/</code> &amp; <code>mars-next/</code>)</strong> <span class="badge badge-measured">Beta · Standalone</span> — Pure MoonBit 1.0 RC3 requirement-to-proof ledger (zero Python dependency) usable on any language repo without Selûne (<a href="mars.html#standalone">standalone guide</a>).</li>
               <li><strong>Fact Store &amp; <code>agentic find</code></strong> <span class="badge badge-measured">Beta</span> — Read-only SQLite compiler symbol index (<code>0.95 ms</code> live retrieval on Ledgerflow) adoptable before any merge automation.</li>
               <li><strong>Worktree Cells &amp; <code>bwrap</code> Sandbox</strong> <span class="badge badge-measured">Beta · Linux</span> — Isolated candidate execution, private object directories, and automated GC.</li>
               <li><strong>Stateless MCP 2026-07-28 Gateway</strong> <span class="badge badge-measured">Beta</span> — Horizontal HTTP/stdio tool gateway for external agent fleets.</li>
@@ -156,8 +156,8 @@
             </thead>
             <tbody>
               <tr>
-                <td><strong>MoonBit 1.0 RC1</strong></td>
-                <td>Programming language, compiler (<code>moonc v1.0.0-rc1</code>), CLI (<code>moon 0.1.20261126</code>), <code>moon ide</code>, and native SMT prover (<code>moon prove</code>).</td>
+                <td><strong>MoonBit 1.0 RC3</strong></td>
+                <td>Programming language, compiler (<code>moonc v1.0.0-rc1</code>), CLI (<code>moon 0.1.20261218</code>), <code>moon ide</code>, and native SMT prover (<code>moon prove</code>).</td>
                 <td>Yes (upstream)</td>
                 <td><code>toolchain.lock</code></td>
               </tr>
@@ -193,7 +193,7 @@
               </tr>
               <tr>
                 <td><strong>SelûneCraft</strong></td>
-                <td>Browser WebGL2 end-to-end fixture compiled from MoonBit 1.0 RC1 with an interactive HTML launcher and requirements <code>SC-001</code>..<code>SC-006</code>.</td>
+                <td>Browser WebGL2 end-to-end fixture compiled from MoonBit 1.0 RC3 with an interactive HTML launcher and requirements <code>SC-001</code>..<code>SC-006</code>.</td>
                 <td>Yes (browser fixture)</td>
                 <td><a href="selunecraft-launcher.html">HTML Launcher</a> · <a href="selunecraft.html">Examples</a></td>
               </tr>
@@ -204,7 +204,7 @@
 
       <section id="seven-stars">
         <h2>The Circle of Seven Silver Stars</h2>
-        <p class="lead">Twenty self-contained MoonBit 1.0 RC1 modules organized into seven calibrated subsystems, each enforcing explicit schema and trust boundaries.</p>
+        <p class="lead">Twenty self-contained MoonBit 1.0 RC3 modules organized into seven calibrated subsystems, each enforcing explicit schema and trust boundaries.</p>
 
         <div class="grid-2">
           <article class="plate">
@@ -269,7 +269,7 @@
             <tbody>
               <tr>
                 <td><strong>M0</strong></td>
-                <td>Pinned MoonBit 1.0 RC1 (<code>moonc v1.0.0-rc1+3c0520448</code>, CLI <code>moon 0.1.20261126</code>); 3/3 byte-identical check outputs and <code>.mbti</code> files under <code>LC_ALL=C TZ=UTC</code>.</td>
+                <td>Pinned MoonBit 1.0 RC3 (<code>moonc v1.0.0-rc3+59b6157b9</code>, CLI <code>moon 0.1.20261218</code>); 3/3 byte-identical check outputs and <code>.mbti</code> files under <code>LC_ALL=C TZ=UTC</code>.</td>
                 <td><span class="badge badge-measured">Measured Live</span></td>
               </tr>
               <tr>
@@ -363,7 +363,7 @@ python3 libs/facts/tools/index_workspace.py --repo beta-app/ledgerflow --store /
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC3 Agentic Programming Platform · Apache-2.0 License</p>
       <div class="footer-links">
         <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
         <a href="tools.html">Tool Catalog</a>

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/web_v3/audio"
 
 import {
@@ -57,9 +57,7 @@ pub(all) struct OstTrackSpec {
 }
 
 #alias(AudioControllerV3)
-pub struct SelunecraftAudioEngine[P, M] {
-  // private fields
-}
+type SelunecraftAudioEngine[P, M]
 pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::advance_world_epoch(Self[P, M]) -> Int32
 pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::apply_default_volumes(Self[P, M]) -> Unit
 pub fn[P, M] SelunecraftAudioEngine::can_admit_adaptive_ost_switch(Self[P, M], String, Double, urgent? : Bool, confirm_ms_override? : Int32?) -> Bool

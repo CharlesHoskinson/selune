@@ -549,9 +549,9 @@ fn verify_custody_diagram_and_code_parity(
 
   // Required custody types in `sign.mbt`.
   for req_ty in [
-    "pub struct PrehashAuthority", "pub struct PrehashedSignCap",
-    "pub struct GuardedSecretVault", "DurableJournalSink", "FileJournalSink",
-    "pub struct EcdsaCustodySigner",
+    "\nstruct PrehashAuthority {", "\nstruct PrehashedSignCap {",
+    "\nstruct GuardedSecretVault {", "DurableJournalSink", "FileJournalSink",
+    "\nstruct EcdsaCustodySigner {",
   ] {
     if parity_find_sub(clean_sign, req_ty, 0) is None {
       return Err("sign.mbt missing required custody type reference: " + req_ty)
@@ -1135,8 +1135,8 @@ fn verify_adt_and_field_code_parity(
 
   // 2. Verify `libs/crypto_field/secp256k1.mbt` opaque wrappers, LowS quotient, and no-Debug SecretScalar.
   for req_field in [
-    "pub struct FpSecp256k1", "pub struct FnSecp256k1",
-    "pub struct NonZeroScalarSecp256k1", "pub struct SecretScalarSecp256k1",
+    "\nstruct FpSecp256k1 {", "\nstruct FnSecp256k1 {",
+    "\nstruct NonZeroScalarSecp256k1 {", "\nstruct SecretScalarSecp256k1 {",
     "pub fn fp_to_fn_secp256k1(", "pub fn is_low_s_secp256k1(",
     "pub fn normalize_low_s_secp256k1(",
   ] {
@@ -1145,7 +1145,7 @@ fn verify_adt_and_field_code_parity(
     }
   }
   // SecretScalarSecp256k1 must never derive Debug/Show/Eq.
-  match parity_find_sub(clean_secp, "pub struct SecretScalarSecp256k1", 0) {
+  match parity_find_sub(clean_secp, "\nstruct SecretScalarSecp256k1 {", 0) {
     Some(pos) => {
       let win_start = if pos >= 64 { pos - 64 } else { 0 }
       let prefix = clean_secp[win_start:pos].to_owned()
@@ -1157,15 +1157,13 @@ fn verify_adt_and_field_code_parity(
   }
 
   // 3. Verify `libs/crypto_field/fe9.mbt` opaque curve-typed 9x29-bit field arithmetic.
-  if parity_find_sub(clean_fe9, "priv limbs", 0) is None {
-    return Err("fe9.mbt missing private limbs backing")
-  }
-  let has_curve_typed_fe9 = (parity_find_sub(clean_fe9, "Fe9Secp256k1", 0)
-      is Some(_) &&
-    parity_find_sub(clean_fe9, "Fe9P256", 0) is Some(_)) ||
-    parity_find_sub(clean_fe9, "pub struct Fe9 {", 0) is Some(_)
-  if !has_curve_typed_fe9 {
-    return Err("fe9.mbt missing Fe9Secp256k1 / Fe9P256 type declarations")
+  // RC3 plain structs expose only their type. Require both distinct wrappers
+  // with the exact backing field and exclude public record declarations.
+  for curve in ["Fe9Secp256k1", "Fe9P256"] {
+    let decl = "\nstruct " + curve + " {\n  limbs : FixedArray[UInt64]\n}"
+    if parity_find_sub(clean_fe9, decl, 0) is None {
+      return Err("fe9.mbt missing opaque limb storage for " + curve)
+    }
   }
   for req_op in [
     "pub fn fe9_secp_from_fp(", "pub fn fe9_secp_mul(",

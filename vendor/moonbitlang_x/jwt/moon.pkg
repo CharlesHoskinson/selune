@@ -14,5 +14,3 @@ import {
 import {
   "moonbitlang/core/double",
 } for "wbtest"
-
-warnings = "-a"

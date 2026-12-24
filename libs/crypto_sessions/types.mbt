@@ -60,11 +60,11 @@ pub(all) struct ParticipantPublicKey {
 /// transport identity public key and threshold verifying share `Y_i`.
 /// All fields are `priv` so callers MUST construct via validated `GroupKeyConfig::new`.
 #derive(Eq, Debug)
-pub struct GroupKeyConfig {
-  priv threshold : Int32
-  priv group_public_key : Bytes
-  priv coordinator_public_key : Bytes
-  priv participants : Array[ParticipantPublicKey]
+struct GroupKeyConfig {
+  threshold : Int32
+  group_public_key : Bytes
+  coordinator_public_key : Bytes
+  participants : Array[ParticipantPublicKey]
 }
 
 ///|
@@ -162,10 +162,10 @@ pub fn GroupKeyConfig::subset(
 ///|
 /// Strictly encapsulated coordinator transport identity credentials (`priv` fields;
 /// private seed is never readable outside this package and never exported in snapshots).
-pub struct CoordinatorCredentials {
-  priv coordinator_id : String
-  priv identity_seed : Bytes
-  priv identity_public_key : Bytes
+struct CoordinatorCredentials {
+  coordinator_id : String
+  identity_seed : Bytes
+  identity_public_key : Bytes
 }
 
 ///|
@@ -198,16 +198,16 @@ pub fn CoordinatorCredentials::public_key(
 /// Strictly encapsulated participant key-custody credentials (`priv` fields;
 /// `identity_seed`, `nonce_secret_seed`, and `secret_share` are unreadable outside
 /// this package and never serialized into durable journal snapshots).
-pub struct ParticipantCredentials {
-  priv signer_id : String
-  priv participant_index : Int32
-  priv key_id : String
-  priv key_epoch : Int64
-  priv identity_seed : Bytes
-  priv identity_public_key : Bytes
-  priv nonce_secret_seed : Bytes
-  priv secret_share : Bytes
-  priv verifying_share : Bytes
+struct ParticipantCredentials {
+  signer_id : String
+  participant_index : Int32
+  key_id : String
+  key_epoch : Int64
+  identity_seed : Bytes
+  identity_public_key : Bytes
+  nonce_secret_seed : Bytes
+  secret_share : Bytes
+  verifying_share : Bytes
 }
 
 ///|
@@ -829,19 +829,19 @@ fn derive_random_lineage_id(
 /// Supports both in-memory sinks (`new`, `with_sink`) and restart-durable atomic
 /// fsynced POSIX file persistence with exclusive `flock(2)` (`open_file` on native targets).
 /// All fields are `priv` and fault injection is package-private (`RB-22`).
-pub struct DurableJournalStore {
-  priv lineage_id : @ct.Digest32
-  priv file_path : String?
-  priv mut lock_fd : Int32
-  priv mut closed : Bool
-  priv mut high_water_seq : Int64
-  priv mut prev_checksum : @ct.Digest32
-  priv mut last_checksum : @ct.Digest32
-  priv mut chain_digest : @ct.Digest32
-  priv mut latest_frame : FramedJournalRecord?
-  priv mut latest_snapshot : JournalSnapshot?
-  priv mut persist_count : Int32
-  priv persist_hook : ((Bytes, Int64) -> Unit raise SessionError)?
+struct DurableJournalStore {
+  lineage_id : @ct.Digest32
+  file_path : String?
+  mut lock_fd : Int32
+  mut closed : Bool
+  mut high_water_seq : Int64
+  mut prev_checksum : @ct.Digest32
+  mut last_checksum : @ct.Digest32
+  mut chain_digest : @ct.Digest32
+  mut latest_frame : FramedJournalRecord?
+  mut latest_snapshot : JournalSnapshot?
+  mut persist_count : Int32
+  persist_hook : ((Bytes, Int64) -> Unit raise SessionError)?
 }
 
 ///|

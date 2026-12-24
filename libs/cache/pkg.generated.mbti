@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_cache"
 
 import {
@@ -79,9 +79,7 @@ pub(all) struct CacheKeyInput {
 
 type CachedEntry
 
-pub struct EvidenceCache {
-  // private fields
-}
+type EvidenceCache
 pub fn EvidenceCache::audit_log(Self) -> Array[CacheAuditEvent]
 pub fn EvidenceCache::cached_count(Self) -> Int32
 pub fn EvidenceCache::drift_count(Self) -> Int32
@@ -122,9 +120,7 @@ pub(all) enum StoreOutcome {
   RecordedAuditOnlyQuarantined(cache_key~ : String, obligation~ : String)
 }
 
-pub struct TrustedWriterRegistry {
-  // private fields
-}
+type TrustedWriterRegistry
 pub fn TrustedWriterRegistry::count(Self) -> Int32
 pub fn TrustedWriterRegistry::is_trusted(Self, String) -> Bool
 pub fn TrustedWriterRegistry::new() -> Self

@@ -46,14 +46,14 @@ pub(all) struct ValidationBundle {
 /// - Immutable schema-validated `moonbit-evidence/1` recording in an append-only ledger
 /// - DSSE in-toto/SLSA provenance attestation signing with supervisor-provisioned key
 /// - OASIS SARIF v2.1.0 diagnostic export
-pub struct ValidationWorker {
-  priv worker_id : String
-  priv writer_secret : Bytes
-  priv attestation_keyid : String
-  priv attestation_key : Bytes
-  priv moon_home : String
-  priv cache : @cache.EvidenceCache
-  priv ledger : @ev.EvidenceLedger
+struct ValidationWorker {
+  worker_id : String
+  writer_secret : Bytes
+  attestation_keyid : String
+  attestation_key : Bytes
+  moon_home : String
+  cache : @cache.EvidenceCache
+  ledger : @ev.EvidenceLedger
 }
 
 ///|

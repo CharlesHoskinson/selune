@@ -698,11 +698,11 @@ pub fn[T, C : NetClock] execute_http_request(
 /// Live browser HTTP port backed by `fetch` + `AbortController` + `ReadableStream`
 /// (and policy-gated `XMLHttpRequest` for opt-in upload progress) on `js`,
 /// and deterministic `UnsupportedTarget` with zero egress on `native` and headless `wasm-gc`.
-pub struct BrowserHttpPort {
-  priv policy : OriginPolicy
-  priv clock : BrowserNetClock
-  priv jitter : SeededJitter
-  priv mut next_request_id : Int
+struct BrowserHttpPort {
+  policy : OriginPolicy
+  clock : BrowserNetClock
+  jitter : SeededJitter
+  mut next_request_id : Int
 }
 
 ///|

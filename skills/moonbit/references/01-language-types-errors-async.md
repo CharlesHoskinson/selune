@@ -1,14 +1,14 @@
-# MoonBit 1.0 RC1 Language, Type System, Errors, Stdlib, and Async
+# MoonBit 1.0 RC3 Language, Type System, Errors, Stdlib, and Async
 
-Authoritative reference for MoonBit 1.0 RC2 (`moonc v1.0.0-rc2+ca74ebe6d`) syntax, type modeling, traits, checked errors, stdlib idioms, and async rules.
+Authoritative reference for MoonBit 1.0 RC3 (`moonc v1.0.0-rc3+59b6157b9`) syntax, type modeling, traits, checked errors, stdlib idioms, and async rules.
 
 ---
 
-## 1. Pre-1.0 to 1.0 RC1 Syntax and Migration Table
+## 1. Pre-1.0 to 1.0 RC3 Syntax and Migration Table
 
-Always emit the canonical 1.0 RC1 form. Entries below distinguish forms that are removed or rejected from forms that are deprecated or still supported.
+Always emit the canonical 1.0 RC3 form. Entries below distinguish forms that are removed or rejected from forms that are deprecated or still supported.
 
-| Legacy / Alternative Form | MoonBit 1.0 RC1 Preferred Form | Live Compiler Status (`v1.0.0-rc1`) |
+| Legacy / Alternative Form | MoonBit 1.0 RC3 Preferred Form | Live Compiler Status (`v1.0.0-rc3`) |
 |---|---|---|
 | `type UserId Int` | `struct UserId(Int32)` (access via `.0`) | Removed (`E3002`); tuple structs replace newtypes |
 | `typealias Array[X] as Vec[X]` | `type Vec[X] = Array[X]` or `pub using @p { type T }` | Removed; use `type` aliases or `using` |
@@ -33,6 +33,8 @@ Always emit the canonical 1.0 RC1 form. Entries below distinguish forms that are
 | `f(a, _, b)` / `let g = Some` | `x => f(a, x, b)` / `x => Some(x)` | Arrow lambdas replace placeholder sugar |
 | Mutual local `fn f() { g() }; fn g() { f() }` | `letrec f = () => g() and g = () => f()` | Explicit `letrec ... and ...` |
 | `fn(x) { might_raise(x) }` | `x => might_raise(x)` or `fn(x) raise { ... }` | Deprecated (`W0027` warning on anonymous `fn` effect inference) |
+| `pub struct S { priv f : T }` (all fields `priv`) | `struct S { f : T }` (plain abstract `struct`) | Warning `W0102` (`pub_struct_all_private`, error under `--deny-warn`) |
+| `pub extend T with Compare::{op_lt, op_le, op_ge, op_gt}` | `pub extend T with Compare::{lt, le, ge, gt}` | Deprecated comparison method names (error under `--deny-warn`) |
 
 ---
 
@@ -40,9 +42,10 @@ Always emit the canonical 1.0 RC1 form. Entries below distinguish forms that are
 
 - **Top-level block separators:** Separate every top-level declaration (`fn`, `struct`, `enum`, `trait`, `impl`, `let`, `const`, `test`) with `///|`. Place doc comments (`///`) immediately after `///|`.
 - **Keyword and reserved-name status:** Identifier `readonly` is rejected as a keyword parse error (`E3002`). Identifier `sealed` emits reserved-keyword warning `W0035` (which fails `--deny-warn`). Avoid both as identifiers.
-- **Visibility tiers:**
-  - Modifier `priv` (or omitted): package-private.
-  - Modifier `pub` on `struct`/`enum`: **abstract** externally (callers see the type name and methods, not fields or constructors; default choice for invariants).
+- **Visibility tiers (4-level type visibility in RC3):**
+  - Modifier `priv`: strictly package-private (invisible outside the package).
+  - Omitted modifier on `struct`/`enum`/`trait`: **abstract** externally (other packages can name the type and call `pub fn` methods, while fields and constructors stay hidden; default choice for opaque handles and invariants).
+  - Modifier `pub` on `struct`/`enum`: **read-only** externally (use when callers should read at least one field; marking every field `priv` inside `pub struct` emits `W0102` `pub_struct_all_private`).
   - Modifier `pub` on `trait`: **sealed** externally (downstream packages can call methods but cannot write `impl`).
   - Modifier `pub(all)` on `struct`/`enum`: full external read and construction (for pure DTOs and pattern-matched domain enums).
   - Modifier `pub(open)` on `trait`: external packages may implement the trait (respecting orphan coherence rules).
@@ -105,7 +108,7 @@ pub extend Verdict with Digestable::{digest_bytes}
 
 ## 5. Standard Library (`core` and `x`) Idioms and Traps
 
-| Area | Canonical 1.0 RC1 Pattern | Trap to Avoid |
+| Area | Canonical 1.0 RC3 Pattern | Trap to Avoid |
 |---|---|---|
 | **String encoding** | `@utf8.encode(s)` (`moonbitlang/core/encoding/utf8`) before SHA-256 or UTF-8 wire output | Hashing raw UTF-16 `String` bytes disagrees with `sha256sum` / OpenSSL |
 | **Canonical ordering** | Compare the protocol's specified encoding: UTF-16 code-unit comparator for canonical JSON schemes (RFC 8785 / JCS), or explicit `@utf8.encode` byte comparator for UTF-8 formats; test with a vector containing `U+E000` (`"\u{E000}"`) and `U+10000` (`"\u{10000}"`) | `String::compare` is **shortlex** (length-first), and UTF-8 vs. UTF-16 diverge on `U+E000` vs. `U+10000` |

@@ -7,15 +7,17 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
-      release = "v1.0.0-rc1+3c0520448+ccd306a";
-      baseUrl = "https://github.com/moonbit-community/moonbit-overlay/releases/download/v1.0.0-rc1%2B3c0520448%2Bccd306a";
+      lock = (builtins.fromTOML (builtins.readFile ../../toolchain.lock)).moonbit;
+      release = lock.toolchain;
+      versionPath = builtins.replaceStrings [ "+" ] [ "%2B" ] release;
+      baseUrl = "https://cli.moonbitlang.com";
       toolchainTar = pkgs.fetchurl {
-        url = "${baseUrl}/moonbit-linux-x86_64.tar.gz";
-        hash = "sha256-ETUnqQN/4S5GPmrB52mBFr9wNzAkMJYyjkrH4ndDB8A=";
+        url = "${baseUrl}/binaries/${versionPath}/moonbit-linux-x86_64.tar.gz";
+        sha256 = lock.archive_sha256_linux_x86_64;
       };
       coreTar = pkgs.fetchurl {
-        url = "${baseUrl}/moonbit-core.tar.gz";
-        hash = "sha256-o/fYLxGV4orZqte5uLTLykkMv4FGswajduo766QXN1E=";
+        url = "${baseUrl}/cores/core-${versionPath}.tar.gz";
+        sha256 = lock.core_archive_sha256;
       };
       moonbit = pkgs.stdenv.mkDerivation {
         pname = "moonbit-toolchains";

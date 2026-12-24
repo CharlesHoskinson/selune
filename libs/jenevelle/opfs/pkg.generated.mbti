@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/opfs"
 
 import {
@@ -79,9 +79,7 @@ pub fn region_of(Int32, Int32) -> RegionCoord
 // Errors
 
 // Types and methods
-pub struct BrowserOpfsPort {
-  // private fields
-}
+type BrowserOpfsPort
 pub fn BrowserOpfsPort::app_namespace(Self) -> String
 pub fn BrowserOpfsPort::attach_v3_bridge(Self, Int32) -> Unit
 pub fn BrowserOpfsPort::bootstrap(Self, Int32) -> Unit
@@ -105,9 +103,7 @@ pub(all) struct ChunkCoord {
   cz : Int32
 }
 
-pub struct ChunkEditController {
-  // private fields
-}
+type ChunkEditController
 pub fn ChunkEditController::active_non_conflicted_pending_count(Self) -> Int32
 pub fn ChunkEditController::all_conflicts(Self) -> Array[ConflictSnapshot]
 pub fn ChunkEditController::authority(Self) -> StorageAuthority
@@ -218,9 +214,7 @@ pub(all) struct LockTickReport {
   granted_waiters : Array[(String, UInt64)]
 }
 
-pub struct MockOpfsCluster {
-  // private fields
-}
+type MockOpfsCluster
 pub fn MockOpfsCluster::abort_count(Self) -> Int32
 pub fn MockOpfsCluster::active_paused_write_count(Self) -> Int32
 pub fn MockOpfsCluster::advance_time(Self, Int64) -> Unit

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_mars/src/checker"
 
 import {
@@ -1698,9 +1698,7 @@ pub fn Q07JasminLanguageAdapter::from_ffi_contracts_json(String) -> Result[Self,
 pub fn Q07JasminLanguageAdapter::new() -> Self
 pub impl Q07LanguageAdapter for Q07JasminLanguageAdapter
 
-pub struct Q07LanguageAdapterRegistry {
-  // private fields
-}
+type Q07LanguageAdapterRegistry
 pub fn Q07LanguageAdapterRegistry::check_definition_translation(Self, String, Q07ContractRowIR, Q07ProjectedProverGoal) -> Result[Q07TranslationCheckResult, Q07ContractIrError]
 pub fn Q07LanguageAdapterRegistry::emit_contract_row_ir(Self, String, Q07ContractRowIR) -> Result[String, Q07ContractIrError]
 pub fn Q07LanguageAdapterRegistry::has_adapter(Self, String) -> Bool

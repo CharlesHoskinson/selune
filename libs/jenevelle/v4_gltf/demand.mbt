@@ -6,14 +6,14 @@
 
 ///|
 /// Stateful demand controller for a Jenevelle v4 route (`SWB4-045`).
-pub struct V4AssetDemandController {
-  priv mut route : V4RouteManifest
-  priv mut selected_revision : Int
-  priv mut selected_clip_id : String
-  priv scheduled_resources : Array[V4ResourceKind]
-  priv deferred_resources : Array[V4ResourceKind]
-  priv network_log : Array[V4NetworkRequest]
-  priv mut next_seq : Int
+struct V4AssetDemandController {
+  mut route : V4RouteManifest
+  mut selected_revision : Int
+  mut selected_clip_id : String
+  scheduled_resources : Array[V4ResourceKind]
+  deferred_resources : Array[V4ResourceKind]
+  network_log : Array[V4NetworkRequest]
+  mut next_seq : Int
 }
 
 ///|

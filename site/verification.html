@@ -145,7 +145,7 @@ quint verify spec/cell_lifecycle.qnt --backend veil --proofs spec/cell_lifecycle
 
       <section id="moon-prove">
         <h2>Native <code>moon prove</code> — 10 / 10 Live Goals (Why3 1.7.2 + Z3 5.3.3 / CVC5 1.4.2)</h2>
-        <p>Pure algorithmic kernels enable <code>proof_enabled = true</code> in <code>moon.pkg</code> and discharge arithmetic and state invariants via MoonBit 1.0 RC1's bundled Why3 backend and host SMT solvers:</p>
+        <p>Pure algorithmic kernels enable <code>proof_enabled = true</code> in <code>moon.pkg</code> and discharge arithmetic and state invariants via MoonBit 1.0 RC3's bundled Why3 backend and host SMT solvers:</p>
         <ul>
           <li><strong>Queue kernel (<code>libs/queue/proofs/kernel.mbt</code>)</strong>: <strong>4/4</strong> formal obligations proved under both mathematical and machine-integer preludes, called directly on production paths where preconditions hold.</li>
           <li><strong>Ledgerflow accounting kernel (<code>beta-app/ledgerflow/packages/ledger/kernel/</code>)</strong>: <strong>6/6</strong> formal obligations (conservation-of-value and checked <code>Int64</code> overflow-free balance updates) proved under BOTH default AND <code>prelude_proof_machine_int</code> with <strong>0 timeouts</strong>.</li>
@@ -286,7 +286,7 @@ python3 -c 'import json; d=json.load(open("requirements.json")); print(len(d["re
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC3 Agentic Programming Platform · Apache-2.0 License</p>
       <div class="footer-links">
         <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
         <a href="index.html">Overview</a>

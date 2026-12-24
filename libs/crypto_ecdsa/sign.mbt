@@ -61,9 +61,9 @@ pub const VAULT_REQUIRED_POLICY_FLAGS : UInt = 0x1EU
 /// packages cannot pass raw `UInt64` handles or swap handles across curves.
 /// Never constructed on managed targets (`js`, `wasm`, `wasm-gc`), which fail closed.
 #warnings("-struct_never_constructed")
-pub struct VaultHandleSecp256k1 {
-  priv raw_token : UInt64
-  priv generation : UInt64
+struct VaultHandleSecp256k1 {
+  raw_token : UInt64
+  generation : UInt64
 }
 
 ///|
@@ -78,9 +78,9 @@ pub fn VaultHandleSecp256k1::generation(self : VaultHandleSecp256k1) -> UInt64 {
 /// Deliberately omits `Debug`, `Show`, `Eq`, and raw token getters.
 /// Never constructed on managed targets (`js`, `wasm`, `wasm-gc`), which fail closed.
 #warnings("-struct_never_constructed")
-pub struct VaultHandleP256 {
-  priv raw_token : UInt64
-  priv generation : UInt64
+struct VaultHandleP256 {
+  raw_token : UInt64
+  generation : UInt64
 }
 
 ///|
@@ -165,34 +165,34 @@ priv enum VaultSignAttemptOutcome {
 /// verifies live C11 `mbcrypto` policy flags (`GUARD_PAGES | DONTFORK | DONTDUMP | MLOCK = 0x1EU`),
 /// while on managed targets (`wasm`, `wasm-gc`, `js`) it unconditionally fails closed.
 #warnings("-struct_never_constructed")
-pub struct GuardedSecretVault {
-  priv policy_flags : () -> UInt
-  priv alloc_secret : (@vocab.EcdsaCurve, Bytes) -> Result[
+struct GuardedSecretVault {
+  policy_flags : () -> UInt
+  alloc_secret : (@vocab.EcdsaCurve, Bytes) -> Result[
     VaultSlotHandle,
     @crypto_types.ProtocolErrorCode,
   ]
-  priv alloc_secret_wipeable : (@vocab.EcdsaCurve, FixedArray[Byte]) -> Result[
+  alloc_secret_wipeable : (@vocab.EcdsaCurve, FixedArray[Byte]) -> Result[
     VaultSlotHandle,
     @crypto_types.ProtocolErrorCode,
   ]
-  priv wipe_byte_array : (FixedArray[Byte]) -> Unit
-  priv free_secret : (VaultSlotHandle) -> Result[
+  wipe_byte_array : (FixedArray[Byte]) -> Unit
+  free_secret : (VaultSlotHandle) -> Result[
     Unit,
     @crypto_types.ProtocolErrorCode,
   ]
-  priv is_live : (VaultSlotHandle) -> Bool
-  priv derive_pub_and_fp : (@vocab.EcdsaCurve, VaultSlotHandle) -> Result[
+  is_live : (VaultSlotHandle) -> Bool
+  derive_pub_and_fp : (@vocab.EcdsaCurve, VaultSlotHandle) -> Result[
     (Bytes, Bytes),
     @crypto_types.ProtocolErrorCode,
   ]
-  priv sign_attempt_rfc6979_ct : ((
+  sign_attempt_rfc6979_ct : ((
     @vocab.EcdsaCurve,
     VaultSlotHandle,
     Bytes,
     UInt,
     Bool,
   ) -> Result[VaultSignAttemptOutcome, @crypto_types.ProtocolErrorCode])?
-  priv sign_schnorr_bip340_ct : ((
+  sign_schnorr_bip340_ct : ((
     VaultSlotHandle,
     Bytes,
     Bytes,
@@ -607,9 +607,9 @@ pub fn EcdsaKeyImportPolicy::with_prehashed() -> EcdsaKeyImportPolicy {
 /// Distinct custody authority token required to mint a `PrehashedSignCap` (`CR-07`).
 /// Cannot be constructed externally; minted ONLY by opt-in signer initialization.
 #derive(Debug)
-pub struct PrehashAuthority {
-  priv authority_id : String
-  priv signer_lineage_id : String
+struct PrehashAuthority {
+  authority_id : String
+  signer_lineage_id : String
 }
 
 ///|
@@ -625,15 +625,15 @@ pub fn PrehashAuthority::authority_id(self : PrehashAuthority) -> String {
 /// Enforces single-use consumption via `priv consumed : Ref[Bool]` matching `OneUse` in
 /// `protocol_vocab/ecdsa_pipeline.mbt`; reusing a spent capability fails closed with `ForbiddenCapability`.
 #derive(Debug)
-pub struct PrehashedSignCap {
-  priv curve : @vocab.EcdsaCurve
-  priv key_id : String
-  priv key_epoch : Int64
-  priv reason : String
-  priv bound_physical_key_id : String
-  priv bound_physical_key_hex : String
-  priv signer_lineage_id : String
-  priv consumed : Ref[Bool]
+struct PrehashedSignCap {
+  curve : @vocab.EcdsaCurve
+  key_id : String
+  key_epoch : Int64
+  reason : String
+  bound_physical_key_id : String
+  bound_physical_key_hex : String
+  signer_lineage_id : String
+  consumed : Ref[Bool]
 }
 
 ///|
@@ -644,14 +644,14 @@ pub fn PrehashedSignCap::is_consumed(self : PrehashedSignCap) -> Bool {
 ///|
 /// Single-shot stage witness: durable pre-derivation reservation committed (`D9`).
 /// Private constructor + one-shot `consumed : Ref[Bool]` prevent skipping or replaying stages.
-pub struct ReservedStage {
-  priv key_id : String
-  priv curve : @vocab.EcdsaCurve
-  priv profile_id : String
-  priv req_id : String
-  priv rkey_str : String
-  priv nonce_hex : String
-  priv consumed : Ref[Bool]
+struct ReservedStage {
+  key_id : String
+  curve : @vocab.EcdsaCurve
+  profile_id : String
+  req_id : String
+  rkey_str : String
+  nonce_hex : String
+  consumed : Ref[Bool]
 }
 
 ///|
@@ -681,19 +681,19 @@ fn ReservedStage::mint(
 
 ///|
 /// Single-shot stage witness: candidate `(r, s)` signed in guarded arena, not yet self-verified (`D9`).
-pub struct SignedUnverifiedStage {
-  priv key_id : String
-  priv curve : @vocab.EcdsaCurve
-  priv profile_id : String
-  priv r_bytes : Bytes
-  priv s_bytes : Bytes
-  priv retry_idx_used : Int
-  priv was_high_s : Bool
-  priv low_s_policy : LowSPolicy
-  priv req_id : String
-  priv rkey_str : String
-  priv nonce_hex : String
-  priv consumed : Ref[Bool]
+struct SignedUnverifiedStage {
+  key_id : String
+  curve : @vocab.EcdsaCurve
+  profile_id : String
+  r_bytes : Bytes
+  s_bytes : Bytes
+  retry_idx_used : Int
+  was_high_s : Bool
+  low_s_policy : LowSPolicy
+  req_id : String
+  rkey_str : String
+  nonce_hex : String
+  consumed : Ref[Bool]
 }
 
 ///|
@@ -732,19 +732,19 @@ fn ReservedStage::advance_to_signed(
 
 ///|
 /// Single-shot stage witness: candidate `(r, s)` passed mandatory stored-`Q` self-verification (`D9`).
-pub struct VerifiedStage {
-  priv key_id : String
-  priv curve : @vocab.EcdsaCurve
-  priv profile_id : String
-  priv r_bytes : Bytes
-  priv s_bytes : Bytes
-  priv retry_idx_used : Int
-  priv was_high_s : Bool
-  priv low_s_policy : LowSPolicy
-  priv req_id : String
-  priv rkey_str : String
-  priv nonce_hex : String
-  priv consumed : Ref[Bool]
+struct VerifiedStage {
+  key_id : String
+  curve : @vocab.EcdsaCurve
+  profile_id : String
+  r_bytes : Bytes
+  s_bytes : Bytes
+  retry_idx_used : Int
+  was_high_s : Bool
+  low_s_policy : LowSPolicy
+  req_id : String
+  rkey_str : String
+  nonce_hex : String
+  consumed : Ref[Bool]
 }
 
 ///|
@@ -778,18 +778,18 @@ fn SignedUnverifiedStage::advance_to_verified(
 
 ///|
 /// Single-shot stage witness: durable `Resolved` journal entry committed before release (`D9`).
-pub struct RecordedStage {
-  priv curve : @vocab.EcdsaCurve
-  priv profile_id : String
-  priv r_bytes : Bytes
-  priv s_bytes : Bytes
-  priv p1363_bytes : Bytes
-  priv der_bytes : Bytes
-  priv retry_idx_used : Int
-  priv was_high_s : Bool
-  priv low_s_policy : LowSPolicy
-  priv rkey_str : String
-  priv consumed : Ref[Bool]
+struct RecordedStage {
+  curve : @vocab.EcdsaCurve
+  profile_id : String
+  r_bytes : Bytes
+  s_bytes : Bytes
+  p1363_bytes : Bytes
+  der_bytes : Bytes
+  retry_idx_used : Int
+  was_high_s : Bool
+  low_s_policy : LowSPolicy
+  rkey_str : String
+  consumed : Ref[Bool]
 }
 
 ///|
@@ -826,13 +826,13 @@ fn VerifiedStage::advance_to_recorded(
 /// Opaque single-curve ECDSA key handle (`ECDSA-015`, `CRYPTO-Q3`).
 /// Never exposes private key bytes.
 #derive(Eq, Debug)
-pub struct EcdsaKeyHandle {
-  priv key_id : String
-  priv physical_key_id : String
-  priv label_hex : String
-  priv physical_key_hex : String
-  priv key_epoch : Int64
-  priv curve : @vocab.EcdsaCurve
+struct EcdsaKeyHandle {
+  key_id : String
+  physical_key_id : String
+  label_hex : String
+  physical_key_hex : String
+  key_epoch : Int64
+  curve : @vocab.EcdsaCurve
 }
 
 ///|
@@ -1045,29 +1045,29 @@ const DEFAULT_MAX_RETAINED_SETTLED_RESERVATIONS : Int = 4096
 /// live reconciliation of failed commits (`07-06`), stored-`Q` `self_verify`,
 /// bounded terminal reservation cache pruning,
 /// and guarded-vault free + wipe on revocation and close.
-pub struct EcdsaCustodySigner {
-  priv target : @crypto_types.TargetArch
-  priv journal : @custody.CustodyJournal
-  priv sink : (&@custody.DurableJournalSink)?
-  priv file_sink : @custody.FileJournalSink?
-  priv vault : GuardedSecretVault?
-  priv persisted_keys : Map[String, PersistedKeyMetaState]
-  priv persisted_materials : Map[String, PersistedMaterialState]
-  priv keys : Map[String, StoredKeyRecord]
-  priv aliases : Map[String, String]
-  priv reservations : Map[String, EcdsaReservationState]
-  priv reservation_aliases : Map[String, String]
-  priv req_id_by_nonce : Map[String, String]
-  priv settled_seq_by_nonce : Map[String, UInt64]
-  priv mut settled_order : Array[String]
-  priv mut max_retained_settled_reservations : Int?
-  priv failed_pending_requests : Map[String, FailedPendingCommitRecord]
-  priv mut fenced_ambiguous_commit : String?
-  priv mut fenced_wipe_failure : Bool
-  priv mut fenced_wipe_failure_reason : String?
-  priv mut last_flush_error : @custody.CustodyError?
-  priv mut next_req_seq : Int64
-  priv mut trace_sink : ((@vocab.SignStep) -> Unit)?
+struct EcdsaCustodySigner {
+  target : @crypto_types.TargetArch
+  journal : @custody.CustodyJournal
+  sink : (&@custody.DurableJournalSink)?
+  file_sink : @custody.FileJournalSink?
+  vault : GuardedSecretVault?
+  persisted_keys : Map[String, PersistedKeyMetaState]
+  persisted_materials : Map[String, PersistedMaterialState]
+  keys : Map[String, StoredKeyRecord]
+  aliases : Map[String, String]
+  reservations : Map[String, EcdsaReservationState]
+  reservation_aliases : Map[String, String]
+  req_id_by_nonce : Map[String, String]
+  settled_seq_by_nonce : Map[String, UInt64]
+  mut settled_order : Array[String]
+  mut max_retained_settled_reservations : Int?
+  failed_pending_requests : Map[String, FailedPendingCommitRecord]
+  mut fenced_ambiguous_commit : String?
+  mut fenced_wipe_failure : Bool
+  mut fenced_wipe_failure_reason : String?
+  mut last_flush_error : @custody.CustodyError?
+  mut next_req_seq : Int64
+  mut trace_sink : ((@vocab.SignStep) -> Unit)?
 }
 
 ///|
@@ -5094,8 +5094,8 @@ pub fn EcdsaCustodySigner::sign_prehashed(
 /// Verify-only volatile handle exposing ZERO `sign_*` methods at compile time (`D9`).
 /// Attempting to invoke `sign_transcript` or `sign_prehashed` on a `VolatileVerifierSigner`
 /// is a compile-time error rather than a runtime `ForbiddenCapability`.
-pub struct VolatileVerifierSigner {
-  priv target : @crypto_types.TargetArch
+struct VolatileVerifierSigner {
+  target : @crypto_types.TargetArch
 }
 
 ///|
@@ -5431,8 +5431,8 @@ pub fn EcdsaCustodySigner::sign_schnorr_bip340(
 /// Durable-only ECDSA & BIP-340 Schnorr custody signer handle (`D9`, `V032-H-015`, `V032-H-020`):
 /// constructible EXCLUSIVELY with a persistent `DurableJournalSink` / POSIX `FileJournalSink` +
 /// strict `GuardedSecretVault`. Exposes symmetric `P-256` and `secp256k1` custody operations.
-pub struct DurableSigner {
-  priv inner : EcdsaCustodySigner
+struct DurableSigner {
+  inner : EcdsaCustodySigner
 }
 
 ///|

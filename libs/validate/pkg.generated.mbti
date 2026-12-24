@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_validate"
 
 import {
@@ -220,9 +220,7 @@ pub(all) struct ValidationRequest {
   solver_bins : Array[String]
 }
 
-pub struct ValidationWorker {
-  // private fields
-}
+type ValidationWorker
 pub fn ValidationWorker::new(worker_id~ : String, writer_secret~ : Bytes, attestation_keyid~ : String, attestation_key~ : Bytes, moon_home~ : String, cache~ : @agentic_cache.EvidenceCache, ledger~ : @agentic_evidence.EvidenceLedger) -> Self
 pub fn ValidationWorker::validate(Self, ValidationRequest, (Array[String], Int32) -> RawExecutionResult) -> Result[ValidationBundle, ValidationError]
 

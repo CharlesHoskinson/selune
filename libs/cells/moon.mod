@@ -5,5 +5,5 @@ preferred_target = "wasm"
 description = "Agent Worktree Cells: bare hub, detached locked cells, bwrap/cgroup isolation, CAS lease registry, object-store convergence, and single-collector GC"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
 }

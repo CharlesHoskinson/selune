@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/wasm_bridge/arena"
 
 import {
@@ -33,9 +33,7 @@ pub(all) enum ArenaError {
   AllocationFailed(Int32)
 }
 
-pub struct StagingArena {
-  // private fields
-}
+type StagingArena
 pub fn StagingArena::base_offset(Self) -> Int32
 pub fn StagingArena::begin_frame(Self) -> Result[Unit, ArenaError]
 pub fn StagingArena::capacity(Self) -> Int32

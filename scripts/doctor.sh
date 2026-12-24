@@ -247,7 +247,7 @@ record_check() {
 }
 
 # ============================================================================
-# Probe Tier 0 — 2-Minute Core (MoonBit 1.0 RC2 — Zero Python)
+# Probe Tier 0 — 2-Minute Core (MoonBit 1.0 RC3 — Zero Python)
 # ============================================================================
 PIN_MOON="$(read_lock_val moonbit moon)"
 PIN_MOONC="$(read_lock_val moonbit moonc)"
@@ -296,7 +296,7 @@ else
     "MoonBit compiler not found"
 fi
 
-# Zero-Python platform: Selûne runs 100% pure MoonBit 1.0 RC2 (zero Python files or hooks).
+# Zero-Python platform: Selûne runs 100% pure MoonBit 1.0 RC3 (zero Python files or hooks).
 
 # ============================================================================
 # Probe Tier 1 — Local Agent Workflow (Git >= 2.51, Node >= 22, bwrap, sqlite3, clang)

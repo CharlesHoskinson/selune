@@ -1,10 +1,11 @@
-# MoonBit 1.0 RC2 Toolchain Facts (Empirically Verified)
+# MoonBit 1.0 RC3 Toolchain Facts (Empirically Verified)
 
-Verified: 2026-11-29 on `Linux aarch64` (`linux-aarch64`)
+Verified: 2026-12-23 on `Linux x86_64` (`linux-x86_64`, with `linux-aarch64` binary verification under emulation)
 Lock file: [`toolchain.lock`](../toolchain.lock)
-Canonical `ToolchainDigest`: `tc:sha256:5942a84206b71eaf4f9a15f7e7ff75298a04a16763437daae491d079696feff4` (SHA-256 of the raw lock bytes)
-Q05 lock-set digest printed by `doctor` and `lock-digest`: `tc:sha256:fc6fd835a53d1880d21666063ac8a402d8fa895de262f15f929ac18b2f2b1343` (also covers the lock filename)
-*(Digest before the v1.1.0 pins: `tc:sha256:317cbbb43e5d34ff9a3a35728850e40c24af27d70f6a39c184926ec4921bac47`. Previous digest before the 2026-12-11 R1 lock completion: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`. Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
+
+The SHA-256 digest of the exact `toolchain.lock` bytes is `tc:sha256:75ce6f263e26ccd0a847ed05d17f7ebb26981b8f8013a9399aa63a9f5d6bebe2`.
+The Q05 lock-set digest from `lock-digest --lock toolchain.lock` is `tc:sha256:c1941851ac62145211c33f9aabd85120fb439e4502987ab7f0bdf1f90da32ce8`.
+The two digests use different inputs. The Q05 resolver includes the relative lock path and length prefixes.
 
 ---
 
@@ -13,16 +14,16 @@ Q05 lock-set digest printed by `doctor` and `lock-digest`: `tc:sha256:fc6fd835a5
 Always export PATH so MoonBit, SMT solvers, Lean, and the pinned Node/Quint versions take precedence over system defaults (note: on hosts where `/usr/bin/node` differs from mise's Node `26.13.1`, ensure mise's Node bin directory precedes `/usr/bin`):
 
 ```bash
-export PATH="$HOME/.moon/bin:$HOME/.local/bin:$HOME/.elan/bin:$PATH"
+export PATH="${MOON_HOME:-$HOME/.moon}/bin:$HOME/.local/bin:$HOME/.elan/bin:$PATH"
 export LC_ALL=C TZ=UTC
 ```
 
 Measured `moon version --all`:
-- `moon`: `0.1.20261207 (454d7df 2026-12-07)` (`~/.moon/bin/moon`)
-- `moonc`: `v1.0.0-rc2+ca74ebe6d (2026-12-04)` (`~/.moon/bin/moonc`)
-- `moonrun`: `0.1.20261207 (454d7df 2026-12-07)` (`~/.moon/bin/moonrun`)
-- `moonbitlang/core`: `1.0.0-rc2+ca74ebe6d` (`~/.moon/lib/core/moon.mod`)
-- `moonbitlang/x`: `0.5.9` (registry SHA-256 checksum `410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86`, cached in `~/.moon/registry/cache`)
+- `moon`: `0.1.20261218 (6ec65ea 2026-12-18)` (`${MOON_HOME:-$HOME/.moon}/bin/moon`)
+- `moonc`: `v1.0.0-rc3+59b6157b9 (2026-12-22)` (`${MOON_HOME:-$HOME/.moon}/bin/moonc`)
+- `moonrun`: `0.1.20261218 (6ec65ea 2026-12-18)` (`${MOON_HOME:-$HOME/.moon}/bin/moonrun`)
+- `moonbitlang/core`: `1.0.0-rc3+59b6157b9` (`${MOON_HOME:-$HOME/.moon}/lib/core/moon.mod`)
+- `moonbitlang/x` uses version `0.5.10`. The registry archive has SHA-256 `c587149c3724b97f059dbeabd711adf6c829d7a90ad7306d3f41946c0d6550ac`. The checked-in sources include the RC3 compatibility changes described below.
 - Bundled binaries in `~/.moon/bin/`: `moon`, `moonc`, `moonc-prove`, `moon-ide`, `moon-lsp`, `mooninfo`, `moonfmt`, `moondoc`, `moonrun`, `moonx` (symlink -> `moon`), `mooncake`, `moon-wasm-opt`, `moon-cram`.
 
 Pinned verification tools (`[verification]` in `toolchain.lock`):
@@ -44,7 +45,7 @@ Pinned host tools (`[platform]` in `toolchain.lock`):
 - `bwrap` (bubblewrap): `0.13.1`
 - `clang`: `23.1.3`
 - `node`: `26.13.1` (mise-managed; verify `node --version` matches before running JS/Quint/MCP checks because system `/usr/bin/node` may differ)
-- Zero Python required (pure MoonBit 1.0 RC1 stack)
+- Zero Python required (pure MoonBit 1.0 RC3 stack)
 
 Pinned assurance tools (added 2026-12-11, lane R1):
 - `cbmc`: `6.11.0` with per-arch binary SHA-256 in `toolchain.lock` (`[cbmc]`)
@@ -56,9 +57,17 @@ Pinned assurance tools (added 2026-12-11, lane R1):
 
 ---
 
-## 2. CRITICAL: MoonBit 1.0 RC1 Manifest Syntax (`moon.mod`, `moon.pkg`, `moon.work`)
+## 2. MoonBit 1.0 RC3 manifests and offline builds
 
-**BREAKING CHANGE vs older MoonBit docs**: `moon.mod.json` and `moon.pkg.json` are **NO LONGER ACCEPTED** by ordinary `moon` commands in MoonBit 1.0 RC1. Every module MUST use the new DSL files **`moon.mod`** and **`moon.pkg`**.
+Use `scripts/check-moon-workspaces.sh` from the checkout to check every tracked module. It reads the module list from Git, compares both library adapters with the lock and runs each check with `--frozen --deny-warn --no-mbti`. An empty registry is sufficient. To regenerate a package interface deliberately, run `moon info --frozen` from its module.
+
+Workspaces that depend on `moonbitlang/x` include the checked-in `vendor/moonbitlang_x` member. Start an update with the registry archive identified by `x_checksum`. The RC3 compatibility changes replace deprecated `Compare::op_*` methods with the corresponding comparison methods, remove the package-wide suppression and update the generated interfaces. The archive checksum applies before these changes.
+
+For W0102, a plain `struct` with ordinary fields exposes an opaque type to clients. Keep the constructors and field access inside the package. The emitted interface should say `type Name`. The cache preserves the previously exported `CachedEntry` name with a local `missing_priv` exception because its public methods do not mention that type.
+
+Before pinning a Linux MARS build, run `./bin/selune mars verify-ears-vectors libs/identity/corpus/ears_digest_vectors.json`. Check the emitted executable digest independently with `sha256sum`. Update the `mars1` and `reader_conformance.mars1` sections together only when all vectors pass against the exact published corpus.
+
+**BREAKING CHANGE vs older MoonBit docs**: `moon.mod.json` and `moon.pkg.json` are **NO LONGER ACCEPTED** by ordinary `moon` commands in MoonBit 1.0 RC3. Every module MUST use the new DSL files **`moon.mod`** and **`moon.pkg`**.
 
 ### 2.1 `moon.mod` Syntax
 
@@ -68,7 +77,7 @@ version = "0.1.0"
 preferred_target = "wasm" // or "native" or "js"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
   "hoskinson/agentic_toolchain@0.1.0",
 }
 ```
@@ -78,7 +87,7 @@ import {
 
 ### 2.2 Local Cross-Library Dependencies Without Build-Lock Contention (`moon.work`)
 
-In MoonBit 1.0 RC1, local path dependencies are resolved via **`moon.work`**. To allow all 10 swarm workers to run `moon check` and `moon test` concurrently with ZERO `_build` lock contention:
+In MoonBit 1.0 RC3, local path dependencies are resolved via **`moon.work`**. To allow all 10 swarm workers to run `moon check` and `moon test` concurrently with ZERO `_build` lock contention:
 
 1. **Do NOT create a shared `moon.work` in the repo root** while multiple workers build concurrently (otherwise `moon` builds into a shared root `_build`).
 2. **Each consuming module `libs/<name>/` that depends on sibling modules puts its OWN `libs/<name>/moon.work`**:
@@ -142,7 +151,7 @@ import {
 
 Conditional imports use `#cfg(target = "native")` above an `import { ... }` block.
 
-### 2.4 Key MoonBit 1.0 RC1 Language & Style Facts
+### 2.4 Key MoonBit 1.0 RC3 Language & Style Facts
 
 - Separate top-level declarations with `///|`.
 - Trait declarations require `fn` inside traits, and implementations use `pub impl Trait for Type with fn method(...)`.
@@ -156,11 +165,13 @@ Conditional imports use `#cfg(target = "native")` above an `import { ... }` bloc
 - On `StringView`, use `.trim()` (not `.trim_space()`) and `.to_owned()` (not `.to_string()`).
 - Match `Json` constructors directly (`String(s)`, `Number(n, ..)`, `Object(o)`, `Array(a)`, `True`, `False`, `Null`); `.as_*()` helpers are deprecated.
 - Blackbox tests (`*_test.mbt`) must qualify symbols from the module under test as `@<pkg_name>.symbol` (warning 0025).
+- In RC3, marking every field of a `pub struct` as `priv` triggers warning `W0102` (`pub_struct_all_private`, promoted to error under `--deny-warn`). Declare opaque types as plain `struct S { field : T }` (abstract externally) without `pub` or field `priv`.
+- In RC3, `is-main` in `moon.pkg` fails under `--deny-warn` (use `pkgtype(kind: "executable")`), pointer-type FFI parameters require `#borrow` or `#owned` (`W0055`), and `Compare` trait extensions use `{lt, le, ge, gt}` rather than deprecated `op_lt`/`op_le`/`op_ge`/`op_gt`.
 - Standalone automation scripts use `.mbtx` run via `moonx script.mbtx [args...]` with optional `----` import header.
 
 ---
 
-## 3. Verified Hashing & Crypto API (`moonbitlang/x@0.5.9` + UTF-8)
+## 3. Verified Hashing & Crypto API (`moonbitlang/x@0.5.10` + UTF-8)
 
 **CRITICAL UTF-8 RULE**: MoonBit `String` is UTF-16 internally. Always encode strings to UTF-8 via `moonbitlang/core/encoding/utf8` before hashing so SHA-256 digests match standard UTF-8 tools (`sha256sum`, Python `hashlib`, OpenSSL).
 
@@ -181,7 +192,7 @@ pub fn hmac_sha256_hex(key : Bytes, msg : Bytes) -> String {
 }
 ```
 
-Verified `moonbitlang/x/crypto` signatures (version `0.5.9`):
+Verified `moonbitlang/x/crypto` signatures (version `0.5.10`):
 - `pub fn[Data : ByteSource] sha256(Data) -> FixedArray[Byte]` (`ByteSource` impls: `Bytes`, `BytesView`, `FixedArray[Byte]`)
 - `pub fn[D : ByteSource] bytes_to_hex_string(D) -> String` (lowercase hex)
 - `pub fn SHA256::new(...) -> SHA256`, `SHA256::update`, `SHA256::finalize` (streaming hasher; implements `CryptoHasher`)
@@ -193,7 +204,7 @@ Verified `moonbitlang/x/crypto` signatures (version `0.5.9`):
 
 ## 4. Verified CLI & `moon ide` Output Formats (Machine-Readable JSON Support!)
 
-Contrary to the pre-RC assumption in Architecture Sec 4/23, MoonBit 1.0 RC1 **ships `--json` / `--output-json`** on compiler diagnostics, test failures, and 5 of the 10 `moon ide` commands:
+Contrary to the pre-RC assumption in Architecture Sec 4/23, MoonBit 1.0 RC3 **ships `--json` / `--output-json`** on compiler diagnostics, test failures, and 5 of the 10 `moon ide` commands:
 
 | Command | JSON Flag | Observed Output Schema |
 |---|---|---|
@@ -220,8 +231,8 @@ All `moon ide` commands also accept `--no-check` (skip re-running `moon check`) 
 ## 5. Section 23 "Facts to Confirm" — Empirically Verified Answers
 
 1. **How `moon` locks package dependencies**:
-   - MoonBit 1.0 RC1 has **no separate lockfile** (`moon.lock` does not exist). `.mooncakes/.moon-lock` and `~/.moon/registry/.moon-lock` are 0-byte advisory download locks.
-   - Exact versions are pinned directly in `moon.mod` (`"moonbitlang/x@0.5.9"`). The registry index (`~/.moon/registry/index/user/<owner>/<mod>.index`) records a SHA-256 `checksum` for every version.
+   - MoonBit 1.0 RC3 has **no separate lockfile** (`moon.lock` does not exist). `.mooncakes/.moon-lock` and `~/.moon/registry/.moon-lock` are 0-byte advisory download locks.
+   - Exact versions are pinned directly in `moon.mod` (`"moonbitlang/x@0.5.10"`). The registry index (`~/.moon/registry/index/user/<owner>/<mod>.index`) records a SHA-256 `checksum` for every version.
    - Offline hermetic enforcement uses `--frozen` (`moon check --frozen`, `moon test --frozen`, `moon info --frozen`, `moon prove --frozen`) against populated `.mooncakes/`, combined with our repository `toolchain.lock` pinning dependency versions and SHA-256 checksums.
 
 2. **Restriction on combining `raise?` with `async` (diagnostic E4188)**:

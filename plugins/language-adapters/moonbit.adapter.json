@@ -3,7 +3,7 @@
   "schema": "selune-language-adapter/1",
   "adapter_id": "lang:moonbit",
   "language": "moonbit",
-  "display_name": "MoonBit 1.0 RC1 (First-Party Native Adapter)",
+  "display_name": "MoonBit 1.0 RC3 (First-Party Native Adapter)",
   "version": "1.0.0",
   "extensions": [
     ".mbt",

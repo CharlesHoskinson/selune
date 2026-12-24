@@ -744,10 +744,10 @@ fn eval_chunk_crypto_accel(
 /// Reusable zero-churn worker I/O session for `selune_mcw` (`R9`).
 /// Pre-allocates RX header, RX payload, and TX response scratch buffers once at
 /// worker startup and evaluates chunks via the pluggable opcode evaluator.
-pub struct WorkerIoSession {
-  priv rx_hdr : FixedArray[Byte]
-  priv mut rx_body : FixedArray[Byte]
-  priv mut tx_buf : FixedArray[Byte]
+struct WorkerIoSession {
+  rx_hdr : FixedArray[Byte]
+  mut rx_body : FixedArray[Byte]
+  mut tx_buf : FixedArray[Byte]
 }
 
 ///|
@@ -849,37 +849,37 @@ pub fn WorkerIoSession::serve_once(
 }
 
 ///|
-pub struct MtPool {
-  priv workers : Int
-  priv route : MtExecutionRoute
-  priv chunk_size : Int
-  priv mut auto_chunk : Bool
-  priv deadline_ms : Int
-  priv mut open : Bool
-  priv mut cancelled : Bool
-  priv mut quarantined : Bool
-  priv mut ownership_lost : Bool
-  priv mut ownership_lost_count : Int
-  priv mut epoch : UInt64
-  priv mut pgid : Int
-  priv mut last_reap_rc : Int
-  priv mut verify_ok_policy : WorkerOkVerifyPolicy
-  priv fds : FixedArray[Int]
-  priv pids : FixedArray[Int]
-  priv pidfds : FixedArray[Int]
-  priv in_flight : FixedArray[Bool]
-  priv inflight_start : FixedArray[Int]
-  priv inflight_count : FixedArray[Int]
-  priv tx_bufs : Array[FixedArray[Byte]]
-  priv tx_lens : FixedArray[Int]
-  priv tx_offs : FixedArray[Int]
-  priv rx_hdrs : Array[FixedArray[Byte]]
-  priv rx_hdr_offs : FixedArray[Int]
-  priv rx_parsed : Array[SfmtHeader?]
-  priv rx_bodies : Array[FixedArray[Byte]]
-  priv rx_body_offs : FixedArray[Int]
-  priv want_mask : FixedArray[Int]
-  priv revents : FixedArray[Int]
+struct MtPool {
+  workers : Int
+  route : MtExecutionRoute
+  chunk_size : Int
+  mut auto_chunk : Bool
+  deadline_ms : Int
+  mut open : Bool
+  mut cancelled : Bool
+  mut quarantined : Bool
+  mut ownership_lost : Bool
+  mut ownership_lost_count : Int
+  mut epoch : UInt64
+  mut pgid : Int
+  mut last_reap_rc : Int
+  mut verify_ok_policy : WorkerOkVerifyPolicy
+  fds : FixedArray[Int]
+  pids : FixedArray[Int]
+  pidfds : FixedArray[Int]
+  in_flight : FixedArray[Bool]
+  inflight_start : FixedArray[Int]
+  inflight_count : FixedArray[Int]
+  tx_bufs : Array[FixedArray[Byte]]
+  tx_lens : FixedArray[Int]
+  tx_offs : FixedArray[Int]
+  rx_hdrs : Array[FixedArray[Byte]]
+  rx_hdr_offs : FixedArray[Int]
+  rx_parsed : Array[SfmtHeader?]
+  rx_bodies : Array[FixedArray[Byte]]
+  rx_body_offs : FixedArray[Int]
+  want_mask : FixedArray[Int]
+  revents : FixedArray[Int]
 }
 
 ///|

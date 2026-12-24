@@ -892,15 +892,15 @@ fn map_idb_error(err : @idb.IdbError, world_id : String) -> WorldStoreError {
 /// Owns schema versioning, exclusive Web Lock serialization, in-transaction
 /// revision CAS, legacy migration, SHA-256 world-scoped backups, revision
 /// notices, and `StorageManager` quota/persistence status.
-pub struct WorldStoreIdb {
-  priv port : &@idb.IndexedDbPort
-  priv schema : @idb.IdbSchema
-  priv lock_name : String
-  priv client_id : String
-  priv upgraded_from : Int32?
-  priv mut last_revision : @idb.RevisionToken
-  priv mut last_persistence : PersistenceStatus
-  priv mut closed : Bool
+struct WorldStoreIdb {
+  port : &@idb.IndexedDbPort
+  schema : @idb.IdbSchema
+  lock_name : String
+  client_id : String
+  upgraded_from : Int32?
+  mut last_revision : @idb.RevisionToken
+  mut last_persistence : PersistenceStatus
+  mut closed : Bool
 }
 
 ///|

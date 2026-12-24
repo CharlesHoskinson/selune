@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/web_v3/atlas"
 
 import {
@@ -35,9 +35,7 @@ pub fn particle_rgb(Int32) -> (Double, Double, Double)
 // Errors
 
 // Types and methods
-pub struct AtlasV3 {
-  // private fields
-}
+type AtlasV3
 pub fn AtlasV3::build() -> Self
 pub fn AtlasV3::byte_len(Self) -> Int32
 pub fn AtlasV3::checksum(Self) -> UInt32

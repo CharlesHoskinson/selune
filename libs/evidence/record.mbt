@@ -7,10 +7,10 @@ pub const SCHEMA_SUPERSESSION_V1 : String = "moonbit-evidence-supersession/1"
 ///|
 /// Scoped subject of an evidence record (exact candidate, closure, and definitions).
 #derive(Eq, Debug)
-pub struct EvidenceSubject {
-  priv candidate : String
-  priv closure_digest : String
-  priv definitions : Array[String]
+struct EvidenceSubject {
+  candidate : String
+  closure_digest : String
+  definitions : Array[String]
 }
 
 ///|
@@ -65,9 +65,9 @@ pub fn EvidenceSubject::to_canonical_json(self : EvidenceSubject) -> String {
 ///|
 /// Obligation claim checked by the evidence record.
 #derive(Eq, Debug)
-pub struct EvidenceClaim {
-  priv obligation : String
-  priv specification_digest : String
+struct EvidenceClaim {
+  obligation : String
+  specification_digest : String
 }
 
 ///|
@@ -103,9 +103,9 @@ pub fn EvidenceClaim::to_canonical_json(self : EvidenceClaim) -> String {
 ///|
 /// Execution limits enforced by the sandboxed validator.
 #derive(Eq, Debug)
-pub struct EvidenceLimits {
-  priv timeout_s : Int
-  priv memory_mb : Int?
+struct EvidenceLimits {
+  timeout_s : Int
+  memory_mb : Int?
 }
 
 ///|
@@ -152,17 +152,17 @@ pub fn EvidenceLimits::to_canonical_json(self : EvidenceLimits) -> String {
 /// All fields are `priv` (read via accessors only) so external callers cannot
 /// forge records or mutate/upgrade `result` in place.
 #derive(Eq, Debug)
-pub struct EvidenceRecord {
-  priv schema : String
-  priv evidence_id : String
-  priv subject : EvidenceSubject
-  priv claim : EvidenceClaim
-  priv method_name : String
-  priv toolchain_digest : String
-  priv limits : EvidenceLimits
-  priv assumptions : Array[String]
-  priv result : EvidenceStatus
-  priv receipt_digest : String
+struct EvidenceRecord {
+  schema : String
+  evidence_id : String
+  subject : EvidenceSubject
+  claim : EvidenceClaim
+  method_name : String
+  toolchain_digest : String
+  limits : EvidenceLimits
+  assumptions : Array[String]
+  result : EvidenceStatus
+  receipt_digest : String
 }
 
 ///|
@@ -662,12 +662,12 @@ pub fn EvidenceRecord::validate_schema_v1(
 ///|
 /// Immutable rollback supersession record (Sec 18: evidence is marked superseded, never deleted).
 #derive(Eq, Debug)
-pub struct SupersessionRecord {
-  priv schema : String
-  priv target_evidence_id : String
-  priv superseded_by : String
-  priv replacement_evidence_id : String?
-  priv reason : String
+struct SupersessionRecord {
+  schema : String
+  target_evidence_id : String
+  superseded_by : String
+  replacement_evidence_id : String?
+  reason : String
 }
 
 ///|
@@ -701,10 +701,10 @@ pub fn SupersessionRecord::reason(self : SupersessionRecord) -> String {
 
 ///|
 /// Append-only evidence ledger supporting rollback via `supersede(evidence_id)` without deletion.
-pub struct EvidenceLedger {
-  priv records : Map[String, EvidenceRecord]
-  priv insertion_order : Array[String]
-  priv supersessions : Map[String, Array[SupersessionRecord]]
+struct EvidenceLedger {
+  records : Map[String, EvidenceRecord]
+  insertion_order : Array[String]
+  supersessions : Map[String, Array[SupersessionRecord]]
 }
 
 ///|

@@ -1189,11 +1189,11 @@ struct BvhNode {
 /// Dynamic bounding-volume hierarchy supporting deterministic top-down builds,
 /// O(N) bottom-up refits, full rebuilds, and layer-masked raycasting matching
 /// `raycast_exhaustive` identically across pose and geometry edits (`SWB6-005`, `SWB6-006`).
-pub struct DynamicBvh {
-  priv mut primitives : Array[RayTrianglePrimitive]
-  priv mut nodes : Array[BvhNode]
-  priv mut prim_order : Array[Int]
-  priv mut revision : Int
+struct DynamicBvh {
+  mut primitives : Array[RayTrianglePrimitive]
+  mut nodes : Array[BvhNode]
+  mut prim_order : Array[Int]
+  mut revision : Int
 }
 
 ///|
@@ -1611,10 +1611,10 @@ pub fn normalize_rational_clock(
 ///|
 /// Deterministic rational timeline supporting fractional tick increments, pause/resume,
 /// and exact seek without reading any host wall clock (`SWB6-008`).
-pub struct RationalTimelineClock {
-  priv mut current : RationalClock
-  priv mut paused : Bool
-  priv mut tick_revision : Int
+struct RationalTimelineClock {
+  mut current : RationalClock
+  mut paused : Bool
+  mut tick_revision : Int
 }
 
 ///|
@@ -1823,9 +1823,9 @@ pub(all) struct DrawSubmitStats {
 
 ///|
 /// Tracks active pipeline/material bindings to elide redundant state calls in steady state (`SWB6-009`).
-pub struct DrawStateCache {
-  priv mut bound_pipeline : Int?
-  priv mut bound_material : Int?
+struct DrawStateCache {
+  mut bound_pipeline : Int?
+  mut bound_material : Int?
 }
 
 ///|
@@ -2306,16 +2306,16 @@ pub(all) struct MixerEvalResult {
 /// Multi-action animation mixer supporting `loop`, `pause`/`resume`, forward and backward
 /// `seek` (including mid-crossfade with bit-exact replay), guarded state-graph transitions
 /// refusing undeclared edges, and unity-normalized crossfade/overlay weights (`SWB6-064`, `SWB6-065`).
-pub struct AnimationMixer {
-  priv clips : Map[String, AnimationClip]
-  priv state_loop_modes : Map[String, LoopMode]
-  priv transitions : Array[TransitionRule]
-  priv rest_trs : Array[Trs]
-  priv mut current_time : RationalClock
-  priv mut paused : Bool
-  priv mut active_state : String
-  priv mut active_transition : ActiveTransition?
-  priv extra_actions : Array[MixerActionConfig]
+struct AnimationMixer {
+  clips : Map[String, AnimationClip]
+  state_loop_modes : Map[String, LoopMode]
+  transitions : Array[TransitionRule]
+  rest_trs : Array[Trs]
+  mut current_time : RationalClock
+  mut paused : Bool
+  mut active_state : String
+  mut active_transition : ActiveTransition?
+  extra_actions : Array[MixerActionConfig]
 }
 
 ///|

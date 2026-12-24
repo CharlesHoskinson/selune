@@ -67,7 +67,7 @@ test "SWB2-002 deterministic double-run byte-for-byte Wasm-GC bridge codegen" {
   match r1 {
     Ok(gen) => {
       // Exact v1 public signatures & opaque DomEl
-      assert_eq(gen.mbt_source.contains("pub struct DomEl"), true)
+      assert_eq(gen.mbt_source.contains("\nstruct DomEl {\n  handle : Int\n}"), true)
       assert_eq(gen.mbt_source.contains("pub fn dom_get(id : String) -> DomEl?"), true)
       assert_eq(
         gen.mbt_source.contains("UnsupportedTarget(\"web_lock_request\")"),

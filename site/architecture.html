@@ -61,7 +61,7 @@
     <main id="main-content" class="doc-main">
       <h1>System Architecture &amp; Design Language</h1>
       <p class="lead">
-        Selûne keeps Git and MoonBit 1.0 RC1 source code as the single source of truth. Every derived fact shard, context pack, evidence attestation, and optional export flows through explicit trust boundaries verified directly against <code>moon.mod</code>, <code>moon.work</code>, and host bridges.
+        Selûne keeps Git and MoonBit 1.0 RC3 source code as the single source of truth. Every derived fact shard, context pack, evidence attestation, and optional export flows through explicit trust boundaries verified directly against <code>moon.mod</code>, <code>moon.work</code>, and host bridges.
       </p>
 
       <details class="mobile-toc">
@@ -90,7 +90,7 @@
 
       <section id="dependency-dag">
         <h2>Verified MoonBit Module &amp; Bridge Dependency DAG</h2>
-        <p>Each library under <code>libs/&lt;name&gt;/</code> is an independent MoonBit 1.0 RC1 module using <code>moon.mod</code> and module-local <code>moon.work</code> files so parallel workers never contend on a shared <code>_build/</code> lock.</p>
+        <p>Each library under <code>libs/&lt;name&gt;/</code> is an independent MoonBit 1.0 RC3 module using <code>moon.mod</code> and module-local <code>moon.work</code> files so parallel workers never contend on a shared <code>_build/</code> lock.</p>
         <pre class="diagram-ascii"><code>+=========================================================================================+
 |                         SELÛNE — MODULE &amp; BRIDGE DEPENDENCY GRAPH                       |
 |                  (Exact DAG verified from moon.mod / moon.work / bridges)               |
@@ -98,7 +98,7 @@
 
   [EXTERNAL TOOLCHAIN &amp; SYSTEM LAYER — pinned in toolchain.lock]
   +---------------------+  +----------------------+  +------------------+  +--------------+
-  | MoonBit 1.0 RC1     |  | Git (Authoritative)  |  | Bubblewrap 0.13  |  | SQLite 3.54  |
+  | MoonBit 1.0 RC3     |  | Git (Authoritative)  |  | Bubblewrap 0.13  |  | SQLite 3.54  |
   | moonc/moon/moon ide |  | worktree/merge-tree  |  | --unshare-all    |  | WAL + Shards |
   | moon prove + Why3   |  | CAS update-ref/hooks |  | --unshare-net    |  | Evidence DB  |
   +----------+----------+  +----------+-----------+  +--------+---------+  +------+-------+
@@ -108,8 +108,8 @@
   | SMT Backends        |  | + Lean 4.35.0 Kernel |  | Tree-sitter 0.26 |  | Python 3.14  |
   +---------------------+  +----------------------+  +------------------+  +--------------+
                                           |
-  [FOUNDATION LAYER — MoonBit 1.0 RC1 Standard Packages]
-                  moonbitlang/core (1.0.0-rc1)    moonbitlang/x@0.5.9
+  [FOUNDATION LAYER — MoonBit 1.0 RC3 Standard Packages]
+                  moonbitlang/core (1.0.0-rc1)    moonbitlang/x@0.5.10
                                     \                /
   -----------------------------------\--------------/--------------------------------------
   [TIER 1: ZERO-INTERNAL-DEP CORE LIBRARIES]
@@ -363,7 +363,7 @@
       </section>
 
       <section id="effect-concurrency">
-        <h2>Effect v4-Inspired Concurrency in MoonBit 1.0 RC1</h2>
+        <h2>Effect v4-Inspired Concurrency in MoonBit 1.0 RC3</h2>
         <p>Auditing MoonBit's <code>core/async/task_group.mbt</code> exposed two constraints: <code>TaskGroup::add_defer</code> overwrites prior errors during cleanup, and diagnostic <code>E4188</code> disallows combining <code>raise?</code> with <code>async</code>. <code>libs/runtime</code> resolves both:</p>
         <div class="grid-3">
           <article class="panel trust-core">
@@ -385,7 +385,7 @@
         <h2>Five-Pillar Technical Synthesis</h2>
         <div class="grid-2">
           <figure class="plate">
-            <img src="assets/five-pillars-01-five-pillars-intersection.png" alt="Five pillars intersection: Unison identity, Quint/Lean proofs, Effect concurrency, bwrap isolation, and MoonBit 1.0 RC1" width="1536" height="1024" loading="eager">
+            <img src="assets/five-pillars-01-five-pillars-intersection.png" alt="Five pillars intersection: Unison identity, Quint/Lean proofs, Effect concurrency, bwrap isolation, and MoonBit 1.0 RC3" width="1536" height="1024" loading="eager">
             <figcaption>Five-pillar architectural convergence anchoring Selûne.</figcaption>
           </figure>
           <figure class="plate">
@@ -483,7 +483,7 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC3 Agentic Programming Platform · Apache-2.0 License</p>
       <div class="footer-links">
         <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
         <a href="index.html">Overview</a>

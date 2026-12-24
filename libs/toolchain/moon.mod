@@ -6,8 +6,8 @@ license = "Apache-2.0"
 
 preferred_target = "wasm"
 
-description = "Pinned MoonBit 1.0 RC1 toolchain lock, command specs, and output parsers"
+description = "Pinned MoonBit 1.0 RC3 toolchain lock, command specs, and output parsers"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
 }

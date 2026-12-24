@@ -11,18 +11,18 @@
 ///|
 /// Mutable single-attempt signer session holding lifecycle state and preallocated
 /// wipeable scratch buffers (zero persistent secret storage across `clear`).
-pub struct WasmSignerEngine {
-  priv mut state : Int
-  priv mut was_cleared : Bool
-  priv mut profile_id : Int
-  priv mut pubkey_len : Int
-  priv mut input_len : Int
-  priv mut entropy_len : Int
-  priv mut attempt_flags : Int
-  priv mut last_sig_len : Int
-  priv mut last_pubkey_len : Int
-  priv secret_scratch : FixedArray[Byte]
-  priv entropy_scratch : FixedArray[Byte]
+struct WasmSignerEngine {
+  mut state : Int
+  mut was_cleared : Bool
+  mut profile_id : Int
+  mut pubkey_len : Int
+  mut input_len : Int
+  mut entropy_len : Int
+  mut attempt_flags : Int
+  mut last_sig_len : Int
+  mut last_pubkey_len : Int
+  secret_scratch : FixedArray[Byte]
+  entropy_scratch : FixedArray[Byte]
 }
 
 ///|

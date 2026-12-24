@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_crypto_ffi"
 
 import {
@@ -159,9 +159,7 @@ pub suberror CryptoError {
 }
 
 // Types and methods
-pub struct BorrowedByteSlice {
-  // private fields
-}
+type BorrowedByteSlice
 pub fn BorrowedByteSlice::byte_at(Self, Int32) -> Byte raise BorrowedViewError
 pub fn BorrowedByteSlice::checked_len(Self) -> Int32 raise BorrowedViewError
 pub fn BorrowedByteSlice::checked_offset(Self) -> Int32 raise BorrowedViewError
@@ -203,9 +201,7 @@ pub fn HmacKeyHandle::hmac_sha256(Self, Bytes) -> FixedArray[Byte] raise CryptoE
 pub fn HmacKeyHandle::hmac_sha256_hex(Self, Bytes) -> String raise CryptoError
 pub fn HmacKeyHandle::hmac_sha256_slice(Self, Bytes, Int32, Int32) -> FixedArray[Byte] raise BorrowedViewError
 
-pub struct ScopedSecretBuffer {
-  // private fields
-}
+type ScopedSecretBuffer
 pub fn ScopedSecretBuffer::alloc(Int32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::alloc_strict(Int32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::alloc_with_flags(Int32, UInt32) -> Self raise CryptoError
@@ -235,9 +231,7 @@ pub(all) struct SecretArenaPolicy {
   mlock_active : Bool
 }
 
-pub struct VaultHandleP256 {
-  // private fields
-}
+type VaultHandleP256
 pub fn VaultHandleP256::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
 pub fn VaultHandleP256::derive_pub_and_fp_ct(Self) -> GuardedPubkeyFingerprintResult raise CryptoError
 pub fn VaultHandleP256::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
@@ -247,9 +241,7 @@ pub fn VaultHandleP256::sign_s_rfc6979_ct(Self, Bytes, Bytes, retry_idx? : UInt3
 pub fn VaultHandleP256::sign_scalar_ct(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
 pub fn VaultHandleP256::wipe_and_free(Self) -> Unit raise CryptoError
 
-pub struct VaultHandleSecp256k1 {
-  // private fields
-}
+type VaultHandleSecp256k1
 pub fn VaultHandleSecp256k1::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
 pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(Self) -> GuardedPubkeyFingerprintResult raise CryptoError
 pub fn VaultHandleSecp256k1::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError

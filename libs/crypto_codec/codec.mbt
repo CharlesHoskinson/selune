@@ -186,10 +186,10 @@ pub fn CanonicalValue::bytes_map_sorted(
 
 ///|
 /// Low-level bounded canonical binary writer enforcing `ResourceCeiling`.
-pub struct CanonicalWriter {
-  priv ceiling : @ct.ResourceCeiling
-  priv buf : Array[Byte]
-  priv mut total_items : Int32
+struct CanonicalWriter {
+  ceiling : @ct.ResourceCeiling
+  buf : Array[Byte]
+  mut total_items : Int32
 }
 
 ///|
@@ -579,11 +579,11 @@ pub fn CanonicalWriter::write_value(
 ///|
 /// Low-level bounded canonical binary reader enforcing `ResourceCeiling`,
 /// minimal lengths, strict key ordering, and zero trailing bytes.
-pub struct CanonicalReader {
-  priv input : Bytes
-  priv mut pos : Int32
-  priv ceiling : @ct.ResourceCeiling
-  priv mut total_items : Int32
+struct CanonicalReader {
+  input : Bytes
+  mut pos : Int32
+  ceiling : @ct.ResourceCeiling
+  mut total_items : Int32
 }
 
 ///|

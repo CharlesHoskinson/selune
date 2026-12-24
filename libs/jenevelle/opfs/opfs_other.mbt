@@ -3,14 +3,14 @@
 /// 3-target `.mbti` (`SWB3-033`..`SWB3-045`).
 
 ///|
-pub struct BrowserOpfsPort {
-  priv arena : @arena.StagingArena
-  priv app_namespace : String
-  priv waiter_deadline_ms : Int64
-  priv pre_commit_deadline_ms : Int64
-  priv mut inst_id : Int
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
+struct BrowserOpfsPort {
+  arena : @arena.StagingArena
+  app_namespace : String
+  waiter_deadline_ms : Int64
+  pre_commit_deadline_ms : Int64
+  mut inst_id : Int
+  mut bootstrapped : Bool
+  mut disposed : Bool
 }
 
 ///|

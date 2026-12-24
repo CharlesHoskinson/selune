@@ -1,4 +1,5 @@
 members = [
   ".",
   "../facts",
+  "../../vendor/moonbitlang_x",
 ]

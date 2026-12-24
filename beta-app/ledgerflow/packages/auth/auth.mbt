@@ -16,8 +16,8 @@ pub fn Token::as_string(self : Token) -> String {
 
 ///|
 /// Private HMAC-SHA256 issuer signing key (minimum 16 UTF-8 bytes).
-pub struct SigningKey {
-  priv key_bytes : Bytes
+struct SigningKey {
+  key_bytes : Bytes
 }
 
 ///|

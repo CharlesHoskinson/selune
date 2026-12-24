@@ -128,12 +128,12 @@ pub fn SigningContext::new(
 ///|
 /// Strictly encapsulated volatile in-memory signing request handle invalidated by crash/restart.
 #derive(Eq, Debug)
-pub struct SigningRequest {
-  priv nonce : @ct.NonceIdentity
-  priv envelope : AuthenticatedPackage
-  priv request_identity : @ct.RequestIdentity
-  priv dispatch_epoch : Int32
-  priv token : String
+struct SigningRequest {
+  nonce : @ct.NonceIdentity
+  envelope : AuthenticatedPackage
+  request_identity : @ct.RequestIdentity
+  dispatch_epoch : Int32
+  token : String
 }
 
 ///|
@@ -161,31 +161,31 @@ pub fn SigningRequest::dispatch_epoch(self : SigningRequest) -> Int32 {
 ///|
 /// Strictly encapsulated durable signing provider (`priv` fields prevent external
 /// inspection of credentials or mutation/erasure of one-use nonce journal state).
-pub struct SessionProvider {
-  priv credentials : ParticipantCredentials
-  priv store : DurableJournalStore
-  priv aliases : Map[String, @ct.NonceIdentity]
-  priv policies : Map[String, @ct.KeyPolicy]
-  priv journal : Map[String, JournalEntry]
-  priv open_requests : Map[String, String]
-  priv ceiling : @ct.ResourceCeiling
-  priv mut seq : Int64
-  priv mut prev_checksum : @ct.Digest32
-  priv mut last_checksum : @ct.Digest32
-  priv recovery_epoch : Int32
-  priv mut written_epoch : Int32
-  priv mut snapshot_count : Int32
-  priv mut work_units_used : Int64
-  priv mut next_token_seq : Int64
+struct SessionProvider {
+  credentials : ParticipantCredentials
+  store : DurableJournalStore
+  aliases : Map[String, @ct.NonceIdentity]
+  policies : Map[String, @ct.KeyPolicy]
+  journal : Map[String, JournalEntry]
+  open_requests : Map[String, String]
+  ceiling : @ct.ResourceCeiling
+  mut seq : Int64
+  mut prev_checksum : @ct.Digest32
+  mut last_checksum : @ct.Digest32
+  recovery_epoch : Int32
+  mut written_epoch : Int32
+  mut snapshot_count : Int32
+  mut work_units_used : Int64
+  mut next_token_seq : Int64
 }
 
 ///|
 /// Strictly encapsulated signer handle bound to one physical nonce reservation.
-pub struct Signer {
-  priv provider : SessionProvider
-  priv nonce : @ct.NonceIdentity
-  priv alias_name : String
-  priv context : SigningContext
+struct Signer {
+  provider : SessionProvider
+  nonce : @ct.NonceIdentity
+  alias_name : String
+  context : SigningContext
 }
 
 ///|

@@ -12,15 +12,15 @@
 ///|
 /// Base-field element of `P-256` in encapsulated CIOS Montgomery form.
 #derive(Debug)
-pub struct FpP256 {
-  priv mont : @core.U256
+struct FpP256 {
+  mont : @core.U256
 }
 
 ///|
 /// Scalar-field element of `P-256` in encapsulated CIOS Montgomery form.
 /// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
-pub struct FnP256 {
-  priv mont : @core.U256
+struct FnP256 {
+  mont : @core.U256
 }
 
 ///|
@@ -36,8 +36,8 @@ pub impl Show for FnP256 with output(_self, logger) {
 ///|
 /// Guaranteed non-zero `P-256` scalar (`1 <= x < n`).
 /// Implements redacted `Debug` and `Show` (`CAG-22` / `D5`) so scalar material cannot leak via logs.
-pub struct NonZeroScalarP256 {
-  priv inner : FnP256
+struct NonZeroScalarP256 {
+  inner : FnP256
 }
 
 ///|
@@ -58,8 +58,8 @@ pub impl Show for NonZeroScalarP256 with output(_self, logger) {
 /// Private backing guarantees only `from_nonzero_checked`, `from_u256_checked`, `from_be_bytes`,
 /// or `normalize_low_s_typed_p256` can construct a value, enforcing `q ∘ j = id` in the types.
 #derive(Debug)
-pub struct LowSScalarP256 {
-  priv inner : NonZeroScalarP256
+struct LowSScalarP256 {
+  inner : NonZeroScalarP256
 }
 
 ///|
@@ -67,8 +67,8 @@ pub struct LowSScalarP256 {
 /// Stored in canonical normal form internally; deliberately omits `Debug`, `Show`,
 /// `Eq`, `to_hex_be`, `to_be_bytes`, `to_u256`, and `inv_public`; exposes
 /// constant-time secret operations only.
-pub struct SecretScalarP256 {
-  priv inner : @core.U256
+struct SecretScalarP256 {
+  inner : @core.U256
 }
 
 ///|
@@ -77,8 +77,8 @@ pub struct SecretScalarP256 {
 /// operands supporting masked zero check (`is_zero_choice`) and constant-time secret
 /// multiplication without exposing `Debug`, `Show`, `Eq`, `to_u256`, `to_be_bytes`,
 /// `to_hex_be`, or `inv_public`.
-pub struct SecretResidueP256 {
-  priv inner : @core.U256
+struct SecretResidueP256 {
+  inner : @core.U256
 }
 
 // ============================================================================

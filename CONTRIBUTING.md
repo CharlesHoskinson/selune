@@ -2,7 +2,7 @@
 
 Start with [the contributor checklist](docs/ISSUE-WORKFLOWS.md) and `./bin/selune checklist origin/master`. The [Containerfile](Containerfile) provides tier1 and tier2 build targets.
 
-Thank you for contributing to **Selûne**, the reproducible, compiler-backed, content-addressed programming platform for MoonBit 1.0 RC1 agent fleets.
+Thank you for contributing to **Selûne**, the reproducible, compiler-backed, content-addressed programming platform for MoonBit 1.0 RC3 agent fleets.
 
 ---
 
@@ -39,7 +39,7 @@ On macOS, cells, the `bwrap` sandbox and capped proof runs need Linux: [`docs/MA
 |---|---|
 | `bin/` | Unified ergonomic developer CLI (`bin/selune`) and top-level `Makefile` / `justfile` entrypoints |
 | `design/` | Selûne Design Language v2 tokens (`tokens.json`, `tokens.css`), visual art plates, and architecture diagrams |
-| `docs/` | Verified MoonBit 1.0 RC1 toolchain facts ([`TOOLCHAIN-FACTS.md`](docs/TOOLCHAIN-FACTS.md)), onboarding ([`DEVEX-ONBOARDING.md`](docs/DEVEX-ONBOARDING.md)), architecture ([`ARCHITECTURE-INFRASTRUCTURE.md`](docs/ARCHITECTURE-INFRASTRUCTURE.md)), MARS guide, and [`WIKI-LLM-WORKFLOW.md`](docs/WIKI-LLM-WORKFLOW.md) |
+| `docs/` | Verified MoonBit 1.0 RC3 toolchain facts ([`TOOLCHAIN-FACTS.md`](docs/TOOLCHAIN-FACTS.md)), onboarding ([`DEVEX-ONBOARDING.md`](docs/DEVEX-ONBOARDING.md)), architecture ([`ARCHITECTURE-INFRASTRUCTURE.md`](docs/ARCHITECTURE-INFRASTRUCTURE.md)), MARS guide, and [`WIKI-LLM-WORKFLOW.md`](docs/WIKI-LLM-WORKFLOW.md) |
 | `examples/` | Self-contained developer starters, beginning with the 60-second `examples/hello-selune/` bounded escrow example |
 | `adapters/` | Native custom adapters for **Grok**, **Codex**, **Claude Code**, **Muse CLI**, and **Antigravity (`agy`)** with installers and shared `scripts/selune-guard-held-out.sh` hook |
 | `games/selunecraft/` | SelûneCraft v2 HTML Website & Launcher (`index.html`, [`play.sh`](games/selunecraft/play.sh), illustrated artworks, 23 ElevenLabs audio cues, pure-MoonBit `web/verify_mbt/`, `tools/mbt/`, `held_out_tests/`) |
@@ -62,7 +62,7 @@ On macOS, cells, the `bwrap` sandbox and capped proof runs need Linux: [`docs/MA
 ## 3. Common Contribution Workflows
 
 ### Adding or Modifying a MoonBit Library (`libs/<name>/`)
-1. Follow MoonBit 1.0 RC1 manifest conventions: `moon.mod` at module root, `moon.pkg` per package (see `docs/TOOLCHAIN-FACTS.md`).
+1. Follow MoonBit 1.0 RC3 manifest conventions: `moon.mod` at module root, `moon.pkg` per package (see `docs/TOOLCHAIN-FACTS.md`).
 2. Keep every package warning-free and reproducible:
    ```bash
    (cd libs/<name> && moon check --frozen --deny-warn)

@@ -1,6 +1,6 @@
 # Multi-Target Compilation, Perceus Non-Atomic RC, FFI, and Performance
 
-Verified against `moonc v1.0.0-rc2+ca74ebe6d`, `~/.moon/include/moonbit.h`, and Selûne's native/Wasm production libraries.
+Verified against `moonc v1.0.0-rc3+59b6157b9`, `${MOON_HOME:-$HOME/.moon}/include/moonbit.h`, and Selûne's native/Wasm production libraries.
 
 ---
 
@@ -41,7 +41,7 @@ Inspecting `~/.moon/include/moonbit.h` establishes the exact native object heade
   - Managed external objects (`moonbit_make_external_object(finalize, payload_size)`) take a finalizer with signature `void finalize(void *self)` (`moonbit.h:231-237`).
   - Function pointer (`FuncRef[T]`) requires a closed, non-capturing function (capturing closures fail `E4151`). When a C callback needs state, thread context through an explicit C callback parameter or adapter with a separately defined lifetime.
 - **Unstable types (never pass across `extern "c"`):** payload `struct`, payload `enum`, and resizable `Array[T]`.
-- **Managed object ownership contract:** Document and annotate ownership explicitly on every managed buffer or object parameter crossing `extern "c"`:
+- **Managed object ownership contract (`W0055`):** Document and annotate ownership explicitly on every pointer-type parameter crossing `extern "c"` (omitting `#borrow` or `#owned` emits `W0055` `unannotated_ffi` under `--deny-warn`):
   - Attribute `#borrow(p1, p2)` permits read/use only during the C call; retaining a borrowed managed pointer beyond the call requires an explicit retain, release, and thread-safety design (never retain across threads).
   - Attribute `#owned(p1)` transfers ownership to the C callee, which must perform a matching `moonbit_decref` or onward transfer on every normal and error exit path.
 - **Static foreign libraries:** Setting `pkgtype(kind: "foreign_library")` with `#export_name("my_sym")` builds a static archive `.a` on `native`. The C host must invoke `moonbit_init()` before calling any exported symbol.
@@ -59,7 +59,7 @@ Inspecting `~/.moon/include/moonbit.h` establishes the exact native object heade
 
 ## 5. Hot Loops, Constant-Time Codegen, and Linear-Memory Wasm
 
-1. **Workspace reuse in hot loops:** Reusing preallocated `FixedArray[UInt64]` / `FixedArray[Float]` buffers encapsulated inside an opaque `pub struct` with `priv` fields (such as `Fe9Secp256k1`) can reduce heap allocation churn while keeping raw fixed-array layouts private. An opaque wrapper constrains caller visibility, not the allocation behavior of the entire call; measure allocations under the target build before claiming zero allocations.
+1. **Workspace reuse in hot loops:** Reusing preallocated `FixedArray[UInt64]` / `FixedArray[Float]` buffers encapsulated inside an abstract `struct` (omitting `pub` and field `priv`, such as `struct Fe9Secp256k1`, avoiding `W0102`) can reduce heap allocation churn while keeping raw fixed-array layouts private. An opaque wrapper constrains caller visibility, not the allocation behavior of the entire call; measure allocations under the target build before claiming zero allocations.
 2. **Constant-time C codegen:** Unrolling fixed-round loops that switch on round index (`match i { ... }`) can eliminate a specific jump-table lowering (`jmp *%rdx`) on x86-64 GCC. Never claim constant-time execution from source structure alone; inspect the linked assembly/LLVM IR, run timing/negative-control checks across supported compiler and target combinations, and keep Warden's static checks (`WD-CAG-006`) green.
 3. **Linear-memory Wasm layout (`supported_targets = "wasm"`):**
    - Linear-memory Wasm is a layout and lifetime choice (either module-defined fixed pages via `"memory-limits": { "min": 64, "max": 64 }` or host-supplied imported memory as in `libs/crypto_wasm_signer/wasm_export/moon.pkg`).

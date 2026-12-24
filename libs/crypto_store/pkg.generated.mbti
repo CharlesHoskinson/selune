@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_crypto_store"
 
 import {
@@ -169,9 +169,7 @@ pub(all) enum SmtProofKind {
   NonInclusion(SmtNonInclusionWitness)
 }
 
-pub struct SparseMerkleTree {
-  // private fields
-}
+type SparseMerkleTree
 pub fn SparseMerkleTree::clone(Self) -> Self
 pub fn SparseMerkleTree::delete(Self, Bytes) -> (Bool, @agentic_crypto_types.Digest32)
 pub fn SparseMerkleTree::empty() -> Self

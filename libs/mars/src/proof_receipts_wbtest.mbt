@@ -6,8 +6,8 @@
 /// independently pinned dependency policy enforcement, plus all four SCR-010
 /// negative controls.
 
-let sha_default_prelude : String = "2c17e3da5a0cb51e94246d646c610a5ae92ec2ccf8eaa16f3930c5c718dd7620"
-let sha_machine_prelude : String = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
+let sha_default_prelude : String = "cee06a02e9106d1c6950236f46845043897b741bd60f154732ae08485fdfaf0f"
+let sha_machine_prelude : String = "3e677a82231af823320d8c211112ceadd8fe6ade76ffb80dd5e47c6467e571cb"
 let sha_pkg_cfg : String = "1111111111111111111111111111111111111111111111111111111111111111"
 let sha_dep_cfg : String = "2222222222222222222222222222222222222222222222222222222222222222"
 let sha_leaf_cfg : String = "2323232323232323232323232323232323232323232323232323232323232323"

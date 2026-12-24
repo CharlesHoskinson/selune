@@ -9,8 +9,8 @@
 ///|
 /// 32-byte canonical digest with constant-time equality.
 #derive(Debug)
-pub struct Digest32 {
-  priv bytes : FixedArray[Byte]
+struct Digest32 {
+  bytes : FixedArray[Byte]
 }
 
 ///|

@@ -4,5 +4,5 @@ license = "Apache-2.0"
 preferred_target = "wasm"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
 }

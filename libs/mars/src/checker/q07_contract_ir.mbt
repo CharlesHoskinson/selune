@@ -2960,9 +2960,9 @@ pub(open) trait Q07LanguageAdapter {
 }
 
 ///|
-pub struct Q07LanguageAdapterRegistry {
-  priv adapters : Map[String, &Q07LanguageAdapter]
-  priv order : Array[String]
+struct Q07LanguageAdapterRegistry {
+  adapters : Map[String, &Q07LanguageAdapter]
+  order : Array[String]
 }
 
 ///|

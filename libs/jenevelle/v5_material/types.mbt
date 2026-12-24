@@ -1070,37 +1070,37 @@ pub(all) struct MaterialUboFields {
 /// `validate_and_build_material(...)`, ensuring every field is finite, within
 /// glTF 2.0 bounds, with canonical slot indices and `<= 14` UV bindings.
 #derive(Debug, Eq)
-pub struct MaterialIR {
-  priv name : String
-  priv base_color_factor : Vec4F32
-  priv emissive_factor : Vec3F32
-  priv emissive_strength : Float
-  priv metallic_factor : Float
-  priv roughness_factor : Float
-  priv normal_scale : Float
-  priv occlusion_strength : Float
-  priv alpha_mode : AlphaMode
-  priv alpha_cutoff : Float
-  priv double_sided : Bool
-  priv ior : Float
-  priv clearcoat_factor : Float
-  priv clearcoat_roughness : Float
-  priv clearcoat_normal_scale : Float
-  priv transmission_factor : Float
-  priv thickness_factor : Float
-  priv attenuation_color : Vec3F32
-  priv attenuation_distance : Float?
-  priv specular_factor : Float
-  priv specular_color_factor : Vec3F32
-  priv sheen_color_factor : Vec3F32
-  priv sheen_roughness_factor : Float
-  priv extension_flags : ExtensionFlags
-  priv presence_flags : UInt32
-  priv uv_table_base : UInt32
-  priv slot_indices : SlotIndexTable
-  priv uv_bindings : Array[UvBinding]
-  priv tangent_source : TangentSourceMode
-  priv degradation_notes : Array[DegradationNote]
+struct MaterialIR {
+  name : String
+  base_color_factor : Vec4F32
+  emissive_factor : Vec3F32
+  emissive_strength : Float
+  metallic_factor : Float
+  roughness_factor : Float
+  normal_scale : Float
+  occlusion_strength : Float
+  alpha_mode : AlphaMode
+  alpha_cutoff : Float
+  double_sided : Bool
+  ior : Float
+  clearcoat_factor : Float
+  clearcoat_roughness : Float
+  clearcoat_normal_scale : Float
+  transmission_factor : Float
+  thickness_factor : Float
+  attenuation_color : Vec3F32
+  attenuation_distance : Float?
+  specular_factor : Float
+  specular_color_factor : Vec3F32
+  sheen_color_factor : Vec3F32
+  sheen_roughness_factor : Float
+  extension_flags : ExtensionFlags
+  presence_flags : UInt32
+  uv_table_base : UInt32
+  slot_indices : SlotIndexTable
+  uv_bindings : Array[UvBinding]
+  tangent_source : TangentSourceMode
+  degradation_notes : Array[DegradationNote]
 }
 
 ///|

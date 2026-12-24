@@ -185,4 +185,4 @@ pub extend ZoneOffset with Eq::{not_equal, equal}
 
 ///|
 #deprecated
-pub extend ZoneOffset with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub extend ZoneOffset with Compare::{lt, le, ge, compare, gt}

@@ -5,20 +5,20 @@
 /// maintaining byte-identical `.mbti` across `native`, `js`, `wasm`, and `wasm-gc`.
 
 ///|
-pub struct BrowserWebGL2Port {
-  priv arena : @arena.StagingArena
-  priv mut inst_id : Int
-  priv mut canvas_handle : Int
-  priv ctx_id : Int
-  priv mut ctx_gen : Int
-  priv mut gl_handle : Int
-  priv mut next_slot_gen : Int
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
-  priv mut lost : Bool
-  priv mut host_bridge : GlHostBridge?
-  priv mut bound_tex0_slot : Int
-  priv stats : AllocStats
+struct BrowserWebGL2Port {
+  arena : @arena.StagingArena
+  mut inst_id : Int
+  mut canvas_handle : Int
+  ctx_id : Int
+  mut ctx_gen : Int
+  mut gl_handle : Int
+  mut next_slot_gen : Int
+  mut bootstrapped : Bool
+  mut disposed : Bool
+  mut lost : Bool
+  mut host_bridge : GlHostBridge?
+  mut bound_tex0_slot : Int
+  stats : AllocStats
 }
 
 ///|

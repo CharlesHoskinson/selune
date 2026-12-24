@@ -30,8 +30,8 @@ pub fn decode_storage_authority(s : String) -> @jopfs.StorageAuthority? {
 }
 
 ///|
-pub struct AuthorityRegistry {
-  priv recorded : Map[String, @jopfs.StorageAuthority]
+struct AuthorityRegistry {
+  recorded : Map[String, @jopfs.StorageAuthority]
 }
 
 ///|

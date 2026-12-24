@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/silverfire_ct"
 
 import {
@@ -229,9 +229,7 @@ pub(all) struct CtBatchConfig {
 pub fn CtBatchConfig::default() -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct CtChoice {
-  // private fields
-}
+type CtChoice
 pub fn CtChoice::bit_and(Self, Self) -> Self
 pub fn CtChoice::bit_not(Self) -> Self
 pub fn CtChoice::bit_or(Self, Self) -> Self
@@ -415,9 +413,7 @@ pub(all) struct OperandInstructionCheck {
   flagged_instructions : Array[String]
 }
 
-pub struct SplitMix64 {
-  // private fields
-}
+type SplitMix64
 pub fn SplitMix64::new(UInt64) -> Self
 pub fn SplitMix64::next_bounded(Self, Int32) -> Int32
 pub fn SplitMix64::next_u64(Self) -> UInt64
@@ -464,9 +460,7 @@ pub(all) struct WelchTResult {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct WelfordStats {
-  // private fields
-}
+type WelfordStats
 pub fn WelfordStats::count(Self) -> Int64
 pub fn WelfordStats::mean(Self) -> Double
 pub fn WelfordStats::new() -> Self

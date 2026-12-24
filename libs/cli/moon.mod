@@ -3,7 +3,7 @@ version = "0.1.0"
 preferred_target = "native"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
   "hoskinson/agentic_identity@0.1.0",
   "hoskinson/agentic_edit@0.1.0",
   "hoskinson/agentic_toolchain@0.1.0",

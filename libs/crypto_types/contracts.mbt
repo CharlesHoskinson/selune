@@ -111,8 +111,8 @@ pub fn ProtocolErrorCode::code(self : ProtocolErrorCode) -> Int32 {
 ///|
 /// 32-byte canonical digest (`SCR-017`, `SCR-018`, `SCR-023`).
 #derive(Debug)
-pub struct Digest32 {
-  priv bytes : FixedArray[Byte]
+struct Digest32 {
+  bytes : FixedArray[Byte]
 }
 
 ///|

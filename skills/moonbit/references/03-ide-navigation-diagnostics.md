@@ -1,6 +1,6 @@
 # `moon ide`, `moon-lsp`, Diagnostics, and Token-Cheap Code Intelligence
 
-Token-saving navigation hierarchy and compiler diagnostic reference for `moon 0.1.20261207` (`moon-ide`, `moon-lsp`).
+Token-saving navigation hierarchy and compiler diagnostic reference for `moon 0.1.20261218` (`moon-ide`, `moon-lsp`) and `moonc v1.0.0-rc3+59b6157b9`.
 
 ---
 
@@ -37,7 +37,7 @@ Follow this escalation ladder from smallest output to largest. Stop as soon as t
 
 ## 3. `moon-lsp` Integration
 
-- Binary path: `~/.moon/bin/moon-lsp` (configured in Selûne's `.lsp.json`).
+- Binary path: `${MOON_HOME:-$HOME/.moon}/bin/moon-lsp` (configured in Selûne's `.lsp.json`).
 - Capabilities: diagnostics, hover, go-to-definition, references, workspace symbols, document symbols, formatting, semantic tokens, and code actions.
 - Caveat: An empty `findReferences` result can indicate an unindexed or out-of-workspace file; verify with `moon check --frozen` or `moon ide find-references --loc ...` before concluding a symbol has zero callers.
 
@@ -61,10 +61,11 @@ moon explain --diagnostic E4188
 
 ## 5. High-Frequency Compiler Diagnostics and Fast Fixes
 
-| Code | Class | Meaning | Fast 1.0 RC1 Fix |
+| Code | Class | Meaning | Fast 1.0 RC3 Fix |
 |---|---|---|---|
 | **`E4015`** | Error | Missing method on receiver (including implicit trait dot-call dispatch) | Check method name or add `pub extend T with Trait::{m}` / call `Trait::m(x)` |
 | **`E4151`** | Error | Non-closed closure assigned to `FuncRef[T]` | Remove captured locals; pass C context via an explicit callback parameter or adapter |
+| **`E4156`** | Error | Unsupported `extern` backend (such as `extern "js"` under `--target native`) | Check and test JS-only packages with `--target js` or gate files via `options(targets: ...)` |
 | **`E4188`** | Error | `async fn` combined with error polymorphism (`raise?`) | Make core HOF synchronous (`raise?`) and wrap `async` in a thin adapter |
 | **`W0025`** | Warning (`--deny-warn` error) | Unqualified symbol from package under test in `*_test.mbt` | Qualify as `@pkg.symbol` (prefer qualification over switching to whitebox, which changes coverage boundaries) |
 | **`W0027`** | Warning (`--deny-warn` error) | Deprecated trailing `derive(...)` or anonymous `fn` effect inference | Move `#derive(...)` above the type; use `x => ...` or `fn(x) raise { ... }` |
@@ -72,4 +73,6 @@ moon explain --diagnostic E4188
 | **`W0078`** | Warning (`--deny-warn` error) | Public function returning `Result[T, Error]` | Return `-> T raise SpecificError` or a concrete `Result[T, SpecificError]` |
 | **`W0082`** | Warning (`--deny-warn` error) | Ambiguous untyped empty braces `{}` | Write `Map([])` for an empty map or `()` for `Unit` |
 | **`W0087`** | Warning (`--deny-warn` error) | Nonexhaustive `guard` missing `else` branch | Write `guard pat else { return ... }` or `guard! pat` |
+| **`W0055`** | Warning (`--deny-warn` error) | Unannotated pointer-type FFI parameter (`unannotated_ffi`) | Annotate pointer parameters explicitly with `#borrow(...)` or `#owned(...)` |
 | **`W0098`** | Warning (`--deny-warn` error) | Cancellable `async` call inside `defer` / `errdefer` | Wrap cleanup call in `@async.protect_from_cancel(() => cleanup())` |
+| **`W0102`** | Warning (`--deny-warn` error) | `pub struct` whose fields are all `priv` (`pub_struct_all_private`) | Remove `pub` on the struct and `priv` on its fields so the type is plain abstract `struct S` |

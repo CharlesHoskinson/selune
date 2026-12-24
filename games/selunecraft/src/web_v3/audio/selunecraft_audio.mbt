@@ -169,76 +169,76 @@ priv struct QueuedSfxPayload {
 }
 
 ///|
-pub struct SelunecraftAudioEngine[P, M] {
-  priv mixer : @webaudio.WebAudioMixer[P]
-  priv ost : @webaudio.OstCrossfadeDirector[M]
-  priv catalog : @audio_kernel.SfxV3Catalog
-  priv ost_state : @audio_kernel.OstPlaylistState
-  priv base_url : String
-  priv manifest_valid : Bool
-  priv mut muted : Bool
-  priv mut master_vol : Double
-  priv mut sfx_vol : Double
-  priv mut music_vol : Double
-  priv mut ambience_vol : Double
-  priv mut last_cue : String
-  priv mut last_v3_cue : String
-  priv mut last_take_id : String
-  priv mut active_ost_track : String
-  priv mut last_ost_sample : @webaudio.OstCrossfadeSample
-  priv mut last_listener_pos : @webaudio.Vec3d
-  priv mut last_ambience_update_ms : Double
-  priv ambience_bed_starting : Map[String, Bool]
-  priv mut step_frames : Int
+struct SelunecraftAudioEngine[P, M] {
+  mixer : @webaudio.WebAudioMixer[P]
+  ost : @webaudio.OstCrossfadeDirector[M]
+  catalog : @audio_kernel.SfxV3Catalog
+  ost_state : @audio_kernel.OstPlaylistState
+  base_url : String
+  manifest_valid : Bool
+  mut muted : Bool
+  mut master_vol : Double
+  mut sfx_vol : Double
+  mut music_vol : Double
+  mut ambience_vol : Double
+  mut last_cue : String
+  mut last_v3_cue : String
+  mut last_take_id : String
+  mut active_ost_track : String
+  mut last_ost_sample : @webaudio.OstCrossfadeSample
+  mut last_listener_pos : @webaudio.Vec3d
+  mut last_ambience_update_ms : Double
+  ambience_bed_starting : Map[String, Bool]
+  mut step_frames : Int
   // F1..F6 + kernel-bypass formal lifecycle state
-  priv mut user_activation_seen : Bool
-  priv mut ost_wants_music : Bool
-  priv mut ost_manifest_state : String
-  priv mut ost_manifest_failed : Bool
-  priv mut ost_manifest_fetch_seq : Int
-  priv mut ost_album_state : String
-  priv mut sfx_manifest_loaded : Bool
-  priv mut ost_desired_id : String
-  priv mut ost_active_id : String
-  priv mut ost_route_status : String
-  priv mut ost_blocked_track_id : String
-  priv mut ost_failed_track_id : String
-  priv mut ost_standby_in_flight : Bool
-  priv mut ost_standby_track_id : String
-  priv mut ost_standby_abort : @webaudio.AbortHandle?
-  priv mut ost_attempt_seq : Int
-  priv mut ost_director_attempt_id : Int
-  priv mut reduced_ctx_running : Bool
-  priv mut reduced_deck_playing : Bool
-  priv mut ost_switch_count : Int
-  priv ost_active_ids_seen : Map[String, Bool]
-  priv ost_crossfade_history : Array[(String, String)]
-  priv mut ost_last_commit_sec : Double
-  priv mut ost_has_committed : Bool
-  priv mut ost_pending_adaptive_id : String
-  priv mut ost_pending_adaptive_since_sec : Double
-  priv mut ost_pending_adaptive_urgent : Bool
-  priv ost_adaptive_commit_secs : Array[Double]
-  priv ost_biome_commit_secs : Array[Double]
-  priv mut ost_last_fade_weights : (Double, Double)
-  priv mut ost_play_start_sec : Double
-  priv mut ost_last_probe_sec : Double
-  priv mut ost_last_time_sec : Double
-  priv mut ost_stall_zero_windows : Int
-  priv mut ost_stall_recovery_tried : Bool
-  priv mut ost_retries_used : Int
-  priv mut last_error : String
-  priv mut resume_attempts : Int
-  priv mut events_played : Int
-  priv mut footsteps_recorded : Int
-  priv mut sfx_decoded_plays : Int
-  priv mut sfx_queue_len : Int
-  priv mut sfx_dropped_count : Int
-  priv mut sfx_expired_count : Int
-  priv sfx_pending_payloads : Map[Int, QueuedSfxPayload]
-  priv core_26_decoded : Map[String, Bool]
-  priv failed_decode_ids : Map[String, Bool]
-  priv v3_decoded_takes : Map[String, Bool]
+  mut user_activation_seen : Bool
+  mut ost_wants_music : Bool
+  mut ost_manifest_state : String
+  mut ost_manifest_failed : Bool
+  mut ost_manifest_fetch_seq : Int
+  mut ost_album_state : String
+  mut sfx_manifest_loaded : Bool
+  mut ost_desired_id : String
+  mut ost_active_id : String
+  mut ost_route_status : String
+  mut ost_blocked_track_id : String
+  mut ost_failed_track_id : String
+  mut ost_standby_in_flight : Bool
+  mut ost_standby_track_id : String
+  mut ost_standby_abort : @webaudio.AbortHandle?
+  mut ost_attempt_seq : Int
+  mut ost_director_attempt_id : Int
+  mut reduced_ctx_running : Bool
+  mut reduced_deck_playing : Bool
+  mut ost_switch_count : Int
+  ost_active_ids_seen : Map[String, Bool]
+  ost_crossfade_history : Array[(String, String)]
+  mut ost_last_commit_sec : Double
+  mut ost_has_committed : Bool
+  mut ost_pending_adaptive_id : String
+  mut ost_pending_adaptive_since_sec : Double
+  mut ost_pending_adaptive_urgent : Bool
+  ost_adaptive_commit_secs : Array[Double]
+  ost_biome_commit_secs : Array[Double]
+  mut ost_last_fade_weights : (Double, Double)
+  mut ost_play_start_sec : Double
+  mut ost_last_probe_sec : Double
+  mut ost_last_time_sec : Double
+  mut ost_stall_zero_windows : Int
+  mut ost_stall_recovery_tried : Bool
+  mut ost_retries_used : Int
+  mut last_error : String
+  mut resume_attempts : Int
+  mut events_played : Int
+  mut footsteps_recorded : Int
+  mut sfx_decoded_plays : Int
+  mut sfx_queue_len : Int
+  mut sfx_dropped_count : Int
+  mut sfx_expired_count : Int
+  sfx_pending_payloads : Map[Int, QueuedSfxPayload]
+  core_26_decoded : Map[String, Bool]
+  failed_decode_ids : Map[String, Bool]
+  v3_decoded_takes : Map[String, Bool]
 }
 
 ///|

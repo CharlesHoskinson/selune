@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/web_v3/hud"
 
 import {
@@ -41,9 +41,7 @@ pub(all) enum HudMsg {
   MenuMsg(@menu_widgets.MenuMsg)
 }
 
-pub struct HudState {
-  // private fields
-}
+type HudState
 pub fn HudState::active_dialog(Self) -> @kit.DialogState?
 pub fn HudState::last_dirty_mask(Self) -> Int32
 pub fn HudState::new() -> Self

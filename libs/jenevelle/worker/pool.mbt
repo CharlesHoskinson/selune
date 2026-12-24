@@ -15,24 +15,24 @@ priv struct InFlightEntry {
 }
 
 ///|
-pub struct WorkerPool {
-  priv port : &WorkerPort
-  priv config : WorkerModuleConfig
-  priv mut lifecycle : WorkerLifecycle
-  priv mut worker_gen : UInt
-  priv mut start_deadline_ms : Int64
-  priv mut world_epoch : UInt64
-  priv mut next_req_id : UInt64
-  priv mut consecutive_timeouts : Int
-  priv max_retries : Int
-  priv in_flight : Array[InFlightEntry]
-  priv pending_queue : Array[PendingJob]
-  priv retry_counts : Map[ChunkKey, Int]
-  priv targeted_fallbacks : Array[ChunkKey]
-  priv requeue_keys : Array[(ChunkKey, UInt64)]
-  priv active_residency : Map[ChunkKey, UInt64]
-  priv loaded_residency : Map[ChunkKey, UInt64]
-  priv metrics : PoolMetrics
+struct WorkerPool {
+  port : &WorkerPort
+  config : WorkerModuleConfig
+  mut lifecycle : WorkerLifecycle
+  mut worker_gen : UInt
+  mut start_deadline_ms : Int64
+  mut world_epoch : UInt64
+  mut next_req_id : UInt64
+  mut consecutive_timeouts : Int
+  max_retries : Int
+  in_flight : Array[InFlightEntry]
+  pending_queue : Array[PendingJob]
+  retry_counts : Map[ChunkKey, Int]
+  targeted_fallbacks : Array[ChunkKey]
+  requeue_keys : Array[(ChunkKey, UInt64)]
+  active_residency : Map[ChunkKey, UInt64]
+  loaded_residency : Map[ChunkKey, UInt64]
+  metrics : PoolMetrics
 }
 
 ///|

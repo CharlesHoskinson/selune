@@ -6,8 +6,8 @@ Library plugin adapters supply version-pinned third-party API references (`moon 
 
 | Adapter | Library | Version pin | Languages | Source kind | Offline capable |
 |---|---|---|---|---|---|
-| `moonbit-core.adapter.json` | `moonbitlang/core` | `1.0.0-rc1+3c0520448` | `moonbit` | `compiler_mbti` | Yes |
-| `moonbitlang-x.adapter.json` | `moonbitlang/x` | `0.5.9` (SHA-256 pinned) | `moonbit` | `compiler_mbti` | Yes |
+| `moonbit-core.adapter.json` | `moonbitlang/core` | `1.0.0-rc3+59b6157b9` | `moonbit` | `compiler_mbti` | Yes |
+| `moonbitlang-x.adapter.json` | `moonbitlang/x` | `0.5.10` (SHA-256 pinned) | `moonbit` | `compiler_mbti` | Yes |
 | `threejs-r170.adapter.json` | `three` | `0.170.0` | `typescript`, `javascript` | `hybrid` (`llms_txt` + `local_stubs`) | Partial (stubs offline) |
 | `context7-mcp.adapter.json` | `context7` | `per-query-version-pinned` | `*` (all) | `context7_mcp` | No |
 

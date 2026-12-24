@@ -10,26 +10,26 @@
 /// - Dropout policies, duplicate/delayed/cross-session/cross-attempt rejection, and crash recovery.
 
 ///|
-pub struct CoordinatorSession {
-  priv credentials : CoordinatorCredentials
-  priv profile : ThresholdProfile
-  priv session_id : String
-  priv attempt_id : Int32
-  priv coordinator_id : String
-  priv message_digest : @ct.Digest32
-  priv group_keys : GroupKeyConfig
-  priv roster : Array[String]
-  priv initial_transcript_digest : @ct.Digest32
-  priv mut phase : CoordinatorPhase
-  priv commitments : Map[String, ParticipantCommitment]
-  priv dropped_signers : Map[String, String]
-  priv mut active_commitments : Array[ParticipantCommitment]
-  priv mut group_commitment_point : Bytes?
-  priv mut round2_transcript_digest : @ct.Digest32?
-  priv issued_packages : Map[String, AuthenticatedPackage]
-  priv shares : Map[String, ShareReceipt]
-  priv mut work_units_used : Int64
-  priv mut snapshot_count : Int32
+struct CoordinatorSession {
+  credentials : CoordinatorCredentials
+  profile : ThresholdProfile
+  session_id : String
+  attempt_id : Int32
+  coordinator_id : String
+  message_digest : @ct.Digest32
+  group_keys : GroupKeyConfig
+  roster : Array[String]
+  initial_transcript_digest : @ct.Digest32
+  mut phase : CoordinatorPhase
+  commitments : Map[String, ParticipantCommitment]
+  dropped_signers : Map[String, String]
+  mut active_commitments : Array[ParticipantCommitment]
+  mut group_commitment_point : Bytes?
+  mut round2_transcript_digest : @ct.Digest32?
+  issued_packages : Map[String, AuthenticatedPackage]
+  shares : Map[String, ShareReceipt]
+  mut work_units_used : Int64
+  mut snapshot_count : Int32
 }
 
 ///|
@@ -1037,12 +1037,12 @@ pub fn CoordinatorSession::restore_from_snapshot(
 ///|
 /// Strictly encapsulated concurrent multi-session hub (`priv` fields) enforcing
 /// shared `@ct.ResourceCeiling` and strict `(session_id, attempt_id)` isolation.
-pub struct SessionHub {
-  priv credentials : CoordinatorCredentials
-  priv ceiling : @ct.ResourceCeiling
-  priv sessions : Map[String, CoordinatorSession]
-  priv mut work_units_used : Int64
-  priv mut snapshot_count : Int32
+struct SessionHub {
+  credentials : CoordinatorCredentials
+  ceiling : @ct.ResourceCeiling
+  sessions : Map[String, CoordinatorSession]
+  mut work_units_used : Int64
+  mut snapshot_count : Int32
 }
 
 ///|

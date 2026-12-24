@@ -73,12 +73,12 @@ pub(all) enum WriteStepOutcome {
 ///|
 /// Transactional IndexedDB chunk backend (`SC3-A-013`).
 /// Records only become visible on reload when transactions commit (`auto_commit = true`).
-pub struct IdbChunkStore {
-  priv committed : Map[(String, StoreChunkKey), DurableChunkRecord]
-  priv uncommitted : Map[(String, StoreChunkKey), DurableChunkRecord]
-  priv mut write_attempts : Int32
-  priv mut fail_next_write : String?
-  priv mut auto_commit : Bool
+struct IdbChunkStore {
+  committed : Map[(String, StoreChunkKey), DurableChunkRecord]
+  uncommitted : Map[(String, StoreChunkKey), DurableChunkRecord]
+  mut write_attempts : Int32
+  mut fail_next_write : String?
+  mut auto_commit : Bool
 }
 
 ///|

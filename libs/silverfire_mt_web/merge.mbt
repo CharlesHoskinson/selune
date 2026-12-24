@@ -58,14 +58,14 @@ pub fn compute_first_error_slot(verdicts : Array[MtSlotVerdict]) -> Int {
 /// - Every slot written AT MOST ONCE (rejects duplicates & overlapping chunks)
 /// - Every slot in `[0 .. total_items)` covered BEFORE finalizing (rejects missing slots)
 /// - Single deterministic slot-ordered commit scan producing `first_error_slot` and `canonical_digest`
-pub struct SlotAccumulator {
-  priv expected_epoch : UInt64
-  priv expected_op : MtOpKind
-  priv total_items : Int
-  priv workers_used : Int
-  priv chunk_size : Int
-  priv slots : FixedArray[MtSlotVerdict?]
-  priv mut filled_count : Int
+struct SlotAccumulator {
+  expected_epoch : UInt64
+  expected_op : MtOpKind
+  total_items : Int
+  workers_used : Int
+  chunk_size : Int
+  slots : FixedArray[MtSlotVerdict?]
+  mut filled_count : Int
 }
 
 ///|

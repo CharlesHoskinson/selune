@@ -39,13 +39,13 @@ pub(all) enum ArenaError {
 }
 
 ///|
-pub struct StagingArena {
-  priv base_off : Int
-  priv cap : Int
-  priv gen : Int
-  priv mut in_frame : Bool
-  priv mut frame_allocs : Int
-  priv mut disposed : Bool
+struct StagingArena {
+  base_off : Int
+  cap : Int
+  gen : Int
+  mut in_frame : Bool
+  mut frame_allocs : Int
+  mut disposed : Bool
 }
 
 ///|

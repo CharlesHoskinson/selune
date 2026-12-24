@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/formal_bridge"
 
 import {
@@ -511,9 +511,7 @@ pub(all) enum BackendReceiptKind {
 pub fn BackendReceiptKind::as_str(Self) -> String
 pub fn BackendReceiptKind::code(Self) -> Int32
 
-pub struct BackendRegistry {
-  // private fields
-}
+type BackendRegistry
 pub fn BackendRegistry::get_registration(Self, String) -> RegisteredBackendPlugin?
 pub fn BackendRegistry::has_plugin(Self, String) -> Bool
 pub fn BackendRegistry::invoke(Self, BackendRequest) -> Result[BackendInvocationResult, BackendError]
@@ -873,9 +871,7 @@ pub fn JasminLanguageAdapter::from_ffi_contracts_json(String) -> Result[Self, Co
 pub fn JasminLanguageAdapter::new() -> Self
 pub impl LanguageAdapter for JasminLanguageAdapter
 
-pub struct LanguageAdapterRegistry {
-  // private fields
-}
+type LanguageAdapterRegistry
 pub fn LanguageAdapterRegistry::check_definition_translation(Self, String, ContractRowIR, ProjectedProverGoal) -> Result[TranslationCheckResult, ContractIrError]
 pub fn LanguageAdapterRegistry::compute_interface_digest(Self, String, String, String, String) -> Result[String, ContractIrError]
 pub fn LanguageAdapterRegistry::emit_contract_row_ir(Self, String, ContractRowIR) -> Result[String, ContractIrError]

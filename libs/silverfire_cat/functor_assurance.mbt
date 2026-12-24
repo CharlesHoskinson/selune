@@ -102,9 +102,9 @@ pub fn FunctorDiagram::deep_clone(self : FunctorDiagram) -> FunctorDiagram {
 
 ///|
 /// Private-constructor validated functor diagram (`SF-CAT-01`: returns deep clones).
-pub struct ValidatedFunctorDiagram {
-  priv diagram : FunctorDiagram
-  priv semantic_digest : Digest32
+struct ValidatedFunctorDiagram {
+  diagram : FunctorDiagram
+  semantic_digest : Digest32
 }
 
 ///|
@@ -870,9 +870,9 @@ pub fn AssuranceDiagram::deep_clone(self : AssuranceDiagram) -> AssuranceDiagram
 
 ///|
 /// Private-constructor validated assurance diagram (`SF-CAT-01`: returns deep clones).
-pub struct ValidatedAssuranceDiagram {
-  priv diagram : AssuranceDiagram
-  priv semantic_digest : Digest32
+struct ValidatedAssuranceDiagram {
+  diagram : AssuranceDiagram
+  semantic_digest : Digest32
 }
 
 ///|

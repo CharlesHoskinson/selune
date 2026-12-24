@@ -24,17 +24,17 @@ Selûne isolates untrusted, high-concurrency agent edits from an authoritative G
 
 Each TCB component below maps to its pinned version in [`toolchain.lock`](../toolchain.lock) and its formal assumption record in [`spec/SELUNE.mars`](../spec/SELUNE.mars).
 
-### 2.1 MoonBit 1.0 RC2 Compiler & Semantic Toolchain (`MOONBIT_TCB`)
+### 2.1 MoonBit 1.0 RC3 Compiler & Semantic Toolchain (`MOONBIT_TCB`)
 
-- **Pinned components:** `moon 0.1.20261207 (454d7df)`, `moonc v1.0.0-rc2+ca74ebe6d`, `moonrun`, `moon info`, `moon ide`, `moonbitlang/core 1.0.0-rc2+ca74ebe6d` and `moonbitlang/x@0.5.9` (registry SHA-256 `410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86`).
+- **Pinned components:** `moon 0.1.20261218 (6ec65ea)`, `moonc v1.0.0-rc3+59b6157b9`, `moonrun`, `moon info`, `moon ide`, `moonbitlang/core 1.0.0-rc3+59b6157b9` and `moonbitlang/x@0.5.10` (registry SHA-256 `c587149c3724b97f059dbeabd711adf6c829d7a90ad7306d3f41946c0d6550ac`).
 - **What is trusted:** Typechecking soundness, deterministic `.mbti` interface generation (`moon info`), code generation across `native`/`wasm`/`js` backends, diagnostic fidelity (`--output-json`, `--test-failure-json`) and `--frozen` offline resolution.
-- **Known limits:** MoonBit 1.0 RC2 has no standalone lockfile (`moon.lock`). Dependency integrity relies on exact version pins in `moon.mod`, SHA-256 registry checksums in `toolchain.lock` and `--frozen` builds against pre-populated `.mooncakes/`.
+- **Known limits:** MoonBit 1.0 RC3 has no standalone lockfile (`moon.lock`). Dependency integrity relies on exact version pins in `moon.mod`, SHA-256 registry checksums in `toolchain.lock` and `--frozen` builds against pre-populated `.mooncakes/`.
 
 #### Macro Execution Policy
 
 - **Wasm-sandboxed macro model:** MoonBit compiles and executes compile-time macros inside a WebAssembly sandbox. It does not load arbitrary host native shared libraries into the compiler process. This removes ambient host filesystem, process and network authority at macro expansion time.
 - **Selûne `bwrap --unshare-all` build containment:** Selûne treats all candidate code and macros as untrusted (Section 1). It layers OS-level containment around every validation build (`libs/cli/cmd/git_sandbox.mbt`, `libs/validate/sandbox.mbt`): `bwrap --unshare-all --unshare-net --die-with-parent --new-session --clearenv`, read-only toolchain and source mounts (`--ro-bind`), ephemeral `--tmpfs` build output and cgroup memory/task limits (`systemd-run --user --scope`).
-- **Zero-unpinned-dependency-macro rule:** No module in this repository may execute unpinned or dynamically fetched dependency macros. All third-party dependencies must be pinned to exact versions in `moon.mod` and checksum-pinned in [`toolchain.lock`](../toolchain.lock). Today the only such dependency is `moonbitlang/x@0.5.9` (SHA-256 `410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86`). Each dependency must also be pre-populated in `.mooncakes/` and resolved offline under `--frozen` and `--unshare-net`. Introducing any external dependency that defines compile-time macros requires explicit TCB review, `toolchain.lock` checksum pinning and offline vendoring before merge.
+- **Zero-unpinned-dependency-macro rule:** No module in this repository may execute unpinned or dynamically fetched dependency macros. All third-party dependencies must be pinned to exact versions in `moon.mod` and checksum-pinned in [`toolchain.lock`](../toolchain.lock). Today the only such dependency is `moonbitlang/x@0.5.10` (SHA-256 `c587149c3724b97f059dbeabd711adf6c829d7a90ad7306d3f41946c0d6550ac`). Workspaces include `vendor/moonbitlang_x` so that `--frozen` checks can run offline with an empty registry. Introducing any external dependency that defines compile-time macros requires explicit TCB review, `toolchain.lock` checksum pinning and offline vendoring before merge.
 
 ### 2.2 Bubblewrap (`bwrap 0.13.1`), Linux Kernel & Cgroups (`OS_GIT_BWRAP_TCB`)
 

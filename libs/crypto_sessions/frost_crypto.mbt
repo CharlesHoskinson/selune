@@ -1405,11 +1405,11 @@ fn derive_seed32(domain : String, seed : Bytes, label : String) -> Bytes {
 
 ///|
 /// Result of trusted t-of-n Shamir/FROST key generation (`deal_threshold_keys`).
-pub struct DealtThresholdKeys {
-  priv group_keys : GroupKeyConfig
-  priv coordinator_credentials : CoordinatorCredentials
-  priv participant_credentials : Map[String, ParticipantCredentials]
-  priv participant_policies : Map[String, @ct.KeyPolicy]
+struct DealtThresholdKeys {
+  group_keys : GroupKeyConfig
+  coordinator_credentials : CoordinatorCredentials
+  participant_credentials : Map[String, ParticipantCredentials]
+  participant_policies : Map[String, @ct.KeyPolicy]
 }
 
 ///|

@@ -3,17 +3,17 @@ set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 MBT_DIR="$SCRIPT_DIR/mbt"
-BIN="$MBT_DIR/_build/native/release/build/cmd/cmd.exe"
+BIN="$MBT_DIR/_build/native/release/build/hoskinson/selune_wiki_tool/cmd/cmd.exe"
 
-if [ -n "${HOME:-}" ] && [ -d "$HOME/.moon/bin" ]; then
+if [ -n "${HOME:-}" ] && [ -d "${MOON_HOME:-$HOME/.moon}/bin" ]; then
   case ":$PATH:" in
-    *":$HOME/.moon/bin:"*) ;;
-    *) PATH="$HOME/.moon/bin:$PATH"; export PATH ;;
+    *":${MOON_HOME:-$HOME/.moon}/bin:"*) ;;
+    *) PATH="${MOON_HOME:-$HOME/.moon}/bin:$PATH"; export PATH ;;
   esac
 fi
 
 if [ ! -x "$BIN" ]; then
-  (cd "$MBT_DIR" && moon build --target native --release >/dev/null 2>&1) || {
+  (cd "$MBT_DIR" && moon build --frozen --deny-warn --target native --release cmd >/dev/null) || {
     echo "wiki-tool: failed to build native MoonBit CLI in $MBT_DIR" >&2
     exit 1
   }

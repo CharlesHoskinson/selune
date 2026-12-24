@@ -140,9 +140,9 @@ impl DurableStorageAdapter for InMemoryStorageAdapter with atomic_commit(
 /// `InMemoryStorageAdapter` is non-durable) (`SCR-025`, `SCR-032`, `SCR-038`, `RB-26`).
 /// Zero public fault-injection flags; all storage-boundary failure modes flow
 /// strictly through `DurableStorageAdapter`.
-pub struct BlockWriter {
-  priv adapter : &DurableStorageAdapter
-  priv cancelled_seals : Map[String, Bool]
+struct BlockWriter {
+  adapter : &DurableStorageAdapter
+  cancelled_seals : Map[String, Bool]
 }
 
 ///|

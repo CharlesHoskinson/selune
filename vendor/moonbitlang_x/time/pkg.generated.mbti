@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/x/time"
 
 import {
@@ -58,21 +58,21 @@ pub fn Duration::equal(Self, Self) -> Bool
 pub fn Duration::from_str(StringView) -> Self raise
 #deprecated
 pub fn Duration::from_string(String) -> Self raise
+#deprecated
+pub fn Duration::ge(Self, Self) -> Bool
+#deprecated
+pub fn Duration::gt(Self, Self) -> Bool
 pub fn Duration::is_neg(Self) -> Bool
 pub fn Duration::is_zero(Self) -> Bool
+#deprecated
+pub fn Duration::le(Self, Self) -> Bool
+#deprecated
+pub fn Duration::lt(Self, Self) -> Bool
 pub fn Duration::nanoseconds(Self) -> Int32
 #deprecated
 pub fn Duration::not_equal(Self, Self) -> Bool
 pub fn Duration::of(hours? : Int64, minutes? : Int64, seconds? : Int64, nanoseconds? : Int64) -> Self raise
 pub fn Duration::op_add(Self, Self) -> Self raise
-#deprecated
-pub fn Duration::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn Duration::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn Duration::op_le(Self, Self) -> Bool
-#deprecated
-pub fn Duration::op_lt(Self, Self) -> Bool
 #deprecated
 pub fn Duration::output(Self, &Logger) -> Unit
 pub fn Duration::seconds(Self) -> Int64
@@ -113,8 +113,16 @@ pub fn Period::days(Self) -> Int32
 #deprecated
 pub fn Period::equal(Self, Self) -> Bool
 pub fn Period::from_string(String) -> Self raise
+#deprecated
+pub fn Period::ge(Self, Self) -> Bool
+#deprecated
+pub fn Period::gt(Self, Self) -> Bool
 pub fn Period::is_neg(Self) -> Bool
 pub fn Period::is_zero(Self) -> Bool
+#deprecated
+pub fn Period::le(Self, Self) -> Bool
+#deprecated
+pub fn Period::lt(Self, Self) -> Bool
 pub fn Period::months(Self) -> Int32
 pub fn Period::multiply(Self, Int32) -> Self raise
 pub fn Period::negated(Self) -> Self raise
@@ -122,14 +130,6 @@ pub fn Period::negated(Self) -> Self raise
 pub fn Period::not_equal(Self, Self) -> Bool
 pub fn Period::of(years? : Int32, months? : Int32, days? : Int32) -> Self
 pub fn Period::op_add(Self, Self) -> Self raise
-#deprecated
-pub fn Period::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn Period::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn Period::op_le(Self, Self) -> Bool
-#deprecated
-pub fn Period::op_lt(Self, Self) -> Bool
 pub fn Period::op_sub(Self, Self) -> Self raise
 #deprecated
 pub fn Period::output(Self, &Logger) -> Unit
@@ -169,20 +169,20 @@ pub fn PlainDate::from_str(StringView) -> Self raise
 pub fn PlainDate::from_string(String) -> Self raise
 pub fn PlainDate::from_unix_day(Int64) -> Self raise
 pub fn PlainDate::from_year_ord(Int32, Int32) -> Self raise
+#deprecated
+pub fn PlainDate::ge(Self, Self) -> Bool
+#deprecated
+pub fn PlainDate::gt(Self, Self) -> Bool
 pub fn PlainDate::in_leap_year(Self) -> Bool
+#deprecated
+pub fn PlainDate::le(Self, Self) -> Bool
+#deprecated
+pub fn PlainDate::lt(Self, Self) -> Bool
 pub fn PlainDate::month(Self) -> Int32
 pub fn PlainDate::months_in_year(Self) -> Int32
 #deprecated
 pub fn PlainDate::not_equal(Self, Self) -> Bool
 pub fn PlainDate::of(Int32, Int32, Int32) -> Self raise
-#deprecated
-pub fn PlainDate::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn PlainDate::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn PlainDate::op_le(Self, Self) -> Bool
-#deprecated
-pub fn PlainDate::op_lt(Self, Self) -> Bool
 pub fn PlainDate::ordinal(Self) -> Int32
 #deprecated
 pub fn PlainDate::output(Self, &Logger) -> Unit
@@ -235,8 +235,16 @@ pub fn PlainDateTime::from_str(StringView) -> Self raise
 #deprecated
 pub fn PlainDateTime::from_string(String) -> Self raise
 pub fn PlainDateTime::from_unix_second(Int64, Int32, ZoneOffset) -> Self raise
+#deprecated
+pub fn PlainDateTime::ge(Self, Self) -> Bool
+#deprecated
+pub fn PlainDateTime::gt(Self, Self) -> Bool
 pub fn PlainDateTime::hour(Self) -> Int32
 pub fn PlainDateTime::in_leap_year(Self) -> Bool
+#deprecated
+pub fn PlainDateTime::le(Self, Self) -> Bool
+#deprecated
+pub fn PlainDateTime::lt(Self, Self) -> Bool
 pub fn PlainDateTime::minute(Self) -> Int32
 pub fn PlainDateTime::month(Self) -> Int32
 pub fn PlainDateTime::months_in_year(Self) -> Int32
@@ -244,14 +252,6 @@ pub fn PlainDateTime::nanosecond(Self) -> Int32
 #deprecated
 pub fn PlainDateTime::not_equal(Self, Self) -> Bool
 pub fn PlainDateTime::of(Int32, Int32, Int32, hour? : Int32, minute? : Int32, second? : Int32, nanosecond? : Int32) -> Self raise
-#deprecated
-pub fn PlainDateTime::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn PlainDateTime::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn PlainDateTime::op_le(Self, Self) -> Bool
-#deprecated
-pub fn PlainDateTime::op_lt(Self, Self) -> Bool
 pub fn PlainDateTime::ordinal(Self) -> Int32
 #deprecated
 pub fn PlainDateTime::output(Self, &Logger) -> Unit
@@ -297,21 +297,21 @@ pub fn PlainTime::from_second_of_day(Int32) -> Self raise
 pub fn PlainTime::from_str(StringView) -> Self raise
 #deprecated
 pub fn PlainTime::from_string(String) -> Self raise
+#deprecated
+pub fn PlainTime::ge(Self, Self) -> Bool
+#deprecated
+pub fn PlainTime::gt(Self, Self) -> Bool
 pub fn PlainTime::hour(Self) -> Int32
+#deprecated
+pub fn PlainTime::le(Self, Self) -> Bool
+#deprecated
+pub fn PlainTime::lt(Self, Self) -> Bool
 pub fn PlainTime::minute(Self) -> Int32
 pub fn PlainTime::nanosecond(Self) -> Int32
 pub fn PlainTime::nanosecond_of_day(Self) -> Int64
 #deprecated
 pub fn PlainTime::not_equal(Self, Self) -> Bool
 pub fn PlainTime::of(Int32, Int32, Int32, Int32) -> Self raise
-#deprecated
-pub fn PlainTime::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn PlainTime::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn PlainTime::op_le(Self, Self) -> Bool
-#deprecated
-pub fn PlainTime::op_lt(Self, Self) -> Bool
 #deprecated
 pub fn PlainTime::output(Self, &Logger) -> Unit
 pub fn PlainTime::second(Self) -> Int32
@@ -381,19 +381,19 @@ pub fn ZoneOffset::compare(Self, Self) -> Int32
 #deprecated
 pub fn ZoneOffset::equal(Self, Self) -> Bool
 pub fn ZoneOffset::from_seconds(Int32, abbrev? : String, dst? : Bool) -> Self raise
+#deprecated
+pub fn ZoneOffset::ge(Self, Self) -> Bool
+#deprecated
+pub fn ZoneOffset::gt(Self, Self) -> Bool
 pub fn ZoneOffset::id(Self) -> String
 pub fn ZoneOffset::is_dst(Self) -> Bool
 #deprecated
+pub fn ZoneOffset::le(Self, Self) -> Bool
+#deprecated
+pub fn ZoneOffset::lt(Self, Self) -> Bool
+#deprecated
 pub fn ZoneOffset::not_equal(Self, Self) -> Bool
 pub fn ZoneOffset::of(hours? : Int32, minutes? : Int32, seconds? : Int32, abbrev? : String, dst? : Bool) -> Self raise
-#deprecated
-pub fn ZoneOffset::op_ge(Self, Self) -> Bool
-#deprecated
-pub fn ZoneOffset::op_gt(Self, Self) -> Bool
-#deprecated
-pub fn ZoneOffset::op_le(Self, Self) -> Bool
-#deprecated
-pub fn ZoneOffset::op_lt(Self, Self) -> Bool
 #deprecated
 pub fn ZoneOffset::output(Self, &Logger) -> Unit
 pub fn ZoneOffset::seconds(Self) -> Int32

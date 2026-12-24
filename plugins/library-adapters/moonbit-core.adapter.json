@@ -3,9 +3,9 @@
   "schema": "selune-library-adapter/1",
   "adapter_id": "lib:moonbit-core",
   "library": "moonbitlang/core",
-  "display_name": "MoonBit 1.0 RC1 Standard Library (moonbitlang/core)",
+  "display_name": "MoonBit 1.0 RC3 Standard Library (moonbitlang/core)",
   "version": "1.0.0",
-  "library_version_pin": "1.0.0-rc1+3c0520448",
+  "library_version_pin": "1.0.0-rc3+59b6157b9",
   "languages": [
     "moonbit"
   ],
@@ -38,5 +38,5 @@
     "context_pack_channel": "knowledge"
   },
   "wit_interface": "moonbit:agentic/library-adapter@1.0.0",
-  "notes": "Supplies pinned MoonBit 1.0 RC1 core API signatures and docstrings for authoring context. Authoritative typechecking remains strictly inside moon check / moon test."
+  "notes": "Supplies pinned MoonBit 1.0 RC3 core API signatures and docstrings for authoring context. Authoritative typechecking remains strictly inside moon check / moon test."
 }

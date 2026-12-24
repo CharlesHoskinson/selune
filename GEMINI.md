@@ -1,4 +1,4 @@
-# GEMINI.md — Selûne (MoonBit 1.0 RC1 Agentic Programming Platform)
+# GEMINI.md — Selûne (MoonBit 1.0 RC3 Agentic Programming Platform)
 
 Canonical repository instructions live in `AGENTS.md`. Antigravity CLI (`agy`) also auto-discovers the native Selûne plugin bundle at `.agents/plugins/selune/` (rules, progressive-disclosure skill, stdio MCP wiring, and `PreToolUse` safety hook).
 

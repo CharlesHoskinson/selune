@@ -32,12 +32,12 @@ pub suberror BorrowedViewError {
 /// Opaque scoped foreign byte view confined to its synchronous callback.
 /// Intentionally omits Eq/Debug/Show/ToJson/Clone so callers cannot silently
 /// format, compare, or clone borrowed views across boundaries (`SCR-016`).
-pub struct BorrowedByteSlice {
-  priv backing : Bytes
-  priv offset : Int
-  priv len : Int
-  priv scope_id : UInt64
-  priv mut live : Bool
+struct BorrowedByteSlice {
+  backing : Bytes
+  offset : Int
+  len : Int
+  scope_id : UInt64
+  mut live : Bool
 }
 
 ///|

@@ -7,21 +7,21 @@
 ///   - Deterministic disposal cancelling rAF & rejecting all late events (`SWB3-007`).
 
 ///|
-pub struct CanvasController {
-  priv mut owner : InputOwner
-  priv mut epoch : Int
-  priv mut lock_state : PointerLockState
-  priv mut viewport : ViewportSnapshot
-  priv mut pending_raf : Int?
-  priv mut last_frame_ms : Double?
-  priv mut frame_seq : Int
-  priv max_dt_ms : Double
-  priv held_keys : Array[String]
-  priv mut held_buttons : Int
-  priv mut accum_look_dx : Double
-  priv mut accum_look_dy : Double
-  priv mut last_hit : BackingPoint
-  priv mut disposed : Bool
+struct CanvasController {
+  mut owner : InputOwner
+  mut epoch : Int
+  mut lock_state : PointerLockState
+  mut viewport : ViewportSnapshot
+  mut pending_raf : Int?
+  mut last_frame_ms : Double?
+  mut frame_seq : Int
+  max_dt_ms : Double
+  held_keys : Array[String]
+  mut held_buttons : Int
+  mut accum_look_dx : Double
+  mut accum_look_dy : Double
+  mut last_hit : BackingPoint
+  mut disposed : Bool
 }
 
 ///|

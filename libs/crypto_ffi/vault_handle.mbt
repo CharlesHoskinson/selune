@@ -15,17 +15,17 @@ pub const MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH : UInt = 33U
 ///|
 /// Opaque, curve-tagged, generation-bound capability handle for a `secp256k1`
 /// private scalar stored in the C11 guarded `MBCRYPTO_DOMAIN_ECDSA_VAULT` arena.
-pub struct VaultHandleSecp256k1 {
-  priv raw_token : UInt64
-  priv generation : UInt64
+struct VaultHandleSecp256k1 {
+  raw_token : UInt64
+  generation : UInt64
 }
 
 ///|
 /// Opaque, curve-tagged, generation-bound capability handle for a NIST `P-256`
 /// private scalar stored in the C11 guarded `MBCRYPTO_DOMAIN_ECDSA_VAULT` arena.
-pub struct VaultHandleP256 {
-  priv raw_token : UInt64
-  priv generation : UInt64
+struct VaultHandleP256 {
+  raw_token : UInt64
+  generation : UInt64
 }
 
 ///|

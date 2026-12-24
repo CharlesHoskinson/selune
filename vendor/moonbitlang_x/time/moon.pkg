@@ -50,5 +50,3 @@ options(
     "local_zone_native_wbtest.mbt": [ "native", "llvm" ],
   },
 )
-
-warnings = "-a"

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_crypto_execution"
 
 import {
@@ -210,9 +210,7 @@ pub(all) enum AdvanceOutcome {
   BlockNotApplying
 }
 
-pub struct BlockWriter {
-  // private fields
-}
+type BlockWriter
 pub fn BlockWriter::apply_count(Self) -> Int32
 pub fn BlockWriter::cancel_pending_seal(Self, SealedBlock) -> Bool
 pub fn BlockWriter::commit_seq(Self) -> Int64
@@ -226,9 +224,7 @@ pub fn BlockWriter::publish(Self, SealedBlock) -> PublishOutcome
 pub fn BlockWriter::with_adapter(&DurableStorageAdapter) -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct CheckedTx {
-  // private fields
-}
+type CheckedTx
 pub fn CheckedTx::auth_dependency_keys(Self) -> Array[String]
 pub fn CheckedTx::auth_key_id(Self) -> String
 pub fn CheckedTx::block_height(Self) -> Int64
@@ -254,9 +250,7 @@ pub fn CheckedTx::verifier_id(Self) -> String
 pub fn CheckedTx::work_units(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
-pub struct CommittedBlock {
-  // private fields
-}
+type CommittedBlock
 pub fn CommittedBlock::block_height(Self) -> Int64
 pub fn CommittedBlock::block_id(Self) -> @agentic_crypto_types.Digest32
 pub fn CommittedBlock::commit_seq(Self) -> Int64
@@ -284,9 +278,7 @@ pub(all) enum ConformanceVerdict {
   Diverged(first_divergent_slot~ : Int32, field~ : String, detail~ : String)
 }
 
-pub struct Coordinator[P] {
-  // private fields
-}
+type Coordinator[P]
 pub fn[P] Coordinator::actual_eval_calls(Self[P]) -> Int32
 pub fn[P] Coordinator::actual_state_reads(Self[P]) -> Int32
 pub fn[P] Coordinator::actual_state_writes(Self[P]) -> Int32
@@ -677,9 +669,7 @@ pub(all) struct SchedulerLimits {
 pub fn SchedulerLimits::from_ceiling(@agentic_crypto_types.ResourceCeiling, Int32, Int32, Int32) -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct SealedBlock {
-  // private fields
-}
+type SealedBlock
 pub fn SealedBlock::block_gas_cap(Self) -> Int64
 pub fn SealedBlock::block_height(Self) -> Int64
 pub fn SealedBlock::block_id(Self) -> @agentic_crypto_types.Digest32
@@ -694,9 +684,7 @@ pub fn SealedBlock::seal_id(Self) -> Int64
 pub fn SealedBlock::state_root(Self) -> @agentic_crypto_types.Digest32
 pub fn SealedBlock::total_gas(Self) -> Int64
 
-pub struct SnapshotHost {
-  // private fields
-}
+type SnapshotHost
 pub fn SnapshotHost::delete_point(Self, String) -> Bool
 pub fn SnapshotHost::had_undeclared_write(Self) -> Bool
 pub fn SnapshotHost::read_cell_info(Self, String) -> (Bool, Bytes, Int64)
@@ -743,9 +731,7 @@ pub(all) struct SpeculationPolicy {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct SpeculativeAttempt {
-  // private fields
-}
+type SpeculativeAttempt
 pub fn SpeculativeAttempt::effect(Self) -> TxEffect
 pub fn SpeculativeAttempt::eligibility(Self) -> ReuseEligibility
 pub fn SpeculativeAttempt::observed_versions(Self) -> Array[(String, Int64)]
@@ -762,9 +748,7 @@ pub(all) struct StateCell {
 pub fn StateCell::absent() -> Self
 
 #derive(@debug.Debug)
-pub struct StateStore {
-  // private fields
-}
+type StateStore
 pub fn StateStore::apply_writes(Self, Array[StateWrite]) -> Unit
 pub fn StateStore::clone(Self) -> Self
 pub fn StateStore::delete_cell(Self, String) -> Unit
@@ -802,9 +786,7 @@ pub(all) struct TraceStep {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct TxEffect {
-  // private fields
-}
+type TxEffect
 pub fn TxEffect::error_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
 pub fn TxEffect::gas(Self) -> Int64
 pub fn TxEffect::outcome(Self) -> ProtocolOutcome
@@ -885,9 +867,7 @@ pub(all) enum WorkerFault {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct WorkerReply {
-  // private fields
-}
+type WorkerReply
 pub fn WorkerReply::faulted(WorkerTicket, WorkerFault) -> Self
 pub fn WorkerReply::reply_attempt_id(Self) -> Int64
 pub fn WorkerReply::reply_epoch(Self) -> Int64
@@ -895,9 +875,7 @@ pub fn WorkerReply::reply_slot(Self) -> Int32
 pub fn WorkerReply::ticket(Self) -> WorkerTicket
 
 #derive(Eq, @debug.Debug)
-pub struct WorkerTicket {
-  // private fields
-}
+type WorkerTicket
 pub fn WorkerTicket::artifact_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn WorkerTicket::attempt_id(Self) -> Int64
 pub fn WorkerTicket::block_id(Self) -> @agentic_crypto_types.Digest32

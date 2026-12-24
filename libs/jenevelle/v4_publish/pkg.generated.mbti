@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/v4_publish"
 
 import {
@@ -86,9 +86,7 @@ pub(all) struct ArtifactManifest {
   tool_digests : ToolDigests
 }
 
-pub struct AssetPublisher {
-  // private fields
-}
+type AssetPublisher
 pub fn AssetPublisher::active_digest(Self) -> String?
 pub fn AssetPublisher::active_reference(Self) -> ActiveAssetReference?
 pub fn AssetPublisher::active_revision(Self) -> Int32
@@ -118,9 +116,7 @@ pub(all) enum AssetStorageFault {
   MetadataTxAbort(String)
 }
 
-pub struct BrowserDurablePublisher {
-  // private fields
-}
+type BrowserDurablePublisher
 pub fn BrowserDurablePublisher::advance_epoch(Self) -> Int32
 pub fn BrowserDurablePublisher::current_epoch(Self) -> Int32
 pub fn BrowserDurablePublisher::db_name(Self) -> String
@@ -189,9 +185,7 @@ pub(all) struct DecodeTicket {
   boundary_frame : Int32
 }
 
-pub struct DurableIdbOpfsStore[P] {
-  // private fields
-}
+type DurableIdbOpfsStore[P]
 pub fn[P : @idb.IndexedDbPort] DurableIdbOpfsStore::new(P, SharedOpfsAssetNamespace, authority? : @opfs.StorageAuthority, revision_ceiling? : Int32, abort_hook? : ((String) -> Unit)?, transcript_counter? : () -> Int32) -> Self[P]
 pub impl[P : @idb.IndexedDbPort] DurableAssetStore for DurableIdbOpfsStore[P]
 
@@ -218,9 +212,7 @@ pub(all) struct ExtensionProfileContract {
   extensions_required : Array[String]
 }
 
-pub struct HotReloadCoordinator {
-  // private fields
-}
+type HotReloadCoordinator
 pub fn HotReloadCoordinator::active_scene(Self) -> ActiveRuntimeScene?
 pub fn HotReloadCoordinator::admit_offer(Self, HotReloadOffer, AssetPublisher, Int32) -> HotReloadOutcome
 pub fn HotReloadCoordinator::advance_epoch(Self) -> Int32
@@ -367,18 +359,14 @@ pub(all) struct SampleIdentity {
   clock : RationalClock
 }
 
-pub struct SharedDurableAssetCluster {
-  // private fields
-}
+type SharedDurableAssetCluster
 pub fn SharedDurableAssetCluster::blob_count(Self) -> Int32
 pub fn SharedDurableAssetCluster::new(authority? : @opfs.StorageAuthority, revision_ceiling? : Int32) -> Self
 pub fn SharedDurableAssetCluster::open_fresh_after_crash(Self, String) -> DurableIdbOpfsStore[@idb.MockIndexedDbPort]
 pub fn SharedDurableAssetCluster::open_writer(Self, String) -> DurableIdbOpfsStore[@idb.MockIndexedDbPort]
 pub fn SharedDurableAssetCluster::reload_writer(Self, DurableIdbOpfsStore[@idb.MockIndexedDbPort], new_client_id? : String) -> DurableIdbOpfsStore[@idb.MockIndexedDbPort]
 
-pub struct SharedOpfsAssetNamespace {
-  // private fields
-}
+type SharedOpfsAssetNamespace
 pub fn SharedOpfsAssetNamespace::blob_count(Self) -> Int32
 pub fn SharedOpfsAssetNamespace::get(Self, String) -> Bytes?
 pub fn SharedOpfsAssetNamespace::has(Self, String) -> Bool

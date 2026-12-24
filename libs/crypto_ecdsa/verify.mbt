@@ -190,9 +190,9 @@ pub impl Show for EcdsaMalformedCause with output(self, logger) {
 /// `@crypto_types.ProtocolErrorCode` (`Bone 3`).
 /// External packages can inspect via getters but CANNOT construct directly (error `4036`).
 #derive(Eq, Debug)
-pub struct MalformedInputDetail {
-  priv code : @crypto_types.ProtocolErrorCode
-  priv cause : EcdsaMalformedCause
+struct MalformedInputDetail {
+  code : @crypto_types.ProtocolErrorCode
+  cause : EcdsaMalformedCause
 }
 
 ///|

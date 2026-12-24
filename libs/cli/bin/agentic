@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export PATH="${HOME}/.moon/bin:${HOME}/.elan/bin:${PATH}"
+export PATH="${MOON_HOME:-$HOME/.moon}/bin:${HOME}/.elan/bin:${PATH}"
 
 SCRIPT_PATH="${BASH_SOURCE[0]}"
 while [ -L "$SCRIPT_PATH" ]; do

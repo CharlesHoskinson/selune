@@ -357,12 +357,12 @@ pub fn MigratedWorld::get_block(
 /// Keeps `source_save` intact until every migrated chunk is durably written and
 /// verified in `dest_store`; if interrupted mid-flight, the active revision stays
 /// at `source_committed_rev` so reopening recovers the prior committed state.
-pub struct V2MigrationSession {
-  priv source_save : Json
-  priv source_committed_rev : Int64
-  priv mut active_rev : Int64
-  priv mut source_retained : Bool
-  priv mut destination_valid : Bool
+struct V2MigrationSession {
+  source_save : Json
+  source_committed_rev : Int64
+  mut active_rev : Int64
+  mut source_retained : Bool
+  mut destination_valid : Bool
 }
 
 ///|

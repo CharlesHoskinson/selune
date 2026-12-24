@@ -2,5 +2,3 @@ import {
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
 }
-
-warnings = "-a"

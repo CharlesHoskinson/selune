@@ -7,6 +7,12 @@ on:
       - 'Containerfile'
       - '.dockerignore'
       - 'scripts/*locked-tools.sh'
+      - 'scripts/check-moon-workspaces.sh'
+      - '**/moon.mod'
+      - '**/moon.work'
+      - '**/moon.pkg'
+      - 'vendor/moonbitlang_x/**'
+      - 'plugins/library-adapters/moonbitlang-x.adapter.json'
       - 'scripts/doctor.sh'
       - 'libs/toolchain/**'
       - '.github/actions/setup-toolchain/**'
@@ -31,6 +37,8 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           formal: 'true'
+      - name: Check every tracked MoonBit workspace with an empty registry
+        run: scripts/check-moon-workspaces.sh
       - name: Verify the installed tools and run the portable and native tests
         run: |
           set -euo pipefail

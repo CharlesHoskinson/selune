@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/webaudio"
 
 import {
@@ -90,9 +90,7 @@ pub(all) struct AudioTelemetry {
   duplicate_end_callbacks_ignored : Int32
 }
 
-pub struct BrowserMediaDeckPort {
-  // private fields
-}
+type BrowserMediaDeckPort
 pub fn BrowserMediaDeckPort::attach_v3_bridge(Self, WasmMediaV3Bridge) -> Unit
 pub fn BrowserMediaDeckPort::bootstrap(Self, Int32, @arena.StagingArena) -> Unit
 pub fn BrowserMediaDeckPort::has_v3_bridge(Self) -> Bool
@@ -100,9 +98,7 @@ pub fn BrowserMediaDeckPort::is_bootstrapped(Self) -> Bool
 pub fn BrowserMediaDeckPort::new_headless() -> Self
 pub impl MediaDeckPort for BrowserMediaDeckPort
 
-pub struct BrowserWebAudioPort {
-  // private fields
-}
+type BrowserWebAudioPort
 pub fn BrowserWebAudioPort::attach_v3_bridge(Self, WasmAudioV3Bridge) -> Unit
 pub fn BrowserWebAudioPort::bootstrap(Self, Int32, @arena.StagingArena) -> Unit
 pub fn BrowserWebAudioPort::has_v3_bridge(Self) -> Bool
@@ -226,9 +222,7 @@ pub fn MockWebAudioPort::set_fail_next_resume(Self, Bool) -> Unit
 pub fn MockWebAudioPort::set_mock_text_response(Self, String, Result[String, String]) -> Unit
 pub impl WebAudioPort for MockWebAudioPort
 
-pub struct OstCrossfadeDirector[M] {
-  // private fields
-}
+type OstCrossfadeDirector[M]
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::active_deck_time_sec(Self[M]) -> Double
 pub fn[M] OstCrossfadeDirector::active_track(Self[M]) -> String
 pub fn[M] OstCrossfadeDirector::base_volume(Self[M]) -> Double
@@ -417,9 +411,7 @@ pub(all) struct WasmMediaV3Bridge {
   handle_release : (Int32, Int32) -> Unit
 }
 
-pub struct WebAudioMixer[P] {
-  // private fields
-}
+type WebAudioMixer[P]
 pub fn[P : WebAudioPort] WebAudioMixer::advance_world_epoch(Self[P]) -> Int32
 pub fn[P] WebAudioMixer::context_handle(Self[P]) -> ContextHandle?
 pub fn[P : WebAudioPort] WebAudioMixer::context_state_name(Self[P]) -> String

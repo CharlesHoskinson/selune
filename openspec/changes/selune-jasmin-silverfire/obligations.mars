@@ -180,9 +180,9 @@ requirement JasminSf009:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917" symbol "secret_arena_policy_flags"
-  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleSecp256k1::alloc_from_bytes"
-  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleP256::alloc_from_bytes"
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "473185c326febee04105fba8375885d6d9ff422703b8106b123c904bac105c7f" symbol "secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "c98f850e4e70118c51f47f7991533bea6341c35ae6bcdf99770369e31071dd7c" symbol "VaultHandleSecp256k1::alloc_from_bytes"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "c98f850e4e70118c51f47f7991533bea6341c35ae6bcdf99770369e31071dd7c" symbol "VaultHandleP256::alloc_from_bytes"
   x-evidence.lane "c11-asan-canary"
   x-release.requirement "JASMIN-SF-009"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-009-native-secret-workspace"
@@ -199,7 +199,7 @@ requirement JasminSf010:
   owner "Silverfire"
   role gap
   code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
-  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleSecp256k1::wipe_and_free"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "c98f850e4e70118c51f47f7991533bea6341c35ae6bcdf99770369e31071dd7c" symbol "VaultHandleSecp256k1::wipe_and_free"
   x-evidence.lane "binsec"
   x-release.requirement "JASMIN-SF-010"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-010-stack-and-buffer-erasure"
@@ -260,8 +260,8 @@ requirement JasminSf014:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleSecp256k1::derive_rfc6979_k_strict"
-  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleP256::derive_rfc6979_k_strict"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "c98f850e4e70118c51f47f7991533bea6341c35ae6bcdf99770369e31071dd7c" symbol "VaultHandleSecp256k1::derive_rfc6979_k_strict"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "c98f850e4e70118c51f47f7991533bea6341c35ae6bcdf99770369e31071dd7c" symbol "VaultHandleP256::derive_rfc6979_k_strict"
   x-evidence.lane "ct-receipt"
   x-release.requirement "JASMIN-SF-014"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-014-fixed-window-nonce-derivation"
@@ -531,8 +531,8 @@ requirement JasminSf031:
   priority MUST
   owner "Silverfire"
   role gap
-  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "sf_mbcrypto_build_fingerprint"
-  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "verify_mbcrypto_source_sha256"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "c98f850e4e70118c51f47f7991533bea6341c35ae6bcdf99770369e31071dd7c" symbol "sf_mbcrypto_build_fingerprint"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "c98f850e4e70118c51f47f7991533bea6341c35ae6bcdf99770369e31071dd7c" symbol "verify_mbcrypto_source_sha256"
   x-evidence.lane "native-test"
   x-release.requirement "JASMIN-SF-031"
   trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-031-native-dependency-freshness"

@@ -1,4 +1,4 @@
-///| Pure MoonBit 1.0 RC1 native CLI (`hoskinson/agentic_validate/cmd`).
+///| Pure MoonBit 1.0 RC3 native CLI (`hoskinson/agentic_validate/cmd`).
 /// Subcommands:
 ///   validate    — Run moon check/test/prove inside hermetic bwrap with supervisor trust & SQLite cache
 ///   job         — Run arbitrary command inside enforced hermetic bwrap sandbox (P0-03)
@@ -783,7 +783,7 @@ fn cmd_validate(args : Array[String]) -> Int {
 
 ///|
 fn print_usage() -> Unit {
-  host_stdout_line("agentic_validate — Native MoonBit 1.0 RC1 Hermetic Sandbox Validator CLI")
+  host_stdout_line("agentic_validate — Native MoonBit 1.0 RC3 Hermetic Sandbox Validator CLI")
   host_stdout_line("Usage:")
   host_stdout_line("  validate --method moon-check|moon-test|moon-prove --candidate ID --candidate-dir DIR ...")
   host_stdout_line("  job --candidate-dir DIR [--timeout-s N] [--memory-mb N] [--overlay-candidate] -- <cmd...>")

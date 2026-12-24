@@ -66,8 +66,8 @@ pub const FE9_TABLE_MAX_COUNT : Int = 65536
 /// (`limbs.length() == 9`, `l0..l7 < 2^29`, `l8 < 2^24`, canonical `< p_secp256k1`).
 /// Separate nominal type from `Fe9P256`: passing a `P-256` element to any
 /// `secp256k1` arithmetic, conversion, copy, select, or table op is a compile-time error.
-pub struct Fe9Secp256k1 {
-  priv limbs : FixedArray[UInt64]
+struct Fe9Secp256k1 {
+  limbs : FixedArray[UInt64]
 }
 
 ///|
@@ -75,26 +75,26 @@ pub struct Fe9Secp256k1 {
 /// (`limbs.length() == 9`, `l0..l7 < 2^29`, `l8 < 2^24`, canonical `< p_P256`).
 /// Separate nominal type from `Fe9Secp256k1`: passing a `secp256k1` element to any
 /// `P-256` arithmetic, conversion, copy, select, or table op is a compile-time error.
-pub struct Fe9P256 {
-  priv limbs : FixedArray[UInt64]
+struct Fe9P256 {
+  limbs : FixedArray[UInt64]
 }
 
 ///|
 /// Opaque nominal flat table of `count` canonical `Fe9Secp256k1` elements
 /// (`data.length() == count * 9`). Private backing enforces single bounds checks
 /// at table access boundaries (zero native OOB UB) and curve isolation at compile time.
-pub struct Fe9TableSecp256k1 {
-  priv data : FixedArray[UInt64]
-  priv count : Int
+struct Fe9TableSecp256k1 {
+  data : FixedArray[UInt64]
+  count : Int
 }
 
 ///|
 /// Opaque nominal flat table of `count` canonical `Fe9P256` elements
 /// (`data.length() == count * 9`). Private backing enforces single bounds checks
 /// at table access boundaries (zero native OOB UB) and curve isolation at compile time.
-pub struct Fe9TableP256 {
-  priv data : FixedArray[UInt64]
-  priv count : Int
+struct Fe9TableP256 {
+  data : FixedArray[UInt64]
+  count : Int
 }
 
 // ============================================================================

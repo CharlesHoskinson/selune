@@ -321,12 +321,12 @@ pub(all) enum MutationCredential {
 /// Deterministic in-memory crash-injectable store modeling un-fsynced temp
 /// buffers vs fsynced files and an atomic rename cutover pointer for unit tests
 /// (`RB-02`: production POSIX disk I/O lives in `fs_cutover.mbt`).
-pub struct DurableTreeStore {
-  priv pending_unfsynced : Map[String, String]
-  priv durable_files : Map[String, String]
-  priv mut temp_marker_durable : CutoverMarker?
-  priv mut active_marker : CutoverMarker?
-  priv mut crash_count : Int
+struct DurableTreeStore {
+  pending_unfsynced : Map[String, String]
+  durable_files : Map[String, String]
+  mut temp_marker_durable : CutoverMarker?
+  mut active_marker : CutoverMarker?
+  mut crash_count : Int
 }
 
 ///|

@@ -3,5 +3,3 @@ import {
   "moonbitlang/core/random",
   "moonbitlang/core/buffer",
 }
-
-warnings = "-a"

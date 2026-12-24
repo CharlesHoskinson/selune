@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/codegen"
 
 import {
@@ -126,9 +126,7 @@ pub(all) struct AbiV3OpSpec {
   host_binding : String
 }
 
-pub struct DiskOutputSink {
-  // private fields
-}
+type DiskOutputSink
 pub fn DiskOutputSink::new() -> Self
 pub impl OutputSink for DiskOutputSink
 

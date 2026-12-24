@@ -14,5 +14,3 @@ import {
 import {
   "moonbitlang/core/debug",
 } for "wbtest"
-
-warnings = "-a"

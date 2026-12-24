@@ -589,12 +589,12 @@ pub fn blend_poses(
 ///|
 /// Guarded animation state machine producing explicit clock-indexed blend
 /// trajectories (`SWB4-004`). Rejects unconfigured or unguarded jumps.
-pub struct AnimationGraph {
-  priv clips : Map[String, AnimationClip]
-  priv transitions : Array[TransitionRule]
-  priv rest_trs : Array[Trs]
-  priv mut active_state : String
-  priv mut active_transition : ActiveTransition?
+struct AnimationGraph {
+  clips : Map[String, AnimationClip]
+  transitions : Array[TransitionRule]
+  rest_trs : Array[Trs]
+  mut active_state : String
+  mut active_transition : ActiveTransition?
 }
 
 ///|

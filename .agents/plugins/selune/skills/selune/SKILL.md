@@ -1,6 +1,6 @@
 ---
 name: selune
-description: Use when working in a Selûne (MoonBit 1.0 RC1 Agentic Programming Platform) repository via Antigravity CLI (`agy`). Mirrors the canonical universal skill in `.agents/skills/selune/SKILL.md` with `./bin/selune`, the 21 stateless MCP 2026-07-28 tools, pure-MoonBit `./bin/selune mars`, `moon ide`, `llm-wiki/` + SIM, Language & Library Adapters, `./bin/selune warden` & `./bin/selune hygiene`, and `held_out_tests/` immutability.
+description: Use when working in a Selûne (MoonBit 1.0 RC3 Agentic Programming Platform) repository via Antigravity CLI (`agy`). Mirrors the canonical universal skill in `.agents/skills/selune/SKILL.md` with `./bin/selune`, the 21 stateless MCP 2026-07-28 tools, pure-MoonBit `./bin/selune mars`, `moon ide`, `llm-wiki/` + SIM, Language & Library Adapters, `./bin/selune warden` & `./bin/selune hygiene`, and `held_out_tests/` immutability.
 ---
 
 # Selûne Workflow Skill (Antigravity Native Plugin)
@@ -32,7 +32,7 @@ All 21 stateless MCP tools (sorted alphabetically):
 
 - Query `llm-wiki/wiki/index.md` via `./bin/selune wiki query "<topic>"` and inspect `llm-wiki/SIM.md` before major edits; tail logs with `./bin/selune wiki log 10` rather than reading `log.md` whole.
 - Keep `llm-wiki/` and Library Adapters strictly advisory and off the commit path (source always wins on conflict). Validate adapters with `./bin/selune adapter validate-dir plugins/language-adapters` and `plugins/library-adapters`.
-- Load [`skills/moonbit/SKILL.md`](../../../../skills/moonbit/SKILL.md) for MoonBit 1.0 RC1 development conventions and [`skills/spec/SKILL.md`](../../../../skills/spec/SKILL.md) for EARS/OpenSpec/MARS changes.
+- Load [`skills/moonbit/SKILL.md`](../../../../skills/moonbit/SKILL.md) for MoonBit 1.0 RC3 development conventions and [`skills/spec/SKILL.md`](../../../../skills/spec/SKILL.md) for EARS/OpenSpec/MARS changes.
 
 ## 4. Verification, MARS 1.0, and Hygiene Gates
 

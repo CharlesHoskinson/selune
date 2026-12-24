@@ -130,43 +130,43 @@ fn find_crossing_step(
 
 ///|
 /// Ordered execution coordinator generic over `LedgerProfile`.
-pub struct Coordinator[P] {
-  priv coordinator_id : Int64
-  priv profile : P
-  priv precheck_ctx : PrecheckContext
-  priv artifact_digest : @ct.Digest32
-  priv block_id : @ct.Digest32
-  priv durable_store : StateStore
-  priv mut staged_store : StateStore
-  priv txs : Array[CheckedTx]
-  priv limits : SchedulerLimits
-  priv mut cursor : Int
-  priv mut staged_gas : Int64
-  priv mut receipts : Array[TxReceipt]
-  priv mut phase : CoordinatorPhase
-  priv mut epoch : Int64
-  priv mut next_ticket_id : Int64
-  priv mut next_snapshot_id : Int64
-  priv mut next_seal_id : Int64
-  priv mut next_event_seq : Int64
-  priv slot_attempt_seq : Map[Int, Int64]
-  priv running : Map[Int64, TicketReservation]
-  priv running_by_slot : Map[Int, Int64]
-  priv ready : Map[Int, ReadyEntry]
-  priv draining : Map[Int64, TicketReservation]
-  priv operational_events : Array[OperationalEvent]
-  priv mut reused_count : Int
-  priv mut fallback_count : Int
-  priv mut discarded_replies : Int
-  priv mut actual_eval_calls : Int
-  priv mut actual_state_reads : Int
-  priv mut actual_state_writes : Int
-  priv mut total_speculative_work : Int64
-  priv mut total_inline_work : Int64
-  priv mut peak_reserved_items : Int
-  priv mut peak_reserved_bytes : Int
-  priv mut peak_reserved_snapshots : Int
-  priv mut peak_reserved_work : Int64
+struct Coordinator[P] {
+  coordinator_id : Int64
+  profile : P
+  precheck_ctx : PrecheckContext
+  artifact_digest : @ct.Digest32
+  block_id : @ct.Digest32
+  durable_store : StateStore
+  mut staged_store : StateStore
+  txs : Array[CheckedTx]
+  limits : SchedulerLimits
+  mut cursor : Int
+  mut staged_gas : Int64
+  mut receipts : Array[TxReceipt]
+  mut phase : CoordinatorPhase
+  mut epoch : Int64
+  mut next_ticket_id : Int64
+  mut next_snapshot_id : Int64
+  mut next_seal_id : Int64
+  mut next_event_seq : Int64
+  slot_attempt_seq : Map[Int, Int64]
+  running : Map[Int64, TicketReservation]
+  running_by_slot : Map[Int, Int64]
+  ready : Map[Int, ReadyEntry]
+  draining : Map[Int64, TicketReservation]
+  operational_events : Array[OperationalEvent]
+  mut reused_count : Int
+  mut fallback_count : Int
+  mut discarded_replies : Int
+  mut actual_eval_calls : Int
+  mut actual_state_reads : Int
+  mut actual_state_writes : Int
+  mut total_speculative_work : Int64
+  mut total_inline_work : Int64
+  mut peak_reserved_items : Int
+  mut peak_reserved_bytes : Int
+  mut peak_reserved_snapshots : Int
+  mut peak_reserved_work : Int64
 }
 
 ///|

@@ -131,8 +131,8 @@ pub(all) struct CacheAuditEvent {
 
 ///|
 /// Supervisor-provisioned registry of trusted validation workers authorized to write cache verdicts (P0-08).
-pub struct TrustedWriterRegistry {
-  priv keys : Map[String, Bytes]
+struct TrustedWriterRegistry {
+  keys : Map[String, Bytes]
 }
 
 ///|
@@ -240,6 +240,8 @@ pub fn should_sample_hit(
 }
 
 ///|
+// Keep the existing opaque type name available to downstream type annotations.
+#warnings("-missing_priv")
 struct CachedEntry {
   writer_id : String
   writer_sig : String
@@ -254,18 +256,18 @@ struct CachedEntry {
 /// 4. Flaky test quarantine exclusion (never cached or served)
 /// 5. Mandatory >=1% deterministic seeded sampled rerun verification (fail-closed CacheDriftError)
 /// 6. Graceful fallback to fresh runs when cache is unavailable (Sec 22)
-pub struct EvidenceCache {
-  priv sample_rate_bps : Int
-  priv seed : Int64
-  priv writers : TrustedWriterRegistry
-  priv entries : Map[String, CachedEntry]
-  priv quarantined : Map[String, String]
-  priv audit : Array[CacheAuditEvent]
-  priv mut unavailable : Bool
-  priv mut hit_count : Int
-  priv mut miss_count : Int
-  priv mut sampled_rerun_count : Int
-  priv mut drift_detected_count : Int
+struct EvidenceCache {
+  sample_rate_bps : Int
+  seed : Int64
+  writers : TrustedWriterRegistry
+  entries : Map[String, CachedEntry]
+  quarantined : Map[String, String]
+  audit : Array[CacheAuditEvent]
+  mut unavailable : Bool
+  mut hit_count : Int
+  mut miss_count : Int
+  mut sampled_rerun_count : Int
+  mut drift_detected_count : Int
 }
 
 ///|

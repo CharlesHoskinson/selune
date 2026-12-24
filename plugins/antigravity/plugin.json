@@ -1,7 +1,7 @@
 {
   "name": "selune",
   "version": "1.0.0",
-  "description": "Selune (MoonBit 1.0 RC1 Agentic Programming Platform) native Antigravity plugin bundling the stateless MCP 2026-07-28 server, universal AGENTS.md rules, agentskills.io workflow skill, LSP bridge, and Language & Library Adapter manifests.",
+  "description": "Selune (MoonBit 1.0 RC3 Agentic Programming Platform) native Antigravity plugin bundling the stateless MCP 2026-07-28 server, universal AGENTS.md rules, agentskills.io workflow skill, LSP bridge, and Language & Library Adapter manifests.",
   "author": {
     "name": "Charles Hoskinson",
     "url": "https://github.com/CharlesHoskinson"

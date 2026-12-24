@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/net"
 
 import {
@@ -70,29 +70,21 @@ pub(all) struct AttemptId {
   value : Int32
 }
 
-pub struct BrowserHttpPort {
-  // private fields
-}
+type BrowserHttpPort
 pub fn BrowserHttpPort::new(OriginPolicy, jitter_seed? : Int32) -> Self
 pub fn[T] BrowserHttpPort::send(Self, HttpRequest, ResponseDecoder[T], on_progress? : (TransferProgress) -> Unit, (Result[HttpResponse[T], HttpError]) -> Unit) -> @src.AbortHandle
 pub impl HttpPort for BrowserHttpPort
 
-pub struct BrowserNetClock {
-  // private fields
-}
+type BrowserNetClock
 pub fn BrowserNetClock::new() -> Self
 pub impl NetClock for BrowserNetClock
 
-pub struct BrowserSsePort {
-  // private fields
-}
+type BrowserSsePort
 pub fn BrowserSsePort::new(OriginPolicy, jitter_seed? : Int32) -> Self
 pub fn BrowserSsePort::open(Self, SseRequest, (SseSessionEvent) -> Unit) -> SseSession
 pub impl SsePort for BrowserSsePort
 
-pub struct BrowserWebSocketPort {
-  // private fields
-}
+type BrowserWebSocketPort
 pub fn BrowserWebSocketPort::connect(Self, WsConfig, (WsEvent) -> Unit) -> WsSession
 pub fn BrowserWebSocketPort::new(OriginPolicy, jitter_seed? : Int32) -> Self
 pub impl WebSocketPort for BrowserWebSocketPort
@@ -104,9 +96,7 @@ pub(all) enum CredentialsMode {
   Include(approved_origin~ : String)
 }
 
-pub struct FakeNetClock {
-  // private fields
-}
+type FakeNetClock
 pub fn FakeNetClock::advance_by(Self, Int32) -> Int32
 pub fn FakeNetClock::advance_to(Self, Int32) -> Int32
 pub fn FakeNetClock::clear_timeout(Self, Int32) -> Unit
@@ -207,16 +197,12 @@ pub(all) struct IdempotencyContract {
 }
 pub fn IdempotencyContract::new(String, header_name? : String) -> Self
 
-pub struct IncrementalUtf8Decoder {
-  // private fields
-}
+type IncrementalUtf8Decoder
 pub fn IncrementalUtf8Decoder::feed(Self, Bytes) -> String
 pub fn IncrementalUtf8Decoder::finish(Self) -> String
 pub fn IncrementalUtf8Decoder::new() -> Self
 
-pub struct MockHttpPort {
-  // private fields
-}
+type MockHttpPort
 pub fn MockHttpPort::active_reader_count(Self) -> Int32
 pub fn MockHttpPort::browser_transport_calls(Self) -> Int32
 pub fn MockHttpPort::dispatched_requests(Self) -> Array[RawHttpRequest]
@@ -246,9 +232,7 @@ pub(all) enum MockSseAttemptScript {
   FailTransport(delay_ms~ : Int32, message~ : String)
 }
 
-pub struct MockSsePort {
-  // private fields
-}
+type MockSsePort
 pub fn MockSsePort::browser_transport_calls(Self) -> Int32
 pub fn MockSsePort::chunks_delivered(Self) -> Int32
 pub fn MockSsePort::new(OriginPolicy, FakeNetClock, jitter_seed? : Int32, trace? : NetTraceRecorder) -> Self
@@ -267,9 +251,7 @@ pub(all) struct MockSseRecordedAttempt {
   last_event_id : String?
 }
 
-pub struct MockWebSocketPort {
-  // private fields
-}
+type MockWebSocketPort
 pub fn MockWebSocketPort::browser_transport_calls(Self) -> Int32
 pub fn MockWebSocketPort::connect(Self, WsConfig, (WsEvent) -> Unit) -> WsSession
 pub fn MockWebSocketPort::connect_attempts(Self, Int32) -> Int32
@@ -317,9 +299,7 @@ pub(all) enum NetTraceEvent {
 }
 pub fn NetTraceEvent::to_canonical_line(Self) -> String
 
-pub struct NetTraceRecorder {
-  // private fields
-}
+type NetTraceRecorder
 pub fn NetTraceRecorder::clear(Self) -> Unit
 pub fn NetTraceRecorder::events(Self) -> Array[NetTraceEvent]
 pub fn NetTraceRecorder::new() -> Self
@@ -428,9 +408,7 @@ pub(all) struct RetryPolicy {
 pub fn RetryPolicy::bounded(max_attempts? : Int32, initial_delay_ms? : Int32, max_delay_ms? : Int32, jitter_percent? : Int32, retryable_statuses? : Array[Int32], retry_on_transport_error? : Bool, retry_on_timeout? : Bool, honor_retry_after? : Bool, max_retry_after_ms? : Int32) -> Self
 pub fn RetryPolicy::none() -> Self
 
-pub struct SeededJitter {
-  // private fields
-}
+type SeededJitter
 pub fn SeededJitter::apply_jitter(Self, Int32, Int32, Int32) -> Int32
 pub fn SeededJitter::new(Int32) -> Self
 pub fn SeededJitter::next_int_bound(Self, Int32) -> Int32
@@ -537,9 +515,7 @@ pub(all) struct SseRetryPolicy {
 }
 pub fn SseRetryPolicy::bounded(max_attempts? : Int32, initial_delay_ms? : Int32, min_retry_ms? : Int32, max_retry_ms? : Int32, jitter_percent? : Int32, idle_timeout_ms? : Int32) -> Self
 
-pub struct SseSession {
-  // private fields
-}
+type SseSession
 pub fn SseSession::abort_handle(Self) -> @src.AbortHandle
 pub fn SseSession::cancel(Self) -> Unit
 pub fn SseSession::committed_last_event_id(Self) -> String?
@@ -560,9 +536,7 @@ pub(all) enum SseSessionEvent {
   SseStoppedEvent(epoch~ : StreamEpoch, reason~ : SseError)
 }
 
-pub struct SseStreamParser {
-  // private fields
-}
+type SseStreamParser
 pub fn SseStreamParser::feed_chunk(Self, Bytes) -> Result[Array[SseParsedBlock], String]
 pub fn SseStreamParser::finish_eof(Self) -> Unit
 pub fn SseStreamParser::new(limits? : SseLimits, min_retry_ms? : Int32, max_retry_ms? : Int32) -> Self
@@ -684,9 +658,7 @@ pub(all) enum WsSendResult {
   CodecError(String)
 }
 
-pub struct WsSession {
-  // private fields
-}
+type WsSession
 pub fn WsSession::abort_handle(Self) -> @src.AbortHandle
 pub fn WsSession::close(Self) -> Unit
 pub fn WsSession::current_epoch(Self) -> StreamEpoch

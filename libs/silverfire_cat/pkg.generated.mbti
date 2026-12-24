@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/silverfire_cat"
 
 import {
@@ -555,9 +555,7 @@ pub(all) struct DiagramLayout {
 }
 
 #derive(@debug.Debug)
-pub struct Digest32 {
-  // private fields
-}
+type Digest32
 pub fn Digest32::from_bytes(Bytes) -> Self?
 pub fn Digest32::from_fixed(FixedArray[Byte]) -> Self?
 pub fn Digest32::to_bytes(Self) -> Bytes
@@ -1040,9 +1038,7 @@ pub(all) enum Theme {
 }
 pub fn Theme::label(Self) -> String
 
-pub struct TrustedArtifactRegistry {
-  // private fields
-}
+type TrustedArtifactRegistry
 pub fn TrustedArtifactRegistry::entries(Self) -> Array[PinnedArtifactEntry]
 pub fn TrustedArtifactRegistry::from_verified_entries(Array[PinnedArtifactEntry]) -> Self
 pub fn TrustedArtifactRegistry::is_disk_verified(Self) -> Bool
@@ -1102,16 +1098,12 @@ pub(all) enum UsePolicy {
 }
 pub fn UsePolicy::label(Self) -> String
 
-pub struct ValidatedAssuranceDiagram {
-  // private fields
-}
+type ValidatedAssuranceDiagram
 pub fn ValidatedAssuranceDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedAssuranceDiagram::diagram(Self) -> AssuranceDiagram
 pub fn ValidatedAssuranceDiagram::semantic_digest(Self) -> Digest32
 
-pub struct ValidatedCommutativeDiagram {
-  // private fields
-}
+type ValidatedCommutativeDiagram
 pub fn ValidatedCommutativeDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedCommutativeDiagram::diagram(Self) -> CommutativeDiagram
 pub fn ValidatedCommutativeDiagram::semantic_digest(Self) -> Digest32
@@ -1126,25 +1118,19 @@ pub fn ValidatedDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedDiagram::kind_label(Self) -> String
 pub fn ValidatedDiagram::semantic_digest(Self) -> Digest32
 
-pub struct ValidatedFunctorDiagram {
-  // private fields
-}
+type ValidatedFunctorDiagram
 pub fn ValidatedFunctorDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedFunctorDiagram::diagram(Self) -> FunctorDiagram
 pub fn ValidatedFunctorDiagram::semantic_digest(Self) -> Digest32
 
-pub struct ValidatedStringDiagram {
-  // private fields
-}
+type ValidatedStringDiagram
 pub fn ValidatedStringDiagram::binding(Self) -> DiagramBinding
 pub fn ValidatedStringDiagram::diagram(Self) -> StringDiagram
 pub fn ValidatedStringDiagram::semantic_digest(Self) -> Digest32
 pub fn ValidatedStringDiagram::state_rail_schedules(Self) -> Array[StateRailSchedule]
 pub fn ValidatedStringDiagram::topological_layers(Self) -> Array[Array[String]]
 
-pub struct VerifiedEvidenceReceipt {
-  // private fields
-}
+type VerifiedEvidenceReceipt
 pub fn VerifiedEvidenceReceipt::to_evidence_ref(Self) -> EvidenceRef
 
 #derive(Eq, @debug.Debug)

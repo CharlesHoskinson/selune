@@ -11,11 +11,11 @@
 ///|
 /// Pure MoonBit streaming UTF-8 decoder safe across arbitrary chunk splits
 /// (including multi-byte characters split 1 byte per chunk) and leading BOM removal.
-pub struct IncrementalUtf8Decoder {
-  priv mut started : Bool
-  priv mut bom_stage : Int
-  priv pending : Array[Int]
-  priv mut expected_len : Int
+struct IncrementalUtf8Decoder {
+  mut started : Bool
+  mut bom_stage : Int
+  pending : Array[Int]
+  mut expected_len : Int
 }
 
 ///|
@@ -231,20 +231,20 @@ pub fn SseLimits::default() -> SseLimits {
 /// Pure MoonBit incremental WHATWG `text/event-stream` parser.
 /// Handles split UTF-8, split `\r\n` / `\r` / `\n`, comments, multiline `data:`,
 /// `event:`, `id:` (NUL ignore + empty reset + ID-only blocks), and digits-only clamped `retry:`.
-pub struct SseStreamParser {
-  priv utf8 : IncrementalUtf8Decoder
-  priv limits : SseLimits
-  priv min_retry_ms : Int
-  priv max_retry_ms : Int
-  priv mut saw_cr : Bool
-  priv mut line_buf : StringBuilder
-  priv mut line_bytes : Int
-  priv mut data_buf : StringBuilder
-  priv mut has_data : Bool
-  priv mut event_bytes : Int
-  priv mut event_type : String
-  priv mut block_id_update : SseIdUpdate
-  priv mut block_retry_ms : Int?
+struct SseStreamParser {
+  utf8 : IncrementalUtf8Decoder
+  limits : SseLimits
+  min_retry_ms : Int
+  max_retry_ms : Int
+  mut saw_cr : Bool
+  mut line_buf : StringBuilder
+  mut line_bytes : Int
+  mut data_buf : StringBuilder
+  mut has_data : Bool
+  mut event_bytes : Int
+  mut event_type : String
+  mut block_id_update : SseIdUpdate
+  mut block_retry_ms : Int?
 }
 
 ///|
@@ -758,17 +758,17 @@ pub(all) struct SseEpochCallbacks {
 
 ///|
 /// Active SSE session handle exposing cursor inspection, pause/resume backpressure, and cancellation.
-pub struct SseSession {
-  priv session_id : Int
-  priv adapter_val : SseAdapterKind?
-  priv get_last_event_id : () -> String?
-  priv get_epoch : () -> StreamEpoch
-  priv is_stopped_fn : () -> Bool
-  priv set_paused_fn : (Bool) -> Unit
-  priv drain_pending_fn : () -> Array[SseEvent]
-  priv pending_count_fn : () -> Int
-  priv pending_bytes_fn : () -> Int
-  priv abort_handle_val : @web.AbortHandle
+struct SseSession {
+  session_id : Int
+  adapter_val : SseAdapterKind?
+  get_last_event_id : () -> String?
+  get_epoch : () -> StreamEpoch
+  is_stopped_fn : () -> Bool
+  set_paused_fn : (Bool) -> Unit
+  drain_pending_fn : () -> Array[SseEvent]
+  pending_count_fn : () -> Int
+  pending_bytes_fn : () -> Int
+  abort_handle_val : @web.AbortHandle
 }
 
 ///|
@@ -1587,11 +1587,11 @@ pub fn[C : NetClock] run_sse_session(
 ///|
 /// Live browser SSE port using Fetch-streaming (or policy-gated `EventSource`) on `js`,
 /// and deterministic `UnsupportedTarget` with zero egress on `native` and headless `wasm-gc`.
-pub struct BrowserSsePort {
-  priv policy : OriginPolicy
-  priv clock : BrowserNetClock
-  priv jitter : SeededJitter
-  priv mut next_session_id : Int
+struct BrowserSsePort {
+  policy : OriginPolicy
+  clock : BrowserNetClock
+  jitter : SeededJitter
+  mut next_session_id : Int
 }
 
 ///|

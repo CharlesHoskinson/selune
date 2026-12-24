@@ -5,8 +5,8 @@
 ///|
 /// Content-addressed SHA-256 attachment store (Q01-02).
 /// Every stored blob is keyed by its lowercase 64-char SHA-256 hex digest.
-pub struct AttachmentStore {
-  priv blobs : Map[String, Bytes]
+struct AttachmentStore {
+  blobs : Map[String, Bytes]
 }
 
 ///|
@@ -132,8 +132,8 @@ pub fn sha256_bytes_hex(data : Bytes) -> String {
 ///|
 /// Trusted byte store for verifying declared Receipt `reads` by computing SHA-256
 /// directly over stored bytes (Q01-04, Q01-08).
-pub struct ReadStore {
-  priv files : Map[String, Bytes]
+struct ReadStore {
+  files : Map[String, Bytes]
 }
 
 ///|

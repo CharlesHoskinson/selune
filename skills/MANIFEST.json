@@ -216,7 +216,7 @@
       "status": "active",
       "path": "skills/moonbit/SKILL.md",
       "dir": "skills/moonbit",
-      "summary": "Use when reading, writing, refactoring, testing, proving, or reviewing MoonBit 1.0 RC1 code (.mbt, .mbti, .mbtx, moon.mod, moon.pkg, moon.work) in Selûne or standalone MoonBit modules. Routes to compiler-first navigation, 1.0 RC1 syntax and manifests, testing and moon prove, runtime/FFI boundaries, and Selûne Warden gates.",
+      "summary": "Use when reading, writing, refactoring, testing, proving, or reviewing MoonBit 1.0 RC3 code (.mbt, .mbti, .mbtx, moon.mod, moon.pkg, moon.work) in Selûne or standalone MoonBit modules. Routes to compiler-first navigation, 1.0 RC1 syntax and manifests, testing and moon prove, runtime/FFI boundaries, and Selûne Warden gates.",
       "lines": 89,
       "bytes": 7992,
       "sha256": "ce427b3bb986cc93aea1c6f8b68a83a108a82a4b42416d012cd10f3222a3879e",
@@ -254,7 +254,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Canonical MoonBit 1.0 RC1 development skill with 7 topic reference sheets. Cross-audited against live moonc v1.0.0-rc1 and Why3 1.7.2; 8/8 strict Halmos PASS."
+        "notes": "Canonical MoonBit 1.0 RC3 development skill with 7 topic reference sheets. Cross-audited against live moonc v1.0.0-rc1 and Why3 1.7.2; 8/8 strict Halmos PASS."
       }
     },
     {

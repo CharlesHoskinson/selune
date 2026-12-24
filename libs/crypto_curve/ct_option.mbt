@@ -4,9 +4,9 @@
 ///
 /// Operations on `CtOption[T]` (`map`, `is_some_mask`, `is_some_choice`, `ct_unwrap_or`)
 /// perform zero secret-dependent branches on the presence bit.
-pub struct CtOption[T] {
-  priv is_some_mask : UInt64
-  priv val : T
+struct CtOption[T] {
+  is_some_mask : UInt64
+  val : T
 }
 
 ///|

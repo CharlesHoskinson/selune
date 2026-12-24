@@ -8,13 +8,13 @@
 /// - `UnsavedAuthority` returns `Unsaved` (never `Durable`) and never fakes durable metadata.
 
 ///|
-pub struct V3RegionStore[O, I] {
-  priv opfs : O
-  priv idb : IdbFallbackAdapter[I]
-  priv authorities : AuthorityRegistry
-  priv mut active_world : String
-  priv mut active_authority : @jopfs.StorageAuthority?
-  priv unsaved_chunks : Map[String, @jopfs.ChunkRecord]
+struct V3RegionStore[O, I] {
+  opfs : O
+  idb : IdbFallbackAdapter[I]
+  authorities : AuthorityRegistry
+  mut active_world : String
+  mut active_authority : @jopfs.StorageAuthority?
+  unsaved_chunks : Map[String, @jopfs.ChunkRecord]
 }
 
 ///|

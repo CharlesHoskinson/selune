@@ -24,7 +24,7 @@
 set -euo pipefail
 
 export LC_ALL=C
-export PATH="$HOME/.elan/bin:$HOME/.moon/bin:$HOME/.local/bin:$PATH"
+export PATH="$HOME/.elan/bin:${MOON_HOME:-$HOME/.moon}/bin:$HOME/.local/bin:$PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"

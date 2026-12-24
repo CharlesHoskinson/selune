@@ -472,8 +472,8 @@ pub fn validate_constant_time_receipt(
 ///|
 /// Constant-time boolean choice encoded as `0UL` (false) or `1UL` (true).
 #derive(Eq, Debug)
-pub struct CtChoice {
-  priv bit : UInt64
+struct CtChoice {
+  bit : UInt64
 }
 
 ///|

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_crypto_vm"
 
 import {
@@ -427,9 +427,7 @@ pub(all) enum ValType {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct ValidatedModule {
-  // private fields
-}
+type ValidatedModule
 pub fn ValidatedModule::admitted_max_call_depth(Self) -> Int32
 pub fn ValidatedModule::admitted_max_memory_pages(Self) -> Int32
 pub fn ValidatedModule::admitted_max_output_bytes(Self) -> Int32

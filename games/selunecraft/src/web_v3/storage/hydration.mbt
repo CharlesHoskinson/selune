@@ -28,11 +28,11 @@ pub(all) enum PersistResult {
 }
 
 ///|
-pub struct V3HydrationSession[O, I] {
-  priv store : V3RegionStore[O, I]
-  priv ctrl : @jopfs.ChunkEditController
-  priv max_reconcile_attempts : Int
-  priv queued_callbacks : Map[String, (UInt64, (PersistResult) -> Unit)]
+struct V3HydrationSession[O, I] {
+  store : V3RegionStore[O, I]
+  ctrl : @jopfs.ChunkEditController
+  max_reconcile_attempts : Int
+  queued_callbacks : Map[String, (UInt64, (PersistResult) -> Unit)]
 }
 
 ///|

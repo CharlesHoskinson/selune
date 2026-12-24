@@ -1252,28 +1252,28 @@ fn load_verified_disk_state(
 /// (`fdatasync`), AND a separate atomic/fsynced external anti-rollback anchor file
 /// (`<journal_path>.anchor` by default, or caller-specified path) across process restarts
 /// (`RB-17`, `SCR-015`).
-pub struct FileJournalSink {
-  priv dir_path : String
-  priv journal_file_path : String
-  priv anchor_file_path : String
-  priv wal_file_path : String
-  priv dir_path_bytes : Bytes
-  priv lock_file_path_bytes : Bytes
-  priv journal_file_path_bytes : Bytes
-  priv anchor_file_path_bytes : Bytes
-  priv wal_file_path_bytes : Bytes
-  priv anchor_dir_bytes : Bytes
-  priv anchor_rel_bytes : Bytes
-  priv journal_rel_bytes : Bytes
-  priv wal_rel_bytes : Bytes
-  priv mut lock_fd : Int32
-  priv mut wal_fd : Int32
-  priv owner_pid : Int32
-  priv mut closed : Bool
-  priv mut fenced_reason : String?
-  priv mut last_accepted_anchor : DurableAnchor?
-  priv mut wal_session_dirty : Bool
-  priv cache : SinkDiskCache
+struct FileJournalSink {
+  dir_path : String
+  journal_file_path : String
+  anchor_file_path : String
+  wal_file_path : String
+  dir_path_bytes : Bytes
+  lock_file_path_bytes : Bytes
+  journal_file_path_bytes : Bytes
+  anchor_file_path_bytes : Bytes
+  wal_file_path_bytes : Bytes
+  anchor_dir_bytes : Bytes
+  anchor_rel_bytes : Bytes
+  journal_rel_bytes : Bytes
+  wal_rel_bytes : Bytes
+  mut lock_fd : Int32
+  mut wal_fd : Int32
+  owner_pid : Int32
+  mut closed : Bool
+  mut fenced_reason : String?
+  mut last_accepted_anchor : DurableAnchor?
+  mut wal_session_dirty : Bool
+  cache : SinkDiskCache
 }
 
 ///|

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_evidence"
 
 import {
@@ -195,9 +195,7 @@ pub(all) struct AttachmentRef {
   byte_length : Int32
 }
 
-pub struct AttachmentStore {
-  // private fields
-}
+type AttachmentStore
 pub fn AttachmentStore::get_raw(Self, String) -> Bytes?
 pub fn AttachmentStore::new() -> Self
 pub fn AttachmentStore::put_unverified_raw(Self, String, Bytes) -> Unit
@@ -266,9 +264,7 @@ pub(all) struct DsseSignature {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct EvidenceClaim {
-  // private fields
-}
+type EvidenceClaim
 pub fn EvidenceClaim::new(String, String) -> Self
 pub fn EvidenceClaim::obligation(Self) -> String
 pub fn EvidenceClaim::specification_digest(Self) -> String
@@ -288,9 +284,7 @@ pub(all) enum EvidenceError {
   AttestationError(String)
 }
 
-pub struct EvidenceLedger {
-  // private fields
-}
+type EvidenceLedger
 pub fn EvidenceLedger::active_for_subject(Self, String, String) -> Array[EvidenceRecord]
 pub fn EvidenceLedger::all_for_candidate(Self, String) -> Array[EvidenceRecord]
 pub fn EvidenceLedger::append(Self, EvidenceRecord) -> Result[Unit, EvidenceError]
@@ -313,18 +307,14 @@ pub fn EvidenceLevel::parse(String) -> Result[Self, ReceiptError]
 pub fn EvidenceLevel::to_rank(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-pub struct EvidenceLimits {
-  // private fields
-}
+type EvidenceLimits
 pub fn EvidenceLimits::memory_mb(Self) -> Int32?
 pub fn EvidenceLimits::new(Int32, memory_mb? : Int32?) -> Self
 pub fn EvidenceLimits::timeout_s(Self) -> Int32
 pub fn EvidenceLimits::to_canonical_json(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct EvidenceRecord {
-  // private fields
-}
+type EvidenceRecord
 pub fn EvidenceRecord::assumptions(Self) -> Array[String]
 pub fn EvidenceRecord::claim(Self) -> EvidenceClaim
 pub fn EvidenceRecord::create(subject~ : EvidenceSubject, claim~ : EvidenceClaim, method_name~ : String, toolchain_digest~ : String, limits~ : EvidenceLimits, assumptions~ : Array[String], result~ : EvidenceStatus, receipt_digest~ : String) -> Self
@@ -368,9 +358,7 @@ pub fn EvidenceStatus::strength_rank(Self) -> Int32
 pub fn EvidenceStatus::to_wire_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct EvidenceSubject {
-  // private fields
-}
+type EvidenceSubject
 pub fn EvidenceSubject::candidate(Self) -> String
 pub fn EvidenceSubject::closure_digest(Self) -> String
 pub fn EvidenceSubject::definitions(Self) -> Array[String]
@@ -408,9 +396,7 @@ pub(all) struct GateVerdictReadout {
   raw_bytes_sha256 : String
 }
 
-pub struct GateVerifier {
-  // private fields
-}
+type GateVerifier
 pub fn GateVerifier::ingest_receipt_bytes(Self, Bytes, attachment_store~ : AttachmentStore, expected_envelope_sha256~ : String, read_store? : ReadStore?) -> Result[VerifiedReceipt, ReceiptError]
 pub fn GateVerifier::new(issuers~ : IssuerRegistry, trust_catalog~ : TrustCatalog) -> Self
 pub fn GateVerifier::require_stage_gate_verdict(Self, VerifiedReceipt) -> Result[GateVerdictReadout, ReceiptError]
@@ -421,9 +407,7 @@ pub(all) struct GoalAxioms {
   axioms : Array[String]
 }
 
-pub struct IssuerRegistry {
-  // private fields
-}
+type IssuerRegistry
 pub fn IssuerRegistry::new() -> Self
 pub fn IssuerRegistry::register_backend_lane(Self, String) -> Unit
 pub fn IssuerRegistry::register_master_coordinator(Self, String) -> Unit
@@ -452,9 +436,7 @@ pub(all) struct ReadEntry {
   sha256 : String
 }
 
-pub struct ReadStore {
-  // private fields
-}
+type ReadStore
 pub fn ReadStore::get_raw(Self, String) -> Bytes?
 pub fn ReadStore::new() -> Self
 pub fn ReadStore::put_unverified_raw(Self, String, Bytes) -> Unit
@@ -463,9 +445,7 @@ pub fn ReadStore::store_utf8(Self, path~ : String, String) -> ReadEntry
 pub fn ReadStore::to_read_entries(Self) -> Array[ReadEntry]
 pub fn ReadStore::verify_entry(Self, ReadEntry) -> Result[Bytes, ReceiptError]
 
-pub struct ReceiptCacheV2 {
-  // private fields
-}
+type ReceiptCacheV2
 pub fn ReceiptCacheV2::lookup(Self, String, current_reads~ : Array[ReadEntry], required_inputs~ : Array[String]) -> CacheLookupResult
 pub fn ReceiptCacheV2::new() -> Self
 pub fn ReceiptCacheV2::size(Self) -> Int32
@@ -545,9 +525,7 @@ pub(all) struct ReceiptProvenance {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct ReceiptV2 {
-  // private fields
-}
+type ReceiptV2
 pub fn ReceiptV2::attachments(Self) -> Array[AttachmentRef]
 pub fn ReceiptV2::backend(Self) -> String
 pub fn ReceiptV2::checker_digest(Self) -> String
@@ -707,18 +685,14 @@ pub fn SoundnessStatus::code(Self) -> Int32
 pub fn SoundnessStatus::parse(String) -> Result[Self, SoundnessRecordError]
 
 #derive(Eq, @debug.Debug)
-pub struct SupersessionRecord {
-  // private fields
-}
+type SupersessionRecord
 pub fn SupersessionRecord::reason(Self) -> String
 pub fn SupersessionRecord::replacement_evidence_id(Self) -> String?
 pub fn SupersessionRecord::schema(Self) -> String
 pub fn SupersessionRecord::superseded_by(Self) -> String
 pub fn SupersessionRecord::target_evidence_id(Self) -> String
 
-pub struct TrustCatalog {
-  // private fields
-}
+type TrustCatalog
 pub fn TrustCatalog::add_entry(Self, goal~ : String, allowed_axioms~ : Array[String], allowed_assumptions~ : Array[String]) -> Unit
 pub fn TrustCatalog::catalog_name(Self) -> String
 pub fn TrustCatalog::catalog_sha256(Self) -> String
@@ -741,9 +715,7 @@ pub(all) struct UnverifiedReceiptHeader {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct VerifiedReceipt {
-  // private fields
-}
+type VerifiedReceipt
 pub fn VerifiedReceipt::raw_bytes_sha256(Self) -> String
 pub fn VerifiedReceipt::receipt(Self) -> ReceiptV2
 

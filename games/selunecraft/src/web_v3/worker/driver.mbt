@@ -107,10 +107,10 @@ pub(all) struct CompletedV3Chunk {
 
 ///|
 /// Main-thread SelûneCraft v3 worker client wrapping `@jworker.WorkerPool`.
-pub struct V3WorkerClient {
-  priv pool : @jworker.WorkerPool
-  priv mut sync_fallbacks_executed : Int
-  priv mut worker_completions : Int
+struct V3WorkerClient {
+  pool : @jworker.WorkerPool
+  mut sync_fallbacks_executed : Int
+  mut worker_completions : Int
 }
 
 ///|

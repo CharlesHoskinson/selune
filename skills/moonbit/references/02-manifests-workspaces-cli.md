@@ -1,6 +1,6 @@
-# MoonBit 1.0 RC1 Manifests, Workspaces, `.mbti` Interfaces, and `moon` CLI
+# MoonBit 1.0 RC3 Manifests, Workspaces, `.mbti` Interfaces, and `moon` CLI
 
-Exact manifest DSL grammar, workspace isolation rules, and build commands verified against `moon 0.1.20261207` and `moonc v1.0.0-rc2+ca74ebe6d`.
+Exact manifest DSL grammar, workspace isolation rules, and build commands verified against `moon 0.1.20261218` and `moonc v1.0.0-rc3+59b6157b9`.
 
 ---
 
@@ -16,19 +16,19 @@ preferred_target = "native"
 source = "src"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
   "owner/shared_types@0.1.0",
 }
 ```
 
 - Use underscore spelling `preferred_target = "native"`.
-- MoonBit 1.0 RC1 has no `moon.lock` file (`.mooncakes/.moon-lock` is an empty advisory download lock). Exact dependency versions pin directly in `moon.mod`; registry checksums live in `~/.moon/registry/index/` and Selûne's `toolchain.lock`.
+- MoonBit 1.0 RC3 has no `moon.lock` file (`.mooncakes/.moon-lock` is an empty advisory download lock). Exact dependency versions pin directly in `moon.mod`; registry checksums live in `~/.moon/registry/index/` and Selûne's `toolchain.lock`.
 
 ---
 
 ## 2. Per-Consumer Workspaces (`moon.work`)
 
-Inline `path = "..."` dependencies in `moon.mod` are rejected in 1.0 RC1. Resolve local sibling modules via a **per-consumer `moon.work`** inside the consuming module directory:
+Inline `path = "..."` dependencies in `moon.mod` are rejected in 1.0 RC3. Resolve local sibling modules via a **per-consumer `moon.work`** inside the consuming module directory:
 
 ```moonbit
 // libs/my_consumer/moon.work
@@ -80,7 +80,7 @@ options(
 Key rules:
 - **Import alias syntax:** Write `"owner/shared_types/core" @types,` and reference symbols as `@types.sym` (do not write an `as` keyword; `moonc` rejects `as` with `E3002`).
 - **Target declaration:** The `supported_targets` directive is a top-level statement (`"native"`, `"wasm"`, `"wasm-gc"`, `"js"`, or `"+native+wasm"` combinations), never nested inside `options(...)`.
-- **Package kind:** The `pkgtype(kind: ...)` directive replaces `is-main`: `"library"`, `"executable"`, or `"foreign_library"` (emits static `.a` on `native` or exported module on `wasm`).
+- **Package kind:** The `pkgtype(kind: ...)` directive replaces `is-main` (rejected under `--deny-warn` in RC3): `"library"`, `"executable"`, or `"foreign_library"` (emits static `.a` on `native` or exported module on `wasm`).
 - **Experimental packages:** Enable `moonbitlang/core/async` with `options("allow-experimental-packages": true)`.
 - **Virtual packages:** Declare an abstract interface package with `virtual(has_default: false)` and a hand-authored `pkg.mbti`, then bind concrete implementations via `overrides` in consuming manifests.
 - **Test-only files:** Inside `pkgtype(kind: "executable")`, `*_test.mbt` and `*_wbtest.mbt` files compile only during `moon test`, not into `moon build` executables.

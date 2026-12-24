@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/web"
 
 import {
@@ -891,9 +891,7 @@ pub fn ChunkStore::world_id(Self) -> String
 pub fn ChunkStore::write(Self, StoreChunkKey, Int64, Bytes, format_version? : Int32, generator_version? : Int32) -> WriteResult
 pub fn ChunkStore::write_overlapping(Self, StoreChunkKey, Int64, Bytes, format_version? : Int32, generator_version? : Int32) -> WriteStepOutcome
 
-pub struct ChunkStreamer {
-  // private fields
-}
+type ChunkStreamer
 pub fn ChunkStreamer::add_dependency(Self, StreamChunkKey) -> Unit
 pub fn ChunkStreamer::clear_in_flight_to_pending(Self, Int32, Int32, Int64) -> Bool
 pub fn ChunkStreamer::dirty_revision(Self, StreamChunkKey) -> Int64
@@ -994,9 +992,7 @@ pub(all) struct GenRequest {
   residency : Int64
 }
 
-pub struct GenWorkerCoordinator {
-  // private fields
-}
+type GenWorkerCoordinator
 pub fn GenWorkerCoordinator::block_on_in_flight(Self) -> Int32
 pub fn GenWorkerCoordinator::discarded_stale_count(Self) -> Int32
 pub fn GenWorkerCoordinator::dispatch_stream_actions(Self, Array[StreamAction]) -> Array[(GenRequest, String)]
@@ -1023,9 +1019,7 @@ pub fn GenWorkerCoordinator::worker_gen_completed(Self) -> Int32
 pub fn GenWorkerCoordinator::worker_state(Self) -> WorkerState
 pub fn GenWorkerCoordinator::world_id(Self) -> String
 
-pub struct HorizonCache {
-  // private fields
-}
+type HorizonCache
 pub fn HorizonCache::border_heights_match(Self, StreamChunkKey, StreamChunkKey) -> Bool
 pub fn HorizonCache::cached_count(Self) -> Int32
 pub fn HorizonCache::draw_list_for_frame(Self, StreamChunkKey, (StreamChunkKey) -> Bool) -> Array[(StreamChunkKey, Float32Buf)]
@@ -1046,9 +1040,7 @@ pub(all) enum HostKeyAction {
   RouteGameplay
 }
 
-pub struct IdbChunkStore {
-  // private fields
-}
+type IdbChunkStore
 pub fn IdbChunkStore::all_for_world(Self, String) -> Array[DurableChunkRecord]
 pub fn IdbChunkStore::committed_count(Self, String) -> Int32
 pub fn IdbChunkStore::new() -> Self
@@ -1379,9 +1371,7 @@ pub(all) struct V2MigrationReceipt {
   source_released : Bool
 }
 
-pub struct V2MigrationSession {
-  // private fields
-}
+type V2MigrationSession
 pub fn V2MigrationSession::active_committed_rev(Self) -> Int64
 pub fn V2MigrationSession::destination_validated(Self) -> Bool
 pub fn V2MigrationSession::new(@json.Json, Int64) -> Self
@@ -1545,9 +1535,7 @@ pub(all) enum WorldStoreError {
   Cancelled
 }
 
-pub struct WorldStoreIdb {
-  // private fields
-}
+type WorldStoreIdb
 pub fn WorldStoreIdb::allocate_slot_id(WorldSlotDirectory, String, String, instance_tag? : String) -> (String, String)
 pub fn WorldStoreIdb::client_id(Self) -> String
 pub fn WorldStoreIdb::close(Self) -> Unit

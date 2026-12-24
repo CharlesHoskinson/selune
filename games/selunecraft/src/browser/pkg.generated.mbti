@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/browser"
 
 import {
@@ -225,9 +225,7 @@ pub fn with_web_lock(String, () -> Unit) -> Unit
 // Errors
 
 // Types and methods
-pub struct DomEl {
-  // private fields
-}
+type DomEl
 
 pub(all) struct MockStorage {
   entries : Map[String, String]

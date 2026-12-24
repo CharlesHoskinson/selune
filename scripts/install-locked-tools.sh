@@ -25,20 +25,17 @@ fi
 arch=$(uname -m)
 case "$(uname -s)/$arch" in
   Linux/x86_64)
-    moon_sha=bfc70b6806cc3f4bee8a15ef5ead4b74f152982801168cee663de4cc77d2d4ca
     z3_arch=x64-glibc-2.43
     z3_sha=fad139a681b8cbf5bb3a26e910238235b4a7a6e4dff592e76dc15321f128740e
     cvc5_arch=x86_64
     cvc5_sha=1627d6a1debbb64d1f7ae3659233d8e14e1ac53db22c1f4e5663da8972ddd6a6 ;;
   Linux/aarch64)
-    moon_sha=ab5b837a6e6fdd2fdea86d096447070e397c5e1c962c9a132d54f57cfebe9883
     z3_arch=arm64-glibc-2.38
     z3_sha=ea6cab8160d549d7e558f82f3ab0465ce2abb5d3acb53b2b846c44c02f1b9461
     cvc5_arch=arm64
     cvc5_sha=c45433d352b5ca1af8ccbccd222cc2e2fa4e7b0d83a7a86372e02e2d49883f7e ;;
   *) die "unsupported platform $(uname -s)/$arch" ;;
 esac
-core_sha=34512ac4ba2847b4c372424dd068baf82a862a7c103bedac259f5b977cff8b64
 mkdir -p -- "$1"
 prefix=$(realpath "$1")
 shift
@@ -58,7 +55,7 @@ fetch() {
 binary() {
   local digest
   digest=$(pin "$1" "${2}binary_sha256_linux_$arch")
-  if [[ $arch == aarch64 && $digest == NEEDS-RUN ]]; then
+  if [[ $arch == aarch64 && $digest == NEEDS-RUN && $1 != moonbit && $1 != moonc-prove ]]; then
     echo "[$1] $arch binary pin pending. Verified archive only." >&2
   else
     verify "$digest" "$3"
@@ -66,13 +63,17 @@ binary() {
 }
 
 install_moonbit() (
-  local version url
+  local version url moon_sha core_sha
   version=$(pin moonbit toolchain)
   expect "${MOONBIT_TOOLCHAIN:-$version}" "$version" MoonBit
   expect "$(pin moonbit core)" "$version" core
+  expect "$(pin moonc-prove version_string)" "$version" moonc-prove
+  moon_sha=$(pin moonbit "archive_sha256_linux_$arch")
+  core_sha=$(pin moonbit core_archive_sha256)
   url=${version//+/%2B}
   fetch "https://cli.moonbitlang.com/binaries/$url/moonbit-linux-$arch.tar.gz" "$moon_sha" moon.tgz "${MOONBIT_ARCHIVE_SHA256:-}"
   fetch "https://cli.moonbitlang.com/cores/core-$url.tar.gz" "$core_sha" core.tgz "${MOONBIT_CORE_ARCHIVE_SHA256:-}"
+  unset MOON_CORE_OVERRIDE MOON_TOOLCHAIN_ROOT
   export MOON_HOME="$tmp/moon"
   mkdir -p "$MOON_HOME/lib"
   tar -xzf "$tmp/moon.tgz" -C "$MOON_HOME"
@@ -81,11 +82,11 @@ install_moonbit() (
   find "$MOON_HOME/bin" -type f -exec chmod 0755 {} +
   for exe in moon moonc moonrun; do
     [[ -x $MOON_HOME/bin/$exe ]] || die "missing $exe in MoonBit archive"
+    binary moonbit "${exe}_" "$MOON_HOME/bin/$exe"
   done
-  if [[ $arch == x86_64 ]]; then
-    binary moonbit moon_ "$MOON_HOME/bin/moon"
-    binary moonbit moonc_ "$MOON_HOME/bin/moonc"
-  fi
+  binary moonc-prove "" "$MOON_HOME/bin/moonc-prove"
+  verify "$(pin moonbit prelude_proof_machine_int_sha256)" "$MOON_HOME/lib/prelude_proof_machine_int/moonbit_builtin_prelude.mlw"
+  expect "$(awk -F'"' '/^version = "/ {print $2}' "$MOON_HOME/lib/core/moon.mod")" "$version" "installed core"
   # Core metadata records absolute paths. Build it in the final location.
   mv -T "$MOON_HOME" "$prefix/moon"
   export MOON_HOME="$prefix/moon"

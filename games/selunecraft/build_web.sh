@@ -21,10 +21,10 @@ SITE_DIR="${REPO_ROOT}/site"
 SITE_PLAY_DIR="${SITE_DIR}/play"
 
 if ! command -v moon >/dev/null 2>&1; then
-  if [[ -x "${HOME}/.moon/bin/moon" ]]; then
-    export PATH="${HOME}/.moon/bin:${PATH}"
+  if [[ -x "${MOON_HOME:-$HOME/.moon}/bin/moon" ]]; then
+    export PATH="${MOON_HOME:-$HOME/.moon}/bin:${PATH}"
   else
-    echo "ERROR: 'moon' binary not found on PATH or in ${HOME}/.moon/bin" >&2
+    echo "ERROR: 'moon' binary not found on PATH or in ${MOON_HOME:-$HOME/.moon}/bin" >&2
     exit 1
   fi
 fi

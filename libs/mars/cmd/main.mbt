@@ -1,4 +1,4 @@
-///| Native MoonBit 1.0 RC1 `mars1` executable CLI (`hoskinson/agentic_mars/cmd`).
+///| Native MoonBit 1.0 RC3 `mars1` executable CLI (`hoskinson/agentic_mars/cmd`).
 /// Project-agnostic MARS 1.0 compiler, semantic checker, live Quint/Veil/Lean 4.36.0
 /// auditor, coverage & gate evaluator, JSON/Lean emitter, and OpenSpec delta engine.
 ///
@@ -5558,7 +5558,7 @@ fn exec_prove_all(args : Array[String]) -> (Int32, String) {
 
 ///|
 fn print_usage() -> Unit {
-  println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
+  println("mars1 — Native MoonBit MARS 1.0/1.1 CLI")
   println("Usage:")
   println(
     "  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--strict-lattice] [--strict-trust-catalog] [--pack <pack.json>]... [--frozen <record>] [--adapter NAME=PATH] [--trace-dir ROW=DIR] [--gates DIR] [--format json]",
@@ -5658,6 +5658,7 @@ fn print_usage() -> Unit {
   println(
     "  mars1 diffo SUMMARY.json    Import a Diffo campaign as derived evidence",
   )
+  println("  mars1 verify-ears-vectors <corpus.json>    Check this Linux reader before pinning")
   println("  mars1 --version")
 }
 
@@ -5721,6 +5722,19 @@ fn main {
       }
       if code != 0 {
         @env.exit(code)
+      }
+    }
+    "verify-ears-vectors" => {
+      guard args.length() == 3 else {
+        print_usage()
+        @env.exit(2)
+      }
+      match verify_ears_reader(args[2]) {
+        Ok(receipt) => println(receipt.stringify())
+        Err(e) => {
+          println("error: " + e)
+          @env.exit(1)
+        }
       }
     }
     "self-test" => cmd_self_test(args)

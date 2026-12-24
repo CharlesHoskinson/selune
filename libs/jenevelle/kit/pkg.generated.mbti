@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/kit"
 
 import {
@@ -262,9 +262,7 @@ pub(all) enum VirtualListError {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct VirtualListState {
-  // private fields
-}
+type VirtualListState
 pub fn VirtualListState::first_visible(Self) -> Int32
 pub fn VirtualListState::focused_index(Self) -> Int32
 pub fn VirtualListState::handle_key(Self, @src.KeyPayload) -> Self

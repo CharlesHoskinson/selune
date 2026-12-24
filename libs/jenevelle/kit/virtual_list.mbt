@@ -17,14 +17,14 @@ pub(all) enum VirtualListError {
 
 ///|
 #derive(Eq, Debug)
-pub struct VirtualListState {
-  priv id : String
-  priv total : Int
-  priv item_height : Int
-  priv visible_cap : Int
-  priv overscan : Int
-  priv first_visible : Int
-  priv focused_index : Int
+struct VirtualListState {
+  id : String
+  total : Int
+  item_height : Int
+  visible_cap : Int
+  overscan : Int
+  first_visible : Int
+  focused_index : Int
 }
 
 ///|

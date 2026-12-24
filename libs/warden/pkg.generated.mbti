@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selune_warden"
 
 import {
@@ -589,9 +589,7 @@ pub(all) struct TickCheckInventory {
 }
 pub fn TickCheckInventory::empty() -> Self
 
-pub struct TickExecutionRecorder {
-  // private fields
-}
+type TickExecutionRecorder
 pub fn TickExecutionRecorder::finalize(Self) -> Result[TickCheckInventory, String]
 pub fn TickExecutionRecorder::is_active(Self, String) -> Bool
 pub fn TickExecutionRecorder::new(WardenCheckRegistry, ResolvedCheckPlan) -> Self
@@ -615,9 +613,7 @@ pub(all) struct TickReport {
   inventory : TickCheckInventory
 }
 
-pub struct WardenCheckRegistry {
-  // private fields
-}
+type WardenCheckRegistry
 pub fn WardenCheckRegistry::audit_registered_check_ids(Self, Array[String]) -> Result[Unit, RegistryError]
 pub fn WardenCheckRegistry::default_registry() -> Self
 pub fn WardenCheckRegistry::evaluate_wdsf_check(Self, String, Bool, WdsfExecutionContext) -> WdsfCheckOutcome

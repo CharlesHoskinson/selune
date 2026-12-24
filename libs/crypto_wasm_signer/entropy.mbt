@@ -8,8 +8,8 @@
 /// Opaque additive private-key share in `F_n` that explicitly admits `0` (`d0 == 0`
 /// from 1-based candidate `1`, or `d1 == 0` when `d0 == d`).
 /// Intentionally omits `Show`, `Debug`, and `Eq`.
-pub struct ZeroShareScalar {
-  priv inner : @field.FnSecp256k1
+struct ZeroShareScalar {
+  inner : @field.FnSecp256k1
 }
 
 ///|

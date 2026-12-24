@@ -12,15 +12,15 @@ fn eval_chunk_crypto_accel(
 }
 
 ///|
-pub struct MtPool {
-  priv workers : Int
-  priv chunk_size : Int
-  priv auto_chunk : Bool
-  priv deadline_ms : Int
-  priv mut open : Bool
-  priv mut cancelled : Bool
-  priv mut epoch : UInt64
-  priv mut verify_ok_policy : WorkerOkVerifyPolicy
+struct MtPool {
+  workers : Int
+  chunk_size : Int
+  auto_chunk : Bool
+  deadline_ms : Int
+  mut open : Bool
+  mut cancelled : Bool
+  mut epoch : UInt64
+  mut verify_ok_policy : WorkerOkVerifyPolicy
 }
 
 ///|

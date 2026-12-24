@@ -11,8 +11,8 @@ REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd -P)"
 REGISTRY="$SCRIPT_DIR/targets.tsv"
 WORK_ROOT="${SELUNE_TRIBBLE_WORK:-${SELUNE_FUZZ_WORK:-${TMPDIR:-/tmp}/selune-tribble}}"
 
-if [ -d "$HOME/.moon/bin" ]; then
-  PATH="$HOME/.moon/bin:$PATH"
+if [ -d "${MOON_HOME:-$HOME/.moon}/bin" ]; then
+  PATH="${MOON_HOME:-$HOME/.moon}/bin:$PATH"
 fi
 
 # Memory cap settings for builds and fuzz campaigns

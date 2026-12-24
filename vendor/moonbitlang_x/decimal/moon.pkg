@@ -6,5 +6,3 @@ import {
   "moonbitlang/core/string",
   "moonbitlang/core/debug",
 }
-
-warnings = "-a"

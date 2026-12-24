@@ -80,15 +80,15 @@ pub(all) struct SecretPoolMetrics {
 ///
 /// Saturation or retry exhaustion of the public pool NEVER consumes, borrows, or
 /// stalls a single slot in the secret-provider capacity pool.
-pub struct IsolatedCapacityScheduler {
-  priv public_max_inflight : Int
-  priv public_max_queue : Int
-  priv public_max_retries : Int
-  priv public_jobs : Array[PublicJobState]
-  priv mut public_total_retries : Int
-  priv secret_max_capacity : Int
-  priv mut secret_active_inflight : Int
-  priv secret_held_unresolved_reqs : Array[String]
+struct IsolatedCapacityScheduler {
+  public_max_inflight : Int
+  public_max_queue : Int
+  public_max_retries : Int
+  public_jobs : Array[PublicJobState]
+  mut public_total_retries : Int
+  secret_max_capacity : Int
+  mut secret_active_inflight : Int
+  secret_held_unresolved_reqs : Array[String]
 }
 
 ///|
@@ -336,8 +336,8 @@ priv struct ShareAuthorityLease {
 ///|
 /// Enforces exclusive signing-share authority per `(physical_key, epoch)` (`SCR-035`).
 /// Rejects clones of a restored signer even when clones submit distinct `request_id`s.
-pub struct ExclusiveShareRegistry {
-  priv leases : Array[ShareAuthorityLease]
+struct ExclusiveShareRegistry {
+  leases : Array[ShareAuthorityLease]
 }
 
 ///|
@@ -456,8 +456,8 @@ priv struct RegisteredProviderRecord {
 
 ///|
 /// Prevents duplicate provider IDs or duplicate simulated-token slot bindings (`SCR-022`).
-pub struct ProviderRegistry {
-  priv providers : Array[RegisteredProviderRecord]
+struct ProviderRegistry {
+  providers : Array[RegisteredProviderRecord]
 }
 
 ///|

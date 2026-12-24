@@ -508,10 +508,10 @@ pub(all) struct SmtProof {
 
 ///|
 /// Mutable authenticated SHA-256 Sparse Merkle Tree (logical depth 256).
-pub struct SparseMerkleTree {
-  priv mut root_node : SmtNode
-  priv mut entry_count : Int
-  priv mut declared_root_override : @ct.Digest32?
+struct SparseMerkleTree {
+  mut root_node : SmtNode
+  mut entry_count : Int
+  mut declared_root_override : @ct.Digest32?
 }
 
 ///|

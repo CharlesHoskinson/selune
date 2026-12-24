@@ -152,10 +152,9 @@ pub fn PlainTime::nanosecond(self : PlainTime) -> Int32 {
 ///|
 /// Returns the total seconds of this time.
 pub fn PlainTime::second_of_day(self : PlainTime) -> Int32 {
-  let sec = self.hour * seconds_per_hour.to_int() +
-    self.minute * seconds_per_minute.to_int() +
-    self.second
-  sec
+  self.hour * seconds_per_hour.to_int() +
+  self.minute * seconds_per_minute.to_int() +
+  self.second
 }
 
 ///|
@@ -198,7 +197,7 @@ pub fn PlainTime::from_nanosecond_of_day(
 }
 
 ///|
-/// Adds specified hours to this time, and returns a new time.
+/// Adds the given number of hours, wrapping across midnight in either direction.
 pub fn PlainTime::add_hours(
   self : PlainTime,
   hours : Int64,
@@ -206,7 +205,8 @@ pub fn PlainTime::add_hours(
   if hours == 0L {
     return self
   }
-  let new_hour = (hours % hours_per_day + self.hour.to_int64()) % hours_per_day
+  let new_hour = (hours % hours_per_day + self.hour.to_int64() + hours_per_day) %
+    hours_per_day
   PlainTime::of(new_hour.to_int(), self.minute, self.second, self.nanosecond)
 }
 
@@ -453,7 +453,7 @@ pub extend PlainTime with Eq::{not_equal, equal}
 
 ///|
 #deprecated
-pub extend PlainTime with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub extend PlainTime with Compare::{lt, le, ge, compare, gt}
 
 ///|
 #deprecated

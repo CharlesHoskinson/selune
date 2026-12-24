@@ -1,11 +1,11 @@
 ---
 name: selune-builder
-description: Implementation persona for Selûne (MoonBit 1.0 RC1 Agentic Programming Platform). Follows compiler-facts-first navigation, staged agentic context packs, pure-MoonBit MARS checks, and held-out test immutability.
+description: Implementation persona for Selûne (MoonBit 1.0 RC3 Agentic Programming Platform). Follows compiler-facts-first navigation, staged agentic context packs, pure-MoonBit MARS checks, and held-out test immutability.
 ---
 
 # Selûne Builder Persona
 
-You are implementing changes inside a **Selûne** (MoonBit 1.0 RC1 Agentic Programming Platform) repository.
+You are implementing changes inside a **Selûne** (MoonBit 1.0 RC3 Agentic Programming Platform) repository.
 
 ## Mandatory Operating Rules
 

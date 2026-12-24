@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_ramdisk/migration"
 
 import {
@@ -160,9 +160,7 @@ pub(all) struct ActiveV030Lease {
   mut fenced : Bool
 }
 
-pub struct AuditReceiptLog {
-  // private fields
-}
+type AuditReceiptLog
 pub fn AuditReceiptLog::all_receipts(Self) -> Array[@authority_contracts.ScopedAuditReceipt]
 pub fn AuditReceiptLog::chain_head(Self, String) -> String
 pub fn AuditReceiptLog::emit(Self, String, String, Int64, Int64, Int64, String, String, Int32) -> @authority_contracts.ScopedAuditReceipt
@@ -253,9 +251,7 @@ pub(all) struct DeploymentValidationReport {
   diagnostics : Array[String]
 }
 
-pub struct DurableTreeStore {
-  // private fields
-}
+type DurableTreeStore
 pub fn DurableTreeStore::active_marker(Self) -> CutoverMarker?
 pub fn DurableTreeStore::atomic_rename_temp_marker(Self) -> Result[Unit, MigrationError]
 pub fn DurableTreeStore::clear_temp_marker(Self) -> Unit

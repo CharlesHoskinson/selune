@@ -60,8 +60,8 @@ pub fn StateCell::absent() -> StateCell {
 ///|
 /// Versioned key-value ledger state store.
 #derive(Debug)
-pub struct StateStore {
-  priv cells : Map[String, StateCell]
+struct StateStore {
+  cells : Map[String, StateCell]
 }
 
 ///|
@@ -207,19 +207,19 @@ pub impl Eq for StateStore with equal(self, other) {
 /// Package-abstract snapshot host enforcing declared point inputs, declared
 /// write targets, blind-write version capture, undeclared-write rejection,
 /// and serial routing for range or rolling-root/global reads (`SCR-027`).
-pub struct SnapshotHost {
-  priv base : StateStore
-  priv staged_writes : Map[String, WriteOp]
-  priv write_order : Array[String]
-  priv declared_reads : Map[String, Bool]
-  priv declared_writes : Map[String, Bool]
-  priv observed_versions : Map[String, Int64]
-  priv mut used_range_or_global_read : Bool
-  priv mut had_undeclared_read : Bool
-  priv mut had_undeclared_write : Bool
-  priv mut undeclared_write_key : String?
-  priv mut read_ops : Int
-  priv mut write_ops : Int
+struct SnapshotHost {
+  base : StateStore
+  staged_writes : Map[String, WriteOp]
+  write_order : Array[String]
+  declared_reads : Map[String, Bool]
+  declared_writes : Map[String, Bool]
+  observed_versions : Map[String, Int64]
+  mut used_range_or_global_read : Bool
+  mut had_undeclared_read : Bool
+  mut had_undeclared_write : Bool
+  mut undeclared_write_key : String?
+  mut read_ops : Int
+  mut write_ops : Int
 }
 
 ///|

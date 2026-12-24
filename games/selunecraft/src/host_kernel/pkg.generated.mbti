@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/host_kernel"
 
 import {
@@ -207,9 +207,7 @@ pub fn ResetGuard::remaining_ms(Self, Double) -> Double
 pub fn ResetGuard::request(Self, Double, Bool) -> ResetDecision
 pub fn ResetGuard::with_window(Double) -> Self
 
-pub struct RingStats {
-  // private fields
-}
+type RingStats
 pub fn RingStats::capacity(Self) -> Int32
 pub fn RingStats::clear(Self) -> Unit
 pub fn RingStats::fps(Self) -> Int32

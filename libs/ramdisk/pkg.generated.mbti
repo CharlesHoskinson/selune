@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_ramdisk"
 
 import {
@@ -3833,9 +3833,7 @@ pub(all) struct PreviewReservationRequest {
   caller_claimed_spend_cap : Int64?
 }
 
-pub struct PrivilegeDispatcher {
-  // private fields
-}
+type PrivilegeDispatcher
 pub fn PrivilegeDispatcher::authorize_and_consume(Self, PrivilegedRequest, OwnerAck?, Int64) -> Result[AuthorizedDispatch, DreamscapeError]
 pub fn PrivilegeDispatcher::authorize_now(Self, PrivilegedRequest, OwnerAck?) -> Result[AuthorizedDispatch, DreamscapeError]
 pub fn PrivilegeDispatcher::consumed_nonce_count(Self) -> Int32

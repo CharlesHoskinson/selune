@@ -1,6 +1,6 @@
 # Agent Worktree Cells — Platform Integration Guide
 
-Module: `libs/cells/` (`hoskinson/agentic_cells`, MoonBit 1.0 RC1) + `libs/cells/cmd/` (`./bin/selune cells`, pure-MoonBit host controller & SQLite CAS registry)  
+Module: `libs/cells/` (`hoskinson/agentic_cells`, MoonBit 1.0 RC3) + `libs/cells/cmd/` (`./bin/selune cells`, pure-MoonBit host controller & SQLite CAS registry)
 Formal models: `spec/cell_lifecycle.qnt`, `spec/cell_lifecycle_test.qnt`, `spec/cell_lifecycle_proofs.lean`  
 Implementation scope: Git bare-hub detached worktrees only (no Jujutsu backend or external worktree architecture paper exists in this repository).
 

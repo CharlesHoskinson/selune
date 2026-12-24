@@ -1,6 +1,6 @@
 # Selûne Warden Gates, Hygiene Pipeline, and SIM Root-Cause Checklist
 
-Repository-specific guardrails for MoonBit 1.0 RC1 development inside Selûne, verified against `libs/warden/checks.mbt`, `libs/warden/types.mbt`, `libs/warden/v032_docs_kg.mbt`, `scripts/selune-hygiene.sh`, `scripts/selune-mbti-refresh.sh`, and `llm-wiki/SIM.md`.
+Repository-specific guardrails for MoonBit 1.0 RC3 development inside Selûne, verified against `libs/warden/checks.mbt`, `libs/warden/types.mbt`, `libs/warden/v032_docs_kg.mbt`, `scripts/selune-hygiene.sh`, `scripts/selune-mbti-refresh.sh`, and `llm-wiki/SIM.md`.
 
 ---
 
@@ -17,7 +17,7 @@ Run `./bin/selune warden gate` (blocks `CRITICAL` and `HIGH`) or `./bin/selune w
 | **`WD-DRIFT-001`** | `HIGH` | Implementation source out of sync with `proofs/` mirror tokens or coordinator fence kernels | Prefer direct `proof_enabled = true` subpackages imported by production code; sync mirrors and re-run `moon prove` |
 | **`WD-API-001`** | `HIGH` | Static check (`checks.mbt:5099-5105`): flags public functions in `libs/crypto_ffi/pkg.generated.mbti` taking `ScopedSecretBuffer` or `VaultHandle*` and returning `Bytes`, `Debug` derives on four named scalar types, and publicly mutable `Array[ChainOp]` on `AdditionChain` in `params.mbt` | Keep secret handles non-extractable, avoid `Debug` on secret scalars, keep cached chains immutable |
 | **`WD-ERR-001`** | `HIGH` | Static check (`checks.mbt:5746-5755`): scans named wipe calls in `secret_arena.mbt`, `load_into` in non-test `crypto_curve/fast_*.mbt`, `ftruncate` in `custody_fs_stub.c`, and check-loop escape patterns in `libs/crypto_jasmin/Makefile` | Propagate every return code and escape check loops on failure |
-| **`WD-CAG-004`** | `HIGH` | Static check (`checks.mbt:3009-3023,3042-3090`): flags transparent fixed-array aliases, named unsafe entrypoints, unsafe raw-array access, and specified raw-limb/raw-buffer patterns in non-test crypto packages | Encapsulate fixed arrays in opaque `pub struct` types with `priv` fields (`Fe9`) |
+| **`WD-CAG-004`** | `HIGH` | Static check (`checks.mbt:3009-3023,3042-3090`): flags transparent fixed-array aliases, named unsafe entrypoints, unsafe raw-array access, and specified raw-limb/raw-buffer patterns in non-test crypto packages | Encapsulate fixed arrays in abstract `struct` types (omitting `pub` and field `priv`, such as `Fe9`, to satisfy `W0102`) |
 | **`WD-CAG-006`** | `HIGH` | Static check (`checks.mbt:4504-4515`): scans three named files for RFC 6979 candidate-branch, tail-loop, fixed-window, and curve-allowlist regressions | Keep fixed-window branchless patterns intact and verify compiled/runtime receipts separately |
 | **`WD-ARENA-001`** | `HIGH` | Static check (`checks.mbt:6134-6142`): enforces `MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES >= 768U` and rejects specified stack arrays, workspace structs, and non-workspace helpers in guarded C functions | Keep secret scratch in locked workspace structs; verify allocator `mlock` and error handling separately |
 | **`WD-MARS-001..003`** | `HIGH` | Valid MARS `code_pin` paths, fresh SHA-256 digests, and a `drop p` for each `WHERE p` on every `stubbed` row | Re-sync code pins and run `./bin/selune mars check <file> --fresh` |
@@ -57,7 +57,7 @@ Check `llm-wiki/SIM.md` (compiled, advisory history and hypotheses; normative so
 2. **Canonical ordering (`String::compare` shortlex):** Never rely on shortlex `String::compare`; compare the protocol's specified encoding (UTF-16 code units for JCS/canonical JSON, or `@utf8.encode` bytes for UTF-8 formats) and test with `U+E000` vs. `U+10000`.
 3. **UTF-8 hashing:** Always apply `@utf8.encode` before hashing MoonBit UTF-16 strings.
 4. **Native parallelism (`moonbit-nonatomic-rc-multicore`):** Never share MoonBit objects across C `pthreads`; use `posix_spawn` + `exec` workers.
-5. **Hot-loop allocation (`native-boxed-struct-alloc-storm`):** Reuse flat `FixedArray[UInt64]` workspaces behind opaque `priv`-field wrappers (`Fe9`) rather than allocating boxed limb structs, and confirm with allocation measurements.
+5. **Hot-loop allocation (`native-boxed-struct-alloc-storm`):** Reuse flat `FixedArray[UInt64]` workspaces behind abstract `struct` wrappers (`Fe9`, omitting `pub` and field `priv` for `W0102`) rather than allocating boxed limb structs, and confirm with allocation measurements.
 6. **CT jump-table lowering (`mont-mul-jump-table-lowering`):** Unroll fixed-round `match` passes in constant-time kernels, and confirm against compiled assembly and timing receipts.
 7. **Host portability (`ci-host-portability-drift`):** Never hardcode `/mnt/ai-scratch` or developer home paths in MoonBit tests; resolve through `TMPDIR`, `PATH`, or repo-relative paths.
 8. **Shell exit propagation (`shell-errexit-swallowed-test-failures`):** Never bury `moon test` wrappers inside Bash `if` conditions; check and propagate each command's exit status explicitly.

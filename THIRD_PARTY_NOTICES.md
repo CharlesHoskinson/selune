@@ -45,7 +45,7 @@ Our first-party engineering studies under `docs/effect-concurrency-study/EFFECT-
 | Effect (`Effect-TS/effect` & `effect.website`) | `v4.1.7` (and v3/v4 docs) | MIT | `https://github.com/Effect-TS/effect` · `https://effect.website` |
 | Quint (`informalsystems/quint`) | `v0.35.0` | Apache-2.0 | `https://github.com/informalsystems/quint` · `https://quint-lang.org` |
 | Veil (`verse-lab/veil`) | `2.0` (`57447722e7f25f06c75cff8735d10d41697afc14`) | Apache-2.0 | `https://github.com/verse-lab/veil` · `https://veil.dev` |
-| MoonBit Standard Library (`moonbitlang/core`) | `1.0.0-rc1+3c0520448` | Apache-2.0 | `https://github.com/moonbitlang/core` |
+| MoonBit Standard Library (`moonbitlang/core`) | `1.0.0-rc3+59b6157b9` | Apache-2.0 | `https://github.com/moonbitlang/core` |
 
 ---
 
@@ -55,8 +55,8 @@ The following external tools and libraries are installed in the host environment
 
 | Component | Pinned Version | License | Upstream URL |
 |---|---|---|---|
-| MoonBit Toolchain (`moon`, `moonc`, `moonrun`, `core`) | `1.0.0-rc1+3c0520448` / `0.1.20261126` | Apache-2.0 / MoonBit Toolchain License (see `~/.moon/CREDITS.md`) | `https://www.moonbitlang.com` · `https://github.com/moonbitlang/core` |
-| `moonbitlang/x` (Mooncakes registry package) | `0.5.9` (`sha256:410bc5f9...10ce86`) | Apache-2.0 | `https://github.com/moonbitlang/x` |
+| MoonBit Toolchain (`moon`, `moonc`, `moonrun`, `core`) | `1.0.0-rc3+59b6157b9` / `0.1.20261218` | Apache-2.0 / MoonBit Toolchain License (see `~/.moon/CREDITS.md`) | `https://www.moonbitlang.com` · `https://github.com/moonbitlang/core` |
+| `moonbitlang/x` (Mooncakes registry package) | `0.5.10` (`sha256:c587149c...6550ac`) | Apache-2.0 | `https://github.com/moonbitlang/x` |
 | Why3 (bundled in MoonBit toolchain) | `1.7.2` | LGPL-2.1-only | `https://www.why3.org` |
 | Z3 Theorem Prover | `5.3.3` | MIT | `https://github.com/Z3Prover/z3` |
 | cvc5 SMT Solver | `1.4.2` | BSD-3-Clause | `https://github.com/cvc5/cvc5` |

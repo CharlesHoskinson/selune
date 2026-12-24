@@ -420,18 +420,18 @@ pub(all) struct FuncBody {
 /// Opaque validated WebAssembly module admitted by `validate_wasm_module`.
 /// Fields are private so external callers cannot forge an unvalidated module.
 #derive(Eq, Debug)
-pub struct ValidatedModule {
-  priv module_digest : @ct.Digest32
-  priv types : Array[FuncType]
-  priv imports : Array[WasmImport]
-  priv functions : Array[FuncBody]
-  priv memory : MemoryLimits?
-  priv globals : Array[GlobalDef]
-  priv exports : Array[WasmExport]
-  priv data_segments : Array[DataSegment]
-  priv admitted_max_memory_pages : Int
-  priv admitted_max_call_depth : Int
-  priv admitted_max_output_bytes : Int
+struct ValidatedModule {
+  module_digest : @ct.Digest32
+  types : Array[FuncType]
+  imports : Array[WasmImport]
+  functions : Array[FuncBody]
+  memory : MemoryLimits?
+  globals : Array[GlobalDef]
+  exports : Array[WasmExport]
+  data_segments : Array[DataSegment]
+  admitted_max_memory_pages : Int
+  admitted_max_call_depth : Int
+  admitted_max_output_bytes : Int
 }
 
 ///|

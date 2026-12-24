@@ -256,30 +256,30 @@ pub(all) enum PrecheckError {
 /// Constructible ONLY via `public_precheck` inside `hoskinson/agentic_crypto_execution`
 /// after Ed25519 verification over the canonically encoded full `TxPayload` + envelope.
 #derive(Eq, Debug)
-pub struct CheckedTx {
-  priv tx_id : String
-  priv slot : Int
-  priv chain_id : String
-  priv profile_id : String
-  priv verifier_id : String
-  priv parent_root : @ct.Digest32
-  priv block_height : Int64
-  priv suite : @ct.CryptoSuite
-  priv payload_bytes : Bytes
-  priv payload_digest : @ct.Digest32
-  priv sender : String
-  priv auth_key_id : String
-  priv sender_pubkey : Bytes
-  priv sender_pubkey_hex : String
-  priv nonce : Int64
-  priv tx_gas_limit : Int64
-  priv declared_reads : Array[String]
-  priv declared_writes : Array[String]
-  priv uses_range_or_global_read : Bool
-  priv state_dependent_auth : Bool
-  priv auth_dependency_keys : Array[String]
-  priv work_units : Int64
-  priv payload : TxPayload
+struct CheckedTx {
+  tx_id : String
+  slot : Int
+  chain_id : String
+  profile_id : String
+  verifier_id : String
+  parent_root : @ct.Digest32
+  block_height : Int64
+  suite : @ct.CryptoSuite
+  payload_bytes : Bytes
+  payload_digest : @ct.Digest32
+  sender : String
+  auth_key_id : String
+  sender_pubkey : Bytes
+  sender_pubkey_hex : String
+  nonce : Int64
+  tx_gas_limit : Int64
+  declared_reads : Array[String]
+  declared_writes : Array[String]
+  uses_range_or_global_read : Bool
+  state_dependent_auth : Bool
+  auth_dependency_keys : Array[String]
+  work_units : Int64
+  payload : TxPayload
 }
 
 ///|
@@ -454,21 +454,21 @@ pub fn CheckedTx::payload(self : CheckedTx) -> TxPayload {
 /// Package-abstract speculative worker ticket (`SCR-025`, `SCR-031`).
 /// Constructible ONLY via `Coordinator::dispatch_speculation`.
 #derive(Eq, Debug)
-pub struct WorkerTicket {
-  priv ticket_id : Int64
-  priv coordinator_id : Int64
-  priv block_id : @ct.Digest32
-  priv parent_root : @ct.Digest32
-  priv profile_id : String
-  priv artifact_digest : @ct.Digest32
-  priv stage : ExecutionStage
-  priv slot : Int
-  priv epoch : Int64
-  priv attempt_id : Int64
-  priv snapshot_id : Int64
-  priv work_units : Int64
-  priv payload_bytes : Int
-  priv peer_id : String
+struct WorkerTicket {
+  ticket_id : Int64
+  coordinator_id : Int64
+  block_id : @ct.Digest32
+  parent_root : @ct.Digest32
+  profile_id : String
+  artifact_digest : @ct.Digest32
+  stage : ExecutionStage
+  slot : Int
+  epoch : Int64
+  attempt_id : Int64
+  snapshot_id : Int64
+  work_units : Int64
+  payload_bytes : Int
+  peer_id : String
 }
 
 ///|
@@ -570,13 +570,13 @@ pub(all) struct TxEvalResult {
 /// Package-abstract canonical transaction effect (`RB-23`).
 /// Constructible ONLY inside `hoskinson/agentic_crypto_execution` by `evaluate_checked_tx`.
 #derive(Eq, Debug)
-pub struct TxEffect {
-  priv outcome : ProtocolOutcome
-  priv error_code : @ct.ProtocolErrorCode
-  priv gas : Int64
-  priv result_bytes : Bytes
-  priv step_charges : Array[Int64]
-  priv writes : Array[StateWrite]
+struct TxEffect {
+  outcome : ProtocolOutcome
+  error_code : @ct.ProtocolErrorCode
+  gas : Int64
+  result_bytes : Bytes
+  step_charges : Array[Int64]
+  writes : Array[StateWrite]
 }
 
 ///|
@@ -621,14 +621,14 @@ pub(all) struct TxReceipt {
 /// Package-abstract speculative worker attempt (`SCR-025`, `SCR-027`, `RB-23`).
 /// External packages CANNOT construct or tamper with `SpeculativeAttempt`.
 #derive(Eq, Debug)
-pub struct SpeculativeAttempt {
-  priv slot : Int
-  priv effect : TxEffect
-  priv observed_versions : Array[(String, Int64)]
-  priv eligibility : ReuseEligibility
-  priv work_executed : Int64
-  priv state_reads : Int
-  priv state_writes : Int
+struct SpeculativeAttempt {
+  slot : Int
+  effect : TxEffect
+  observed_versions : Array[(String, Int64)]
+  eligibility : ReuseEligibility
+  work_executed : Int64
+  state_reads : Int
+  state_writes : Int
 }
 
 ///|
@@ -687,16 +687,16 @@ priv enum WorkerResult {
 /// Completed replies can ONLY be constructed internally by `Coordinator::execute_worker`.
 /// External callers may construct operational fault replies via `WorkerReply::faulted`.
 #derive(Eq, Debug)
-pub struct WorkerReply {
-  priv ticket : WorkerTicket
-  priv reply_parent_root : @ct.Digest32
-  priv reply_profile_id : String
-  priv reply_artifact_digest : @ct.Digest32
-  priv reply_stage : ExecutionStage
-  priv reply_attempt_id : Int64
-  priv reply_epoch : Int64
-  priv reply_slot : Int
-  priv result : WorkerResult
+struct WorkerReply {
+  ticket : WorkerTicket
+  reply_parent_root : @ct.Digest32
+  reply_profile_id : String
+  reply_artifact_digest : @ct.Digest32
+  reply_stage : ExecutionStage
+  reply_attempt_id : Int64
+  reply_epoch : Int64
+  reply_slot : Int
+  result : WorkerResult
 }
 
 ///|
@@ -902,21 +902,21 @@ pub(all) enum AdvanceOutcome {
 ///|
 /// Package-abstract sealed block (`SCR-025`, `SCR-032`).
 #derive(Eq, Debug)
-pub struct SealedBlock {
-  priv seal_id : Int64
-  priv coordinator_id : Int64
-  priv block_id : @ct.Digest32
-  priv parent_root : @ct.Digest32
-  priv profile_id : String
-  priv block_height : Int64
-  priv state_root : @ct.Digest32
-  priv receipt_root : @ct.Digest32
-  priv total_gas : Int64
-  priv block_gas_cap : Int64
-  priv cursor : Int
-  priv receipts : Array[TxReceipt]
-  priv final_store : StateStore
-  priv seal_mac : @ct.Digest32
+struct SealedBlock {
+  seal_id : Int64
+  coordinator_id : Int64
+  block_id : @ct.Digest32
+  parent_root : @ct.Digest32
+  profile_id : String
+  block_height : Int64
+  state_root : @ct.Digest32
+  receipt_root : @ct.Digest32
+  total_gas : Int64
+  block_gas_cap : Int64
+  cursor : Int
+  receipts : Array[TxReceipt]
+  final_store : StateStore
+  seal_mac : @ct.Digest32
 }
 
 ///|
@@ -987,19 +987,19 @@ pub fn SealedBlock::final_store_snapshot(self : SealedBlock) -> StateStore {
 ///|
 /// Package-abstract committed block receipt (`SCR-025`, `SCR-032`, `SCR-038`).
 #derive(Eq, Debug)
-pub struct CommittedBlock {
-  priv commit_seq : Int64
-  priv seal_id : Int64
-  priv block_id : @ct.Digest32
-  priv parent_root : @ct.Digest32
-  priv profile_id : String
-  priv block_height : Int64
-  priv state_root : @ct.Digest32
-  priv receipt_root : @ct.Digest32
-  priv total_gas : Int64
-  priv cursor : Int
-  priv receipts : Array[TxReceipt]
-  priv idempotent_replay : Bool
+struct CommittedBlock {
+  commit_seq : Int64
+  seal_id : Int64
+  block_id : @ct.Digest32
+  parent_root : @ct.Digest32
+  profile_id : String
+  block_height : Int64
+  state_root : @ct.Digest32
+  receipt_root : @ct.Digest32
+  total_gas : Int64
+  cursor : Int
+  receipts : Array[TxReceipt]
+  idempotent_replay : Bool
 }
 
 ///|

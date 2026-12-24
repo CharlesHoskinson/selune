@@ -113,17 +113,17 @@ pub(all) struct PendingBlockResult {
 
 ///|
 /// Signed-key chunk streamer with dirty-aware eviction and pending boundary checks.
-pub struct ChunkStreamer {
-  priv mut settings : StreamSettings
-  priv mut next_residency : Int64
-  priv mut last_player : StreamChunkKey
-  priv entries : Map[StreamChunkKey, ChunkEntry]
-  priv durable_revs : Map[StreamChunkKey, Int64]
-  priv pending_loads : Map[StreamChunkKey, Int64]
-  priv in_flight : Map[StreamChunkKey, Int64]
-  priv fallback_sync_queue : Map[StreamChunkKey, Int64]
-  priv retry_counts : Map[StreamChunkKey, Int32]
-  priv pending_evicts : Map[StreamChunkKey, Int64]
+struct ChunkStreamer {
+  mut settings : StreamSettings
+  mut next_residency : Int64
+  mut last_player : StreamChunkKey
+  entries : Map[StreamChunkKey, ChunkEntry]
+  durable_revs : Map[StreamChunkKey, Int64]
+  pending_loads : Map[StreamChunkKey, Int64]
+  in_flight : Map[StreamChunkKey, Int64]
+  fallback_sync_queue : Map[StreamChunkKey, Int64]
+  retry_counts : Map[StreamChunkKey, Int32]
+  pending_evicts : Map[StreamChunkKey, Int64]
 }
 
 ///|

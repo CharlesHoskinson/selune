@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/ledgerflow/packages/ledger"
 
 import {
@@ -38,9 +38,7 @@ pub struct Entry {
 pub fn Entry::new(String, String, Int64, Array[Posting]) -> Self
 pub fn Entry::postings_copy(Self) -> Array[Posting]
 
-pub struct Ledger {
-  // private fields
-}
+type Ledger
 pub fn Ledger::balance(Self, String) -> Result[Int64, LedgerError]
 pub fn Ledger::create_account(Self, String, String, AccountKind) -> Result[Unit, LedgerError]
 pub fn Ledger::entries_snapshot(Self) -> Array[Entry]

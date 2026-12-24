@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/v4_scene"
 
 import {
@@ -263,18 +263,14 @@ pub(all) enum AnimationError {
   InvalidSimulationConfig(String)
 }
 
-pub struct AnimationGraph {
-  // private fields
-}
+type AnimationGraph
 pub fn AnimationGraph::active_state(Self) -> String
 pub fn AnimationGraph::active_transition(Self) -> ActiveTransition?
 pub fn AnimationGraph::evaluate(Self, Map[String, Bool], RationalClock) -> Result[Pose, AnimationError]
 pub fn AnimationGraph::new(String, Map[String, AnimationClip], Array[TransitionRule], Array[Trs]) -> Result[Self, AnimationError]
 pub fn AnimationGraph::request_transition(Self, String, Map[String, Bool], RationalClock) -> Result[Unit, AnimationError]
 
-pub struct AnimationMixer {
-  // private fields
-}
+type AnimationMixer
 pub fn AnimationMixer::active_state(Self) -> String
 pub fn AnimationMixer::active_transition(Self) -> ActiveTransition?
 pub fn AnimationMixer::advance(Self, RationalClock) -> Result[RationalClock, AnimationError]
@@ -339,9 +335,7 @@ pub(all) struct DrawSortItem {
   material_key : Int32
 }
 
-pub struct DrawStateCache {
-  // private fields
-}
+type DrawStateCache
 pub fn DrawStateCache::invalidate(Self) -> Unit
 pub fn DrawStateCache::new() -> Self
 pub fn DrawStateCache::submit_frame(Self, Array[DrawSortItem]) -> DrawSubmitStats
@@ -354,9 +348,7 @@ pub(all) struct DrawSubmitStats {
   state_calls_elided : Int32
 }
 
-pub struct DynamicBvh {
-  // private fields
-}
+type DynamicBvh
 pub fn DynamicBvh::build(Array[RayTrianglePrimitive], revision? : Int32) -> Self
 pub fn DynamicBvh::node_count(Self) -> Int32
 pub fn DynamicBvh::primitive_count(Self) -> Int32
@@ -556,9 +548,7 @@ pub fn RationalClock::sub(Self, Self) -> Self
 pub fn RationalClock::to_seconds(Self) -> Double
 pub fn RationalClock::zero() -> Self
 
-pub struct RationalTimelineClock {
-  // private fields
-}
+type RationalTimelineClock
 pub fn RationalTimelineClock::advance(Self, RationalClock) -> Result[RationalClock, AnimationError]
 pub fn RationalTimelineClock::current_time(Self) -> RationalClock
 pub fn RationalTimelineClock::is_paused(Self) -> Bool
@@ -621,9 +611,7 @@ pub(all) enum SceneError {
   NodeCountExceeded(Int32)
 }
 
-pub struct SceneGraph {
-  // private fields
-}
+type SceneGraph
 pub fn SceneGraph::apply_batch(Self, Array[SceneEdit]) -> Result[Int32, SceneError]
 pub fn SceneGraph::apply_edit(Self, SceneEdit) -> Result[Int32, SceneError]
 pub fn SceneGraph::apply_edit_batch(Self, Array[SceneEdit]) -> Result[Int32, SceneError]

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/src"
 
 import {
@@ -408,9 +408,7 @@ pub fn write_escaped_html_text(StringBuilder, String) -> Unit
 // Errors
 
 // Types and methods
-pub struct AbortHandle {
-  // private fields
-}
+type AbortHandle
 pub fn AbortHandle::abort(Self) -> Unit
 pub fn AbortHandle::is_aborted(Self) -> Bool
 pub fn AbortHandle::new(() -> Unit) -> Self
@@ -419,9 +417,7 @@ pub fn AbortHandle::noop() -> Self
 type ActiveSub[Msg]
 
 #derive(Eq, @debug.Debug)
-pub struct AudioContext {
-  // private fields
-}
+type AudioContext
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AudioCueEvent {
@@ -433,9 +429,7 @@ pub(all) struct AudioCueEvent {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct AudioDestinationNode {
-  // private fields
-}
+type AudioDestinationNode
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AudioDirection {
@@ -485,15 +479,11 @@ pub fn BrowserAudioPort::unlock_failed(Self) -> Bool
 pub fn BrowserAudioPort::unlock_gesture_async(Self, (Result[Unit, AudioError]) -> Unit) -> AbortHandle
 pub impl AudioPort for BrowserAudioPort
 
-pub struct BrowserClock {
-  // private fields
-}
+type BrowserClock
 pub fn BrowserClock::new() -> Self
 pub impl ClockPort for BrowserClock
 
-pub struct BrowserFilePort {
-  // private fields
-}
+type BrowserFilePort
 pub fn BrowserFilePort::new() -> Self
 pub impl FilePort for BrowserFilePort
 
@@ -524,15 +514,11 @@ pub fn BrowserHost::set_fail_dom_set_prop_bool_at(Self, Int32) -> Unit
 pub fn BrowserHost::set_fail_dom_set_prop_str_at(Self, Int32) -> Unit
 pub impl Host for BrowserHost
 
-pub struct BrowserMediaQuery {
-  // private fields
-}
+type BrowserMediaQuery
 pub fn BrowserMediaQuery::new() -> Self
 pub impl MediaQueryPort for BrowserMediaQuery
 
-pub struct BrowserRaf {
-  // private fields
-}
+type BrowserRaf
 pub fn BrowserRaf::new() -> Self
 pub impl RafPort for BrowserRaf
 
@@ -665,9 +651,7 @@ pub fn ComponentScheduler::register(Self, String, Int32, () -> Unit) -> Unit
 pub fn ComponentScheduler::render_log(Self) -> Array[String]
 pub fn ComponentScheduler::unmount(Self, String) -> Unit
 
-pub struct ConnectedDomCache {
-  // private fields
-}
+type ConnectedDomCache
 pub fn ConnectedDomCache::clear(Self) -> Unit
 pub fn ConnectedDomCache::evictions(Self) -> Int32
 pub fn ConnectedDomCache::get(Self, String) -> DomEl?
@@ -696,9 +680,7 @@ pub(all) struct DispatchOutcome {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct DomEl {
-  // private fields
-}
+type DomEl
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DomProp {
@@ -741,9 +723,7 @@ pub(all) enum FileError {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct GainNode {
-  // private fields
-}
+type GainNode
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HostError {
@@ -1057,9 +1037,7 @@ pub struct MountedNode[Msg] {
 type MountedSubcomponent[Model, Msg]
 
 #derive(Eq, @debug.Debug)
-pub struct NodeId {
-  // private fields
-}
+type NodeId
 pub fn NodeId::generation(Self) -> Int32
 pub fn NodeId::host_id(Self) -> Int32
 pub fn NodeId::slot(Self) -> Int32
@@ -1073,9 +1051,7 @@ pub(all) enum NormalizedEvent {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct OscillatorNode {
-  // private fields
-}
+type OscillatorNode
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ParsedUrl {
@@ -1251,9 +1227,7 @@ pub(all) struct StagedWrite {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct StereoPannerNode {
-  // private fields
-}
+type StereoPannerNode
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StorageFault {
@@ -1430,9 +1404,7 @@ pub(all) struct WasmBridgeConfig {
 }
 pub fn WasmBridgeConfig::default() -> Self
 
-pub struct WasmBridgeInstance {
-  // private fields
-}
+type WasmBridgeInstance
 pub fn WasmBridgeInstance::abi_version(Self) -> Int32
 pub fn WasmBridgeInstance::alloc_handle(Self, WasmHandleKind, WasmHandleLifetime, Int32) -> Result[WasmHandleToken, BridgeError]
 pub fn WasmBridgeInstance::alloc_public_handle(Self, WasmHandleKind, WasmHandleLifetime, Int32) -> Int32

@@ -1838,8 +1838,8 @@ pub fn MockClock::advance_by(self : MockClock, delta_ms : Double) -> Int {
 
 ///|
 /// Live browser `ClockPort` delegating to WebIDL timer bindings.
-pub struct BrowserClock {
-  priv tag : Int
+struct BrowserClock {
+  tag : Int
 }
 
 ///|
@@ -1966,8 +1966,8 @@ pub fn MockRaf::step_frames(
 
 ///|
 /// Live browser `RafPort` delegating to WebIDL `request_animation_frame`.
-pub struct BrowserRaf {
-  priv tag : Int
+struct BrowserRaf {
+  tag : Int
 }
 
 ///|
@@ -2068,8 +2068,8 @@ pub impl MediaQueryPort for MockMediaQuery with unsubscribe(self, listener_id) {
 
 ///|
 /// Live browser `MediaQueryPort` delegating to WebIDL `media_query_*` bindings.
-pub struct BrowserMediaQuery {
-  priv tag : Int
+struct BrowserMediaQuery {
+  tag : Int
 }
 
 ///|
@@ -2205,8 +2205,8 @@ pub impl FilePort for MockFilePort with read_text_async(self, name, cb) {
 
 ///|
 /// Live browser `FilePort` delegating to WebIDL Blob download and callback+`AbortHandle` file read.
-pub struct BrowserFilePort {
-  priv tag : Int
+struct BrowserFilePort {
+  tag : Int
 }
 
 ///|

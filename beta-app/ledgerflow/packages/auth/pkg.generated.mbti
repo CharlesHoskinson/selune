@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/ledgerflow/packages/auth"
 
 import {
@@ -43,9 +43,7 @@ pub struct Claims {
   signature : String
 }
 
-pub struct SigningKey {
-  // private fields
-}
+type SigningKey
 pub fn SigningKey::from_string(String) -> Result[Self, AuthError]
 
 pub struct Token {

@@ -147,11 +147,11 @@ pub(all) struct GuardedPubkeyFingerprintResult {
 /// Opaque CSPRNG-capability handle to a native C general-domain secret-arena slot.
 /// Intentionally omits `Eq`, `Debug`, `Show`, `ToJson`, `Clone`, and raw handle
 /// extraction so callers cannot forge, serialize, log, or clone secret handles.
-pub struct ScopedSecretBuffer {
-  priv raw : UInt64
-  priv len : Int
-  priv mlocked : Bool
-  priv mut live : Bool
+struct ScopedSecretBuffer {
+  raw : UInt64
+  len : Int
+  mlocked : Bool
+  mut live : Bool
 }
 
 ///|

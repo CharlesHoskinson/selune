@@ -8,9 +8,9 @@
 
 ///|
 /// Registry of authorized issuers separated by `IssuerRole` (Q01-07).
-pub struct IssuerRegistry {
-  priv backend_lanes : Map[String, Bool]
-  priv master_coordinators : Map[String, Bool]
+struct IssuerRegistry {
+  backend_lanes : Map[String, Bool]
+  master_coordinators : Map[String, Bool]
 }
 
 ///|
@@ -78,10 +78,10 @@ pub(all) struct TrustCatalogEntry {
 
 ///|
 /// Versioned TrustCatalog governing allowed per-goal axioms and named assumptions (Q01-11).
-pub struct TrustCatalog {
-  priv catalog_name : String
-  priv catalog_sha256 : String
-  priv entries : Map[String, TrustCatalogEntry]
+struct TrustCatalog {
+  catalog_name : String
+  catalog_sha256 : String
+  entries : Map[String, TrustCatalogEntry]
 }
 
 ///|
@@ -169,9 +169,9 @@ pub fn TrustCatalog::verify_receipt_trust(
 /// verdict validation (Q01-01..Q01-06, Q01-10), and TrustCatalog enforcement (Q01-11).
 /// Only `GateVerifier::ingest_receipt_bytes` can construct this value (Q01-09).
 #derive(Eq, Debug)
-pub struct VerifiedReceipt {
-  priv receipt : ReceiptV2
-  priv raw_bytes_sha256 : String
+struct VerifiedReceipt {
+  receipt : ReceiptV2
+  raw_bytes_sha256 : String
 }
 
 ///|
@@ -231,9 +231,9 @@ pub fn evaluate_claim_from_receipt_and_prose(
 
 ///|
 /// Silverfire v1.0.0 Gate Verifier enforcing Q01-07, Q01-08, Q01-09, Q01-10, Q01-11, Q01-12.
-pub struct GateVerifier {
-  priv issuers : IssuerRegistry
-  priv trust_catalog : TrustCatalog
+struct GateVerifier {
+  issuers : IssuerRegistry
+  trust_catalog : TrustCatalog
 }
 
 ///|
@@ -1429,8 +1429,8 @@ pub(all) enum CacheLookupResult {
 
 ///|
 /// Fail-closed read-set aware Receipt cache for `silverfire-evidence/2` (Q01-15, Q01-16).
-pub struct ReceiptCacheV2 {
-  priv entries : Map[String, VerifiedReceipt]
+struct ReceiptCacheV2 {
+  entries : Map[String, VerifiedReceipt]
 }
 
 ///|

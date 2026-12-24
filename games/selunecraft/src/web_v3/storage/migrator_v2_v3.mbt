@@ -111,13 +111,13 @@ pub fn encode_migrated_world_meta(meta : MigratedWorldMeta) -> Bytes {
 }
 
 ///|
-pub struct V3StagedMigrator {
-  priv source_save : Json
-  priv source_committed_rev : UInt64
-  priv mut active_committed_rev : UInt64
-  priv mut source_intact : Bool
-  priv mut destination_validated : Bool
-  priv mut committed_meta : MigratedWorldMeta?
+struct V3StagedMigrator {
+  source_save : Json
+  source_committed_rev : UInt64
+  mut active_committed_rev : UInt64
+  mut source_intact : Bool
+  mut destination_validated : Bool
+  mut committed_meta : MigratedWorldMeta?
 }
 
 ///|

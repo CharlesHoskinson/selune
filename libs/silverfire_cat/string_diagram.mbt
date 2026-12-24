@@ -315,11 +315,11 @@ pub(all) struct StateRailSchedule {
 ///|
 /// Private-constructor validated SMC string diagram (`SF-CAT-01`: all accessors
 /// return deep clones so external mutation can NEVER corrupt cached invariants or digests).
-pub struct ValidatedStringDiagram {
-  priv diagram : StringDiagram
-  priv semantic_digest : Digest32
-  priv topological_layers : Array[Array[String]]
-  priv state_rail_schedules : Array[StateRailSchedule]
+struct ValidatedStringDiagram {
+  diagram : StringDiagram
+  semantic_digest : Digest32
+  topological_layers : Array[Array[String]]
+  state_rail_schedules : Array[StateRailSchedule]
 }
 
 ///|

@@ -32,22 +32,22 @@ fn ct_mod_small_u64(x : UInt64, m : UInt64) -> UInt64 {
 ///|
 /// Base-field element of `F_79` (`0 <= inner < 79`).
 #derive(Debug)
-pub struct Fp79 {
-  priv inner : UInt64
+struct Fp79 {
+  inner : UInt64
 }
 
 ///|
 /// Scalar-field element of `F_67` (`0 <= inner < 67`).
 #derive(Debug)
-pub struct Fn67 {
-  priv inner : UInt64
+struct Fn67 {
+  inner : UInt64
 }
 
 ///|
 /// Guaranteed non-zero scalar of `F_67` (`1 <= inner < 67`).
 #derive(Debug)
-pub struct NonZeroScalar67 {
-  priv inner : Fn67
+struct NonZeroScalar67 {
+  inner : Fn67
 }
 
 // ============================================================================

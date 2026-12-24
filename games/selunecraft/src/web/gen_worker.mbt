@@ -215,20 +215,20 @@ pub fn reset_live_gen_counters() -> Unit {
 /// Off-thread generation coordinator: tracks active `(world_id, key, residency)`
 /// requests, handles startup and runtime worker failures without publishing
 /// partial chunks, and discards stale replies.
-pub struct GenWorkerCoordinator {
-  priv mut active_world_id : String
-  priv mut worker_state : WorkerState
-  priv in_flight : Map[StreamChunkKey, GenRequest]
-  priv published : Map[StreamChunkKey, (Int64, Bytes)]
-  priv failed_log : Array[(GenRequest, String)]
-  priv mut discarded_count : Int32
-  priv mut render_thread_gen_calls : Int32
-  priv mut render_thread_blocking_waits : Int32
-  priv mut worker_gen_completed : Int32
-  priv mut frames_advanced : Int32
-  priv allow_render_thread_fallback : Bool
-  priv seed_lo : Int32
-  priv seed_hi : Int32
+struct GenWorkerCoordinator {
+  mut active_world_id : String
+  mut worker_state : WorkerState
+  in_flight : Map[StreamChunkKey, GenRequest]
+  published : Map[StreamChunkKey, (Int64, Bytes)]
+  failed_log : Array[(GenRequest, String)]
+  mut discarded_count : Int32
+  mut render_thread_gen_calls : Int32
+  mut render_thread_blocking_waits : Int32
+  mut worker_gen_completed : Int32
+  mut frames_advanced : Int32
+  allow_render_thread_fallback : Bool
+  seed_lo : Int32
+  seed_hi : Int32
 }
 
 ///|

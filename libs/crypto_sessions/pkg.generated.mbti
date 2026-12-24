@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_crypto_sessions"
 
 import {
@@ -227,9 +227,7 @@ pub(all) struct CompletionOutcome {
   idempotent_replay : Bool
 }
 
-pub struct CoordinatorCredentials {
-  // private fields
-}
+type CoordinatorCredentials
 pub fn CoordinatorCredentials::coordinator_id(Self) -> String
 pub fn CoordinatorCredentials::from_seed(String, Bytes) -> Self raise SessionError
 pub fn CoordinatorCredentials::public_key(Self) -> Bytes
@@ -242,9 +240,7 @@ pub(all) enum CoordinatorPhase {
   Aborted(AbortReason)
 }
 
-pub struct CoordinatorSession {
-  // private fields
-}
+type CoordinatorSession
 pub fn CoordinatorSession::abort(Self, String) -> CoordinatorPhase raise SessionError
 pub fn CoordinatorSession::attempt_id(Self) -> Int32
 pub fn CoordinatorSession::begin_round2(Self) -> Array[AuthenticatedPackage] raise SessionError
@@ -296,9 +292,7 @@ pub(all) struct CoordinatorSnapshot {
   snapshot_count : Int32
 }
 
-pub struct DealtThresholdKeys {
-  // private fields
-}
+type DealtThresholdKeys
 pub fn DealtThresholdKeys::coordinator_credentials(Self) -> CoordinatorCredentials
 pub fn DealtThresholdKeys::credentials_for(Self, String) -> ParticipantCredentials raise SessionError
 pub fn DealtThresholdKeys::group_keys(Self) -> GroupKeyConfig
@@ -316,9 +310,7 @@ pub(all) struct DroppedSignerRecord {
   reason : String
 }
 
-pub struct DurableJournalStore {
-  // private fields
-}
+type DurableJournalStore
 pub fn DurableJournalStore::chain_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn DurableJournalStore::close(Self) -> Unit raise SessionError
 pub fn DurableJournalStore::high_water_seq(Self) -> Int64
@@ -348,9 +340,7 @@ pub(all) struct FramedJournalRecord {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct GroupKeyConfig {
-  // private fields
-}
+type GroupKeyConfig
 pub fn GroupKeyConfig::coordinator_public_key(Self) -> Bytes
 pub fn GroupKeyConfig::group_public_key(Self) -> Bytes
 pub fn GroupKeyConfig::new(Int32, Bytes, Bytes, Array[ParticipantPublicKey]) -> Self raise SessionError
@@ -434,9 +424,7 @@ pub(all) struct ParticipantCommitment {
   binding_point : Bytes
 }
 
-pub struct ParticipantCredentials {
-  // private fields
-}
+type ParticipantCredentials
 pub fn ParticipantCredentials::identity_public_key(Self) -> Bytes
 pub fn ParticipantCredentials::key_epoch(Self) -> Int64
 pub fn ParticipantCredentials::key_id(Self) -> String
@@ -494,9 +482,7 @@ pub(all) enum RecoveryPolicy {
   DurableJournalOnly
 }
 
-pub struct SessionHub {
-  // private fields
-}
+type SessionHub
 pub fn SessionHub::begin_round2(Self, String, Int32) -> Array[AuthenticatedPackage] raise SessionError
 pub fn SessionHub::deliver_commitment(Self, String, Int32, CommitmentMessage) -> AdmissionStatus raise SessionError
 pub fn SessionHub::deliver_share(Self, String, Int32, ShareReceipt) -> AdmissionStatus raise SessionError
@@ -519,9 +505,7 @@ pub(all) struct SessionHubSnapshot {
   sessions : Array[CoordinatorSnapshot]
 }
 
-pub struct SessionProvider {
-  // private fields
-}
+type SessionProvider
 pub fn SessionProvider::add_alias(Self, String, @agentic_crypto_types.NonceIdentity) -> Unit raise SessionError
 pub fn SessionProvider::complete(Self, SigningRequest) -> CompletionOutcome raise SessionError
 pub fn SessionProvider::credentials_signer_id(Self) -> String
@@ -569,9 +553,7 @@ pub(all) struct ShareReceipt {
   transport_signature : Bytes
 }
 
-pub struct Signer {
-  // private fields
-}
+type Signer
 pub fn Signer::alias_name(Self) -> String
 pub fn Signer::begin(Self, AuthenticatedPackage) -> SigningRequest raise SessionError
 pub fn Signer::binding_point(Self) -> Bytes raise SessionError
@@ -607,9 +589,7 @@ pub(all) struct SigningContext {
 pub fn SigningContext::new(ThresholdProfile, String, Int32, String, String, @agentic_crypto_types.Digest32, GroupKeyConfig) -> Self raise SessionError
 
 #derive(Eq, @debug.Debug)
-pub struct SigningRequest {
-  // private fields
-}
+type SigningRequest
 pub fn SigningRequest::dispatch_epoch(Self) -> Int32
 pub fn SigningRequest::envelope(Self) -> AuthenticatedPackage
 pub fn SigningRequest::nonce(Self) -> @agentic_crypto_types.NonceIdentity

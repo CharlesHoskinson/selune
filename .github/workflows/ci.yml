@@ -75,6 +75,7 @@ jobs:
           (cd libs/silverfire_mt_crypto && moon build --target native --release --deny-warn cmd/selune_mcw_crypto)
           worker="$PWD/libs/silverfire_mt_crypto/_build/native/release/build/hoskinson/silverfire_mt_crypto/cmd/selune_mcw_crypto/selune_mcw_crypto.exe"
           "$worker" --self-check
+          echo "SELUNE_CRYPTO_MCW_BIN=$worker" >> "$GITHUB_ENV"
           cargo test --manifest-path bindings/rust/Cargo.toml --workspace --locked --offline
           bindings/rust/conformance.sh "$worker"
 
@@ -122,6 +123,18 @@ jobs:
       - name: PreToolUse held-out & MARS guard test suite (50 cleared-env cases)
         run: ./scripts/test-guard-held-out.sh
 
+      - name: Verify the running MARS reader and reject a changed corpus
+        run: |
+          set -euo pipefail
+          vectors=libs/identity/corpus/ears_digest_vectors.json
+          ./bin/selune mars verify-ears-vectors "$vectors"
+          changed=$(mktemp)
+          trap 'rm -f "${changed:?}"' EXIT
+          { cat "$vectors"; echo; } > "$changed"
+          if ./bin/selune mars verify-ears-vectors "$changed"; then
+            echo "Reader accepted a modified identity corpus" >&2
+            exit 1
+          fi
       - name: MARS self-test
         run: ./bin/selune mars self-test
 

@@ -8,19 +8,19 @@
 /// Validated finite affine point on `secp256k1` (`y^2 == x^3 + 7 mod p`).
 /// Private fields enforce that no off-curve or infinity point can be constructed externally.
 #derive(Debug)
-pub struct AffinePointSecp256k1 {
-  priv x : @field.FpSecp256k1
-  priv y : @field.FpSecp256k1
+struct AffinePointSecp256k1 {
+  x : @field.FpSecp256k1
+  y : @field.FpSecp256k1
 }
 
 ///|
 /// Homogeneous projective point on `secp256k1` (`Y^2 * Z == X^3 + 7 * Z^3 mod p`).
 /// Identity (point at infinity) is `(0 : 1 : 0)` (`Z == 0`).
 #derive(Debug)
-pub struct ProjectivePointSecp256k1 {
-  priv x : @field.FpSecp256k1
-  priv y : @field.FpSecp256k1
-  priv z : @field.FpSecp256k1
+struct ProjectivePointSecp256k1 {
+  x : @field.FpSecp256k1
+  y : @field.FpSecp256k1
+  z : @field.FpSecp256k1
 }
 
 ///|

@@ -182,10 +182,10 @@ fn next_idb_adapter_id() -> Int64 {
 /// if ever reused in a different adapter, a different transaction, or after its
 /// originating transaction ends.
 #derive(Eq, Debug)
-pub struct PendingBlobHandle {
-  priv adapter_id : Int64
-  priv tx_token : Int
-  priv id : Int
+struct PendingBlobHandle {
+  adapter_id : Int64
+  tx_token : Int
+  id : Int
 }
 
 ///|

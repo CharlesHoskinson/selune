@@ -86,9 +86,9 @@ pub fn derive_k_p256(
 /// - All fields are `priv` (cannot be forged or copied externally).
 /// - Intentionally omits `Debug`, `Show`, and `Eq` so the secret nonce cannot leak.
 /// - Any second consumption attempt fails closed with `Err(NonceAlreadyConsumed)`.
-pub struct NonceLeaseSecp256k1 {
-  priv mut secret : @field.SecretScalarSecp256k1?
-  priv mut consumed : Bool
+struct NonceLeaseSecp256k1 {
+  mut secret : @field.SecretScalarSecp256k1?
+  mut consumed : Bool
 }
 
 ///|
@@ -196,9 +196,9 @@ pub fn derive_nonce_lease_secp256k1(
 /// - All fields are `priv` (cannot be forged or copied externally).
 /// - Intentionally omits `Debug`, `Show`, and `Eq` so the secret nonce cannot leak.
 /// - Any second consumption attempt fails closed with `Err(NonceAlreadyConsumed)`.
-pub struct NonceLeaseP256 {
-  priv mut secret : @field.SecretScalarP256?
-  priv mut consumed : Bool
+struct NonceLeaseP256 {
+  mut secret : @field.SecretScalarP256?
+  mut consumed : Bool
 }
 
 ///|
@@ -311,11 +311,11 @@ priv enum SignedSSecp256k1 {
 /// computing `was_high_s` from the original `s` once via `normalize_low_s_typed_secp256k1`,
 /// carrying typed `@field.LowSScalarSecp256k1` under `StrictLowS` and preserving raw `s` under `AllowHighS`.
 #derive(Eq, Debug)
-pub struct RawSignedSecp256k1 {
-  priv r : @field.NonZeroScalarSecp256k1
-  priv s_val : SignedSSecp256k1
-  priv retry_idx_used : Int
-  priv was_high_s : Bool
+struct RawSignedSecp256k1 {
+  r : @field.NonZeroScalarSecp256k1
+  s_val : SignedSSecp256k1
+  retry_idx_used : Int
+  was_high_s : Bool
 }
 
 ///|
@@ -399,11 +399,11 @@ priv enum SignedSP256 {
 /// carrying typed `@field.LowSScalarP256` under `StrictLowS` and preserving raw `s` under `AllowHighS`
 /// (including `P256FipsCustody`).
 #derive(Eq, Debug)
-pub struct RawSignedP256 {
-  priv r : @field.NonZeroScalarP256
-  priv s_val : SignedSP256
-  priv retry_idx_used : Int
-  priv was_high_s : Bool
+struct RawSignedP256 {
+  r : @field.NonZeroScalarP256
+  s_val : SignedSP256
+  retry_idx_used : Int
+  was_high_s : Bool
 }
 
 ///|

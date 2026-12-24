@@ -64,7 +64,7 @@ To initialize any MoonBit, Rust, TypeScript, Python, or Go repository with Selû
 Selûne separates **core platform invariants** (content-addressed symbol identities, non-merged provenance, read-set replay, closure-bound evidence) from **language-specific frontends** via declarative manifests validated against:
 
 - Draft 2020-12 JSON Schema: [`schemas/selune-language-adapter.v1.schema.json`](../schemas/selune-language-adapter.v1.schema.json)
-- Pure MoonBit 1.0 RC1 validator & registry: [`libs/adapter/`](../libs/adapter/moon.mod)
+- Pure MoonBit 1.0 RC3 validator & registry: [`libs/adapter/`](../libs/adapter/moon.mod)
 
 ### Built-in Language Adapters
 
@@ -109,8 +109,8 @@ Library Plugin Adapters supply **version-pinned API references** so agents call 
 
 | Adapter ID | Library | Pin | Source Channel(s) |
 |---|---|---|---|
-| `lib:moonbit-core` | `moonbitlang/core` | `1.0.0-rc2+ca74ebe6d` | `moon ide doc`, local `.mbti` |
-| `lib:moonbitlang-x` | `moonbitlang/x` | `0.5.9` (SHA-256 pinned) | `moon ide doc`, `.mooncakes/moonbitlang/x` |
+| `lib:moonbit-core` | `moonbitlang/core` | `1.0.0-rc3+59b6157b9` | `moon ide doc`, local `.mbti` |
+| `lib:moonbitlang-x` | `moonbitlang/x` | `0.5.10` (SHA-256 pinned) | `moon ide doc`, `.mooncakes/moonbitlang/x` |
 | `lib:threejs-r170` | `three` | `0.170.0` | `https://threejs.org/llms.txt`, `node_modules/@types/three` |
 | `lib:context7-mcp` | `context7` | per-query version pin | `mcp://context7/query-docs` |
 

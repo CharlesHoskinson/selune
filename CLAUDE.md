@@ -1,4 +1,4 @@
-# CLAUDE.md — Selûne (MoonBit 1.0 RC1 Agentic Programming Platform)
+# CLAUDE.md — Selûne (MoonBit 1.0 RC3 Agentic Programming Platform)
 
 Canonical repository instructions live in `AGENTS.md`. Read `AGENTS.md` first; this file provides the Claude Code entrypoint without duplicating it.
 

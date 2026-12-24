@@ -49,28 +49,28 @@ priv struct QueuedOp {
 ///|
 /// Shared backing storage + lock coordinator + monotonic clock for simulating
 /// multi-handle / multi-tab OPFS concurrency deterministically across all targets.
-pub struct MockOpfsCluster {
-  priv mut now_ms : Int64
-  priv locks : RegionLockCoordinator
-  priv files : Map[String, Bytes]
-  priv world_authorities : Map[String, StorageAuthority]
-  priv world_quarantined : Map[String, Array[QuarantinedSlot]]
-  priv world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
-  priv queued_ops : Map[UInt64, QueuedOp]
-  priv active_writes : Array[ActiveWriteTx]
-  priv mut opfs_available : Bool
-  priv mut web_locks_available : Bool
-  priv mut idb_available : Bool
-  priv mut fail_opfs_probe : Bool
-  priv mut pause_next_before_commit : Bool
-  priv mut pause_next_in_close : Bool
-  priv mut pause_next_in_readback : Bool
-  priv mut fail_next_readback : Bool
-  priv mut abort_count : Int
-  priv mut close_after_abort_count : Int
-  priv mut readback_verifications : Int
-  priv mut probe_count : Int
-  priv lock_keys_seen : Array[String]
+struct MockOpfsCluster {
+  mut now_ms : Int64
+  locks : RegionLockCoordinator
+  files : Map[String, Bytes]
+  world_authorities : Map[String, StorageAuthority]
+  world_quarantined : Map[String, Array[QuarantinedSlot]]
+  world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
+  queued_ops : Map[UInt64, QueuedOp]
+  active_writes : Array[ActiveWriteTx]
+  mut opfs_available : Bool
+  mut web_locks_available : Bool
+  mut idb_available : Bool
+  mut fail_opfs_probe : Bool
+  mut pause_next_before_commit : Bool
+  mut pause_next_in_close : Bool
+  mut pause_next_in_readback : Bool
+  mut fail_next_readback : Bool
+  mut abort_count : Int
+  mut close_after_abort_count : Int
+  mut readback_verifications : Int
+  mut probe_count : Int
+  lock_keys_seen : Array[String]
 }
 
 ///|

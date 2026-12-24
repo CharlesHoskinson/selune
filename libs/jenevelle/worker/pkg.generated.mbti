@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/worker"
 
 import {
@@ -60,9 +60,7 @@ pub fn worker_self_post_crash(Int32, String) -> Result[Unit, WorkerError]
 // Errors
 
 // Types and methods
-pub struct BrowserWorkerPort {
-  // private fields
-}
+type BrowserWorkerPort
 pub fn BrowserWorkerPort::attach_bridge_ops(Self, WorkerBridgeV3Ops) -> Unit
 pub fn BrowserWorkerPort::bootstrap(Self, Int32) -> Unit
 pub fn BrowserWorkerPort::dispose_port(Self) -> Unit
@@ -78,9 +76,7 @@ pub(all) struct ChunkKey {
   cz : Int32
 }
 
-pub struct MockWorkerPort {
-  // private fields
-}
+type MockWorkerPort
 pub fn MockWorkerPort::advance_ms(Self, Int64) -> Unit
 pub fn MockWorkerPort::deliver_chunk_payload(Self, UInt32, WorkerRequestTag, TransferBytes) -> Unit
 pub fn MockWorkerPort::deliver_crash(Self, UInt32, String) -> Unit
@@ -134,9 +130,7 @@ pub(all) enum Settlement {
   CancelledByWorldSwitch(WorkerRequestTag)
 }
 
-pub struct TransferBytes {
-  // private fields
-}
+type TransferBytes
 pub fn TransferBytes::byte_length(Self) -> Int32
 pub fn TransferBytes::is_transferred(Self) -> Bool
 pub fn TransferBytes::new(Bytes) -> Self
@@ -200,9 +194,7 @@ pub(all) struct WorkerModuleConfig {
   schema_version : Int32
 }
 
-pub struct WorkerPool {
-  // private fields
-}
+type WorkerPool
 pub fn WorkerPool::consecutive_timeouts(Self) -> Int32
 pub fn WorkerPool::enqueue_chunk(Self, Int32, Int32, UInt64, Int32, Int32, Int32) -> Result[Bool, WorkerError]
 pub fn WorkerPool::evict_chunk(Self, Int32, Int32) -> Unit

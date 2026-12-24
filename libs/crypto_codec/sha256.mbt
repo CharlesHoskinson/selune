@@ -229,11 +229,11 @@ fn load_fixed_padded_word(
 /// Streaming FIPS 180-4 SHA-256 hasher.
 /// `finalize()` operates on a snapshot of the internal state so callers may
 /// read intermediate digests without mutating the running hasher.
-pub struct Sha256Hasher {
-  priv st : Sha256Regs
-  priv buf : FixedArray[Byte]
-  priv mut buf_len : Int32
-  priv mut total_bytes : UInt64
+struct Sha256Hasher {
+  st : Sha256Regs
+  buf : FixedArray[Byte]
+  mut buf_len : Int32
+  mut total_bytes : UInt64
 }
 
 ///|

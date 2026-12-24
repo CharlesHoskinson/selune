@@ -763,7 +763,7 @@ test "Q05 + Q14-30 TOML parser handles multi-arch core lock, scoped lane locks, 
     #|toolchain = "1.0.0-rc2+ca74ebe6d"
     #|x = "0.5.9"
     #|x_checksum = "410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86"
-    #|prelude_proof_machine_int_sha256 = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
+    #|prelude_proof_machine_int_sha256 = "3e677a82231af823320d8c211112ceadd8fe6ade76ffb80dd5e47c6467e571cb"
     #|
     #|[verification]
     #|solvers = ["z3 5.5.0"]
@@ -907,7 +907,7 @@ test "Q05-06 real root toolchain.lock shape: jasmin/cbmc/binsec multi-arch + eas
   let root_like =
     #|[moonbit]
     #|arches = ["linux-x86_64", "linux-aarch64"]
-    #|prelude_proof_machine_int_sha256 = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
+    #|prelude_proof_machine_int_sha256 = "3e677a82231af823320d8c211112ceadd8fe6ade76ffb80dd5e47c6467e571cb"
     #|
     #|[cbmc]
     #|version = "6.11.0"

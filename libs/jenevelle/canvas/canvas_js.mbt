@@ -3,10 +3,10 @@
 /// Strictly app-agnostic: zero game logic and zero game-specific global names.
 
 ///|
-pub struct BrowserCanvasPort {
-  priv canvas_id : String
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
+struct BrowserCanvasPort {
+  canvas_id : String
+  mut bootstrapped : Bool
+  mut disposed : Bool
 }
 
 ///|

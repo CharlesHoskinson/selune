@@ -2,10 +2,10 @@
 /// Native/wasm headless `BrowserCanvasPort` adapter (`SWB3-001`, `SWB3-002`, byte-identical `.mbti`).
 
 ///|
-pub struct BrowserCanvasPort {
-  priv canvas_id : String
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
+struct BrowserCanvasPort {
+  canvas_id : String
+  mut bootstrapped : Bool
+  mut disposed : Bool
 }
 
 ///|

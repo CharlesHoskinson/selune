@@ -28,10 +28,10 @@ priv struct HorizonEntry {
 /// Distant level-of-detail mesh cache kept independent from full-detail chunk
 /// residency so chunks in the horizon band `(full_detail_distance, horizon_distance]`
 /// continue drawing with matching border heights after full-detail eviction.
-pub struct HorizonCache {
-  priv full_detail_distance : Int32
-  priv horizon_distance : Int32
-  priv entries : Map[StreamChunkKey, HorizonEntry]
+struct HorizonCache {
+  full_detail_distance : Int32
+  horizon_distance : Int32
+  entries : Map[StreamChunkKey, HorizonEntry]
 }
 
 ///|

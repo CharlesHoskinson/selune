@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/idb"
 
 import {
@@ -151,9 +151,7 @@ pub(all) struct BackupStoreSnapshot {
   records : Array[BackupRecord]
 }
 
-pub struct BrowserIndexedDb {
-  // private fields
-}
+type BrowserIndexedDb
 pub fn BrowserIndexedDb::client_id(Self) -> String
 pub fn BrowserIndexedDb::current_revision(Self) -> RevisionToken
 pub fn BrowserIndexedDb::is_open(Self) -> Bool
@@ -308,9 +306,7 @@ pub(all) enum MockIdbFault {
   BlobReadbackFailed(String)
 }
 
-pub struct MockIndexedDbPort {
-  // private fields
-}
+type MockIndexedDbPort
 pub fn MockIndexedDbPort::canonical_transcript(Self) -> String
 pub fn MockIndexedDbPort::client_id(Self) -> String
 pub fn MockIndexedDbPort::current_revision(Self) -> RevisionToken
@@ -348,9 +344,7 @@ pub(all) enum OpenState {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct PendingBlobHandle {
-  // private fields
-}
+type PendingBlobHandle
 pub fn PendingBlobHandle::id(Self) -> Int32
 pub fn PendingBlobHandle::tx_token(Self) -> Int32
 

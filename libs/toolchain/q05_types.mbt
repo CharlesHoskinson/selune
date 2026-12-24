@@ -10,9 +10,9 @@ pub let needs_run_sentinel : String = "NEEDS-RUN"
 pub let toolchain_digest_domain : String = "silverfire-toolchain-digest/1"
 
 ///|
-/// Pinned SHA-256 of the MoonBit 1.0 RC2 machine-integer proof prelude
+/// Pinned SHA-256 of the MoonBit 1.0 RC3 machine-integer proof prelude
 /// (`prelude_proof_machine_int/moonbit_builtin_prelude.mlw`, Q14-30).
-pub let pinned_machine_int_prelude_sha256 : String = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
+pub let pinned_machine_int_prelude_sha256 : String = "3e677a82231af823320d8c211112ceadd8fe6ade76ffb80dd5e47c6467e571cb"
 
 ///|
 /// Canonical filename of the machine-integer proof prelude inside `MOON_PROVE_PRELUDE_OVERRIDE` (`Q14-30`).

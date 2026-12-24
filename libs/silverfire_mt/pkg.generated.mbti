@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/silverfire_mt"
 
 import {
@@ -234,9 +234,7 @@ pub fn MtOpKind::default_chunk_size(Self) -> Int32
 pub fn MtOpKind::from_wire_tag(UInt32) -> Self?
 pub fn MtOpKind::wire_tag(Self) -> UInt32
 
-pub struct MtPool {
-  // private fields
-}
+type MtPool
 pub fn MtPool::cancel(Self) -> Unit
 pub fn MtPool::close(Self) -> Unit
 pub fn MtPool::is_open(Self) -> Bool
@@ -281,9 +279,7 @@ pub(all) struct SfmtReadyPayload {
   table_digest : Bytes
 }
 
-pub struct Sha256Hasher {
-  // private fields
-}
+type Sha256Hasher
 pub fn Sha256Hasher::finalize_bytes(Self) -> Bytes
 pub fn Sha256Hasher::new() -> Self
 pub fn Sha256Hasher::update(Self, Bytes) -> Unit

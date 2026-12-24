@@ -743,30 +743,30 @@ let next_public_handle_seq : Ref[Int] = Ref(1)
 ///|
 /// Per-instance Wasm-GC bridge state owning scoped handles, listeners, async cancellations,
 /// FIFO reentrant dispatch queue, and deterministic disposal (`SWB2-001`..`SWB2-005`).
-pub struct WasmBridgeInstance {
-  priv instance_id : Int
-  priv host_instance_id : Int
-  priv abi_version : Int
-  priv max_handles : Int
-  priv generation_limit : Int
-  priv string_adapter : WasmStringAdapter
-  priv transport : WasmHostTransport
-  priv mut disposed : Bool
-  priv slots : Array[HandleSlotEntry]
-  priv free_slots : Array[Int]
-  priv public_handles : Map[Int, WasmHandleToken]
-  priv host_ref_to_public : Map[Int, Int]
-  priv mut live_handle_count : Int
-  priv mut retired_slot_count : Int
-  priv listeners : Map[Int, ListenerEntry]
-  priv mut next_listener_id : Int
-  priv mut live_listener_count : Int
-  priv async_ops : Map[Int, AsyncOpEntry]
-  priv mut next_async_id : Int
-  priv mut live_async_count : Int
-  priv mut dispatch_depth : Int
-  priv pending_dispatches : Array[QueuedDispatch]
-  priv mut last_error : BridgeError?
+struct WasmBridgeInstance {
+  instance_id : Int
+  host_instance_id : Int
+  abi_version : Int
+  max_handles : Int
+  generation_limit : Int
+  string_adapter : WasmStringAdapter
+  transport : WasmHostTransport
+  mut disposed : Bool
+  slots : Array[HandleSlotEntry]
+  free_slots : Array[Int]
+  public_handles : Map[Int, WasmHandleToken]
+  host_ref_to_public : Map[Int, Int]
+  mut live_handle_count : Int
+  mut retired_slot_count : Int
+  listeners : Map[Int, ListenerEntry]
+  mut next_listener_id : Int
+  mut live_listener_count : Int
+  async_ops : Map[Int, AsyncOpEntry]
+  mut next_async_id : Int
+  mut live_async_count : Int
+  mut dispatch_depth : Int
+  pending_dispatches : Array[QueuedDispatch]
+  mut last_error : BridgeError?
 }
 
 ///|

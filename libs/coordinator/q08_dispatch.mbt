@@ -43,8 +43,8 @@ pub(open) trait ClockSource {
 
 ///|
 /// Coordinator-owned live wall-clock provider backed by `host_unix_epoch_s()`.
-pub struct HostClock {
-  priv _tag : Unit
+struct HostClock {
+  _tag : Unit
 }
 
 ///|

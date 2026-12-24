@@ -165,6 +165,24 @@ test "trust config supports separate keyfiles with hex prefix and writers wrappe
 }
 
 ///|
+test "Q14 binds the checker to the selected SDK and rejects missing or empty tools" {
+  let td = match host_mkdtemp("q14-checker-") {
+    Some(d) => d
+    None => fail("mkdtemp failed")
+  }
+  defer host_rm_rf(td)
+  let path = td + "/bin/moonc-prove"
+  assert_true(q14_checker_digest(td) is Err(_))
+  ignore(host_mkdir_p(td + "/bin"))
+  assert_true(write_text_file(path, "") is Ok(_))
+  assert_true(q14_checker_digest(td) is Err(_))
+  assert_true(write_text_file(path, "first") is Ok(_))
+  assert_eq(q14_checker_digest(td), Ok(@ev.sha256_bytes_hex(b"first")))
+  assert_true(write_text_file(path, "second") is Ok(_))
+  assert_eq(q14_checker_digest(td), Ok(@ev.sha256_bytes_hex(b"second")))
+}
+
+///|
 test "R7 PATH moon with no default home resolves toolchain root" {
   let td = match host_mkdtemp("r7-path-moon-") {
     Some(d) => d

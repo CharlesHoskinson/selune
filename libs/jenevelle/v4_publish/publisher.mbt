@@ -16,10 +16,10 @@
 ///    the exact retained durable revision + typed error + recovery action in `WorkbenchStatus`.
 
 ///|
-pub struct AssetPublisher {
-  priv store : &DurableAssetStore
-  priv mut current_epoch : Int
-  priv mut last_status : WorkbenchStatus
+struct AssetPublisher {
+  store : &DurableAssetStore
+  mut current_epoch : Int
+  mut last_status : WorkbenchStatus
 }
 
 ///|

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selunecraft/src/web_v3/storage"
 
 import {
@@ -26,9 +26,7 @@ pub fn needs_v2_migration(@json.Json) -> Bool
 // Errors
 
 // Types and methods
-pub struct AuthorityRegistry {
-  // private fields
-}
+type AuthorityRegistry
 pub fn AuthorityRegistry::check_reopen(Self, String, Bool, Bool) -> Result[(@opfs.StorageAuthority, Bool), @opfs.OpfsError]
 pub fn AuthorityRegistry::get(Self, String) -> @opfs.StorageAuthority?
 pub fn AuthorityRegistry::hydrate_persisted(Self, String, @opfs.StorageAuthority) -> Unit
@@ -43,9 +41,7 @@ pub(all) enum HydrationResult {
   HydrationIgnoredStaleEpoch
 }
 
-pub struct IdbFallbackAdapter[I] {
-  // private fields
-}
+type IdbFallbackAdapter[I]
 pub fn[I : @idb.IndexedDbPort] IdbFallbackAdapter::count_all(Self[I], (Result[Int32, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
 pub fn[I] IdbFallbackAdapter::is_available(Self[I]) -> Bool
 pub fn[I] IdbFallbackAdapter::new(I) -> Self[I]
@@ -100,9 +96,7 @@ pub(all) struct StagedMigrationReceipt {
   destination_validated : Bool
 }
 
-pub struct V3HydrationSession[O, I] {
-  // private fields
-}
+type V3HydrationSession[O, I]
 pub fn[O, I] V3HydrationSession::active_non_conflicted_pending_count(Self[O, I]) -> Int32
 pub fn[O, I] V3HydrationSession::all_conflicts(Self[O, I]) -> Array[@opfs.ConflictSnapshot]
 pub fn[O, I] V3HydrationSession::authority(Self[O, I]) -> @opfs.StorageAuthority
@@ -131,9 +125,7 @@ pub fn[O, I] V3HydrationSession::when_persists_idle(Self[O, I], () -> Unit) -> U
 pub fn[O, I] V3HydrationSession::world_epoch(Self[O, I]) -> UInt64
 pub fn[O, I] V3HydrationSession::world_id(Self[O, I]) -> String
 
-pub struct V3RegionStore[O, I] {
-  // private fields
-}
+type V3RegionStore[O, I]
 pub fn[O, I] V3RegionStore::active_authority(Self[O, I]) -> @opfs.StorageAuthority?
 pub fn[O, I] V3RegionStore::active_world(Self[O, I]) -> String
 pub fn[O, I] V3RegionStore::authority_for(Self[O, I], String) -> @opfs.StorageAuthority?
@@ -149,9 +141,7 @@ pub fn[O, I] V3RegionStore::set_idb_available(Self[O, I], Bool) -> Unit
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3RegionStore::write_chunk(Self[O, I], String, Int32, Int32, UInt64, Bytes, require_canonical? : Bool, (@opfs.ChunkWriteOutcome) -> Unit) -> @src.AbortHandle
 pub fn[O, I : @idb.IndexedDbPort] V3RegionStore::write_world_meta(Self[O, I], String, Bytes, (Result[Unit, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
 
-pub struct V3StagedMigrator {
-  // private fields
-}
+type V3StagedMigrator
 pub fn V3StagedMigrator::active_committed_rev(Self) -> UInt64
 pub fn V3StagedMigrator::committed_meta(Self) -> MigratedWorldMeta?
 pub fn V3StagedMigrator::destination_validated(Self) -> Bool

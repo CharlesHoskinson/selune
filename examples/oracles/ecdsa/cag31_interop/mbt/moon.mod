@@ -4,7 +4,7 @@ license = "Apache-2.0"
 description = "Silverfire native ECDSA sign/verify CLI driver for CAG-31 bidirectional 4-oracle differential interop"
 
 import {
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
   "hoskinson/agentic_crypto_types@0.3.0",
   "hoskinson/agentic_crypto_core@0.3.0",
   "hoskinson/agentic_crypto_codec@0.3.0",

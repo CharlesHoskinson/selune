@@ -16,7 +16,7 @@ ARGS ?=
         wiki wiki-lint wiki-index wiki-sim
 
 help: ## Show all Selûne recipes
-	@echo "Selûne — MoonBit 1.0 RC1 Agentic Programming Platform"
+	@echo "Selûne — MoonBit 1.0 RC3 Agentic Programming Platform"
 	@echo "Single source of truth: ./bin/selune (also mirrored in justfile)"
 	@echo ""
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target> [VAR=value]\n\n"} \

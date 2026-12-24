@@ -439,14 +439,14 @@ extern "js" fn js_media_pause_raw(deck_id : Int) -> Unit =
   #| }
 
 ///|
-pub struct BrowserWebAudioPort {
-  priv v3 : V3AudioBridgeState
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
-  priv mut ctx_id : Int
-  priv mut ctx_gen : Int
-  priv mut next_abort_id : Int
-  priv mut live_nodes : Int
+struct BrowserWebAudioPort {
+  v3 : V3AudioBridgeState
+  mut bootstrapped : Bool
+  mut disposed : Bool
+  mut ctx_id : Int
+  mut ctx_gen : Int
+  mut next_abort_id : Int
+  mut live_nodes : Int
 }
 
 ///|
@@ -875,11 +875,11 @@ pub impl WebAudioPort for BrowserWebAudioPort with live_node_count(self) {
 }
 
 ///|
-pub struct BrowserMediaDeckPort {
-  priv v3 : V3MediaBridgeState
-  priv mut bootstrapped : Bool
-  priv disposed : Bool
-  priv mut next_abort_id : Int
+struct BrowserMediaDeckPort {
+  v3 : V3MediaBridgeState
+  mut bootstrapped : Bool
+  disposed : Bool
+  mut next_abort_id : Int
 }
 
 ///|

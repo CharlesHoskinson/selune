@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/x/rational"
 
 import {
@@ -53,8 +53,16 @@ pub fn[T : Eq] Rational::equal(Self[T], Self[T]) -> Bool
 pub fn[T : Integral] Rational::floor(Self[T]) -> T
 #as_free_fn
 pub fn[T : Integral] Rational::fract(Self[T]) -> Self[T]
+#deprecated
+pub fn[T : Integral] Rational::ge(Self[T], Self[T]) -> Bool
+#deprecated
+pub fn[T : Integral] Rational::gt(Self[T], Self[T]) -> Bool
 #as_free_fn
 pub fn[T : Integral] Rational::is_integer(Self[T]) -> Bool
+#deprecated
+pub fn[T : Integral] Rational::le(Self[T], Self[T]) -> Bool
+#deprecated
+pub fn[T : Integral] Rational::lt(Self[T], Self[T]) -> Bool
 #deprecated
 pub fn[T : Integral] Rational::mul(Self[T], Self[T]) -> Self[T]
 #deprecated
@@ -62,14 +70,6 @@ pub fn[T : Integral] Rational::neg(Self[T]) -> Self[T]
 #deprecated
 pub fn[T : Eq] Rational::not_equal(Self[T], Self[T]) -> Bool
 pub fn[T] Rational::numerator(Self[T]) -> T
-#deprecated
-pub fn[T : Integral] Rational::op_ge(Self[T], Self[T]) -> Bool
-#deprecated
-pub fn[T : Integral] Rational::op_gt(Self[T], Self[T]) -> Bool
-#deprecated
-pub fn[T : Integral] Rational::op_le(Self[T], Self[T]) -> Bool
-#deprecated
-pub fn[T : Integral] Rational::op_lt(Self[T], Self[T]) -> Bool
 #deprecated
 pub fn[T : Integral] Rational::output(Self[T], &Logger) -> Unit
 #as_free_fn

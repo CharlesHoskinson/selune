@@ -126,7 +126,7 @@ mbt_workspace_watch_dirs() {
   ) | LC_ALL=C sort -u
 }
 
-# Resolve deterministic MoonBit 1.0 RC1 native release binary path across
+# Resolve deterministic MoonBit 1.0 RC3 native release binary path across
 # standalone (`_build/native/release/build/<pkg>/<exe>`), workspace
 # (`_build/native/release/build/<mod>/<pkg>/<exe>`), and `target/...` layouts.
 resolve_mbt_native_bin() {
@@ -175,7 +175,7 @@ resolve_mbt_native_bin() {
 RESOLVED_MBT_BIN=""
 
 # Build a MoonBit native release executable when absent, stale, or toolchain/deps changed.
-# Supports offline/vendored `--frozen`, deterministic MoonBit 1.0 RC1 binary path resolution,
+# Supports offline/vendored `--frozen`, deterministic MoonBit 1.0 RC3 binary path resolution,
 # and first-party `--deny-warn` (without failing on third-party vendored deprecation warnings).
 ensure_mbt_native_bin() {
   local mod_dir="$1"
@@ -219,7 +219,7 @@ ensure_mbt_native_bin() {
   fi
 
   if [ "$need_build" -eq 1 ]; then
-    require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+    require_cmd moon "Install MoonBit 1.0 RC3: https://www.moonbitlang.com/download/"
     info "Building native MoonBit binary ($(basename "$mod_dir"), ${frozen_mode}) ..." >&2
     local has_third_party_work=0
     if [ -f "$mod_dir/moon.work" ] && grep -Eq 'moonbitlang|vendor|\.mooncakes' "$mod_dir/moon.work" 2>/dev/null; then
@@ -262,7 +262,7 @@ ensure_mbt_native_bin() {
     else
       resolved_bin="$(resolve_mbt_native_bin "$mod_dir" "$bin_path" "$pkg_arg" || true)"
     fi
-    [ -x "$resolved_bin" ] || die "Native MoonBit binary not found at $bin_path (or MoonBit 1.0 RC1 build output paths under $mod_dir)"
+    [ -x "$resolved_bin" ] || die "Native MoonBit binary not found at $bin_path (or MoonBit 1.0 RC3 build output paths under $mod_dir)"
     stamp_file="${resolved_bin}.selune-stamp"
     printf '%s\n' "$expected_stamp" >"$stamp_file"
   fi
@@ -276,7 +276,7 @@ ensure_mbt_native_bin() {
 
 usage() {
   cat <<'EOF'
-Selûne — Pure MoonBit 1.0 RC1 Agentic Programming Platform CLI
+Selûne — Pure MoonBit 1.0 RC3 Agentic Programming Platform CLI
 
 Usage:
   selune <command> [args...]
@@ -473,14 +473,14 @@ cmd_adapter() {
 cmd_hello() {
   local hello_dir="$REPO_ROOT/examples/hello-selune"
   [ -d "$hello_dir" ] || die "Starter directory not found: $hello_dir"
-  require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+  require_cmd moon "Install MoonBit 1.0 RC3: https://www.moonbitlang.com/download/"
 
   info "Running 60-second starter in examples/hello-selune ..."
   (
     cd "$hello_dir" || exit 1
     local frozen_flag=()
     [ -d ".mooncakes" ] && [ -f "moon.lock" ] && frozen_flag=(--frozen)
-    run_scoped moon check ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
+    run_scoped moon check --no-mbti ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
     run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
     if has_smt_solver; then
       info "SMT solver detected — running moon prove on examples/hello-selune ..."
@@ -908,7 +908,7 @@ test_single_lib() {
 }
 
 cmd_test() {
-  require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+  require_cmd moon "Install MoonBit 1.0 RC3: https://www.moonbitlang.com/download/"
 
   if [[ ${1:-} == --portable ]]; then
     if [[ $# != 2 || ${2:-} != silverfire_mt ]]; then
@@ -916,7 +916,7 @@ cmd_test() {
     fi
     local backend
     for backend in wasm-gc js; do
-      (cd "$REPO_ROOT/libs/silverfire_mt" && moon check --target "$backend" . &&
+      (cd "$REPO_ROOT/libs/silverfire_mt" && moon check --no-mbti --target "$backend" . &&
         moon test --target "$backend" --frozen --deny-warn .) || return 1
     done
     return 0
@@ -1440,7 +1440,7 @@ EOF
           ;;
       esac
     done
-    require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+    require_cmd moon "Install MoonBit 1.0 RC3: https://www.moonbitlang.com/download/"
     ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/server" "${SELUNE_REBUILD_MCP:-0}"
     local ts_utc
     ts_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -1811,7 +1811,7 @@ EOF
     die "--why3-config file not found: $why3_config"
   fi
 
-  require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+  require_cmd moon "Install MoonBit 1.0 RC3: https://www.moonbitlang.com/download/"
   if [ -z "$derive_policy" ] || [ -n "$emit_receipt" ]; then
     if ! has_smt_solver; then
       die "No SMT solver (z3 or cvc5) found on PATH. Install z3/cvc5 (Tier 2) or run './bin/selune doctor'."
@@ -2130,7 +2130,7 @@ cmd_bench() {
 cmd_verify_site() {
   local mod_dir="$REPO_ROOT/site/verify_mbt"
   [ -f "$mod_dir/moon.mod" ] || die "Pure-MoonBit site verifier not found at $mod_dir"
-  require_cmd moon "Install MoonBit 1.0 RC1."
+  require_cmd moon "Install MoonBit 1.0 RC3."
   require_cmd node "Install Node.js 22+."
   (cd "$mod_dir" && run_scoped moon run --target js cmd -- "$@")
 }
@@ -2138,7 +2138,7 @@ cmd_verify_site() {
 cmd_verify_mars_site() {
   local mod_dir="$REPO_ROOT/mars-site/verify_mbt"
   [ -f "$mod_dir/moon.mod" ] || die "Pure-MoonBit mars-site verifier not found at $mod_dir"
-  require_cmd moon "Install MoonBit 1.0 RC1."
+  require_cmd moon "Install MoonBit 1.0 RC3."
   require_cmd node "Install Node.js 22+."
   (cd "$mod_dir" && run_scoped moon run --target js cmd -- "$@")
 }
@@ -3251,8 +3251,8 @@ EOF
   sha256_abs="$(realpath "$(command -v "$sha256_bin")")"
   if command -v moon >/dev/null 2>&1; then
     moon_abs="$(realpath "$(command -v moon)")"
-  elif [ -x "$HOME/.moon/bin/moon" ]; then
-    moon_abs="$(realpath "$HOME/.moon/bin/moon")"
+  elif [ -x "${MOON_HOME:-$HOME/.moon}/bin/moon" ]; then
+    moon_abs="$(realpath "${MOON_HOME:-$HOME/.moon}/bin/moon")"
   fi
   gcc_bin="$gcc_abs"
   clang_bin="$clang_abs"

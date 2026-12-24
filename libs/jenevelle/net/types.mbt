@@ -194,10 +194,10 @@ priv struct FakeNetTimer {
 ///|
 /// Pure MoonBit monotonic millisecond clock with deterministic `(fire_at, id)` timer ordering.
 /// Produces identical schedules across `native`, `js`, and `wasm-gc`.
-pub struct FakeNetClock {
-  priv mut current_ms : Int
-  priv mut next_id : Int
-  priv timers : Array[FakeNetTimer]
+struct FakeNetClock {
+  mut current_ms : Int
+  mut next_id : Int
+  timers : Array[FakeNetTimer]
 }
 
 ///|
@@ -378,8 +378,8 @@ pub fn FakeNetClock::advance_by(self : FakeNetClock, delta_ms : Int) -> Int {
 
 ///|
 /// Live browser `NetClock` delegating to `@web.BrowserClock`.
-pub struct BrowserNetClock {
-  priv inner : @web.BrowserClock
+struct BrowserNetClock {
+  inner : @web.BrowserClock
 }
 
 ///|
@@ -405,8 +405,8 @@ pub impl NetClock for BrowserNetClock with clear_timeout(self, timer_id) {
 ///|
 /// Deterministic seeded xorshift32 PRNG for retry/reconnect jitter.
 /// Uses pure 32-bit unsigned arithmetic for identical sequences across `native`, `js`, and `wasm-gc`.
-pub struct SeededJitter {
-  priv mut state : UInt
+struct SeededJitter {
+  mut state : UInt
 }
 
 ///|
@@ -1257,8 +1257,8 @@ pub fn NetTraceEvent::to_canonical_line(self : NetTraceEvent) -> String {
 
 ///|
 /// Shared deterministic trace recorder across HTTP, WebSocket, and SSE mocks (`SWB2-015`).
-pub struct NetTraceRecorder {
-  priv events : Array[NetTraceEvent]
+struct NetTraceRecorder {
+  events : Array[NetTraceEvent]
 }
 
 ///|

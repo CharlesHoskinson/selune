@@ -11,7 +11,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 License"></a>
   <a href="https://github.com/CharlesHoskinson/selune/actions/workflows/pages.yml"><img src="https://img.shields.io/badge/GitHub%20Pages-Live-38BDF8.svg" alt="GitHub Pages"></a>
-  <a href="toolchain.lock"><img src="https://img.shields.io/badge/MoonBit-1.0%20RC1-38BDF8.svg" alt="MoonBit 1.0 RC1"></a>
+  <a href="toolchain.lock"><img src="https://img.shields.io/badge/MoonBit-1.0%20RC3-38BDF8.svg" alt="MoonBit 1.0 RC3"></a>
   <a href="docs/SELUNE-IMPROVEMENTS-LOG.md"><img src="https://img.shields.io/badge/Python-0%20files%20(Pure%20MoonBit)-10B981.svg" alt="Pure MoonBit"></a>
 </p>
 
@@ -40,7 +40,7 @@
 </p>
 
 
-Selûne is a set of MoonBit 1.0 RC1 command-line tools. An agent works in a cell, a locked, detached Git worktree with a private object store. The agent's commands there run inside Bubblewrap (`bwrap`), the Linux sandbox. Agents change code through typed edit operations such as `Rename` and `ReplaceBody`, and `./bin/selune agentic` checks each change before it lands on the target branch. Git holds the authoritative source. Selûne builds compiler facts from each Git revision into a [SQLite fact store](#storage-sqlite-with-a-graph-adapter-on-top), which also holds the evidence of every validation run. The install scripts in `adapters/` give each supported agent CLI its configuration and the held-out test guard.
+Selûne is a set of MoonBit 1.0 RC3 command-line tools. An agent works in a cell, a locked, detached Git worktree with a private object store. The agent's commands there run inside Bubblewrap (`bwrap`), the Linux sandbox. Agents change code through typed edit operations such as `Rename` and `ReplaceBody`, and `./bin/selune agentic` checks each change before it lands on the target branch. Git holds the authoritative source. Selûne builds compiler facts from each Git revision into a [SQLite fact store](#storage-sqlite-with-a-graph-adapter-on-top), which also holds the evidence of every validation run. The install scripts in `adapters/` give each supported agent CLI its configuration and the held-out test guard.
 
 Say two agents start from the same commit and work in one package. Agent 1 renames a helper function. Agent 2 rewrites the body of a function that calls the helper by its old name. Each agent writes a plan with its operations and its read set: the definitions it looked at and the digest it saw for each. Selûne publishes the digests as facts for a revision. An interface digest hashes a definition's signature, which `moon info` supplies for exported definitions and Selûne reads from source for the rest. A body digest hashes the source.
 
@@ -60,7 +60,7 @@ A finished cell can also land through `./bin/selune cells land`. That command me
 
 MARS is Selûne's obligation language. The compiler in this tree is `mars1 1.1.0` (`./bin/selune mars --version`, exit 0) and it accepts both `mars 1.0` and `mars 1.1` modules; its `--help` header still reads `MARS 1.0 CLI`, which is a help-text lag, not the version. Of the tracked ledgers, 26 start with `mars 1.0` and 4 start with `mars 1.1` (recomputed 2026-12-11). An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`. The MARS 1.1 statement-status additions (source statuses `open`, `claimed` and `assumed` only, with `proved` and `refuted` computed, and a `mars migrate` codemod) land with lane R3 of the v0.7.0 release wave. They are present in the uncommitted working tree (`./bin/selune mars --help` lists `migrate`, exit 0) and await the lead's commit; do not write them into a ledger until the lead signals that R3 is committed.
 
-Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. The command `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc2+ca74ebe6d`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
+Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. The command `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc3+59b6157b9`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
 
 ## Quickstart
 
@@ -70,17 +70,19 @@ This walkthrough takes you from a fresh clone to a landed change. You rename a f
 
 ### Install the pinned toolchain
 
-The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc2+ca74ebe6d`, so install that exact release. On Linux, the [verified installer](docs/DEVEX-ONBOARDING.md) checks archive hashes and supports a custom prefix. The upstream MoonBit installer below takes the version as an argument.
+The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc3+59b6157b9`, so install that exact release. On Linux, the [verified installer](docs/DEVEX-ONBOARDING.md) checks archive hashes and supports a custom prefix. Use an empty installation directory for this checkout.
 
 ```bash
 git clone https://github.com/CharlesHoskinson/selune.git
 cd selune
-curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
-export PATH="$HOME/.moon/bin:$PATH"
+prefix="$HOME/.local/selune-rc3"
+scripts/install-locked-tools.sh "$prefix" moonbit
+export MOON_HOME="$prefix/moon"
+export PATH="$MOON_HOME/bin:$PATH"
 moonc -v
 ```
 
-The installer ends with `moonbit was installed successfully`, and `moonc -v` prints `v1.0.0-rc2+ca74ebe6d (2026-12-04)`. Add the `export` line to your shell profile, so that later shells find `moon` and `moonc`.
+Check that `moonc -v` prints `v1.0.0-rc3+59b6157b9 (2026-12-22)`. Keep both `MOON_HOME` and `PATH` in your shell profile to use this SDK in new terminals.
 
 The agent workflow needs Git 2.51 or later, Node.js 26.13.1, bubblewrap 0.13.1, a C compiler, the SQLite library with its headers, and `jq`. Install them, then run the doctor in strict mode.
 
@@ -327,9 +329,9 @@ Selûne adds an operating-system boundary on Linux. It runs `moon check`, `moon 
 
 MoonBit is at its [1.0 release candidate](https://www.moonbitlang.com/blog/moonbit-1-0-rc), and its compiler takes bug fixes only. The MoonBit team targets February 18, 2027 for the full release with the stable core library. The RC announcement names `core/async` and `core/archive` as the two core packages whose APIs become stable in the 1.0 release.
 
-The team lists multithreading for CPU-heavy tasks as a priority after 1.0. This repository pins `1.0.0-rc2+ca74ebe6d` in `toolchain.lock`. When the pin moves, `moon fix` applies the fixes the compiler proposes. It checks whether each fix still applies to the current file, and it applies a fix only when the backends that compile that file all propose it.
+The team lists multithreading for CPU-heavy tasks as a priority after 1.0. This repository pins `1.0.0-rc3+59b6157b9` in `toolchain.lock`. When the pin moves, `moon fix` applies the fixes the compiler proposes. It checks whether each fix still applies to the current file, and it applies a fix only when the backends that compile that file all propose it.
 
-The MoonBit documentation now calls `moon.pkg.json` a legacy format and uses `moon.pkg`. Selûne records the RC1 syntax rules in `docs/TOOLCHAIN-FACTS.md`.
+The MoonBit documentation now calls `moon.pkg.json` a legacy format and uses `moon.pkg`. Selûne records the RC3 syntax rules in `docs/TOOLCHAIN-FACTS.md`.
 
 The Mooncakes registry hosts nearly 36,000 packages, against about 390,000 crates on [crates.io](https://crates.io/). A package can declare the targets it supports. The community binding `moonbit-community/sqlite3` builds for native only, and Selûne links SQLite through its own C stub.
 
@@ -1516,7 +1518,7 @@ The 50 library directories under `libs/` are listed by `ls -d libs/*/ | grep -v 
 The [skills/](skills/) folder holds reusable engineering skills indexed in [skills/MANIFEST.json](skills/MANIFEST.json) and [skills/README.md](skills/README.md), and each one brings its own deterministic check:
 
 - `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
-- `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC1 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
+- `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC3 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
 - `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
 - The `bootstrap` skill ([skills/bootstrap/SKILL.md](skills/bootstrap/SKILL.md)) starts work from a fresh session. It asks for the cell count and the task, then runs preflight, arms the Warden, prepares cells and prints a ready report.
 - `mars-drafting` ([skills/mars-drafting/SKILL.md](skills/mars-drafting/SKILL.md)) drafts source-bound formal obligations and differential evidence. Its MARS 1.1 statement-status rules land with lane R3; re-check this entry when the lead signals that R3 is committed.

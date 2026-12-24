@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/v5_parallax"
 
 import {
@@ -25,7 +25,7 @@ pub const PARALLAX_LAYER_UBO_BYTES : Int32 = 64
 
 pub const PARALLAX_MIN_AHEAD : Int32 = 2
 
-pub const PARALLAX_MOUNTAIN_TOP_TOLERANCE : Double = 0.00392156862745
+pub const PARALLAX_MOUNTAIN_TOP_TOLERANCE : Double = 0.0039215686274509803
 
 pub const PARALLAX_PHASE_PARITY_TOLERANCE_PX : Double = 0.01
 

@@ -33,11 +33,11 @@ pub const ATLAS_BYTE_LEN : Int32 = @core_atlas.ATLAS_BYTE_LEN
 pub const TILE_BYTE_LEN : Int32 = @core_atlas.TILE_BYTE_LEN
 
 ///|
-pub struct AtlasV3 {
-  priv pixels : FixedArray[Byte]
-  priv checksum : UInt32
-  priv tile_cache : FixedArray[FixedArray[Byte]?]
-  priv slot_cache : Map[String, FixedArray[Byte]]
+struct AtlasV3 {
+  pixels : FixedArray[Byte]
+  checksum : UInt32
+  tile_cache : FixedArray[FixedArray[Byte]?]
+  slot_cache : Map[String, FixedArray[Byte]]
 }
 
 ///|

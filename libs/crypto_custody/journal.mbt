@@ -83,11 +83,11 @@ impl DurableJournalSink with fn read_anchor(self) {
 /// Reference portable in-memory `DurableJournalSink` enforcing lineage continuity
 /// and strictly monotonic high-water sequence numbers for deterministic multi-target
 /// testing and simulation. Native production hosts use `FileJournalSink` (POSIX fsync).
-pub struct MemoryJournalSink {
-  priv mut anchor : DurableAnchor?
-  priv mut revocation_count : Int32
-  priv mut latest : Bytes?
-  priv mut persist_calls : Int32
+struct MemoryJournalSink {
+  mut anchor : DurableAnchor?
+  mut revocation_count : Int32
+  mut latest : Bytes?
+  mut persist_calls : Int32
 }
 
 ///|
@@ -448,15 +448,15 @@ priv struct UndoCapturedScalars {
 /// Immutable, opaque, sealed rollback token (`R1-06`) with ZERO public setters and
 /// ZERO mutable fields. Bound strictly to its owning `CustodyJournal`'s unique
 /// `journal_id` and savepoint `epoch`.
-pub struct RollbackToken {
-  priv owner_journal_id : UInt64
-  priv epoch : UInt64
-  priv lineage_id : String
-  priv sequence : UInt64
-  priv export_snapshot : Bytes?
-  priv wal_base_snapshot : Bytes?
-  priv wal_records_ref : Array[Bytes]
-  priv saved_wal_len : Int32
+struct RollbackToken {
+  owner_journal_id : UInt64
+  epoch : UInt64
+  lineage_id : String
+  sequence : UInt64
+  export_snapshot : Bytes?
+  wal_base_snapshot : Bytes?
+  wal_records_ref : Array[Bytes]
+  saved_wal_len : Int32
 }
 
 ///|
@@ -585,10 +585,10 @@ pub(all) enum ReconciliationDecision {
 /// holder-transfer epoch (`D2`, `07-09`). Minted ONLY via
 /// `CustodyJournal::record_holder_transfer` / `KeyProvider::record_holder_transfer`.
 #derive(Eq, Debug)
-pub struct HolderTransferRecord {
-  priv lineage_id : String
-  priv transfer_epoch : Int64
-  priv transfer_mac_hex : String
+struct HolderTransferRecord {
+  lineage_id : String
+  transfer_epoch : Int64
+  transfer_mac_hex : String
 }
 
 ///|
@@ -606,10 +606,10 @@ pub fn HolderTransferRecord::holder_epoch(self : HolderTransferRecord) -> Int64 
 /// Minted ONLY via `CustodyJournal::issue_reconciliation_credential` /
 /// `KeyProvider::issue_reconciliation_credential`.
 #derive(Eq, Debug)
-pub struct ReconciliationCredential {
-  priv operator_id : String
-  priv lineage_id : String
-  priv credential_mac_hex : String
+struct ReconciliationCredential {
+  operator_id : String
+  lineage_id : String
+  credential_mac_hex : String
 }
 
 ///|
@@ -632,13 +632,13 @@ pub fn ReconciliationCredential::lineage_id(
 /// Minted ONLY via `ReconciliationCredential::authorize_reconciliation(holder_transfer, reason)`,
 /// which derives `fresh_recall_epoch` strictly from the authenticated `HolderTransferRecord`.
 #derive(Eq, Debug)
-pub struct ReconciliationAuthority {
-  priv operator_id : String
-  priv fresh_recall_epoch : Int64
-  priv reason : String
-  priv lineage_id : String
-  priv credential_mac_hex : String
-  priv transfer_mac_hex : String
+struct ReconciliationAuthority {
+  operator_id : String
+  fresh_recall_epoch : Int64
+  reason : String
+  lineage_id : String
+  credential_mac_hex : String
+  transfer_mac_hex : String
 }
 
 ///|
@@ -2081,55 +2081,55 @@ fn verify_wal_tail_meta(
 
 ///|
 /// Durable zero-secret, lineage-bound, keyed hash-chained journal (`RB-17`).
-pub struct CustodyJournal {
-  priv lineage_id : String
-  priv auth_key : FixedArray[Byte]
-  priv entries : Array[JournalRecord]
-  priv reserved_nonces : Array[ReservedNonceRecord]
-  priv key_meta : Array[PersistedKeyBinding]
-  priv revoked_physical_keys : Array[String]
-  priv chain_history : Array[ChainAnchorRecord]
-  priv entry_index : Map[String, Int32]
-  priv entry_prev_same_id : Array[Int32]
-  priv nonce_by_hex : Map[String, Array[Int32]]
-  priv mut prev_snapshot_digest : @crypto_types.Digest32
-  priv mut last_persisted_snapshot : Bytes?
-  priv mut journal_seq : UInt64
-  priv mut compaction_count : Int32
-  priv mut checkpoint_seq : UInt64
-  priv mut compacted_entry_count : Int32
-  priv mut compacted_nonce_count : Int32
-  priv mut compacted_chain_count : Int32
-  priv mut checkpoint_digest : @crypto_types.Digest32
-  priv mut compaction_threshold_bytes : Int32
-  priv mut holder_transfer_epoch : Int64
-  priv mut wal_base_snapshot : Bytes?
-  priv mut wal_records : Array[Bytes]
-  priv mut wal_sha_state : Sha256StreamState?
-  priv mut wal_clean : Bool
-  priv mut wal_force_checkpoint : Bool
-  priv mut wal_estimated_bytes : Int32
-  priv pending_wal_ops : Array[WalDeltaOp]
-  priv mut pinned_checkpoint_anchor : ChainAnchorRecord?
-  priv mut has_superseded_wal_binding : Bool
-  priv lineage_id_bytes : Bytes
-  priv wal_hmac_inner_base : Sha256StreamState
-  priv wal_hmac_outer_base : Sha256StreamState
-  priv journal_id : UInt64
-  priv mut undo_epoch : UInt64
-  priv undo_frames : Array[UndoSavepointFrame]
-  priv undo_ops : Array[JournalUndoOp]
-  priv mut ambiguous_io_fenced : Bool
-  priv mut ambiguous_io_reason : String?
-  priv is_undo_token : Bool
-  priv mut undo_token_tampered : Bool
-  priv undo_token_epoch : UInt64
-  priv undo_saved_wal_len : Int32
-  priv undo_owner_id : UInt64
-  priv undo_wal_records_ref : Array[Bytes]
-  priv mut stat_undo_snapshots : Int32
-  priv mut stat_full_clones : Int32
-  priv mut stat_auth_key_copies : Int32
+struct CustodyJournal {
+  lineage_id : String
+  auth_key : FixedArray[Byte]
+  entries : Array[JournalRecord]
+  reserved_nonces : Array[ReservedNonceRecord]
+  key_meta : Array[PersistedKeyBinding]
+  revoked_physical_keys : Array[String]
+  chain_history : Array[ChainAnchorRecord]
+  entry_index : Map[String, Int32]
+  entry_prev_same_id : Array[Int32]
+  nonce_by_hex : Map[String, Array[Int32]]
+  mut prev_snapshot_digest : @crypto_types.Digest32
+  mut last_persisted_snapshot : Bytes?
+  mut journal_seq : UInt64
+  mut compaction_count : Int32
+  mut checkpoint_seq : UInt64
+  mut compacted_entry_count : Int32
+  mut compacted_nonce_count : Int32
+  mut compacted_chain_count : Int32
+  mut checkpoint_digest : @crypto_types.Digest32
+  mut compaction_threshold_bytes : Int32
+  mut holder_transfer_epoch : Int64
+  mut wal_base_snapshot : Bytes?
+  mut wal_records : Array[Bytes]
+  mut wal_sha_state : Sha256StreamState?
+  mut wal_clean : Bool
+  mut wal_force_checkpoint : Bool
+  mut wal_estimated_bytes : Int32
+  pending_wal_ops : Array[WalDeltaOp]
+  mut pinned_checkpoint_anchor : ChainAnchorRecord?
+  mut has_superseded_wal_binding : Bool
+  lineage_id_bytes : Bytes
+  wal_hmac_inner_base : Sha256StreamState
+  wal_hmac_outer_base : Sha256StreamState
+  journal_id : UInt64
+  mut undo_epoch : UInt64
+  undo_frames : Array[UndoSavepointFrame]
+  undo_ops : Array[JournalUndoOp]
+  mut ambiguous_io_fenced : Bool
+  mut ambiguous_io_reason : String?
+  is_undo_token : Bool
+  mut undo_token_tampered : Bool
+  undo_token_epoch : UInt64
+  undo_saved_wal_len : Int32
+  undo_owner_id : UInt64
+  undo_wal_records_ref : Array[Bytes]
+  mut stat_undo_snapshots : Int32
+  mut stat_full_clones : Int32
+  mut stat_auth_key_copies : Int32
 }
 
 ///|

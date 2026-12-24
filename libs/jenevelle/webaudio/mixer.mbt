@@ -229,34 +229,34 @@ priv struct CachedTakeBuffer {
 
 ///|
 /// Deterministic pure-MoonBit Web Audio Mixer built on `WebAudioPort`.
-pub struct WebAudioMixer[P] {
-  priv port : P
-  priv mut ctx : ContextHandle?
-  priv mut phase : AudioContextPhase
-  priv mut context_count : Int
-  priv mut world_epoch : Int
-  priv mut listener : ListenerPose
-  priv mut voice_seq : Int
-  priv mut use_seq : Int
-  priv decode_cache_max_bytes : Int
-  priv mut cached_pcm_bytes : Int
-  priv cues : Map[String, CueSpec]
-  priv replaces_v2 : Map[String, String]
-  priv decoded_buffers : Map[String, CachedTakeBuffer]
-  priv in_flight_decodes : Map[String, AbortHandle]
-  priv rr_cursor : Map[String, Int]
-  priv last_take_idx : Map[String, Int]
-  priv cooldown_by_emitter : Map[String, Double]
-  priv active_voices : Array[ActiveVoiceRecord]
-  priv retiring_voices : Array[ActiveVoiceRecord]
-  priv ambient_beds : Map[String, AmbientBedRecord]
-  priv pending_ambient_decodes : Array[(Int, AbortHandle)]
-  priv mut live_sfx_volume : Double
-  priv mut live_ambient_volume : Double
-  priv mut admitted_count : Int
-  priv mut choked_count : Int
-  priv mut stale_callbacks_ignored : Int
-  priv mut duplicate_end_callbacks_ignored : Int
+struct WebAudioMixer[P] {
+  port : P
+  mut ctx : ContextHandle?
+  mut phase : AudioContextPhase
+  mut context_count : Int
+  mut world_epoch : Int
+  mut listener : ListenerPose
+  mut voice_seq : Int
+  mut use_seq : Int
+  decode_cache_max_bytes : Int
+  mut cached_pcm_bytes : Int
+  cues : Map[String, CueSpec]
+  replaces_v2 : Map[String, String]
+  decoded_buffers : Map[String, CachedTakeBuffer]
+  in_flight_decodes : Map[String, AbortHandle]
+  rr_cursor : Map[String, Int]
+  last_take_idx : Map[String, Int]
+  cooldown_by_emitter : Map[String, Double]
+  active_voices : Array[ActiveVoiceRecord]
+  retiring_voices : Array[ActiveVoiceRecord]
+  ambient_beds : Map[String, AmbientBedRecord]
+  pending_ambient_decodes : Array[(Int, AbortHandle)]
+  mut live_sfx_volume : Double
+  mut live_ambient_volume : Double
+  mut admitted_count : Int
+  mut choked_count : Int
+  mut stale_callbacks_ignored : Int
+  mut duplicate_end_callbacks_ignored : Int
 }
 
 ///|
@@ -1457,21 +1457,21 @@ pub fn[P : WebAudioPort] WebAudioMixer::dispose(
 /// Pure-MoonBit Streaming OST Crossfade Director (`SWB3-078`).
 /// Drives two `HTMLMediaElement` + `MediaElementAudioSourceNode` decks exclusively
 /// from MoonBit with 4.0-second equal-power crossfade curves (zero hand-written JS).
-pub struct OstCrossfadeDirector[M] {
-  priv port : M
-  priv mut deck_a : MediaDeckHandle?
-  priv mut deck_b : MediaDeckHandle?
-  priv mut active_slot : MediaDeckSlot
-  priv mut active_track : String
-  priv mut outgoing_slot : MediaDeckSlot?
-  priv mut fade_start_sec : Double
+struct OstCrossfadeDirector[M] {
+  port : M
+  mut deck_a : MediaDeckHandle?
+  mut deck_b : MediaDeckHandle?
+  mut active_slot : MediaDeckSlot
+  mut active_track : String
+  mut outgoing_slot : MediaDeckSlot?
+  mut fade_start_sec : Double
   /// Length of the crossfade in flight, and of the next one (one-shot, then the default).
-  priv mut fade_duration_sec : Double
-  priv mut next_fade_duration_sec : Double
-  priv mut fade_active : Bool
-  priv mut base_volume : Double
-  priv mut active_load : AbortHandle?
-  priv mut switch_seq : Int
+  mut fade_duration_sec : Double
+  mut next_fade_duration_sec : Double
+  mut fade_active : Bool
+  mut base_volume : Double
+  mut active_load : AbortHandle?
+  mut switch_seq : Int
 }
 
 ///|

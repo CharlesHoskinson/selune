@@ -19,9 +19,9 @@ pub(all) struct TranscriptField {
 
 ///|
 #derive(Eq, Debug)
-pub struct Transcript {
-  priv header : @ct.TranscriptHeader
-  priv fields : Array[TranscriptField]
+struct Transcript {
+  header : @ct.TranscriptHeader
+  fields : Array[TranscriptField]
 }
 
 ///|

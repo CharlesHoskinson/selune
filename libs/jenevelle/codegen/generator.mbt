@@ -233,8 +233,8 @@ pub impl OutputSink for MockOutputSink with release_publish_lock(
 
 ///|
 /// Filesystem-backed `OutputSink` (active on `js` under Node.js; typed `IoError` on non-JS).
-pub struct DiskOutputSink {
-  priv enabled : Bool
+struct DiskOutputSink {
+  enabled : Bool
 }
 
 ///|
@@ -472,8 +472,8 @@ fn emit_opaque_handle_decls(buf : StringBuilder) -> Unit {
   buf.write_string(
     "///|\n" +
     "#derive(Eq, Debug)\n" +
-    "pub struct DomEl {\n" +
-    "  priv handle : Int\n" +
+    "struct DomEl {\n" +
+    "  handle : Int\n" +
     "}\n\n" +
     "///|\n" +
     "fn dom_el_from_handle(handle : Int) -> DomEl? {\n" +
@@ -485,8 +485,8 @@ fn emit_opaque_handle_decls(buf : StringBuilder) -> Unit {
     "}\n\n" +
     "///|\n" +
     "#derive(Eq, Debug)\n" +
-    "pub struct AudioContext {\n" +
-    "  priv handle : Int\n" +
+    "struct AudioContext {\n" +
+    "  handle : Int\n" +
     "}\n\n" +
     "///|\n" +
     "fn audio_context_from_handle(handle : Int) -> AudioContext? {\n" +
@@ -498,8 +498,8 @@ fn emit_opaque_handle_decls(buf : StringBuilder) -> Unit {
     "}\n\n" +
     "///|\n" +
     "#derive(Eq, Debug)\n" +
-    "pub struct OscillatorNode {\n" +
-    "  priv handle : Int\n" +
+    "struct OscillatorNode {\n" +
+    "  handle : Int\n" +
     "}\n\n" +
     "///|\n" +
     "fn oscillator_node_from_handle(handle : Int) -> OscillatorNode? {\n" +
@@ -511,8 +511,8 @@ fn emit_opaque_handle_decls(buf : StringBuilder) -> Unit {
     "}\n\n" +
     "///|\n" +
     "#derive(Eq, Debug)\n" +
-    "pub struct GainNode {\n" +
-    "  priv handle : Int\n" +
+    "struct GainNode {\n" +
+    "  handle : Int\n" +
     "}\n\n" +
     "///|\n" +
     "fn gain_node_from_handle(handle : Int) -> GainNode? {\n" +
@@ -524,8 +524,8 @@ fn emit_opaque_handle_decls(buf : StringBuilder) -> Unit {
     "}\n\n" +
     "///|\n" +
     "#derive(Eq, Debug)\n" +
-    "pub struct StereoPannerNode {\n" +
-    "  priv handle : Int\n" +
+    "struct StereoPannerNode {\n" +
+    "  handle : Int\n" +
     "}\n\n" +
     "///|\n" +
     "fn stereo_panner_node_from_handle(handle : Int) -> StereoPannerNode? {\n" +
@@ -537,8 +537,8 @@ fn emit_opaque_handle_decls(buf : StringBuilder) -> Unit {
     "}\n\n" +
     "///|\n" +
     "#derive(Eq, Debug)\n" +
-    "pub struct AudioDestinationNode {\n" +
-    "  priv handle : Int\n" +
+    "struct AudioDestinationNode {\n" +
+    "  handle : Int\n" +
     "}\n\n" +
     "///|\n" +
     "fn audio_destination_node_from_handle(handle : Int) -> AudioDestinationNode? {\n" +

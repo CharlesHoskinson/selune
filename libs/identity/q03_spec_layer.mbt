@@ -1010,9 +1010,9 @@ pub(all) struct ValidatorReceiptPayload {
 /// (`Q03-14`, `Q03-15`). Opaque outside this package: constructible ONLY via
 /// `verify_validator_receipt_bytes`.
 #derive(Debug, Eq)
-pub struct VerifiedValidatorReceipt {
-  priv payload : ValidatorReceiptPayload
-  priv receipt_sha256 : String
+struct VerifiedValidatorReceipt {
+  payload : ValidatorReceiptPayload
+  receipt_sha256 : String
 }
 
 ///|

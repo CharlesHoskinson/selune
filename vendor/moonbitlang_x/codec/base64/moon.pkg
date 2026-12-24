@@ -1,9 +1,13 @@
 // SIMD is confined to native and Wasm; other backends retain scalar paths.
-warnings = "-a"
+warnings = "-alert_experimental-unused_package"
 
 import {
-  "moonbitlang/core/v128",
+  "moonbitlang/core/simd",
 }
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/simd" ],
+)
 
 import {
   "moonbitlang/core/bench",

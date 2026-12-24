@@ -13,7 +13,7 @@
     {
       "name": "selune",
       "version": "1.0.0",
-      "description": "Selune MoonBit 1.0 RC1 Agentic Programming Platform plugin (MCP 2026-07-28, LSP, universal skill, MARS 1.0, Language & Library Adapters).",
+      "description": "Selune MoonBit 1.0 RC3 Agentic Programming Platform plugin (MCP 2026-07-28, LSP, universal skill, MARS 1.0, Language & Library Adapters).",
       "source": "./",
       "license": "Apache-2.0",
       "repository": "https://github.com/CharlesHoskinson/selune",

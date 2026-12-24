@@ -26,11 +26,11 @@ fn sfmt_rotr32(x : UInt, n : Int) -> UInt {
 
 ///|
 /// Streaming FIPS 180-4 SHA-256 hasher (zero external dependencies).
-pub struct Sha256Hasher {
-  priv state : FixedArray[UInt]
-  priv block : FixedArray[Byte]
-  priv mut block_len : Int
-  priv mut total_bytes : UInt64
+struct Sha256Hasher {
+  state : FixedArray[UInt]
+  block : FixedArray[Byte]
+  mut block_len : Int
+  mut total_bytes : UInt64
 }
 
 ///|

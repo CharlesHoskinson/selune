@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/agentic_protocol_vocab"
 
 import {
@@ -840,9 +840,7 @@ pub(all) struct PilotSigningContext {
   transcript : String
 }
 
-pub struct PilotSigningProvider {
-  // private fields
-}
+type PilotSigningProvider
 pub fn PilotSigningProvider::complete(Self, PilotSigningRequest) -> Bool raise PilotError
 pub fn PilotSigningProvider::new(Array[(String, @agentic_crypto_types.NonceIdentity)]) -> Self raise PilotError
 pub fn PilotSigningProvider::phase_of(Self, @agentic_crypto_types.NonceIdentity) -> PilotPhase?

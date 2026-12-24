@@ -44,18 +44,18 @@ priv struct MockHttpActiveAttempt {
 ///|
 /// Deterministic in-memory `HttpPort` driven solely by `FakeNetClock` and `SeededJitter`
 /// with zero browser/native network egress (`SWB2-015`).
-pub struct MockHttpPort {
-  priv policy : OriginPolicy
-  priv clock : FakeNetClock
-  priv jitter : SeededJitter
-  priv trace : NetTraceRecorder
-  priv scripts : Array[MockHttpScript]
-  priv dispatched : Array[RawHttpRequest]
-  priv attempts : Map[Int, MockHttpActiveAttempt]
-  priv mut next_request_id : Int
-  priv mut next_attempt_key : Int
-  priv mut active_reader_count_val : Int
-  priv mut disposed_reader_count_val : Int
+struct MockHttpPort {
+  policy : OriginPolicy
+  clock : FakeNetClock
+  jitter : SeededJitter
+  trace : NetTraceRecorder
+  scripts : Array[MockHttpScript]
+  dispatched : Array[RawHttpRequest]
+  attempts : Map[Int, MockHttpActiveAttempt]
+  mut next_request_id : Int
+  mut next_attempt_key : Int
+  mut active_reader_count_val : Int
+  mut disposed_reader_count_val : Int
 }
 
 ///|
@@ -429,14 +429,14 @@ priv struct MockWsSessionInternals {
 ///|
 /// Deterministic in-memory `WebSocketPort` with explicit host buffer throttling,
 /// stale-epoch callback injection, and zero network access (`SWB2-012`, `SWB2-013`, `SWB2-015`).
-pub struct MockWebSocketPort {
-  priv policy : OriginPolicy
-  priv clock : FakeNetClock
-  priv jitter : SeededJitter
-  priv trace : NetTraceRecorder
-  priv attempt_scripts : Array[MockWsAttemptScript]
-  priv sessions : Map[Int, MockWsSessionInternals]
-  priv mut next_session_id : Int
+struct MockWebSocketPort {
+  policy : OriginPolicy
+  clock : FakeNetClock
+  jitter : SeededJitter
+  trace : NetTraceRecorder
+  attempt_scripts : Array[MockWsAttemptScript]
+  sessions : Map[Int, MockWsSessionInternals]
+  mut next_session_id : Int
 }
 
 ///|
@@ -691,15 +691,15 @@ pub(all) struct MockSseRecordedAttempt {
 ///|
 /// Deterministic in-memory `SsePort` with true pause/resume chunk pumping,
 /// recorded `Last-Event-ID` headers, and zero network access (`SWB2-014`, `SWB2-015`).
-pub struct MockSsePort {
-  priv policy : OriginPolicy
-  priv clock : FakeNetClock
-  priv jitter : SeededJitter
-  priv trace : NetTraceRecorder
-  priv attempt_scripts : Array[MockSseAttemptScript]
-  priv recorded : Array[MockSseRecordedAttempt]
-  priv mut next_session_id : Int
-  priv mut chunks_delivered_count : Int
+struct MockSsePort {
+  policy : OriginPolicy
+  clock : FakeNetClock
+  jitter : SeededJitter
+  trace : NetTraceRecorder
+  attempt_scripts : Array[MockSseAttemptScript]
+  recorded : Array[MockSseRecordedAttempt]
+  mut next_session_id : Int
+  mut chunks_delivered_count : Int
 }
 
 ///|

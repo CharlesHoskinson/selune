@@ -8,7 +8,7 @@
 # (otherwise writes to `${TMPDIR:-/tmp}/selune-moon-incremental-receipt.json`).
 set -euo pipefail
 
-export PATH="${HOME}/.moon/bin:${PATH}"
+export PATH="${MOON_HOME:-$HOME/.moon}/bin:${PATH}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TRIALS=5
 WRITE_REPORT=0
@@ -82,13 +82,13 @@ measure_module() {
   fi
 
   # Warm up build cache once (fail loudly on any non-zero exit)
-  (cd "$dst" && moon check "${targs[@]}" --deny-warn >/dev/null && moon test "${targs[@]}" --deny-warn >/dev/null) || return 1
+  (cd "$dst" && moon check --no-mbti "${targs[@]}" --deny-warn >/dev/null && moon test "${targs[@]}" --deny-warn >/dev/null) || return 1
 
   local warm_chk=() warm_tst=() edit_chk=() edit_tst=()
   local i t0 t1
   for ((i = 1; i <= TRIALS; i++)); do
     t0="$(date +%s%3N)"
-    (cd "$dst" && moon check "${targs[@]}" --deny-warn >/dev/null) || return 1
+    (cd "$dst" && moon check --no-mbti "${targs[@]}" --deny-warn >/dev/null) || return 1
     t1="$(date +%s%3N)"
     warm_chk+=("$((t1 - t0))")
 
@@ -112,7 +112,7 @@ measure_module() {
     } END { if (!done) exit 3 }' "$orig" > "${dst}/${edit_rel}" || return 1
 
     t0="$(date +%s%3N)"
-    (cd "$dst" && moon check "${targs[@]}" --deny-warn >/dev/null) || return 1
+    (cd "$dst" && moon check --no-mbti "${targs[@]}" --deny-warn >/dev/null) || return 1
     t1="$(date +%s%3N)"
     edit_chk+=("$((t1 - t0))")
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 export LC_ALL=C TZ=UTC
-export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.local/bin:${MOON_HOME:-$HOME/.moon}/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
 
 ACCEPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CHANGE_DIR="$(cd -- "${ACCEPT_DIR}/../.." && pwd)"

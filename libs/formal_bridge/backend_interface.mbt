@@ -2236,9 +2236,9 @@ pub fn validate_raw_backend_response_json(
 
 ///|
 /// Core Silverfire Backend plugin registry and uniform dispatcher (`Q04-01`..`Q04-03`, `Q04-07`).
-pub struct BackendRegistry {
-  priv registrations : Map[String, RegisteredBackendPlugin]
-  priv plugins : Map[String, &Backend]
+struct BackendRegistry {
+  registrations : Map[String, RegisteredBackendPlugin]
+  plugins : Map[String, &Backend]
 }
 
 ///|

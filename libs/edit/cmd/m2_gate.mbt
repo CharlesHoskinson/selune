@@ -1271,7 +1271,7 @@ fn scenario_9_divergent_deps_fallback(scratch : String) -> GateScenarioResult {
   ignore(host_copy_tree(base_repo, dep_repo, false))
   let add_plan : @edit.EditPlan = {
     base: b0,
-    operations: [AddDependency("moonbitlang/x", "0.5.9")],
+    operations: [AddDependency("moonbitlang/x", "0.5.10")],
     read_set: [],
   }
   let r_add = apply_plan_to_repo(
@@ -1390,7 +1390,7 @@ fn scenario_9_divergent_deps_fallback(scratch : String) -> GateScenarioResult {
   }
   let passed = r_add.status == "applied" &&
     r_add.requires_full_revalidation &&
-    mod_after_add.contains("\"moonbitlang/x@0.5.9\"") &&
+    mod_after_add.contains("\"moonbitlang/x@0.5.10\"") &&
     add_ver_ok &&
     r_rm.status == "applied" &&
     !mod_after_rm.contains("moonbitlang/x") &&

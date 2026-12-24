@@ -9,8 +9,8 @@
 
 ///|
 /// Target-agnostic DOM element handle wrapping `@web.DomEl?`.
-pub struct DomEl {
-  priv web_el : @web.DomEl?
+struct DomEl {
+  web_el : @web.DomEl?
 }
 
 ///|

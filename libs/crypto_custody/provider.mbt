@@ -19,17 +19,17 @@ priv struct KeySlot {
 /// read-back anchor verification, keyed hash-chained snapshots, policy/capability
 /// separation, rotation/revocation, and isolated secret-provider capacity scheduling
 /// (`SCR-001`, `SCR-015`, `SCR-022`, `SCR-035`).
-pub struct KeyProvider {
-  priv provider_id : String
-  priv signer_instance_id : String
-  priv backend : ProviderBackendKind
-  priv mut session_state : ProviderSessionState
-  priv mut next_generation : Int64
-  priv slots : Array[KeySlot]
-  priv journal : CustodyJournal
-  priv sink : &DurableJournalSink?
-  priv audit_events : Array[AuditEvent]
-  priv mut fenced_ambiguous_reason : String?
+struct KeyProvider {
+  provider_id : String
+  signer_instance_id : String
+  backend : ProviderBackendKind
+  mut session_state : ProviderSessionState
+  mut next_generation : Int64
+  slots : Array[KeySlot]
+  journal : CustodyJournal
+  sink : &DurableJournalSink?
+  audit_events : Array[AuditEvent]
+  mut fenced_ambiguous_reason : String?
 }
 
 ///|

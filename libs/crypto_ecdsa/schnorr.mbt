@@ -120,9 +120,9 @@ pub impl Show for SchnorrMalformedCause with output(self, logger) {
 ///|
 /// Sealed malformed-input detail for BIP-340 verification.
 #derive(Eq, Debug)
-pub struct SchnorrMalformedDetail {
-  priv code : @crypto_types.ProtocolErrorCode
-  priv cause : SchnorrMalformedCause
+struct SchnorrMalformedDetail {
+  code : @crypto_types.ProtocolErrorCode
+  cause : SchnorrMalformedCause
 }
 
 ///|

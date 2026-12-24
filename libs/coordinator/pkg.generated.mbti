@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/selune_coordinator"
 
 import {
@@ -718,15 +718,11 @@ pub(all) struct HostBudget {
   disk_stop_flag : Bool
 }
 
-pub struct HostClock {
-  // private fields
-}
+type HostClock
 pub fn HostClock::new() -> Self
 pub impl ClockSource for HostClock
 
-pub struct HostRepoTreeResolver {
-  // private fields
-}
+type HostRepoTreeResolver
 pub fn HostRepoTreeResolver::new() -> Self
 pub impl RepoTreeResolver for HostRepoTreeResolver
 

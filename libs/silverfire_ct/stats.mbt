@@ -6,8 +6,8 @@
 
 ///|
 /// Deterministic SplitMix64 PRNG for balanced randomized interleaving schedules.
-pub struct SplitMix64 {
-  priv mut state : UInt64
+struct SplitMix64 {
+  mut state : UInt64
 }
 
 ///|
@@ -87,10 +87,10 @@ pub fn validate_power_of_two_pool_size(n0 : Int, n1 : Int) -> Result[Int, String
 ///|
 /// Numerically stable Welford online mean and variance accumulator.
 #derive(Eq, Debug)
-pub struct WelfordStats {
-  priv mut n : Int64
-  priv mut mean : Double
-  priv mut m2 : Double
+struct WelfordStats {
+  mut n : Int64
+  mut mean : Double
+  mut m2 : Double
 }
 
 ///|

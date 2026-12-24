@@ -2,18 +2,18 @@
 /// Deterministic fault-injectable mock implementation of `CanvasPort` (`SWB3-001`, `SWB3-007`..`010`).
 
 ///|
-pub struct MockCanvasPort {
-  priv mut live : Bool
-  priv mut disposed : Bool
-  priv mut next_raf_id : Int
-  priv raf_cbs : Map[Int, (Double) -> Unit]
-  priv mut lock_should_fail : Bool
-  priv mut resize_should_fail : Bool
-  priv mut last_backing_w : Int
-  priv mut last_backing_h : Int
-  priv mut lock_requests : Int
-  priv mut lock_exits : Int
-  priv mut raf_cancels : Int
+struct MockCanvasPort {
+  mut live : Bool
+  mut disposed : Bool
+  mut next_raf_id : Int
+  raf_cbs : Map[Int, (Double) -> Unit]
+  mut lock_should_fail : Bool
+  mut resize_should_fail : Bool
+  mut last_backing_w : Int
+  mut last_backing_h : Int
+  mut lock_requests : Int
+  mut lock_exits : Int
+  mut raf_cancels : Int
 }
 
 ///|

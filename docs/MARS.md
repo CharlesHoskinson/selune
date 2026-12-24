@@ -2,10 +2,11 @@
 
 The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](../mars-next/spec/MARS-1.1.md) for production proof bindings, Diffo imports and differential conformance.
 
+On Linux, `./bin/selune mars verify-ears-vectors libs/identity/corpus/ears_digest_vectors.json` checks requirement identifiers, heading slugs and statement digests against the published corpus. It binds the result to the bytes of the running executable and rejects a changed corpus. See [the lock update procedure](TOOLCHAIN-FACTS.md#2-moonbit-10-rc3-manifests-and-offline-builds).
+
 > What the compiler in this tree does (quoted from a run on 2026-12-11, not from a design document):
 >
 > - The version command `./bin/selune mars --version` (exit 0) prints `mars1 1.1.0 (native MoonBit MARS 1.0/1.1 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)`.
-> - The help command `./bin/selune mars --help` (exit 0) still heads its usage with `mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI`. That header is stale help text. The version line above is the compiler version.
 > - The help lists these subcommands: `check`, `audit`, `freeze`, `migrate`, `prove`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt` and `diffo`. There is no `mars build` subcommand.
 > - Tracked ledgers: 30 files, 26 with a `mars 1.0` header and 4 with a `mars 1.1` header. On the rework run of 2026-12-11, 29 ledgers passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows), and `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) failed with `MARS-E057` errors from live `moon prove` results of `failed` and `timeout`.
 >
@@ -25,7 +26,7 @@ Start with a single concrete requirement: **"A transfer must conserve tokens."**
 
 ## Run Your First Check (Native MoonBit Compiler, Zero Python)
 
-The canonical MARS compiler lives in [`libs/mars/`](../libs/mars/README.md) as a pure **MoonBit 1.0 RC1** toolchain with zero Python dependency. Invoke it via `./bin/selune mars` (which builds the native release binary automatically on first use) or build directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`. Create a self-contained module anywhere in your checkout (for example, `inventory.mars`):
+The canonical MARS compiler lives in [`libs/mars/`](../libs/mars/README.md) as a pure **MoonBit 1.0 RC3** toolchain with zero Python dependency. Invoke it via `./bin/selune mars` (which builds the native release binary automatically on first use) or build directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`. Create a self-contained module anywhere in your checkout (for example, `inventory.mars`):
 
 ```text
 mars 1.0
@@ -131,7 +132,7 @@ OK Inventory
 
 | Task | Command | Tools Required |
 | --- | --- | --- |
-| Parse, type/scope checks, Markdown coverage, diffs, deltas | `check`, `coverage`, `status`, `diff`, `apply`, `emit-graph`, `emit-lean` | MoonBit 1.0 RC1 (`libs/mars` native binary; zero Python) |
+| Parse, type/scope checks, Markdown coverage, diffs, deltas | `check`, `coverage`, `status`, `diff`, `apply`, `emit-graph`, `emit-lean` | MoonBit 1.0 RC3 (`libs/mars` native binary; zero Python) |
 | Freshness on DrWatt digests, pinned files, `code_pin`, and live `x-moonprove` (grants **no** Lean/Veil proof credit) | `check FILE --fresh --format json` | Native `libs/mars` binary (+ `moon` when `x-moonprove` rows exist; optional `drwatt`) |
 | Live `moon prove` discharge check on `x-moonprove` rows | `prove FILE [--format json]` / `check FILE --moonprove` | Native `libs/mars` binary + MoonBit (`moon prove` + Z3/CVC5) |
 | Bounded/finite model search, mutant matrix, ITF replay | `check FILE --exercise --format json` | + Quint `0.35.0` (with Node runtime) & Veil `2.0` workspace |
@@ -435,7 +436,7 @@ Both shipped examples illustrate distinct adoption strategies: greenfield verifi
 
 ## Implementations, Schemas & Source Links
 
-- **Native MoonBit 1.0 RC1 Compiler (`libs/mars/`, self-contained)**:
+- **Native MoonBit 1.0 RC3 Compiler (`libs/mars/`, self-contained)**:
   - Documentation & Contract: [`libs/mars/README.md`](../libs/mars/README.md), [`libs/mars/MARS-MBT-CONTRACT.md`](../libs/mars/MARS-MBT-CONTRACT.md)
   - Build & Run: `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or `./bin/selune mars`
   - Bundled Lean 4.36.0 Kernel Auditor: [`libs/mars/lean/MarsAudit.lean`](../libs/mars/lean/MarsAudit.lean) (resolved automatically before falling back to `mars-next/lean/MarsAudit.lean` or `MARS_AUDIT`)

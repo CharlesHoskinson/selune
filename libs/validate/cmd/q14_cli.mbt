@@ -681,14 +681,16 @@ fn cmd_manual_gen(args : Array[String]) -> Int {
     pkgs_to_prove.push(norm)
   }
 
-  let moon_bin = match host_which("moon") {
-    Some(p) => p
-    None => q14_join_path(host_default_moon_home(), "bin/moon")
+  let sdk = host_default_moon_home()
+  let moon_bin = q14_join_path(sdk, "bin/moon")
+  let checker_digest = match q14_checker_digest(sdk) {
+    Ok(h) => h
+    Err(e) => {
+      host_stderr_line(e)
+      return 1
+    }
   }
-  let machine_prelude = q14_join_path(
-    host_default_moon_home(),
-    "lib/prelude_proof_machine_int",
-  )
+  let machine_prelude = q14_join_path(sdk, "lib/prelude_proof_machine_int")
   let tmp_prove = match host_mkdtemp("sf-manual-prove-") {
     Some(d) => d
     None => {
@@ -969,7 +971,7 @@ fn cmd_manual_gen(args : Array[String]) -> Int {
       row="Q14-16",
       method_name="moon-prove-dual-prelude",
       backend="moon-prove",
-      checker_digest=@ev.sha256_utf8_hex("moon-0.1.20261207"),
+      checker_digest~,
       toolchain_digest~,
       limits={ timeout_s: 120, memory_mb: Some(16384), cpu_cores: Some(4) },
       reads~,
@@ -1552,6 +1554,19 @@ fn cmd_manual_verify(args : Array[String]) -> Int {
 }
 
 ///|
+/// Bind proof evidence to the actual checker shipped with the selected SDK.
+fn q14_checker_digest(sdk : String) -> Result[String, String] {
+  let path = q14_join_path(sdk, "bin/moonc-prove")
+  let data = @fs.read_file_to_bytes(path) catch {
+    _ => return Err("cannot read proof checker at " + path)
+  }
+  if data.length() == 0 {
+    return Err("empty proof checker at " + path)
+  }
+  Ok(@ev.sha256_bytes_hex(data))
+}
+
+///|
 fn cmd_emit_proof_receipt(args : Array[String]) -> Int {
   let mut out_path = ""
   let mut tree_oid = ""
@@ -1594,6 +1609,20 @@ fn cmd_emit_proof_receipt(args : Array[String]) -> Int {
     )
     return 2
   }
+  let checker_digest = match q14_checker_digest(host_default_moon_home()) {
+    Ok(h) => h
+    Err(e) => {
+      host_stderr_line(e)
+      return 1
+    }
+  }
+  let lock = @fs.read_file_to_bytes("toolchain.lock") catch {
+    _ => {
+      host_stderr_line("emit-proof-receipt requires the repository toolchain.lock")
+      return 1
+    }
+  }
+  let toolchain_digest = @ev.sha256_bytes_hex(lock)
   let rec = match
     @ev.ReceiptV2::create(
       kind=@ev.ReceiptKind::Evidence,
@@ -1604,10 +1633,10 @@ fn cmd_emit_proof_receipt(args : Array[String]) -> Int {
       row~,
       method_name="moon-prove-dual-prelude",
       backend="moon-prove",
-      checker_digest=@ev.sha256_utf8_hex("moon-0.1.20261207"),
-      toolchain_digest=@ev.sha256_utf8_hex("selune-sf-v1-toolchain-lock"),
+      checker_digest~,
+      toolchain_digest~,
       limits={ timeout_s: 60, memory_mb: Some(16384), cpu_cores: Some(4) },
-      reads=[],
+      reads=[{ path: "toolchain.lock", sha256: toolchain_digest }],
       attachments=[],
       per_goal_axioms=[],
       named_assumptions=[],

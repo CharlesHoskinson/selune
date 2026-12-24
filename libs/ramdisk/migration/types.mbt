@@ -585,10 +585,10 @@ pub fn ramdisk_err_to_migration(e : @ramdisk.DreamscapeError) -> MigrationError 
 // ============================================================================
 
 ///|
-pub struct AuditReceiptLog {
-  priv sequences : Map[String, Int64]
-  priv chain_heads : Map[String, String]
-  priv receipts : Array[@contracts.ScopedAuditReceipt]
+struct AuditReceiptLog {
+  sequences : Map[String, Int64]
+  chain_heads : Map[String, String]
+  receipts : Array[@contracts.ScopedAuditReceipt]
 }
 
 ///|

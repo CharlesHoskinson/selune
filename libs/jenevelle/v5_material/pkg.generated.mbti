@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "hoskinson/jenevelle/v5_material"
 
 import {
@@ -481,9 +481,7 @@ pub(all) struct MaterialDescriptorInput {
 pub fn MaterialDescriptorInput::default_core() -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct MaterialIR {
-  // private fields
-}
+type MaterialIR
 pub fn MaterialIR::alpha_cutoff(Self) -> Float
 pub fn MaterialIR::alpha_mode(Self) -> AlphaMode
 pub fn MaterialIR::attenuation_color(Self) -> Vec3F32

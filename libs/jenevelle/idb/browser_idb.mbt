@@ -18,15 +18,15 @@ fn next_browser_client_id(prefix : String) -> String {
 ///|
 /// Live browser IndexedDB port (`SWB2-024`–`SWB2-029`).
 /// Preserves v1 `BrowserStorage` untouched; additive asynchronous port.
-pub struct BrowserIndexedDb {
-  priv adapter_id : Int64
-  priv client_id : String
-  priv revision_limit : Int
-  priv mut conn_id : Int
-  priv mut schema : IdbSchema?
-  priv mut current_rev : RevisionToken
-  priv mut last_notice_rev : RevisionToken
-  priv mut closing : Bool
+struct BrowserIndexedDb {
+  adapter_id : Int64
+  client_id : String
+  revision_limit : Int
+  mut conn_id : Int
+  mut schema : IdbSchema?
+  mut current_rev : RevisionToken
+  mut last_notice_rev : RevisionToken
+  mut closing : Bool
 }
 
 ///|

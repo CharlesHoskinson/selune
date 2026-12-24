@@ -4,8 +4,8 @@
 /// `WasmMediaV3Bridge` + `StagingArena` (zero hand-written JS, byte-identical 3-target `.mbti`).
 
 ///|
-pub struct BrowserWebAudioPort {
-  priv state : V3AudioBridgeState
+struct BrowserWebAudioPort {
+  state : V3AudioBridgeState
 }
 
 ///|
@@ -184,8 +184,8 @@ pub impl WebAudioPort for BrowserWebAudioPort with live_node_count(self) {
 }
 
 ///|
-pub struct BrowserMediaDeckPort {
-  priv state : V3MediaBridgeState
+struct BrowserMediaDeckPort {
+  state : V3MediaBridgeState
 }
 
 ///|
