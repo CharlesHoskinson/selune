@@ -4,11 +4,11 @@
   "requirement": null,
   "frames": 600,
   "flavor": "both",
-  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
-  "startedAt": "2026-12-19T03:33:55.414Z",
-  "finishedAt": "2026-12-19T03:35:45.893Z",
-  "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
-  "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
+  "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
+  "startedAt": "2026-12-24T03:56:15.823Z",
+  "finishedAt": "2026-12-24T03:57:41.292Z",
+  "head_sha": "1dc1da65a5fe5b168f97ac854fc659117f38fd80",
+  "tree_sha": "3939ebf5022323264ddae26d034b43cf70b4f870",
   "gitDirty": false,
   "strictClean": true,
   "gates": {
@@ -37,23 +37,23 @@
       "ok": true,
       "brotliMethod": "per-url-sum-brotli-q11-w22",
       "webFileCount": 2,
-      "webBrotliBytes": 6789,
+      "webBrotliBytes": 6791,
       "webPerFlavor": {
         "js": 0,
-        "wasm_gc_abi_preview": 6789
+        "wasm_gc_abi_preview": 6791
       },
       "siteFileCount": 2,
-      "siteBrotliBytes": 6789,
+      "siteBrotliBytes": 6791,
       "sitePerFlavor": {
         "js": 0,
-        "wasm_gc_abi_preview": 6789
+        "wasm_gc_abi_preview": 6791
       },
       "budgetBytes": 16384,
       "compiledWorker": {
         "file": "selunecraft_worker_mbt.mjs",
-        "brotliBytes": 24507,
+        "brotliBytes": 24496,
         "budgetBytes": 24576,
-        "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+        "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
         "designExceptionMatched": true,
         "ok": true
       }
@@ -78,7 +78,7 @@
           "zeroAllocAttested": true,
           "streamSettled": true,
           "fetchedExpectedAppModule": true,
-          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
           "opfsResumeOk": true
         },
         "wasm_gc_abi_preview": {
@@ -88,7 +88,7 @@
           "wasmAbiHandshakeOk": true,
           "wasmInstantiations": 1,
           "fetchedExpectedAppModule": true,
-          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
           "wasmGcFrameLoopAttested": false
         }
       },
@@ -98,8 +98,8 @@
   "details": {
     "provenance": {
       "ok": true,
-      "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
-      "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
+      "head_sha": "1dc1da65a5fe5b168f97ac854fc659117f38fd80",
+      "tree_sha": "3939ebf5022323264ddae26d034b43cf70b4f870",
       "gitDirty": false,
       "strictClean": true,
       "violations": []
@@ -118,7 +118,7 @@
         "reachable": [
           {
             "file": "selunecraft_app_mbt.mjs",
-            "bytes": 6608080,
+            "bytes": 6611869,
             "kind": "moonbit_compiler_output",
             "ok": true,
             "reason": "Verified MoonBit compiler output"
@@ -150,7 +150,7 @@
           },
           {
             "file": "selunecraft_app_mbt.mjs",
-            "bytes": 6608080,
+            "bytes": 6611869,
             "reachable": true,
             "kind": "moonbit_compiler_output",
             "ok": true,
@@ -166,7 +166,7 @@
           },
           {
             "file": "selunecraft_mbt.mjs",
-            "bytes": 4840306,
+            "bytes": 4842589,
             "reachable": false,
             "kind": "moonbit_compiler_output",
             "ok": true,
@@ -174,7 +174,7 @@
           },
           {
             "file": "selunecraft_worker_mbt.mjs",
-            "bytes": 191491,
+            "bytes": 189370,
             "reachable": false,
             "kind": "moonbit_compiler_output",
             "ok": true,
@@ -195,7 +195,7 @@
         "reachable": [
           {
             "file": "selunecraft_app_mbt.mjs",
-            "bytes": 6608080,
+            "bytes": 6611869,
             "kind": "moonbit_compiler_output",
             "ok": true,
             "reason": "Verified MoonBit compiler output"
@@ -227,7 +227,7 @@
           },
           {
             "file": "selunecraft_app_mbt.mjs",
-            "bytes": 6608080,
+            "bytes": 6611869,
             "reachable": true,
             "kind": "moonbit_compiler_output",
             "ok": true,
@@ -243,7 +243,7 @@
           },
           {
             "file": "selunecraft_mbt.mjs",
-            "bytes": 4840306,
+            "bytes": 4842589,
             "reachable": false,
             "kind": "moonbit_compiler_output",
             "ok": true,
@@ -251,7 +251,7 @@
           },
           {
             "file": "selunecraft_worker_mbt.mjs",
-            "bytes": 191491,
+            "bytes": 189370,
             "reachable": false,
             "kind": "moonbit_compiler_output",
             "ok": true,
@@ -339,7 +339,7 @@
         "brotliMethod": "per-url-sum-brotli-q11-w22",
         "budgetBytes": 16384,
         "rawBytes": 29527,
-        "brotliBytes": 6789,
+        "brotliBytes": 6791,
         "fileCount": 2,
         "perFile": [
           {
@@ -357,21 +357,21 @@
             "kind": "generated_glue",
             "reachable": true,
             "rawBytes": 1238,
-            "brotliBytes": 521,
-            "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+            "brotliBytes": 523,
+            "sha256": "0356265b0ef262166bb0688f2fdc5aa609fb342f1eb1163b94ce741bc5da6964"
           }
         ],
         "compiledWorker": {
           "file": "selunecraft_worker_mbt.mjs",
           "url": "./selunecraft_worker_mbt.mjs",
           "kind": "moonbit_compiler_output",
-          "rawBytes": 191491,
-          "brotliBytes": 24507,
+          "rawBytes": 189370,
+          "brotliBytes": 24496,
           "budgetBytes": 24576,
-          "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
           "present": true,
           "designExceptionCapBytes": 24576,
-          "designExceptionSha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "designExceptionSha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
           "designExceptionMatched": true,
           "ok": true,
           "violations": []
@@ -391,10 +391,10 @@
               "file": "selunecraft_worker_mbt.mjs",
               "url": "./selunecraft_worker_mbt.mjs",
               "kind": "moonbit_compiler_output",
-              "rawBytes": 191491,
-              "brotliBytes": 24507,
+              "rawBytes": 189370,
+              "brotliBytes": 24496,
               "budgetBytes": 24576,
-              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
               "designExceptionMatched": true,
               "ok": true
             },
@@ -407,7 +407,7 @@
             "entryHtml": "index_wasm_gc.html",
             "glueUrlCount": 2,
             "sumRawBytes": 29527,
-            "sumBrotliBytes": 6789,
+            "sumBrotliBytes": 6791,
             "budgetBytes": 16384,
             "perUrl": [
               {
@@ -423,18 +423,18 @@
                 "url": "./selunecraft_loader_v3.mjs",
                 "kind": "generated_glue",
                 "rawBytes": 1238,
-                "brotliBytes": 521,
-                "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+                "brotliBytes": 523,
+                "sha256": "0356265b0ef262166bb0688f2fdc5aa609fb342f1eb1163b94ce741bc5da6964"
               }
             ],
             "compiledWorker": {
               "file": "selunecraft_worker_mbt.mjs",
               "url": "./selunecraft_worker_mbt.mjs",
               "kind": "moonbit_compiler_output",
-              "rawBytes": 191491,
-              "brotliBytes": 24507,
+              "rawBytes": 189370,
+              "brotliBytes": 24496,
               "budgetBytes": 24576,
-              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
               "designExceptionMatched": true,
               "ok": true
             },
@@ -445,19 +445,19 @@
         "compilerFiles": [
           {
             "file": "selunecraft_app_mbt.mjs",
-            "rawBytes": 6608080,
-            "sha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a"
+            "rawBytes": 6611869,
+            "sha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2"
           },
           {
             "file": "selunecraft_mbt.mjs",
-            "rawBytes": 4840306,
-            "sha256": "95e323a4850d23c37ba14ddefb0b5de6f066e5416d8acbed57d2a7990bf3b11c"
+            "rawBytes": 4842589,
+            "sha256": "e647e631f7377996945466ea64ffff2cae8851b9014f1114b84b24b2cff1b3b2"
           },
           {
             "file": "selunecraft_worker_mbt.mjs",
-            "rawBytes": 191491,
-            "brotliBytes": 24507,
-            "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f"
+            "rawBytes": 189370,
+            "brotliBytes": 24496,
+            "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110"
           }
         ],
         "violations": []
@@ -468,7 +468,7 @@
         "brotliMethod": "per-url-sum-brotli-q11-w22",
         "budgetBytes": 16384,
         "rawBytes": 29527,
-        "brotliBytes": 6789,
+        "brotliBytes": 6791,
         "fileCount": 2,
         "perFile": [
           {
@@ -486,21 +486,21 @@
             "kind": "generated_glue",
             "reachable": true,
             "rawBytes": 1238,
-            "brotliBytes": 521,
-            "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+            "brotliBytes": 523,
+            "sha256": "0356265b0ef262166bb0688f2fdc5aa609fb342f1eb1163b94ce741bc5da6964"
           }
         ],
         "compiledWorker": {
           "file": "selunecraft_worker_mbt.mjs",
           "url": "./selunecraft_worker_mbt.mjs",
           "kind": "moonbit_compiler_output",
-          "rawBytes": 191491,
-          "brotliBytes": 24507,
+          "rawBytes": 189370,
+          "brotliBytes": 24496,
           "budgetBytes": 24576,
-          "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
           "present": true,
           "designExceptionCapBytes": 24576,
-          "designExceptionSha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+          "designExceptionSha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
           "designExceptionMatched": true,
           "ok": true,
           "violations": []
@@ -520,10 +520,10 @@
               "file": "selunecraft_worker_mbt.mjs",
               "url": "./selunecraft_worker_mbt.mjs",
               "kind": "moonbit_compiler_output",
-              "rawBytes": 191491,
-              "brotliBytes": 24507,
+              "rawBytes": 189370,
+              "brotliBytes": 24496,
               "budgetBytes": 24576,
-              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
               "designExceptionMatched": true,
               "ok": true
             },
@@ -536,7 +536,7 @@
             "entryHtml": "index_wasm_gc.html",
             "glueUrlCount": 2,
             "sumRawBytes": 29527,
-            "sumBrotliBytes": 6789,
+            "sumBrotliBytes": 6791,
             "budgetBytes": 16384,
             "perUrl": [
               {
@@ -552,18 +552,18 @@
                 "url": "./selunecraft_loader_v3.mjs",
                 "kind": "generated_glue",
                 "rawBytes": 1238,
-                "brotliBytes": 521,
-                "sha256": "0bafeeee51b8288f4504e7ae9fdd7ac8a9a99edb7c972ffc6974bc9661fd62d4"
+                "brotliBytes": 523,
+                "sha256": "0356265b0ef262166bb0688f2fdc5aa609fb342f1eb1163b94ce741bc5da6964"
               }
             ],
             "compiledWorker": {
               "file": "selunecraft_worker_mbt.mjs",
               "url": "./selunecraft_worker_mbt.mjs",
               "kind": "moonbit_compiler_output",
-              "rawBytes": 191491,
-              "brotliBytes": 24507,
+              "rawBytes": 189370,
+              "brotliBytes": 24496,
               "budgetBytes": 24576,
-              "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+              "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
               "designExceptionMatched": true,
               "ok": true
             },
@@ -574,19 +574,19 @@
         "compilerFiles": [
           {
             "file": "selunecraft_app_mbt.mjs",
-            "rawBytes": 6608080,
-            "sha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a"
+            "rawBytes": 6611869,
+            "sha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2"
           },
           {
             "file": "selunecraft_mbt.mjs",
-            "rawBytes": 4840306,
-            "sha256": "95e323a4850d23c37ba14ddefb0b5de6f066e5416d8acbed57d2a7990bf3b11c"
+            "rawBytes": 4842589,
+            "sha256": "e647e631f7377996945466ea64ffff2cae8851b9014f1114b84b24b2cff1b3b2"
           },
           {
             "file": "selunecraft_worker_mbt.mjs",
-            "rawBytes": 191491,
-            "brotliBytes": 24507,
-            "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f"
+            "rawBytes": 189370,
+            "brotliBytes": 24496,
+            "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110"
           }
         ],
         "violations": []
@@ -606,7 +606,7 @@
       "ok": true,
       "executablePath": "/home/charl/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
       "flavor": "both",
-      "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+      "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
       "profilesAttested": [
         "js",
         "wasm_gc_abi_preview"
@@ -619,26 +619,26 @@
           "entryPage": "index.html",
           "frameLoopRuntime": "moonbit_js",
           "zeroAllocAttested": true,
-          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
           "fetchedModules": {
             "expected": "selunecraft_app_mbt.mjs",
             "fetchedExpectedAppModule": true,
-            "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+            "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
             "urls": [
-              "http://127.0.0.1:35065/selunecraft_app_mbt.mjs?v=d06f54aa",
-              "http://127.0.0.1:35065/selunecraft_worker_mbt.mjs?v=20261205v3"
+              "http://127.0.0.1:46601/selunecraft_app_mbt.mjs?v=ea5d0d16",
+              "http://127.0.0.1:46601/selunecraft_worker_mbt.mjs?v=20261205v3"
             ]
           },
           "glbBootSettle": {
             "settled": true,
-            "elapsedMs": 103,
+            "elapsedMs": 62,
             "glbParsedCount": 59,
             "glbErrorCount": 0,
             "glbExpectedCount": 59
           },
           "streamSettle": {
             "settled": true,
-            "elapsedMs": 2196,
+            "elapsedMs": 1401,
             "stableFrames": 20,
             "loaded7x7": 49,
             "v3WorkerGenCompletions": 61,
@@ -708,7 +708,7 @@
           "frameLoopRuntime": "moonbit_js_after_wasm_gc_handshake",
           "wasmAbiHandshakeOk": true,
           "wasmGcFrameLoopAttested": false,
-          "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+          "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
           "fetchedModules": {
             "expected": [
               "selunecraft_app_mbt.mjs",
@@ -716,18 +716,18 @@
               "selune_wasm_gc_bridge_v3.mjs"
             ],
             "fetchedExpectedAppModule": true,
-            "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+            "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
             "fetchedExpectedLoader": true,
             "fetchedExpectedBridge": true,
             "fetchedExpectedWasm": true,
             "urls": [
-              "http://127.0.0.1:35065/selune_wasm_gc_bridge_v3.mjs?v=d06f54aa",
-              "http://127.0.0.1:35065/selunecraft_app_mbt.mjs?v=d06f54aa",
-              "http://127.0.0.1:35065/selunecraft_loader_v3.mjs?v=d06f54aa",
-              "http://127.0.0.1:35065/selunecraft_worker_mbt.mjs?v=20261205v3"
+              "http://127.0.0.1:46601/selune_wasm_gc_bridge_v3.mjs?v=ea5d0d16",
+              "http://127.0.0.1:46601/selunecraft_app_mbt.mjs?v=ea5d0d16",
+              "http://127.0.0.1:46601/selunecraft_loader_v3.mjs?v=ea5d0d16",
+              "http://127.0.0.1:46601/selunecraft_worker_mbt.mjs?v=20261205v3"
             ],
             "wasmUrls": [
-              "http://127.0.0.1:35065/selunecraft_app_wasm_gc.wasm?v=d06f54aa"
+              "http://127.0.0.1:46601/selunecraft_app_wasm_gc.wasm?v=ea5d0d16"
             ]
           },
           "honestScopeNote": "index_wasm_gc.html instantiates selunecraft_app_wasm_gc.wasm and executes the ABI v3 boot handshake and linear staging arena preview, then imports selunecraft_app_mbt.mjs for the interactive frame loop. 600-frame zero-alloc attestation belongs exclusively to the primary js profile (index.html).",

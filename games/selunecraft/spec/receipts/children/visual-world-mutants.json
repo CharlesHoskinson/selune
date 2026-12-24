@@ -5,9 +5,9 @@
   "killedCount": 10,
   "liveMutantsTotal": 6,
   "liveMutantsKilled": 6,
-  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
   "mutantsSha256": "066cad5b28dbef5decf5a714094f1bdc24896369995ca79ba16c263ca6db7332",
-  "timestamp": "2026-12-19T03:47:52.332Z",
+  "timestamp": "2026-12-24T04:06:46.088Z",
   "results": {
     "M01_SC3-VIS-001": {
       "gate": "SC3-VIS-001",
@@ -173,15 +173,15 @@
       "baselineOk": true,
       "mutatedFailed": true,
       "residentChunksIntact": 61,
-      "mutatedDominantFlatLower": 0.1414,
-      "mutatedMidHorizonFlat": 0.4946
+      "mutatedDominantFlatLower": 0.1453,
+      "mutatedMidHorizonFlat": 0.4475
     },
     "L04_LIVE_DISABLE_SHRINE_BEACON": {
       "gate": "SC3-VIS-007",
       "killed": true,
       "baselineOk": true,
       "mutatedFailed": true,
-      "baselineBeaconPx": 1451,
+      "baselineBeaconPx": 1654,
       "mutatedBeaconPx": 35,
       "roi": {
         "minX": 563,
@@ -205,9 +205,9 @@
       "mutatedFailed": true,
       "baselineFillRatio": 0.0742,
       "solidCubeFailed": true,
-      "solidCubeFillRatio": 0.841,
+      "solidCubeFillRatio": 0.8409,
       "missingSupportFailed": true,
-      "missingSupportChangeRatio": 0.2895
+      "missingSupportChangeRatio": 0.2897
     }
   }
 }

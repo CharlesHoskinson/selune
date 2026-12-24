@@ -1,8 +1,8 @@
 {
   "ok": true,
   "strictClean": true,
-  "timestamp": "2026-12-19T03:44:45.310Z",
-  "playUrl": "http://127.0.0.1:33879/play/index.html",
+  "timestamp": "2026-12-24T04:04:42.488Z",
+  "playUrl": "http://127.0.0.1:45695/play/index.html",
   "seed": 42,
   "spawnPose": {
     "seed": 42,
@@ -12,23 +12,23 @@
     "yaw": 0,
     "pitch": 0
   },
-  "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
-  "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
+  "head_sha": "1dc1da65a5fe5b168f97ac854fc659117f38fd80",
+  "tree_sha": "3939ebf5022323264ddae26d034b43cf70b4f870",
   "gitDirty": false,
   "entryProvenance": {
-    "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
-    "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
+    "head_sha": "1dc1da65a5fe5b168f97ac854fc659117f38fd80",
+    "tree_sha": "3939ebf5022323264ddae26d034b43cf70b4f870",
     "gitDirty": false,
     "valid": true
   },
   "exitProvenance": {
-    "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
-    "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
+    "head_sha": "1dc1da65a5fe5b168f97ac854fc659117f38fd80",
+    "tree_sha": "3939ebf5022323264ddae26d034b43cf70b4f870",
     "gitDirty": false,
     "valid": true
   },
   "suiteSha256": "0e91575226154e62b381b519ae59c019e0dee7e1aec86779c342d2ca68de32cf",
-  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
   "summary": {
     "SC3-VIS-006": true,
     "SC3-VIS-001": true,
@@ -96,44 +96,44 @@
       "servedBundleSamplesAtlas": true,
       "packedShaderUsesAtlas": true,
       "packedShaderBoundAtlas": true,
-      "validPatches": 5575,
-      "qualifiedPatches": 1616,
-      "qualifiedInteriorPatchRatio": 0.2899,
-      "meanDistinctColorsPerPatch": 5.989,
-      "meanMinAxisGrad": 1.966,
-      "globalDistinctColors": 911,
-      "patchMeanLumaStdDev": 48.431,
-      "lag2PeriodicRatio": 0.4516,
-      "lag4PeriodicRatio": 0.2864,
+      "validPatches": 5528,
+      "qualifiedPatches": 1587,
+      "qualifiedInteriorPatchRatio": 0.2871,
+      "meanDistinctColorsPerPatch": 5.968,
+      "meanMinAxisGrad": 1.958,
+      "globalDistinctColors": 877,
+      "patchMeanLumaStdDev": 48.757,
+      "lag2PeriodicRatio": 0.4553,
+      "lag4PeriodicRatio": 0.2896,
       "nonPeriodicMultiScaleOk": true,
       "perFrame": [
         {
           "frameIndex": 0,
-          "validPatches": 1471,
-          "qualifiedRatio": 0.123,
-          "meanDistinctColors": 4.598,
-          "meanMinAxisGrad": 0.97
+          "validPatches": 1444,
+          "qualifiedRatio": 0.117,
+          "meanDistinctColors": 4.501,
+          "meanMinAxisGrad": 0.933
         },
         {
           "frameIndex": 1,
-          "validPatches": 1539,
-          "qualifiedRatio": 0.1936,
-          "meanDistinctColors": 5.051,
-          "meanMinAxisGrad": 1.328
+          "validPatches": 1540,
+          "qualifiedRatio": 0.1948,
+          "meanDistinctColors": 5.053,
+          "meanMinAxisGrad": 1.331
         },
         {
           "frameIndex": 2,
-          "validPatches": 1293,
-          "qualifiedRatio": 0.4764,
-          "meanDistinctColors": 7.384,
-          "meanMinAxisGrad": 3.125
+          "validPatches": 1296,
+          "qualifiedRatio": 0.4784,
+          "meanDistinctColors": 7.448,
+          "meanMinAxisGrad": 3.173
         },
         {
           "frameIndex": 3,
-          "validPatches": 1272,
-          "qualifiedRatio": 0.4096,
-          "meanDistinctColors": 7.314,
-          "meanMinAxisGrad": 2.712
+          "validPatches": 1248,
+          "qualifiedRatio": 0.399,
+          "meanDistinctColors": 7.26,
+          "meanMinAxisGrad": 2.656
         }
       ]
     },
@@ -237,12 +237,12 @@
       "voidRatios": {
         "0deg": 0.0001,
         "45deg": 0,
-        "90deg": 0.0515,
-        "135deg": 0.0007,
-        "180deg": 0.0066,
-        "225deg": 0.0431,
-        "270deg": 0.09,
-        "315deg": 0.0001
+        "90deg": 0.0514,
+        "135deg": 0.0008,
+        "180deg": 0.0097,
+        "225deg": 0.0437,
+        "270deg": 0.0877,
+        "315deg": 0.0002
       },
       "horizonByAngle": {
         "0deg": {
@@ -256,61 +256,61 @@
         "45deg": {
           "ok": true,
           "belowHorizonSkyRatio": 0,
-          "midHorizonFlatRatio": 0.2203,
+          "midHorizonFlatRatio": 0.2224,
           "dominantFlatLowerRatio": 0.0121,
           "texturedSilhouetteCols": 16,
           "totalSilhouetteCols": 16
         },
         "90deg": {
           "ok": true,
-          "belowHorizonSkyRatio": 0.0515,
-          "midHorizonFlatRatio": 0.2428,
-          "dominantFlatLowerRatio": 0.0194,
+          "belowHorizonSkyRatio": 0.0514,
+          "midHorizonFlatRatio": 0.2401,
+          "dominantFlatLowerRatio": 0.0204,
           "texturedSilhouetteCols": 15,
           "totalSilhouetteCols": 16
         },
         "135deg": {
           "ok": true,
-          "belowHorizonSkyRatio": 0.0007,
-          "midHorizonFlatRatio": 0.2465,
-          "dominantFlatLowerRatio": 0.0131,
+          "belowHorizonSkyRatio": 0.0008,
+          "midHorizonFlatRatio": 0.2471,
+          "dominantFlatLowerRatio": 0.0136,
           "texturedSilhouetteCols": 16,
           "totalSilhouetteCols": 16
         },
         "180deg": {
           "ok": true,
-          "belowHorizonSkyRatio": 0.0066,
-          "midHorizonFlatRatio": 0.1651,
+          "belowHorizonSkyRatio": 0.0097,
+          "midHorizonFlatRatio": 0.1565,
           "dominantFlatLowerRatio": 0.0107,
           "texturedSilhouetteCols": 16,
           "totalSilhouetteCols": 16
         },
         "225deg": {
           "ok": true,
-          "belowHorizonSkyRatio": 0.0431,
-          "midHorizonFlatRatio": 0.171,
+          "belowHorizonSkyRatio": 0.0437,
+          "midHorizonFlatRatio": 0.1635,
           "dominantFlatLowerRatio": 0.0204,
           "texturedSilhouetteCols": 14,
           "totalSilhouetteCols": 16
         },
         "270deg": {
           "ok": true,
-          "belowHorizonSkyRatio": 0.09,
-          "midHorizonFlatRatio": 0.1002,
+          "belowHorizonSkyRatio": 0.0877,
+          "midHorizonFlatRatio": 0.104,
           "dominantFlatLowerRatio": 0.0224,
           "texturedSilhouetteCols": 16,
           "totalSilhouetteCols": 16
         },
         "315deg": {
           "ok": true,
-          "belowHorizonSkyRatio": 0.0001,
-          "midHorizonFlatRatio": 0.2631,
+          "belowHorizonSkyRatio": 0.0002,
+          "midHorizonFlatRatio": 0.2615,
           "dominantFlatLowerRatio": 0.0248,
           "texturedSilhouetteCols": 16,
           "totalSilhouetteCols": 16
         }
       },
-      "maxBelowHorizonSkyRatio": 0.09,
+      "maxBelowHorizonSkyRatio": 0.0877,
       "maxMidHorizonFlatRatio": 0.2856,
       "maxDominantFlatLowerRatio": 0.0248,
       "minTexturedSilhouetteCols": 14
@@ -339,10 +339,10 @@
         "shrineDist": 46.6,
         "facingAwayFromShrine": true,
         "ok": true,
-        "totalPx": 59749,
-        "waterBlueRatio": 0.2152,
-        "bankMaterialRatio": 0.4922,
-        "emissiveRatio": 0.0151
+        "totalPx": 59727,
+        "waterBlueRatio": 0.2145,
+        "bankMaterialRatio": 0.491,
+        "emissiveRatio": 0.0167
       },
       "world": {
         "residentChunks": 61,
@@ -365,29 +365,29 @@
             "id": 0,
             "species": "moon_wisp",
             "flying": true,
-            "x": 58.905,
-            "y": 25.433,
-            "z": 42.859,
+            "x": 60.875,
+            "y": 25.492,
+            "z": 43.123,
             "groundY": 24,
-            "feetGap": 1.433
+            "feetGap": 1.492
           },
           {
             "id": 1,
             "species": "moon_wisp",
             "flying": true,
-            "x": 72.287,
-            "y": 27.627,
-            "z": 57.25,
-            "groundY": 26,
-            "feetGap": 1.627
+            "x": 67.534,
+            "y": 25.46,
+            "z": 50.172,
+            "groundY": 24,
+            "feetGap": 1.46
           },
           {
             "id": 2,
             "species": "glow_sheep",
             "flying": false,
-            "x": 37.921,
+            "x": 38.535,
             "y": 23,
-            "z": 43.657,
+            "z": 43.785,
             "groundY": 23,
             "feetGap": 0
           },
@@ -395,49 +395,49 @@
             "id": 3,
             "species": "moon_wisp",
             "flying": true,
-            "x": 45.751,
-            "y": 24.782,
-            "z": 62.512,
+            "x": 45.076,
+            "y": 24.87,
+            "z": 62.524,
             "groundY": 23,
-            "feetGap": 1.782
+            "feetGap": 1.87
           },
           {
             "id": 4,
             "species": "moon_wisp",
             "flying": true,
-            "x": 48.351,
-            "y": 23.516,
-            "z": 51.695,
+            "x": 48.821,
+            "y": 23.711,
+            "z": 53.477,
             "groundY": 22,
-            "feetGap": 1.516
+            "feetGap": 1.711
           },
           {
             "id": 5,
             "species": "moon_wisp",
             "flying": true,
-            "x": 41.822,
-            "y": 22.446,
-            "z": 32.585,
+            "x": 41.796,
+            "y": 22.463,
+            "z": 32.379,
             "groundY": 21,
-            "feetGap": 1.446
+            "feetGap": 1.463
           },
           {
             "id": 6,
             "species": "moon_wisp",
             "flying": true,
-            "x": 48.452,
-            "y": 22.444,
-            "z": 45.766,
+            "x": 48.654,
+            "y": 22.599,
+            "z": 45.606,
             "groundY": 21,
-            "feetGap": 1.444
+            "feetGap": 1.599
           },
           {
             "id": 7,
             "species": "glow_sheep",
             "flying": false,
-            "x": 64.395,
+            "x": 65.18,
             "y": 27,
-            "z": 70.303,
+            "z": 71.034,
             "groundY": 27,
             "feetGap": 0
           },
@@ -445,25 +445,25 @@
             "id": 8,
             "species": "glow_sheep",
             "flying": false,
-            "x": 74.292,
+            "x": 74.437,
             "y": 22,
-            "z": 36.663,
+            "z": 36.686,
             "groundY": 22,
             "feetGap": 0
           }
         ]
       },
-      "worldPx": 399726,
+      "worldPx": 399340,
       "ratios": {
-        "greens": 0.3001,
-        "browns": 0.1636,
-        "lightsMarbleStone": 0.044,
-        "waterBlue": 0.1022,
-        "emissiveCyan": 0.1189,
-        "waterOrEmissive": 0.2211
+        "greens": 0.2943,
+        "browns": 0.167,
+        "lightsMarbleStone": 0.0408,
+        "waterBlue": 0.0996,
+        "emissiveCyan": 0.1259,
+        "waterOrEmissive": 0.2254
       },
       "activeBands": 5,
-      "nonGrassDirtRatio": 0.5363
+      "nonGrassDirtRatio": 0.5387
     },
     "SC3-VIS-004": {
       "ok": true,
@@ -482,24 +482,24 @@
         "heldItemLabel": "Stone"
       },
       "cube3dGeometryOk": true,
-      "heldBlockPixelCount": 28932,
+      "heldBlockPixelCount": 31953,
       "bbox": [
-        779,
-        463,
-        1024,
+        768,
+        446,
+        1020,
         690
       ],
-      "maskFillRatio": 0.5158,
-      "topEdgeSpanPx": 35,
-      "faceShadeContrast": 27.46,
-      "seamStdDev": 8.185,
-      "topGreenRatio": 0.9153,
-      "lowerDirtRatio": 0.9771,
-      "lowerGreenRatio": 0,
-      "topDistinctColors": 43,
-      "lowerDistinctColors": 12,
-      "verticalGreenDrop": 0.9153,
-      "horizontalGreenAsymmetry": 0
+      "maskFillRatio": 0.5155,
+      "topEdgeSpanPx": 34,
+      "faceShadeContrast": 50.28,
+      "seamStdDev": 15.47,
+      "topGreenRatio": 0.7901,
+      "lowerDirtRatio": 0.9712,
+      "lowerGreenRatio": 0.0062,
+      "topDistinctColors": 282,
+      "lowerDistinctColors": 32,
+      "verticalGreenDrop": 0.7839,
+      "horizontalGreenAsymmetry": 0.0293
     },
     "SC3-VIS-005": {
       "ok": true,
@@ -512,8 +512,8 @@
       "visibleOrbCountAcrossSweep": 2,
       "corroboratedOrbCount": 2,
       "corroborationOk": true,
-      "minObservedRadiusPx": 41.17,
-      "maxObservedRadiusPx": 66.84,
+      "minObservedRadiusPx": 36.49,
+      "maxObservedRadiusPx": 89.11,
       "minRadiusPxLimit": 12,
       "maxRadiusPxLimit": 105,
       "hudOverlapCount": 0,
@@ -569,10 +569,10 @@
       "creaturesGroundedOk": true,
       "creatureIdTrackedOk": true,
       "creaturesMovingOk": true,
-      "maxCreatureDisplacement": 29.6033,
+      "maxCreatureDisplacement": 18.7128,
       "worldAudioWalkOk": true,
-      "footstepsDelta": 1,
-      "groundCreatureCount": 8,
+      "footstepsDelta": 2,
+      "groundCreatureCount": 4,
       "maxFeetGap": 0,
       "glErrorOk": true,
       "dropIdTrackedOk": true,
@@ -589,15 +589,15 @@
       "dropCountAfter": 1,
       "newDropId": 0,
       "dropBox": {
-        "minX": 591,
-        "minY": 318,
-        "maxX": 655,
-        "maxY": 382
+        "minX": 589,
+        "minY": 315,
+        "maxX": 653,
+        "maxY": 379
       },
-      "dropBoxChangedPx": 3081,
-      "centerChangedPx": 23854,
-      "daySkyLuma": 150.36,
-      "nightSkyLuma": 69.87,
+      "dropBoxChangedPx": 2997,
+      "centerChangedPx": 23708,
+      "daySkyLuma": 150.51,
+      "nightSkyLuma": 69.49,
       "skyLabel": "NIGHT",
       "shrineBeaconBox": {
         "minX": 563,
@@ -605,7 +605,7 @@
         "maxX": 790,
         "maxY": 409
       },
-      "shrineBeaconPx": 1718,
+      "shrineBeaconPx": 4603,
       "hudSurfacesPresentCount": 12,
       "missingHudSurfaces": [],
       "hudArt": {
@@ -646,9 +646,9 @@
             "maxY": 719
           },
           "ok": true,
-          "propChangedPx": 5728,
+          "propChangedPx": 5398,
           "propArea": 75027,
-          "propFillRatio": 0.0763,
+          "propFillRatio": 0.0719,
           "thinSilhouetteOk": true,
           "supportVoidRatio": 0.0006,
           "supportChangeRatio": 0.0113,
@@ -670,12 +670,12 @@
             "maxY": 719
           },
           "ok": true,
-          "propChangedPx": 7776,
+          "propChangedPx": 7490,
           "propArea": 75027,
-          "propFillRatio": 0.1036,
+          "propFillRatio": 0.0998,
           "thinSilhouetteOk": true,
           "supportVoidRatio": 0.0006,
-          "supportChangeRatio": 0.0188,
+          "supportChangeRatio": 0.0194,
           "supportIntactOk": true
         },
         "moonflower": {
@@ -694,12 +694,12 @@
             "maxY": 719
           },
           "ok": true,
-          "propChangedPx": 6847,
+          "propChangedPx": 6870,
           "propArea": 75027,
-          "propFillRatio": 0.0913,
+          "propFillRatio": 0.0916,
           "thinSilhouetteOk": true,
           "supportVoidRatio": 0.0006,
-          "supportChangeRatio": 0.0129,
+          "supportChangeRatio": 0.013,
           "supportIntactOk": true
         }
       },
@@ -735,27 +735,27 @@
         "vh": 1080
       },
       "benchSamples": 300,
-      "benchAvgFps": 23.2,
+      "benchAvgFps": 24.5,
       "benchOnePctLowFps": 20,
       "benchP95Ms": 50,
       "benchP99Ms": 50,
       "benchMaxFrameAllocs": 0,
-      "parsedPanelAvgFps": 23.2,
+      "parsedPanelAvgFps": 24.5,
       "panelAvgFpsDelta": 0,
-      "avgFps": 23.2,
+      "avgFps": 24.5,
       "low1PctFps": 20,
       "p50Ms": 50,
       "p95Ms": 50,
       "p99Ms": 50,
-      "avgSimMs": 0.55,
-      "avgRenderMs": 1.11,
+      "avgSimMs": 0.42,
+      "avgRenderMs": 0.72,
       "v3MaxFrameAllocs": 0,
       "mainGlError": 0,
-      "benchText": "300-Frame Live Benchmark Complete:\n  Avg FPS: 23.2  |  1% Low FPS: 20.0\n  Frame ms: avg 43.05 | p50 50.00 | p95 50.00 | p99 50.00\n  CPU Sim (mc_step): 0.68 ms | Render (GL): 1.38 ms\n  Peak Heap: 51.9 MiB | v3MaxFrameAllocs: 0"
+      "benchText": "300-Frame Live Benchmark Complete:\n  Avg FPS: 24.5  |  1% Low FPS: 20.0\n  Frame ms: avg 40.83 | p50 50.00 | p95 50.00 | p99 50.00\n  CPU Sim (mc_step): 0.49 ms | Render (GL): 0.77 ms\n  Peak Heap: 64.4 MiB | v3MaxFrameAllocs: 0"
     },
     "SC3-VIS-008": {
       "ok": true,
-      "contactSheetDir": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world",
+      "contactSheetDir": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world",
       "provenance": {
         "ok": true,
         "sameHead": true,
@@ -764,31 +764,31 @@
         "urlAllowed": true
       },
       "fetchedExpectedAppModule": true,
-      "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+      "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
       "suiteSha256": "0e91575226154e62b381b519ae59c019e0dee7e1aec86779c342d2ca68de32cf",
       "servedModulesCount": 3,
       "servedModules": {
         "/play/index.html": {
-          "sha256": "f663460969371c29af0f35870e95b0082058fc4d67606277fd0988f3d0ca1397",
+          "sha256": "a7022d9124a3e7dada5d0a98e509cf999689bfa7cd60c232c373b3023952d8df",
           "bytes": 33641,
           "status": 200
         },
         "/play/selunecraft_app_mbt.mjs": {
-          "sha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
-          "bytes": 6608080,
+          "sha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
+          "bytes": 6611869,
           "status": 200
         },
         "/play/selunecraft_worker_mbt.mjs": {
-          "sha256": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
-          "bytes": 191491,
+          "sha256": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
+          "bytes": 189370,
           "status": 200
         }
       },
       "captures": {
         "title720p": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/title-720p.png",
-          "bytes": 616948,
-          "sha256": "cb977624640cc223fcb33a3e4e34de696074dfbb31b5279d21809b46ef86677e",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/title-720p.png",
+          "bytes": 616941,
+          "sha256": "26337f27f8acea7d98844d730e6f14a7e7e80f6f49afc6daa46e888c5f399069",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -798,9 +798,9 @@
           "ok": true
         },
         "title1080p": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/title-1080p.png",
-          "bytes": 1665175,
-          "sha256": "80d8484fe0d75ff0508ac4fbf6462d719b20062df6df0ffb2493a0a00ad6e33a",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/title-1080p.png",
+          "bytes": 1665229,
+          "sha256": "67cae360501c72dd51ab965bd728ee68763d3bc88238899f31d71c2f12234ceb",
           "width": 1920,
           "height": 1080,
           "expected": [
@@ -810,9 +810,9 @@
           "ok": true
         },
         "spawn0": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/spawn-0deg.png",
-          "bytes": 479308,
-          "sha256": "1185100e4eaa409fafed7c6ed50ed871dac208f39a045afad62689642f1bdff2",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/spawn-0deg.png",
+          "bytes": 477861,
+          "sha256": "88e53d02086f58035c96aa5d18492401e876c126d443303ae75327154ee30580",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -822,9 +822,9 @@
           "ok": true
         },
         "spawn90": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/spawn-90deg.png",
-          "bytes": 535889,
-          "sha256": "f9ee31e7542b74be9a31e17392391e693a06e897ec275ecbdc8e6e09ab6aa9cc",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/spawn-90deg.png",
+          "bytes": 535829,
+          "sha256": "8249d9cd8b4a2565236d607d2f9a11118c30b109c5c7a51ee9a272eff65d4638",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -834,9 +834,9 @@
           "ok": true
         },
         "spawn180": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/spawn-180deg.png",
-          "bytes": 525201,
-          "sha256": "4ce10735862669f2558f5c2dbfdd9f7433877472a951a0655aaab6ccef3e6149",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/spawn-180deg.png",
+          "bytes": 523795,
+          "sha256": "2b182a7ee11f8410f0d3cd4b40b48780374de690584c4bf80a2916acce680c4e",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -846,9 +846,9 @@
           "ok": true
         },
         "spawn270": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/spawn-270deg.png",
-          "bytes": 471596,
-          "sha256": "556f1cfef7d0d57ecbf39ecec09b32b8cc5b275b4c9c476ef4de512b1ff311bb",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/spawn-270deg.png",
+          "bytes": 470085,
+          "sha256": "1eda57618c1d8fb6711788b2dd4d45a6fd0384ba7653f7b38eb067fcd4f388e2",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -858,9 +858,9 @@
           "ok": true
         },
         "pondShoreline": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/pond-shoreline.png",
-          "bytes": 604522,
-          "sha256": "7d1776a580e8b33605755ae5e275d21bb2c32657c5fd3b939b32bbece6c2e5cd",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/pond-shoreline.png",
+          "bytes": 605907,
+          "sha256": "e28ca05ebf30875cf2882b6694787854f11301dcfaf157cef99efbcbd24fc362",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -870,9 +870,9 @@
           "ok": true
         },
         "nightShrine": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/night-shrine.png",
-          "bytes": 486289,
-          "sha256": "c688432bc3d65001afa55eea0a1424a9014d11a3915b23a94659eaf2b75ac77a",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/night-shrine.png",
+          "bytes": 480153,
+          "sha256": "bb93daf38d839a3c8e80f10b3bfbb658b78a9e1985084bc0f0175f150d916b51",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -882,9 +882,9 @@
           "ok": true
         },
         "perfF3": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/perf-f3.png",
-          "bytes": 474268,
-          "sha256": "6e48670ac0858f409c51337f88899421f172ccfebcb6ffd4c42f7a04dd2b1861",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/perf-f3.png",
+          "bytes": 462163,
+          "sha256": "819d137c2c2072af0e0935e719f5c18a9b6964a5cba162a31f4a846a2b200571",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -894,9 +894,9 @@
           "ok": true
         },
         "floraCloseup": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/flora-closeup.png",
-          "bytes": 465986,
-          "sha256": "b09409f9ad3746d68b1037de9815fb78af5deab0e8d7ff71b993bce6fde4e6c0",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/flora-closeup.png",
+          "bytes": 460532,
+          "sha256": "5c9598dc413d5b66d3d00fca41d71e94ac03c811e59b8b3b67c3b543cbe85643",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -906,9 +906,9 @@
           "ok": true
         },
         "starrootCloseup": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/starroot-closeup.png",
-          "bytes": 468418,
-          "sha256": "b05287bb3b262bc4fd3707ea376914c592d7036669f6c9148b9514202296b798",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/starroot-closeup.png",
+          "bytes": 463026,
+          "sha256": "12f2d49957cecf5eebab9b9e7223c6b177561657b45939718ca2ce9e8cc8303a",
           "width": 1280,
           "height": 720,
           "expected": [
@@ -918,9 +918,9 @@
           "ok": true
         },
         "torchCloseup": {
-          "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/torch-closeup.png",
-          "bytes": 474228,
-          "sha256": "0e3e590b9c51ee9c7aff92976e312cc67fa0e84103c8300c6233ff3b6da2019a",
+          "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/torch-closeup.png",
+          "bytes": 465674,
+          "sha256": "b586fb49f815010e61e0d2442d8407a3d002610aa357ba2c6f5c836b44b74688",
           "width": 1280,
           "height": 720,
           "expected": [

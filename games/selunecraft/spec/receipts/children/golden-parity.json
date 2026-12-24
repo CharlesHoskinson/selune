@@ -61,39 +61,39 @@
       "yaw": 0,
       "pitch": 0
     },
-    "path": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/spawn-0deg.png",
-    "sha256": "1185100e4eaa409fafed7c6ed50ed871dac208f39a045afad62689642f1bdff2",
-    "receiptPath": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/visual-world/visual-qa-receipt.json",
-    "receiptSha256": "324265e6adaf0cc96cfeb1abdc2250f981ccae1aae4e81d1cb3b807a13615541",
-    "receiptSpawnSha256": "1185100e4eaa409fafed7c6ed50ed871dac208f39a045afad62689642f1bdff2",
-    "receiptHeadSha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
-    "receiptTreeSha": "78cea807a77401c4af7df490837967d951b6bce6",
+    "path": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/spawn-0deg.png",
+    "sha256": "88e53d02086f58035c96aa5d18492401e876c126d443303ae75327154ee30580",
+    "receiptPath": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/visual-world/visual-qa-receipt.json",
+    "receiptSha256": "d47e07d38b0b8c63855f0a09270e90338c76e6ed8e1a220f9c429b580f23014b",
+    "receiptSpawnSha256": "88e53d02086f58035c96aa5d18492401e876c126d443303ae75327154ee30580",
+    "receiptHeadSha": "1dc1da65a5fe5b168f97ac854fc659117f38fd80",
+    "receiptTreeSha": "3939ebf5022323264ddae26d034b43cf70b4f870",
     "metrics": {
       "width": 1280,
       "height": 720,
-      "worldPx": 121306,
-      "distinctQuantizedColors4bit": 561,
-      "distinctQuantizedColors5bit": 1510,
-      "chromaRichRatio": 0.5965,
-      "lowerHorizonSkyRatio": 0.009,
-      "interiorMeanMinAxisGrad": 2.787,
-      "interiorMicroTexRatio": 0.4224,
-      "meanLuma": 126.99,
-      "lumaStdDev": 65.58,
+      "worldPx": 121225,
+      "distinctQuantizedColors4bit": 525,
+      "distinctQuantizedColors5bit": 1425,
+      "chromaRichRatio": 0.5941,
+      "lowerHorizonSkyRatio": 0.0089,
+      "interiorMeanMinAxisGrad": 2.789,
+      "interiorMicroTexRatio": 0.4199,
+      "meanLuma": 127.05,
+      "lumaStdDev": 65.59,
       "magentaErrorPixels": 0,
       "materialPalette": {
-        "greensRatio": 0.334,
-        "brownsRatio": 0.2169,
-        "lightsMarbleStoneRatio": 0.2377,
-        "waterOrEmissiveRatio": 0.0998,
-        "nonGrassDirtRatio": 0.4491
+        "greensRatio": 0.3319,
+        "brownsRatio": 0.2252,
+        "lightsMarbleStoneRatio": 0.2317,
+        "waterOrEmissiveRatio": 0.0987,
+        "nonGrassDirtRatio": 0.4428
       }
     }
   },
   "ratios": {
-    "colorRichnessRatioVsRef": 1.65,
-    "textureGradRatioVsRef": 1.2049,
-    "lumaStdDevRatioVsRef": 1.0449
+    "colorRichnessRatioVsRef": 1.5441,
+    "textureGradRatioVsRef": 1.2058,
+    "lumaStdDevRatioVsRef": 1.0451
   },
   "thresholds": {
     "minDistinctQuantizedColors4bit": 45,
@@ -122,6 +122,6 @@
     "lumaSpreadOk": true,
     "zeroMagentaOk": true
   },
-  "diffSheetPath": "/home/charl/code/selune-sf-v1/target/visual-qa/sf20a-strict-clean-r5/golden-before-after.png",
-  "diffSheetSha256": "2d02b9700cea74ac38bfdd166ab70ebcd6bbe3d3023cdc7b66bb545f12f6f622"
+  "diffSheetPath": "/mnt/d/Developer-Docs/.docprep-2026-12-23/clean-rc3/target/visual-qa/rc3-01/golden-before-after.png",
+  "diffSheetSha256": "5bbe4035bdcde9e734bf9ac3cf97d4894e943608a2b912e6471f1538bc2e9ddd"
 }

@@ -2,12 +2,12 @@
   "suite": "selunecraft-v3-block-biome-qa",
   "ok": true,
   "strictClean": true,
-  "head_sha": "98dd18fc6ef71ab1cd217fa8432cbd4b801951cb",
-  "tree_sha": "78cea807a77401c4af7df490837967d951b6bce6",
+  "head_sha": "1dc1da65a5fe5b168f97ac854fc659117f38fd80",
+  "tree_sha": "3939ebf5022323264ddae26d034b43cf70b4f870",
   "gitDirty": false,
   "gitConsistent": true,
   "suiteSha256": "1e2d573f53e1a2e64670e7eccb79484e1959b6e76b2ce655a63db3b0f59b1c01",
-  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "servedAppSha256": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
   "selunecraftAppFetched": true,
   "placementPillHidden": true,
   "heldItemCorrelation": {
@@ -31,28 +31,28 @@
     "passed": true,
     "baseline": {
       "samples": 57600,
-      "meanR": 10.07,
-      "meanG": 13.14,
-      "meanB": 18.42,
-      "meanLuma": 12.82,
-      "warmthRB": -8.35
+      "meanR": 10.06,
+      "meanG": 13.13,
+      "meanB": 18.41,
+      "meanLuma": 12.81,
+      "warmthRB": -8.34
     },
     "lit": {
       "samples": 57600,
-      "meanR": 66.39,
-      "meanG": 60.3,
-      "meanB": 49.07,
-      "meanLuma": 60.84,
-      "warmthRB": 17.31
+      "meanR": 66.56,
+      "meanG": 60.45,
+      "meanB": 49.2,
+      "meanLuma": 60.99,
+      "warmthRB": 17.36
     },
-    "lumaGain": 48.02,
-    "warmthRBShift": 25.66,
+    "lumaGain": 48.18,
+    "warmthRBShift": 25.7,
     "baselineArtifact": "cave-torch-bfs-baseline.png",
     "litArtifact": "cave-torch-bfs-lit.png"
   },
   "fetchedModuleUrls": [
-    "http://127.0.0.1:40003/play/selunecraft_app_mbt.mjs?v=d06f54aa",
-    "http://127.0.0.1:40003/play/selunecraft_worker_mbt.mjs?v=20261205v3"
+    "http://127.0.0.1:46485/play/selunecraft_app_mbt.mjs?v=ea5d0d16",
+    "http://127.0.0.1:46485/play/selunecraft_worker_mbt.mjs?v=20261205v3"
   ],
   "blocksTested": 31,
   "blocksPassed": 31,
@@ -63,42 +63,42 @@
   "httpErrors": [],
   "fetchedAssetCount": 145,
   "fetchedAssets": {
-    "/play/index.html": "f663460969371c29af0f35870e95b0082058fc4d67606277fd0988f3d0ca1397",
+    "/play/index.html": "a7022d9124a3e7dada5d0a98e509cf999689bfa7cd60c232c373b3023952d8df",
     "/play/styles.css": "600949ea3742a07116119d84cdbe7dc06d378f2c62556f126796333e93ad87a6",
-    "/assets/selunecraft-v2-keyart.png": "46df8a764bb812eccf51fc95bf95a0c8d0171982df0412ae6a942b992fe3330c",
-    "/play/selunecraft_app_mbt.mjs": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
-    "/assets/biome-moonmeadow.png": "bb5f4d86d5a48643a1138e9a94c925128086118138b835980416218f6c1432e3",
-    "/assets/biome-silverpine.png": "eb551148e280b4d063a4694bcf990a15603c3c7dc6fcb11fc3295ccc6f0bfb58",
-    "/assets/biome-starlight-canyon.png": "783bd96b8545b3990133a36a368cef3c69ff83e59feb313492e193aeeee7cc73",
     "/play/audio/ost/art/02.jpg": "a161a4e93e23e5a8c448054f71fa4dcd199f475120e9cd586d2dbcd41db6dd43",
+    "/assets/selunecraft-v2-keyart.png": "46df8a764bb812eccf51fc95bf95a0c8d0171982df0412ae6a942b992fe3330c",
+    "/play/selunecraft_app_mbt.mjs": "ea5d0d16d73e0dde8cb8d423c448759ec70da15825c8b5a15dbb78cb297eb1d2",
+    "/assets/biome-moonmeadow.png": "bb5f4d86d5a48643a1138e9a94c925128086118138b835980416218f6c1432e3",
+    "/assets/biome-starlight-canyon.png": "783bd96b8545b3990133a36a368cef3c69ff83e59feb313492e193aeeee7cc73",
+    "/assets/biome-silverpine.png": "eb551148e280b4d063a4694bcf990a15603c3c7dc6fcb11fc3295ccc6f0bfb58",
     "/play/audio/ost/album.json": "b263eba0294ceb79e16d56ff9fb5034d91075a760ad1e13ae0d11199580764a8",
     "/play/audio/ost/manifest.json": "78cc0ff7c4a6dbd47eaece49203117e28bc7cc22402ad50dfc429b0b2b7f070d",
     "/play/audio/manifest.json": "1f3db0e3ce1dc571491de3f9155db8d62d4acc7d87f9c9151ba13b5f2e15cf8a",
     "/play/assets/models/manifest.json": "dd443f449a7d0cb485851ad80418cdfd22a1f3d1f9aa4aa2e85c7bac57ca8376",
-    "/play/selunecraft_worker_mbt.mjs": "b0340d70fd48c617854741c13fae0e66f43a3677acc02fe3f0d8d5c7c8abf36f",
+    "/play/selunecraft_worker_mbt.mjs": "0201419aff1aa8f0d5cd3dc1ca3a00d2a192b15d7aa0a5bd71faf41767714110",
     "/assets/selunecraft-icon.png": "85bee90630e9835cbcc5434422772d05c146540d821991b6b2caa24b3abb9f12",
     "/play/assets/models/CitrineSolarOrb.glb": "9e330b899a586a5eca29ee741f8a1be3edecce64e0ac09b541e8495b61c39ae9",
     "/play/assets/models/BluishWhiteLunarOrb.glb": "1991382fcc8149105f61117f76e5f9498890ccc87d10b786b28ad3fd42dd8699",
     "/play/assets/models/MoonSheep.glb": "15d959483f6c4ae38d74738f1af6e3631d3baffe09fcd8006dc5c3848a81be77",
     "/play/assets/models/SilverWolf.glb": "c0ecf0192b5c51e7eba743f69b95dfbc1e521d8546c614d83fd059a75adb0f1f",
     "/play/assets/models/UmbraSlime.glb": "4b05e338fed3ff9fa3e5e96bc1f87d2007d6d6ff96c1740336393683b9a35ba0",
-    "/play/assets/models/UmbraSlimeSmall.glb": "da6c3d1ed72e9958737a8c20a8a5669eb69236eadeb70b4e3f1d44d221608c29",
     "/play/assets/models/StarStalker.glb": "02c0cf47ec111d694026b624de7c5486d43bc8a1b48df66aa9b57742a308591f",
     "/play/assets/models/AstralForge.glb": "7fb9887244b8b8083984548e871d2ad3771a2a15bca9f64fdb5a4d0fb258da3b",
     "/play/assets/models/moonwisp.glb": "3666d7f8cbc3f12290cbadf269ee91b8a515c20b0a7e744173507e373be6d285",
     "/play/assets/models/pinehorn.glb": "84416feb83b3aa4838cfb25f4a368287e7042ffce82a9e018ecdc907b8de4486",
     "/play/assets/models/glintback_skink.glb": "0bb23b2b424e69bc9aceac8f51420876dd27b9d70ac44602ab043ee1c6589b9d",
+    "/play/assets/models/UmbraSlimeSmall.glb": "da6c3d1ed72e9958737a8c20a8a5669eb69236eadeb70b4e3f1d44d221608c29",
     "/play/assets/models/lanternfin.glb": "1cbdcdc4b1de580447b6c3be8418096a54a2890abec1bafdc39914c43831d9d4",
     "/play/assets/models/nightvigil_owl.glb": "09e47053cc4e79b98ecb909aaecd87632464f88d881b5e9d83496b7c9ddd7d2d",
     "/play/assets/models/astrolabe_custodian.glb": "6f50f1b923f30771f2968008a9d5e32cf815846220a53b71eda71b6413d5ad65",
     "/play/assets/models/shrine_moonstone.glb": "5e888ae1c1bd6448093c91763a328027261f1b9e0a3583bfb6991bfee2a95411",
     "/play/assets/models/astral_orrery.glb": "c46d837f18562534fedf998c1928eeedbbc47ada4dfa8b84ace68c5a074d6a78",
-    "/play/assets/models/silverfire_lantern_hanging.glb": "64c6685f9ee11c2fbe4a0a1e740e3a331f54f7a88581c2ffe3e532245d769dfa",
     "/play/assets/models/silverfire_lantern_post.glb": "326002cbb5b91dd42d506060d790bbba9715510a526c301a2710e103bdf9fb78",
     "/play/assets/models/waystone_obelisk.glb": "b5c91b5297884fa915154699eaed2939bcf00d3641f9826313820d0afcd32f02",
     "/play/assets/models/moonwell_basin.glb": "9ee3f528d2dccafb85937590294e56a3b1b04b6b0acb38c40e2f5e909e05828c",
     "/play/assets/models/crescent_finial.glb": "15019a8f0fdf4df0bcc4515fb2993952d2be68a928e1af3705c5456b35e1a739",
     "/play/assets/models/astrolabe_arch_ring.glb": "337f776c6b7b823292d75c17d3e5a62dd5da5c597218964b7d1ec5f9b74b23d4",
+    "/play/assets/models/silverfire_lantern_hanging.glb": "64c6685f9ee11c2fbe4a0a1e740e3a331f54f7a88581c2ffe3e532245d769dfa",
     "/play/assets/models/moonstone_capital.glb": "4ff9dfb3c734bacdb013088934d4d41f5599731557698c589408634a57f93b3a",
     "/play/assets/models/silverpine_bracket.glb": "42fc93808fbf0060f5a46d3a22ed6dfd9436b958b6df5068cbabaa6402046e4a",
     "/play/assets/models/canyon_glyph_tile.glb": "84bf059afb42bbdfcec379e264e369ec5cc832361f7955317c068975e54c2b07",
@@ -116,12 +116,12 @@
     "/play/assets/models/moonsteel_shovel.glb": "66a0b89b9f041dea0955264c981d19e1b695692f517dbf228bf73b5efb383822",
     "/play/assets/models/moonsteel_sword.glb": "aa6426549b501b39003e529651bdea919c52ea890402e626d8eeb158dcdf1f1a",
     "/play/assets/models/silverfire_pickaxe.glb": "f00ca153966331e8382ac9c4bf71735f44c8a67c06debd7019a97224560bf4d2",
-    "/play/assets/models/silverfire_axe.glb": "672815bb4fa2f0e4aec33f0fb23a16721a6d8760f0ba389f13d6859a0cd1fdb2",
     "/play/assets/models/silverfire_shovel.glb": "df8514c6fa85064d8683927b4b67e383af49c271a4a4115862756fa3c4b38b26",
     "/play/assets/models/silverfire_sword.glb": "ed41a0047119029725f767ca4326a2370f2f47534f23c279c764b1740b2bfb11",
     "/play/assets/models/torch.glb": "c9e8f8f91d4263ce63a602d5bfef9e6e1b627f15d7060d4a5a9fa2cd792fe8df",
     "/play/assets/models/moonberry.glb": "fc7621f0547baf1961f5add9b91c02e80d2d602d037e89a210052da3d7e10f25",
     "/play/assets/models/astral_focus.glb": "5002986a8c84268976c01332aaf232624d2011fa0e57d4ae59947e40c929e035",
+    "/play/assets/models/silverfire_axe.glb": "672815bb4fa2f0e4aec33f0fb23a16721a6d8760f0ba389f13d6859a0cd1fdb2",
     "/play/assets/models/crescent_ward.glb": "000876e866d559a22b83d276b53f99466b46ed253215e6f473059c3c2a2a0e8d",
     "/play/assets/models/hand_lantern.glb": "6e066742d32bbb0e09d789ecb30ffe8b0989762b3547c9a33f7098fa4a2b8299",
     "/play/assets/models/moonsteel_wool_comb.glb": "398a4c2c08d82283e551207b862f57c5df457672661eb84518dcc145529bb061",
@@ -140,27 +140,27 @@
     "/play/audio/sfx_v3/dir.ui.slot_select/dir.ui.slot_select_v1.mp3": "ffa3a66131ff5fa58e4a8257d39a7e71389f20daf19c83413918e93a1c377a07",
     "/play/audio/sfx_v3/act.step.grass/act.step.grass_v1.mp3": "7a2f2b239ae421f1d4f97be7429435018155d59ddaf37b9428bbe0490bfd6d9e",
     "/play/audio/sfx_v3/act.step.stone/act.step.stone_v1.mp3": "abb0a09a3d266c46100ecc592d6dfc9ca17832d48869cefac9241a338b552be9",
-    "/play/audio/sfx_v3/act.step.sand/act.step.sand_v1.mp3": "1378624f13e1c4ca7debdd70c74c09bdf122ef2d298537ffbbdb5470c6d926c1",
-    "/play/audio/sfx_v3/act.step.dirt/act.step.dirt_v1.mp3": "ddcfa3944b3890464f2850db85e53a52541b8f19fba7b2e0a569561d4f7fc25e",
     "/play/audio/sfx_v3/act.step.snow/act.step.snow_v1.mp3": "833497af5d1799e084d267cfaec5ed292d44ffe02e9639d998324b0ebcaa14ad",
     "/play/audio/sfx_v3/act.step.wood/act.step.wood_v1.mp3": "b01e1348d54b74944f0ba4c88ff1621ac6307c192ffa3f5524603dfe65503898",
     "/play/audio/sfx_v3/act.step.leaves/act.step.leaves_v1.mp3": "12a7c911bb23a9f9b06c42931f7430a208822e72ef825ed9adb48617f9a7ea38",
-    "/play/audio/sfx_v3/act.step.water_wade/act.step.water_wade_v1.mp3": "882d532d6c709ce69908436997270c274ea312f4ea460a48da41dd75e28c796a",
+    "/play/audio/sfx_v3/act.step.sand/act.step.sand_v1.mp3": "1378624f13e1c4ca7debdd70c74c09bdf122ef2d298537ffbbdb5470c6d926c1",
+    "/play/audio/sfx_v3/act.step.dirt/act.step.dirt_v1.mp3": "ddcfa3944b3890464f2850db85e53a52541b8f19fba7b2e0a569561d4f7fc25e",
     "/play/audio/sfx_v3/act.mine.stone_hit/act.mine.stone_hit_v1.mp3": "9cb28d96cf2bdd308f750697fd6b57849a8702f936beee8913c1a2e68fcd8bd6",
     "/play/audio/sfx_v3/act.mine.stone_break/act.mine.stone_break_v1.mp3": "769930b2e891a6442b3cbf07960b861a501ab28adcd6927559329c7d134caac3",
     "/play/audio/sfx_v3/act.mine.wood_hit/act.mine.wood_hit_v1.mp3": "47043aca7bb2c00a496dfccd0b039b0e47cb1292c60e8c26a816006ed6798279",
     "/play/audio/sfx_v3/act.mine.wood_break/act.mine.wood_break_v1.mp3": "ccbbafb137491926fb1081a41679a185ade81b72b7952731bf9a11ac2c33182c",
-    "/play/audio/sfx_v3/act.mine.earth_hit/act.mine.earth_hit_v1.mp3": "94278f85ed149e53c5599fdad1c73cea78fa371f9fbef3c873b9ce09ef575a6c",
+    "/play/audio/sfx_v3/act.step.water_wade/act.step.water_wade_v1.mp3": "882d532d6c709ce69908436997270c274ea312f4ea460a48da41dd75e28c796a",
     "/play/audio/sfx_v3/act.mine.earth_break/act.mine.earth_break_v1.mp3": "6312a9134a9a72525cac99a07ff4369f54f961ff40b9f7f8caeed81456485931",
     "/play/audio/sfx_v3/act.mine.leaves_break/act.mine.leaves_break_v1.mp3": "8a049829785885d5f3b6618cb17f37ea0ee89037ff5510b0b57dca3fa93adc4a",
     "/play/audio/sfx_v3/act.mine.crystal_hit/act.mine.crystal_hit_v1.mp3": "1d3f90884fad4a4a23fa39e732fbad0138e3f9a5492d3bcf6b403034777f3060",
     "/play/audio/sfx_v3/act.mine.crystal_break/act.mine.crystal_break_v1.mp3": "d9f405ba829893bc7b5d1dd075e7b5a349da0684171d6b4603af9e25ea135eff",
-    "/play/audio/sfx_v3/act.place.stone/act.place.stone_v1.mp3": "69e4750adf3715b5a768da38100ba1fa0fe479c7e39ba5df4cd2bdd24458a907",
+    "/play/audio/sfx_v3/act.mine.earth_hit/act.mine.earth_hit_v1.mp3": "94278f85ed149e53c5599fdad1c73cea78fa371f9fbef3c873b9ce09ef575a6c",
     "/play/audio/sfx_v3/act.place.earth/act.place.earth_v1.mp3": "fb389cb4aa0efde81f19ca1cc86b3ce33293b2c46e299b0306d837f4285831e3",
     "/play/audio/sfx_v3/act.place.wood/act.place.wood_v1.mp3": "a6657195a746da691d7ef870fa4cf218beb9f5b2e65ad91c915b136ea3e22813",
     "/play/audio/sfx_v3/act.place.soft/act.place.soft_v1.mp3": "ba06257b30225d718b6c977801d46e70c2f044a859694328a6dda13268fa4c29",
     "/play/audio/sfx_v3/act.place.crystal/act.place.crystal_v1.mp3": "3beadc1ce0eea64bafa53362252b4d54a63fa42ccdda8e4a9437cc70a7d352e8",
     "/play/audio/sfx_v3/act.craft.complete/act.craft.complete_v1.mp3": "351b8a75ff8fb52e7f9f8dca0726d748e6104dfa2a31e91e700db8d7a74c7d6c",
+    "/play/audio/sfx_v3/act.place.stone/act.place.stone_v1.mp3": "69e4750adf3715b5a768da38100ba1fa0fe479c7e39ba5df4cd2bdd24458a907",
     "/play/audio/sfx_v3/act.smelt.ignite/act.smelt.ignite_v1.mp3": "6abc3dabd657a666dcb48e4af010e47b63bb1712a98027d612ecfbd94419ac1f",
     "/play/audio/sfx_v3/act.chest.open/act.chest.open_v1.mp3": "fb758bc2c4048439b93e4e28037073e328082ba255764b1286d21103a3ad0928",
     "/play/audio/sfx_v3/act.eat.bite/act.eat.bite_v1.mp3": "4131f250f773ebc0a9865824933ff23d20e45301fa4e5308c8ded31b779d0d47",
@@ -170,12 +170,12 @@
     "/play/audio/sfx_v3/mob.shadowstalker.attack/mob.shadowstalker.attack_v1.mp3": "54f18eb23f0a100202b0353be8d46bd0dcadd898f1060d1e13a5c4f6d91a8c99",
     "/play/audio/sfx_v3/mob.glowsheep.death/mob.glowsheep.death_v1.mp3": "5b7cfd6dbd2e6832ed5be2e2e554ff0fccdbbad8a0bac4b6a2bf72162c0ebe7d",
     "/play/audio/sfx_v3/mob.umbraslime_large.death/mob.umbraslime_large.death_v1.mp3": "1334a57e1dbd2af723b936c2c1692f6d83b6990396ecb695ad0089aa79024dca",
+    "/play/audio/sfx_v3/mob.shadowstalker.death/mob.shadowstalker.death_v1.mp3": "75f9d77b81a28517f3a79e6a95853ad657589b9c91ecc7f4d1bf7fabde9aff81",
+    "/play/audio/sfx_v3/mob.moonwisp.death/mob.moonwisp.death_v1.mp3": "95ce070c26dd294354f06de783569c408f595dbc0c5d76e5f24f07f64bff18cf",
     "/play/audio/sfx_v3/fx.combat.weapon_swing/fx.combat.weapon_swing_v1.mp3": "0a2f5d975a62407b0263403addab04853bee312baa9c8492d6582249d7b77c2d",
     "/play/audio/sfx_v3/fx.combat.contact/fx.combat.contact_v1.mp3": "bc369148c41472a029069a397e00f5d9e76d7573e3a232bb4205a6bddc5231a4",
     "/play/audio/sfx_v3/fx.combat.critical/fx.combat.critical_v1.mp3": "d97115f235064fc82709cc4bdaf3992e5567b1fefb5af724620bd5c74a456e1c",
     "/play/audio/sfx_v3/fx.combat.glance/fx.combat.glance_v1.mp3": "d6f1e8f5999364d41a4470adca6d90027e19153e1a5681cf7a2eb68e2e03f9c1",
-    "/play/audio/sfx_v3/mob.shadowstalker.death/mob.shadowstalker.death_v1.mp3": "75f9d77b81a28517f3a79e6a95853ad657589b9c91ecc7f4d1bf7fabde9aff81",
-    "/play/audio/sfx_v3/mob.moonwisp.death/mob.moonwisp.death_v1.mp3": "95ce070c26dd294354f06de783569c408f595dbc0c5d76e5f24f07f64bff18cf",
     "/play/audio/sfx_v3/fx.water.entry/fx.water.entry_v1.mp3": "86a2e3d320f8585587297c115036243b76afe0eaaacbe5ffb7309765dbda4112",
     "/play/audio/sfx_v3/fx.shrine.beacon/fx.shrine.beacon_v1.mp3": "ee0af7462e5495e479f8d47599e7078b7674255687d64ee944db9ad69d7a88d4",
     "/play/audio/sfx_v3/amb.moonglow.spawn/amb.moonglow.spawn_v1.mp3": "74b2f9a058418242a9c487e5684d3a4ac9c1ace254e3bbafd15cf7d3ef5365c6",
@@ -210,17 +210,17 @@
     "/play/audio/sfx_v3/act.step.stone/act.step.stone_v4.mp3": "78abe76d017f0cdd856ef52db22a9cb071d84e26e26666bc024f033ab2c1fb76"
   },
   "artifacts": {
-    "blocks-all-31-sheet.png": "c4948832a7ef0262296cbb700b3b20643fed8eb9c83e3d4bf0c1ee2b753868c6",
-    "biome-0-moonmeadow.png": "6b3c0d3e2d89b8f529f23c2d6dc0a3d4ffdccec4b5760b1a912cb56652a39f8b",
-    "biome-1-silverpine.png": "fb9ea773bc76759b41a601cd52ad6ed534b3f9bb7f26d93cab6e3835464c7ed3",
-    "biome-2-starlight_canyon.png": "d18b945c6c17c7f9ca1c577ddf596877397a894a5b8a7690d3a78762163d0921",
-    "biome-3-lunar_grotto.png": "33a996cad5a44fe87227377aa1fdcd62c84343551b21f834d9db86070bac1a6b",
-    "biome-3-lunar_grotto-lit-aux.png": "0be30c33313ab762c54b477d9c24a41cfab8ecfbe2c24130b79bdd1664f01b8f",
-    "biome-4-crystal_cavern.png": "37ed8cafebb95c069d8e509a57cf0ff5b277ef21adbe81fff89b427ff40dd50f",
-    "biome-4-crystal_cavern-lit-aux.png": "3221db5cb60c0be5293f864e6f4dd842ff105ec342944ac4689bb3039a117887",
-    "biomes-all-5-sheet.png": "e3e8ed949c99f34a49ee4cc309391b9bf93f1d392547babed0a9c2dd4679970e",
-    "cave-torch-bfs-baseline.png": "9db51adc87ff74ff7d2861d7511beb2d7088fd40608ef26fc8da3d568cb23180",
-    "cave-torch-bfs-lit.png": "75eaf27884ab1dcc70126b63588c0c86dbf15a6388cba6eb304c88221ca1edcc"
+    "blocks-all-31-sheet.png": "6a2d3a622d0172bcca87a50a1e14f7f13bb0c8c1d6c35851ac9d3e182f2be6a4",
+    "biome-0-moonmeadow.png": "d1126d7d490437898347a6608605986002fe2bb357a8a758d28b845be6e4ac4f",
+    "biome-1-silverpine.png": "62eca7593013f0bb7715a6273584a799b4b9a8b5ad21a6cb075d7ff4a513c7c5",
+    "biome-2-starlight_canyon.png": "3680cfd3e3ec0122fd63614b9d8f75a7e7fa235befdf6f14ed0277c5b54d74c6",
+    "biome-3-lunar_grotto.png": "3dafaa571f057eaf61869b37038648b4118af0f47b5736d8aa4859a141e526b4",
+    "biome-3-lunar_grotto-lit-aux.png": "8ec0c7b54693af58a65338e80a40f6ea2aa1aadce661a9d13c4b66047a32567f",
+    "biome-4-crystal_cavern.png": "82edae47078f9d86ec88b77619538ddc5d68e562231a5bc1697f07b9fc6524f4",
+    "biome-4-crystal_cavern-lit-aux.png": "c2537b610848c094983a338532d697249cd7fdbb2be433d7ef230d94e501df26",
+    "biomes-all-5-sheet.png": "024da2f536c1fd477ed8edd5238161d67d065174f8ad8f1efeb9b7bb7ea75796",
+    "cave-torch-bfs-baseline.png": "2706808c2f80f9c4d3466007d8d1c8a99fe1c919d8f34d09b973d04a20ad1512",
+    "cave-torch-bfs-lit.png": "61457b8af88594101c462065bc3ebb4a7c559df94d51e1a06db2363261141cd9"
   },
   "pairedControls": {
     "emptyDayRoi": {
@@ -427,20 +427,20 @@
       },
       "dayDeltaVsEmpty": {
         "total": 43050,
-        "changedPx": 35505,
-        "brighterPx": 1862,
-        "meanAbsDelta": 161.72,
-        "maxLumaDelta": 109.8
+        "changedPx": 35509,
+        "brighterPx": 1699,
+        "meanAbsDelta": 163,
+        "maxLumaDelta": 105.34
       },
       "dayRoi": {
-        "nonSkyPx": 9966,
-        "nonBlackPx": 9966,
-        "distinctQuantizedColors": 24,
+        "nonSkyPx": 9582,
+        "nonBlackPx": 9582,
+        "distinctQuantizedColors": 23,
         "magentaPx": 0
       },
       "supportRoi": {
-        "nonSkyRatio": 0.9708,
-        "skyRatio": 0.0292,
+        "nonSkyRatio": 0.9529,
+        "skyRatio": 0.0471,
         "greenRatio": 0.8547
       },
       "aboveGrassRatio": null,
@@ -640,29 +640,29 @@
       "dayDeltaVsEmpty": {
         "total": 43050,
         "changedPx": 36057,
-        "brighterPx": 17822,
-        "meanAbsDelta": 265.91,
-        "maxLumaDelta": 218.51
+        "brighterPx": 17867,
+        "meanAbsDelta": 266.13,
+        "maxLumaDelta": 219.71
       },
       "dayRoi": {
         "nonSkyPx": 38850,
         "nonBlackPx": 38850,
-        "distinctQuantizedColors": 46,
+        "distinctQuantizedColors": 45,
         "magentaPx": 0
       },
       "supportRoi": null,
       "aboveGrassRatio": null,
       "nightMetrics": {
-        "p95Luma": 242.6,
-        "p98Luma": 250.56,
+        "p95Luma": 244.25,
+        "p98Luma": 252.09,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 137.02,
-        "meanLuma": 138.61,
+        "p98DeltaVsUnlit": 138.55,
+        "meanLuma": 139.56,
         "glowingPx": 30648,
-        "brighterPxVsUnlitStone": 22348,
-        "brighterPxVsUnlitAir": 24130,
-        "maxLumaDeltaVsUnlitStone": 189.33,
-        "distinctQuantizedColors": 58
+        "brighterPxVsUnlitStone": 22590,
+        "brighterPxVsUnlitAir": 24221,
+        "maxLumaDeltaVsUnlitStone": 190.98,
+        "distinctQuantizedColors": 59
       },
       "mainGlError": 0
     },
@@ -691,28 +691,28 @@
       "dayDeltaVsEmpty": {
         "total": 43050,
         "changedPx": 36057,
-        "brighterPx": 23233,
-        "meanAbsDelta": 223.83,
-        "maxLumaDelta": 206.55
+        "brighterPx": 23173,
+        "meanAbsDelta": 223.53,
+        "maxLumaDelta": 206.25
       },
       "dayRoi": {
-        "nonSkyPx": 26149,
-        "nonBlackPx": 26149,
-        "distinctQuantizedColors": 41,
+        "nonSkyPx": 25710,
+        "nonBlackPx": 25710,
+        "distinctQuantizedColors": 43,
         "magentaPx": 0
       },
       "supportRoi": null,
       "aboveGrassRatio": null,
       "nightMetrics": {
-        "p95Luma": 245.13,
-        "p98Luma": 245.13,
+        "p95Luma": 243.64,
+        "p98Luma": 243.94,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 131.59,
-        "meanLuma": 169.21,
+        "p98DeltaVsUnlit": 130.4,
+        "meanLuma": 168.42,
         "glowingPx": 38122,
         "brighterPxVsUnlitStone": 35314,
-        "brighterPxVsUnlitAir": 35314,
-        "maxLumaDeltaVsUnlitStone": 189.84,
+        "brighterPxVsUnlitAir": 35311,
+        "maxLumaDeltaVsUnlitStone": 188.64,
         "distinctQuantizedColors": 40
       },
       "mainGlError": 0
@@ -942,29 +942,29 @@
       "dayDeltaVsEmpty": {
         "total": 43050,
         "changedPx": 36001,
-        "brighterPx": 4693,
-        "meanAbsDelta": 146.76,
-        "maxLumaDelta": 138.99
+        "brighterPx": 4547,
+        "meanAbsDelta": 146.89,
+        "maxLumaDelta": 137.51
       },
       "dayRoi": {
-        "nonSkyPx": 35843,
-        "nonBlackPx": 35843,
+        "nonSkyPx": 36145,
+        "nonBlackPx": 36145,
         "distinctQuantizedColors": 38,
         "magentaPx": 0
       },
       "supportRoi": null,
       "aboveGrassRatio": null,
       "nightMetrics": {
-        "p95Luma": 154.56,
-        "p98Luma": 175.04,
+        "p95Luma": 155.26,
+        "p98Luma": 175.93,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 61.5,
-        "meanLuma": 107.41,
+        "p98DeltaVsUnlit": 62.39,
+        "meanLuma": 107.88,
         "glowingPx": 38122,
-        "brighterPxVsUnlitStone": 29618,
-        "brighterPxVsUnlitAir": 25929,
+        "brighterPxVsUnlitStone": 29620,
+        "brighterPxVsUnlitAir": 26183,
         "maxLumaDeltaVsUnlitStone": 166.46,
-        "distinctQuantizedColors": 32
+        "distinctQuantizedColors": 31
       },
       "mainGlError": 0
     },
@@ -1072,14 +1072,14 @@
       },
       "dayDeltaVsEmpty": {
         "total": 43050,
-        "changedPx": 37147,
+        "changedPx": 35944,
         "brighterPx": 1955,
-        "meanAbsDelta": 162.27,
+        "meanAbsDelta": 158.91,
         "maxLumaDelta": 141.54
       },
       "dayRoi": {
-        "nonSkyPx": 34304,
-        "nonBlackPx": 34304,
+        "nonSkyPx": 34372,
+        "nonBlackPx": 34372,
         "distinctQuantizedColors": 47,
         "magentaPx": 0
       },
@@ -1113,14 +1113,14 @@
       "dayDeltaVsEmpty": {
         "total": 43050,
         "changedPx": 3546,
-        "brighterPx": 1116,
-        "meanAbsDelta": 19.88,
-        "maxLumaDelta": 156.09
+        "brighterPx": 1057,
+        "meanAbsDelta": 19.77,
+        "maxLumaDelta": 155.4
       },
       "dayRoi": {
         "nonSkyPx": 28082,
         "nonBlackPx": 28082,
-        "distinctQuantizedColors": 50,
+        "distinctQuantizedColors": 49,
         "magentaPx": 0
       },
       "supportRoi": {
@@ -1130,16 +1130,16 @@
       },
       "aboveGrassRatio": 0,
       "nightMetrics": {
-        "p95Luma": 123.9,
-        "p98Luma": 174.09,
+        "p95Luma": 123.48,
+        "p98Luma": 173.5,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 60.55,
-        "meanLuma": 77.62,
+        "p98DeltaVsUnlit": 59.96,
+        "meanLuma": 77.6,
         "glowingPx": 27090,
-        "brighterPxVsUnlitStone": 14391,
-        "brighterPxVsUnlitAir": 1906,
-        "maxLumaDeltaVsUnlitStone": 180.44,
-        "distinctQuantizedColors": 47
+        "brighterPxVsUnlitStone": 14348,
+        "brighterPxVsUnlitAir": 1913,
+        "maxLumaDeltaVsUnlitStone": 180.32,
+        "distinctQuantizedColors": 48
       },
       "mainGlError": 0
     },
@@ -1416,29 +1416,29 @@
       "dayDeltaVsEmpty": {
         "total": 43050,
         "changedPx": 36001,
-        "brighterPx": 5743,
-        "meanAbsDelta": 166.86,
-        "maxLumaDelta": 186.7
+        "brighterPx": 6479,
+        "meanAbsDelta": 167.24,
+        "maxLumaDelta": 190.99
       },
       "dayRoi": {
-        "nonSkyPx": 38816,
-        "nonBlackPx": 38816,
-        "distinctQuantizedColors": 44,
+        "nonSkyPx": 38820,
+        "nonBlackPx": 38820,
+        "distinctQuantizedColors": 48,
         "magentaPx": 0
       },
       "supportRoi": null,
       "aboveGrassRatio": null,
       "nightMetrics": {
-        "p95Luma": 197.8,
-        "p98Luma": 222.86,
+        "p95Luma": 194.7,
+        "p98Luma": 217.99,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 109.32,
-        "meanLuma": 112.72,
+        "p98DeltaVsUnlit": 104.45,
+        "meanLuma": 110.58,
         "glowingPx": 38118,
-        "brighterPxVsUnlitStone": 27105,
-        "brighterPxVsUnlitAir": 28877,
-        "maxLumaDeltaVsUnlitStone": 167.15,
-        "distinctQuantizedColors": 39
+        "brighterPxVsUnlitStone": 26738,
+        "brighterPxVsUnlitAir": 28568,
+        "maxLumaDeltaVsUnlitStone": 162.28,
+        "distinctQuantizedColors": 38
       },
       "mainGlError": 0
     },
@@ -1466,15 +1466,15 @@
       },
       "dayDeltaVsEmpty": {
         "total": 43050,
-        "changedPx": 3914,
-        "brighterPx": 2153,
-        "meanAbsDelta": 24.69,
-        "maxLumaDelta": 203.56
+        "changedPx": 3981,
+        "brighterPx": 2052,
+        "meanAbsDelta": 24.44,
+        "maxLumaDelta": 200.57
       },
       "dayRoi": {
-        "nonSkyPx": 27807,
-        "nonBlackPx": 27807,
-        "distinctQuantizedColors": 44,
+        "nonSkyPx": 27814,
+        "nonBlackPx": 27814,
+        "distinctQuantizedColors": 41,
         "magentaPx": 0
       },
       "supportRoi": {
@@ -1484,16 +1484,16 @@
       },
       "aboveGrassRatio": 0,
       "nightMetrics": {
-        "p95Luma": 123.4,
-        "p98Luma": 229.58,
+        "p95Luma": 123.96,
+        "p98Luma": 230.48,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 116.04,
-        "meanLuma": 77.74,
-        "glowingPx": 26826,
-        "brighterPxVsUnlitStone": 13254,
-        "brighterPxVsUnlitAir": 2411,
-        "maxLumaDeltaVsUnlitStone": 186.94,
-        "distinctQuantizedColors": 43
+        "p98DeltaVsUnlit": 116.94,
+        "meanLuma": 77.99,
+        "glowingPx": 26820,
+        "brighterPxVsUnlitStone": 13366,
+        "brighterPxVsUnlitAir": 2419,
+        "maxLumaDeltaVsUnlitStone": 187.54,
+        "distinctQuantizedColors": 44
       },
       "mainGlError": 0
     },
@@ -1521,15 +1521,15 @@
       },
       "dayDeltaVsEmpty": {
         "total": 43050,
-        "changedPx": 3629,
-        "brighterPx": 2052,
-        "meanAbsDelta": 21.5,
-        "maxLumaDelta": 117.08
+        "changedPx": 3624,
+        "brighterPx": 2330,
+        "meanAbsDelta": 22.01,
+        "maxLumaDelta": 122.35
       },
       "dayRoi": {
-        "nonSkyPx": 26562,
-        "nonBlackPx": 26562,
-        "distinctQuantizedColors": 36,
+        "nonSkyPx": 26594,
+        "nonBlackPx": 26594,
+        "distinctQuantizedColors": 35,
         "magentaPx": 0
       },
       "supportRoi": {
@@ -1539,16 +1539,16 @@
       },
       "aboveGrassRatio": 0,
       "nightMetrics": {
-        "p95Luma": 121.39,
-        "p98Luma": 124.58,
+        "p95Luma": 123.62,
+        "p98Luma": 126.87,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 11.04,
-        "meanLuma": 73.84,
+        "p98DeltaVsUnlit": 13.33,
+        "meanLuma": 73.94,
         "glowingPx": 26682,
-        "brighterPxVsUnlitStone": 12572,
-        "brighterPxVsUnlitAir": 2385,
-        "maxLumaDeltaVsUnlitStone": 105.89,
-        "distinctQuantizedColors": 35
+        "brighterPxVsUnlitStone": 12646,
+        "brighterPxVsUnlitAir": 2412,
+        "maxLumaDeltaVsUnlitStone": 110.55,
+        "distinctQuantizedColors": 33
       },
       "mainGlError": 0
     },
@@ -1577,9 +1577,9 @@
       "dayDeltaVsEmpty": {
         "total": 43050,
         "changedPx": 36057,
-        "brighterPx": 26663,
-        "meanAbsDelta": 162.23,
-        "maxLumaDelta": 177.17
+        "brighterPx": 26682,
+        "meanAbsDelta": 161.97,
+        "maxLumaDelta": 176.17
       },
       "dayRoi": {
         "nonSkyPx": 38849,
@@ -1590,16 +1590,16 @@
       "supportRoi": null,
       "aboveGrassRatio": null,
       "nightMetrics": {
-        "p95Luma": 206.59,
-        "p98Luma": 209.84,
+        "p95Luma": 200.4,
+        "p98Luma": 203.95,
         "unlitBaselineP98": 113.54,
-        "p98DeltaVsUnlit": 96.3,
-        "meanLuma": 160.38,
+        "p98DeltaVsUnlit": 90.41,
+        "meanLuma": 155.57,
         "glowingPx": 38122,
         "brighterPxVsUnlitStone": 35258,
         "brighterPxVsUnlitAir": 35257,
-        "maxLumaDeltaVsUnlitStone": 146.14,
-        "distinctQuantizedColors": 19
+        "maxLumaDeltaVsUnlitStone": 139.95,
+        "distinctQuantizedColors": 18
       },
       "mainGlError": 0
     }
@@ -1641,17 +1641,17 @@
       },
       "signaturePixelMetrics": {
         "total": 48728,
-        "signaturePx": 15238,
+        "signaturePx": 15386,
         "luminousPx": 0,
-        "signatureRatio": 0.3127
+        "signatureRatio": 0.3158
       },
-      "lowerHorizonSkyRatio": 0.0582,
+      "lowerHorizonSkyRatio": 0.0591,
       "centerRoi": {
-        "distinctQuantizedColors": 316,
-        "nonBlackRatio": 0.6168,
+        "distinctQuantizedColors": 319,
+        "nonBlackRatio": 0.6161,
         "magentaPx": 0,
-        "meanLuma": 159.25,
-        "p95Luma": 235.87
+        "meanLuma": 159.11,
+        "p95Luma": 235.84
       },
       "mainGlError": 0,
       "artifact": "biome-0-moonmeadow.png",
@@ -1694,16 +1694,16 @@
       },
       "signaturePixelMetrics": {
         "total": 48728,
-        "signaturePx": 17448,
+        "signaturePx": 17449,
         "luminousPx": 0,
         "signatureRatio": 0.3581
       },
-      "lowerHorizonSkyRatio": 0.1713,
+      "lowerHorizonSkyRatio": 0.1716,
       "centerRoi": {
         "distinctQuantizedColors": 267,
         "nonBlackRatio": 0.3456,
         "magentaPx": 0,
-        "meanLuma": 179.35,
+        "meanLuma": 179.34,
         "p95Luma": 229.3
       },
       "mainGlError": 0,
@@ -1747,17 +1747,17 @@
       },
       "signaturePixelMetrics": {
         "total": 48728,
-        "signaturePx": 30269,
+        "signaturePx": 30245,
         "luminousPx": 0,
-        "signatureRatio": 0.6212
+        "signatureRatio": 0.6207
       },
       "lowerHorizonSkyRatio": 0,
       "centerRoi": {
-        "distinctQuantizedColors": 256,
-        "nonBlackRatio": 0.8294,
+        "distinctQuantizedColors": 255,
+        "nonBlackRatio": 0.8297,
         "magentaPx": 0,
-        "meanLuma": 134.59,
-        "p95Luma": 233.18
+        "meanLuma": 134.75,
+        "p95Luma": 235.36
       },
       "mainGlError": 0,
       "artifact": "biome-2-starlight_canyon.png",
@@ -1800,17 +1800,17 @@
       },
       "signaturePixelMetrics": {
         "total": 48728,
-        "signaturePx": 962,
-        "luminousPx": 962,
-        "signatureRatio": 0.0197
+        "signaturePx": 745,
+        "luminousPx": 745,
+        "signatureRatio": 0.0153
       },
       "lowerHorizonSkyRatio": 0,
       "centerRoi": {
-        "distinctQuantizedColors": 34,
+        "distinctQuantizedColors": 33,
         "nonBlackRatio": 1,
         "magentaPx": 0,
-        "meanLuma": 26.12,
-        "p95Luma": 39.47
+        "meanLuma": 26.19,
+        "p95Luma": 38.87
       },
       "mainGlError": 0,
       "artifact": "biome-3-lunar_grotto.png",
@@ -1818,22 +1818,22 @@
       "auxLitMetrics": {
         "baseline": {
           "samples": 49000,
-          "meanR": 14.87,
-          "meanG": 29.34,
-          "meanB": 39.05,
-          "meanLuma": 26.12,
-          "warmthRB": -24.18
+          "meanR": 14.92,
+          "meanG": 29.41,
+          "meanB": 39.15,
+          "meanLuma": 26.19,
+          "warmthRB": -24.23
         },
         "lit": {
           "samples": 49000,
-          "meanR": 26.21,
-          "meanG": 69.92,
-          "meanB": 76.52,
-          "meanLuma": 57.61,
-          "warmthRB": -50.31
+          "meanR": 25.75,
+          "meanG": 68.92,
+          "meanB": 75.37,
+          "meanLuma": 56.75,
+          "warmthRB": -49.63
         },
-        "lumaGain": 31.49,
-        "warmthRBShift": -26.13
+        "lumaGain": 30.56,
+        "warmthRBShift": -25.4
       }
     },
     {
@@ -1872,17 +1872,17 @@
       },
       "signaturePixelMetrics": {
         "total": 48728,
-        "signaturePx": 40609,
-        "luminousPx": 40609,
-        "signatureRatio": 0.8334
+        "signaturePx": 40711,
+        "luminousPx": 40711,
+        "signatureRatio": 0.8355
       },
       "lowerHorizonSkyRatio": 0,
       "centerRoi": {
-        "distinctQuantizedColors": 67,
+        "distinctQuantizedColors": 70,
         "nonBlackRatio": 0.9218,
         "magentaPx": 0,
-        "meanLuma": 101,
-        "p95Luma": 207.16
+        "meanLuma": 101.02,
+        "p95Luma": 206.86
       },
       "mainGlError": 0,
       "artifact": "biome-4-crystal_cavern.png",
@@ -1890,22 +1890,22 @@
       "auxLitMetrics": {
         "baseline": {
           "samples": 49000,
-          "meanR": 74.26,
-          "meanG": 112.64,
-          "meanB": 111.2,
-          "meanLuma": 101,
-          "warmthRB": -36.94
+          "meanR": 74.19,
+          "meanG": 112.68,
+          "meanB": 111.32,
+          "meanLuma": 101.02,
+          "warmthRB": -37.13
         },
         "lit": {
           "samples": 49000,
-          "meanR": 75.13,
-          "meanG": 114.62,
-          "meanB": 113.49,
-          "meanLuma": 102.68,
-          "warmthRB": -38.36
+          "meanR": 74.4,
+          "meanG": 114.12,
+          "meanB": 113.18,
+          "meanLuma": 102.14,
+          "warmthRB": -38.78
         },
-        "lumaGain": 1.68,
-        "warmthRBShift": -1.42
+        "lumaGain": 1.12,
+        "warmthRBShift": -1.65
       }
     }
   ]
