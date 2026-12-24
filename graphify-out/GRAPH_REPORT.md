@@ -12,7 +12,7 @@ Graphify reported partial syntax in 11 files and no symbols in 33 files. Seven c
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d742cbd9`
+- Built from commit: `3d6897bd`
 - Compare the build commit with the last change under `libs/`, `proofs/`, `spec/`, `ffi/` or `bindings/`.
 - A generic Graphify update alone omits the MoonBit and formal source pass.
 
