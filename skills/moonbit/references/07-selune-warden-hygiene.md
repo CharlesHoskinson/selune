@@ -30,7 +30,7 @@ Run `./bin/selune warden gate` (blocks `CRITICAL` and `HIGH`) or `./bin/selune w
 ## 2. Unified Pre-Commit Hygiene Sequence
 
 ```bash
-# 1. Refresh interfaces (use moon info --frozen inside a module for absent .mbti or guaranteed frozen runs)
+# 1. Refresh interfaces (use moon info --frozen inside a module for missing interfaces)
 ./bin/selune mbti-refresh --dry-run --libs-only
 ./bin/selune mbti-refresh --libs-only
 

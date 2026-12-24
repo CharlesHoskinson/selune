@@ -47,7 +47,7 @@ Follow this escalation ladder from smallest output to largest. Stop as soon as t
 
 ```bash
 # Compact check during edits (limits displayed diagnostics while preserving exit status)
-moon check --frozen --deny-warn --diagnostic-limit 1
+moon check --frozen --deny-warn --no-mbti --diagnostic-limit 1
 
 # Explain compiler error codes directly from the toolchain (supported for E codes; W codes exit 255)
 moon explain --diagnostic E4015

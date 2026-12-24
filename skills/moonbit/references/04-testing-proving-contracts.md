@@ -71,19 +71,19 @@ The `moon prove` subcommand lowers annotated MoonBit packages through `moonc-pro
 
 ### 4.2 Verified Contract Syntax (`.mbt` and `.mbtp`)
 
-Attach inline proof clauses with `where { proof_require: ..., proof_ensure: ... }` on functions in a `proof_enabled = true` package:
+Put the next two blocks in the same package with `proof_enabled = true` in its `moon.pkg`. The function in `bounds.mbt` uses the predicate from `bounds.mbtp`.
 
 ```moonbit
 ///|
 pub fn bounded_increment(cur : Int32, cap : Int32) -> Int32 where {
-  proof_require: 0 <= cur && cur <= cap,
+  proof_require: valid_bounds(cur, cap),
   proof_ensure: res => cur <= res && res <= cap,
 } {
   if cur < cap { cur + 1 } else { cap }
 }
 ```
 
-For reusable contract predicates, place a `.mbtp` file in the same package (for example `bounds.mbtp`) and call it from `proof_require`:
+Define the predicate in `bounds.mbtp`. Leaving it unused fails `--deny-warn` with W0001.
 
 ```moonbit
 predicate valid_bounds(cur : Int32, cap : Int32) {

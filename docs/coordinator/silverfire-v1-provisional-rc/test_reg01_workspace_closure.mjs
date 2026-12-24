@@ -192,7 +192,9 @@ const RUN = {
     c.accept(c.fx, "warden");
   },
   untracked_vendor(c) {
-    c.change([[VENDOR]], "untracked", () => { for (const t of TOOLS) c.refuse(t, MISSING, "missing=moonbitlang/x@0.5.9", VENDOR); });
+    const ids = oracle(c.repo, "toolchain").modules.filter((id) => id.startsWith("moonbitlang/x@"));
+    need(ids.length === 1, "expected one vendored moonbitlang/x in the toolchain closure");
+    c.change([[VENDOR]], "untracked", () => { for (const t of TOOLS) c.refuse(t, MISSING, "missing=" + ids[0], VENDOR); });
     c.accept(c.fx, "toolchain");
   },
   staged_only_index(c) {

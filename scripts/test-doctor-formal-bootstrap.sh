@@ -289,6 +289,14 @@ printf 'pub let pinned_toolchain_digest : String = "tc:sha256:%s"\n' "$(sha256su
 J="$(doctor_json clangok "${GOOD[@]}" --)"
 check "clang ok when stub version and sha match lock" ok "$(st "$J" clang)"
 check "a version-only compiler cannot satisfy the libc link probe" missing "$(jq -r '.tiers.tier1.checks[] | select(.name=="c-compiler") | .status' <<<"$J")"
+# F1c: use the same matching Clang and lock for the JSON and text views.
+# Tier 2 checks pass, but Tier 0 has no MoonBit in this fixture.
+check "tier2 own checks pass" 0 "$(jq -r '.tiers.tier2.missing_required' <<<"$J")"
+check "tier2 state BLOCKED (Tier 1)" "BLOCKED (Tier 1)" "$(jq -r '.tiers.tier2.state // "absent"' <<<"$J")"
+check "tier2 ready stays cumulative" false "$(jq -r '.tiers.tier2.ready' <<<"$J")"
+H="$(PATH="$T/stub/clangok:$T/stub/z3ok:$T/stub/cvc5ok:$T/stub/quint:$T/stub/lean:$T/stub/cbmcok:$T/stub/bitwuzlaok:$BASE_PATH" XDG_RUNTIME_DIR="$T/xdg" bash "$FIX/scripts/doctor.sh" || true)"
+check "summary uses header words" 1 "$(grep -c 'Tier 2=BLOCKED (Tier 1)' <<<"$H" || true)"
+check "header shows BLOCKED (Tier 1)" 1 "$(grep -c 'DrWatt) — BLOCKED (Tier 1)' <<<"$H" || true)"
 awk 'BEGIN{in_clang=0} /^\[clang\]/{in_clang=1} /^\[/{if($0!="[clang]") in_clang=0} in_clang && /^binary_sha256_linux_x86_64 =/{sub(/"[^"]*"/, "\"0000000000000000000000000000000000000000000000000000000000000000\"")} {print}' "$FIX/toolchain.lock" >"$T/lock.clangsha" && mv "$T/lock.clangsha" "$FIX/toolchain.lock"
 J="$(doctor_json clangok "${GOOD[@]}" --)"
 check "clang fail when lock binary sha differs from binary" fail "$(st "$J" clang)"
@@ -316,13 +324,6 @@ cp "$T/lock.bak" "$FIX/toolchain.lock"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "toolchain-digest ok after lock restore" ok "$(st "$J" toolchain-digest)"
 
-# F1c: Tier 2 checks pass but Tier 0 (no moon in the fixture) does not.
-check "tier2 own checks pass" 0 "$(jq -r '.tiers.tier2.missing_required' <<<"$J")"
-check "tier2 state BLOCKED (Tier 1)" "BLOCKED (Tier 1)" "$(jq -r '.tiers.tier2.state // "absent"' <<<"$J")"
-check "tier2 ready stays cumulative" false "$(jq -r '.tiers.tier2.ready' <<<"$J")"
-H="$(PATH="$T/stub/z3ok:$T/stub/cvc5ok:$T/stub/quint:$T/stub/lean:$T/stub/cbmcok:$T/stub/bitwuzlaok:$BASE_PATH" XDG_RUNTIME_DIR="$T/xdg" bash "$FIX/scripts/doctor.sh" || true)"
-check "summary uses header words" 1 "$(grep -c 'Tier 2=BLOCKED (Tier 1)' <<<"$H" || true)"
-check "header shows BLOCKED (Tier 1)" 1 "$(grep -c 'DrWatt) — BLOCKED (Tier 1)' <<<"$H" || true)"
 rm -rf "${FIX:?}/spec/.lake"
 J="$(doctor_json "${GOOD[@]}" --)"
 check "tier2 state NEEDS SETUP when its own check fails" "NEEDS SETUP" "$(jq -r '.tiers.tier2.state // "absent"' <<<"$J")"

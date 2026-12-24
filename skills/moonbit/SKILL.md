@@ -37,10 +37,10 @@ Query the compiler and generated `.mbti` interfaces before opening `.mbt` implem
 ## 2. Manifest, Workspace, and Core Runtime Guardrails
 
 1. **DSL manifests only:** Use `moon.mod`, `moon.pkg`, and per-consumer `moon.work` (`members = [".", "../dep"]`). Avoid a shared repo-root `moon.work` so parallel worktree cells do not contend on one `_build/` lock.
-2. **Hermetic builds:** Pass `--frozen --deny-warn` whenever `.mooncakes/` is populated. Run `moon ide gen-symbols` only on single-module roots (it rejects `moon.work` directories).
+2. **Offline builds.** In Selûne, run `moon check --frozen --deny-warn --no-mbti` from the module directory. The workspace resolves vendored dependencies without a registry. For other projects, install dependencies before using `--frozen`.
 3. **Strings and canonical ordering:** The built-in `String` type is UTF-16 internally, so encode with `@utf8.encode(s)` before hashing or UTF-8 wire output. Default `String::compare` is shortlex (length-first), so compare using the protocol's specified encoding (UTF-16 code units or UTF-8 bytes).
 4. **Native non-atomic RC (`moonbit.h`):** Reference counting on `native` and `wasm` is strictly single-threaded and non-atomic. Never share MoonBit heap objects across C `pthreads` and never call raw `fork()` without `exec`; use `posix_spawn` + `exec` worker processes over pipes for native parallelism.
-5. **Measured performance and isolation claims:** Reusing flat `FixedArray` workspaces behind plain abstract `struct` wrappers (omitting `pub` and field `priv`, avoiding `W0102`) can reduce allocations, and unrolling fixed-round branches can eliminate a specific jump-table lowering; verify with allocation measurements and linked-artifact inspection before claiming zero allocations or constant time. Linear-memory Wasm (`supported_targets = "wasm"`) requires a host-side memory access policy, verified limits and secret boundaries, and wipe coverage on every exit path.
+5. **Opaque types and performance.** Declare an opaque record as `struct` with no visibility modifiers. A `pub struct` with only `priv` fields triggers W0102. Measure allocations and inspect the compiled code before claiming a performance gain.
 6. **Semantic edit boundary (Selûne):** Keep provenance classes separate, send exact symbols and interface/body digests in the proposal read set, bind validation to that candidate's closure, revalidate if the read set drifts before landing, and treat adapter and wiki output as advisory.
 
 ---
@@ -51,9 +51,10 @@ Run narrow checks during edits, then close with the full release gates:
 
 ```bash
 # 1. Fast typecheck (bounded diagnostic display without masking exit code) and targeted tests
-moon check --frozen --deny-warn --diagnostic-limit 1
+moon check --frozen --deny-warn --no-mbti --diagnostic-limit 1
 moon test --frozen --deny-warn path/to/file_test.mbt -i 0
 moon test --frozen --deny-warn path/to/file_test.mbt -f 'test name glob'
+# Use all targets only for portable packages. Select native for C bindings.
 moon test --frozen --deny-warn --target all
 
 # 2. Dual-prelude formal proof subpackages (pass directory path, not --package)
@@ -61,11 +62,12 @@ moon prove --frozen --deny-warn --jobs 4 --target-dir _build/prove-math <pkg_dir
 MOON_PROVE_PRELUDE_OVERRIDE="${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int" \
   moon prove --frozen --deny-warn --jobs 4 --target-dir _build/prove-machine <pkg_dir>
 
-# 3. Refresh .mbti interfaces (use moon info --frozen for absent interfaces or guaranteed frozen runs)
+# 3. From the Selûne root, refresh existing interfaces. Use moon info --frozen for missing files.
 ./bin/selune mbti-refresh --dry-run
 ./bin/selune mbti-refresh
 
 # 4. Unified Selûne hygiene, Warden gate, and strict Halmos lint on skill prose
+./bin/selune halmos-lint --strict skills/moonbit/SKILL.md skills/moonbit/references/*.md
 ./bin/selune hygiene
 ./bin/selune warden gate --strict
 ```

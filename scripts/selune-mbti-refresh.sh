@@ -272,13 +272,9 @@ flush_module_batch() {
 
   local mod_disp
   mod_disp="$(rel_display "$mod_root")"
-  local frozen_flag=()
-  if [ -d "$mod_root/.mooncakes" ] && [ -f "$mod_root/moon.lock" ]; then
-    frozen_flag=(--frozen)
-  fi
 
   if [ "$DRY_RUN" -eq 1 ]; then
-    info "[DRY-RUN] (cd ${mod_disp} && moon info ${frozen_flag[*]:+${frozen_flag[*]} }${pkgs[*]})"
+    info "[DRY-RUN] (cd ${mod_disp} && moon info --frozen ${pkgs[*]})"
     return 0
   fi
 
@@ -286,7 +282,7 @@ flush_module_batch() {
   local rc=0
   (
     cd "$mod_root" || exit 1
-    run_scoped moon info "${frozen_flag[@]}" "${pkgs[@]}"
+    run_scoped moon info --frozen "${pkgs[@]}"
   ) || rc=$?
 
   if [ "$rc" -eq 0 ]; then

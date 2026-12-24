@@ -20,23 +20,24 @@
       "status": "active",
       "path": "skills/bootstrap/SKILL.md",
       "dir": "skills/bootstrap",
-      "summary": "Use when starting work from a fresh session and a ready multi-cell environment is needed. Asks only for the cell count and the task or repository, then runs preflight, loads the coordinator and warden skills, arms the Warden, plans Dreamscape, prepares the target, creates cells, builds the environment, and prints a ready report with teardown.",
-      "lines": 199,
-      "bytes": 18306,
-      "sha256": "99fb81822b5d4b92854ed3b417a403bc41b4c203e1298e2841701ecace468c95",
+      "summary": "Set up a ready Selune multi-cell work environment in one call. Loads tokenoptimizer, moonbit, coordinator, and warden, checks RC3 dependencies, verifies the 16 GiB Dreamscape ramdisk and SQLite DBs, and provisions 10 cells.",
+      "lines": 73,
+      "bytes": 6834,
+      "sha256": "e53f4ed6b65390d90e3792ef509a20ca8797b3e08ca0186fac16f69e8de92d95",
       "references": [
         "skills/bootstrap/references/checks-and-gaps.md",
-        "skills/bootstrap/references/ready-report.md"
+        "skills/bootstrap/references/databases.md",
+        "skills/bootstrap/references/ready-report.md",
+        "skills/bootstrap/references/trust-boundaries.md"
       ],
-      "supporting_file_count": 0,
+      "supporting_file_count": 6,
       "deterministic_checks": [
-        "./bin/selune doctor --strict-tier 1",
-        "./bin/selune warden tick --json",
-        "./bin/selune dreamscape setup --size-gib 16 --mount /mnt/ai-scratch --json",
+        "./bin/selune doctor --strict-tier 1 --json",
+        "./bin/selune warden tick --root <target> --scope <all|project> --json --append",
+        "./bin/selune dreamscape setup --size-gib 16 --mount /mnt/ai-scratch --dry-run --json",
         "./bin/selune dreamscape status --mount /mnt/ai-scratch --json",
         "./bin/selune cells --root <root> create-batch --base <ref> --prefix bootstrap- --count <n>",
-        "./bin/selune cells --root <root> list",
-        "./bin/selune setup-vendor --verify-only",
+        "./bin/selune cells --root <root> metrics",
         "./bin/selune halmos-lint --strict skills/bootstrap/SKILL.md skills/bootstrap/references/*.md"
       ],
       "plugin_registered_in": [
@@ -49,7 +50,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Fresh-session bootstrap workflow: two questions, preflight, coordinator and warden load, Tick-0 baseline, Dreamscape plan, target preparation, cells, first build, ready report, and teardown. Strict Halmos PASS on SKILL.md and both references. Dry-run with 2 cells against examples/hello-selune recorded in the lane report; no script, because every step is an existing command."
+        "notes": "Canonical RC3 multi-cell bootstrap skill synced byte-identically with workflowskills/skills/bootstrap/: loads tokenoptimizer, moonbit, coordinator, and warden; checks RC3 dependencies and Odin /mnt/d + RAM scratch; verifies 16 GiB Dreamscape ramdisk and all 3 SQLite families (with v0.3 cutover guard and observe-only DBOS); holds provisioning unless Warden Tick 0 passed; keeps dispatch=hold until manual lead dispatch; uses private probe scratch for plan/status; includes journaled safe teardown that refuses dirty or unlanded cells. Strict Halmos PASS (5/5, 0 errors, 0 warnings); 0 Python files."
       }
     },
     {
@@ -61,8 +62,8 @@
       "dir": "skills/coordinator",
       "summary": "Use for a spec-driven multi-cell build or an audit of its coordinator. Build a typed plan, verify ownership and dependencies, start the Warden before dispatch, and close each wave with checked receipts.",
       "lines": 91,
-      "bytes": 8322,
-      "sha256": "f30305ec72ff31d0b6b239f58da0bf265f5e45b617ee71a7db8d1765ea4af000",
+      "bytes": 8336,
+      "sha256": "2221dee240fb74e3e00d18c191b0b03cb1df58b4b817ea374f818d4df29eb8f1",
       "references": [
         "skills/coordinator/references/checklist.md"
       ],
@@ -108,8 +109,8 @@
       "dir": "skills/crypto-assurance",
       "summary": "Use when designing, implementing, verifying, or auditing any cryptographic algorithm, signature scheme, curve arithmetic, hash or MAC primitive, custody engine, multicore batch verifier, or ledger protocol (ECDSA, Schnorr, Ed25519, BLS12-381, ZK/SNARKs, Cardano eras, Midnight). Enforces the 36-gate Cryptographic Hard-Gate Checklist (CAG-01 to CAG-36), the 3-layer Implementation-Verification Framework Ladder (MARS 1.0, Quint, Lean 4 kernel proofs plus native bv_decide negative controls, moon prove, LLVM-IR CT, CBMC+Bitwuzla, BINSEC/Rel, CryptoLine, SAW, Wycheproof, dudect, ASan/UBSan, MADV_DONTFORK, nm), the non-upgradable L0-L3 evidence lattice, adversary interface threat model, and pre-audit KG plus 3-family bounded-audit review.",
       "lines": 121,
-      "bytes": 21879,
-      "sha256": "184a4d9c21a2af621e1f2ff15f58452fe5e1292981dcbe5cdb63610940306f30",
+      "bytes": 21903,
+      "sha256": "a17aaf35b58bb88d40e8b0e2038ed2e62c95e755dd678ad680a7aac4fafa5255",
       "references": [
         "skills/crypto-assurance/references/hard-gates-summary.md",
         "skills/crypto-assurance/references/toolchain-recipes.md"
@@ -216,10 +217,10 @@
       "status": "active",
       "path": "skills/moonbit/SKILL.md",
       "dir": "skills/moonbit",
-      "summary": "Use when reading, writing, refactoring, testing, proving, or reviewing MoonBit 1.0 RC3 code (.mbt, .mbti, .mbtx, moon.mod, moon.pkg, moon.work) in Selûne or standalone MoonBit modules. Routes to compiler-first navigation, 1.0 RC1 syntax and manifests, testing and moon prove, runtime/FFI boundaries, and Selûne Warden gates.",
-      "lines": 89,
-      "bytes": 7992,
-      "sha256": "ce427b3bb986cc93aea1c6f8b68a83a108a82a4b42416d012cd10f3222a3879e",
+      "summary": "Use when reading, writing, refactoring, testing, proving, or reviewing MoonBit 1.0 RC3 code (.mbt, .mbti, .mbtx, moon.mod, moon.pkg, moon.work) in Selûne or standalone MoonBit modules. Routes to compiler-first navigation, 1.0 RC3 syntax and manifests, testing and moon prove, runtime/FFI boundaries, and Selûne Warden gates.",
+      "lines": 91,
+      "bytes": 8180,
+      "sha256": "0088dba2c8ff05e4d90697916fe20fa8ce202425a6040cb7534bfd75e5df6545",
       "references": [
         "skills/moonbit/references/01-language-types-errors-async.md",
         "skills/moonbit/references/02-manifests-workspaces-cli.md",
@@ -231,7 +232,7 @@
       ],
       "supporting_file_count": 0,
       "deterministic_checks": [
-        "moon check --frozen --deny-warn --diagnostic-limit 1",
+        "moon check --frozen --deny-warn --no-mbti --diagnostic-limit 1",
         "moon test --frozen --deny-warn --target all",
         "moon prove --frozen --deny-warn --jobs 4 --target-dir _build/prove-math <pkg_dir>",
         "./bin/selune mbti-refresh --dry-run --libs-only",
@@ -254,7 +255,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Canonical MoonBit 1.0 RC3 development skill with 7 topic reference sheets. Cross-audited against live moonc v1.0.0-rc1 and Why3 1.7.2; 8/8 strict Halmos PASS."
+        "notes": "MoonBit 1.0 RC3 compiler and workspace guide with seven reference sheets. Strict Halmos lint covered the guide and all seven references."
       }
     },
     {
@@ -338,8 +339,8 @@
       "dir": "skills/spec",
       "summary": "Use when you write, change, review or audit a Selûne requirement chain - EARS sentences in a DrWatt requirements.json, OpenSpec change folders (proposal, design, tasks, specs/<capability>/spec.md), MARS obligation ledgers (obligations.mars, spec/SELUNE.mars), and the Quint models, compiled IR, mutants and Lean 4 / Veil proofs that back MARS rows. Also use when mars check reports stale-source, when a digest, uid or anchor must change, when drwatt rejects a manifest, when you report what is proved, or before you mark a lint, check or proof task done.",
       "lines": 87,
-      "bytes": 13701,
-      "sha256": "8ba09a57c104fe0d8dae75ed64005a946b836de3288b3edea04c2f9733fc9137",
+      "bytes": 13726,
+      "sha256": "296fc63f844888d5f48f7a0cb660fc6eb5aded32848160ca3dcc58d955b58894",
       "references": [
         "skills/spec/references/ears-openspec.md",
         "skills/spec/references/external-practice.md",
@@ -381,8 +382,8 @@
       "dir": "skills/warden",
       "summary": "Use at the start of every multi-cell or long engineering session to launch Selune's built-in persistent Warden process watcher. Runs `./bin/selune warden init`, schedules 5-minute read-only audit ticks via `./bin/selune warden tick --json`, appends structured findings to `docs/warden/WARDEN-LOG.md`, escalates `CRITICAL` or `HIGH` defects immediately, enforces `./bin/selune warden gate` and `./bin/selune hygiene` before freeze, refreshes stale interfaces via `./bin/selune mbti-refresh`, and promotes recurring workflow improvements into `llm-wiki/SIM.md`.",
       "lines": 61,
-      "bytes": 6685,
-      "sha256": "d507cf16154348d055d2a9bff95b071390cbea057ff130e2da0d0813053a3481",
+      "bytes": 6932,
+      "sha256": "ea8076b82e3154ade8934b631364cbf2f4fb4c946ce5dfceb14611ec9d13819e",
       "references": [
         "skills/warden/references/check-catalog.md",
         "skills/warden/references/session-start-brief.md"
@@ -422,7 +423,7 @@
       "summary": "Canonical universal agentskills.io workflow skill for operating inside Selune or bootstrapped repositories across host CLIs. Covers ./bin/selune, the 21 stateless MCP 2026-07-28 tools, pure-MoonBit MARS 1.0, Warden/hygiene, mbti-refresh, llm-wiki + SIM, and Language/Library Adapters.",
       "lines": 116,
       "bytes": 8431,
-      "sha256": "1718fdcfe749d7a9a29670d865aa3a8b0ee9561ceed7220e94ac1b6e682ed21e",
+      "sha256": "8320f1ad4545157e6e588d9165cc259d7b29f536604b9bd4b568647eee3cab1a",
       "references": [],
       "supporting_file_count": 0,
       "deterministic_checks": [
@@ -460,7 +461,7 @@
       "summary": "Host-specific native plugin mirror of .agents/skills/selune/SKILL.md covering ./bin/selune, the 21 stateless MCP tools, MARS 1.0, moon ide, llm-wiki + SIM, adapters, Warden/hygiene, and held_out_tests immutability.",
       "lines": 57,
       "bytes": 3722,
-      "sha256": "6450e6b0240ea772a2e9bf2810ea6e50f3f952063ccd02c822e002484f8d5f29",
+      "sha256": "de1f75af9c89b6a1ab8c15f35d6812d84e80c443c14f487b8bd1631dbe946849",
       "references": [],
       "supporting_file_count": 0,
       "deterministic_checks": [
@@ -493,7 +494,7 @@
       "summary": "Standalone agentic CLI and stateless MCP workflow skill (./bin/selune agentic context build, find/impact, propose, validate, status, commit/revert) paired with moon ide, llm-wiki upkeep, and all 21 MCP tools.",
       "lines": 135,
       "bytes": 8957,
-      "sha256": "3df2fe9c4384d3de092337ef45dc91ae343cf582347d8964cd81884052fe1eb9",
+      "sha256": "251a6cd2e7ff6a424836611d71ac24a7365284d947b9d2d10bb77af1db27c056",
       "references": [],
       "supporting_file_count": 0,
       "deterministic_checks": [

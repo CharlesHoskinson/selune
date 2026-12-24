@@ -1,28 +1,31 @@
-# Ready report form
+# Bootstrap Ready Report Form
 
-Print this form at step 9. Fill every field from a command output from
-this run. Leave no field as a guess. One line per cell.
+Print one compact report at the end of `bootstrap` (at most 16 lines plus artifact paths). Fill every field from command output observed in this run. Use only the 10-word evidence vocabulary: `proved`, `passed`, `failed`, `disproved`, `counterexample`, `timeout`, `unknown`, `unsupported`, `cancelled`, `tool-error`. Never report an unrun check or unmounted ramdisk as `passed`.
 
 ```text
-READY <run-id>
-target: <path or URL or task sentence>
-toolchain: <detected language or "undetected"> (from <file>)
-cells asked: <n>  cells created: <n>  max_cells: <n> (cpus=<n>, avail_mib=<n>, by_mem=<n>, by_cpu=<n>)
-cell <id>: path=<path> grant=<typed write_paths from gameplan.json> cap=4096 MiB CPUQuota=200% status=<word>
-warden: baseline=<passed|failed> tick=<path> log=<path> critical=<n> high=<n> timer=<unit or skipped>
-dreamscape: <mounted|plan-only> size_gib=<n> mount=<path>
-built: <command> -> exit <n> (<status word>)
-formal: <inferred from <file>: command -> exit <n> | skipped: <reason>>
-skipped: <step>: <reason>
-teardown: <the one teardown sequence from SKILL.md>
+BOOTSTRAP <READY|DEGRADED|BLOCKED> run=<run-id> target=<path> resumed=<yes|no>
+skills:     loaded=<tokenoptimizer,moonbit,coordinator,warden[,dbos,spec]>
+disk:       <word>  root=<avail>G (STOP=50G, flag=<absent|present>) work=/mnt/d (<avail>T, <fstype>)
+scratch:    <word>  dir=<path> tier=<ramdisk|tmp-fallback> boot_id=<short-id>
+toolchain:  <word>  moonc=<ver> moon=<ver> vendor=<word> doctor_t1=<word> tokopt=<word>
+tier2:      <word>  available=<list> missing=<list>
+ramdisk:    <word>  state=<mounted|plan-only|mismatch> size_gib=16 mount=/mnt/ai-scratch registry=<match|stale|absent>
+databases:  <word>  active=<n>/<m> (<ws>, hydrated=<yes|no>, cutover=<none|v030>) optional_ok=<n> optional_unknown=<n> dbos=<n>/3 (svc=<state>) registry=<word>
+lease:      <word>  session=<sid|none> budget=8192
+warden:     <word>  tick0=<path> critical=<n> high=<n> timer=<unit|skipped>
+cells:      <word>  provisioned=<n>/<asked> max_cells=<n> hot_workers=<n> canary=<word> dispatch=hold
+manual:     gameplan+write_paths, coordinator lint, fleet_live_check, staggered worker dispatch
+cell-list:  <path to $RUN/cells-summary.tsv>
+receipts:   <path to $RUN/bootstrap-state.json or "none (ephemeral probe cleaned)">
+owner-act:  <exact command if OWNER_ACTION_REQUIRED, else none>
+teardown:   <script path> --run <$RUN> --apply
+next:       bootstrap <target> "<goal>" (or active wave status)
 ```
 
-Status words are only `proved`, `passed`, `failed`, `disproved`,
-`counterexample`, `timeout`, `unknown`, `unsupported`, `cancelled`, and
-`tool-error`. A step that did not run has no status word; list it under
-`skipped` with its reason instead.
+For full per-cell audit tables (written to `$RUN/cells-summary.tsv`, never dumped inline when all cells are healthy):
 
-The teardown line names the exact `$CELLS_ROOT`, each cell id to reclaim,
-the Dreamscape mount path, and the `$RUN` path removed at the end. Print
-it even when every other field passed, so the user can tear the whole
-environment down with one copy of the sequence.
+```text
+cell_id	worktree_path	base_sha	write_paths	cap_mib	cpu_pct	canary_verdict	worker_state
+```
+
+The field `worker_state` (`idle`, `assigned`, `parked`, `recovering`) describes scheduling state and never replaces an evidence word.

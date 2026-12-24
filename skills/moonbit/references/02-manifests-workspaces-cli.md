@@ -89,11 +89,11 @@ Key rules:
 
 ## 4. `.mbti` Interface Files and `moon info`
 
-Running `moon info --frozen` emits `pkg.generated.mbti` with the header `Generated using moon info, DON'T EDIT IT`, listing every exported type, trait, impl, and function signature.
+Run `moon info --frozen` to generate `pkg.generated.mbti`. This file lists the exported types, traits, implementations and function signatures. RC3 writes the header `// Generated file, DON'T EDIT IT`.
 
 - Inspect `pkg.generated.mbti` first, edit declarations in `.mbt` source files, regenerate with `moon info --frozen`, and review `git diff -- '*.mbti'` for accidental API or ABI changes. Reserve hand-authored `pkg.mbti` files for virtual packages.
-- **Selûne staleness scope:** Warden's default `WD-MBTI-001` check scans existing `libs/**/pkg.generated.mbti` files against non-test `.mbt` mtimes (`> 2s` grace); it does not catch a package whose `pkg.generated.mbti` was never generated. The `./bin/selune mbti-refresh` helper scans wider than `libs/` by default (pass `--libs-only` to match `libs/`), refreshes stale tracked interfaces, and only passes `--frozen` when legacy `moon.lock` is present.
-- **Missing interface or guaranteed frozen refresh:** Run `moon info --frozen` directly inside the owning module (or pass the package path), then inspect the generated file and signature diff:
+- **Selûne staleness scope:** Warden's default `WD-MBTI-001` check scans existing `libs/**/pkg.generated.mbti` files against non-test `.mbt` mtimes (`> 2s` grace); it does not catch a package whose `pkg.generated.mbti` was never generated. The `./bin/selune mbti-refresh` helper scans wider than `libs/` by default (pass `--libs-only` to match `libs/`), and refreshes stale interfaces with `moon info --frozen`.
+- **Missing interface.** Run `moon info --frozen` directly inside the owning module (or pass the package path), then inspect the generated file and signature diff:
   ```bash
   moon info --frozen
   ./bin/selune mbti-refresh --dry-run --libs-only
@@ -120,7 +120,7 @@ When a command needs native OS access, SQLite, or native binaries, build a regul
 | Task | Command | Notes |
 |---|---|---|
 | Update registry index | `moon update` | Run once after fresh toolchain install; avoid in offline CI |
-| Fast typecheck | `moon check --frozen --deny-warn --diagnostic-limit 1` | Zero codegen; bounds display without hiding exit status |
+| Fast typecheck | `moon check --frozen --deny-warn --no-mbti --diagnostic-limit 1` | Zero codegen; bounds display without hiding exit status |
 | Build release native | `moon build --frozen --target native --release --deny-warn [pkg]` | Also supports `--target wasm-gc`, `wasm`, `js` |
 | Run executable | `moon run --frozen --target native <pkg> -- <args>` | Passes arguments after `--` |
 | Format & migrate syntax | `moon fmt` | Formats `///\|` blocks and migrates deprecated syntax |
