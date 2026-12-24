@@ -54,77 +54,74 @@ function _M0TP49hoskinson11selunecraft3src8launcher14LauncherConfig(param0, para
 }
 var _M0FP49hoskinson11selunecraft3src8launcher10ost__state = new _M0TPC13ref3RefGRP49hoskinson11selunecraft3src8launcher14OstPlayerStateE(new _M0TP49hoskinson11selunecraft3src8launcher14OstPlayerState(0, false, false, 0.85, false));
 var _M0FP49hoskinson11selunecraft3src8launcher11prng__state = new _M0TPC13ref3RefGjE(1578127047);
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS65 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(1, "ost_01_awakening_in_the_dream", "Awakening in the Dream (A Fold in the Silver Mist)", "D Lydian", 90, "3:30", "Title & Moonstone Shrine Awakening", "Silver mist folds into alabaster silk as seven points of starlight appear through the skylight and Selûne's first waking thought notices you.", "ost_01_awakening_in_the_dream.mp3", "art/01.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS66 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(2, "ost_02_sunlit_moonmeadow", "Sunlit Moonmeadow", "G Major / E Dorian", 102, "3:30", "Moonmeadow Daytime Exploration", "Outside the shrine, daylight settles warmly across emerald terraces and pale birch trees as seven curious wisps drift among opening moonflowers.", "ost_02_sunlit_moonmeadow.mp3", "art/02.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS67 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(3, "ost_03_silverpine_highlands", "Silverpine Highlands", "E Dorian", 88, "3:30", "Alpine Ridges & Snow-Lit Overlooks", "Cool ridges stretch apart until white clouds drift comfortably between tall silver-needled pines and high wind finishes a phrase across the next crest.", "ost_03_silverpine_highlands.mp3", "art/03.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS68 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(4, "ost_04_starlight_canyon", "Starlight Canyon", "A Mixolydian", 98, "3:30", "Rose-Gold Mesas & Crystal Gardens", "Banded cliffs of rose-gold sandstone rise above violet starlight sand where cyan crystal flowers open to bright noon.", "ost_04_starlight_canyon.mp3", "art/04.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS69 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(5, "ost_05_caverns_of_liquid_starlight", "Caverns of Liquid Starlight", "B Aeolian / D Major", 78, "3:30", "Crystal Grottos & Underground Pools", "Far beneath the sleeping hills, crystal skylights pour hushed silverfire into mineral grottos and mirror-smooth subterranean lakes.", "ost_05_caverns_of_liquid_starlight.mp3", "art/05.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS70 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(6, "ost_06_hands_of_silverfire", "Hands of Silverfire (The Co-Dreamer)", "D Major", 96, "3:20", "Crafting, Silverfire Hearth & Sanctuary", "Beside a lit Silverfire hearth, the wanderer blows starlight glass and sets a cooling pane on the sill—for the first time, she is not dreaming alone.", "ost_06_hands_of_silverfire.mp3", "art/06.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS71 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(7, "ost_07_turning_of_the_eight_moons", "Turning of the Eight Moons", "A Dorian (6/8)", 84, "3:40", "Twilight Crossing & Eight Lunar Phases", "Rose-gold fades into twilight amethyst as eight luminous lunar phases begin their slow rotation overhead above mirror travertine pools.", "ost_07_turning_of_the_eight_moons.mp3", "art/07.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS72 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(8, "ost_08_astral_midnight", "Astral Midnight", "E Aeolian", 74, "3:40", "Deep Midnight & Starlit Shrines", "In the deepest velvet center of the living dream, starlight hangs close enough to touch while crystal shrines mirror themselves on ink-dark water.", "ost_08_astral_midnight.mp3", "art/08.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS73 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(9, "ost_09_ripples_at_the_edge_of_sleep", "Ripples at the Edge of Sleep", "B Phrygian", 108, "3:20", "Nocturnal Tension & Shadow Stalkers", "At the unlit fringe of the dream, half-formed silhouettes ripple across pale mist and dark water, calling the wanderer to sharp nocturnal alertness.", "ost_09_ripples_at_the_edge_of_sleep.mp3", "art/09.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS74 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(10, "ost_10_silver_dawn", "Silver Dawn (The Dream Endures)", "D Lydian", 92, "3:45", "Sunrise Return & Grand Album Finale", "Silver-gold morning climbs the alabaster arches of the Moonstone Shrine as the stone itself remembers the wanderer's glass—the dream endures.", "ost_10_silver_dawn.mp3", "art/10.jpg");
-var _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S133 = 2147483647n;
-var _M0FP49hoskinson11selunecraft3src8launcher9join__urlN6recordS93 = new _M0TPC16string10StringView("/", 0, 1);
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS71 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(1, "ost_01_awakening_in_the_dream", "Awakening in the Dream (A Fold in the Silver Mist)", "D Lydian", 90, "3:30", "Title & Moonstone Shrine Awakening", "Silver mist folds into alabaster silk as seven points of starlight appear through the skylight and Selûne's first waking thought notices you.", "ost_01_awakening_in_the_dream.mp3", "art/01.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS72 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(2, "ost_02_sunlit_moonmeadow", "Sunlit Moonmeadow", "G Major / E Dorian", 102, "3:30", "Moonmeadow Daytime Exploration", "Outside the shrine, daylight settles warmly across emerald terraces and pale birch trees as seven curious wisps drift among opening moonflowers.", "ost_02_sunlit_moonmeadow.mp3", "art/02.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS73 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(3, "ost_03_silverpine_highlands", "Silverpine Highlands", "E Dorian", 88, "3:30", "Alpine Ridges & Snow-Lit Overlooks", "Cool ridges stretch apart until white clouds drift comfortably between tall silver-needled pines and high wind finishes a phrase across the next crest.", "ost_03_silverpine_highlands.mp3", "art/03.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS74 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(4, "ost_04_starlight_canyon", "Starlight Canyon", "A Mixolydian", 98, "3:30", "Rose-Gold Mesas & Crystal Gardens", "Banded cliffs of rose-gold sandstone rise above violet starlight sand where cyan crystal flowers open to bright noon.", "ost_04_starlight_canyon.mp3", "art/04.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS75 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(5, "ost_05_caverns_of_liquid_starlight", "Caverns of Liquid Starlight", "B Aeolian / D Major", 78, "3:30", "Crystal Grottos & Underground Pools", "Far beneath the sleeping hills, crystal skylights pour hushed silverfire into mineral grottos and mirror-smooth subterranean lakes.", "ost_05_caverns_of_liquid_starlight.mp3", "art/05.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS76 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(6, "ost_06_hands_of_silverfire", "Hands of Silverfire (The Co-Dreamer)", "D Major", 96, "3:20", "Crafting, Silverfire Hearth & Sanctuary", "Beside a lit Silverfire hearth, the wanderer blows starlight glass and sets a cooling pane on the sill—for the first time, she is not dreaming alone.", "ost_06_hands_of_silverfire.mp3", "art/06.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS77 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(7, "ost_07_turning_of_the_eight_moons", "Turning of the Eight Moons", "A Dorian (6/8)", 84, "3:40", "Twilight Crossing & Eight Lunar Phases", "Rose-gold fades into twilight amethyst as eight luminous lunar phases begin their slow rotation overhead above mirror travertine pools.", "ost_07_turning_of_the_eight_moons.mp3", "art/07.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS78 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(8, "ost_08_astral_midnight", "Astral Midnight", "E Aeolian", 74, "3:40", "Deep Midnight & Starlit Shrines", "In the deepest velvet center of the living dream, starlight hangs close enough to touch while crystal shrines mirror themselves on ink-dark water.", "ost_08_astral_midnight.mp3", "art/08.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS79 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(9, "ost_09_ripples_at_the_edge_of_sleep", "Ripples at the Edge of Sleep", "B Phrygian", 108, "3:20", "Nocturnal Tension & Shadow Stalkers", "At the unlit fringe of the dream, half-formed silhouettes ripple across pale mist and dark water, calling the wanderer to sharp nocturnal alertness.", "ost_09_ripples_at_the_edge_of_sleep.mp3", "art/09.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS80 = new _M0TP49hoskinson11selunecraft3src8launcher12OstTrackInfo(10, "ost_10_silver_dawn", "Silver Dawn (The Dream Endures)", "D Lydian", 92, "3:45", "Sunrise Return & Grand Album Finale", "Silver-gold morning climbs the alabaster arches of the Moonstone Shrine as the stone itself remembers the wanderer's glass—the dream endures.", "ost_10_silver_dawn.mp3", "art/10.jpg");
+var _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S139 = 2147483647n;
+var _M0FP49hoskinson11selunecraft3src8launcher9join__urlN6recordS99 = new _M0TPC16string10StringView("/", 0, 1);
 function _M0MPB13StringBuilder21StringBuilder_2einner(capacity) {
   return capacity >= 0 ? new _M0TPB13StringBuilder("") : $panic("capacity must be non-negative");
 }
 function _M0IPB13StringBuilderPB6Logger11write__char(self, ch) {
   self.val = `${self.val}${String.fromCodePoint(ch)}`;
 }
-function _M0MPC16string6String21clamped__view_2einner(self, start, end) {
-  const len = self.length;
-  let lo;
-  if (start <= 0) {
-    lo = 0;
+function _M0MPC16string6String26unsafe__clamp__end__offset(self, base, lo, end_bound, end) {
+  const rel_lo = lo - base | 0;
+  const len = end_bound - base | 0;
+  if (end <= rel_lo) {
+    return lo;
   } else {
-    if (start >= len) {
-      lo = len;
+    if (end >= len) {
+      return end_bound;
     } else {
+      const pos = base + end | 0;
       let _tmp;
-      const _p = self.charCodeAt(start);
+      const _p = self.charCodeAt(pos);
       if (_p >= 56320 && _p <= 57343) {
-        const _p$2 = self.charCodeAt(start - 1 | 0);
+        const _p$2 = self.charCodeAt(pos - 1 | 0);
         _tmp = _p$2 >= 55296 && _p$2 <= 56319;
       } else {
         _tmp = false;
       }
       if (_tmp) {
-        lo = start + 1 | 0;
+        return pos - 1 | 0;
       } else {
-        lo = start;
+        return pos;
       }
     }
   }
-  let hi;
-  if (end === undefined) {
-    hi = len;
+}
+function _M0MPC16string6String28unsafe__clamp__start__offset(self, base, end_bound, start) {
+  const len = end_bound - base | 0;
+  if (start <= 0) {
+    return base;
   } else {
-    const _Some = end;
-    const _e = _Some;
-    if (_e <= 0) {
-      hi = 0;
+    if (start >= len) {
+      return end_bound;
     } else {
-      if (_e >= len) {
-        hi = len;
+      const pos = base + start | 0;
+      let _tmp;
+      const _p = self.charCodeAt(pos);
+      if (_p >= 56320 && _p <= 57343) {
+        const _p$2 = self.charCodeAt(pos - 1 | 0);
+        _tmp = _p$2 >= 55296 && _p$2 <= 56319;
       } else {
-        let _tmp;
-        const _p = self.charCodeAt(_e);
-        if (_p >= 56320 && _p <= 57343) {
-          const _p$2 = self.charCodeAt(_e - 1 | 0);
-          _tmp = _p$2 >= 55296 && _p$2 <= 56319;
-        } else {
-          _tmp = false;
-        }
-        if (_tmp) {
-          hi = _e - 1 | 0;
-        } else {
-          hi = _e;
-        }
+        _tmp = false;
+      }
+      if (_tmp) {
+        return pos + 1 | 0;
+      } else {
+        return pos;
       }
     }
   }
-  return lo >= hi ? new _M0TPC16string10StringView(self, lo, lo) : new _M0TPC16string10StringView(self, lo, hi);
 }
 function _M0MPC13int3Int18to__string_2einner(self, radix) {
   return _M0FPB19int__to__string__js(self, radix);
@@ -169,7 +166,7 @@ function _M0MPC16double6Double5floor(_tmp) {
   return Math.floor(_tmp);
 }
 function _M0FP49hoskinson11selunecraft3src8launcher11ost__tracks() {
-  return new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8launcher12OstTrackInfoE([_M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS65, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS66, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS67, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS68, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS69, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS70, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS71, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS72, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS73, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS74], 10);
+  return new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8launcher12OstTrackInfoE([_M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS71, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS72, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS73, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS74, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS75, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS76, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS77, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS78, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS79, _M0FP49hoskinson11selunecraft3src8launcher11ost__tracksN6recordS80], 10);
 }
 function _M0FP49hoskinson11selunecraft3src8launcher18ost__clamp__volume(vol) {
   return vol !== vol || vol <= 0 ? 0 : vol >= 1 ? 1 : vol;
@@ -261,7 +258,7 @@ function _M0FP49hoskinson11selunecraft3src8launcher16write__json__str(sb, s) {
   _M0IPB13StringBuilderPB6Logger11write__char(sb, 34);
 }
 function _M0FP49hoskinson11selunecraft3src8launcher9join__url(base, rel) {
-  return base === "" ? rel : _M0MPC16string6String11has__suffix(base, _M0FP49hoskinson11selunecraft3src8launcher9join__urlN6recordS93) ? `${base}${rel}` : `${base}/${rel}`;
+  return base === "" ? rel : _M0MPC16string6String11has__suffix(base, _M0FP49hoskinson11selunecraft3src8launcher9join__urlN6recordS99) ? `${base}${rel}` : `${base}/${rel}`;
 }
 function _M0FP49hoskinson11selunecraft3src8launcher18write__track__json(sb, t, audio_base) {
   const _p = "{\"number\":";
@@ -463,9 +460,9 @@ function _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seed(raw) {
             state = 2;
             acc = digit;
           } else {
-            if (BigInt.asIntN(64, acc) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S133)) {
+            if (BigInt.asIntN(64, acc) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S139)) {
               const next = BigInt.asUintN(64, BigInt.asUintN(64, acc * 10n) + digit);
-              acc = BigInt.asIntN(64, next) >= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S133) ? _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S133 : next;
+              acc = BigInt.asIntN(64, next) >= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S139) ? _M0FP49hoskinson11selunecraft3src8launcher14sanitize__seedN5max64S139 : next;
             }
           }
         }
@@ -532,7 +529,12 @@ function _M0FP49hoskinson11selunecraft3src8launcher15trim__ascii__ws(s) {
   if (start === 0 && end === len) {
     return s;
   }
-  return _M0MPC16string10StringView9to__owned(_M0MPC16string6String21clamped__view_2einner(s, start, end));
+  const _bind = start;
+  const _bind$2 = end;
+  const _bind$3 = s.length;
+  const _bind$4 = _M0MPC16string6String28unsafe__clamp__start__offset(s, 0, _bind$3, _bind);
+  const _bind$5 = _M0MPC16string6String26unsafe__clamp__end__offset(s, 0, _bind$4, _bind$3, _bind$2);
+  return _M0MPC16string10StringView9to__owned(new _M0TPC16string10StringView(s, _bind$4, _bind$5));
 }
 function _M0FP49hoskinson11selunecraft3src8launcher12preset__seed(preset, rand_unit) {
   const key = _M0FP49hoskinson11selunecraft3src8launcher15trim__ascii__ws(preset);

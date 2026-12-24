@@ -39,7 +39,7 @@ done
 echo "=== [1/5] Generating Jenevelle v3 ABI bridge & building MoonBit release artifacts ==="
 (
   cd "${JENEVELLE_DIR}"
-  moon run --frozen --target js codegen/cli -- --abi-v3
+  moon run --frozen --deny-warn --target js codegen/cli -- --abi-v3
 )
 (
   cd "${SCRIPT_DIR}"
@@ -108,7 +108,7 @@ CSS_V_TAG="$(sha256sum "${WEB_DIR}/styles.css" | cut -c1-8)"
 # Deterministically emit the minimal Wasm-GC ABI v3 Handshake Preview loader via codegen/cli (zero heredoc JS)
 (
   cd "${JENEVELLE_DIR}"
-  moon run --frozen --target js codegen/cli -- \
+  moon run --frozen --deny-warn --target js codegen/cli -- \
     --abi-v3-loader \
     "${STAGE_DIR}/web/selunecraft_loader_v3.mjs" \
     "./selune_wasm_gc_bridge_v3.mjs?v=${APP_V_TAG}" \
@@ -148,7 +148,7 @@ sed -i -E \
 # Deterministically derive index_wasm_gc.html from index.html (strict dual CSP, SWB3-005, honest Wasm-GC ABI v3 Handshake Preview label)
 sed \
   -e "s|script-src 'self';|script-src 'self' 'wasm-unsafe-eval';|g" \
-  -e 's|<title>SelûneCraft v3 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>|<title>SelûneCraft v3 — Wasm-GC ABI v3 Handshake Preview</title>\n  <meta name="selunecraft-profile" content="wasm_gc_abi_preview" />|g' \
+  -e 's|<title>SelûneCraft v3 — MoonBit 1.0 RC3 Survival &amp; Creative Voxel Engine</title>|<title>SelûneCraft v3 — Wasm-GC ABI v3 Handshake Preview</title>\n  <meta name="selunecraft-profile" content="wasm_gc_abi_preview" />|g' \
   -e "s|src=\"./selunecraft_app_mbt.mjs?v=${APP_V_TAG}\"|src=\"./selunecraft_loader_v3.mjs?v=${APP_V_TAG}\"|g" \
   "${STAGE_DIR}/web/index.html" > "${STAGE_DIR}/web/index_wasm_gc.html"
 

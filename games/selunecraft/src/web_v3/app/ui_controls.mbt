@@ -783,7 +783,7 @@ fn LiveBrowserApp::toggle_bench_drawer(self : LiveBrowserApp) -> Unit {
   if self.bench_open {
     let sc = self.renderer.subchunk_count()
     let q = self.renderer.total_quad_count()
-    @canvas.host_el_set_text("bm-runtime", "MoonBit 1.0 RC1 · Jenevelle v3")
+    @canvas.host_el_set_text("bm-runtime", "MoonBit 1.0 RC3 · Jenevelle v3")
     @canvas.host_el_set_text("bm-fps", "\{self.hud_last_fps} / \{self.hud_last_fps}")
     @canvas.host_el_set_text("bm-chunks", "\{sc} subchunks")
     @canvas.host_el_set_text("bm-tris", "\{q * 2} / \{q}")

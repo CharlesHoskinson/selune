@@ -83,13 +83,26 @@ fn read_tag_at(bytes : Bytes, offset : Int) -> WorkerRequestTag {
 }
 
 ///|
-fn ascii_bytes_of_string(s : String) -> Bytes {
-  let out = FixedArray::make(s.length(), b'\x00')
+fn write_ascii_at(out : FixedArray[Byte], offset : Int, s : String) -> Unit {
   for i in 0..<s.length() {
     let cu = s[i].to_int()
-    out[i] = (if cu <= 127 { cu } else { 63 }).to_byte()
+    out[offset + i] = (if cu <= 127 { cu } else { 63 }).to_byte()
   }
+}
+
+///|
+fn ascii_bytes_of_string(s : String) -> Bytes {
+  let out = FixedArray::make(s.length(), b'\x00')
+  write_ascii_at(out, 0, s)
   Bytes::from_array(out)
+}
+
+///|
+/// Write the length and payload directly in the reply and return the next offset.
+fn write_ascii_field(out : FixedArray[Byte], offset : Int, s : String) -> Int {
+  write_i32_le(out, offset, s.length())
+  write_ascii_at(out, offset + 4, s)
+  offset + 4 + s.length()
 }
 
 ///|
@@ -131,37 +144,26 @@ pub fn decode_wire_request(
 }
 
 ///|
-/// Encodes a `"JV3R"` worker->host startup handshake frame (`SWB3-048`).
-pub fn encode_wire_handshake(hs : WorkerHandshake) -> Bytes {
-  let b_abi = ascii_bytes_of_string(hs.abi_version)
-  let b_mod = ascii_bytes_of_string(hs.module_id)
-  let b_dig = ascii_bytes_of_string(hs.bundle_digest)
-  let total = 5 + 4 + 4 + b_abi.length() + 4 + b_mod.length() + 4 + b_dig.length()
+fn reply_frame(kind : Byte, total : Int) -> FixedArray[Byte] {
   let out = FixedArray::make(total, b'\x00')
   out[0] = b'J'
   out[1] = b'V'
   out[2] = b'3'
   out[3] = b'R'
-  out[4] = WIRE_REPLY_HANDSHAKE
+  out[4] = kind
+  out
+}
+
+///|
+/// Encodes a `"JV3R"` worker->host startup handshake frame (`SWB3-048`).
+pub fn encode_wire_handshake(hs : WorkerHandshake) -> Bytes {
+  let total = 21 + hs.abi_version.length() + hs.module_id.length() +
+    hs.bundle_digest.length()
+  let out = reply_frame(WIRE_REPLY_HANDSHAKE, total)
   write_i32_le(out, 5, hs.schema_version)
-  let mut pos = 9
-  write_i32_le(out, pos, b_abi.length())
-  pos = pos + 4
-  for i in 0..<b_abi.length() {
-    out[pos + i] = b_abi[i]
-  }
-  pos = pos + b_abi.length()
-  write_i32_le(out, pos, b_mod.length())
-  pos = pos + 4
-  for i in 0..<b_mod.length() {
-    out[pos + i] = b_mod[i]
-  }
-  pos = pos + b_mod.length()
-  write_i32_le(out, pos, b_dig.length())
-  pos = pos + 4
-  for i in 0..<b_dig.length() {
-    out[pos + i] = b_dig[i]
-  }
+  let mod_pos = write_ascii_field(out, 9, hs.abi_version)
+  let digest_pos = write_ascii_field(out, mod_pos, hs.module_id)
+  let _ = write_ascii_field(out, digest_pos, hs.bundle_digest)
   Bytes::from_array(out)
 }
 
@@ -172,13 +174,7 @@ pub fn encode_wire_chunk_reply(
   tag : WorkerRequestTag,
   envelope : Bytes,
 ) -> Bytes {
-  let total = 5 + 48 + 4 + envelope.length()
-  let out = FixedArray::make(total, b'\x00')
-  out[0] = b'J'
-  out[1] = b'V'
-  out[2] = b'3'
-  out[3] = b'R'
-  out[4] = WIRE_REPLY_CHUNK
+  let out = reply_frame(WIRE_REPLY_CHUNK, 57 + envelope.length())
   write_tag_at(out, 5, tag)
   write_i32_le(out, 53, envelope.length())
   for i in 0..<envelope.length() {
@@ -190,37 +186,17 @@ pub fn encode_wire_chunk_reply(
 ///|
 /// Encodes a `"JV3R"` worker->host job error frame.
 pub fn encode_wire_job_error(tag : WorkerRequestTag, reason : String) -> Bytes {
-  let b_msg = ascii_bytes_of_string(reason)
-  let total = 5 + 48 + 4 + b_msg.length()
-  let out = FixedArray::make(total, b'\x00')
-  out[0] = b'J'
-  out[1] = b'V'
-  out[2] = b'3'
-  out[3] = b'R'
-  out[4] = WIRE_REPLY_JOB_ERROR
+  let out = reply_frame(WIRE_REPLY_JOB_ERROR, 57 + reason.length())
   write_tag_at(out, 5, tag)
-  write_i32_le(out, 53, b_msg.length())
-  for i in 0..<b_msg.length() {
-    out[57 + i] = b_msg[i]
-  }
+  let _ = write_ascii_field(out, 53, reason)
   Bytes::from_array(out)
 }
 
 ///|
 /// Encodes a `"JV3R"` worker->host runtime crash frame.
 pub fn encode_wire_crash(reason : String) -> Bytes {
-  let b_msg = ascii_bytes_of_string(reason)
-  let total = 5 + 4 + b_msg.length()
-  let out = FixedArray::make(total, b'\x00')
-  out[0] = b'J'
-  out[1] = b'V'
-  out[2] = b'3'
-  out[3] = b'R'
-  out[4] = WIRE_REPLY_CRASH
-  write_i32_le(out, 5, b_msg.length())
-  for i in 0..<b_msg.length() {
-    out[9 + i] = b_msg[i]
-  }
+  let out = reply_frame(WIRE_REPLY_CRASH, 9 + reason.length())
+  let _ = write_ascii_field(out, 5, reason)
   Bytes::from_array(out)
 }
 

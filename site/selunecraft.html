@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Examples: Ledgerflow &amp; SelûneCraft — Selûne Documentation</title>
-  <meta name="description" content="Explore Selûne's two end-to-end MoonBit 1.0 RC1 examples: 7-package beta-app/ledgerflow (double-entry accounting + Worked Examples A &amp; B) and SelûneCraft (WebGL2 browser E2E fixture checked against SC-001..SC-006).">
+  <meta name="description" content="Explore Selûne's two end-to-end MoonBit 1.0 RC3 examples: 7-package beta-app/ledgerflow (double-entry accounting + Worked Examples A &amp; B) and SelûneCraft (WebGL2 browser E2E fixture checked against SC-001..SC-006).">
   <link rel="stylesheet" href="css/site.css">
   <script type="module" src="js/site.js"></script>
 </head>
@@ -59,7 +59,7 @@
     <main id="main-content" class="doc-main">
       <h1>End-to-End Examples: SelûneCraft &amp; Ledgerflow</h1>
       <p class="lead">
-        Selûne exercises its toolchain on two multi-package MoonBit 1.0 RC1 fixtures: <strong>SelûneCraft</strong> (a browser WebGL2 voxel fixture verified against DrWatt/OpenSpec requirements <a href="https://github.com/CharlesHoskinson/selune/blob/master/specifications/selunecraft-e2e.md" target="_blank" rel="noopener"><code>SC-001</code>..<code>SC-006</code></a>) and <strong>Ledgerflow</strong> (a 7-package double-entry accounting workspace exercising semantic replay, formal arithmetic proofs, and all 8 fault-injection scenarios).
+        Selûne exercises its toolchain on two multi-package MoonBit 1.0 RC3 fixtures: <strong>SelûneCraft</strong> (a browser WebGL2 voxel fixture verified against DrWatt/OpenSpec requirements <a href="https://github.com/CharlesHoskinson/selune/blob/master/specifications/selunecraft-e2e.md" target="_blank" rel="noopener"><code>SC-001</code>..<code>SC-006</code></a>) and <strong>Ledgerflow</strong> (a 7-package double-entry accounting workspace exercising semantic replay, formal arithmetic proofs, and all 8 fault-injection scenarios).
       </p>
 
       <details class="mobile-toc">
@@ -78,12 +78,12 @@
       <section id="selunecraft-demo">
         <figure class="plate" style="margin-bottom: 1.25rem;">
           <img src="assets/selunecraft-logo.png" alt="SelûneCraft emblem showing the voxel Moonstone Shrine beneath a crescent moon and seven stars" width="1536" height="1024" loading="eager">
-          <figcaption>SelûneCraft — MoonBit 1.0 RC1 WebGL2 end-to-end voxel fixture (<code>SC-001</code>..<code>SC-006</code>).</figcaption>
+          <figcaption>SelûneCraft — MoonBit 1.0 RC3 WebGL2 end-to-end voxel fixture (<code>SC-001</code>..<code>SC-006</code>).</figcaption>
         </figure>
 
         <div class="callout">
-          <h2>SelûneCraft — MoonBit 1.0 RC1 Browser E2E Fixture (<code>SC-001</code>..<code>SC-006</code>)</h2>
-          <p>World generation (<code>7&times;7</code> chunks = <code>602,112</code> voxels, <code>SC-001</code>), neighbor face culling and 4-corner smooth ambient occlusion (<code>SC-002</code>), swept AABB physics and Amanatides–Woo 3D DDA raycasting (<code>SC-003</code>), JS ESM bridge exports (<code>SC-004</code>), collapsible telemetry drawer (<code>SC-005</code>), and interactive micro-benchmark kernel (<code>SC-006</code>) compiled directly from MoonBit 1.0 RC1 into a zero-dependency WebGL2 + Web Audio experience.</p>
+          <h2>SelûneCraft — MoonBit 1.0 RC3 Browser E2E Fixture (<code>SC-001</code>..<code>SC-006</code>)</h2>
+          <p>World generation (<code>7&times;7</code> chunks = <code>602,112</code> voxels, <code>SC-001</code>), neighbor face culling and 4-corner smooth ambient occlusion (<code>SC-002</code>), swept AABB physics and Amanatides–Woo 3D DDA raycasting (<code>SC-003</code>), JS ESM bridge exports (<code>SC-004</code>), collapsible telemetry drawer (<code>SC-005</code>), and interactive micro-benchmark kernel (<code>SC-006</code>) compiled directly from MoonBit 1.0 RC3 into a zero-dependency WebGL2 + Web Audio experience.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="selunecraft-launcher.html"><span class="icon" data-icon="play"></span> Open SelûneCraft Launcher</a>
             <a class="btn btn-secondary" href="play/index.html"><span class="icon" data-icon="play"></span> Play Direct</a>
@@ -96,7 +96,7 @@
         <div class="grid-auto" style="margin-top: 1.25rem;">
           <div class="plate">
             <strong>35.9 KiB Wasm-GC</strong>
-            <p>Compiled MoonBit 1.0 RC1 release Wasm-GC engine bundle.</p>
+            <p>Compiled MoonBit 1.0 RC3 release Wasm-GC engine bundle.</p>
             <span class="badge badge-measured">Measured Live</span>
           </div>
           <div class="plate">
@@ -147,7 +147,7 @@
               <tr>
                 <td><code>hoskinson/selunecraft/src/web</code></td>
                 <td><code>games/selunecraft/src/web/</code></td>
-                <td><code>SC-004</code>, <code>SC-006</code> — MoonBit 1.0 RC1 JS ESM + Wasm-GC bridge exporting all 9 kernel functions (<code>mc_init</code>, <code>mc_step</code>, <code>mc_set_slot</code>, <code>mc_set_time</code>, <code>mc_break</code>, <code>mc_place</code>, <code>mc_dirty_count</code>, <code>mc_pop_chunk_mesh</code>, <code>mc_bench_tick</code>).</td>
+                <td><code>SC-004</code>, <code>SC-006</code> — MoonBit 1.0 RC3 JS ESM + Wasm-GC bridge exporting all 9 kernel functions (<code>mc_init</code>, <code>mc_step</code>, <code>mc_set_slot</code>, <code>mc_set_time</code>, <code>mc_break</code>, <code>mc_place</code>, <code>mc_dirty_count</code>, <code>mc_pop_chunk_mesh</code>, <code>mc_bench_tick</code>).</td>
               </tr>
               <tr>
                 <td>WebGL2 Browser Host</td>
@@ -203,7 +203,7 @@
         <div class="code-block">
           <pre><code class="language-bash"># Run SelûneCraft locally from the repository
 cd games/selunecraft &amp;&amp; ./play.sh
-# Rebuild both JS ESM and Wasm-GC bundles from MoonBit 1.0 RC1 source
+# Rebuild both JS ESM and Wasm-GC bundles from MoonBit 1.0 RC3 source
 export PATH="$HOME/.moon/bin:$PATH"
 moon test --target js --deny-warn &amp;&amp; moon build --target js --release &amp;&amp; moon build --target wasm-gc --release</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
@@ -212,7 +212,7 @@ moon test --target js --deny-warn &amp;&amp; moon build --target js --release &a
 
       <section id="ledgerflow">
         <h2><code>beta-app/ledgerflow</code> — 7-Package Double-Entry Accounting Fixture</h2>
-        <p><code>beta-app/ledgerflow</code> is a 7-package MoonBit 1.0 RC1 application (<code>clock</code>, <code>auth</code>, <code>ledger</code>, <code>ledger/kernel</code>, <code>ratelimit</code>, <code>api</code>, <code>cli</code>) with an isolated held-out acceptance module (<code>held_out_tests/</code>) and non-code design documentation (<code>docs/</code>), exercising every Selûne commit-queue, identity, sandbox, and integrity gate end-to-end.</p>
+        <p><code>beta-app/ledgerflow</code> is a 7-package MoonBit 1.0 RC3 application (<code>clock</code>, <code>auth</code>, <code>ledger</code>, <code>ledger/kernel</code>, <code>ratelimit</code>, <code>api</code>, <code>cli</code>) with an isolated held-out acceptance module (<code>held_out_tests/</code>) and non-code design documentation (<code>docs/</code>), exercising every Selûne commit-queue, identity, sandbox, and integrity gate end-to-end.</p>
 
         <div class="grid-3">
           <article class="panel trust-core">
@@ -296,7 +296,7 @@ moon test --target js --deny-warn &amp;&amp; moon build --target js --release &a
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC3 Agentic Programming Platform · Apache-2.0 License</p>
       <div class="footer-links">
         <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
         <a href="index.html">Overview</a>

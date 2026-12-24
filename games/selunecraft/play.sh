@@ -75,7 +75,7 @@ fi
 
 if [[ ! -f "${SCRIPT_DIR}/web/selunecraft_mbt.mjs" ]]; then
   echo "ERROR: ${SCRIPT_DIR}/web/selunecraft_mbt.mjs not found." >&2
-  echo "Build the MoonBit bundle first: (cd \"${SCRIPT_DIR}\" && moon build --target js --release)" >&2
+  echo "Build the MoonBit bundle first: (cd \"${SCRIPT_DIR}\" && moon build --frozen --deny-warn --target js --release)" >&2
   exit 1
 fi
 
@@ -86,7 +86,7 @@ fi
 URL="http://${HOST}:${PORT}${TARGET_PATH}"
 
 echo "============================================================"
-echo "  SelûneCraft — MoonBit 1.0 RC1 WebGL2 Voxel Sandbox"
+echo "  SelûneCraft — MoonBit 1.0 RC3 WebGL2 Voxel Sandbox"
 echo "  Launcher: http://${HOST}:${PORT}/"
 echo "  Direct:   http://${HOST}:${PORT}/web/index.html"
 echo "  Opening:  ${URL}"

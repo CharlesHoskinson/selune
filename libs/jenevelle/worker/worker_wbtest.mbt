@@ -427,6 +427,16 @@ test "SWB3-048 wire frame round-trip and BrowserWorkerPort headless contract" {
     _ => fail("expected HandshakeReply")
   }
 
+  match decode_wire_reply(encode_wire_job_error(tag, "bad é")) {
+    Ok(JobError(decoded, why)) => {
+      assert_eq(decoded, tag)
+      assert_eq(why, "bad ?")
+    }
+    _ => fail("expected JobError")
+  }
+  assert_eq(encode_wire_crash(""), b"JV3R\x04\x00\x00\x00\x00")
+  assert_eq(encode_wire_crash("Aé"), b"JV3R\x04\x02\x00\x00\x00A?")
+
   let voxels = Bytes::from_array(FixedArray::make(WORKER_VOXEL_BYTES, b'\x02'))
   let env = match encode_worker_envelope(-12, 45, 99L, 42, 7, voxels) {
     Ok(b) => b

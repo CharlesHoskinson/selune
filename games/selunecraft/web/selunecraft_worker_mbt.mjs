@@ -968,62 +968,62 @@ function _M0TP39hoskinson9jenevelle6worker15WorkerHandshake(param0, param1, para
 var _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger = { method_0: _M0IPB13StringBuilderPB6Logger13write__string, method_1: _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE, method_2: _M0IPB13StringBuilderPB6Logger11write__view, method_3: _M0IPB13StringBuilderPB6Logger11write__char, method_4: _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE, method_5: _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE };
 var _M0FP49hoskinson9jenevelle12wasm__bridge5arena19arena__gen__counter = new _M0TPC13ref3RefGiE(0);
 var _M0FP49hoskinson11selunecraft3src5world9sha256__k = [1116352408, 1899447441, -1245643825, -373957723, 961987163, 1508970993, -1841331548, -1424204075, -670586216, 310598401, 607225278, 1426881987, 1925078388, -2132889090, -1680079193, -1046744716, -459576895, -272742522, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, -1740746414, -1473132947, -1341970488, -1084653625, -958395405, -710438585, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, -2117940946, -1838011259, -1564481375, -1474664885, -1035236496, -949202525, -778901479, -694614492, -200395387, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, -2067236844, -1933114872, -1866530822, -1538233109, -1090935817, -965641998];
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS644 = new _M0TP49hoskinson11selunecraft3src5world11NoiseConfig(15250621001927491585n, 5, 3, false);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS645 = new _M0TP49hoskinson11selunecraft3src5world11NoiseConfig(15250621001927491586n, 4, 2, true);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS646 = new _M0TP49hoskinson11selunecraft3src5world11SplinePoint(-1, -0.5);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS647 = new _M0TP49hoskinson11selunecraft3src5world11SplinePoint(0, 0);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS648 = new _M0TP49hoskinson11selunecraft3src5world11SplinePoint(1, 0.625);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS649 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode9YGradient(12, 34);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS650 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Noise(0);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS651 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode6Spline(0);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS652 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Cache(2);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS653 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Noise(1);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS654 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode8Constant(0.25);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS655 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode3Mul(4, 5);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS656 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode3Add(0, 3);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS657 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode3Add(7, 6);
-var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS658 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Clamp(8, -2, 2);
-var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS673 = new _M0TP49hoskinson11selunecraft3src5world7Climate(1000, 2000, -1500, 500, 1500, 0);
-var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS674 = new _M0TP49hoskinson11selunecraft3src5world7Climate(4500, -2500, 4500, -4000, 2500, 0);
-var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS675 = new _M0TP49hoskinson11selunecraft3src5world7Climate(3000, -1500, 2000, 5000, -4500, 0);
-var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS676 = new _M0TP49hoskinson11selunecraft3src5world7Climate(0, 0, 0, -500, 2000, 7500);
-var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS677 = new _M0TP49hoskinson11selunecraft3src5world7Climate(1500, -1000, 1000, -2000, 6000, 9000);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS639 = new _M0TP49hoskinson11selunecraft3src5world11NoiseConfig(15250621001927491585n, 5, 3, false);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS640 = new _M0TP49hoskinson11selunecraft3src5world11NoiseConfig(15250621001927491586n, 4, 2, true);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS641 = new _M0TP49hoskinson11selunecraft3src5world11SplinePoint(-1, -0.5);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS642 = new _M0TP49hoskinson11selunecraft3src5world11SplinePoint(0, 0);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS643 = new _M0TP49hoskinson11selunecraft3src5world11SplinePoint(1, 0.625);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS644 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode9YGradient(12, 34);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS645 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Noise(0);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS646 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode6Spline(0);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS647 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Cache(2);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS648 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Noise(1);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS649 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode8Constant(0.25);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS650 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode3Mul(4, 5);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS651 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode3Add(0, 3);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS652 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode3Add(7, 6);
+var _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS653 = new _M0DTP49hoskinson11selunecraft3src5world11DensityNode5Clamp(8, -2, 2);
+var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS668 = new _M0TP49hoskinson11selunecraft3src5world7Climate(1000, 2000, -1500, 500, 1500, 0);
+var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS669 = new _M0TP49hoskinson11selunecraft3src5world7Climate(4500, -2500, 4500, -4000, 2500, 0);
+var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS670 = new _M0TP49hoskinson11selunecraft3src5world7Climate(3000, -1500, 2000, 5000, -4500, 0);
+var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS671 = new _M0TP49hoskinson11selunecraft3src5world7Climate(0, 0, 0, -500, 2000, 7500);
+var _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS672 = new _M0TP49hoskinson11selunecraft3src5world7Climate(1500, -1000, 1000, -2000, 6000, 9000);
 (() => {
   _M0FP39hoskinson9jenevelle3src12js__rt__boot();
 })();
 (() => {
   _M0FP39hoskinson9jenevelle3idb13js__idb__boot();
 })();
-var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS239 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("arena disposed");
-var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS240 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS239);
-var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS241 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("worker self.postMessage unavailable");
-var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS242 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS241);
-var _M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS253 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("worker self.postMessage unavailable");
-var _M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS254 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS253);
+var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS250 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("arena disposed");
+var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS251 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS250);
+var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS252 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("worker self.postMessage unavailable");
+var _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS253 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS252);
+var _M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS265 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("worker self.postMessage unavailable");
+var _M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS266 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS265);
 var _M0FP49hoskinson9jenevelle12wasm__bridge5arena13js__slab__ref = new _M0TPC13ref3RefGRP49hoskinson9jenevelle12wasm__bridge5arena13JsStagingSlabE(_M0FP49hoskinson9jenevelle12wasm__bridge5arena16js__slab__ensure(65536));
-var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS303 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError19EnvelopeTagMismatch("chunk coordinate mismatch");
-var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS304 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker20WorkerEnvelopeHeaderRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS303);
-var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS305 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError19EnvelopeTagMismatch("residency mismatch");
-var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS306 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker20WorkerEnvelopeHeaderRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS305);
-var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS307 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError19EnvelopeTagMismatch("seed mismatch");
-var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS308 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker20WorkerEnvelopeHeaderRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS307);
-var _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk3getN5tupleS607 = { _0: 0, _1: 0 };
-var _M0MP49hoskinson11selunecraft3src5world9ChunkData16canonical__bytesN6recordS1156 = new _M0TPC16string10StringView("SC3C", 0, 4);
-var _M0MP49hoskinson11selunecraft3src5world9ChunkData3getN5tupleS796 = { _0: 0, _1: 0 };
-var _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk7compactN5tupleS579 = { _0: 0, _1: 0 };
-var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS840 = 18446744073709551615n;
-var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS841 = 1n;
-var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS842 = 18446744073709551615n;
-var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS843 = 1n;
-var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1054 = 18446744073709551615n;
-var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1055 = 1n;
-var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1056 = 18446744073709551615n;
-var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1057 = 1n;
-var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1058 = 18446744073709551615n;
-var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1059 = 1n;
-var _M0FP49hoskinson11selunecraft3src5world15generate__chunkN7_2abindS1118 = "builtin-v3";
-var _M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS257 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("worker self.onmessage unavailable");
-var _M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS258 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS257);
+var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS298 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError19EnvelopeTagMismatch("chunk coordinate mismatch");
+var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS299 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker20WorkerEnvelopeHeaderRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS298);
+var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS300 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError19EnvelopeTagMismatch("residency mismatch");
+var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS301 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker20WorkerEnvelopeHeaderRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS300);
+var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS302 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError19EnvelopeTagMismatch("seed mismatch");
+var _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS303 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker20WorkerEnvelopeHeaderRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS302);
+var _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk3getN5tupleS602 = { _0: 0, _1: 0 };
+var _M0MP49hoskinson11selunecraft3src5world9ChunkData16canonical__bytesN6recordS1151 = new _M0TPC16string10StringView("SC3C", 0, 4);
+var _M0MP49hoskinson11selunecraft3src5world9ChunkData3getN5tupleS791 = { _0: 0, _1: 0 };
+var _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk7compactN5tupleS574 = { _0: 0, _1: 0 };
+var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS835 = 18446744073709551615n;
+var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS836 = 1n;
+var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS837 = 18446744073709551615n;
+var _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS838 = 1n;
+var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1049 = 18446744073709551615n;
+var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1050 = 1n;
+var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1051 = 18446744073709551615n;
+var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1052 = 1n;
+var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1053 = 18446744073709551615n;
+var _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1054 = 1n;
+var _M0FP49hoskinson11selunecraft3src5world15generate__chunkN7_2abindS1113 = "builtin-v3";
+var _M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS269 = new _M0DTP39hoskinson9jenevelle6worker11WorkerError17WorkerUnavailable("worker self.onmessage unavailable");
+var _M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS270 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE3Err(_M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS269);
 function _M0MPC16uint646UInt6418to__string_2einner(self, radix) {
   return _M0FPB22uint64__to__string__js(self, radix);
 }
@@ -1273,68 +1273,69 @@ function _M0IPB13StringBuilderPB6Logger11write__char(self, ch) {
 function _M0IPB13StringBuilderPB6Logger13write__string(self, str) {
   self.val = `${self.val}${str}`;
 }
+function _M0MPC16string6String26unsafe__clamp__end__offset(self, base, lo, end_bound, end) {
+  const rel_lo = lo - base | 0;
+  const len = end_bound - base | 0;
+  if (end <= rel_lo) {
+    return lo;
+  } else {
+    if (end >= len) {
+      return end_bound;
+    } else {
+      const pos = base + end | 0;
+      let _tmp;
+      const _p = self.charCodeAt(pos);
+      if (_p >= 56320 && _p <= 57343) {
+        const _p$2 = self.charCodeAt(pos - 1 | 0);
+        _tmp = _p$2 >= 55296 && _p$2 <= 56319;
+      } else {
+        _tmp = false;
+      }
+      if (_tmp) {
+        return pos - 1 | 0;
+      } else {
+        return pos;
+      }
+    }
+  }
+}
+function _M0MPC16string6String28unsafe__clamp__start__offset(self, base, end_bound, start) {
+  const len = end_bound - base | 0;
+  if (start <= 0) {
+    return base;
+  } else {
+    if (start >= len) {
+      return end_bound;
+    } else {
+      const pos = base + start | 0;
+      let _tmp;
+      const _p = self.charCodeAt(pos);
+      if (_p >= 56320 && _p <= 57343) {
+        const _p$2 = self.charCodeAt(pos - 1 | 0);
+        _tmp = _p$2 >= 55296 && _p$2 <= 56319;
+      } else {
+        _tmp = false;
+      }
+      if (_tmp) {
+        return pos + 1 | 0;
+      } else {
+        return pos;
+      }
+    }
+  }
+}
 function _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE(self, show) {
   show.method_table.method_0(show.self, { self: self, method_table: _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger });
 }
 function _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE(self, show) {
   show.method_table.method_0(show.self, { self: self, method_table: _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger });
 }
-function _M0MPC16string6String21clamped__view_2einner(self, start, end) {
-  const len = self.length;
-  let lo;
-  if (start <= 0) {
-    lo = 0;
-  } else {
-    if (start >= len) {
-      lo = len;
-    } else {
-      let _tmp;
-      const _p = self.charCodeAt(start);
-      if (_p >= 56320 && _p <= 57343) {
-        const _p$2 = self.charCodeAt(start - 1 | 0);
-        _tmp = _p$2 >= 55296 && _p$2 <= 56319;
-      } else {
-        _tmp = false;
-      }
-      if (_tmp) {
-        lo = start + 1 | 0;
-      } else {
-        lo = start;
-      }
-    }
-  }
-  let hi;
-  if (end === undefined) {
-    hi = len;
-  } else {
-    const _Some = end;
-    const _e = _Some;
-    if (_e <= 0) {
-      hi = 0;
-    } else {
-      if (_e >= len) {
-        hi = len;
-      } else {
-        let _tmp;
-        const _p = self.charCodeAt(_e);
-        if (_p >= 56320 && _p <= 57343) {
-          const _p$2 = self.charCodeAt(_e - 1 | 0);
-          _tmp = _p$2 >= 55296 && _p$2 <= 56319;
-        } else {
-          _tmp = false;
-        }
-        if (_tmp) {
-          hi = _e - 1 | 0;
-        } else {
-          hi = _e;
-        }
-      }
-    }
-  }
-  return lo >= hi ? new _M0TPC16string10StringView(self, lo, lo) : new _M0TPC16string10StringView(self, lo, hi);
-}
 function _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE(self, value, start, len) {
-  _M0IPB13StringBuilderPB6Logger11write__view(self, _M0MPC16string6String21clamped__view_2einner(value, start, start + len | 0));
+  const _bind = start + len | 0;
+  const _bind$2 = value.length;
+  const _bind$3 = _M0MPC16string6String28unsafe__clamp__start__offset(value, 0, _bind$2, start);
+  const _bind$4 = _M0MPC16string6String26unsafe__clamp__end__offset(value, 0, _bind$3, _bind$2, _bind);
+  _M0IPB13StringBuilderPB6Logger11write__view(self, new _M0TPC16string10StringView(value, _bind$3, _bind$4));
 }
 function _M0IP016_24default__implPB4Show6outputGiE(self, logger) {
   logger.method_table.method_0(logger.self, _M0IPC13int3IntPB4Show10to__string(self));
@@ -1496,26 +1497,25 @@ function _M0FP39hoskinson9jenevelle6worker13read__u64__le(bytes, offset) {
 function _M0FP39hoskinson9jenevelle6worker13read__tag__at(bytes, offset) {
   return new _M0TP39hoskinson9jenevelle6worker16WorkerRequestTag(_M0FP39hoskinson9jenevelle6worker13read__u32__le(bytes, offset), _M0FP39hoskinson9jenevelle6worker13read__u64__le(bytes, offset + 4 | 0), _M0FP39hoskinson9jenevelle6worker13read__u64__le(bytes, offset + 12 | 0), _M0FP39hoskinson9jenevelle6worker13read__i32__le(bytes, offset + 20 | 0), _M0FP39hoskinson9jenevelle6worker13read__i32__le(bytes, offset + 24 | 0), _M0FP39hoskinson9jenevelle6worker13read__u64__le(bytes, offset + 28 | 0), _M0FP39hoskinson9jenevelle6worker13read__i32__le(bytes, offset + 36 | 0), _M0FP39hoskinson9jenevelle6worker13read__i32__le(bytes, offset + 40 | 0), _M0FP39hoskinson9jenevelle6worker13read__i32__le(bytes, offset + 44 | 0));
 }
-function _M0FP39hoskinson9jenevelle6worker24ascii__bytes__of__string(s) {
-  const out = $makebytes(s.length, 0);
+function _M0FP39hoskinson9jenevelle6worker16write__ascii__at(out, offset, s) {
   const _bind = s.length;
   let _tmp = 0;
   while (true) {
     const i = _tmp;
     if (i < _bind) {
       const cu = i >>> 0 < s.length ? s.charCodeAt(i) : $oob();
-      if (i >>> 0 < out.length) {
-        out[i] = (cu <= 127 ? cu : 63) & 255;
+      const _tmp$2 = offset + i | 0;
+      if (_tmp$2 >>> 0 < out.length) {
+        out[_tmp$2] = (cu <= 127 ? cu : 63) & 255;
       } else {
         $oob();
       }
       _tmp = i + 1 | 0;
       continue;
     } else {
-      break;
+      return;
     }
   }
-  return _M0MPC15bytes5Bytes11from__array(new _M0TPB9ArrayViewGyE(out, 0, out.length));
 }
 function _M0FP39hoskinson9jenevelle6worker14write__i32__le(buf, offset, value) {
   const u = value;
@@ -1611,13 +1611,11 @@ function _M0FP39hoskinson9jenevelle6worker33worker__self__is__host__available() 
 }
 function _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytes(arena, _inst_id, bytes) {
   if (arena.disposed) {
-    return _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS240;
+    return _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS251;
   }
-  return _M0FP39hoskinson9jenevelle6worker22js__worker__self__post(bytes) ? new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(undefined) : _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS242;
+  return _M0FP39hoskinson9jenevelle6worker22js__worker__self__post(bytes) ? new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(undefined) : _M0FP39hoskinson9jenevelle6worker25worker__self__post__bytesN6constrS253;
 }
-function _M0FP39hoskinson9jenevelle6worker19encode__wire__crash(reason) {
-  const b_msg = _M0FP39hoskinson9jenevelle6worker24ascii__bytes__of__string(reason);
-  const total = 9 + b_msg.length | 0;
+function _M0FP39hoskinson9jenevelle6worker12reply__frame(kind, total) {
   const out = $makebytes(total, 0);
   if (0 >>> 0 < out.length) {
     out[0] = 74;
@@ -1640,32 +1638,24 @@ function _M0FP39hoskinson9jenevelle6worker19encode__wire__crash(reason) {
     $oob();
   }
   if (4 >>> 0 < out.length) {
-    out[4] = 4;
+    out[4] = kind;
   } else {
     $oob();
   }
-  _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, 5, b_msg.length);
-  const _bind = b_msg.length;
-  let _tmp = 0;
-  while (true) {
-    const i = _tmp;
-    if (i < _bind) {
-      const _tmp$2 = 9 + i | 0;
-      if (_tmp$2 >>> 0 < out.length) {
-        out[_tmp$2] = i >>> 0 < b_msg.length ? b_msg[i] : $oob();
-      } else {
-        $oob();
-      }
-      _tmp = i + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
+  return out;
+}
+function _M0FP39hoskinson9jenevelle6worker19write__ascii__field(out, offset, s) {
+  _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, offset, s.length);
+  _M0FP39hoskinson9jenevelle6worker16write__ascii__at(out, offset + 4 | 0, s);
+  return (offset + 4 | 0) + s.length | 0;
+}
+function _M0FP39hoskinson9jenevelle6worker19encode__wire__crash(reason) {
+  const out = _M0FP39hoskinson9jenevelle6worker12reply__frame(4, 9 + reason.length | 0);
+  _M0FP39hoskinson9jenevelle6worker19write__ascii__field(out, 5, reason);
   return _M0MPC15bytes5Bytes11from__array(new _M0TPB9ArrayViewGyE(out, 0, out.length));
 }
 function _M0FP39hoskinson9jenevelle6worker25worker__self__post__crash(_inst_id, reason) {
-  return _M0FP39hoskinson9jenevelle6worker22js__worker__self__post(_M0FP39hoskinson9jenevelle6worker19encode__wire__crash(reason)) ? new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(undefined) : _M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS254;
+  return _M0FP39hoskinson9jenevelle6worker22js__worker__self__post(_M0FP39hoskinson9jenevelle6worker19encode__wire__crash(reason)) ? new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(undefined) : _M0FP39hoskinson9jenevelle6worker25worker__self__post__crashN6constrS266;
 }
 function _M0FP39hoskinson9jenevelle6worker30worker__self__install__handler(_inst_id, handler) {
   const installed = _M0FP39hoskinson9jenevelle6worker25js__worker__self__on__msg((raw) => {
@@ -1679,7 +1669,7 @@ function _M0FP39hoskinson9jenevelle6worker30worker__self__install__handler(_inst
       return;
     }
   });
-  return installed ? new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(undefined) : _M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS258;
+  return installed ? new _M0DTPB6ResultGuRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(undefined) : _M0FP39hoskinson9jenevelle6worker30worker__self__install__handlerN6constrS270;
 }
 function _M0FP39hoskinson9jenevelle6worker21decode__wire__request(bytes) {
   if (bytes.length !== 52) {
@@ -1691,127 +1681,16 @@ function _M0FP39hoskinson9jenevelle6worker21decode__wire__request(bytes) {
   return new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker16WorkerRequestTagRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(_M0FP39hoskinson9jenevelle6worker13read__tag__at(bytes, 4));
 }
 function _M0FP39hoskinson9jenevelle6worker23encode__wire__handshake(hs) {
-  const b_abi = _M0FP39hoskinson9jenevelle6worker24ascii__bytes__of__string(hs.abi_version);
-  const b_mod = _M0FP39hoskinson9jenevelle6worker24ascii__bytes__of__string(hs.module_id);
-  const b_dig = _M0FP39hoskinson9jenevelle6worker24ascii__bytes__of__string(hs.bundle_digest);
-  const total = ((((13 + b_abi.length | 0) + 4 | 0) + b_mod.length | 0) + 4 | 0) + b_dig.length | 0;
-  const out = $makebytes(total, 0);
-  if (0 >>> 0 < out.length) {
-    out[0] = 74;
-  } else {
-    $oob();
-  }
-  if (1 >>> 0 < out.length) {
-    out[1] = 86;
-  } else {
-    $oob();
-  }
-  if (2 >>> 0 < out.length) {
-    out[2] = 51;
-  } else {
-    $oob();
-  }
-  if (3 >>> 0 < out.length) {
-    out[3] = 82;
-  } else {
-    $oob();
-  }
-  if (4 >>> 0 < out.length) {
-    out[4] = 1;
-  } else {
-    $oob();
-  }
+  const total = ((21 + hs.abi_version.length | 0) + hs.module_id.length | 0) + hs.bundle_digest.length | 0;
+  const out = _M0FP39hoskinson9jenevelle6worker12reply__frame(1, total);
   _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, 5, hs.schema_version);
-  let pos = 9;
-  _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, pos, b_abi.length);
-  pos = pos + 4 | 0;
-  const _bind = b_abi.length;
-  let _tmp = 0;
-  while (true) {
-    const i = _tmp;
-    if (i < _bind) {
-      const _tmp$2 = pos + i | 0;
-      if (_tmp$2 >>> 0 < out.length) {
-        out[_tmp$2] = i >>> 0 < b_abi.length ? b_abi[i] : $oob();
-      } else {
-        $oob();
-      }
-      _tmp = i + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  pos = pos + b_abi.length | 0;
-  _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, pos, b_mod.length);
-  pos = pos + 4 | 0;
-  const _bind$2 = b_mod.length;
-  let _tmp$2 = 0;
-  while (true) {
-    const i = _tmp$2;
-    if (i < _bind$2) {
-      const _tmp$3 = pos + i | 0;
-      if (_tmp$3 >>> 0 < out.length) {
-        out[_tmp$3] = i >>> 0 < b_mod.length ? b_mod[i] : $oob();
-      } else {
-        $oob();
-      }
-      _tmp$2 = i + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  pos = pos + b_mod.length | 0;
-  _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, pos, b_dig.length);
-  pos = pos + 4 | 0;
-  const _bind$3 = b_dig.length;
-  let _tmp$3 = 0;
-  while (true) {
-    const i = _tmp$3;
-    if (i < _bind$3) {
-      const _tmp$4 = pos + i | 0;
-      if (_tmp$4 >>> 0 < out.length) {
-        out[_tmp$4] = i >>> 0 < b_dig.length ? b_dig[i] : $oob();
-      } else {
-        $oob();
-      }
-      _tmp$3 = i + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
+  const mod_pos = _M0FP39hoskinson9jenevelle6worker19write__ascii__field(out, 9, hs.abi_version);
+  const digest_pos = _M0FP39hoskinson9jenevelle6worker19write__ascii__field(out, mod_pos, hs.module_id);
+  _M0FP39hoskinson9jenevelle6worker19write__ascii__field(out, digest_pos, hs.bundle_digest);
   return _M0MPC15bytes5Bytes11from__array(new _M0TPB9ArrayViewGyE(out, 0, out.length));
 }
 function _M0FP39hoskinson9jenevelle6worker26encode__wire__chunk__reply(tag, envelope) {
-  const total = 57 + envelope.length | 0;
-  const out = $makebytes(total, 0);
-  if (0 >>> 0 < out.length) {
-    out[0] = 74;
-  } else {
-    $oob();
-  }
-  if (1 >>> 0 < out.length) {
-    out[1] = 86;
-  } else {
-    $oob();
-  }
-  if (2 >>> 0 < out.length) {
-    out[2] = 51;
-  } else {
-    $oob();
-  }
-  if (3 >>> 0 < out.length) {
-    out[3] = 82;
-  } else {
-    $oob();
-  }
-  if (4 >>> 0 < out.length) {
-    out[4] = 2;
-  } else {
-    $oob();
-  }
+  const out = _M0FP39hoskinson9jenevelle6worker12reply__frame(2, 57 + envelope.length | 0);
   _M0FP39hoskinson9jenevelle6worker14write__tag__at(out, 5, tag);
   _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, 53, envelope.length);
   const _bind = envelope.length;
@@ -1834,53 +1713,9 @@ function _M0FP39hoskinson9jenevelle6worker26encode__wire__chunk__reply(tag, enve
   return _M0MPC15bytes5Bytes11from__array(new _M0TPB9ArrayViewGyE(out, 0, out.length));
 }
 function _M0FP39hoskinson9jenevelle6worker24encode__wire__job__error(tag, reason) {
-  const b_msg = _M0FP39hoskinson9jenevelle6worker24ascii__bytes__of__string(reason);
-  const total = 57 + b_msg.length | 0;
-  const out = $makebytes(total, 0);
-  if (0 >>> 0 < out.length) {
-    out[0] = 74;
-  } else {
-    $oob();
-  }
-  if (1 >>> 0 < out.length) {
-    out[1] = 86;
-  } else {
-    $oob();
-  }
-  if (2 >>> 0 < out.length) {
-    out[2] = 51;
-  } else {
-    $oob();
-  }
-  if (3 >>> 0 < out.length) {
-    out[3] = 82;
-  } else {
-    $oob();
-  }
-  if (4 >>> 0 < out.length) {
-    out[4] = 3;
-  } else {
-    $oob();
-  }
+  const out = _M0FP39hoskinson9jenevelle6worker12reply__frame(3, 57 + reason.length | 0);
   _M0FP39hoskinson9jenevelle6worker14write__tag__at(out, 5, tag);
-  _M0FP39hoskinson9jenevelle6worker14write__i32__le(out, 53, b_msg.length);
-  const _bind = b_msg.length;
-  let _tmp = 0;
-  while (true) {
-    const i = _tmp;
-    if (i < _bind) {
-      const _tmp$2 = 57 + i | 0;
-      if (_tmp$2 >>> 0 < out.length) {
-        out[_tmp$2] = i >>> 0 < b_msg.length ? b_msg[i] : $oob();
-      } else {
-        $oob();
-      }
-      _tmp = i + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
+  _M0FP39hoskinson9jenevelle6worker19write__ascii__field(out, 53, reason);
   return _M0MPC15bytes5Bytes11from__array(new _M0TPB9ArrayViewGyE(out, 0, out.length));
 }
 function _M0FP39hoskinson9jenevelle6worker13read__i64__le(bytes, offset) {
@@ -1913,13 +1748,13 @@ function _M0FP39hoskinson9jenevelle6worker26validate__worker__envelope(payload, 
   const seed_lo = _M0FP39hoskinson9jenevelle6worker13read__i32__le(payload, 20);
   const seed_hi = _M0FP39hoskinson9jenevelle6worker13read__i32__le(payload, 24);
   if (cx !== expected_cx || cz !== expected_cz) {
-    return _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS304;
+    return _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS299;
   }
   if (BigInt.asUintN(64, residency) !== BigInt.asUintN(64, expected_residency)) {
-    return _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS306;
+    return _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS301;
   }
   if (seed_lo !== expected_seed_lo || seed_hi !== expected_seed_hi) {
-    return _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS308;
+    return _M0FP39hoskinson9jenevelle6worker26validate__worker__envelopeN6constrS303;
   }
   return new _M0DTPB6ResultGRP39hoskinson9jenevelle6worker20WorkerEnvelopeHeaderRP39hoskinson9jenevelle6worker11WorkerErrorE2Ok(new _M0TP39hoskinson9jenevelle6worker20WorkerEnvelopeHeader(cx, cz, residency, seed_lo, seed_hi));
 }
@@ -2005,11 +1840,12 @@ function _M0FP49hoskinson11selunecraft3src5world14fixed__fbm__2d(seed, x, z, bas
   if (BigInt.asUintN(64, norm) === BigInt.asUintN(64, 0n)) {
     return 0;
   } else {
-    const _tmp$2 = norm;
-    if (_tmp$2 === 0n) {
+    const _tmp$2 = sum;
+    const _tmp$3 = norm;
+    if (_tmp$3 === 0n) {
       $panic();
     }
-    const _p = Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asIntN(64, sum) / BigInt.asIntN(64, _tmp$2)))) | 0;
+    const _p = Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asIntN(64, _tmp$2) / BigInt.asIntN(64, _tmp$3)))) | 0;
     return _p < -10000 ? -10000 : _p > 10000 ? 10000 : _p;
   }
 }
@@ -2102,11 +1938,12 @@ function _M0FP49hoskinson11selunecraft3src5world14fixed__fbm__3d(seed, x, y, z, 
   if (BigInt.asUintN(64, norm) === BigInt.asUintN(64, 0n)) {
     return 0;
   } else {
-    const _tmp$2 = norm;
-    if (_tmp$2 === 0n) {
+    const _tmp$2 = sum;
+    const _tmp$3 = norm;
+    if (_tmp$3 === 0n) {
       $panic();
     }
-    const _p = Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asIntN(64, sum) / BigInt.asIntN(64, _tmp$2)))) | 0;
+    const _p = Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asIntN(64, _tmp$2) / BigInt.asIntN(64, _tmp$3)))) | 0;
     return _p < -10000 ? -10000 : _p > 10000 ? 10000 : _p;
   }
 }
@@ -2137,11 +1974,12 @@ function _M0FP49hoskinson11selunecraft3src5world17fixed__ridged__2d(seed, x, z, 
   if (BigInt.asUintN(64, norm) === BigInt.asUintN(64, 0n)) {
     return 0;
   } else {
-    const _tmp$2 = norm;
-    if (_tmp$2 === 0n) {
+    const _tmp$2 = sum;
+    const _tmp$3 = norm;
+    if (_tmp$3 === 0n) {
       $panic();
     }
-    const _p = Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asIntN(64, sum) / BigInt.asIntN(64, _tmp$2)))) | 0;
+    const _p = Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asIntN(64, _tmp$2) / BigInt.asIntN(64, _tmp$3)))) | 0;
     return _p < -10000 ? -10000 : _p > 10000 ? 10000 : _p;
   }
 }
@@ -2514,7 +2352,7 @@ function _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk7compact(self)
     return undefined;
   }
   if (live <= 1) {
-    let keep_entry = _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk7compactN5tupleS579;
+    let keep_entry = _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk7compactN5tupleS574;
     let _tmp$2 = 0;
     while (true) {
       const i = _tmp$2;
@@ -2600,7 +2438,7 @@ function _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk7compact(self)
 }
 function _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk3get(self, x, y, z) {
   if (x < 0 || (x >= 16 || (y < 0 || (y >= 16 || (z < 0 || z >= 16))))) {
-    return _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk3getN5tupleS607;
+    return _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk3getN5tupleS602;
   }
   const idx = _M0MP49hoskinson11selunecraft3src5world16PalettedSubchunk16read__raw__index(self, y << 8 | z << 4 | x);
   const _bind = self.palette;
@@ -2701,9 +2539,9 @@ function _M0MP49hoskinson11selunecraft3src5world12DensityGraph10with__seed(self,
   return new _M0TP49hoskinson11selunecraft3src5world12DensityGraph(self.nodes, self.node_names, self.root, seed, self.noises, self.splines);
 }
 function _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworld(seed) {
-  const noises = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world11NoiseConfigE([_M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS644, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS645], 2);
-  const splines = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world12SplineConfigE([new _M0TP49hoskinson11selunecraft3src5world12SplineConfig(1, new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world11SplinePointE([_M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS646, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS647, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS648], 3))], 1);
-  const nodes = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world11DensityNodeE([_M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS649, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS650, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS651, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS652, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS653, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS654, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS655, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS656, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS657, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS658], 10);
+  const noises = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world11NoiseConfigE([_M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS639, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS640], 2);
+  const splines = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world12SplineConfigE([new _M0TP49hoskinson11selunecraft3src5world12SplineConfig(1, new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world11SplinePointE([_M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS641, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS642, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6recordS643], 3))], 1);
+  const nodes = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world11DensityNodeE([_M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS644, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS645, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS646, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS647, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS648, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS649, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS650, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS651, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS652, _M0MP49hoskinson11selunecraft3src5world12DensityGraph18default__overworldN6constrS653], 10);
   const node_names = new _M0TPB5ArrayGsE(["base_y", "height_noise", "height_spline", "height_cache", "detail_noise", "detail_scale", "detail_term", "base_plus_height", "combined", "root"], 10);
   return new _M0TP49hoskinson11selunecraft3src5world12DensityGraph(nodes, node_names, 9, seed, noises, splines);
 }
@@ -2727,7 +2565,7 @@ function _M0MP49hoskinson11selunecraft3src5world12DensityGraph21sample__with__sc
   return _M0FP49hoskinson11selunecraft3src5world19eval__density__node(self, self.root, x, y, z, cache_vals, cache_valid);
 }
 function _M0FP49hoskinson11selunecraft3src5world21default__biome__table() {
-  return new _M0TP49hoskinson11selunecraft3src5world10BiomeTable(new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world15BiomeTableEntryE([new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(0, "Moonmeadow", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS673), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(1, "Silverpine", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS674), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(2, "StarlightCanyon", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS675), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(3, "LunarGrotto", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS676), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(4, "CrystalCavern", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS677)], 5));
+  return new _M0TP49hoskinson11selunecraft3src5world10BiomeTable(new _M0TPB5ArrayGRP49hoskinson11selunecraft3src5world15BiomeTableEntryE([new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(0, "Moonmeadow", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS668), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(1, "Silverpine", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS669), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(2, "StarlightCanyon", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS670), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(3, "LunarGrotto", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS671), new _M0TP49hoskinson11selunecraft3src5world15BiomeTableEntry(4, "CrystalCavern", _M0FP49hoskinson11selunecraft3src5world21default__biome__tableN6recordS672)], 5));
 }
 function _M0FP49hoskinson11selunecraft3src5world11hex__nibble(n) {
   return n < 10 ? 48 + n | 0 : 87 + n | 0;
@@ -3220,7 +3058,7 @@ function _M0MP49hoskinson11selunecraft3src5world9ChunkData5empty(key) {
 }
 function _M0MP49hoskinson11selunecraft3src5world9ChunkData3get(self, lx, y, lz) {
   if (lx < 0 || (lx >= 16 || (y < 0 || (y >= 48 || (lz < 0 || lz >= 16))))) {
-    return _M0MP49hoskinson11selunecraft3src5world9ChunkData3getN5tupleS796;
+    return _M0MP49hoskinson11selunecraft3src5world9ChunkData3getN5tupleS791;
   }
   const sy = y >> 4;
   const ly = y & 15;
@@ -3322,14 +3160,14 @@ function _M0FP49hoskinson11selunecraft3src5world14carve__tunnels(params, key, da
   const _oz = _bind._1;
   const cx64 = BigInt.asUintN(64, BigInt(key.cx));
   const cz64 = BigInt.asUintN(64, BigInt(key.cz));
-  let _tmp = _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS840;
-  let _tmp$2 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS840) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS841);
+  let _tmp = _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS835;
+  let _tmp$2 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS835) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS836);
   while (true) {
     const dcz = _tmp;
     const _more = _tmp$2;
     if (_more) {
-      let _tmp$3 = _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS842;
-      let _tmp$4 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS842) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS843);
+      let _tmp$3 = _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS837;
+      let _tmp$4 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS837) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS838);
       while (true) {
         const dcx = _tmp$3;
         const _more$2 = _tmp$4;
@@ -3343,43 +3181,46 @@ function _M0FP49hoskinson11selunecraft3src5world14carve__tunnels(params, key, da
             }
             const start_x = BigInt.asUintN(64, BigInt.asUintN(64, ncx * 16n) + BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(4 & 63)) & 15n));
             const start_z = BigInt.asUintN(64, BigInt.asUintN(64, ncz * 16n) + BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(8 & 63)) & 15n));
+            const _tmp$5 = BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(12 & 63));
             if (14n === 0n) {
               $panic();
             }
-            const start_y = 6 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(12 & 63))) % BigInt.asUintN(64, 14n)))) | 0) | 0;
+            const start_y = 6 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$5) % BigInt.asUintN(64, 14n)))) | 0) | 0;
+            const _tmp$6 = BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(16 & 63));
             if (3n === 0n) {
               $panic();
             }
-            const dir_x = BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(16 & 63))) % BigInt.asUintN(64, 3n)) - 1n);
+            const dir_x = BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$6) % BigInt.asUintN(64, 3n)) - 1n);
+            const _tmp$7 = BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(20 & 63));
             if (3n === 0n) {
               $panic();
             }
-            const dir_z = BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(20 & 63))) % BigInt.asUintN(64, 3n)) - 1n);
+            const dir_z = BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$7) % BigInt.asUintN(64, 3n)) - 1n);
             const eff_dx = BigInt.asUintN(64, dir_x) === BigInt.asUintN(64, 0n) && BigInt.asUintN(64, dir_z) === BigInt.asUintN(64, 0n) ? 1n : dir_x;
-            let _tmp$5 = 0;
+            let _tmp$8 = 0;
             while (true) {
-              const step = _tmp$5;
+              const step = _tmp$8;
               if (step < 18) {
                 const sx = BigInt.asUintN(64, start_x + BigInt.asUintN(64, eff_dx * BigInt.asUintN(64, BigInt(step))));
                 const sz = BigInt.asUintN(64, start_z + BigInt.asUintN(64, dir_z * BigInt.asUintN(64, BigInt(step))));
                 const _p = start_y + (((step % 5 | 0) - 2 | 0) / 2 | 0) | 0;
                 const sy = _p < 3 ? 3 : _p > 42 ? 42 : _p;
-                let _tmp$6 = -1;
-                let _tmp$7 = true;
+                let _tmp$9 = -1;
+                let _tmp$10 = true;
                 while (true) {
-                  const dy = _tmp$6;
-                  const _more$3 = _tmp$7;
+                  const dy = _tmp$9;
+                  const _more$3 = _tmp$10;
                   if (_more$3) {
                     _L$2: {
                       const wy = sy + dy | 0;
                       if (wy <= 1 || wy >= 46) {
                         break _L$2;
                       }
-                      let _tmp$8 = -1;
-                      let _tmp$9 = true;
+                      let _tmp$11 = -1;
+                      let _tmp$12 = true;
                       while (true) {
-                        const dz = _tmp$8;
-                        const _more$4 = _tmp$9;
+                        const dz = _tmp$11;
+                        const _more$4 = _tmp$12;
                         if (_more$4) {
                           _L$3: {
                             const wz = BigInt.asUintN(64, sz + BigInt.asUintN(64, BigInt(dz)));
@@ -3387,11 +3228,11 @@ function _M0FP49hoskinson11selunecraft3src5world14carve__tunnels(params, key, da
                             if (lz < 0 || lz >= 16) {
                               break _L$3;
                             }
-                            let _tmp$10 = -1;
-                            let _tmp$11 = true;
+                            let _tmp$13 = -1;
+                            let _tmp$14 = true;
                             while (true) {
-                              const dx = _tmp$10;
-                              const _more$5 = _tmp$11;
+                              const dx = _tmp$13;
+                              const _more$5 = _tmp$14;
                               if (_more$5) {
                                 _L$4: {
                                   const wx = BigInt.asUintN(64, sx + BigInt.asUintN(64, BigInt(dx)));
@@ -3408,8 +3249,8 @@ function _M0FP49hoskinson11selunecraft3src5world14carve__tunnels(params, key, da
                                   }
                                   break _L$4;
                                 }
-                                _tmp$10 = dx + 1 | 0;
-                                _tmp$11 = dx < 1;
+                                _tmp$13 = dx + 1 | 0;
+                                _tmp$14 = dx < 1;
                                 continue;
                               } else {
                                 break;
@@ -3417,8 +3258,8 @@ function _M0FP49hoskinson11selunecraft3src5world14carve__tunnels(params, key, da
                             }
                             break _L$3;
                           }
-                          _tmp$8 = dz + 1 | 0;
-                          _tmp$9 = dz < 1;
+                          _tmp$11 = dz + 1 | 0;
+                          _tmp$12 = dz < 1;
                           continue;
                         } else {
                           break;
@@ -3426,14 +3267,14 @@ function _M0FP49hoskinson11selunecraft3src5world14carve__tunnels(params, key, da
                       }
                       break _L$2;
                     }
-                    _tmp$6 = dy + 1 | 0;
-                    _tmp$7 = dy < 1;
+                    _tmp$9 = dy + 1 | 0;
+                    _tmp$10 = dy < 1;
                     continue;
                   } else {
                     break;
                   }
                 }
-                _tmp$5 = step + 1 | 0;
+                _tmp$8 = step + 1 | 0;
                 continue;
               } else {
                 break;
@@ -3442,14 +3283,14 @@ function _M0FP49hoskinson11selunecraft3src5world14carve__tunnels(params, key, da
             break _L;
           }
           _tmp$3 = BigInt.asUintN(64, dcx + 1n);
-          _tmp$4 = BigInt.asIntN(64, dcx) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS843);
+          _tmp$4 = BigInt.asIntN(64, dcx) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS838);
           continue;
         } else {
           break;
         }
       }
       _tmp = BigInt.asUintN(64, dcz + 1n);
-      _tmp$2 = BigInt.asIntN(64, dcz) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS841);
+      _tmp$2 = BigInt.asIntN(64, dcz) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world14carve__tunnelsN7_2abindS836);
       continue;
     } else {
       return;
@@ -3866,33 +3707,35 @@ function _M0FP49hoskinson11selunecraft3src5world27decorate__surface__features(ef
     if (i < target_trees) {
       _L: {
         h_cur = _M0FP49hoskinson11selunecraft3src5world11hash3d__u64(h_cur, key.cx, i, key.cz);
+        const _tmp$5 = BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(4 & 63));
         if (12n === 0n) {
           $panic();
         }
-        const tx = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(4 & 63))) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+        const tx = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$5) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+        const _tmp$6 = BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(12 & 63));
         if (12n === 0n) {
           $panic();
         }
-        const tz = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(12 & 63))) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+        const tz = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$6) % BigInt.asUintN(64, 12n)))) | 0) | 0;
         let near = false;
-        let _tmp$5 = 0;
+        let _tmp$7 = 0;
         while (true) {
-          const j = _tmp$5;
+          const j = _tmp$7;
           if (j < n_placed) {
             const p = j >>> 0 < placed.length ? placed[j] : $oob();
-            let _tmp$6;
+            let _tmp$8;
             const _p = tx - (p >> 4) | 0;
             if ((_p < 0 ? -_p | 0 : _p) < 4) {
               const _p$2 = tz - (p & 15) | 0;
-              _tmp$6 = (_p$2 < 0 ? -_p$2 | 0 : _p$2) < 4;
+              _tmp$8 = (_p$2 < 0 ? -_p$2 | 0 : _p$2) < 4;
             } else {
-              _tmp$6 = false;
+              _tmp$8 = false;
             }
-            if (_tmp$6) {
+            if (_tmp$8) {
               near = true;
               break;
             }
-            _tmp$5 = j + 1 | 0;
+            _tmp$7 = j + 1 | 0;
             continue;
           } else {
             break;
@@ -3909,28 +3752,29 @@ function _M0FP49hoskinson11selunecraft3src5world27decorate__surface__features(ef
         if (g === 4 || (g === 27 || g === 26)) {
           if (_M0FP49hoskinson11selunecraft3src5world8get__blk(data, tx, gy + 1 | 0, tz) === 0 && !_M0FP49hoskinson11selunecraft3src5world28is__spawn__raycast__corridor(key, tx, tz)) {
             _M0FP49hoskinson11selunecraft3src5world9fill__col(data, tx, tz, gy + 1 | 0, (gy + 2 | 0) + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(20 & 63)) & 1n))) | 0) | 0, 28);
-            const _tmp$6 = n_placed;
-            if (_tmp$6 >>> 0 < placed.length) {
-              placed[_tmp$6] = tx << 4 | tz;
+            const _tmp$8 = n_placed;
+            if (_tmp$8 >>> 0 < placed.length) {
+              placed[_tmp$8] = tx << 4 | tz;
             } else {
               $oob();
             }
             n_placed = n_placed + 1 | 0;
           }
         } else {
-          let _tmp$6;
+          let _tmp$8;
           if (g === 1 || (g === 23 || g === 2)) {
+            const _tmp$9 = BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(24 & 63));
             if (4n === 0n) {
               $panic();
             }
-            _tmp$6 = _M0FP49hoskinson11selunecraft3src5world23try__place__chunk__tree(data, key, tx, tz, 4 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(24 & 63))) % BigInt.asUintN(64, 4n)))) | 0) | 0, g === 23 || BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(21 & 63)) & 1n)) === BigInt.asUintN(64, 1n));
+            _tmp$8 = _M0FP49hoskinson11selunecraft3src5world23try__place__chunk__tree(data, key, tx, tz, 4 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$9) % BigInt.asUintN(64, 4n)))) | 0) | 0, g === 23 || BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h_cur) >> BigInt(21 & 63)) & 1n)) === BigInt.asUintN(64, 1n));
           } else {
-            _tmp$6 = false;
+            _tmp$8 = false;
           }
-          if (_tmp$6) {
-            const _tmp$7 = n_placed;
-            if (_tmp$7 >>> 0 < placed.length) {
-              placed[_tmp$7] = tx << 4 | tz;
+          if (_tmp$8) {
+            const _tmp$9 = n_placed;
+            if (_tmp$9 >>> 0 < placed.length) {
+              placed[_tmp$9] = tx << 4 | tz;
             } else {
               $oob();
             }
@@ -3952,14 +3796,16 @@ function _M0FP49hoskinson11selunecraft3src5world27decorate__surface__features(ef
     const i = _tmp$5;
     if (i < (1 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, feat_seed & 1n))) | 0) | 0)) {
       rf = _M0FP49hoskinson11selunecraft3src5world11hash3d__u64(rf, key.cx, 100 + i | 0, key.cz);
+      const _tmp$6 = BigInt.asUintN(64, BigInt.asUintN(64, rf) >> BigInt(4 & 63));
       if (12n === 0n) {
         $panic();
       }
-      const rx = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, rf) >> BigInt(4 & 63))) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+      const rx = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$6) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+      const _tmp$7 = BigInt.asUintN(64, BigInt.asUintN(64, rf) >> BigInt(12 & 63));
       if (12n === 0n) {
         $panic();
       }
-      const rz = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, rf) >> BigInt(12 & 63))) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+      const rz = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$7) % BigInt.asUintN(64, 12n)))) | 0) | 0;
       const gy = _M0FP49hoskinson11selunecraft3src5world19top__solid__in__col(data, rx, rz);
       if (!_M0FP49hoskinson11selunecraft3src5world28is__spawn__raycast__corridor(key, rx, rz) && (gy >= 15 && ((gy + 3 | 0) < 48 && _M0FP49hoskinson11selunecraft3src5world8get__blk(data, rx, gy + 1 | 0, rz) === 0))) {
         const g = _M0FP49hoskinson11selunecraft3src5world8get__blk(data, rx, gy, rz);
@@ -3979,19 +3825,21 @@ function _M0FP49hoskinson11selunecraft3src5world27decorate__surface__features(ef
     if (spawn_c) {
       px = 13;
     } else {
+      const _tmp$6 = BigInt.asUintN(64, BigInt.asUintN(64, feat_seed) >> BigInt(16 & 63));
       if (12n === 0n) {
         $panic();
       }
-      px = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, feat_seed) >> BigInt(16 & 63))) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+      px = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$6) % BigInt.asUintN(64, 12n)))) | 0) | 0;
     }
     let pz;
     if (spawn_c) {
       pz = 13;
     } else {
+      const _tmp$6 = BigInt.asUintN(64, BigInt.asUintN(64, feat_seed) >> BigInt(24 & 63));
       if (12n === 0n) {
         $panic();
       }
-      pz = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, feat_seed) >> BigInt(24 & 63))) % BigInt.asUintN(64, 12n)))) | 0) | 0;
+      pz = 2 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$6) % BigInt.asUintN(64, 12n)))) | 0) | 0;
     }
     const gy = _M0FP49hoskinson11selunecraft3src5world19top__solid__in__col(data, px, pz);
     if (!_M0FP49hoskinson11selunecraft3src5world28is__spawn__raycast__corridor(key, px, pz) && (gy >= 15 && ((gy + 4 | 0) < 48 && (!_M0FP49hoskinson11selunecraft3src5world28is__shrine__protected__block(_M0FP49hoskinson11selunecraft3src5world8get__blk(data, px, gy, pz)) && _M0FP49hoskinson11selunecraft3src5world8get__blk(data, px, gy + 1 | 0, pz) === 0)))) {
@@ -4008,14 +3856,16 @@ function _M0FP49hoskinson11selunecraft3src5world27decorate__surface__features(ef
     const i = _tmp$6;
     if (i < 5) {
       ff = _M0FP49hoskinson11selunecraft3src5world11hash3d__u64(ff, key.cx, 200 + i | 0, key.cz);
+      const _tmp$7 = BigInt.asUintN(64, BigInt.asUintN(64, ff) >> BigInt(4 & 63));
       if (14n === 0n) {
         $panic();
       }
-      const fx = 1 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, ff) >> BigInt(4 & 63))) % BigInt.asUintN(64, 14n)))) | 0) | 0;
+      const fx = 1 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$7) % BigInt.asUintN(64, 14n)))) | 0) | 0;
+      const _tmp$8 = BigInt.asUintN(64, BigInt.asUintN(64, ff) >> BigInt(12 & 63));
       if (14n === 0n) {
         $panic();
       }
-      const fz = 1 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, ff) >> BigInt(12 & 63))) % BigInt.asUintN(64, 14n)))) | 0) | 0;
+      const fz = 1 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$8) % BigInt.asUintN(64, 14n)))) | 0) | 0;
       const gy = _M0FP49hoskinson11selunecraft3src5world19top__solid__in__col(data, fx, fz);
       if (!_M0FP49hoskinson11selunecraft3src5world28is__spawn__raycast__corridor(key, fx, fz) && (gy >= 15 && ((gy + 1 | 0) < 48 && _M0FP49hoskinson11selunecraft3src5world8get__blk(data, fx, gy + 1 | 0, fz) === 0))) {
         const g = _M0FP49hoskinson11selunecraft3src5world8get__blk(data, fx, gy, fz);
@@ -4099,22 +3949,22 @@ function _M0FP49hoskinson11selunecraft3src5world11aquifer__at(params, x, y, z) {
   let best_cy = gy;
   let best_cz = gz;
   let best_hash = 0n;
-  let _tmp = _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1054;
-  let _tmp$2 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1054) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1055);
+  let _tmp = _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1049;
+  let _tmp$2 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1049) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1050);
   while (true) {
     const dcy = _tmp;
     const _more = _tmp$2;
     if (_more) {
       const cy = BigInt.asUintN(64, gy + dcy);
-      let _tmp$3 = _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1056;
-      let _tmp$4 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1056) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1057);
+      let _tmp$3 = _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1051;
+      let _tmp$4 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1051) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1052);
       while (true) {
         const dcz = _tmp$3;
         const _more$2 = _tmp$4;
         if (_more$2) {
           const cz = BigInt.asUintN(64, gz + dcz);
-          let _tmp$5 = _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1058;
-          let _tmp$6 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1058) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1059);
+          let _tmp$5 = _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1053;
+          let _tmp$6 = BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1053) <= BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1054);
           while (true) {
             const dcx = _tmp$5;
             const _more$3 = _tmp$6;
@@ -4122,20 +3972,23 @@ function _M0FP49hoskinson11selunecraft3src5world11aquifer__at(params, x, y, z) {
               const cx = BigInt.asUintN(64, gx + dcx);
               const h = _M0FP49hoskinson11selunecraft3src5world11hash3d__i64(BigInt.asUintN(64, params.seed ^ 11529775934437588993n), cx, cy, cz);
               const _tmp$7 = BigInt.asUintN(64, BigInt.asUintN(64, cx * 8n) + 1n);
+              const _tmp$8 = BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(4 & 63));
               if (6n === 0n) {
                 $panic();
               }
-              const px = BigInt.asUintN(64, _tmp$7 + BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(4 & 63))) % BigInt.asUintN(64, 6n)));
-              const _tmp$8 = BigInt.asUintN(64, BigInt.asUintN(64, cy * 16n) + 2n);
+              const px = BigInt.asUintN(64, _tmp$7 + BigInt.asUintN(64, BigInt.asUintN(64, _tmp$8) % BigInt.asUintN(64, 6n)));
+              const _tmp$9 = BigInt.asUintN(64, BigInt.asUintN(64, cy * 16n) + 2n);
+              const _tmp$10 = BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(12 & 63));
               if (12n === 0n) {
                 $panic();
               }
-              const py = BigInt.asUintN(64, _tmp$8 + BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(12 & 63))) % BigInt.asUintN(64, 12n)));
-              const _tmp$9 = BigInt.asUintN(64, BigInt.asUintN(64, cz * 8n) + 1n);
+              const py = BigInt.asUintN(64, _tmp$9 + BigInt.asUintN(64, BigInt.asUintN(64, _tmp$10) % BigInt.asUintN(64, 12n)));
+              const _tmp$11 = BigInt.asUintN(64, BigInt.asUintN(64, cz * 8n) + 1n);
+              const _tmp$12 = BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(20 & 63));
               if (6n === 0n) {
                 $panic();
               }
-              const pz = BigInt.asUintN(64, _tmp$9 + BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, h) >> BigInt(20 & 63))) % BigInt.asUintN(64, 6n)));
+              const pz = BigInt.asUintN(64, _tmp$11 + BigInt.asUintN(64, BigInt.asUintN(64, _tmp$12) % BigInt.asUintN(64, 6n)));
               const dx = BigInt.asUintN(64, x - px);
               const dy = BigInt.asUintN(64, y64 - py);
               const dz = BigInt.asUintN(64, z - pz);
@@ -4148,41 +4001,43 @@ function _M0FP49hoskinson11selunecraft3src5world11aquifer__at(params, x, y, z) {
                 best_hash = h;
               }
               _tmp$5 = BigInt.asUintN(64, dcx + 1n);
-              _tmp$6 = BigInt.asIntN(64, dcx) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1059);
+              _tmp$6 = BigInt.asIntN(64, dcx) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1054);
               continue;
             } else {
               break;
             }
           }
           _tmp$3 = BigInt.asUintN(64, dcz + 1n);
-          _tmp$4 = BigInt.asIntN(64, dcz) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1057);
+          _tmp$4 = BigInt.asIntN(64, dcz) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1052);
           continue;
         } else {
           break;
         }
       }
       _tmp = BigInt.asUintN(64, dcy + 1n);
-      _tmp$2 = BigInt.asIntN(64, dcy) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1055);
+      _tmp$2 = BigInt.asIntN(64, dcy) < BigInt.asIntN(64, _M0FP49hoskinson11selunecraft3src5world11aquifer__atN7_2abindS1050);
       continue;
     } else {
       break;
     }
   }
+  const _tmp$3 = BigInt.asUintN(64, BigInt.asUintN(64, best_hash) >> BigInt(28 & 63));
   if (18n === 0n) {
     $panic();
   }
-  const level = 4 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, best_hash) >> BigInt(28 & 63))) % BigInt.asUintN(64, 18n)))) | 0) | 0;
+  const level = 4 + (Number(BigInt.asIntN(32, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$3) % BigInt.asUintN(64, 18n)))) | 0) | 0;
   let fluid;
-  let _tmp$3;
+  let _tmp$4;
+  const _tmp$5 = BigInt.asUintN(64, BigInt.asUintN(64, best_hash) >> BigInt(40 & 63));
   if (11n === 0n) {
     $panic();
   }
-  if (BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, best_hash) >> BigInt(40 & 63))) % BigInt.asUintN(64, 11n))) === BigInt.asUintN(64, 0n)) {
-    _tmp$3 = level <= 8;
+  if (BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, _tmp$5) % BigInt.asUintN(64, 11n))) === BigInt.asUintN(64, 0n)) {
+    _tmp$4 = level <= 8;
   } else {
-    _tmp$3 = false;
+    _tmp$4 = false;
   }
-  if (_tmp$3) {
+  if (_tmp$4) {
     fluid = 11 & 255;
   } else {
     fluid = 5 & 255;
@@ -4263,7 +4118,7 @@ function _M0FP49hoskinson11selunecraft3src5world15generate__chunk(params, key) {
   const _bind$3 = params.enable_noise_caves;
   const _bind$4 = params.enable_tunnels;
   const _bind$5 = params.enable_aquifers;
-  const eff_params = new _M0TP49hoskinson11selunecraft3src5world9GenParams(eff_seed, 1, _M0FP49hoskinson11selunecraft3src5world15generate__chunkN7_2abindS1118, _bind, eff_density, _bind$2, _bind$3, _bind$4, _bind$5);
+  const eff_params = new _M0TP49hoskinson11selunecraft3src5world9GenParams(eff_seed, 1, _M0FP49hoskinson11selunecraft3src5world15generate__chunkN7_2abindS1113, _bind, eff_density, _bind$2, _bind$3, _bind$4, _bind$5);
   const data = _M0MP49hoskinson11selunecraft3src5world9ChunkData5empty(key);
   const _bind$6 = _M0MP49hoskinson11selunecraft3src5world8ChunkKey13block__origin(key);
   const _ox = _bind$6._0;
@@ -4356,7 +4211,7 @@ function _M0FP49hoskinson11selunecraft3src5world15generate__chunk(params, key) {
 }
 function _M0MP49hoskinson11selunecraft3src5world9ChunkData16canonical__bytes(self) {
   const buf = $makebytes(24588, 0);
-  const magic = _M0FPC28encoding4utf814encode_2einner(_M0MP49hoskinson11selunecraft3src5world9ChunkData16canonical__bytesN6recordS1156, false);
+  const magic = _M0FPC28encoding4utf814encode_2einner(_M0MP49hoskinson11selunecraft3src5world9ChunkData16canonical__bytesN6recordS1151, false);
   let _tmp = 0;
   while (true) {
     const i = _tmp;
