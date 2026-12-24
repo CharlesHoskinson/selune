@@ -181,6 +181,7 @@ extern "js" fn run_playwright_mars_audit_ffi(
   #|   };
   #|
   #|   const resolveChromiumExe = (pw) => {
+  #|     if (process.env.CHROMIUM_BIN && fs.existsSync(process.env.CHROMIUM_BIN)) return process.env.CHROMIUM_BIN;
   #|     try {
   #|       const exe = pw.chromium.executablePath();
   #|       if (exe && fs.existsSync(exe)) return exe;
@@ -195,7 +196,7 @@ extern "js" fn run_playwright_mars_audit_ffi(
   #|       if (!fs.existsSync(root)) continue;
   #|       const entries = fs.readdirSync(root).filter((e) => e.startsWith('chromium-')).sort().reverse();
   #|       for (const e of entries) {
-  #|         for (const sub of ['chrome-linux-arm64/chrome', 'chrome-linux/chrome']) {
+  #|         for (const sub of ['chrome-linux64/chrome', 'chrome-linux-arm64/chrome', 'chrome-linux/chrome']) {
   #|           const full = path.join(root, e, sub);
   #|           if (fs.existsSync(full)) return full;
   #|         }

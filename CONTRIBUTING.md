@@ -42,7 +42,7 @@ On macOS, cells, the `bwrap` sandbox and capped proof runs need Linux: [`docs/MA
 | `docs/` | Verified MoonBit 1.0 RC3 toolchain facts ([`TOOLCHAIN-FACTS.md`](docs/TOOLCHAIN-FACTS.md)), onboarding ([`DEVEX-ONBOARDING.md`](docs/DEVEX-ONBOARDING.md)), architecture ([`ARCHITECTURE-INFRASTRUCTURE.md`](docs/ARCHITECTURE-INFRASTRUCTURE.md)), MARS guide, and [`WIKI-LLM-WORKFLOW.md`](docs/WIKI-LLM-WORKFLOW.md) |
 | `examples/` | Self-contained developer starters, beginning with the 60-second `examples/hello-selune/` bounded escrow example |
 | `adapters/` | Native custom adapters for **Grok**, **Codex**, **Claude Code**, **Muse CLI**, and **Antigravity (`agy`)** with installers and shared `scripts/selune-guard-held-out.sh` hook |
-| `games/selunecraft/` | SelûneCraft v2 HTML Website & Launcher (`index.html`, [`play.sh`](games/selunecraft/play.sh), illustrated artworks, 23 ElevenLabs audio cues, pure-MoonBit `web/verify_mbt/`, `tools/mbt/`, `held_out_tests/`) |
+| `games/selunecraft/` | SelûneCraft browser client, [launcher](games/selunecraft/play.sh), [web verifier](scripts/verify-web-v3.mjs) and [browser tests](games/selunecraft/tests/run_selunecraftqa.mjs) |
 | `libs/` | 22 core pure-MoonBit libraries (`toolchain`, `syntax`, `identity`, `facts`, `export`, `edit`, `evidence`, `cache`, `validate`, `runtime`, `queue`, `cells`, `sim`, `policy`, `context`, `knowledge` incl. `wiki.mbt`, `adapter`, `cli`, `mcp` incl. `agentic_wiki_*`, `telemetry`, `crypto_ffi`, `mars`) |
 | `llm-wiki/` | Optional, fail-open Karpathy-style compiled knowledge base (`CLAUDE.md`, `raw/SOURCES.tsv`, `wiki/`, `sim/`, [`SIM.md`](llm-wiki/SIM.md), pure-MoonBit `tools/wiki-tool` / `tools/mbt/`) |
 | `mars-next/` | MARS 1.0 specification, Draft 2020-12 schemas, Lean 4 auditor (`MarsAudit.lean`), and worked examples (native MoonBit compiler lives in `libs/mars/`) |
@@ -106,7 +106,7 @@ Selûne ships an optional, fail-open Karpathy-style `llm-wiki/` and Self-Improve
 3. Maintain honest provenance badges: explicitly distinguish **`Measured Live`**, **`Sensitivity Model`**, and **`Not Measured Offline`** — never present modeled or offline estimates as measured production outcomes.
 4. Launch and verify interactive surfaces offline:
    - Documentation site + playable `/play/`: `./bin/selune verify-site` (`make verify-site`).
-   - SelûneCraft v2 HTML Website & Launcher: `./bin/selune play` (verify via `cd games/selunecraft/web/verify_mbt && moon run --target js .`).
+   - Launch SelûneCraft with `./bin/selune play`. Run the web checks below from the repository root.
    - Interactive Three.js MARS 1.0 **Celestial Proof Orrery**: serve [`mars-site/index.html`](mars-site/index.html) locally or run `./bin/selune verify-mars-site`.
 
 ---
@@ -129,15 +129,16 @@ make test
 ./bin/selune e2e
 
 # Pure-MoonBit benchmark statistical unit tests
-(cd benchmark/mbt && moon test --deny-warn --target native)
+(cd benchmark/mbt && moon test --frozen --deny-warn --target native src proofs cmd)
 
 # Compiled llm-wiki + Self-Improvement Memory (0 failures, 0 orphans)
 ./bin/selune wiki lint      # or: make wiki-lint
 ./bin/selune wiki sim lint
 
-# Documentation site + SelûneCraft v2 launcher + MARS orrery headless Chromium checks
+# Documentation site, SelûneCraft JS and Wasm-GC, and MARS orrery
 ./bin/selune verify-site
-(cd games/selunecraft/web/verify_mbt && moon run --target js .)
+node scripts/verify-web-v3.mjs --static --strict-clean
+node scripts/verify-web-v3.mjs --live --frames 600 --flavor both --strict-clean
 ./bin/selune verify-mars-site
 
 # Language & library adapter checks
