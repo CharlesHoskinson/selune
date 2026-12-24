@@ -1,31 +1,38 @@
 # Selûne
 
-> MoonBit 1.0 RC1 Agentic Programming Platform combining Unison-inspired content-addressed symbol identity, non-merged provenance graphs, staged context packs, read-set speculative commit queues, pure-MoonBit MARS 1.0 formal obligation compilation, stateless MCP 2026-07-28 tooling, and pluggable Language & Library Adapters for coding agents.
+> MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`) Agentic Programming Platform combining content-addressed symbol identity, non-merged provenance graphs, staged context packs, read-set speculative commit queues, native MoonBit MARS obligation compilation (`mars1 1.1.0`; `mars 1.0` & `mars 1.1`), and stateless MCP 2026-07-28 tooling. At `28fdeb4c`, the workspace includes `52` `libs/` directories (`51` MoonBit modules + native `libs/crypto_jasmin`), `84` tracked `moon.mod` modules, `10` core + `3` plugin skills, and pluggable Language & Library Adapters.
 
 ## Live Documentation (GitHub Pages)
 
 - [Selûne Home](https://charleshoskinson.github.io/selune/): Platform overview, verification scorecard, and interactive links
-- [Architecture](https://charleshoskinson.github.io/selune/architecture.html): Full 22-library system architecture, content-addressed identities, and commit invariants
-- [MARS 1.0 Obligation Compiler](https://charleshoskinson.github.io/selune/mars.html): Native MoonBit MARS 1.0 language, Lean 4 / Quint / Veil / DrWatt / OpenSpec assurance ladder
+- [Architecture](https://charleshoskinson.github.io/selune/architecture.html): `52`-directory `libs/` system architecture (`51` MoonBit modules + native `crypto_jasmin`, `84` tracked `moon.mod` modules at `28fdeb4c`), content-addressed identities, and commit invariants
+- [MARS Obligation Compiler (`mars1 1.1.0`)](https://charleshoskinson.github.io/selune/mars.html): Native MoonBit `mars1 1.1.0` CLI (`mars 1.0` & `mars 1.1`), Lean 4 / Quint / Veil / DrWatt / OpenSpec assurance ladder
 - [Interactive 3D MARS Explorer](https://charleshoskinson.github.io/selune/mars-3d/index.html): WebGL/Three.js 3D graph explorer for MARS obligations
 - [Agent Tools & MCP Catalog](https://charleshoskinson.github.io/selune/tools.html): All 21 stateless MCP 2026-07-28 tools, `agentic` CLI commands, and editor integrations
 - [Verification & Benchmarks](https://charleshoskinson.github.io/selune/verification.html): Three-level assurance evidence, Quint specs, and A–G benchmark results
-- [SelûneCraft Showcase](https://charleshoskinson.github.io/selune/selunecraft.html): Pure-MoonBit WebAssembly + WebGL2 voxel sandbox showcase
+- [SelûneCraft Showcase](https://charleshoskinson.github.io/selune/selunecraft.html): MoonBit WebGL2 voxel sandbox showcase (JavaScript frame loop with Wasm-GC ABI v3 handshake)
 
 ## Agent Discovery & Core Guides
 
 - [AGENTS.md](AGENTS.md): Universal Linux Foundation AAIF agent instructions, commands, and trust-boundary rules
 - [Selûne Universal Skill](.agents/skills/selune/SKILL.md): Portable `agentskills.io` skill for Claude Code, Codex, Antigravity, Cursor, and OpenCode
-- [Skill Manifest & Index](skills/MANIFEST.json): Machine-readable index of all core, plugin, and vendored skills ([human index](skills/README.md))
+- [Skill Manifest & Index](skills/MANIFEST.json): Machine-readable index of all `10` core, `3` plugin, and `5` vendored skills ([human index](skills/README.md))
+- [Bootstrap Multi-Cell Skill](skills/bootstrap/SKILL.md): One-call multi-cell workspace setup loading `tokenoptimizer`, `moonbit`, `coordinator`, and `warden`, checking RC3 dependencies, checking the 16 GiB Dreamscape ramdisk and SQLite DBs read-only, running Warden Tick 0, and provisioning up to 10 cells
 - [Coordinator Multi-Cell Skill](skills/coordinator/SKILL.md): Spec-driven multi-cell gameplan schema, DAG and ownership checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator`
-- [MoonBit 1.0 RC1 Development Skill](skills/moonbit/SKILL.md): Compiler-first navigation, 1.0 RC1 syntax/manifests, `moon prove`, FFI/runtime boundaries, and Selûne Warden gates
-- [SelûneCraft v3 QA Skill](skills/selunecraftqa/SKILL.md): Nine-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`
+- [Warden Watcher Skill](skills/warden/SKILL.md): Persistent read-only process watcher (`./bin/selune warden init|tick|gate`), `./bin/selune hygiene`, `./bin/selune mbti-refresh`, and `llm-wiki/SIM.md` promotion
+- [MoonBit 1.0 RC3 Development Skill](skills/moonbit/SKILL.md): Compiler-first navigation, MoonBit 1.0 RC3 syntax and manifests, `moon prove`, FFI/runtime boundaries, and Selûne Warden gates
+- [Spec & Requirement Chain Skill](skills/spec/SKILL.md): End-to-end EARS (`requirements.json`), OpenSpec changes, MARS obligation ledgers (`mars 1.0` & `mars 1.1`), and Quint/Veil/Lean 4 proofs
+- [MARS Drafting Skill](skills/mars-drafting/SKILL.md): Drafting and revising MARS requirement rows, Lean propositions, proof scope, premise controls, and differential evidence
+- [Cryptographic Assurance Skill](skills/crypto-assurance/SKILL.md): 36-gate cryptographic checklist (`CAG-01`..`CAG-36`), MARS/Quint/Lean 4/`moon prove`/constant-time verification ladder, and non-upgradable L0–L3 evidence lattice. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
+- [Halmos Mathematical Prose Skill](skills/halmos/SKILL.md): Paul R. Halmos technical prose discipline, Rule Zero diagrams, Twin-Agent review, and `./bin/selune halmos-lint`
+- [Humanizer Prose Skill](skills/humanizer/SKILL.md): Editing drafts to remove AI writing tells while preserving technical meaning
+- [SelûneCraft v3 QA Skill](skills/selunecraftqa/SKILL.md): Nine-suite SelûneCraft QA orchestrator (`verify-web-v3`, fault harness, kernel-bypass, playtest bot, visual world, 31-block/5-biome, mutants, golden-scene comparison, and 59-GLB audit) gated by Warden `WD-SCQA-001`
 - [Fork & Plugin Adapters Guide](docs/FORK-AND-PLUGIN-ADAPTERS.md): 30-second fork bootstrap, per-agent setup matrix, Language/Library adapter contracts, and Wasm WIT extensibility
 - [Workspace Contracts](CONTRACTS.md): Frozen Sec 5–17 data contracts, identifier grammar, 10-value Sec 8 evidence vocabulary, and 5 global commit invariants
-- [Architecture & Infrastructure](docs/ARCHITECTURE-INFRASTRUCTURE.md): Complete map of `libs/` modules, host bridges, and execution architecture
-- [Developer Onboarding](docs/DEVEX-ONBOARDING.md): Tier 0 / Tier 1 / Tier 2 setup and verification paths
-- [MARS 1.0 Practitioner Guide](docs/MARS.md): Authoring and auditing MARS 1.0 requirement specifications with `./bin/selune mars`
-- [MoonBit 1.0 RC1 Toolchain Facts](docs/TOOLCHAIN-FACTS.md): Empirically verified `moon.mod`/`moon.pkg` syntax, `moon ide` JSON formats, FFI ABI, and `moon prove` behavior
+- [Architecture & Infrastructure](docs/ARCHITECTURE-INFRASTRUCTURE.md): Map of `52` `libs/` directories (`51` MoonBit modules + native `libs/crypto_jasmin`), host bridges, and execution architecture
+- [Developer Onboarding](docs/DEVEX-ONBOARDING.md): Tier 0 / Tier 1 / Tier 2 setup and check paths on MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`)
+- [MARS Practitioner Guide](docs/MARS.md): Authoring and auditing `mars 1.0` and `mars 1.1` requirement specifications with `./bin/selune mars` (`mars1 1.1.0`)
+- [MoonBit 1.0 RC3 Toolchain Facts](docs/TOOLCHAIN-FACTS.md): Recorded `moon.mod`/`moon.pkg` syntax, `moon ide` JSON formats, FFI ABI, and `moon prove` behavior on `v1.0.0-rc3+59b6157b9`
 - [Worktree Cells Integration](docs/WORKTREE-CELLS-INTEGRATION.md): Content-addressed worktree cells and 8-step Mark-and-Sweep GC
 - [LLM Wiki & SIM Workflow](docs/WIKI-LLM-WORKFLOW.md): Operating `llm-wiki/` and Self-Improvement Memory safely off the commit critical path
 
@@ -45,15 +52,16 @@
 - [LSP Config](.lsp.json): Portable LSP bridge for MoonBit (`moon-lsp` + `moon ide`), Rust, TypeScript, Python, and Go
 - [Claude Code Plugin Manifest](.claude-plugin/plugin.json): Forkable Claude Code plugin referencing `.mcp.json`, `.lsp.json`, and `.agents/skills/selune`
 - [Claude Code Marketplace Manifest](.claude-plugin/marketplace.json): Forkable marketplace manifest for `/plugin marketplace add CharlesHoskinson/selune`
-- [Antigravity Native Plugin](plugins/antigravity/plugin.json): Native `agy` plugin manifest
+- [Antigravity Native Plugin](plugins/antigravity/plugin.json): Native `agy` plugin manifest ([bundled plugin skill](.agents/plugins/selune/skills/selune/SKILL.md))
+- [Standalone MoonBit Agentic Skill](plugins/moonbit-agentic-skill/SKILL.md): Plugin skill copy for external agent installations
 - [MCP Server Manifest](plugins/mcp-plugin/mcp-manifest.json): Canonical MCP 2026-07-28 manifest listing all 21 sorted live tools
 - [Wasm Component WIT](plugins/wasm-component-guest/wit/world.wit): Component Model interfaces (`analyzer`, `language-adapter`, `library-adapter`)
 - [Language Adapters Catalog](plugins/language-adapters/README.md): Built-in MoonBit, Rust, TypeScript, Python, and Go adapters
 - [Library Adapters Catalog](plugins/library-adapters/README.md): Built-in `moonbit-core`, `moonbitlang-x`, `threejs-r170`, and `context7-mcp` adapters
-- [Pure MoonBit Adapter Registry](libs/adapter/moon.mod): Native MoonBit 1.0 RC1 trust-boundary validator and CLI (`validate`, `validate-dir`, `list`, `resolve-ext`)
+- [MoonBit Adapter Registry](libs/adapter/moon.mod): Native MoonBit 1.0 RC3 trust-boundary validator and CLI (`validate`, `validate-dir`, `list`, `resolve-ext`)
 - [Fork Bootstrapper](scripts/selune-init.sh): Portable bash bootstrapper for configuring any fork or target repository
 
 ## Optional (Advisory, Non-Authoritative)
 
 - [Repository LLM Wiki Index](llm-wiki/wiki/index.md): Index-first compiled knowledge pages (`llm_wiki_compiled` provenance; source always wins on conflict)
-- [Self-Improvement Memory (SIM)](llm-wiki/SIM.md): Recorded recurring root causes and verified fixes (read before audits or workflow changes)
+- [Self-Improvement Memory (SIM)](llm-wiki/SIM.md): Recorded recurring root causes and checked fixes (read before audits or workflow changes)

@@ -1,5 +1,9 @@
 # TypeScript Effect (v3 & v4) Concurrency Model — Deep Study & MoonBit 1.0 RC1 Adoption Blueprint
 
+> **RC3 Applicability Note (2026-12-23):** `master` now pins MoonBit `1.0.0-rc3+59b6157b9` (`moonc v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`) in [`toolchain.lock`](../../toolchain.lock).
+> This study remains a dated MoonBit 1.0 RC1 (`2026-11-28`) baseline; its findings and gap analysis are preserved unmodified below.
+> See [`docs/TOOLCHAIN-FACTS.md`](../TOOLCHAIN-FACTS.md) for current MoonBit 1.0 RC3 toolchain facts.
+
 **Date**: 28 November 2026  
 **Sources studied**: Official Effect documentation and blog (`https://effect.website/docs`, `https://effect.website/blog`, including Effect 4.0 release & RC recaps), TypeScript source and migration files from `Effect-TS/effect@4.1.7` (`https://github.com/Effect-TS/effect/tree/v4.1.7`, MIT License), and local source audit of MoonBit 1.0 RC1 (`moonc v1.0.0-rc1+3c0520448`, `moonbitlang/core/async`, Apache-2.0 License).  
 **Third-party notices**: See [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Raw scraped upstream files are intentionally omitted from this distribution.

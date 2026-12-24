@@ -59,7 +59,7 @@
     <main id="main-content" class="doc-main">
       <h1>Trace requirements to proofs with MARS 1.0</h1>
       <p class="lead">
-        <strong>MARS 1.0</strong> links every requirement to its formal model, empirical run records, and audited Lean proofs in one content-addressed graph—and shows exactly what is still <code>OWED</code>. Jump straight to <a href="#first-check">Run your first check</a> or <a href="#standalone">Use MARS without Selûne</a>.
+        <strong>MARS 1.0/1.1</strong> links every requirement to its formal model, empirical run records, and audited Lean proofs in one content-addressed graph—and shows what is still <code>OWED</code>. The committed native MoonBit 1.0 RC3 compiler (<code>mars1 1.1.0</code> at <code>28fdeb4c</code>) accepts both <code>mars 1.0</code> and <code>mars 1.1</code> modules across <code>34</code> tracked <code>.mars</code> files (<code>21</code> <code>mars 1.0</code>, <code>13</code> <code>mars 1.1</code>). Jump straight to <a href="#first-check">Run your first check</a> or <a href="#standalone">Use MARS without Selûne</a>.
       </p>
       <div class="hero-actions" style="margin-bottom: 1.5rem;">
         <a class="btn btn-primary" href="mars-3d/index.html"><span class="icon" data-icon="astrolabe"></span> Explore 3D Celestial Proof Orrery</a>
@@ -94,7 +94,7 @@
 
       <section id="first-check">
         <h2>Run Your First Check</h2>
-        <p>The canonical MARS 1.0 compiler lives in <code>libs/mars/</code> as a pure <strong>MoonBit 1.0 RC3</strong> toolchain (zero Python dependency). Invoke it via <code>./bin/selune mars</code> (which builds the native release binary automatically on first use) or build directly with <code>(cd libs/mars &amp;&amp; moon build --frozen --target native --release --deny-warn cmd)</code>. Save this complete module as <code>inventory.mars</code> at the repository root:</p>
+        <p>The canonical MARS compiler (<code>mars1 1.1.0</code>, accepting <code>mars 1.0</code> and <code>mars 1.1</code>) lives in <code>libs/mars/</code> as a <strong>MoonBit 1.0 RC3</strong> toolchain with zero Python in the Selûne platform implementation and runtime (reproducible on Linux x86-64 via <code>-Wl,-S</code>, <code>21/21</code> EARS reader conformance vectors on Linux x86-64). Invoke it via <code>./bin/selune mars</code> (<code>--help</code> prints <code>mars1 — Native MoonBit MARS 1.0/1.1 CLI</code>; <code>--version</code> prints <code>mars1 1.1.0</code>) or build directly with <code>(cd libs/mars &amp;&amp; moon build --frozen --target native --release --deny-warn cmd)</code>. Save this complete module as <code>inventory.mars</code> at the repository root:</p>
 
         <div class="code-block">
           <pre><code class="language-text">mars 1.0
@@ -160,23 +160,23 @@ end</code></pre>
             <tbody>
               <tr>
                 <td><code>check</code>, <code>coverage</code>, <code>status</code>, <code>diff</code>, <code>apply</code>, <code>emit-graph</code>, <code>emit-lean</code></td>
-                <td>MoonBit 1.0 RC3 (<code>libs/mars</code> native binary; zero Python)</td>
+                <td>MoonBit 1.0 RC3 (<code>libs/mars</code> native <code>mars1 1.1.0</code> binary; zero Python in MARS)</td>
                 <td>Grammar, typed <code>USES</code>/<code>subject</code>, Markdown/DrWatt pins, and deltas are consistent.</td>
               </tr>
               <tr>
                 <td><code>check FILE --exercise --format json</code></td>
-                <td>+ Quint 0.35.0 (Node) &amp; Veil 2.0 workspace</td>
+                <td>+ Quint 0.35.0 (Node 26.13.1) &amp; Veil 2.0 workspace</td>
                 <td>Baseline invariants hold under declared bounds, reachability witness is observed, every mutant violates exactly its declared invariants, and ITF replays succeed.</td>
               </tr>
               <tr>
                 <td><code>audit FILE</code> / <code>status FILE --audit --json</code></td>
-                <td>+ Lean 4.35.0 &amp; Lake (and Veil for <code>proof veil</code>)</td>
-                <td><code>MarsAudit.lean</code> verifies rigid universe equality, standard axioms, non-vacuity, and <code>trust</code> budgets; prints typed <code>OWED</code> rows for signatures.</td>
+                <td>+ Lean 4.36.0 &amp; Lake (and Veil for <code>proof veil</code>)</td>
+                <td><code>MarsAudit.lean</code> checks rigid universe equality, standard axioms, non-vacuity, and <code>trust</code> budgets; prints typed <code>OWED</code> rows for signatures.</td>
               </tr>
               <tr>
                 <td><code>self-test</code> / <code>verify-checklist CHECKLIST.TOML</code></td>
-                <td>Native <code>libs/mars</code> binary (+ Quint 0.35.0, Veil 2.0, Lean 4.35.0, DrWatt)</td>
-                <td>Verifies pure MoonBit Draft 2020-12 schema conformance, <code>M1</code>–<code>M11</code> negative mutations, and all 10 checklist steps live.</td>
+                <td>Native <code>libs/mars</code> <code>mars1 1.1.0</code> binary (+ Quint 0.35.0, Veil 2.0, Lean 4.36.0, DrWatt 0.3.0)</td>
+                <td>Checks pure MoonBit Draft 2020-12 schema conformance, <code>M1</code>–<code>M11</code> negative mutations, and all 10 checklist steps live.</td>
               </tr>
             </tbody>
           </table>
@@ -208,7 +208,7 @@ end</code></pre>
 
           <article class="panel trust-core">
             <h3><span class="icon" data-icon="git"></span> Independent <code>MarsAudit.lean</code></h3>
-            <p>Checks kernel definitional equality under rigid universe parameters (<code>loadExts := false</code>), rejects <code>sorryAx</code>, checks logical axioms separately from compiler-hook flags (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code>, <code>partial</code>, Lean 4.35 per-decision <code>native_decide</code>), enforces <code>#mars_depends</code>/<code>#mars_signature</code>/<code>#mars_literals</code>, and prints typed <code>OWED</code> entries on partial modules.</p>
+            <p>Checks kernel definitional equality under rigid universe parameters (<code>loadExts := false</code>), rejects <code>sorryAx</code>, checks logical axioms separately from compiler-hook flags (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code>, <code>partial</code>, Lean 4.36.0 per-decision <code>native_decide</code>), enforces <code>#mars_depends</code>/<code>#mars_signature</code>/<code>#mars_literals</code>, and prints typed <code>OWED</code> entries on partial modules.</p>
             <span class="badge badge-measured">Draft 2020-12</span>
           </article>
         </div>
@@ -338,7 +338,7 @@ end</code></pre>
         </div>
 
         <h3>Excerpt 2: 78-Entry <code>LeanRuntime</code> Compiler-Hook Catalog &amp; Standalone Arithmetic Lemma</h3>
-        <p><strong>Excerpt</strong> from <a href="https://github.com/CharlesHoskinson/selune/blob/master/mars-next/examples/token_escrow/obligations.mars" target="_blank" rel="noopener"><code>token_escrow/obligations.mars</code></a>. The default MARS trust budget allows standard logical axioms alone; every audited proof in both shipped examples runs under an explicit 78-entry <code>LeanRuntime</code> catalog enumerating Lean 4.35.0 <strong>compiler-hook flags</strong> (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code> including <code>lcProof</code> and <code>unsafeCast</code>)—not kernel axioms. Note that <code>Debit</code> is a <strong>standalone arithmetic lemma at implementation scope</strong> (no model <code>USES</code>, no code pin—not a full Level 3 refinement proof). The <code>policy</code> block shown beneath it is illustrative syntax (not in the shipped escrow module).</p>
+        <p><strong>Excerpt</strong> from <a href="https://github.com/CharlesHoskinson/selune/blob/master/mars-next/examples/token_escrow/obligations.mars" target="_blank" rel="noopener"><code>token_escrow/obligations.mars</code></a>. The default MARS trust budget allows standard logical axioms alone; every audited proof in both shipped examples runs under an explicit 78-entry <code>LeanRuntime</code> catalog enumerating Lean <strong>compiler-hook flags</strong> (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code> including <code>lcProof</code> and <code>unsafeCast</code>; the fixture note below records its original Lean 4.35.0 audit while <code>toolchain.lock</code> now pins Lean 4.36.0)—not kernel axioms. Note that <code>Debit</code> is a <strong>standalone arithmetic lemma at implementation scope</strong> (no model <code>USES</code>, no code pin—not a full Level 3 refinement proof). The <code>policy</code> block shown beneath it is illustrative syntax (not in the shipped escrow module).</p>
 
         <div class="code-block">
           <pre><code class="language-text">-- Excerpt of the actual 78-entry LeanRuntime catalog (compiler hooks, not kernel axioms)
@@ -440,7 +440,7 @@ end</code></pre>
               <tr>
                 <td>Source requirements covered / present</td>
                 <td><strong>10 / 10</strong> (native DrWatt UUIDs + EARS digests)</td>
-                <td><strong>1 / 18</strong> (<code>SEL-005</code> via pinned <code>identities.json</code>; distinct from the pre-1.0 v0.1 <code>spec/SELUNE.mars</code> 18/18 platform ledger)</td>
+                <td><strong>1 / 18</strong> (<code>SEL-005</code> via pinned <code>identities.json</code>; distinct from the 61-row MARS 1.0 platform ledger in <code>spec/SELUNE.mars</code>)</td>
               </tr>
               <tr>
                 <td>Resolved graph rows</td>
@@ -448,7 +448,7 @@ end</code></pre>
                 <td><strong>10</strong> rows</td>
               </tr>
               <tr>
-                <td>Audited Veil + Lean 4.35 model proofs</td>
+                <td>Audited Veil + Lean model proofs (recorded on Lean 4.35.0; pinned to Lean 4.36.0)</td>
                 <td><strong>4 / 4</strong> (<code>inv_conserved</code>, <code>inv_nonnegative</code>, <code>inv_receipted</code>, <code>inv_all</code>)</td>
                 <td><strong>7 / 7</strong> (5 safety invariants + <code>all_invariants</code> + <code>inv_all</code>)</td>
               </tr>
@@ -473,14 +473,14 @@ end</code></pre>
 
         <div class="grid-2" style="margin-top: 1.25rem;">
           <article class="panel trust-core">
-            <h3>Native MoonBit 1.0 RC3 Compiler (<code>libs/mars/</code>)</h3>
-            <p>Canonical pure MoonBit implementation (<code>hoskinson/agentic_mars</code>: <code>src/syntax</code>, <code>src/checker</code>, <code>src/emit</code> with built-in Draft 2020-12 structural schema checks, and <code>cmd</code> native CLI with live Quint/Veil/Lean 4.35.0 auditing, <code>self-test</code>, and <code>verify-checklist</code>; zero Python). <span class="badge badge-measured">Beta · Pure MoonBit</span></p>
+            <h3>Native MoonBit 1.0 RC3 Compiler (<code>libs/mars/</code>, <code>mars1 1.1.0</code>)</h3>
+            <p>Canonical MoonBit implementation (<code>hoskinson/agentic_mars</code>: <code>src/syntax</code>, <code>src/checker</code>, <code>src/emit</code> with built-in Draft 2020-12 structural schema checks, and <code>cmd</code> native CLI accepting <code>mars 1.0</code> and <code>mars 1.1</code> with live Quint/Veil/Lean 4.36.0 auditing, <code>21/21</code> EARS reader conformance vectors on Linux x86-64, <code>self-test</code>, and <code>verify-checklist</code>; zero Python in MARS). <span class="badge badge-measured">Beta · Pure MoonBit</span></p>
             <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mars" target="_blank" rel="noopener">libs/mars/ <span class="icon" data-icon="external"></span></a>
           </article>
 
           <article class="panel trust-core">
             <h3>Specification, Schemas &amp; Lean Auditor (<code>mars-next/</code>)</h3>
-            <p>Normative MARS 1.0 grammar and specs (<code>mars-next/spec/</code>), independent Lean 4.35.0 kernel auditor (<code>mars-next/lean/MarsAudit.lean</code>), three Draft 2020-12 schemas (<code>mars-{graph,diagnostic,gate-sidecar}.v1.schema.json</code>), and worked examples. <span class="badge badge-measured">Beta · Standalone</span></p>
+            <p>Normative MARS 1.0/1.1 grammar and specs (<code>mars-next/spec/</code>), independent Lean 4.36.0 kernel auditor (<code>mars-next/lean/MarsAudit.lean</code>), three Draft 2020-12 schemas (<code>mars-{graph,diagnostic,gate-sidecar}.v1.schema.json</code>), and worked examples. <span class="badge badge-measured">Beta · Standalone</span></p>
             <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next" target="_blank" rel="noopener">mars-next/ <span class="icon" data-icon="external"></span></a>
           </article>
         </div>

@@ -1,6 +1,6 @@
 # Selûne adapter for Meta Muse Code CLI (`muse`)
 
-Repository hooks, a hardened user settings template, and a custom permission profile for Meta Muse Code CLI.
+Repository hooks, a hardened user settings template, and a custom permission profile for Meta Muse Code CLI on Selûne (MoonBit 1.0 RC3, `28fdeb4c`, `mars1 1.1.0`). For one-call multi-cell workspace setup, run [`skills/bootstrap/SKILL.md`](../../skills/bootstrap/SKILL.md).
 
 ## What gets installed
 
@@ -55,14 +55,16 @@ MUSE_NO_AUTO_UPDATE=1 muse exec --json \
   --prompt "Run ./bin/selune mars self-test, ./bin/selune warden gate, and ./bin/selune hygiene, and report exact 10-value evidence statuses." < /dev/null
 ```
 
-## Warden & pre-commit hygiene gates
+## Bootstrap, Warden, and Pre-Commit Hygiene Gates
 
-Keep `.muse/hooks.json` `PreToolUse` strictly on `./scripts/selune-guard-held-out.sh`, because Muse executes project hooks outside the sandbox with a stripped `PATH` (without `$HOME/.moon/bin`). Before committing or cutting a freeze inside a Selûne checkout, run Selûne's native gates in the workspace shell:
+Keep `.muse/hooks.json` `PreToolUse` strictly on `./scripts/selune-guard-held-out.sh`, because Muse executes project hooks outside the sandbox with a stripped `PATH` (without `$HOME/.moon/bin`). Use [`skills/bootstrap/SKILL.md`](../../skills/bootstrap/SKILL.md) for multi-cell session setup. Before committing or cutting a freeze inside a Selûne checkout, run Selûne's native RC3 gates in the workspace shell:
 
 ```bash
-./bin/selune mbti-refresh --dry-run   # Preview stale pkg.generated.mbti packages
-./bin/selune warden gate              # Fail-closed Warden gate (0 CRITICAL/HIGH)
-./bin/selune hygiene                  # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
+./bin/selune doctor --strict-tier 1 --json   # Verify RC3 Tier 0/1 toolchain pins
+./bin/selune mars self-test                  # Verify mars1 1.1.0 (mars 1.0 and mars 1.1)
+./bin/selune mbti-refresh --dry-run          # Preview stale pkg.generated.mbti packages
+./bin/selune warden gate                     # Fail-closed Warden gate (0 CRITICAL/HIGH)
+./bin/selune hygiene                         # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
 ```
 
 ## Inspecting skills and validating plugins

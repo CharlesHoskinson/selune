@@ -1,6 +1,6 @@
 # Silverfire dependencies
 
-Use the [dependency list](../SILVERFIRE-DEPENDENCIES.json) to choose a build. Run these commands from the root of a full Selûne checkout. The original Silverfire v1.1.0 release archive predates these scripts and omits the bindings.
+Use the [dependency list](../SILVERFIRE-DEPENDENCIES.json) to choose a build. Run these commands from the root of a full Selûne checkout. The latest tagged releases are platform `v0.7.0` (`2026-12-12`, [`SELUNE-V070-RELEASE-NOTES.md`](SELUNE-V070-RELEASE-NOTES.md)) and Silverfire `silverfire-v1.1.0` (`2026-12-22`); `master` (`28fdeb4c`, `2026-12-23`) is ahead of both tags and upgrades the workspace to MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`). The original `silverfire-v1.1.0` release archive predates these scripts and omits the language bindings.
 
 ```bash
 scripts/silverfire-doctor.sh --list
@@ -9,7 +9,7 @@ make -C ffi/c worker
 make -C ffi/c all check-exports test
 ```
 
-The checker needs Bash, jq and standard Linux utilities. It reports missing commands together, probes the worker headers and MoonBit versions, and checks native link inputs and compiler hashes for the relevant profiles. It installs nothing. A passing probe does not certify kernel behavior, measurement results or release readiness.
+The checker needs Bash, jq and standard Linux utilities. It reports missing commands together, probes the worker headers and MoonBit versions, and checks native link inputs and compiler hashes for the relevant profiles. It installs nothing. A passing probe does not prove kernel behavior, measurement results, or release readiness. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
 
 ## What to install
 
@@ -28,7 +28,7 @@ The checker needs Bash, jq and standard Linux utilities. It reports missing comm
 | `assurance` | Task-specific tools include jasmin-ct, jasmin-checksafety, CBMC, Bitwuzla, BINSEC, LLVM utilities and OpenSSL. Proof and protocol jobs use the relevant Lean, Lake, EasyCrypt, Z3, CVC5, Quint and Java tools. A missing binary pin blocks the corresponding release check. |
 | `interop` and benchmarks | Node.js, Clang, Make, MoonBit, OpenSSL, libgcrypt, Nettle with Hogweed, GMP and their development files. Add pkg-config and libsecp256k1 for that benchmark engine. The build probes the installed Nettle digest signature. |
 
-Current [toolchain pins](../toolchain.lock) include MoonBit `1.0.0-rc3+59b6157b9`, moon `0.1.20261218`, Clang 23.1.3, Jasmin 2026.09.0, CBMC 6.11.0 and Bitwuzla 0.11.1. The [linked analyzer lock](../tools/toolchain-locks/binsec-tool-lock.json) governs that separate analysis. Use the lock for the selected job. The [Linux setup guide](DEVEX-ONBOARDING.md) and [container](../Containerfile) use the locked MoonBit release. The container uses distribution packages for Clang and SQLite. Verify their versions separately before reproducing release evidence. The shared client does not require MoonBit or the solvers.
+Current [`toolchain.lock`](../toolchain.lock) pins on `master` (`28fdeb4c`, raw `toolchain.lock` file SHA-256 `tc:sha256:f704dcecdda327cd1f334fa980df0a827aba012725203b1f504b3523781a9a5a`; Q05 resolved lock-set digest from `libs/toolchain/cmd` `lock-digest --lock toolchain.lock`: `tc:sha256:19e98fe384ec426a88b423c8f0097bddc829177b114d3bf98d62fd933a8d4156`) include `moonc v1.0.0-rc3+59b6157b9 (2026-12-22)`, `moon 0.1.20261218 (6ec65ea 2026-12-18)`, `moonrun 0.1.20261218`, `moonbitlang/core 1.0.0-rc3+59b6157b9`, `moonc-prove 1.0.0-rc3+59b6157b9`, `moonbitlang/x@0.5.10` (`vendor/moonbitlang_x`), `mars1 1.1.0` (`21/21` EARS reader conformance vectors on Linux x86-64), Clang `23.1.3`, Jasmin `2026.09.0`, EasyCrypt `2026.10`, BINSEC `0.11.3`, CBMC `6.11.0`, Bitwuzla `0.11.1`, Z3 `5.5.0`, CVC5 `1.5.0`, Lean `4.36.0`, Veil `2.0`, Quint `0.35.0`, DrWatt `0.3.0`, OpenSpec `2.2.0`, Node.js `26.13.1`, Bubblewrap `0.13.1`, and SQLite `3.54.0`. Some architecture-specific binary pins remain `NEEDS-RUN` in `toolchain.lock`, so pin coverage is not complete on every host architecture. The [linked analyzer lock](../tools/toolchain-locks/binsec-tool-lock.json) governs that separate analysis. Use the lock for the selected job. The [Linux setup guide](DEVEX-ONBOARDING.md) and [container](../Containerfile) use the locked MoonBit release. The container uses distribution packages for Clang and SQLite. Check their versions separately before reproducing release evidence. The shared client does not require MoonBit or the solvers.
 
 ## Configure this host
 

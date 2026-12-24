@@ -45,9 +45,9 @@ Pinned host tools (`[platform]` in `toolchain.lock`):
 - `bwrap` (bubblewrap): `0.13.1`
 - `clang`: `23.1.3`
 - `node`: `26.13.1` (mise-managed; verify `node --version` matches before running JS/Quint/MCP checks because system `/usr/bin/node` may differ)
-- Zero Python required (pure MoonBit 1.0 RC3 stack)
+- Zero Python required in the Selûne platform implementation and runtime (`libs/`, `bin/`, `scripts/`, `skills/`, `spec/`, `games/`, `beta-app/`, `benchmark/`, `mars-site/`, `site/`); ten optional offline Blender `bpy` authoring scripts live in `tools/jenevelle-v4-blender/`, a Python language adapter lives in `plugins/language-adapters/`, and native crypto/FFI layers also include Jasmin assembly and C11 modules
 
-Pinned assurance tools (added 2026-12-11, lane R1):
+Pinned assurance tools (added 2026-12-11):
 - `cbmc`: `6.11.0` with per-arch binary SHA-256 in `toolchain.lock` (`[cbmc]`)
 - `bitwuzla`: `0.11.1` with per-arch binary SHA-256 in `toolchain.lock` (`[bitwuzla]`); the CBMC recipe in `libs/crypto_jasmin/Makefile` selects it explicitly by path, version and SHA-256, never from PATH
 - `jasmin` `2026.09.0`, `easycrypt` `2026.10`, `binsec` `0.11.3`, `drwatt` `0.3.0` (commit `852be898…`) in `toolchain.lock`; binary hashes marked `NEEDS-RUN` were not measured on this host
@@ -200,7 +200,7 @@ Verified `moonbitlang/x/crypto` signatures (version `0.5.10`):
 - `pub fn SHA256::new(...) -> SHA256`, `SHA256::update`, `SHA256::finalize` (streaming hasher; implements `CryptoHasher`)
 - `pub fn[H : CryptoHasher] hmac(H, BytesView, BytesView) -> FixedArray[Byte]`
 - Also available: `sha224`, `sha384`, `sha512`, `sha1`, `md5`, `sm3`, `aes_cbc_*`, `aes_ecb_*`, `ChaCha`.
-- Verified SHA-256 test vectors pass on `moonc v1.0.0-rc1`: `sha256(b"") == e3b0c442...855`, `sha256(b"abc") == ba7816bf...5ad`.
+- Historically checked on `moonc v1.0.0-rc1`: `sha256(b"") == e3b0c442...855`, `sha256(b"abc") == ba7816bf...5ad`. On MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`), `libs/identity` (`libs/identity/identity_test.mbt`) checks these FIPS 180-4 UTF-8 vectors against `moonbitlang/x@0.5.10`.
 
 ---
 
@@ -238,7 +238,7 @@ All `moon ide` commands also accept `--no-check` (skip re-running `moon check`) 
    - Offline hermetic enforcement uses `--frozen` (`moon check --frozen`, `moon test --frozen`, `moon info --frozen`, `moon prove --frozen`) against populated `.mooncakes/`, combined with our repository `toolchain.lock` pinning dependency versions and SHA-256 checksums.
 
 2. **Restriction on combining `raise?` with `async` (diagnostic E4188)**:
-   - **Confirmed live** on `moonc v1.0.0-rc1+3c0520448` (`moon explain --diagnostic E4188` and live compilation of `async fn bad_async() -> Unit raise?`).
+   - **Historically confirmed live** on `moonc v1.0.0-rc1+3c0520448` (`moon explain --diagnostic E4188` and live compilation of `async fn bad_async() -> Unit raise?`); current [`toolchain.lock`](../toolchain.lock) pins `moonc v1.0.0-rc3+59b6157b9`.
    - Compiler emits `error_code: 4188` (`async_with_error_poly`): *"Using error polymorphism (`raise?`) with `async` is currently not supported. Consider making the async function raising by removing the `raise?` annotation (`async fn` implies `raise` by default)."*
    - Design impact: Keep pure/sync core libraries (`libs/queue`, `libs/identity`, etc.) free of `async` so error polymorphism works freely, and isolate `moonbitlang/core/async` in dedicated async adapter packages.
 
@@ -259,8 +259,8 @@ All `moon ide` commands also accept `--no-check` (skip re-running `moon check`) 
 5. **`moon prove` / Why3 status**:
    - `moonc-prove` and Why3 `1.7.2` OCaml libraries (`~/.moon/lib/why3/META`, `~/.moon/share/why3/`) ship bundled inside `~/.moon`.
    - `moon prove` requires `proof_enabled = true` in `moon.pkg` and at least one external SMT solver (`alt-ergo`, `cvc5`, or `z3` via `PATH` or `ALTERGOPATH`/`CVC5PATH`/`Z3PATH`).
-   - **Verified live with `z3 5.3.3` & `cvc5 1.4.2` in `~/.local/bin/`**: `moon prove --output-json` discharges valid contracts (exits 0 -> `proved`) and rejects false postconditions (exits non-zero -> `failed`).
-   - **Verified live without solvers (isolated PATH)**: `moon prove --output-json` exits non-zero with `Error: failed to locate any SMT solver for moon prove`, and `libs/toolchain` maps this honestly to `MissingSolver` / `tool-error` (never `proved` or `passed`). Both paths are exercised in `libs/toolchain/runner/test_runner.py`.
+   - **Historical solver check (`z3 5.3.3` & `cvc5 1.4.2` in `~/.local/bin/`)**: `moon prove --output-json` discharged valid contracts (exit 0 -> `proved`) and rejected false postconditions (non-zero -> `failed`). Current [`toolchain.lock`](../toolchain.lock) pins `z3 5.5.0` and `cvc5 1.5.0` (installable into a private prefix via [`scripts/install-locked-tools.sh`](../scripts/install-locked-tools.sh)), alongside `bitwuzla 0.11.1`.
+   - **Solver-less path (isolated PATH)**: `moon prove --output-json` exits non-zero with `Error: failed to locate any SMT solver for moon prove`, and `libs/toolchain` maps this honestly to `MissingSolver` / `tool-error` (never `proved` or `passed`). Both paths are exercised in the MoonBit `libs/toolchain` suite (`libs/toolchain/toolchain_test.mbt`, `libs/toolchain/cmd/cmd_wbtest.mbt`, and the self-test probes in `libs/toolchain/cmd/main.mbt`, replacing the retired Python `test_runner.py`).
 
 6. **`quint-connect-moonbit` adapter**:
    - Confirmed via `github.com/mizchi/quint-connect-moonbit` (package `mizchi/quint_connect`, experimental, pushed 2026-08-05).
@@ -277,6 +277,7 @@ All `moon ide` commands also accept `--no-check` (skip re-running `moon check`) 
    - Confirmed from `quint.sh/posts/quint-and-lean`: **November 27, 2026** (author: Gabriela Moreira), introducing Quint embedded in Lean via Veil (`quint_module "..."`, `quint verify --backend veil`).
 
 10. **MoonBit 1.0 RC1 self-hosting findings (2026-11-28 dogfood pass)**:
+   *Historical RC1 pass (2026-11-28); these language and tooling facts still apply on MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`).*
    - **`String::compare` is shortlex (length-first), NOT lexicographical**: confirmed independently across `llm-wiki/tools/mbt/`, `libs/facts/`, `libs/export/`, and `libs/cells/cmd/`. Any canonical JSON key sorting, shard ordering, `SIM.md` table ordering, or SCIP/Cypher export must use an explicit byte/code-unit lexicographical comparator (`lex_compare`) to preserve byte-identical SHA-256 digests.
    - **`supported_targets = "native"` placement in `moon.pkg`**: must be a top-level statement in `moon.pkg` (not nested inside `options(...)`).
    - **Reserved keywords**: `readonly` and `sealed` are reserved keywords in MoonBit 1.0 RC1.

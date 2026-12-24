@@ -86,3 +86,9 @@ Tracking file for Selûne platform features, architectures, benchmarks, logos, a
   - [ ] **Unified brand family showcase:** The README shows each emblem at 360 px at the top of its own section (Selûne hero, section 10, section 11). A single row with all three, and the `site/` gallery and release notes, are still to do.
   - [ ] **MoonBit 1.0 RC1 Practicum (`docs/`):** Not started.
   - [ ] **Full-stack voice & accuracy pass:** Done for the new top-level README sections (style scan, link check, rhythm check). Still to do for `libs/jenevelle/README.md`, `libs/ramdisk/README.md`, `games/selunecraft/README.md` and `site/`.
+
+---
+
+## 7. Status Pointer (`2026-12-23`, `28fdeb4c` — MoonBit 1.0 RC3)
+
+Sections 0–6 above remain preserved as historical `2026-11-29` tracking notes. At `28fdeb4c` (`2026-12-23`), `master` is ahead of tags `v0.7.0` (`2026-12-12`) and `silverfire-v1.1.0` (`2026-12-22`) on MoonBit 1.0 RC3 (`moonc v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`, `moonbitlang/x@0.5.10`), with `52` `libs/` directories (`51` MoonBit modules + native `libs/crypto_jasmin`), `84` tracked `moon.mod` modules, `34` `.mars` modules (`mars1 1.1.0`), `13` first-party skills including `skills/bootstrap/SKILL.md`, and refreshed `graphify-out/` (`38,343` nodes / `71,790` edges at `d742cbd9`). The `site/` catalog and HTML pages were updated in this wave to replace stale Python commands and old solver pins while preserving historical receipts. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.

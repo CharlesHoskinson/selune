@@ -1,6 +1,6 @@
 # Selûne adapter for xAI Grok CLI (`grok`)
 
-Repository auto-discovery files and an installable bundle for xAI Grok CLI (Grok Build).
+Repository auto-discovery files and an installable bundle for xAI Grok CLI (Grok Build) on Selûne (MoonBit 1.0 RC3, `28fdeb4c`, `mars1 1.1.0`). For one-call multi-cell workspace setup, run [`skills/bootstrap/SKILL.md`](../../skills/bootstrap/SKILL.md).
 
 ## What gets installed
 
@@ -73,14 +73,16 @@ In the interactive Grok TUI:
 /workflow runs
 ```
 
-Grok discovers project workflows from `.grok/workflows/*.rhai` using `meta.name`, so keep the filename `selune_verify.rhai` aligned with `meta.name = "selune_verify"`. In a Selûne checkout, `selune_verify.rhai` runs `./bin/selune doctor --json`, `./bin/selune test`, `./bin/selune mars self-test`, `./bin/selune warden gate`, `./bin/selune hygiene`, and `./bin/selune wiki lint` in read-only mode.
+Grok discovers project workflows from `.grok/workflows/*.rhai` using `meta.name`, so keep the filename `selune_verify.rhai` aligned with `meta.name = "selune_verify"`. In a Selûne checkout, `selune_verify.rhai` runs `./bin/selune doctor --json`, `./bin/selune test`, `./bin/selune mars self-test` (`mars1 1.1.0`), `./bin/selune warden gate`, `./bin/selune hygiene`, and `./bin/selune wiki lint` in read-only mode.
 
-## Warden & pre-commit hygiene gates
+## Bootstrap, Warden, and Pre-Commit Hygiene Gates
 
-Keep `.grok/hooks/selune-guard.json` `PreToolUse` focused on `./scripts/selune-guard-held-out.sh` (`< 15s`). Before committing from `selune-builder` or signing off from `selune-auditor`, run:
+Keep `.grok/hooks/selune-guard.json` `PreToolUse` focused on `./scripts/selune-guard-held-out.sh` (`< 15s`). Use [`skills/bootstrap/SKILL.md`](../../skills/bootstrap/SKILL.md) for multi-cell session setup. Before committing from `selune-builder` or signing off from `selune-auditor`, run:
 
 ```bash
-./bin/selune mbti-refresh --dry-run   # Refresh stale pkg.generated.mbti packages only
-./bin/selune warden gate              # Fail-closed Warden gate (0 CRITICAL/HIGH)
-./bin/selune hygiene                  # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
+./bin/selune doctor --strict-tier 1 --json   # Verify RC3 Tier 0/1 toolchain pins
+./bin/selune mars self-test                  # Verify mars1 1.1.0 (mars 1.0 and mars 1.1)
+./bin/selune mbti-refresh --dry-run          # Refresh stale pkg.generated.mbti packages only
+./bin/selune warden gate                     # Fail-closed Warden gate (0 CRITICAL/HIGH)
+./bin/selune hygiene                         # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)
 ```

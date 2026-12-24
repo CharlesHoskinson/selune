@@ -1,5 +1,9 @@
 # README gaps for the owner (2026-11-28)
 
+> **Status pointer (2026-12-23, `28fdeb4c`):** Historical audit snapshot from `2026-11-28`; the body below is preserved untouched.
+> Current `master` (`28fdeb4c`, ahead of `v0.7.0` and `silverfire-v1.1.0`) targets MoonBit 1.0 RC3 (`moonc v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`, `moonbitlang/x@0.5.10`, `mars1 1.1.0`).
+> See `docs/README-GAPS-PROGRESS.md` for historical closure receipts and `toolchain.lock` for active RC3 pins.
+
 Found while rewriting README.md sections from the code. Each gap is something the old README claimed or implied that the code does not do, does only partly, or does only in tests. The new README prose leaves these out until they are fixed.
 
 ## Part 1: Technology stack deep dive (entries 1 to 91)

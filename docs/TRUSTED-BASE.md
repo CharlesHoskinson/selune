@@ -1,7 +1,7 @@
 # Selûne — Trusted Computing Base & Trust Boundary Specification
 
 **Status:** Engineering specification (closes Audit 01b `R22.1`; aligns with Architecture §§15, 22, 23 and [`spec/SELUNE.mars`](../spec/SELUNE.mars))  
-**Toolchain pin:** [`toolchain.lock`](../toolchain.lock) (`ToolchainDigest = tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`)
+**Toolchain pin:** [`toolchain.lock`](../toolchain.lock) (`toolchain.lock` file SHA-256 `tc:sha256:f704dcecdda327cd1f334fa980df0a827aba012725203b1f504b3523781a9a5a`; Q05 lock-set digest `tc:sha256:19e98fe384ec426a88b423c8f0097bddc829177b114d3bf98d62fd933a8d4156`)
 
 ---
 
@@ -26,7 +26,7 @@ Each TCB component below maps to its pinned version in [`toolchain.lock`](../too
 
 ### 2.1 MoonBit 1.0 RC3 Compiler & Semantic Toolchain (`MOONBIT_TCB`)
 
-- **Pinned components:** `moon 0.1.20261218 (6ec65ea)`, `moonc v1.0.0-rc3+59b6157b9`, `moonrun`, `moon info`, `moon ide`, `moonbitlang/core 1.0.0-rc3+59b6157b9` and `moonbitlang/x@0.5.10` (registry SHA-256 `c587149c3724b97f059dbeabd711adf6c829d7a90ad7306d3f41946c0d6550ac`).
+- **Pinned components:** `moon 0.1.20261218 (6ec65ea 2026-12-18)`, `moonc v1.0.0-rc3+59b6157b9 (2026-12-22)`, `moonrun 0.1.20261218`, `moonc-prove 1.0.0-rc3+59b6157b9`, `moon info`, `moon ide`, `moonbitlang/core 1.0.0-rc3+59b6157b9` and `moonbitlang/x@0.5.10` (registry SHA-256 `c587149c3724b97f059dbeabd711adf6c829d7a90ad7306d3f41946c0d6550ac`).
 - **What is trusted:** Typechecking soundness, deterministic `.mbti` interface generation (`moon info`), code generation across `native`/`wasm`/`js` backends, diagnostic fidelity (`--output-json`, `--test-failure-json`) and `--frozen` offline resolution.
 - **Known limits:** MoonBit 1.0 RC3 has no standalone lockfile (`moon.lock`). Dependency integrity relies on exact version pins in `moon.mod`, SHA-256 registry checksums in `toolchain.lock` and `--frozen` builds against pre-populated `.mooncakes/`.
 
@@ -88,7 +88,7 @@ All native C code linked into Selûne binaries (across `libs/`, `benchmark/`, `l
 | `libs/knowledge/graphify_cmd/sqlite_stub.c` | `libs/knowledge/graphify_cmd` (`-lsqlite3`) | Parameterized SQLite3 graph adapter stub (`knowledge_graph_snapshots/nodes/edges`) with integer handle tables | Standalone fail-open knowledge graph store; off commit path; zero external Neo4j dependency. |
 | `libs/mcp/cmd/server/mcp_server_stub.c` | `libs/mcp/cmd/server` (`native-stub`) | Pure-MoonBit stateless MCP 2026-07-28 POSIX TCP socket (`bind`/`listen`/`accept`/`poll`), stdio I/O, and bounded subprocess runner | Production MCP server network & process boundary; handles untrusted HTTP/JSON-RPC input and enforces request/timeout caps; memory bugs in socket/buffer handling directly affect the server process. |
 | `libs/mcp/cmd/test_stateless/mcp_test_stub.c` | `libs/mcp/cmd/test_stateless` (`native-stub`, test-only) | Integration test harness TCP client, process spawning, and temp-workspace helper | Test executable only (`./bin/selune mcp test`); not linked into production server binaries. |
-| `libs/mars/cmd/proc_stub.c` | `libs/mars/cmd` (`native-stub`) | POSIX `fork`/`execvp` (zero shell), full-pipe stdout/stderr capture, temp dirs, and path helpers for the MARS 1.0 compiler (`mars1`) | Verification CLI boundary invoking `moon prove`, `quint`, `lean`, and `lake`; prevents shell injection and pipe truncation on large JSON/IR payloads. |
+| `libs/mars/cmd/proc_stub.c` | `libs/mars/cmd` (`native-stub`) | POSIX `fork`/`execvp` (zero shell), full-pipe stdout/stderr capture, temp dirs, and path helpers for the MARS 1.0/1.1 compiler (`mars1 1.1.0`, Linux x86-64 binary SHA-256 `0e202c21cc7b599a37164cdf2b6cd47ae13674bb690dfa7ae351bd88987d3502`) | Verification CLI boundary invoking `moon prove`, `quint`, `lean`, and `lake`; prevents shell injection and pipe truncation on large JSON/IR payloads. |
 | `libs/adapter/cmd/proc_stub.c` | `libs/adapter/cmd` (`native-stub`) | POSIX `fork`/`execvp`, directory walk, and path helpers for the Language & Library adapter CLI | Adapter validation/resolution CLI (`./bin/selune adapter`); direct `execvp` avoids shell injection. |
 | `libs/context/cmd/proc_stub.c` | `libs/context/cmd` (`native-stub`) | Minimal POSIX filesystem and `realpath` helper for standalone `agentic_context` CLI | Standalone context-pack CLI; narrow read-only FS surface. |
 | `libs/edit/cmd/proc_stub.c` | `libs/edit/cmd` (`native-stub`) | POSIX `fork`/`execvp`, directory walk, recursive copy, and temp-dir stub for `agentic_edit` CLI | Standalone edit-plan CLI; direct `execvp` (no shell) with bounded temp cleanup. |
@@ -120,18 +120,18 @@ All native C code linked into Selûne binaries (across `libs/`, `benchmark/`, `l
 
 ### 2.8 Quint -> Veil -> Lean 4 Formal Verification Boundary (`LEAN_VEIL_TCB`, Sec 15)
 
-- **Pinned stack:** Quint `0.35.0` (`quint-co/quint @ 8f5ca049111972f3cb64e7b4e5c18e71275b4dd3`), Veil `2.0` (`verse-lab/veil @ 57447722e7f25f06c75cff8735d10d41697afc14`) and Lean `4.35.0` (`eb6cafb7290e8bd5f2937522d8d804f58f02bafc`). The stack builds reproducibly via [`spec/lean-toolchain`](../spec/lean-toolchain) and [`spec/lakefile.toml`](../spec/lakefile.toml).
+- **Pinned stack:** Quint `0.35.0` (`quint-co/quint @ 8f5ca049111972f3cb64e7b4e5c18e71275b4dd3`), Veil `2.0` (`verse-lab/veil @ d618dab314bf67d96f78e1ef226e9b2eb45f9080`) and Lean `4.36.0` (`611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9`). The stack builds reproducibly via [`spec/lean-toolchain`](../spec/lean-toolchain) and [`spec/lakefile.toml`](../spec/lakefile.toml).
 - **What is trusted for model proofs (`spec/commit_queue_proofs.lean`, `spec/cell_lifecycle_proofs.lean`):**
   1. Quint parser, typechecker and `--target json --flatten=false` IR compiler;
   2. The `quint-lean` embedding (`Quint/IR.lean`, `Quint/Resolve.lean`, `Quint/Builtins.lean`, `Quint/Embed.lean`) and Veil `2.0` transition semantics;
   3. The auditors `Quint/ProofAudit.lean` (41-line independent type & axiom auditor) / `mars-next/lean/MarsAudit.lean`;
-  4. The Lean `4.35.0` kernel (checking all 18 proved safety invariants under standard axioms `[propext, Classical.choice, Quot.sound]` only, with zero `sorry`, zero `native_decide` and zero SMT trust).
+  4. The Lean `4.36.0` kernel (checking all 18 proved safety invariants under standard axioms `[propext, Classical.choice, Quot.sound]` only, with zero `sorry`, zero `native_decide` and zero SMT trust).
 - **Model-to-code refinement gap (explicitly NOT in the proof claim):** Machine-checked Lean proofs establish properties of the *embedded Quint models* (`commit_queue_param` and `cell_lifecycle_param`). They do **not** establish automatic correctness of the MoonBit implementations (`libs/queue`, `libs/cells`). The module [`spec/SELUNE.mars`](../spec/SELUNE.mars) tracks that refinement gap openly as owed. Today 1,000,000-schedule deterministic simulation (`libs/sim`) and Quint ITF trace conformance (`quint-connect-moonbit`) mitigate it empirically.
 - **Elaboration isolation:** Lean files can execute arbitrary metaprograms during elaboration. Untrusted proof files must therefore be elaborated in an isolated environment with controlled `LEAN_PATH`. They must be audited in a separate process (`loadExts := false`) that never imports untrusted project plugins.
 
 ### 2.9 `moon prove` / Why3 / SMT Advisory & Verification Boundary (`WHY3_SMT_TCB`, Sec 15 & 22)
 
-- **Pinned stack:** Bundled `moonc-prove` + Why3 `1.7.2` (inside `~/.moon`) + host SMT solvers `z3 5.3.3` and `cvc5 1.4.2`.
+- **Pinned stack:** Bundled `moonc-prove 1.0.0-rc3+59b6157b9` + Why3 `1.7.2` (inside `~/.moon`) + host SMT solvers `z3 5.5.0`, `cvc5 1.5.0`, and `bitwuzla 0.11.1`.
 - **Covered pure kernels:** `libs/queue/proofs/kernel.mbt` (4 goals), `beta-app/ledgerflow/packages/ledger/kernel/` (6 goals, verified under both default and `prelude_proof_machine_int` finite 64-bit preludes), and `site/verify_mbt/proofs/gate_kernel.mbt` (6 goals).
 - **Trust difference vs Lean:** The command `moon prove` trusts the VC translation of `moonc-prove`, the Why3 prelude and the SMT solver (`z3`/`cvc5`) directly. The default prelude models `Int` as unbounded mathematical integers unless `prelude_proof_machine_int` is selected. There is **no** independent kernel proof-certificate replay.
 - **Advisory boundary & no-upgrade invariant:**

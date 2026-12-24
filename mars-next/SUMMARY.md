@@ -1,6 +1,8 @@
 # MARS 1.0 verification summary
 
-The native MoonBit 1.0 RC1 MARS 1.0 compiler (`libs/mars/`, invoked via `./bin/selune mars`) checked two independent modules. Token escrow covers all ten of its source requirements. The Selûne example binds the existing commit-queue model, its proof file and the queue requirement from the platform manifest. All pure MoonBit library tests across `wasm`, `native`, and `js`, the native `mars1 self-test` regression suite, and all ten new-project checklist steps (`mars1 verify-checklist`) passed with zero Python code in MARS. Both examples have outstanding implementation obligations.
+> **Current toolchain status (`28fdeb4c`, `2026-12-23`):** The compiler in [`libs/mars/`](../libs/mars/README.md) now targets **MoonBit 1.0 RC3** (`v1.0.0-rc3+59b6157b9`) and ships committed `mars1 1.1.0` on `master`, accepting both `mars 1.0` and `mars 1.1` modules (`34` tracked `.mars` files: `21` `mars 1.0` and `13` `mars 1.1`; `21/21` EARS reader conformance vectors on Linux x86-64). See the [MARS 1.1 specification](spec/MARS-1.1.md). The audited counts, checklist steps, and integration checks below preserve the historical MARS 1.0 verification baseline originally run on MoonBit 1.0 RC1.
+
+In the historical MARS 1.0 verification baseline, the native MoonBit 1.0 RC1 MARS 1.0 compiler (`libs/mars/`, invoked via `./bin/selune mars`) checked two independent modules. Token escrow covers all ten of its source requirements. The Selûne example binds the existing commit-queue model, its proof file and the queue requirement from the platform manifest. All pure MoonBit library tests across `wasm`, `native`, and `js`, the native `mars1 self-test` regression suite, and all ten new-project checklist steps (`mars1 verify-checklist`) passed with zero Python code in MARS. Both examples have outstanding implementation obligations.
 
 | Audited result | Token escrow | Selûne commit queue |
 | --- | ---: | ---: |
@@ -18,7 +20,7 @@ A versioned module imports other modules by hash. The parser preserves multiline
 
 DrWatt coverage binds the source UID and statement digest. OpenSpec deltas require a pinned ruling for changes to `THE`. Consumers can read resolved rows, edges and source identities from the versioned graph. A gate sidecar binds a review to the row and module hashes. [Interoperability specification](spec/DRWATT-OPENSPEC-INTEROP.md) · [Schemas](schemas/)
 
-Quint search produces observations at the declared bounds. Veil can establish an invariant for every reachable model state. A Lean implementation proof can use that invariant through a stated refinement. The auditor checks the nominated declaration against the expected type, including universe parameters, transitive axioms and compiler flags. The examples explicitly budget the runtime hooks reached by the audit. Their native Veil proofs use standard logical axioms. [Binding](spec/QUINT-VEIL-LEAN-BINDING.md) · [Trust model](spec/MARS-TRUST-MODEL.md) · [Auditor](lean/MarsAudit.lean)
+Quint search produces observations at the declared bounds. Veil can establish an invariant for every reachable model state. A Lean implementation proof can use that invariant through a stated refinement. The auditor checks the nominated declaration against the expected type, including universe parameters, transitive axioms and compiler flags. The examples explicitly budget the runtime hooks reached by the audit. Their native Veil proofs use standard logical axioms. [Binding](spec/QUINT-VEIL-LEAN-BINDING.md) · [Trust model](spec/MARS-TRUST-MODEL.md) · [Auditor](../libs/mars/lean/MarsAudit.lean)
 
 ## New-project checklist
 

@@ -1,7 +1,7 @@
 # Agent Worktree Cells — Platform Integration Guide
 
-Module: `libs/cells/` (`hoskinson/agentic_cells`, MoonBit 1.0 RC3) + `libs/cells/cmd/` (`./bin/selune cells`, pure-MoonBit host controller & SQLite CAS registry)
-Formal models: `spec/cell_lifecycle.qnt`, `spec/cell_lifecycle_test.qnt`, `spec/cell_lifecycle_proofs.lean`  
+Module: `libs/cells/` (`hoskinson/agentic_cells`, MoonBit 1.0 RC3 `v1.0.0-rc3+59b6157b9`) + `libs/cells/cmd/` (`./bin/selune cells`, MoonBit host controller & SQLite CAS registry with thin POSIX/SQLite3 stub `cells_stub.c`, zero Python)
+Formal models: [`spec/cell_lifecycle.qnt`](../spec/cell_lifecycle.qnt), [`spec/cell_lifecycle_test.qnt`](../spec/cell_lifecycle_test.qnt), [`spec/cell_lifecycle_proofs.lean`](../spec/cell_lifecycle_proofs.lean), [`spec/cell_lifecycle_gc_hardened_proofs.lean`](../spec/cell_lifecycle_gc_hardened_proofs.lean)
 Implementation scope: Git bare-hub detached worktrees only (no Jujutsu backend or external worktree architecture paper exists in this repository).
 
 ---
@@ -79,9 +79,9 @@ Implementation scope: Git bare-hub detached worktrees only (no Jujutsu backend o
 | `collect_metrics` | **Directly wired** | Computes Section 11 cell counts, ages, worktree count, and queue/disk stats in `WorktreeCellsManager::collect_metrics_json` |
 | `is_owned_by_active_other_collector`, `needs_collector_takeover` | **Directly wired** | Multi-collector lease ownership and takeover decisions in `WorktreeCellsManager::reconcile` |
 | `SupervisorMap` | **Directly wired** | Guards in-process per-cell supervisor attachment/detachment in `WorktreeCellsManager::run_supervised_cell` |
-| `@proofs.{can_reclaim_cell, next_collector_fence, can_mark_stale_running, can_quarantine_row3_dir, can_run_prune_now}` | **Directly wired** | Verified decision kernels called across `db.mbt` and `manager.mbt` |
+| `@proofs.{can_reclaim_cell, next_collector_fence, can_mark_stale_running, can_quarantine_row3_dir, can_run_prune_now}` | **Directly wired** | Proved decision kernels called across `db.mbt` and `manager.mbt` |
 | `CellRegistry` | **Mirrored from SQLite** | In-memory reference state machine; `build_model_registry` mirrors `CellRegistryDB` rows into `@cells.CellRegistry` before invoking shared pure helpers |
-| `ConvergenceQueue`, pure `reconcile(HostInventory)` | **In-memory reference models** | Verified pure-MoonBit reference algorithms; `libs/cells/cmd/` runs the equivalent SQLite+Git host implementations (`converge_batch`, `WorktreeCellsManager::reconcile`) |
+| `ConvergenceQueue`, pure `reconcile(HostInventory)` | **In-memory reference models** | Pure-MoonBit reference algorithms; `libs/cells/cmd/` runs the equivalent SQLite+Git host implementations (`converge_batch`, `WorktreeCellsManager::reconcile`) |
 
 ---
 
@@ -93,9 +93,9 @@ All cell operations run through `./bin/selune cells` (`libs/cells/cmd/main.mbt`)
 Usage: ./bin/selune cells --root <ROOT> <subcommand> [options]
 
 Subcommands:
-  init-hub [--high-water-bytes N] [--max-cells N] [--allow-nonempty]
+  init-hub [--high-water-bytes N] [--max-cells N] [--allow-nonempty] [--author-name <NAME>] [--author-email <EMAIL>]
   create --task <TASK> [--base <REF>] [--golden-build <DIR>] [--lease-ms N]
-  create-batch --base <REF> --prefix <PREFIX> --count <N>
+  create-batch --base <REF> --prefix <PREFIX> --count <N> [--golden-build <DIR>] [--lease-ms N]
   run --cell <ID> [--no-submit] [--renew-interval-ms N] [--lease-ms N] [--timeout-ms N] [--tasks-max N] [--moon-home DIR] [--elan-home DIR] [--ro-bind PATH]... -- <CMD...>
   submit --cell <ID> [--reason <STR>]
   abandon --cell <ID> [--reason <STR>]
@@ -111,6 +111,10 @@ Subcommands:
   verify-gates
   test-conformance [--spec <PATH>]
   test-gc-regressions
+
+Limits (run, land, land-batch):
+  --timeout-ms N   positive integer in [1000, 1800000] (default: 120000)
+  --tasks-max N    positive integer in [64, 2048] (default: 256)
 ```
 
 Notes:
@@ -119,8 +123,15 @@ Notes:
 
 ---
 
-## 5. Verification & Formal Models
+## 5. Multi-Cell Session Bootstrap & Offline DBOS Planning
+
+- **One-call environment bootstrap ([`skills/bootstrap/SKILL.md`](../skills/bootstrap/SKILL.md))**: Invoke `bootstrap [target] ["goal"]` to load `tokenoptimizer`, `moonbit`, `coordinator`, and `warden` in fixed cache-preserving order, verify MoonBit 1.0 RC3 dependencies with `./bin/selune doctor --strict-tier 1 --json`, inspect the 16 GiB Dreamscape ramdisk and all three SQLite database families read-only (Dreamscape workspaces with v0.3 cutover guard, observe-only DBOS SQLite files, and `$CELLS_ROOT/registry.db`), run Warden Tick 0, provision up to 10 worktree cells (`init-hub`, `create-batch`, Cell 1 canary), and run journaled teardown (`selune-bootstrap teardown --run "$RUN" [--apply]`).
+- **Offline DBOS planning (`./bin/selune dbos plan`)**: Run `./bin/selune dbos plan KIND SUITE REVISION RUN_ID` to print a deterministic offline workflow plan without starting workers (supports `test LIB`, `verify dbos|queue|coordinator|ramdisk`, and `dreamscape status`).
+
+---
+
+## 6. Verification & Formal Models
 
 - **Pure library unit tests (WASM & Native)**: `(cd libs/cells && moon test --deny-warn --target wasm)` and `(cd libs/cells && moon test --deny-warn --target native)` cover registry CAS transitions, GC root sets (`compute_roots`), `plan_reclaim`, `plan_eviction`, `can_run_prune_now`, sandbox hermeticity (`--unshare-all`, `prlimit`, `--remount-ro /`), UID-bound `renew-lease`, `land-batch`, `--recreate-on-conflict`, real OS hostname resolution, and live Opus 01b GC regression gates.
 - **Full host verification suite**: `./bin/selune cells verify-gates` runs the live host gate suite (Appendix walkthrough, btrfs CoW seeding, 1,000-cell benchmark, sandbox isolation & hooks, supervisor SIGKILL, reclaim idempotency, 7-row reconciliation, object-store batch convergence & CAS, salvage & retention, eviction order, fault campaign, private objects & userns UID boundary, validation slot locks, positive cgroup observation, collector fencing, and GC regressions).
-- **Quint & Lean specifications**: `spec/cell_lifecycle.qnt`, `spec/cell_lifecycle_test.qnt`, and `spec/cell_lifecycle_proofs.lean` formalize the cell lifecycle state machine; `./bin/selune cells test-conformance` replays live controller traces against `spec/cell_lifecycle.qnt`.
+- **Quint & Lean specifications**: [`spec/cell_lifecycle.qnt`](../spec/cell_lifecycle.qnt), [`spec/cell_lifecycle_test.qnt`](../spec/cell_lifecycle_test.qnt), [`spec/cell_lifecycle_proofs.lean`](../spec/cell_lifecycle_proofs.lean), and [`spec/cell_lifecycle_gc_hardened_proofs.lean`](../spec/cell_lifecycle_gc_hardened_proofs.lean) formalize the cell lifecycle state machine; `./bin/selune cells test-conformance` replays live controller traces against `spec/cell_lifecycle.qnt`.

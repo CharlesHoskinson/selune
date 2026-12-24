@@ -2,7 +2,15 @@
 
 ![Dreamscape](../../design/art/dreamscape/01-dreamscape-hero-emblem.png)
 
-Dreamscape plans tmpfs scratch configuration, stores local-SSD workspace authority, projects read-only knowledge graphs, and enforces signed freshness leases on mutating CLI operations.
+Dreamscape (`hoskinson/agentic_ramdisk`, MoonBit 1.0 RC3 `v1.0.0-rc3+59b6157b9`, `preferred_target = "native"`) plans tmpfs scratch configuration, stores local-SSD workspace authority, projects read-only knowledge graphs, and enforces signed freshness leases on mutating CLI operations.
+
+## Toolchain and Bootstrap integration
+
+Multi-cell session setup in [`skills/bootstrap/SKILL.md`](../../skills/bootstrap/SKILL.md) (details in [`skills/bootstrap/references/databases.md`](../../skills/bootstrap/references/databases.md)) integrates directly with Dreamscape and DBOS on MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`):
+
+- **16 GiB Dreamscape ramdisk preflight:** Verifies kernel `findmnt` (`tmpfs`, `noswap`, `16G`), distinct device ID, writability, `<80%` block and inode occupancy, and `mount_registry.json` parity. When `/mnt/ai-scratch` is unmounted, `bootstrap` runs `./bin/selune dreamscape setup --size-gib 16 --mount /mnt/ai-scratch --dry-run --json` (returning `mode=plan_only` and `owner_action_required=true`), records `unsupported`, prints the owner mount command, and routes ordinary scratch to `/tmp/bootstrap-tmp/<run-id>` without hydrating SQLite databases into `/tmp`.
+- **Read-only SQLite probes:** Probes all three SQLite families read-only (`mode=ro`, `PRAGMA quick_check`, nonzero table count; `--deep` adds `integrity_check` and `foreign_key_check`): Dreamscape workspaces (`~/.local/share/dreamscape/workspaces/<ws>/{authority,kg}.sqlite`), DBOS (`~/.local/share/dreamscape/dbos/*.sqlite`, observe-only alongside [`./bin/selune dbos plan`](../dbos/README.md)), and cells (`$CELLS_ROOT/registry.db`).
+- **v0.3 cutover guard:** Checks `"$DREAMSCAPE_STATE_DIR/format_version.v030.marker"` before legacy hydration or lease issuance. When the marker is active or unreadable (`cmd/v030_authority_cli.mbt`), legacy `context hydrate` returns exit `3` (`AUTHORIZATION_DENIED`) and `context recall --issue-lease` returns exit `5` (`LEASE_TAMPERED`) with JSON on stderr, so `bootstrap` skips legacy hydration and lease issuance rather than misreading the denial as a missing mount.
 
 ## Storage, authority, trust boundaries, and what `cmd.exe` executes vs plans
 

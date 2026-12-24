@@ -1,6 +1,6 @@
 # Selûne adapter for Google Antigravity CLI (`agy`)
 
-Antigravity workspace plugin bundle (`.agents/plugins/selune/`) and root `GEMINI.md` rule pointer for Google Antigravity CLI (`agy`).
+Antigravity workspace plugin bundle (`.agents/plugins/selune/`) and root `GEMINI.md` rule pointer for Google Antigravity CLI (`agy`) on Selûne (MoonBit 1.0 RC3, `28fdeb4c`, `mars1 1.1.0`). For one-call multi-cell workspace setup, run [`skills/bootstrap/SKILL.md`](../../skills/bootstrap/SKILL.md).
 
 ## Native plugin layout
 
@@ -74,12 +74,14 @@ Antigravity loads hierarchical rules walking up from cwd to the repository root 
 
 Antigravity deduplicates resolved paths, so a rule is never injected twice in a single turn.
 
-## Warden & pre-commit hygiene gates
+## Bootstrap, Warden, and Pre-Commit Hygiene Gates
 
-Keep plugin-root `.agents/plugins/selune/hooks.json` focused on `selune-held-out-guard` (`PreToolUse` on `write_file|edit_file|run_command` with `cwd = PLUGIN_ROOT` and camelCase `{"decision":"allow"|"deny"}` output). Before committing or closing a wave inside a Selûne checkout, run Selûne's native hygiene gates from the repository root (also wired into `.agents/plugins/selune/rules/AGENTS.md` and `.agents/plugins/selune/skills/selune/SKILL.md`):
+Keep plugin-root `.agents/plugins/selune/hooks.json` focused on `selune-held-out-guard` (`PreToolUse` on `write_file|edit_file|run_command` with `cwd = PLUGIN_ROOT` and camelCase `{"decision":"allow"|"deny"}` output). For multi-cell sessions, start with [`skills/bootstrap/SKILL.md`](../../skills/bootstrap/SKILL.md). Before committing or closing a wave inside a Selûne checkout, run Selûne's native RC3 gates from the repository root (also wired into `.agents/plugins/selune/rules/AGENTS.md` and `.agents/plugins/selune/skills/selune/SKILL.md`):
 
 ```bash
+./bin/selune doctor --strict-tier 1 --json         # Verify RC3 Tier 0/1 toolchain pins
 ./bin/selune warden init --session "<wave-name>"   # Session-start Warden setup
+./bin/selune mars self-test                        # Verify mars1 1.1.0 (mars 1.0 and mars 1.1)
 ./bin/selune mbti-refresh --dry-run                # Preview stale pkg.generated.mbti packages
 ./bin/selune warden gate                           # Fail-closed Warden gate (0 CRITICAL/HIGH)
 ./bin/selune hygiene                               # Unified Warden + MARS + Wiki/SIM gate (--full adds Halmos lint)

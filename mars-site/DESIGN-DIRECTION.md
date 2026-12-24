@@ -1,6 +1,8 @@
-# MARS 1.0 Site: Design Direction
+# MARS 1.0 / 1.1 Site: Design Direction
 
 This is the binding contract for the four builders. Each builder writes only its own files and depends only on the interfaces in this document. A change to an interface happens here first.
+
+> **RC3 & `mars1 1.1.0` alignment (`28fdeb4c`, `2026-12-23`):** The compiler in `libs/mars/` targets **MoonBit 1.0 RC3** (`v1.0.0-rc3+59b6157b9`) and ships committed `mars1 1.1.0` accepting both `mars 1.0` and `mars 1.1` modules (`34` tracked `.mars` files: `21` `mars 1.0`, `13` `mars 1.1`; `21/21` EARS reader conformance vectors on Linux x86-64). The interactive orrery graphs showcase the pinned `mars 1.0` example modules from `eb405a6` (audited with Lean 4.35.0), and `#hero-title` keeps the exact string `"Trace Requirements to Machine-Checked Proofs with MARS 1.0"` asserted by `verify_mbt/verifier.mbt`. The site verifier runs in native MoonBit (`verify_mbt/`, invoked via `./bin/selune verify-mars-site`) with zero Python dependency.
 
 ## 1. North star
 
@@ -25,7 +27,7 @@ Sources: `mars-next/SUMMARY.md`, `mars-next/README.md`, the two `obligations.mar
 
 Other locked facts:
 - Kernel axioms of the native Veil proofs: `propext`, `Classical.choice`, `Quot.sound`. The `LeanRuntime` flags are compiler hooks (`extern`, `implemented_by`, `unsafe`) reached by the audit. They are not logical axioms. State both, side by side.
-- The canonical compiler is the pure native MoonBit 1.0 RC1 implementation in `libs/mars` (CLI `mars1`, invoked via `./bin/selune mars` or built directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`), with zero Python dependency. Pure library tests run across `wasm`, `native`, and `js`; built-in `mars1 self-test` checks Draft 2020-12 schemas and live negative mutations; `mars1 verify-checklist` runs all 10 checklist steps (`SUMMARY.md`).
+- The canonical compiler is the native MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`) implementation in `libs/mars` (committed CLI `mars1 1.1.0`, accepting `mars 1.0` and `mars 1.1`, invoked via `./bin/selune mars` or built directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`), with zero Python dependency. Pure library tests run across `wasm`, `native`, and `js`; built-in `mars1 self-test` checks Draft 2020-12 schemas and live negative mutations; `mars1 verify-checklist` runs all 10 checklist steps (`SUMMARY.md`).
 - Statement digest: `sha256-ears-utf8-v1:` + lowercase hex SHA-256 of the ASCII `drwatt:requirement-statement:v1`, one zero byte, then the UTF-8 statement. Test vector: the `ESC-001` statement "The escrow model shall conserve one token across the sender, escrow and recipient accounts." hashes to `a51aa484d29771291ffc32d175fc77ee086401e95f761b2f2b5fe2c608f02053`. This was checked.
 - `stale-source` marks **every covering row** of the changed source, and only those rows. It does not mark rows that merely depend on them. Real output after editing `ESC-001`:
 
@@ -54,7 +56,7 @@ Other locked facts:
   - `./bin/selune mars check inventory.mars --format json` prints `{"ok":true,"diagnostics":[]}`.
 - Repository: `https://github.com/CharlesHoskinson/selune`. Spec link: `https://github.com/CharlesHoskinson/selune/blob/HEAD/mars-next/spec/MARS-1.0-SPEC.md`.
 
-A number may appear on the page if it traces verbatim to one of the Section 2 source files (Ruling R-3: e.g., Lean 4.35.0, Quint 0.35.0, MoonBit 1.0 RC1, and the flag-kind split 64/6/8). Invented or derived statistics stay off the page. Where the brief and these facts disagree, these facts win, because they come from the source files.
+A number may appear on the page if it traces verbatim to one of the Section 2 source files (Ruling R-3: e.g., Lean 4.35.0 on the pinned `eb405a6` example audits, Lean 4.36.0 in `toolchain.lock`, Quint 0.35.0, MoonBit 1.0 RC3, and the flag-kind split 64/6/8). Invented or derived statistics stay off the page. Where the brief and these facts disagree, these facts win, because they come from the source files.
 
 ## 3. Ownership
 
@@ -64,7 +66,7 @@ A number may appear on the page if it traces verbatim to one of the Section 2 so
 | opus-threejs-orrery | `js/mars-scene.js` |
 | opus-content-data | `index.html`, `data/mars-data.js` |
 | opus-css-craft | `css/mars-site.css` |
-| opus-ux-verifier | `js/mars-ui.js`, `verify_mars_site.py`, `_verify/` |
+| opus-ux-verifier | `js/mars-ui.js`, `verify_mbt/` (replaced legacy Python verifier; invoked by `./bin/selune verify-mars-site`) |
 
 Read-only for everyone: `vendor/three.module.min.js` (r170, MIT), `vendor/fonts/*` (OFL, licenses beside them), `css/tokens.css`, `data/source/*`. No file outside `mars-site/` is written. No network request leaves the page: no CDN, no web font service, no analytics.
 
@@ -245,10 +247,10 @@ Rules:
 
 ## 11. Verification gate
 
-`verify_mars_site.py` serves `mars-site/` on an ephemeral port, drives headless Chromium with WebGL, and fails on any of these:
+`./bin/selune verify-mars-site` (implemented in MoonBit under `verify_mbt/`, zero Python) serves `mars-site/` on an ephemeral port, drives headless Chromium with WebGL through Playwright, and fails on any of these:
 - a console error, a page error, a request with status ≥ 400, or any request to a host other than the local server
-- horizontal overflow at 1280×800 or 375×812
-- a blank canvas (pixel variance below the threshold)
-- a broken control: dataset switch, scope filter, node select (in both directions), the stale simulator (a real WebCrypto digest that equals the test vector for the unedited text), grammar tabs, copy feedback, or the theme toggle (with persistence and a scene clear-color change)
+- horizontal overflow (> 1 px) at 1280×800, 768×1024, or 375×812
+- a blank canvas (pixel variance below the threshold) or missing Midnight→Vellum clear-color luminance shift
+- a broken control: dataset switch, scope filter, node select (in both directions), the stale simulator (a real WebCrypto digest independently checked against pure MoonBit SHA-256), walkthrough chapters, grammar tabs, copy feedback, or the theme toggle (with persistence and a scene clear-color change)
 
-It writes `_verify/01-hero-midnight.png`, `02-hero-vellum.png`, `03-stale-source.png`, `04-mobile.png` and a `_verify/report.json`.
+Canvas screenshots are decoded in memory with zero temporary screenshot files written to disk.

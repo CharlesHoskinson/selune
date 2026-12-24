@@ -12,11 +12,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 License"></a>
   <a href="https://github.com/CharlesHoskinson/selune/actions/workflows/pages.yml"><img src="https://img.shields.io/badge/GitHub%20Pages-Live-38BDF8.svg" alt="GitHub Pages"></a>
   <a href="toolchain.lock"><img src="https://img.shields.io/badge/MoonBit-1.0%20RC3-38BDF8.svg" alt="MoonBit 1.0 RC3"></a>
-  <a href="docs/SELUNE-IMPROVEMENTS-LOG.md"><img src="https://img.shields.io/badge/Python-0%20files%20(Pure%20MoonBit)-10B981.svg" alt="Pure MoonBit"></a>
+  <a href="docs/SELUNE-IMPROVEMENTS-LOG.md"><img src="https://img.shields.io/badge/Python-0%20files%20in%20platform-10B981.svg" alt="Python: 0 files in platform"></a>
 </p>
 
 <p align="center">
-  Latest tagged release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.6.0">v0.6.0</a> (<a href="docs/SELUNE-V060-RELEASE-NOTES.md">Starlight Depth</a>), with Jenevelle v5 PBR, 2D Parallax, and <a href="#silverfire">Silverfire</a>. The next release is v0.7.0; its notes are in <a href="docs/SELUNE-V070-RELEASE-NOTES.md">docs/SELUNE-V070-RELEASE-NOTES.md</a> and it is not tagged yet.
+  Latest platform tag: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.7.0">v0.7.0</a> (2026-12-12, <a href="docs/SELUNE-V070-RELEASE-NOTES.md">release notes</a>). Latest Silverfire tag: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/silverfire-v1.1.0">silverfire-v1.1.0</a> (2026-12-22). Both tags pinned MoonBit 1.0 RC2 and <code>moonbitlang/x@0.5.9</code>; <code>master</code> is ahead of both tags and pins MoonBit <code>1.0.0-rc3+59b6157b9</code> with <code>moonbitlang/x@0.5.10</code>.
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@
   <a href="#silverfire"><strong>Silverfire</strong></a> ·
   <a href="#the-cardano-conway-ledger"><strong>Cardano Conway</strong></a> ·
   <a href="#why-algebra-helps-assurance-and-how-the-other-parts-come-together"><strong>Algebra &amp; Assurance</strong></a> ·
-  <a href="#selûnecraft-v2"><strong>SelûneCraft</strong></a> ·
+  <a href="#selûnecraft-v3"><strong>SelûneCraft</strong></a> ·
   <a href="#verification-status"><strong>Verification</strong></a> ·
   <a href="#repository-map"><strong>Repository map</strong></a> ·
   <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
@@ -58,7 +58,7 @@ Each evidence record carries one verdict from a fixed set of ten words, such as 
 
 A finished cell can also land through `./bin/selune cells land`. That command merges the cell's commit onto the branch with `git merge-tree` and runs the caller's validator command in a separate validation sandbox. It moves the branch only when that validator passed on the exact tree that lands.
 
-MARS is Selûne's obligation language. The compiler in this tree is `mars1 1.1.0` (`./bin/selune mars --version`, exit 0) and it accepts both `mars 1.0` and `mars 1.1` modules; its `--help` header still reads `MARS 1.0 CLI`, which is a help-text lag, not the version. Of the tracked ledgers, 26 start with `mars 1.0` and 4 start with `mars 1.1` (recomputed 2026-12-11). An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`. The MARS 1.1 statement-status additions (source statuses `open`, `claimed` and `assumed` only, with `proved` and `refuted` computed, and a `mars migrate` codemod) land with lane R3 of the v0.7.0 release wave. They are present in the uncommitted working tree (`./bin/selune mars --help` lists `migrate`, exit 0) and await the lead's commit; do not write them into a ledger until the lead signals that R3 is committed.
+MARS is Selûne's obligation language. The compiler in this tree is `mars1 1.1.0` (`./bin/selune mars --version`) and accepts both `mars 1.0` and `mars 1.1` modules (`./bin/selune mars --help` prints `mars1 — Native MoonBit MARS 1.0/1.1 CLI`). At `28fdeb4c`, 34 `.mars` files are tracked: 21 start with `mars 1.0` and 13 start with `mars 1.1`. An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. The command `./bin/selune mars check` checks a module with the native compiler in `libs/mars`. In `mars 1.1`, ledger sources may write only `open`, `claimed` or `assumed` as statement statuses while `proved` and `refuted` are computed by the compiler, and `./bin/selune mars migrate` converts existing ledgers to `mars 1.1`.
 
 Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. The command `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc3+59b6157b9`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
 
@@ -70,7 +70,7 @@ This walkthrough takes you from a fresh clone to a landed change. You rename a f
 
 ### Install the pinned toolchain
 
-The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc3+59b6157b9`, so install that exact release. On Linux, the [verified installer](docs/DEVEX-ONBOARDING.md) checks archive hashes and supports a custom prefix. Use an empty installation directory for this checkout.
+The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry the raw lock-file SHA-256 (`tc:sha256:f704dcec...1a9a5a`, also recorded in `lock_entries`), which is distinct from the Q05 resolved lock-set digest (`tc:sha256:19e98fe3...8d4156`, which frames the relative lock path; see [docs/TOOLCHAIN-FACTS.md](docs/TOOLCHAIN-FACTS.md)). The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc3+59b6157b9`, so install that exact release. On Linux, the [verified installer](docs/DEVEX-ONBOARDING.md) checks archive hashes and supports a custom prefix. Use an empty installation directory for this checkout.
 
 ```bash
 git clone https://github.com/CharlesHoskinson/selune.git
@@ -105,17 +105,20 @@ The starter in `examples/hello-selune` type-checks a small escrow counter and ru
 ./bin/selune test
 ```
 
-The step `hello` builds the native MARS compiler on its first run and ends with `hello-selune passed!`. With a solver installed it also prints `4 goals proved`. Without one it prints `Skipping moon prove`, which means that the proof step did not run and nothing was proved. The step `test` runs `moon test --deny-warn --target native` in each library module and ends with `Library test summary: 24 passed, 0 failed.` The full run takes several minutes.
+The step `hello` builds the native MARS compiler on its first run, runs five tests, and ends with `hello-selune passed!`. With a solver installed it also prints `4 goals proved`. Without one it prints `Skipping moon prove`, which means that the proof step did not run and nothing was proved. The step `test` runs `moon test --deny-warn --target native` across the library modules under `libs/` and prints a per-library pass and fail summary. The full run takes several minutes.
 
 ### Land a staged change
 
 The agentic CLI works on a Git repository through compiler-resolved facts. You give it a typed edit plan. It builds the candidate in an isolated worktree, validates it and lands it with a compare-and-swap on the branch head. Facts, candidates and evidence live in the repository's SQLite fact store, whose tables are in [schemas/fact_store.sql](schemas/fact_store.sql).
 
-The bundled [beta-app/ledgerflow](beta-app/ledgerflow/README.md) is a MoonBit application with held-out acceptance tests. Copy it into its own repository next to your clone, so that the change lands there and your clone stays clean. Pick a `$DEMO` path that does not exist yet. The copy of `toolchain.lock` gives the demo repository the same toolchain digest. The baseline commit uses your Git identity, so set `user.name` and `user.email` first if `git config user.email` prints nothing.
+The bundled [beta-app/ledgerflow](beta-app/ledgerflow/README.md) is a MoonBit application with external acceptance tests. Copy it from a clean checkout (omitting any local `_build` directories if you already ran builds in this clone) into a sibling directory tree that preserves the relative `vendor/moonbitlang_x` path so both `$DEMO` and its acceptance suite resolve `moonbitlang/x@0.5.10` offline without modifying workspace manifests. Pick a `$DEMO_ROOT` path that does not exist yet. The copy of `toolchain.lock` gives the demo repository the same toolchain digest. The baseline commit uses your Git identity, so set `user.name` and `user.email` first if `git config user.email` prints nothing.
 
 ```bash
-DEMO="$PWD/../ledgerflow-demo"
+DEMO_ROOT="$PWD/../ledgerflow-demo"
+DEMO="$DEMO_ROOT/beta-app/ledgerflow"
+mkdir -p "$DEMO_ROOT/beta-app" "$DEMO_ROOT/vendor"
 cp -R beta-app/ledgerflow "$DEMO"
+cp -R vendor/moonbitlang_x "$DEMO_ROOT/vendor/"
 cp toolchain.lock "$DEMO/"
 git -C "$DEMO" init -q
 git -C "$DEMO" add -A
@@ -430,7 +433,7 @@ The [Intellectual lineage](#intellectual-lineage) says where each idea comes fro
 |    libs/jenevelle (Jenevelle web runtime for the browser surfaces)                |
 +-----------------------------------------------------------------------------------+
 | 4. FORMAL ASSURANCE PLANE                                                         |
-|    libs/mars (MoonBit MARS) · Quint 0.35 · Veil/Lean 4.35 · moon prove        |
+|    libs/mars (MoonBit MARS) · Quint 0.35 · Veil/Lean 4.36 · moon prove        |
 |    libs/formal_bridge (pinned release manifest, Lean proof replay)                |
 +-----------------------------------------------------------------------------------+
 | 3. SWARM EXECUTION, CONCURRENCY & LANDING PLANE                                   |
@@ -468,7 +471,7 @@ The function `compute_invalidation_plan` in `libs/identity/closure.mbt` turns th
 
 The two neighboring packages are standalone tools. The package `libs/toolchain` builds argv for ten `moon ide` subcommands (peek-def, find-references, rename, hover, outline, analyze, doc, workspace-symbols, codelens, gen-symbols) and parses their output. The package `libs/syntax` holds a pure-MoonBit extractor and a C bridge to tree-sitter-moonbit that emits `moonbit-syntax-extract/1` JSON.
 
-Take three files. The file `a.mbt` holds `pub fn add(x : Int, y : Int) -> Int { let s = x + y // sum` and returns `s`. The file `b.mbt` holds the same function with parameters `a, b` and a local `total`. The file `c.mbt` is `b.mbt` with `a - b`. The library binds `x, y` and `a, b` to `$v0 $v1` and both locals to `$v2`, and the lexer drops the comment and the layout. Files a and b both give `body:sha256:6033af9b...6c01b5`, and c gives `body:sha256:5e8963c4...71af7`. Renames, comments and layout leave the digest alone, and the operator change moves it. The toolchain digest of the repository lock is `tc:sha256:87efd655...313a41`, the same hex that `sha256sum toolchain.lock` prints.
+Take three files. The file `a.mbt` holds `pub fn add(x : Int, y : Int) -> Int { let s = x + y // sum` and returns `s`. The file `b.mbt` holds the same function with parameters `a, b` and a local `total`. The file `c.mbt` is `b.mbt` with `a - b`. The library binds `x, y` and `a, b` to `$v0 $v1` and both locals to `$v2`, and the lexer drops the comment and the layout. Files a and b both give `body:sha256:6033af9b...6c01b5`, and c gives `body:sha256:5e8963c4...71af7`. Renames, comments and layout leave the digest alone, and the operator change moves it. At `28fdeb4c`, the raw `toolchain.lock` file SHA-256 is `tc:sha256:f704dcec...1a9a5a`, the same hex that `sha256sum toolchain.lock` prints (distinct from the Q05 resolved lock-set digest `tc:sha256:19e98fe3...8d4156`, emitted by `libs/toolchain/cmd` `lock-digest --lock toolchain.lock`).
 
 ```bash
 cd libs/identity
@@ -721,11 +724,11 @@ Every agent says its change is "verified". Without a ledger, nothing records whi
   <img src="design/art/readme/02-assurance-ladder.png" alt="Formal assurance ladder: simulation testing with fault-injected schedules, then Level 1 Quint bounded search and mutants, Level 2 Veil and Lean inductive model proofs, and Level 3 implementation refinement plus moon prove, beside a MARS ledger card listing proved, open and timeout" width="720">
 </p>
 
-The command `./bin/selune mars` builds and runs the native MoonBit binary with the subcommands `check`, `audit`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff` and `apply`. A row line `covers "<uuid>" digest "sha256-ears-utf8-v1:<hex>"` names one requirement, and MARS computes the live digest as sha256(`"drwatt:requirement-statement:v1\0"` followed by the UTF-8 sentence). When the live digest differs from the row's pin or from the manifest's `statement_digest`, the checker emits MARS-E053, and the row's closure becomes `stale-source` before any other rule runs.
+The command `./bin/selune mars` builds and runs the native MoonBit binary (`mars1 1.1.0`) with core subcommands including `check`, `audit`, `freeze`, `migrate`, `prove`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff` and `apply` (see [Shipped commands](#shipped-commands)). A row line `covers "<uuid>" digest "sha256-ears-utf8-v1:<hex>"` names one requirement, and MARS computes the live digest as sha256(`"drwatt:requirement-statement:v1\0"` followed by the UTF-8 sentence). When the live digest differs from the row's pin or from the manifest's `statement_digest`, the checker emits MARS-E053, and the row's closure becomes `stale-source` before any other rule runs.
 
 The mode `check --exercise` runs Level 1. It requires `quint --version` to equal the pinned version, compiles the model, compares the IR's SHA-256 with the pin, and model-checks each declared mutant against every listed invariant. The run fails with "mutant matrix mismatch" unless each mutant violates exactly its declared set. A requirement that names an evidence block in USES fails with MARS-E020. A `proof veil` row must have `scope model`, and MARS-E047 rejects one at implementation scope.
 
-The mode `audit` (or `--audit`) elaborates the generated Lean with `lean +leanprover/lean4:v4.35.0 -DwarningAsError=true`, checks the SHA-256 pin of every imported Lean file, and runs `MarsAudit.lean`, which rejects `sorryAx` and any axiom outside `[propext, Classical.choice, Quot.sound]` and the row's trust budget. The binary uses the bundled `libs/mars/lean/MarsAudit.lean` first, then the byte-identical mirror `mars-next/lean/MarsAudit.lean`, then `MARS_AUDIT`. A `stubbed` row becomes `model-proved` or `implementation-proved` only when it is audited, error-free, fresh and not `fidelity weakened`, and drops back to `owed` while any USES or GIVEN dependency is unproved.
+The mode `audit` (or `--audit`) elaborates the generated Lean with `lean +leanprover/lean4:v4.36.0 -DwarningAsError=true`, checks the SHA-256 pin of every imported Lean file, and runs `MarsAudit.lean`, which rejects `sorryAx` and any axiom outside `[propext, Classical.choice, Quot.sound]` and the row's trust budget. The binary uses the bundled `libs/mars/lean/MarsAudit.lean` first, then the byte-identical mirror `mars-next/lean/MarsAudit.lean`, then `MARS_AUDIT`. A `stubbed` row becomes `model-proved` or `implementation-proved` only when it is audited, error-free, fresh and not `fidelity weakened`, and drops back to `owed` while any USES or GIVEN dependency is unproved.
 
 The package `libs/sim` runs `run_dst_campaign`, N SplitMix64-seeded schedules against the real `CommitQueue`, and replays the Quint ITF traces in `spec/traces` step by step through `QueueStateProjection`.
 
@@ -1127,6 +1130,8 @@ The `dudect` harness compares fixed and random input classes with the Welch two-
 - **x86-64 idle (`ecdsa-native-ct-huginn-receipt.json`, `rdtsc`):** `max |t| = 3.607`, shipped accelerator `[k1=0.488, p256=0.024, p256_sf01_natural_reject=2.074]`, accelerator-disabled fallback `[k1=0.373, p256=0.694, p256_sf01_natural_reject=0.787]`, DRBG `p256_sf01_natural_reject` `|t| = 0.364`, leaky control `1,515.663`; `objdump` audits `114` CT symbols (`31` strict branchless, `44,392` instructions, `0` leaks) directly on the timed CT binary including `sfj_{k1,p256}_sign_core_ct_x86`, `sfj_vault_sign_core_ct`, `sf_ecdsa_vault_sign_attempt_rfc6979_ct`, `mbcrypto_vault_handle_derive_rfc6979_k`, `mbcrypto_vault_handle_sign_scalar_ct`, `sf_ecdsa_vault_sign_scalar_ct`, and `mbcrypto_ct_modinv_u256`.
 - **x86-64 16-worker saturated (`ecdsa-native-ct-huginn-saturated-receipt.json`, `rdtsc`):** `max |t| = 3.430`, shipped accelerator `[k1=0.154, p256=0.394, p256_sf01_natural_reject=0.094]`, accelerator-disabled fallback `[k1=0.380, p256=0.390, p256_sf01_natural_reject=2.042]`, DRBG `p256_sf01_natural_reject` `|t| = 0.630`, leaky control `1,141.909`, while 16 live `selune_mcw` workers verify `17,196,032` signatures at `338,998/s` (`0` orphans, `0` `nm` secret hits, `0` parity failures, identical source and binary digests).
 
+Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
+
 Private keys, nonces, and DRBG/HMAC scratch (including the software SHA-256 message schedule `uint32_t sha_w[64]`, verified zero `alloca [64 x i32]` in Clang `-O2 -emit-llvm` IR for the guarded HMAC path) live strictly inside a guarded C11 arena (`mmap` with `PROT_NONE` guard pages on both sides, `MADV_DONTFORK`, `MADV_DONTDUMP`, `mlock`, zero thread-stack secret copies via the 768 B `sf_sign_workspace_t` packed within `60 KiB <= 64 KiB` `RLIMIT_MEMLOCK`, permanent slot quarantine on wipe-verify failure, and zeroization with `explicit_bzero` + volatile read-back that survives `-O3`). The vault type `GuardedSecretVault` has private fields and one public constructor, `open_native_strict()`, and the stored key record holds only an opaque vault handle and the public key. RFC 6979 nonce derivation and `4×64` SafeGCD62 modular inversion run inside the vault; native fixed-base L1 `w=6` Booth combs use complete constant-time linear table scans without runtime scalar blinding (128-bit scalar blinding and projective randomization remain scoped to the browser 384-bit Wasm comb). The journal sink `DurableJournalSink` is a sealed trait backed by an `O(1)` authenticated binary `wal.v3` journal (`fdatasync` + HMAC-SHA256 framing + persistent `flock` + immediate durable external rollback anchor commit on every WAL transition + verified rollback truncation/sync fencing), so an in-memory journal returns `ForbiddenCapability` and no durable signature leaves without a persisted record, synced external anchor, and mandatory `CRYPTO-Q4` stored-`Q` self-verification. On Linux ARMv8-A, `sfj_vault_ct_available()` gates on `HWCAP_DIT` and the C11 secret bridge brackets kernel execution with `sfj_arm_dit_enter()`/`leave()` using live `PSTATE.DIT` bit-24 readback while the idle host process starts at `PSTATE.DIT=0`; hardware timing guarantees (`A4`: ARM `PSTATE.DIT` and x86 `DOITM`) remain a permanently open `NonUpgradableEvidence` trust boundary (`JasminSf023`). Because no compiler guarantees zeroization of a managed heap, signing in `libs/crypto_ecdsa` on `wasm`, `wasm-gc` and `js` fails closed with `ForbiddenCapability`.
 
 ### Local browser and linear-memory Wasm signing
@@ -1192,7 +1197,7 @@ Every Silverfire claim carries one kind of evidence, and the evidence lattice ne
 
 [libs/formal_bridge](libs/formal_bridge/) ties bridge proofs to their fixtures and live production sources. Its checked-in `release-manifest.json` pins the SHA-256 of all 25 fixture targets (14 positive obligations, 6 negative controls and 5 external probes), the exact theorem types of the 4 positive Lean obligations, and `production_sources` SHA-256 digests for `fe9.mbt`, `mont.mbt`, `verify.mbt`, `sign.mbt` and `mbcrypto.c`. `./bin/selune formal verify --manifest ... --replay` replays all 20 obligations (`14/14` positive, `6/6` negative refuted, `16/16` unit/replay tests pass). LLVM-IR relational proofs (Z3 and cvc5) cover the C model fixture `silverfire_ct_kernels.c` at level `L2`; Lean kernel proofs reach `L3`.
 
-**MARS ledgers in this tree:** 30 tracked `.mars` ledgers hold 1,655 obligation rows in total. On the rework run of 2026-12-11, 29 ledgers passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows; each command exit 0), and one ledger failed: `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) reported `MARS-E057` errors because its live `moon prove` runs returned `failed` and `timeout`, and a repeat with `timeout 30` exited 124 (recomputed for v0.7.0, see [docs/SELUNE-V070-RELEASE-NOTES.md](docs/SELUNE-V070-RELEASE-NOTES.md)). No all-green ledger total is claimed for v0.7.0. The older `606/606` verified `code_pin` pin count was a v0.3.1-era total for seven active ledgers; a full pin recount needs `./bin/selune mars audit <ledger> --fresh` on every ledger and is NEEDS-RUN for v0.7.0, so no pin-parity total is claimed here. The 36 cryptographic hard gates (`CAG-01` to `CAG-36`, including hardened `CAG-17`/`19`/`20` and permanent Warden guards `WD-CAG-006`, `WD-API-001`, `WD-ERR-001`, and `WD-ARENA-001`) live in [docs/crypto-assurance/](docs/crypto-assurance/); `./bin/selune warden gate` passes with `0` CRITICAL, `0` HIGH, `36/36` CAG gates, `31/31` receipts, and `4/4` mirrors. The full-codebase knowledge graph ([graphify-out/](graphify-out/), `24,107` nodes / `48,156` edges / `1,255` communities; this folder stays a v0.6.0-era artifact for v0.7.0 and its counts are not v0.7.0 numbers) and unified `v0.4.0` typed platform ontology ([docs/architecture/selune-ontology.json](docs/architecture/selune-ontology.json), `255` nodes / `759` edges across 10 architectural planes) anchor cross-layer impact queries and architecture audits. Each release closes under the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), where no review can waive a failing machine gate.
+**MARS ledgers and repository graphs:** At `28fdeb4c`, 34 `.mars` files are tracked (21 start with `mars 1.0` and 13 start with `mars 1.1`). Recorded for `v0.7.0` on `2026-12-11`: the 30 tracked `.mars` ledgers at that tag held 1,655 obligation rows, and 29 passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows). One ledger failed: `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) reported `MARS-E057` errors because its live `moon prove` runs returned `failed` and `timeout`, and a repeat with `timeout 30` exited 124 (see [docs/SELUNE-V070-RELEASE-NOTES.md](docs/SELUNE-V070-RELEASE-NOTES.md)). No full passing ledger total was claimed for `v0.7.0`. The older `606/606` `code_pin` count was a `v0.3.1`-era total for seven active ledgers; a full pin recount needs `./bin/selune mars audit <ledger> --fresh` on every ledger and is not claimed here. The 36 cryptographic hard gates (`CAG-01` to `CAG-36`, including hardened `CAG-17`/`19`/`20` and permanent Warden guards `WD-CAG-006`, `WD-API-001`, `WD-ERR-001`, and `WD-ARENA-001`) live in [docs/crypto-assurance/](docs/crypto-assurance/); recorded on the `v0.3.1` release baseline, `./bin/selune warden gate` passed with `0` CRITICAL, `0` HIGH, `36/36` CAG gates, `31/31` receipts, and `4/4` mirrors. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it. The repository structural graph report ([graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md), refreshed from `d742cbd9` on `2026-12-23` using Graphify plus the MoonBit and formal source extractors; check the report for current node, edge, and partial-extraction notes) and the unified `v0.4.0` typed platform ontology ([docs/architecture/selune-ontology.json](docs/architecture/selune-ontology.json), `255` nodes / `759` edges across 10 architectural planes) anchor cross-layer impact queries and architecture audits. Each release closes under the `bounded-audit` protocol in [docs/audit-governance/](docs/audit-governance/), where no review can waive a failing machine gate.
 
 ## The Cardano Conway ledger
 
@@ -1254,29 +1259,30 @@ Equal residues can come from different control paths. Let $p$ be an odd modulus,
 
 Algebra cannot tell those two paths apart, so layered binary and IR checks cover the gap. Relational proofs over LLVM IR check the constant-time properties of the C model fixture `silverfire_ct_kernels.c`, CBMC `6.11.0` + Bitwuzla `0.11.0` check unmodified C11 custody, pool and ARMv8-A field/point sources (`14,289/14,289` properties), Jasmin `v2026.09.0` checks `jasmin-ct --doit --sct` (30/30 slices) and `jasmin-checksafety` (4 field files / 26 slices + P-256 RCB sub-slices) on x86-64 (and `--arch=armv8a --doit` on ARMv8-A leaves), and the 3-lane `check_ct_asm.sh` and `verify_arm64_ct_asm.sh` gates inspect `gcc`, `clang` and LLVM-IR outputs with secret-branch negative controls while `JasminSf018` stays open. Live `objdump` disassembly directly on the timed CT binaries finds `0` leaks across `114` scanned ARM64 CT symbols (`31` strict branchless) and `114` scanned x86-64 CT symbols (`31` strict branchless, including `sfj_{k1,p256}_sign_core_ct_x86`).
 
-The evidence levels keep these results apart. The `dudect`, Tribble and Wycheproof results stay at `L0`, bounded Quint runs stay at `L1`, and Lean kernel proofs reach `L3`. Jasmin `v2026.09.0` verified assembly, ARMv8-A hybrid C11 + CBMC/Bitwuzla + Jasmin leaf kernels, and LLVM-IR relational proofs stay at `L2`. Hardware timing (`A4`: `PSTATE.DIT` / `DOITM`) and unlinked Coq CT preservation remain permanently open `NonUpgradableEvidence`.
+The evidence levels keep these results apart. The `dudect`, Tribble and Wycheproof results stay at `L0`, bounded Quint runs stay at `L1`, and Lean kernel proofs reach `L3`. Jasmin `v2026.09.0` verified assembly, ARMv8-A hybrid C11 + CBMC/Bitwuzla + Jasmin leaf kernels, and LLVM-IR relational proofs stay at `L2`. Hardware timing (`A4`: `PSTATE.DIT` / `DOITM`) and unlinked Coq CT preservation remain permanently open `NonUpgradableEvidence`. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
 
-## SelûneCraft v2
+<a id="selûnecraft-v2"></a>
+## SelûneCraft v3
 
 <p align="center">
   <a href="https://charleshoskinson.github.io/selune/selunecraft-launcher.html">
-    <img src="games/selunecraft/assets/selunecraft-v2-keyart.png" alt="SelûneCraft v2 key art: the Moonstone Shrine overlooking Moonmeadow, Silverpine Highlands, and Starlight Canyon" width="680">
+    <img src="games/selunecraft/assets/selunecraft-v2-keyart.png" alt="SelûneCraft key art: the Moonstone Shrine overlooking Moonmeadow, Silverpine Highlands, and Starlight Canyon" width="680">
   </a>
 </p>
 
-Play: [Launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) · [Play in the browser](https://charleshoskinson.github.io/selune/play/)
+Play: [Launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) · [Play in the browser](https://charleshoskinson.github.io/selune/play/) · Release notes: [docs/SELUNECRAFT-V3-RELEASE-NOTES.md](docs/SELUNECRAFT-V3-RELEASE-NOTES.md)
 
-SelûneCraft v2 ([games/selunecraft/](games/selunecraft/)) is a Survival and Creative voxel game written in MoonBit. It lives in this repository because it puts the platform under load. One MoonBit engine runs the whole game, from world generation to the save format. That engine compiles to JavaScript and Wasm-GC for the browser and to a native binary for its test suite.
+SelûneCraft v3 ([games/selunecraft/](games/selunecraft/)) is the current Survival and Creative voxel game in the tree. It is not a tagged release; [docs/SELUNECRAFT-V3-RELEASE-NOTES.md](docs/SELUNECRAFT-V3-RELEASE-NOTES.md) records its architecture, browser receipts, and remaining gaps before a GA tag. The game lives in this repository because it puts the platform under load. One MoonBit codebase runs world generation, meshing, physics, survival rules, rendering, audio, OPFS region storage, and the terrain worker on Jenevelle browser ports (`wasm_bridge/arena`, `canvas`, `webgl2`, `webaudio`, `opfs`, and `worker`). The seven legacy hand-written JavaScript runtime modules are retired from `games/selunecraft/web/` and `site/play/`.
 
-The checker `moon prove` proves the integer rules that keep vitals and inventory stacks in range, in the survival kernel at [games/selunecraft/src/survival/kernel/](games/selunecraft/src/survival/kernel/). The game carries its own requirements, Quint model and MARS obligation module ([games/selunecraft/obligations.mars](games/selunecraft/obligations.mars)).
+On the v2 baseline, `moon prove` proved the integer rules that keep vitals and inventory stacks in range in the survival kernel at [games/selunecraft/src/survival/kernel/](games/selunecraft/src/survival/kernel/); fresh dual-prelude proof receipts for the v3 candidate remain tracked as open below. The game carries its own requirements, Quint model and MARS obligation module ([games/selunecraft/obligations.mars](games/selunecraft/obligations.mars)).
 
 Survival gives the player a first route and a reason to go further. A compass leads from the Moonstone Shrine to a prospector's camp, where a supply chest holds the parts of a first Moonsteel pickaxe. The recipe journal at each fixture shows what the fixture can make. When the tracked objective loses a prerequisite, the journal shows a step that the player can still take. Each new world also places a highland observatory and a canyon lightwell, both reachable on foot, and a claimed reward stays claimed after a reload. A lit and enclosed room becomes a named outpost, and the shrine bearing points home. Starroot beds grow one stage at each moonrise, and the restored shrine workshop repairs tools within their tier limit. The game records each drop that does not fit in the item pool, so a full pool loses no loot.
 
-Every world saves into IndexedDB through Jenevelle's transactional storage port. Atomic single-transaction commits handle worlds over 8 MiB (399 binary chunks, 9.8 MiB) with versioned SHA-256 backup export and import. A save takes a browser Web Lock, notifies peer tabs over `BroadcastChannel`, and checks the slot revision, so two tabs that open the same seed get two worlds and a stale save is rejected. The game plays without pointer lock, with keyboard controls for aiming, attacking, mining, fixtures and inventory transfers. A placement preview shows the target face and whether the placement is valid. A door needs a solid floor, and a Moonwood half block collides at half height. A Shadow-Stalker shows the direction of its strike before impact, and captions show the game's sounds as text while audio is muted. The 16×16 inventory icons are drawn procedurally, and pull request #6 from `colll78` redrew 27 of them so that each Survival item is legible at slot size.
+Worlds persist through Jenevelle's transactional storage ports (OPFS region records in v3 alongside the IndexedDB save path, Web Lock mutual exclusion, peer-tab `BroadcastChannel` notifications, and slot-revision checks). The game plays without pointer lock, with keyboard controls for aiming, attacking, mining, fixtures, and inventory transfers. A placement preview shows the target face and whether the placement is valid. A door needs a solid floor, and a Moonwood half block collides at half height. A Shadow-Stalker shows the direction of its strike before impact, and captions show the game's sounds as text while audio is muted. The 16×16 inventory icons are drawn procedurally, and pull request #6 from `colll78` redrew 27 of them so that each Survival item is legible at slot size.
 
-The browser bridge in `games/selunecraft/src/browser/` gets its DOM, IndexedDB storage, HTML escaping and accessible dialogs, menus, tabs, toasts and focus traps from `libs/jenevelle`. Both the launcher and the game run under a strict CSP with no `unsafe-*` and no `wasm-unsafe-eval` directives and zero CSP violations in live Chromium. All 465 tests pass on each of `native`, `js` and `wasm-gc`, and `moon prove` proves all 40 kernel goals under both the default and `machine-int` preludes with zero kernel guard violations.
+Two strict-CSP page shells serve the game with no inline scripts or event handlers: `index.html` runs the JavaScript build (`script-src 'self'`), and `index_wasm_gc.html` adds `wasm-unsafe-eval` to run the Wasm-GC ABI v3 handshake before loading the JavaScript frame loop (`wasmGcFrameLoopAttested: false`). The QA suite scope covers 9 suites (`verify_web_v3`, `fault_suite_f1_f9`, `kernel_bypass`, `playtest_bot`, `visual_world_suite`, `block_biome_qa`, `visual_world_mutants`, `compare_golden_scenes`, and `glb_59_audit`), spanning 31 blocks, 5 biomes, 59 `.glb` models, and 10 evaluator plus 6 live visual mutants. On `master`, commit `1dc1da65` rebuilt the JavaScript and Wasm-GC web artifacts on MoonBit 1.0 RC3, and commit `6d8dcf22` (`2026-12-23`) recorded all 9 strict-clean browser checks passing in [games/selunecraft/spec/receipts/selunecraftqa-latest.json](games/selunecraft/spec/receipts/selunecraftqa-latest.json). Items still open before a v3 GA tag (an interactive Wasm-GC frame loop, three-target test and dual-prelude `moon prove` receipts for the v3 candidate, and closing open MUST rows in the v3 MARS ledger) are tracked in [docs/SELUNECRAFT-V3-RELEASE-NOTES.md](docs/SELUNECRAFT-V3-RELEASE-NOTES.md).
 
-Median times of the JavaScript release build, measured in Node.js and in a live Chromium session at 120 frames:
+Recorded on the earlier SelûneCraft v2 baseline: all 465 tests passed on each of `native`, `js` and `wasm-gc`, and `moon prove` proved all 40 kernel goals under both the default and `machine-int` preludes with zero kernel guard violations. That earlier JavaScript release build measured the following median times in Node.js and in a live Chromium session at 120 frames:
 
 | Operation | Median |
 |---|---:|
@@ -1287,7 +1293,7 @@ Median times of the JavaScript release build, measured in Node.js and in a live 
 | Live Chromium HUD sync and serialize (120 calls) | 2.4 ms |
 | Live Chromium 49-chunk binary mesh | 54.5 ms |
 
-The browser client draws the world with WebGL2 and mixes the soundtrack and sound cues through Web Audio. You can play it online from the [launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) or go [straight into the game](https://charleshoskinson.github.io/selune/play/). To play locally, run `./bin/selune play` from the repository root and open http://127.0.0.1:8765/. Give a port as the argument to serve on another one. [games/selunecraft/README.md](games/selunecraft/README.md) lists the controls and the rebuild commands, and [V2-PLAYTEST-REPORT.md](games/selunecraft/V2-PLAYTEST-REPORT.md) is the live GPU playtest.
+The browser client draws the world with WebGL2 and mixes the soundtrack and sound cues through Web Audio. You can play it online from the [launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) or go [straight into the game](https://charleshoskinson.github.io/selune/play/). To play locally, run `./bin/selune play` from the repository root and open http://127.0.0.1:8765/. Give a port as the argument to serve on another one. [games/selunecraft/README.md](games/selunecraft/README.md) lists the controls and rebuild commands, and [V2-PLAYTEST-REPORT.md](games/selunecraft/V2-PLAYTEST-REPORT.md) archives the earlier v2 live GPU playtest.
 
 ## Verification status
 
@@ -1297,19 +1303,19 @@ The platform baseline runs below used commit `975e0a4` on one `linux-aarch64` ho
 
 Every command needs the MoonBit toolchain that `toolchain.lock` pins. Each section names any other tool it needs.
 
-### No Python in the tree
+<a id="no-python-in-the-tree"></a>
+### No Python in the platform
 
-A search outside `.git`, build output, vendored tools and `node_modules` finds no `.py` file. A search of the tracked files finds no Python shebang. These scans cover file names and first lines, and they say nothing about the tools you install beside Selûne.
+At `28fdeb4c`, zero Python files are tracked in the Selûne platform implementation and runtime (`libs/`, `bin/`, `scripts/`, `skills/`, `spec/`, `games/`, `beta-app/`, `benchmark/`, `mars-site/`, or `site/`). Ten optional offline Blender `bpy` authoring scripts live in `tools/jenevelle-v4-blender/`, and a Python language adapter manifest lives in `plugins/language-adapters/`. Native subsystems also include Jasmin assembly (`libs/crypto_jasmin/`) and C11 custody and FFI code (`libs/crypto_ffi/`, `ffi/c/`, and SQLite, process, and syntax stubs). These scans check tracked file names and shebang lines inside the platform directories, and they say nothing about the tools you install beside Selûne.
 
 ```bash
-find . -name '*.py' -not -path './.git/*' -not -path '*/_build/*' \
-  -not -path './tools/vendor/*' -not -path '*/node_modules/*'
-git grep -lE '^#!.*python'
+git ls-files -- libs bin scripts skills spec games beta-app benchmark mars-site site | grep '\.py$'
+git grep -lE '^#!.*python' -- libs bin scripts skills spec games beta-app benchmark mars-site site
 ```
 
 ### Library tests
 
-The command `./bin/selune test` runs `moon test --deny-warn` on the native target for each library directly under `libs/`, and all 24 passed. A compiler warning fails the run.
+The command `./bin/selune test` runs `moon test --deny-warn` on the native target for each library directly under `libs/`. At the `975e0a4` baseline, all 24 library modules present then passed. A compiler warning fails the run.
 
 The default run covers native only. The package `libs/adapter` also passed on the wasm and js targets with the explicit commands below.
 
@@ -1493,14 +1499,14 @@ The verifiers do not play the game, and they do not decode or play the audio fil
 ./bin/selune verify-mars-site
 ```
 
-## Shipped commands that the guides must name
+## Shipped commands
 
-Every command below is in `./bin/selune help` (exit 0, recomputed 2026-12-11). A command that help does not list is not shipped, however often a design document proposes it.
+Every command below is committed on `master` at `28fdeb4c` and listed by `./bin/selune help` (with `update validate-receipt` listed by `./bin/selune update --help`). A command that help does not list is not shipped, however often a design document proposes it.
 
 | Command | What it does |
 | --- | --- |
 | `./bin/selune doctor [--json]` | Probe Tier 0, 1 and 2 tools against `toolchain.lock` and the vendor pins. |
-| `./bin/selune update <scan\|candidate\|vet\|pin\|hold\|freshness\|validate-receipt>` | Update program (UPD-001 to UPD-010). The verb `scan` prints a read-only lag table. The other verbs are implemented by lane R2 in the uncommitted working tree (`./bin/selune update --help`, exit 0) and await the lead's commit. |
+| `./bin/selune update <scan\|candidate\|vet\|pin\|hold\|freshness\|validate-receipt>` | Update program (UPD-001 to UPD-010): `scan` prints a read-only lag table, `candidate` installs a side-by-side candidate off `PATH`, `vet` runs gates and negative controls against an overlay lock, `pin` updates `toolchain.lock` only from a bound receipt, `hold` records a dated evidenced hold, `freshness` runs the 30-day freshness gate, and `validate-receipt` (listed by `./bin/selune update --help`) validates a vet receipt's bindings. |
 | `./bin/selune setup-vendor [--verify-only]` | Fetch or verify the pinned third-party syntax vendor repositories. |
 | `./bin/selune mbti-refresh [--dry-run\|--check] [path...]` | Run `moon info` only on packages whose `pkg.generated.mbti` is stale. |
 | `./bin/selune tag-check [--workflow W] [SHA]` | Check that CI concluded with success and no skipped critical job before a tag. |
@@ -1509,24 +1515,25 @@ Every command below is in `./bin/selune help` (exit 0, recomputed 2026-12-11). A
 | `./bin/selune halmos-lint [--json\|--strict] <paths...>` | Lint mathematical prose and diagram labels. |
 | `./bin/selune playtest-live [args...]` | Run the live browser, audio and fault harness for SelûneCraft. |
 | `./bin/selune docs [port]` | Serve the documentation site locally. It has no `sync-receipts` subcommand; that name occurs only in a proposal. |
-| `./bin/selune mars <subcommand>` | Run the MARS compiler. Its subcommands are `check`, `audit`, `freeze`, `migrate`, `prove`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt` and `diffo` (`./bin/selune mars --help`, exit 0). The `migrate` and `freeze` entries land with lane R3 in the uncommitted working tree. There is no `mars build` subcommand; `./bin/selune mars` builds the binary on first use. |
+| `./bin/selune dbos plan KIND SUITE REVISION RUN_ID` | Print an offline workflow plan without starting workers (supports `test LIB`, `verify` on `dbos`, `queue`, `coordinator`, or `ramdisk`, and `dreamscape status`). |
+| `./bin/selune mars <subcommand>` | Run the `mars1 1.1.0` compiler. Core subcommands include `check`, `audit`, `freeze`, `migrate`, `prove`, `prove-all`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt`, `diffo` and `verify-ears-vectors`, alongside additional release and QA helpers in `libs/mars/cmd/main.mbt`. There is no `mars build` subcommand; `./bin/selune mars` builds the binary on first use. |
 
-The 50 library directories under `libs/` are listed by `ls -d libs/*/ | grep -v _build | wc -l` (exit 0; the `_build` output folder is not a library). Most of them have no package README, so this README and [docs/MARS.md](docs/MARS.md) are their only prose documentation; that gap is known and is not filled in v0.7.0.
+At `28fdeb4c`, `libs/` holds 52 top-level library directories: 51 with a direct `moon.mod`, plus `libs/crypto_jasmin/` (whose MoonBit module lives in `rewrite_gate/`). Across the repository, 84 tracked `moon.mod` manifests include `vendor/moonbitlang_x` (36 import `moonbitlang/x@0.5.10`), alongside 238 tracked `.mbti` interface files. Most packages under `libs/` do not have a per-package README yet, so this README and [docs/MARS.md](docs/MARS.md) remain their main prose documentation.
 
 ## Reusable skills
 
-The [skills/](skills/) folder holds reusable engineering skills indexed in [skills/MANIFEST.json](skills/MANIFEST.json) and [skills/README.md](skills/README.md), and each one brings its own deterministic check:
+At `28fdeb4c`, the [skills/](skills/) folder holds 10 core reusable engineering skills indexed in [skills/MANIFEST.json](skills/MANIFEST.json) and [skills/README.md](skills/README.md) (alongside 3 platform and plugin skills tracked under `.agents/` and `plugins/`):
 
-- `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
-- `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC3 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
-- `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
-- The `bootstrap` skill ([skills/bootstrap/SKILL.md](skills/bootstrap/SKILL.md)) starts work from a fresh session. It asks for the cell count and the task, then runs preflight, arms the Warden, prepares cells and prints a ready report.
-- `mars-drafting` ([skills/mars-drafting/SKILL.md](skills/mars-drafting/SKILL.md)) drafts source-bound formal obligations and differential evidence. Its MARS 1.1 statement-status rules land with lane R3; re-check this entry when the lead signals that R3 is committed.
-- `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS obligation ledgers, and Quint/Lean/Veil proof chains.
-- `crypto-assurance` ([skills/crypto-assurance/SKILL.md](skills/crypto-assurance/SKILL.md)): The 36-gate cryptographic checklist, three-layer specification-to-binary ladder, and non-upgradable L0–L3 evidence lattice.
-- `halmos` ([skills/halmos/SKILL.md](skills/halmos/SKILL.md)): Mathematical exposition craft with the bundled pure-MoonBit `./bin/selune halmos-lint` checker.
-- `warden` ([skills/warden/SKILL.md](skills/warden/SKILL.md)): Persistent read-only Warden process watcher (`./bin/selune warden init|tick|gate`) and `./bin/selune hygiene`.
-- `humanizer` ([skills/humanizer/SKILL.md](skills/humanizer/SKILL.md)): Rewrites stilted or inflated prose into plain statements without changing technical facts.
+- Skill `coordinator` ([skills/coordinator/SKILL.md](skills/coordinator/SKILL.md)): Spec-driven multi-cell coordination with typed gameplan schemas, DAG and POSIX path-prefix checks, Tick-0 Warden gating, `Q1` backfill, and `./bin/selune coordinator {init,lint,status,backfill,audit}`.
+- Skill `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC3 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
+- Skill `selunecraftqa` ([skills/selunecraftqa/SKILL.md](skills/selunecraftqa/SKILL.md)): SelûneCraft v3 9-suite visual, browser, 31-block/5-biome, live-mutant, and 59-GLB QA orchestrator gated by Warden `WD-SCQA-001`.
+- Skill `bootstrap` ([skills/bootstrap/SKILL.md](skills/bootstrap/SKILL.md)): Loads `tokenoptimizer`, `moonbit`, `coordinator`, and `warden` in fixed cache-preserving order, and runs `./bin/selune doctor --strict-tier 1 --json`. It checks the 16 GiB Dreamscape ramdisk and three SQLite database families read-only (skipping legacy writes when a storage cutover marker is active and keeping DBOS read-only), runs Warden Tick 0, provisions up to 10 cells, and runs journaled teardown. Plan-mode readiness does not establish a mounted ramdisk, hydrated databases, a lease, or a running worker, and a skipped or failed Warden check holds worker dispatch.
+- Skill `mars-drafting` ([skills/mars-drafting/SKILL.md](skills/mars-drafting/SKILL.md)): Drafts source-bound MARS 1.0 and 1.1 obligations, Lean propositions, premise controls, and differential evidence for production claims, checked with `./bin/selune mars check FILE --fresh` and `./bin/selune mars emit-lean FILE`.
+- Skill `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS obligation ledgers, and Quint, Veil, and Lean proof chains.
+- Skill `crypto-assurance` ([skills/crypto-assurance/SKILL.md](skills/crypto-assurance/SKILL.md)): The 36-gate cryptographic checklist (`CAG-01` to `CAG-36`), three-layer specification-to-binary ladder, and non-upgradable L0–L3 evidence lattice.
+- Skill `halmos` ([skills/halmos/SKILL.md](skills/halmos/SKILL.md)): Mathematical exposition craft and diagram review with the bundled pure-MoonBit `./bin/selune halmos-lint` checker.
+- Skill `warden` ([skills/warden/SKILL.md](skills/warden/SKILL.md)): Persistent read-only Warden process watcher (`./bin/selune warden init|tick|gate`), `./bin/selune hygiene`, and `./bin/selune mbti-refresh`.
+- Skill `humanizer` ([skills/humanizer/SKILL.md](skills/humanizer/SKILL.md)): Rewrites AI-sounding or inflated prose into plain statements without changing technical facts.
 
 ## Repository map
 

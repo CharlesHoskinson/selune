@@ -1,10 +1,16 @@
 # ECDSA reference and refinement project
 
-This separate Lean/Mathlib project is pinned to Lean 4.36.0 and Mathlib v4.36.0.
-Run `lake build` in this directory. The branch-local `flake.nix` pins the
-MoonBit 1.0 RC1 x86_64-linux toolchain and core for local comparisons; it does
-not replace Lean's `lean-toolchain` pin. It is developed on
-`fm/ecdsa-reference` so the security bug hunt can proceed independently.
+This separate Lean/Mathlib project is pinned to Lean `4.36.0` (`lean-toolchain`)
+and Mathlib `v4.36.0`, matching [`toolchain.lock`](../../toolchain.lock).
+Run `lake build` in this directory. The local [`flake.nix`](flake.nix) reads
+[`toolchain.lock`](../../toolchain.lock) directly to pin the MoonBit 1.0 RC3
+(`v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`) `x86_64-linux` toolchain and core
+for local comparisons; outside Nix on Linux,
+[`scripts/install-locked-tools.sh`](../../scripts/install-locked-tools.sh)
+installs the locked MoonBit toolchain into a private prefix. Neither replaces
+Lean's `lean-toolchain` pin. Originally developed on `fm/ecdsa-reference`, this
+project stays separate from `spec/` so Lean/Mathlib reference work can proceed
+independently.
 
 For a local MoonBit field smoke test from the repository root, run
 `nix develop ./formal/ecdsa_ref --command sh -c 'cd libs/crypto_field && moon test --frozen --deny-warn'`.
@@ -306,3 +312,5 @@ Unforgeability additionally needs a security model for the hash, nonce, and
 caller-controlled signing/verification interfaces. Key protection additionally
 needs custody and side-channel arguments. Neither follows from this reference
 equation alone.
+
+Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Formal Verification &amp; Assurance — Selûne Documentation</title>
-  <meta name="description" content="End-to-end formal verification in Selûne: moon prove (Why3 + Z3/CVC5), Quint 0.35 + Veil 2.0 + Lean 4.35 protocol model proofs, 1M-schedule DST, 10-state evidence taxonomy, and DrWatt / OpenSpec / MARS.">
+  <meta name="description" content="End-to-end formal verification in Selûne: moon prove (Why3 + Z3 5.5.0 / CVC5 1.5.0 / Bitwuzla 0.11.1), Quint 0.35.0 + Veil 2.0 + Lean 4.36.0 protocol model proofs, 1M-schedule DST, 10-state evidence taxonomy, and DrWatt / OpenSpec / MARS 1.0/1.1.">
   <link rel="stylesheet" href="css/site.css">
   <script type="module" src="js/site.js"></script>
 </head>
@@ -47,7 +47,7 @@
       <div class="toc-title">On this page</div>
       <ul>
         <li><a href="#assurance-stack">Four-Layer Assurance Stack</a></li>
-        <li><a href="#quint-veil-lean">Quint + Veil 2.0 + Lean 4.35</a></li>
+        <li><a href="#quint-veil-lean">Quint + Veil 2.0 + Lean 4.36</a></li>
         <li><a href="#moon-prove">moon prove (Why3 + SMT)</a></li>
         <li><a href="#dst">1M-Schedule DST &amp; ITF Replay</a></li>
         <li><a href="#evidence-taxonomy">10-State Evidence Taxonomy</a></li>
@@ -58,14 +58,14 @@
     <main id="main-content" class="doc-main">
       <h1>Formal Verification &amp; Assurance</h1>
       <p class="lead">
-        An agent claiming its change works carries zero weight in Selûne. Every assurance tier records exact scope, explicit trusted computing base assumptions, and non-upgradable verdicts—combining SMT verification of MoonBit kernels, Lean 4 inductive proofs of protocol models, bounded finite-instance model checking, and deterministic simulation.
+        An agent claiming its change works carries zero weight in Selûne. Every assurance tier records exact scope, explicit trusted computing base assumptions, and non-upgradable verdicts, combining SMT checks of MoonBit kernels, Lean 4 inductive proofs of protocol models, bounded finite-instance model checking, and deterministic simulation. At <code>28fdeb4c</code> (<code>master</code>, MoonBit 1.0 RC3 ahead of <code>v0.7.0</code> and <code>silverfire-v1.1.0</code>), <code>toolchain.lock</code> pins <code>z3 5.5.0</code>, <code>cvc5 1.5.0</code>, <code>bitwuzla 0.11.1</code>, <code>cbmc 6.11.0</code>, <code>lean 4.36.0</code>, <code>veil 2.0</code>, <code>quint 0.35.0</code>, and <code>mars1 1.1.0</code> (some arch-specific binary pins remain <code>NEEDS-RUN</code>). Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
       </p>
 
       <details class="mobile-toc">
         <summary>On this page</summary>
         <ul>
           <li><a href="#assurance-stack">Four-Layer Assurance Stack</a></li>
-          <li><a href="#quint-veil-lean">Quint + Veil 2.0 + Lean 4.35</a></li>
+          <li><a href="#quint-veil-lean">Quint + Veil 2.0 + Lean 4.36</a></li>
           <li><a href="#moon-prove">moon prove (Why3 + SMT)</a></li>
           <li><a href="#dst">1M-Schedule DST &amp; ITF Replay</a></li>
           <li><a href="#evidence-taxonomy">10-State Evidence Taxonomy</a></li>
@@ -77,8 +77,8 @@
         <h2>Four-Layer Assurance Stack</h2>
         <div class="grid-2">
           <article class="panel trust-core">
-            <h3><code>moon prove</code> — 10 / 10 live goals</h3>
-            <p>4/4 queue kernel + 6/6 Ledgerflow kernel obligations proved via Why3 + Z3/CVC5 under both default and <code>prelude_proof_machine_int</code> (0 timeouts).</p>
+            <h3><code>moon prove</code> — 10 / 10 initial baseline goals</h3>
+            <p>4/4 queue kernel + 6/6 Ledgerflow kernel obligations proved via Why3 + SMT solvers under both default and <code>prelude_proof_machine_int</code> (0 timeouts; recorded baseline, toolchain now pinned to <code>z3 5.5.0</code>, <code>cvc5 1.5.0</code>, and <code>bitwuzla 0.11.1</code>).</p>
             <span class="badge ev-proved">Machine-Checked</span>
           </article>
           <article class="panel trust-core">
@@ -87,8 +87,8 @@
             <span class="badge badge-measured">Evidence (Finite Bounds)</span>
           </article>
           <article class="panel trust-core">
-            <h3>Lean 4.35 Inductive Proofs — 18 / 18 protocol-model goals</h3>
-            <p><strong>Protocol models</strong> (7/7 commit-queue incl. <code>inv_all</code> + 11/11 cell-lifecycle unbounded proofs; 0 <code>sorry</code>, 0 SMT trust, 3 standard axioms; Quint&rarr;Veil embedding trusted). Code refinement remains open (<code>QueueImplementation</code>).</p>
+            <h3>Lean 4 Inductive Proofs — 18 / 18 baseline protocol-model goals</h3>
+            <p><strong>Protocol models</strong> (7/7 commit-queue incl. <code>inv_all</code> + 11/11 cell-lifecycle unbounded proofs recorded on Lean 4.35.0; toolchain now pinned to Lean 4.36.0; 0 <code>sorry</code>, 0 SMT trust, 3 standard axioms; Quint&rarr;Veil embedding trusted). Code refinement remains open (<code>QueueImplementation</code>).</p>
             <span class="badge ev-proved">Machine-Checked (Models)</span>
           </article>
           <article class="panel trust-core">
@@ -100,8 +100,8 @@
       </section>
 
       <section id="quint-veil-lean">
-        <h2>Quint 0.35 + Veil 2.0 + Lean 4.35 Protocol Model Proofs</h2>
-        <p>Selûne's two highest-risk distributed protocols—the speculative read-set commit queue (<code>spec/commit_queue.qnt</code>) and the 6-phase worktree cell controller (<code>spec/cell_lifecycle.qnt</code>)—are specified in <strong>Quint 0.35.0</strong>, embedded into <strong>Lean 4.35.0</strong> via Veil 2.0's <code>quint_module</code> (a trusted translation step), and audited by <code>ProofAudit</code>. These theorems verify the protocol models; code-level refinement (<code>QueueImplementation</code>) remains open.</p>
+        <h2>Quint 0.35.0 + Veil 2.0 + Lean 4.36.0 Protocol Model Proofs</h2>
+        <p>Selûne's two highest-risk distributed protocols—the speculative read-set commit queue (<code>spec/commit_queue.qnt</code>) and the 6-phase worktree cell controller (<code>spec/cell_lifecycle.qnt</code>)—are specified in <strong>Quint 0.35.0</strong>, embedded into <strong>Lean 4</strong> (pinned to <strong>4.36.0</strong> in <code>toolchain.lock</code>; initial 18/18 baseline recorded on Lean 4.35.0) via Veil 2.0's <code>quint_module</code> (a trusted translation step), and audited by <code>ProofAudit</code>. These theorems check the protocol models; code-level refinement (<code>QueueImplementation</code>) remains open.</p>
 
         <div class="table-wrap">
           <table>
@@ -109,7 +109,7 @@
               <tr>
                 <th>Protocol Specification</th>
                 <th>Bounded Finite-Instance Exhaustive Search (Veil MC)</th>
-                <th>Unbounded Lean 4.35 Model Proofs</th>
+                <th>Unbounded Lean 4 Model Proofs</th>
                 <th>Core Safety Properties</th>
               </tr>
             </thead>
@@ -144,8 +144,8 @@ quint verify spec/cell_lifecycle.qnt --backend veil --proofs spec/cell_lifecycle
       </section>
 
       <section id="moon-prove">
-        <h2>Native <code>moon prove</code> — 10 / 10 Live Goals (Why3 1.7.2 + Z3 5.3.3 / CVC5 1.4.2)</h2>
-        <p>Pure algorithmic kernels enable <code>proof_enabled = true</code> in <code>moon.pkg</code> and discharge arithmetic and state invariants via MoonBit 1.0 RC3's bundled Why3 backend and host SMT solvers:</p>
+        <h2>Native <code>moon prove</code> — 10 / 10 Baseline Goals (Why3 1.7.2 + Z3 5.5.0 / CVC5 1.5.0 / Bitwuzla 0.11.1)</h2>
+        <p>Pure algorithmic kernels enable <code>proof_enabled = true</code> in <code>moon.pkg</code> and discharge arithmetic and state invariants via MoonBit 1.0 RC3's bundled Why3 backend and pinned host SMT solvers (<code>z3 5.5.0</code>, <code>cvc5 1.5.0</code>, <code>bitwuzla 0.11.1</code> in <code>toolchain.lock</code>; initial 10/10 baseline goals recorded earlier on Z3 5.3.3):</p>
         <ul>
           <li><strong>Queue kernel (<code>libs/queue/proofs/kernel.mbt</code>)</strong>: <strong>4/4</strong> formal obligations proved under both mathematical and machine-integer preludes, called directly on production paths where preconditions hold.</li>
           <li><strong>Ledgerflow accounting kernel (<code>beta-app/ledgerflow/packages/ledger/kernel/</code>)</strong>: <strong>6/6</strong> formal obligations (conservation-of-value and checked <code>Int64</code> overflow-free balance updates) proved under BOTH default AND <code>prelude_proof_machine_int</code> with <strong>0 timeouts</strong>.</li>
@@ -262,21 +262,22 @@ quint verify spec/cell_lifecycle.qnt --backend veil --proofs spec/cell_lifecycle
         <div class="grid-3">
           <article class="panel trust-core">
             <h3>DrWatt EARS (<code>requirements.json</code>)</h3>
-            <p>18 structured EARS requirements (<code>SEL-001..SEL-012</code> for platform invariants, <code>SC-001..SC-006</code> for SelûneCraft E2E), each bound to a specification file, check command, and timeout.</p>
+            <p>Structured EARS requirements (<code>333</code> entries in <code>requirements.json</code> at <code>28fdeb4c</code>, expanding from the foundational <code>SEL-001..SEL-012</code> and <code>SC-001..SC-006</code> set), each bound to a specification file, check command, and timeout, validated with <code>drwatt 0.3.0</code>.</p>
           </article>
           <article class="panel trust-core">
             <h3>OpenSpec (<code>specifications/</code>)</h3>
-            <p>Normative behavioral specifications (<code>selune-platform.md</code> and <code>selunecraft-e2e.md</code>) defining observable invariants and failure contracts with stable section anchors.</p>
+            <p>Normative behavioral specifications (<code>selune-platform.md</code> and <code>selunecraft-e2e.md</code>) and OpenSpec <code>2.2.0</code> change specs defining observable invariants and failure contracts with stable section anchors.</p>
           </article>
           <article class="panel trust-core">
-            <h3>Pre-1.0 vs MARS 1.0 Ledgers</h3>
-            <p><code>spec/SELUNE.mars</code> is a <strong>pre-1.0 (v0.1)</strong> platform ledger listing <code>18/18</code> source IDs and explicit TCB statements (<code>MOONBIT_TCB</code>, <code>WHY3_SMT_TCB</code>, <code>LEAN_VEIL_TCB</code>); it is not MARS 1.0 syntax. The <strong>MARS 1.0</strong> module (<a href="mars.html#use-cases"><code>mars-next/examples/selune_commit_queue/obligations.mars</code></a>) currently binds <strong>1/18</strong> requirements (<code>SEL-005</code>, 7/7 model proofs, <code>QueueImplementation</code> open).</p>
+            <h3>MARS 1.0/1.1 Ledgers (<code>mars1 1.1.0</code>)</h3>
+            <p><code>spec/SELUNE.mars</code> is the <strong>MARS 1.0</strong> platform ledger (<code>61</code> graph rows covering foundational <code>SEL-001..SEL-012</code> and <code>SC-001..SC-006</code>); across the repo at <code>28fdeb4c</code>, <code>34</code> tracked <code>.mars</code> files (<code>21</code> <code>mars 1.0</code>, <code>13</code> <code>mars 1.1</code>) are checked by pure-MoonBit <code>mars1 1.1.0</code> (<code>21/21</code> EARS reader conformance vectors on Linux x86-64). The tutorial module (<a href="mars.html#use-cases"><code>mars-next/examples/selune_commit_queue/obligations.mars</code></a>) currently binds <strong>1/18</strong> requirements (<code>SEL-005</code>, 7/7 model proofs, <code>QueueImplementation</code> open).</p>
           </article>
         </div>
 
         <div class="code-block">
-          <pre><code class="language-bash"># Inspect the 18 EARS requirements and run the MARS 1.0 commit-queue freshness check
-python3 -c 'import json; d=json.load(open("requirements.json")); print(len(d["requirements"]), "requirements:", [r["id"] for r in d["requirements"]])'
+          <pre><code class="language-bash"># Validate DrWatt EARS requirements and check MARS 1.0 ledgers with mars1 1.1.0
+drwatt --root . validate
+./bin/selune mars check spec/SELUNE.mars --fresh
 ./bin/selune mars check mars-next/examples/selune_commit_queue/obligations.mars --fresh</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
         </div>

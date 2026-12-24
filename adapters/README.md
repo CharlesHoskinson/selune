@@ -1,6 +1,6 @@
 # Selûne agent CLI adapters
 
-Adapters for the five supported coding-agent CLIs. Every adapter wires the stateless 21-tool Selûne MCP `2026-07-28` server (`libs/mcp/bin/agentic-mcp.mjs` inside a Selûne checkout, or `.selune/mcp-stdio.sh` via `--mcp-launcher` in external repositories, with explicit `--principal-role publisher`), attaches the shared zero-Python `PreToolUse` guard (`scripts/selune-guard-held-out.sh`) that protects `held_out_tests/` and `obligations.mars`, configures rules and skills discovery, and validates against [`schemas/selune-agent-adapter.v1.schema.json`](../schemas/selune-agent-adapter.v1.schema.json).
+Adapters for the five supported coding-agent CLIs on Selûne (MoonBit 1.0 RC3, `28fdeb4c`). Every adapter wires the stateless 21-tool Selûne MCP `2026-07-28` server (`libs/mcp/bin/agentic-mcp.mjs` inside a Selûne checkout, or `.selune/mcp-stdio.sh` via `--mcp-launcher` in external repositories, with explicit `--principal-role publisher`), attaches the shared zero-Python `PreToolUse` guard (`scripts/selune-guard-held-out.sh`) that protects `held_out_tests/` and MARS obligation ledgers, configures rules and skills discovery (including [`skills/bootstrap/SKILL.md`](../skills/bootstrap/SKILL.md) for one-call multi-cell setup), and validates against [`schemas/selune-agent-adapter.v1.schema.json`](../schemas/selune-agent-adapter.v1.schema.json).
 
 ## Comparison matrix
 
@@ -27,15 +27,20 @@ done
 ./adapters/codex/install.sh --target /path/to/your-repo --mcp-launcher .selune/mcp-stdio.sh --check
 ```
 
-## Warden & Pre-Commit Hygiene Gates
+## Bootstrap, Warden, and Pre-Commit Hygiene Gates
 
-`PreToolUse` hooks remain lightweight (`scripts/selune-guard-held-out.sh`, `< 15s`) so every tool call stays fast and external forks without `./bin/selune` never fail. Inside a Selûne checkout, run the native Warden and unified hygiene gates before cutting any commit, PR, or release freeze:
+`PreToolUse` hooks remain lightweight (`scripts/selune-guard-held-out.sh`, `< 15s`) so every tool call stays fast and external forks without `./bin/selune` never fail. Inside a Selûne checkout (MoonBit 1.0 RC3, `mars1 1.1.0`), use [`skills/bootstrap/SKILL.md`](../skills/bootstrap/SKILL.md) for multi-cell session setup and run the native Warden, MARS, coordinator, and hygiene gates before cutting any commit, PR, or release freeze:
 
 ```bash
+# One-call multi-cell preflight (read-only plan mode) and RC3 Tier 0/1 check
+selune-bootstrap plan --target . --cells 10 --ramdisk-gib 16
+./bin/selune doctor --strict-tier 1 --json
+
 # Session start: initialize docs/warden/WARDEN-LOG.md and print canonical Warden brief
 ./bin/selune warden init --session "<wave-name>"
 
-# Refresh only stale pkg.generated.mbti interfaces flagged by WD-MBTI-001
+# Check MARS 1.0/1.1 self-test (mars1 1.1.0) and refresh stale pkg.generated.mbti interfaces
+./bin/selune mars self-test
 ./bin/selune mbti-refresh --dry-run
 ./bin/selune mbti-refresh
 

@@ -1,8 +1,9 @@
-# `libs/mars` (`hoskinson/agentic_mars`) — Native MoonBit 1.0 RC1 MARS 1.0 Implementation Contract
+# `libs/mars` (`hoskinson/agentic_mars`) — Native MoonBit 1.0 RC3 MARS 1.0/1.1 (`mars1 1.1.0`) Implementation Contract
 
 Authoritative specification:
 - `mars-next/spec/GRAMMAR.ebnf`
 - `mars-next/spec/MARS-1.0-SPEC.md`
+- `mars-next/spec/MARS-1.1.md`
 - `mars-next/spec/QUINT-VEIL-LEAN-BINDING.md`
 - `mars-next/spec/DRWATT-OPENSPEC-INTEROP.md`
 - `mars-next/schemas/mars-{graph,diagnostic,gate-sidecar}.v1.schema.json`

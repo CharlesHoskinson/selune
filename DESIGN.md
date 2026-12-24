@@ -1,6 +1,6 @@
 ---
 name: Selûne
-description: "Celestial-precision design system for the MoonBit 1.0 RC1 agentic programming platform — uniting Google Material Design 3 tonal architecture, Impeccable craft discipline, and Forgotten Realms Selûne cosmology."
+description: "Celestial-precision design system for the MoonBit 1.0 RC3 agentic programming platform — uniting Google Material Design 3 tonal architecture, Impeccable craft discipline, and Forgotten Realms Selûne cosmology."
 colors:
   # Astral Midnight (Dark — Default Engineering Theme)
   moonglow-aquamarine: "#38E8C6"
@@ -235,19 +235,19 @@ components:
 
 **Creative North Star: "The Celestial Astrolabe"**
 
-Selûne (*Our Lady of Silver*) is an agentic programming platform wrapping **MoonBit 1.0 RC1**—uniting Git-authoritative semantic editing, content-addressed facts, isolated worktree cells, Effect-inspired structured concurrency, and machine-checked formal verification (`moon prove`, Quint, Veil 2.0, Lean 4). Its design system fuses **Google Material Design 3**'s three-tier token architecture and tonal surface elevation with **Impeccable**'s craft discipline and **Forgotten Realms Selûne**'s astronomical cosmology.
+Selûne (*Our Lady of Silver*) is an agentic programming platform wrapping **MoonBit 1.0 RC3** (`moonc v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`), uniting Git-authoritative semantic editing, content-addressed facts, isolated worktree cells, Effect-inspired structured concurrency, and machine-checked formal verification (`moon prove`, `mars1 1.1.0`, Quint, Veil 2.0, Lean 4.36.0). Its design system fuses **Google Material Design 3**'s three-tier token architecture and tonal surface elevation with **Impeccable**'s craft discipline and **Forgotten Realms Selûne**'s astronomical cosmology.
 
 In Forgotten Realms lore, Selûne governs moon, stars, navigation, and seekers. Her Waterdeep temple, the **House of the Moon**, pairs polished white marble with deep sea-blue paneling, moonglow aquamarine vaults, a rooftop terrace of interlocked lunar-phase tiles, and the **Eye of Selûne** scrying mirror, while the **Tears of Selûne** trail her orbit in breathable crystalline envelopes. Selûne translates that cosmology 1:1 into engineering architecture—never painterly fantasy, always calibrated optical-instrument precision:
 
 | Forgotten Realms Motif | Selûne Architecture Subsystem | Geometric Expression |
 |---|---|---|
-| **The Moon (Selûne)** | **MoonBit 1.0 RC1 Compiler & Git Hub** (single source of truth) | Luminous silver crescent ring anchoring diagram centers |
-| **Two Silver Eyes** | **Dual Oracles**: Compiler Oracle (`moon ide`/`check`/`.mbti`) + Formal Proof Oracle (`moon prove`/Quint/Veil/Lean 4) | Dual concentric astrolabe optical apertures |
+| **The Moon (Selûne)** | **MoonBit 1.0 RC3 Compiler & Git Hub** (single source of truth) | Luminous silver crescent ring anchoring diagram centers |
+| **Two Silver Eyes** | **Dual Oracles**: Compiler Oracle (`moon ide`/`check`/`.mbti`) + Formal Proof Oracle (`moon prove`/`mars1 1.1.0`/Quint/Veil/Lean 4) | Dual concentric astrolabe optical apertures |
 | **Circle of Seven Silver Stars** | **Seven Core Subsystems**: Syntax & Identity, Facts & Export, Semantic Edit & Replay, Sandboxed Evidence & Cache, Worktree Cells & GC, Structured Runtime & Queue, Policy & Formal Assurance | Seven 4-point silver stars spaced at `51.43°` on a calibrated ring |
 | **Tears of Selûne** | **Content-Addressed Shards & Isolated Worktree Cells** (`bwrap` wards + `.mbti` shards + context packs) | Faceted silver-aquamarine shards inside clean containment rings |
 | **Lunar Phases** | **6-State Worktree Cell Lifecycle** (`Created`, `Running`, `Submitted`, `Abandoned`, `Sealed`, `Reclaimed`) | Six authored 16×16 SVG lunar-phase icons (1.5px stroke) |
 | **Eye of Selûne** | **Deterministic Context Packs & Fact Store** (exact semantic lens, held-out isolation) | Concentric silver aperture with calibrated hairline ticks |
-| **Silver Fire / Moonfire** | **Machine-Checked Formal Proofs & Attestations** (`moon prove`, Quint, Veil 2.0, Lean 4) | Moonglow & Amethyst semantic states reserved exclusively for verified proofs |
+| **Silver Fire / Moonfire** | **Machine-Checked Formal Proofs & Attestations** (`moon prove`, `mars1 1.1.0`, Quint, Veil 2.0, Lean 4) | Moonglow & Amethyst semantic states reserved exclusively for discharged `proved` obligations |
 | **Wall of Moonlight** | **`bwrap` Hermetic Sandbox & Anti-Cheat Policy Engine** | Double-ringed aquamarine-silver containment perimeter |
 | **The Silver Path** | **Semantic Replay & Object-Store Convergence** (`git merge-tree --write-tree` + CAS `update-ref`) | Continuous unbroken cyan-silver trajectory through concurrent edits |
 | **Gates of the Moon** | **Stateless MCP 2026-07-28 & `agentic` CLI Gateway** | Radial astrolabe portal ring with coordinate tick marks |
@@ -278,12 +278,12 @@ Selûne organizes color on Material Design 3's **Reference -> System -> Componen
 - **Silverfire Cyan** (Midnight `silverfire-cyan` / Vellum `vellum-secondary`): Active navigation pills, structured concurrency (`libs/runtime`), semantic edit replay (`libs/edit`), speculative commit queue trajectories, `Running` cells, and `passed` test verdicts. Paired with `on-silverfire` (`7.63:1` dark) / `vellum-on-secondary` (`6.97:1` light) and container tones (`9.91:1` dark; `11.84:1` light).
 
 ### Tertiary
-- **Astral Amethyst** (Midnight `astral-amethyst` / Vellum `vellum-tertiary`): Formal methods metadata (Quint, Veil 2.0, Lean 4), content-addressed digest badges, `Sealed` worktree cells, and dotted connectors for optional/derived layers (Graphify knowledge graph, Neo4j/OGS export). Paired with `on-amethyst` (`7.65:1` dark) / `vellum-on-tertiary` (`8.00:1` light) and container tones (`11.07:1` dark; `12.77:1` light).
+- **Astral Amethyst** (Midnight `astral-amethyst` / Vellum `vellum-tertiary`): Formal methods metadata (`mars1 1.1.0`, Quint, Veil 2.0, Lean 4), content-addressed digest badges, `Sealed` worktree cells, and dotted connectors for optional/derived layers (`graphify-out/` knowledge graph, `llm-wiki/` + SIM, Neo4j/OGS export). Paired with `on-amethyst` (`7.65:1` dark) / `vellum-on-tertiary` (`8.00:1` light) and container tones (`11.07:1` dark; `12.77:1` light).
 
 ### Semantic Status Roles
 - **Waxing Amber** (Midnight `waxing-amber` / Vellum `vellum-warning`): Provisional, stale, or non-conclusive states (`timeout`, `unknown`, `unsupported`, `cancelled`, pending replay). Paired with `on-waxing` (`10.09:1` dark) / `vellum-on-warning` (`7.75:1` light) and container tones (`10.68:1` dark; `13.20:1` light).
 - **Shar's Umbra** (Midnight `shars-umbra` / Vellum `vellum-error`): Hard failures, policy vetoes, test weakening, sandbox escape blocks, prompt injection flags, `Abandoned` cells, and rejected verdicts (`failed`, `disproved`, `counterexample`, `tool-error`). Paired with `on-umbra` (`6.87:1` dark) / `vellum-on-error` (`7.20:1` light) and container tones (`11.36:1` dark; `12.24:1` light).
-- **Argentum Silver** (Midnight `argentum-silver` / Vellum `vellum-silver`): MoonBit 1.0 RC1 core and Git-authoritative source connectors (`14.82:1` dark; `13.87:1` light).
+- **Argentum Silver** (Midnight `argentum-silver` / Vellum `vellum-silver`): MoonBit 1.0 RC3 core and Git-authoritative source connectors (`14.82:1` dark; `13.87:1` light).
 
 ### Neutral & 5-Step Tonal Surface Container Ramp
 Both themes step cleanly across Material 3's five tonal surface containers so hierarchy reads through luminance alone before a shadow or hairline is ever added:
@@ -427,7 +427,7 @@ Badges map 1:1 to the exact 10-value `result` enum in [`schemas/moonbit-evidence
 | Schema `result` Value | Visual Tier | Component Variant | Color Role (Midnight / Vellum) | Semantics |
 |---|---|---|---|---|
 | `proved` | Discharged | `badge-proved` | `moonglow-container` / `vellum-primary-container` | Formal proof discharged (`moon prove`, Veil/Lean 4) |
-| `passed` | Verified | `badge-passed` | `silverfire-container` / `vellum-secondary-container` | Tests, typechecks, or simulation checks passed |
+| `passed` | Passed | `badge-passed` | `silverfire-container` / `vellum-secondary-container` | Tests, typechecks, or simulation checks passed |
 | `timeout` | Inconclusive | `badge-inconclusive` | `waxing-container` / `vellum-warning-container` | Execution or solver timed out (non-cacheable) |
 | `unknown` | Inconclusive | `badge-inconclusive` | `waxing-container` / `vellum-warning-container` | Solver returned unknown (non-cacheable) |
 | `unsupported` | Inconclusive | `badge-inconclusive` | `waxing-container` / `vellum-warning-container` | Obligation unsupported by backend/extractor |
@@ -439,7 +439,7 @@ Badges map 1:1 to the exact 10-value `result` enum in [`schemas/moonbit-evidence
 
 ### Signature Component: Diagram Connector Grammar
 - **Solid Argentum Silver (`2px`)**: Authoritative Git and MoonBit compiler dataflow (`.mbt` -> `.mbti` -> commit queue -> `refs/heads/main`).
-- **Solid Moonglow Aquamarine (`2px`)**: Verified evidence, sandbox attestation, CAS `update-ref`, discharged proofs.
+- **Solid Moonglow Aquamarine (`2px`)**: Signed evidence, sandbox attestation, CAS `update-ref`, discharged `proved` obligations.
 - **Solid Silverfire Cyan (`2px`)**: Structured concurrency, fiber supervision, semantic edit replay.
 - **Dotted Astral Amethyst (`1.5px`, `4 4` dash)**: Non-authoritative optional layers (Graphify `llm_inferred` edges, OGS/Neo4j export, SCIP).
 - **Blunt Shar's Umbra Bar (`2px`, T-terminator)**: Hard security boundary, policy veto, sandbox containment wall.

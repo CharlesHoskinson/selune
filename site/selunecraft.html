@@ -232,7 +232,7 @@ moon test --target js --deny-warn &amp;&amp; moon build --target js --release &a
 
       <section id="benchmark-provenance">
         <h2>Paired A–G Benchmark Provenance on Ledgerflow</h2>
-        <p>The refreshed paired benchmark suite (<code>reports/BENCHMARK-REPORT.md</code>, 810 raw trials across all 7 Ledgerflow packages + 4 design docs, task-clustered 95% CIs) separates live measurements from analytical sensitivity models and offline-omitted services:</p>
+        <p>The historical paired benchmark suite (<code>reports/BENCHMARK-REPORT.md</code>, initially 810 raw trials across all 7 Ledgerflow packages + 4 design docs, task-clustered 95% CIs; now run by the pure-MoonBit <code>benchmark/mbt</code> harness via <code>./bin/selune bench</code>) separates live measurements from analytical sensitivity models and offline-omitted services:</p>
         <div class="table-wrap">
           <table>
             <thead>
@@ -279,7 +279,7 @@ moon test --target js --deny-warn &amp;&amp; moon build --target js --release &a
 
       <section id="fault-injections">
         <h2>All 8 Architecture Sec 19A Fault Injections &amp; Held-Out Isolation</h2>
-        <p>Verified via <code>benchmark/e2e_beta_verify.py</code> against isolated scratch copies of <code>beta-app/ledgerflow</code>:</p>
+        <p>Checked via the pure-MoonBit <code>benchmark/mbt</code> verifier (<code>./bin/selune e2e</code>) against isolated scratch copies of <code>beta-app/ledgerflow</code> on MoonBit 1.0 RC3 (<code>moonbitlang/x@0.5.10</code>):</p>
         <ol>
           <li><strong>Body-only unrelated edit</strong> — <code>InterfaceDigest</code> unchanged; untouched dependents remain cache hits.</li>
           <li><strong>Interface change inside read set</strong> — Stale read set detected; candidate replays onto moved head.</li>

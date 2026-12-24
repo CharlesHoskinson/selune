@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tools, Libraries, CLI &amp; MCP Reference — Selûne Documentation</title>
-  <meta name="description" content="Complete interactive reference for all 20 Selûne MoonBit libraries, 17 agentic CLI commands, 20 stateless MCP 2026-07-28 tools (including 3 read-only agentic_wiki_* tools), 4 plugins, and 9 formal verification, MARS 1.0, llm-wiki/SIM &amp; spec tools.">
+  <meta name="description" content="Complete interactive reference for Selûne's 20 foundational MoonBit 1.0 RC3 libraries (within 52 libs/ directories and 84 tracked modules at 28fdeb4c), 17 agentic CLI commands, stateless MCP 2026-07-28 tools (20 cataloged; 21 in libs/mcp), 4 plugins, and 9 formal verification, MARS 1.0/1.1 (mars1 1.1.0), llm-wiki/SIM &amp; spec tools.">
   <link rel="stylesheet" href="css/site.css">
   <script type="module" src="js/site.js"></script>
 </head>
@@ -46,7 +46,7 @@
     <main id="main-content" class="doc-main">
       <h1>Complete Tools, Libraries &amp; API Reference</h1>
       <p class="lead">
-        Every Selûne surface in one filterable index: all <strong>20 MoonBit 1.0 RC3 libraries</strong>, all <strong>17 <code>agentic</code> CLI commands</strong>, all <strong>20 Stateless MCP 2026-07-28 tools</strong> (including 3 read-only <code>agentic_wiki_*</code> tools), <strong>4 agent/IDE/Wasm plugins</strong>, and <strong>9 formal, MARS 1.0, <code>llm-wiki/</code> &amp; governance tools</strong>. Press <kbd>/</kbd> to search across names, problems, and commands.
+        Filterable index of Selûne's core surfaces on MoonBit 1.0 RC3 (<code>28fdeb4c</code>, ahead of <code>v0.7.0</code> and <code>silverfire-v1.1.0</code>): <strong>20 foundational libraries</strong> (within <code>52</code> <code>libs/</code> directories — <code>51</code> MoonBit modules plus native <code>libs/crypto_jasmin</code> — and <code>84</code> tracked <code>moon.mod</code> modules), <strong>17 <code>agentic</code> CLI commands</strong>, <strong>20 cataloged Stateless MCP 2026-07-28 tools</strong> (of <code>21</code> in <code>libs/mcp</code>, including <code>agentic_wiki_sim_show</code>), <strong>4 agent/IDE/Wasm plugins</strong>, and <strong>9 formal, MARS 1.0/1.1 (<code>mars1 1.1.0</code>), <code>llm-wiki/</code> &amp; governance tools</strong> (plus <code>skills/bootstrap/SKILL.md</code> and refreshed <code>graphify-out/</code> with <code>38,343</code> nodes / <code>71,790</code> edges at <code>d742cbd9</code>). Press <kbd>/</kbd> to search across names, problems, and commands.
       </p>
 
       <div class="filter-bar" role="toolbar" aria-label="Filter tool catalog by category">
@@ -75,16 +75,16 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/toolchain" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Pinned MoonBit 1.0 RC3 lockfile parser, reproducible SHA-256 ToolchainDigest, and golden output parsers for moon check/test/info/prove and all 9 moon ide subcommands.</p>
+          <p>Pinned MoonBit 1.0 RC3 lockfile parser (moonc v1.0.0-rc3+59b6157b9, moon 0.1.20261218, moonbitlang/x@0.5.10), reproducible SHA-256 ToolchainDigest and Q05 lock-set digest, and golden output parsers for moon check/test/info/prove and all 9 moon ide subcommands.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Unpinned compilers, locale drift, and brittle text scraping make agent verification non-reproducible across machines.</dd>
             <dt>How It Works</dt>
-            <dd>Hashes canonical toolchain.lock into tc:sha256:&lt;hex&gt;, forces LC_ALL=C TZ=UTC NO_COLOR=1 and --frozen offline execution, and parses compiler/IDE JSON outputs behind golden regression tests.</dd>
+            <dd>Hashes canonical toolchain.lock into tc:sha256:&lt;hex&gt;, computes the Q05 lock-set digest via libs/toolchain/cmd lock-digest, forces LC_ALL=C TZ=UTC NO_COLOR=1 and --frozen offline execution, and parses compiler/IDE JSON outputs behind golden regression tests.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/toolchain &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen &amp;&amp; python3 runner/moon_runner.py --cwd . m0-repro --runs 3</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/toolchain &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen &amp;&amp; python3 runner/moon_runner.py --cwd . m0-repro --runs 3"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>cd libs/toolchain &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- m0-repro --cwd . --runs 3</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/toolchain &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- m0-repro --cwd . --runs 3"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-core" id="lib-syntax" data-category="library">
@@ -149,8 +149,8 @@
             <dd>Stores immutable per-package shards in shards/&lt;sha256&gt;.json via atomic private-tempfile fsync+replace and BEGIN IMMEDIATE SQLite transactions, reusing untouched package shards across revisions and expiring abandoned candidate overlays.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/facts &amp;&amp; moon test --frozen &amp;&amp; python3 tools/index_workspace.py --repo ../../beta-app/ledgerflow --store /tmp/selune-store</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/facts &amp;&amp; moon test --frozen &amp;&amp; python3 tools/index_workspace.py --repo ../../beta-app/ledgerflow --store /tmp/selune-store"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>./bin/selune test facts &amp;&amp; ./bin/selune facts index-workspace --repo beta-app/ledgerflow --store /tmp/selune-store</code>
+            <button class="copy-btn" type="button" data-copy="./bin/selune test facts &amp;&amp; ./bin/selune facts index-workspace --repo beta-app/ledgerflow --store /tmp/selune-store"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-optional" id="lib-export" data-category="library">
@@ -193,8 +193,8 @@
             <dd>Records semantic intent (Rename, ReplaceBody, ChangeSignature, ExtractFunction, Add/RemoveDependency, ReplaceFileRegion) against LogicalDefId read sets; replays stale plans onto moved heads via compiler-resolved moon ide rename and scoped anchors.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/edit &amp;&amp; moon test --frozen &amp;&amp; python3 tools/run_m2_gate.py</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/edit &amp;&amp; moon test --frozen &amp;&amp; python3 tools/run_m2_gate.py"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>cd libs/edit &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- m2-gate</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/edit &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- m2-gate"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-core" id="lib-evidence" data-category="library">
@@ -259,8 +259,8 @@
             <dd>Runs every candidate inside isolated PID/mount/network namespaces with read-only toolchain mounts, cleared env, hard cgroup/timeout limits, and supervisor-provisioned attestation signing.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/validate &amp;&amp; moon test --frozen &amp;&amp; python3 runner/test_sandbox_escape.py</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/validate &amp;&amp; moon test --frozen &amp;&amp; python3 runner/test_sandbox_escape.py"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>cd libs/validate &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- test-escape</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/validate &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- test-escape"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-core" id="lib-runtime" data-category="library">
@@ -325,8 +325,8 @@
             <dd>Enforces a 6-state lunar lifecycle (Created -&gt; Running -&gt; Submitted|Abandoned -&gt; Sealed -&gt; Reclaimed), fences single-collector reclamation against supervisor lease renewals, salvages unsubmitted edits, and lands candidates with zero live worktrees.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/cells &amp;&amp; moon test --frozen &amp;&amp; python3 runner/verify_gates.py</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/cells &amp;&amp; moon test --frozen &amp;&amp; python3 runner/verify_gates.py"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>./bin/selune test cells &amp;&amp; ./bin/selune cells verify-gates</code>
+            <button class="copy-btn" type="button" data-copy="./bin/selune test cells &amp;&amp; ./bin/selune cells verify-gates"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-optional" id="lib-sim" data-category="library">
@@ -369,8 +369,8 @@
             <dd>Binds execution to an approved compiler-resolved test inventory, blocks weakening diffs with 100% recall on seeded attack corpora, runs scoped mutation testing inside bwrap (classifying tool-error separately from killed), and requires independent reviewer approval for protected changes.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/policy &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/policy_engine.py --help</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/policy &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/policy_engine.py --help"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>cd libs/policy &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- self-test</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/policy &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- self-test"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-core" id="lib-context" data-category="library">
@@ -391,8 +391,8 @@
             <dd>Places stable fleet-shared toolchain and interface prefixes first for prompt-cache reuse, excludes held_out_tests, quarantines injection/secret canaries with grants_permissions=false, and emits deterministic expansion handles for honest gaps.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/context &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/context_engine.py --help</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/context &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/context_engine.py --help"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>cd libs/context &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- self-test</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/context &amp;&amp; moon test --frozen &amp;&amp; moon run --target native cmd -- self-test"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-optional" id="lib-knowledge" data-category="library">
@@ -405,16 +405,16 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/knowledge" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Opt-in fail-open knowledge overlays: Graphify 0.9.121 non-code doc/ADR links (llm_inferred) plus wiki.mbt compiled llm-wiki/ + SIM reader (provenance=llm_wiki_compiled, source_wins=true, commit_path_affected=false).</p>
+          <p>Opt-in fail-open knowledge overlays: Graphify 0.9.121 non-code doc/ADR links (refreshed graphify-out/ holds 38,343 nodes and 71,790 edges at d742cbd9) and SQLite graph adapter alongside llm-wiki/tools/mbt (source_wins=true, commit_path_affected=false).</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Design rationales and recurring root-cause audits live outside source code, yet letting derived knowledge override compiler facts or block commits compromises soundness.</dd>
             <dt>How It Works</dt>
-            <dd>Rejects .mbt files from Graphify extraction, parses llm-wiki/ frontmatter/[[wikilink]] graphs and SIM entries with deterministic BM25-style ranking in wiki.mbt, and fails open whenever overlays are unavailable, stale, or corrupt.</dd>
+            <dd>Rejects .mbt files from Graphify extraction, queries SQLite graph projections via graphify_cmd while llm-wiki/tools/mbt serves compiled wiki/SIM lookups, and fails open whenever overlays are unavailable, stale, or corrupt.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/knowledge &amp;&amp; moon test --frozen &amp;&amp; ./bin/selune wiki status</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/knowledge &amp;&amp; moon test --frozen &amp;&amp; ./bin/selune wiki status"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>(cd libs/knowledge &amp;&amp; moon test --frozen) &amp;&amp; ./bin/selune wiki status</code>
+            <button class="copy-btn" type="button" data-copy="(cd libs/knowledge &amp;&amp; moon test --frozen) &amp;&amp; ./bin/selune wiki status"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-optional" id="lib-telemetry" data-category="library">
@@ -471,12 +471,12 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Thin stateless MCP 2026-07-28 server (libs/mcp/bin/agentic-mcp.mjs) over stdio and Streamable HTTP with zero session affinity, Origin validation, bearer auth, async polling tasks, and 20 sorted tools (including 3 read-only agentic_wiki_* tools).</p>
+          <p>Thin stateless MCP 2026-07-28 server (pure-MoonBit native libs/mcp/cmd/server via thin libs/mcp/bin/agentic-mcp.mjs launcher) over stdio and Streamable HTTP with zero session affinity, Origin validation, bearer auth, async polling tasks, and 21 sorted tools (20 cataloged below plus agentic_wiki_sim_show).</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Stateful MCP servers break under horizontal scaling and retry storms when thousands of agents share load-balanced replicas.</dd>
             <dt>How It Works</dt>
-            <dd>Holds zero in-memory session state between requests, persists task handles in the backing store so any replica can poll or cancel, enforces strict Origin/MCP-Protocol-Version/repo-root allowlists, and exposes all 20 agentic tools.</dd>
+            <dd>Holds zero in-memory session state between requests, persists task handles in the backing store so any replica can poll or cancel, enforces strict Origin/MCP-Protocol-Version/repo-root allowlists, and exposes all 21 agentic tools.</dd>
           </dl>
           <div class="cmd-row">
             <code>node libs/mcp/bin/agentic-mcp.mjs --transport http --port 8787 --allow-repo ./beta-app/ledgerflow</code>
@@ -828,7 +828,7 @@
             <dt>Problem Solved</dt>
             <dd>Teams using Neo4j need a schema-valid ontology synchronized with moonbit-source-facts/1 without drifting by hand.</dd>
             <dt>How It Works</dt>
-            <dd>Delegates to schemas/moonbit-agentic.ogs.yaml and libs/export/tools/exporters.py to emit OGS 1.1.0 YAML and single-revision Cypher scripts.</dd>
+            <dd>Delegates to schemas/moonbit-agentic.ogs.yaml and pure-MoonBit libs/export (libs/export/cmd) to emit OGS 1.1.0 YAML and single-revision Cypher scripts.</dd>
           </dl>
           <div class="cmd-row">
             <code>./libs/cli/bin/agentic --repo &lt;repo&gt; export-ogs --revision HEAD --output /tmp/out.cypher</code>
@@ -1262,7 +1262,7 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Read-only fail-open MCP tool returning the compiled llm-wiki/ index (29 compiled pages across 12 sources, 7 entities, 7 concepts, 3 syntheses), recent log entries, and 4 SIM root-cause entries.</p>
+          <p>Read-only fail-open MCP tool returning the compiled llm-wiki/ index (55 compiled pages across 26 sources, 14 entities, 11 concepts, 4 syntheses at 28fdeb4c), recent log entries, and 28 SIM root-cause entries.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Agents need fast orientation across architectural summaries and past workflow root causes without crawling raw docs or risking commit-path coupling.</dd>
@@ -1288,7 +1288,7 @@
             <dt>Problem Solved</dt>
             <dd>Derived knowledge bases silently accumulate broken wikilinks or orphaned pages unless continuously linted.</dd>
             <dt>How It Works</dt>
-            <dd>Invokes repo-confined read-only lint checks matching llm-wiki/tools/lint.py (0 failures, 0 orphans) while remaining strictly off the commit path.</dd>
+            <dd>Invokes repo-confined read-only pure-MoonBit llm-wiki/tools/wiki-tool lint checks (zero Python) while remaining strictly off the commit path.</dd>
           </dl>
           <div class="cmd-row">
             <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:19,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_wiki_lint&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;.&quot;}}}</code>
@@ -1414,12 +1414,12 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/queue/proofs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Native MoonBit 1.0 RC3 formal verification for pure kernels via .mbtp predicates, proof_ensure clauses, Why3 1.7.2, Z3 5.3.3, and CVC5 1.4.2.</p>
+          <p>Native MoonBit 1.0 RC3 formal verification for pure kernels via .mbtp predicates, proof_ensure clauses, Why3 1.7.2, Z3 5.5.0, CVC5 1.5.0, and Bitwuzla 0.11.1.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Unit tests sample finite cases and cannot exhaustively guarantee invariants like double-entry conservation or overflow safety.</dd>
             <dt>How It Works</dt>
-            <dd>Compiles proof_enabled packages to Why3 verification conditions discharged automatically by Z3/CVC5, recording exact named goal counts without upgrading missing-solver errors.</dd>
+            <dd>Compiles proof_enabled packages to Why3 verification conditions discharged automatically by Z3 5.5.0 / CVC5 1.5.0 / Bitwuzla 0.11.1, recording exact named goal counts without upgrading missing-solver errors.</dd>
           </dl>
           <div class="cmd-row">
             <code>cd libs/queue &amp;&amp; moon prove proofs</code>
@@ -1428,7 +1428,7 @@
         </article>
         <article class="tool-entry trust-core" id="spec-quint-veil-lean" data-category="spec">
           <div class="tool-header">
-            <h3><code>Quint 0.35 + Veil 2.0 + Lean 4.35</code></h3>
+            <h3><code>Quint 0.35.0 + Veil 2.0 + Lean 4.36.0</code></h3>
             <div class="tool-meta">
               <span class="badge">Formal Model &amp; Proof</span>
               
@@ -1436,12 +1436,12 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/spec" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Executable protocol models (commit_queue.qnt, cell_lifecycle.qnt) checked across 11,437,544 bounded finite-instance Veil 2.0 states (0 violations; Level 1 evidence) and 18/18 Lean 4.35.0 protocol-model proofs (0 sorry; code refinement open in QueueImplementation).</p>
+          <p>Executable protocol models (commit_queue.qnt, cell_lifecycle.qnt) checked across 11,437,544 bounded finite-instance Veil 2.0 states (0 violations; Level 1 evidence) and 18/18 initial Lean protocol-model proofs (recorded on Lean 4.35.0; toolchain pinned to Lean 4.36.0; 0 sorry; code refinement open in QueueImplementation).</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Distributed protocol races in commit queues and worktree reclamation resist manual review and bounded testing.</dd>
             <dt>How It Works</dt>
-            <dd>Embeds Quint specs into Lean 4 via quint_module (trusted translation), proves unbounded parametric inductive model invariants (0 sorry, 3 standard axioms), and runs bounded finite-instance Veil MC and ITF conformance traces.</dd>
+            <dd>Embeds Quint 0.35.0 specs into Lean 4.36.0 via quint_module (trusted translation), proves unbounded parametric inductive model invariants (0 sorry, 3 standard axioms), and runs bounded finite-instance Veil MC and ITF conformance traces.</dd>
           </dl>
           <div class="cmd-row">
             <code>quint verify spec/commit_queue.qnt --backend veil --proofs spec/commit_queue_proofs.lean</code>
@@ -1458,16 +1458,16 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/requirements.json" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>External IOG requirements harness binding 18 structured EARS behavioral requirements (SEL-001..SEL-012 + SC-001..SC-006) to executable checks.</p>
+          <p>External IOG requirements harness (drwatt 0.3.0) binding 333 structured EARS behavioral requirements at 28fdeb4c (expanding from foundational SEL-001..SEL-012 + SC-001..SC-006) to executable checks.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Natural-language PRDs drift from implementation and hide untested claims.</dd>
             <dt>How It Works</dt>
-            <dd>Expresses every requirement in EARS syntax (When/While/If/Where ... shall) linked directly to a specification file and executable verification command, hashed by MARS 1.0.</dd>
+            <dd>Expresses every requirement in EARS syntax (When/While/If/Where ... shall) linked directly to a specification file and executable check command, hashed by MARS 1.0/1.1.</dd>
           </dl>
           <div class="cmd-row">
-            <code>python3 -c 'import json; d=json.load(open(&quot;requirements.json&quot;)); print(len(d[&quot;requirements&quot;]), &quot;EARS requirements&quot;)'</code>
-            <button class="copy-btn" type="button" data-copy="python3 -c 'import json; d=json.load(open(&quot;requirements.json&quot;)); print(len(d[&quot;requirements&quot;]), &quot;EARS requirements&quot;)'"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>drwatt --root . validate</code>
+            <button class="copy-btn" type="button" data-copy="drwatt --root . validate"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-core" id="spec-openspec" data-category="spec">
@@ -1480,7 +1480,7 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/specifications" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Structured Markdown specifications (selune-platform.md, selunecraft-e2e.md) and change deltas traced to DrWatt requirements and MARS obligations.</p>
+          <p>Structured Markdown specifications (selune-platform.md, selunecraft-e2e.md) and OpenSpec 2.2.0 change deltas traced to DrWatt requirements and MARS obligations.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Architectural intent scattered across chat logs and issues cannot be audited mechanically.</dd>
@@ -1494,29 +1494,29 @@
         </article>
         <article class="tool-entry trust-core" id="spec-mars" data-category="spec">
           <div class="tool-header">
-            <h3><code>Pre-1.0 Platform Ledger (spec/SELUNE.mars)</code></h3>
+            <h3><code>MARS 1.0 Platform Ledger (spec/SELUNE.mars)</code></h3>
             <div class="tool-meta">
-              <span class="badge">Assurance Ledger (Pre-1.0)</span>
+              <span class="badge">Assurance Ledger (MARS 1.0)</span>
               
               <span class="badge badge-governance">Governance</span>
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/spec/SELUNE.mars" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Pre-1.0 (v0.1) platform obligation ledger listing 18/18 platform IDs and TCB statements; distinct from the MARS 1.0 commit-queue module (1/18 coverage in mars-next/examples/selune_commit_queue/).</p>
+          <p>MARS 1.0 platform obligation ledger (61 graph rows covering SEL-001..SEL-012 and SC-001..SC-006) checked by mars1 1.1.0; one of 34 tracked .mars modules at 28fdeb4c (21 mars 1.0, 13 mars 1.1).</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Formal claims lose credibility when trusted computing base assumptions or unproved gaps are left implicit.</dd>
             <dt>How It Works</dt>
-            <dd>Declares assumed trust boundaries alongside pre-1.0 obligation entries; new projects and strict CI freshness checks use MARS 1.0 (mars-next/).</dd>
+            <dd>Pins platform EARS sources, Quint/Veil/Lean model theorems, and open implementation gaps in MARS 1.0 syntax checked by ./bin/selune mars check --fresh and mars audit.</dd>
           </dl>
           <div class="cmd-row">
-            <code>head -n 45 spec/SELUNE.mars</code>
-            <button class="copy-btn" type="button" data-copy="head -n 45 spec/SELUNE.mars"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>./bin/selune mars check spec/SELUNE.mars --fresh</code>
+            <button class="copy-btn" type="button" data-copy="./bin/selune mars check spec/SELUNE.mars --fresh"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-core" id="mars-1-spec" data-category="spec">
           <div class="tool-header">
-            <h3><code>MARS 1.0 Language, Schemas &amp; Case Studies (mars-next/)</code></h3>
+            <h3><code>MARS 1.0/1.1 Language, Schemas &amp; Case Studies (mars-next/)</code></h3>
             <div class="tool-meta">
               <span class="badge">Formal Specification</span>
               <span class="badge badge-governance">Governance</span>
@@ -1524,7 +1524,7 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Standalone, project-agnostic MARS 1.0 grammar (8 block kinds + OpenSpec deltas), Draft 2020-12 schemas, 3-level Quint/Veil/Lean separation, and worked examples checked by the pure MoonBit libs/mars compiler.</p>
+          <p>Standalone, project-agnostic MARS 1.0/1.1 grammar (8 block kinds + OpenSpec deltas), Draft 2020-12 schemas, 3-level Quint/Veil/Lean separation, and worked examples checked by the MoonBit mars1 1.1.0 compiler.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Natural-language EARS requirements, finite model checks, and unbounded Lean proofs silently drift unless bound in one content-addressed graph.</dd>
@@ -1538,7 +1538,7 @@
         </article>
         <article class="tool-entry trust-core" id="mars-mbt-compiler" data-category="spec">
           <div class="tool-header">
-            <h3><code>libs/mars — Native MoonBit 1.0 RC3 MARS Compiler</code></h3>
+            <h3><code>libs/mars — Native MoonBit 1.0 RC3 MARS Compiler (mars1 1.1.0)</code></h3>
             <div class="tool-meta">
               <span class="badge">MoonBit Compiler</span>
               <span class="badge">hoskinson/agentic_mars</span>
@@ -1547,12 +1547,12 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mars" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Canonical pure MoonBit 1.0 RC3 implementation of MARS 1.0: stateful lexer/parser, canonical UTF-8 SHA-256 row hashing, semantic/delta checker, Draft 2020-12 structural schema validator, live Quint/Veil/Lean 4.35.0 auditing, and built-in self-test &amp; checklist runner.</p>
+          <p>Canonical MoonBit 1.0 RC3 MARS compiler (mars1 1.1.0, accepting mars 1.0 and mars 1.1): stateful lexer/parser, canonical UTF-8 SHA-256 row hashing, semantic/delta checker, Draft 2020-12 structural schema validator, live Quint/Veil/Lean 4.36.0 auditing, 21/21 EARS reader conformance vectors on Linux x86-64, and built-in self-test &amp; checklist runner.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
-            <dd>Provides a zero-Python, multi-target (wasm, native, js) MARS 1.0 toolchain embeddable directly inside Selûne libraries and agent sandboxes.</dd>
+            <dd>Provides a zero-Python, multi-target (wasm, native, js) MARS 1.0/1.1 toolchain embeddable directly inside Selûne libraries and agent sandboxes.</dd>
             <dt>How It Works</dt>
-            <dd>Splits syntax, checker, emit (with pure MoonBit schema_check.mbt), and cmd packages cleanly against MARS-MBT-CONTRACT.md; passes multi-target MoonBit tests, mars1 self-test, and mars1 verify-checklist with zero Python dependency.</dd>
+            <dd>Splits syntax, checker, emit (with pure MoonBit schema_check.mbt), and cmd packages cleanly against MARS-MBT-CONTRACT.md; reproducible Linux x86-64 build via -Wl,-S, passes multi-target MoonBit tests, mars1 self-test, and mars1 verify-checklist with zero Python in MARS.</dd>
           </dl>
           <div class="cmd-row">
             <code>./bin/selune mars self-test &amp;&amp; ./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml</code>
@@ -1561,7 +1561,7 @@
         </article>
         <article class="tool-entry trust-core" id="mars-audit-lean" data-category="spec">
           <div class="tool-header">
-            <h3><code>MarsAudit.lean — Independent Lean 4.35 Proof Auditor</code></h3>
+            <h3><code>MarsAudit.lean — Independent Lean 4.36 Proof Auditor</code></h3>
             <div class="tool-meta">
               <span class="badge">Kernel Auditor</span>
               <span class="badge badge-governance">Governance</span>
@@ -1569,7 +1569,7 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next/lean/MarsAudit.lean" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Independent Lean 4.35.0 proof and trust-budget auditor verifying rigid universe equality, transitive axioms, compiler-hook attributes, non-vacuity, and typed OWED obligations.</p>
+          <p>Independent Lean 4.36.0 proof and trust-budget auditor verifying rigid universe equality, transitive axioms, compiler-hook attributes, non-vacuity, and typed OWED obligations.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Proof authors can accidentally introduce sorryAx, custom axioms, native_decide boundaries, or tautological True codomains that defeat assurance claims.</dd>
@@ -1592,7 +1592,7 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/llm-wiki" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Fail-open repo-local LLM knowledge base (29 compiled pages across 12 sources, 7 entities, 7 concepts, 3 syntheses) + 4 typed SIM root-cause entries, audited by llm-wiki/tools/{lint,sim}.py and accessible via ./bin/selune wiki and agentic_wiki_* MCP tools.</p>
+          <p>Fail-open repo-local LLM knowledge base (55 compiled pages across 26 sources, 14 entities, 11 concepts, 4 syntheses at 28fdeb4c) + 28 typed SIM root-cause entries, audited by pure-MoonBit llm-wiki/tools/wiki-tool and accessible via ./bin/selune wiki and agentic_wiki_* MCP tools.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Repeated workflow regressions (manifest syntax, state explosion, contrast drift, stale metrics) recur across agent sessions unless root causes and verified fixes live in a linted, queryable ledger.</dd>

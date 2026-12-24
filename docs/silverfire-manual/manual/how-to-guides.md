@@ -2,13 +2,15 @@
 
 Goal-oriented directions for working with Silverfire (`v0.3.1`, `"Silverfire Crucible"`, release tag `14a7922`, Final RC receipts executed on source `c4ebcfd`). Each guide assumes baseline familiarity with MoonBit, POSIX build tools, and the target host language. For guided introductory lessons, see [tutorials.md](tutorials.md). For complete API signatures, wire tags, status codes, and receipt digests, see [reference.md](reference.md).
 
+> **Current `master` RC3 status (`28fdeb4c`, `2026-12-23`):** All `v0.3.1` reproduction baselines, receipt digests, and paired Final RC medians below remain intact for the `v0.3.1` (`c4ebcfd` / `14a7922`) tag. On current `master` (`28fdeb4c`, ahead of `v0.7.0` `2026-12-12` and `silverfire-v1.1.0` `2026-12-22`), live builds pin **MoonBit 1.0 RC3** (`moonc v1.0.0-rc3+59b6157b9 (2026-12-22)`, `moon 0.1.20261218 (6ec65ea 2026-12-18)`, `moonrun 0.1.20261218`, `moonbitlang/core 1.0.0-rc3+59b6157b9`, `moonc-prove 1.0.0-rc3+59b6157b9`, `moonbitlang/x@0.5.10`), `mars1 1.1.0` (accepting `mars 1.0` and `mars 1.1` modules; `21/21` EARS reader conformance vectors on Linux x86-64), `z3 5.5.0`, `cvc5 1.5.0`, `bitwuzla 0.11.1`, `cbmc 6.11.0`, `lean 4.36.0`, `veil 2.0`, `quint 0.35.0`, `jasmin 2026.09.0`, `easycrypt 2026.10`, `binsec 0.11.3`, and `clang 23.1.3` in [`toolchain.lock`](../../../toolchain.lock) (raw `toolchain.lock` file SHA-256 `tc:sha256:f704dcecdda327cd1f334fa980df0a827aba012725203b1f504b3523781a9a5a`; Q05 resolved lock-set digest from `libs/toolchain/cmd` `lock-digest --lock toolchain.lock`: `tc:sha256:19e98fe384ec426a88b423c8f0097bddc829177b114d3bf98d62fd933a8d4156`; some architecture-specific binary pins remain `NEEDS-RUN`). See the [Silverfire dependency guide](../../SILVERFIRE-DEPENDENCIES.md) for current profile checks (`scripts/silverfire-doctor.sh`). Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it. Proposed commands in the separate roadmap ([`formalism-pipeline-recommendations.md`](formalism-pipeline-recommendations.md)), such as `./bin/selune docs sync-receipts` and `./bin/selune formal quint-gate`, remain unshipped proposals.
+
 ---
 
 ## How to verify `secp256k1`, `P-256`, and `BIP-340` Schnorr across Native, `wasm-gc`, `wasm`, and `js`
 
 This guide shows you how to verify `secp256k1` (DER and Cardano CIP-49), `P-256`, and `BIP-340` Schnorr signatures from MoonBit and confirm the public verification suites pass across `native`, `wasm-gc`, `wasm`, and `js`.
 
-**Prerequisites:** Pinned MoonBit 1.0 RC1 (`moon`) on `PATH` and Node.js `>= 22` (for executing `wasm-gc`, `wasm`, and `js` test targets).
+**Prerequisites:** Pinned MoonBit 1.0 RC3 (`moonc v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`, `moonbitlang/x@0.5.10` per [`toolchain.lock`](../../../toolchain.lock); `v0.3.1` tag reproduction used MoonBit 1.0 RC1) on `PATH` and Node.js `>= 22` (for executing `wasm-gc`, `wasm`, and `js` test targets).
 
 ### 1. Select the verification function for your curve and wire format
 
@@ -152,7 +154,7 @@ Distinguish recoverable pre-commit rejections from hard-stop fencing events:
 
 This guide shows you how to build and SHA-256-pin the verify-only `selune_mcw` worker binary, dispatch parallel batches choosing exact `7U` versus opt-in probabilistic `8U` `BIP-340` semantics, run the scaling benchmark, and audit the shipped worker binary for zero secret symbols.
 
-**Prerequisites:** Linux native target, pinned MoonBit 1.0 RC1 (`moon`) on `PATH`, GNU `nm`, and `sha256sum`.
+**Prerequisites:** Linux native target, Linux UAPI headers defining `CLONE_AUTOREAP` (`scripts/silverfire-doctor.sh worker`), pinned MoonBit 1.0 RC3 ([`toolchain.lock`](../../../toolchain.lock); `v0.3.1` tag reproduction used MoonBit 1.0 RC1) on `PATH`, GNU `nm`, and `sha256sum`.
 
 ### 1. Build and SHA-256-pin the `selune_mcw` worker binary
 
@@ -505,7 +507,7 @@ This guide shows you how to regenerate and check the Jasmin `v2026.09.0` x86-64 
 
 **Evidence levels:** Both native kernel families cap at `L2`. `JasminSf002` (cross-host byte reproducibility for `p256_point_pub.s`) and `JasminSf018` (linked relational binary CT) remain open and deferred to `v0.3.2`. `JasminSf023` and `JasminSf024` remain permanently `NonUpgradableEvidence` (`upgradable = false`). Passing every check below does not upgrade any of these rows (see [reference.md](reference.md#45-open-implementation--empirical-rows-vs-permanently-open-nonupgradableevidence-rows)).
 
-**Prerequisites:** `jasminc` / `jasmin-ct` / `jasmin-checksafety` (`v2026.09.0`), `gcc`, `clang`, `cbmc`, `bitwuzla`, GNU `nm` and `objdump`, pinned MoonBit 1.0 RC1 (`moon`), Node.js `>= 22`, and C development libraries for Bitcoin Core `libsecp256k1 v0.8.0`, OpenSSL `3.6.5`, `libgcrypt 1.12.4`, and Nettle `4.0`. On memory-constrained Linux hosts, run heavy build, benchmark, or CBMC targets under a memory cap.
+**Prerequisites:** `jasminc` / `jasmin-ct` / `jasmin-checksafety` (`v2026.09.0`), `gcc`, `clang` (`23.1.3`), `cbmc` (`6.11.0`), `bitwuzla` (`0.11.1` on `master` RC3; `0.11.0` on `v0.3.1`), GNU `nm` and `objdump`, pinned MoonBit 1.0 RC3 ([`toolchain.lock`](../../../toolchain.lock); `v0.3.1` tag reproduction used MoonBit 1.0 RC1), Node.js `>= 22`, and C development libraries for Bitcoin Core `libsecp256k1 v0.8.0`, OpenSSL `3.6.5`, `libgcrypt 1.12.4`, and Nettle `4.0`. On memory-constrained Linux hosts, run heavy build, benchmark, or CBMC targets under a memory cap.
 
 ### 1. Build, verify, and check reproducibility of Jasmin x86-64 and ARM64 CT kernels
 
@@ -621,7 +623,7 @@ git status --short examples/oracles/ecdsa/bench/
    cd ../../../..
    ./bin/selune check-ct-digest
    ```
-   **Exit criteria:** All four `CT_DIGEST PASS` lines match `sha256:bf99c7a7...` and `CT_ASM PASS` succeeds. Refer to [reference.md](reference.md#33-binselune-check-ct-digest), [reference.md](reference.md#36-examplesoraclesecdsabenchrun_benchsh-artifact-producing-interface), and [openspec/changes/selune-jasmin-silverfire/obligations.mars](../../../openspec/changes/selune-jasmin-silverfire/obligations.mars) for exact CLI flags, receipt digests, and open rows.
+   **Exit criteria:** All four `CT_DIGEST PASS` lines match `sha256:bf99c7a7...` and `CT_ASM PASS` succeeds on the `v0.3.1` baseline. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it. Refer to [reference.md](reference.md#33-binselune-check-ct-digest), [reference.md](reference.md#36-examplesoraclesecdsabenchrun_benchsh-artifact-producing-interface), and [openspec/changes/selune-jasmin-silverfire/obligations.mars](../../../openspec/changes/selune-jasmin-silverfire/obligations.mars) for exact CLI flags, receipt digests, and open rows.
 
 ---
 
@@ -629,7 +631,7 @@ git status --short examples/oracles/ecdsa/bench/
 
 This guide shows you how to bring a new cryptographic primitive (such as `Ed25519`, `BLS12-381`, or `ML-DSA`) into Selûne using the 11-stage assurance workflow established by Silverfire. Do not open implementation code (Stage 6) until Stages 1 through 3 freeze the specification, obligation ledger, and protocol model.
 
-**Prerequisites:** Clean repository checkout with MoonBit 1.0 RC1 (`moon`), Lean `4.35.0`, Quint, Z3 `5.3.3`, cvc5 `1.4.2`, Clang `23.1.3`, CBMC + Bitwuzla, and `./bin/selune` operational.
+**Prerequisites:** Clean repository checkout with pinned MoonBit 1.0 RC3 ([`toolchain.lock`](../../../toolchain.lock)), Lean `4.36.0`, Quint `0.35.0`, Z3 `5.5.0`, cvc5 `1.5.0`, Clang `23.1.3`, CBMC `6.11.0` + Bitwuzla `0.11.1`, and `./bin/selune` (`mars1 1.1.0`) operational (`v0.3.1` tag reproduction used MoonBit 1.0 RC1, Lean `4.35.0`, Z3 `5.3.3`, cvc5 `1.4.2`, and Bitwuzla `0.11.0`).
 
 ### Stage 1: Author the OpenSpec proposal, pinned constants, and EARS requirements
 
@@ -637,6 +639,8 @@ This guide shows you how to bring a new cryptographic primitive (such as `Ed2551
 2. Record the adversarial three-role design review (formal methods, cryptography, algebra) in `openspec/changes/selune-<primitive>/qa-3roles.md` before writing production code.
 
 ### Stage 2: Write the MARS 1.0 obligation ledger
+
+(`mars1 1.1.0` on `master` RC3 `28fdeb4c` accepts both `mars 1.0` and `mars 1.1` modules; `v0.3.1` ledgers used `mars 1.0`.)
 
 Create `openspec/changes/selune-<primitive>/obligations.mars` assigning strictly **one primary evidence lane** per atomic requirement row (`NonUpgradableEvidence`, `lean4`, `moon-prove`, `quint`, `oracle-replay`, `ct-receipt`, `lean_bv_decide`, `llvm_ct_smt`, `cbmc`):
 
@@ -694,7 +698,7 @@ make -C libs/crypto_jasmin check-cbmc
 
 ### Stage 9: Collect dual-host idle and 16-worker saturated `dudect` receipts
 
-Register all shipped secret-dependent kernels (including accelerated and fallback routes plus rejection-sampling boundaries) in `ecdsa_ct_harness` (`examples/oracles/ecdsa/ct/` or a primitive-specific CT harness), collect both idle and 16-worker saturated receipts on x86-64 and ARM64 (`|t| < 4.5` on every shipped CT workload, primary leaky positive control caught at `|t| >= 10` per `examples/oracles/ecdsa/ct/receipt.mbt:230`), and verify digests with `./bin/selune check-ct-digest`.
+Register all shipped secret-dependent kernels (including accelerated and fallback routes plus rejection-sampling boundaries) in `ecdsa_ct_harness` (`examples/oracles/ecdsa/ct/` or a primitive-specific CT harness), collect both idle and 16-worker saturated receipts on x86-64 and ARM64 (`|t| < 4.5` on every shipped CT workload, primary leaky positive control caught at `|t| >= 10` per `examples/oracles/ecdsa/ct/receipt.mbt:230`), and verify digests with `./bin/selune check-ct-digest`. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
 
 ### Stage 10: Run shipped-binary `objdump -d` and `nm -a` symbol audits
 

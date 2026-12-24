@@ -1,5 +1,7 @@
 # SelûneCraft v3 Release Plan
 
+> **Status note (2026-12-23, `28fdeb4c`):** This historical RC9/RC10 planning document is preserved verbatim below. Subsequent v3 engine and Jenevelle v3 browser work landed on `master` under MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`); see [`SELUNECRAFT-V3-RELEASE-NOTES.md`](SELUNECRAFT-V3-RELEASE-NOTES.md) and [`../games/selunecraft/README.md`](../games/selunecraft/README.md) for current release status and RC3 browser receipts.
+
 - **Repository:** `/home/charl/code/selune` (branch `fix/spec-audit-2026-12-04`)
 - **Wave 1 through RC8 Commits:** `e9f1156` -> `19204ca` -> `836c68f` -> `f17ad35`/`84c6f74` -> `802bac2`/`11a31cf` -> `41ac919`/`d54aa2c` -> `39099d4`/`f96939f` -> `3161e6f`/`40dde9a` -> `24ba686`/`62765e8`
 - **RC9 Code Commit:** `8f97337` (tree `d8f10c99f68ec6c56526f7c3a78bed1282434e88`)

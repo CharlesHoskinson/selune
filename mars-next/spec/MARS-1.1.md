@@ -27,7 +27,7 @@ For a new trace from the running scheduler, use `selune sim capture-wave clean` 
 
 Run `./bin/selune mars diffo SUMMARY.json` on a single upstream campaign summary. Inspect `status` in the output. A zero exit acknowledges a valid import, including a report containing discrepancies. The same report appears under the evidence ID in JSON check and status output. A discrepancy or unknown result cannot back a positive requirement. Bind the same bytes on a 1.1 evidence row using `kind x-diffo.campaign`, `label derived`, and `file "summary.json" sha256 "…"`. The importer keeps the upstream observations, commits, generator restrictions, comparison policy and reduced findings when supplied. A one-sided refusal is a discrepancy. Mutual refusal is reported separately from observed agreement. A run with only refusals or with missing comparisons is inconclusive. Run parsing checks provenance and accounting. Independent replay on the pinned sides establishes whether a reported difference is reproducible. [Diffo implementation](https://github.com/pae-labs/Diffo/tree/3a06876e9373d8506e3dda5c1c077feba0cf0b1a)
 
-## Restored 0.3 protections (compiler lane R3)
+## Restored 0.3 protections (committed in `mars1 1.1.0`)
 
 These additions are legal only in a module whose first line is `mars 1.1`. In a `mars 1.0` module each new form is `MARS-E070` ("construct requires mars 1.1"), with a rename hint when the word was meant as an identifier. The words `toolchain`, `sanity`, `universes` and `ANY` are keywords in 1.1. Whether a construct may be written is decided by the declaring module; the graph-wide stricter proof-credit rule above is unchanged. No addition generates a declaration with a `sorry` body, puts a tactic in a ledger, or bans any library.
 

@@ -4,13 +4,14 @@ The native compiler accepts MARS 1.0 and 1.1. See the [MARS 1.1 specification](.
 
 On Linux, `./bin/selune mars verify-ears-vectors libs/identity/corpus/ears_digest_vectors.json` checks requirement identifiers, heading slugs and statement digests against the published corpus. It binds the result to the bytes of the running executable and rejects a changed corpus. See [the lock update procedure](TOOLCHAIN-FACTS.md#2-moonbit-10-rc3-manifests-and-offline-builds).
 
-> What the compiler in this tree does (quoted from a run on 2026-12-11, not from a design document):
+> What the committed compiler in this tree (`28fdeb4c`, `2026-12-23`, MoonBit 1.0 RC3 `v1.0.0-rc3+59b6157b9`) provides:
 >
-> - The version command `./bin/selune mars --version` (exit 0) prints `mars1 1.1.0 (native MoonBit MARS 1.0/1.1 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)`.
-> - The help lists these subcommands: `check`, `audit`, `freeze`, `migrate`, `prove`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt` and `diffo`. There is no `mars build` subcommand.
-> - Tracked ledgers: 30 files, 26 with a `mars 1.0` header and 4 with a `mars 1.1` header. On the rework run of 2026-12-11, 29 ledgers passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows), and `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) failed with `MARS-E057` errors from live `moon prove` results of `failed` and `timeout`.
+> - `./bin/selune mars --help` prints `mars1 — Native MoonBit MARS 1.0/1.1 CLI`, and `./bin/selune mars --version` prints `mars1 1.1.0 (native MoonBit MARS 1.0/1.1 CLI; impl-proof lanes: lean_bv_decide, llvm_ct_smt, cbmc, binsec_rel, cryptoline, saw)`.
+> - The committed binary is `mars1 1.1.0` (`binary_sha256_linux_x86_64 = 0e202c21cc7b599a37164cdf2b6cd47ae13674bb690dfa7ae351bd88987d3502`, reproducible on Linux x86-64 via `-Wl,-S`, `21/21` EARS reader conformance vectors on Linux x86-64).
+> - Subcommands include `check`, `audit`, `freeze`, `migrate`, `prove`, `prove-all`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff`, `apply`, `self-test`, `verify-checklist`, `derive-proof-policy`, `prove-receipt`, `verify-proof-receipt`, `diffo`, and `verify-ears-vectors`, alongside release and QA helpers (`emit-consumer-receipt`, `emit-lattice-tables`, `check-lattice-drift`, `validate-pack`, `check-packaging`, `frozen-build`, `verify-frozen-builds`, `check-case-coverage`, `check-ffi-contracts`, `link-release`, `qa-suite`, and related dispatch entries in [`libs/mars/cmd/main.mbt`](../libs/mars/cmd/main.mbt)). There is no `mars build` subcommand.
+> - Tracked ledgers at `28fdeb4c`: `34` `.mars` files (`21` with a `mars 1.0` header and `13` with a `mars 1.1` header). Historical baseline recorded on 2026-12-11 (when 30 ledgers were tracked: 26 `mars 1.0` and 4 `mars 1.1`): 29 ledgers passed `./bin/selune mars check <ledger> --fresh` with `0` diagnostics and `0` stale sources (1,542 rows), and `openspec/changes/jenevelle-v5/obligations_v5.mars` (113 rows) failed with `MARS-E057` errors from live `moon prove` results of `failed` and `timeout`.
 >
-> MARS 1.1 statement status (v0.7.0): a statement row carries only `open`, `claimed` or `assumed` in source. The values `proved` and `refuted` are computed, a proof binding carries an explicit direction, and `x-moonprove.status` with a verdict value is an error in a 1.1 ledger. `mars migrate --to 1.1` rewrites existing ledgers, and a grammar test parses every tracked ledger.
+> MARS 1.1 statement status (committed on `master`): a statement row carries only `open`, `claimed`, or `assumed` in source. The values `proved` and `refuted` are computed by audit, a proof binding carries an explicit direction, and `x-moonprove.status` with a verdict value is an error in a 1.1 ledger. `mars migrate --to 1.1` rewrites existing ledgers, `mars freeze` freezes obligations into a `mars-freeze/1` record, and a grammar test parses every tracked ledger.
 
 ## Follow One Requirement from Prose to Proof
 
@@ -26,7 +27,7 @@ Start with a single concrete requirement: **"A transfer must conserve tokens."**
 
 ## Run Your First Check (Native MoonBit Compiler, Zero Python)
 
-The canonical MARS compiler lives in [`libs/mars/`](../libs/mars/README.md) as a pure **MoonBit 1.0 RC3** toolchain with zero Python dependency. Invoke it via `./bin/selune mars` (which builds the native release binary automatically on first use) or build directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`. Create a self-contained module anywhere in your checkout (for example, `inventory.mars`):
+The canonical MARS compiler lives in [`libs/mars/`](../libs/mars/README.md) as a native **MoonBit 1.0 RC3** (`v1.0.0-rc3+59b6157b9`) toolchain (`mars1 1.1.0`, committed on `master`) with zero Python dependency. Invoke it via `./bin/selune mars` (which builds the native release binary automatically on first use) or build directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`. Create a self-contained module anywhere in your checkout (for example, `inventory.mars`):
 
 ```text
 mars 1.0
@@ -211,7 +212,7 @@ ruling D1 from "rulings/D1.md" sha256 "<64-hex>"
 | Block Kind | Purpose | Key Fields |
 | --- | --- | --- |
 | `requirement` | Normative formal obligation linked to source requirements | `status` (`open\|signature\|stubbed\|blocked "<reason>"`), `priority` (`MUST\|SHOULD\|MAY`), `scope` (`model\|implementation`), `code_pin` / `x-code-pin.*`, `x-moonprove.{status,target}`, `subject`, `WHERE`, `USES`, `rebinds`, `THE ... SHALL PROVE\|REFUSE\|ACCEPT\|REFUTE\|CERTIFY\|DEFINE`, `conclusion`, `proof` (`lean` or `veil`), `witness`, `drop`, `trivial`, `trust`, `covers`, `role gap`, `owner`, `waiver` |
-| `statement` | Named mathematical lemma or claim with lifecycle status | `status` (`open\|claimed\|assumed\|proved\|refuted`), `subject`, `lean`, `proof lean`, `trust`, `covers`, `error` |
+| `statement` | Named mathematical lemma or claim with lifecycle status | `status` (`open\|claimed\|assumed` in `mars 1.1` source; `proved` and `refuted` are computed by audit in `1.1` and accepted as legacy source values in `1.0`), `subject`, `lean`, `proof [PROVE\|REFUTE] lean`, `trust`, `covers`, `error` |
 | `assumption` | External theorem or premise cited from literature/specs | `cites`, `version`, `theorem`, `proposition`, `instantiation`, `subject`, `error` |
 | `trust` | Explicit logical-axiom and codegen-hook allowance catalog | `admits`, `smt ... trusted\|replayed`, `model-checker ... bounded`, `compiler native_decide`, `axiom`, `flag extern\|implemented_by\|unsafe\|partial` |
 | `constants` | Provenance-checked numeric literals permitted in propositions | `extract NAME from "file:line" sha256 "<64-hex>"`, `math 0, 1` |
@@ -420,7 +421,7 @@ Both shipped examples illustrate distinct adoption strategies: greenfield verifi
 | Module path | [`mars-next/examples/token_escrow/obligations.mars`](../mars-next/examples/token_escrow/obligations.mars) | [`mars-next/examples/selune_commit_queue/obligations.mars`](../mars-next/examples/selune_commit_queue/obligations.mars) |
 | Source requirements covered / present | **10 / 10** (native DrWatt UUIDs + EARS digests) | **1 / 18** (`SEL-005` via pinned `identities.json` overlay; the full 18/18 platform ledger lives in [`spec/SELUNE.mars`](../spec/SELUNE.mars)) |
 | Resolved graph rows | **12** rows | **10** rows (`spec/SELUNE.mars`: **64** rows across 4 Quint/Veil models + 18/18 platform requirements) |
-| Audited Veil + Lean 4.35 model proofs | **4 / 4** (`inv_conserved`, `inv_nonnegative`, `inv_receipted`, `inv_all`) | **7 / 7** concrete queue proofs (`spec/SELUNE.mars`: **31 / 31** — 7 concrete queue + 7 parametric queue + 11 parametric worktree-cell + 6 GC-hardened cell) |
+| Audited Veil + Lean 4.35 model proofs (pinned examples; `spec/SELUNE.mars` uses Lean 4.36.0) | **4 / 4** (`inv_conserved`, `inv_nonnegative`, `inv_receipted`, `inv_all`) | **7 / 7** concrete queue proofs (`spec/SELUNE.mars`: **31 / 31** — 7 concrete queue + 7 parametric queue + 11 parametric worktree-cell + 6 GC-hardened cell) |
 | Code refinement proofs | **0** refinement proofs (**1** standalone arithmetic lemma `Debit` at implementation scope: `amount - 1 < amount`, no `USES`, no code pin; optional `code_pin` / `x-code-pin` file+SHA-256+symbol enforcement is supported on `scope implementation` rows) | **0** refinement proofs (`QueueImplementation` and `CellImplementation` remain explicitly tracked as `open` / `role gap`) |
 | Outstanding release obligations | **3** typed `OWED` journal obligations (`JournalMonotone`, `JournalReplay`, `JournalReorder`) | **1** open refinement obligation (`QueueImplementation`) |
 | Bound exploration inside MARS module | Finite-instance `mode exhaustive` (12-cell matrix: 4 baseline hold, 2 mutants violate declared invariants, `wit_settled` reached) | `mode simulation` (`bounds { max-steps = 4, max-samples = 100, seed = 2 }`, `w_cancelled` witness reached); `spec/SELUNE.mars` binds the measured 4,149,597-state Veil MC receipt (`EV_VEIL_COMMIT_QUEUE`) and 5-step Apalache BMC receipt (`EV_APALACHE_COMMIT_QUEUE`) |
@@ -439,17 +440,17 @@ Both shipped examples illustrate distinct adoption strategies: greenfield verifi
 - **Native MoonBit 1.0 RC3 Compiler (`libs/mars/`, self-contained)**:
   - Documentation & Contract: [`libs/mars/README.md`](../libs/mars/README.md), [`libs/mars/MARS-MBT-CONTRACT.md`](../libs/mars/MARS-MBT-CONTRACT.md)
   - Build & Run: `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or `./bin/selune mars`
-  - Bundled Lean 4.36.0 Kernel Auditor: [`libs/mars/lean/MarsAudit.lean`](../libs/mars/lean/MarsAudit.lean) (resolved automatically before falling back to `mars-next/lean/MarsAudit.lean` or `MARS_AUDIT`)
+  - Bundled Lean 4.36.0 Kernel Auditor: [`libs/mars/lean/MarsAudit.lean`](../libs/mars/lean/MarsAudit.lean) (resolved automatically before falling back to `MARS_AUDIT`)
   - Pure MoonBit packages (`hoskinson/agentic_mars`), with zero Python dependency:
     - The package `src/syntax/` holds the stateful lexer, the strict parser (including `code_pin`), selector expansion and canonical UTF-8 SHA-256 `canonical_row_hash`.
     - The package `src/checker/` holds semantic rules, `code_pin` / `x-code-pin` hash+symbol enforcement, non-vacuity, DrWatt digest freshness and the OpenSpec delta engine.
     - The package `src/emit/` holds Draft 2020-12 JSON & Lean scaffold emitters plus the built-in structural schema validator `schema_check.mbt`.
     - The package `cmd/` is the native CLI: live Quint 0.35.0 `--exercise` / ITF replay, live `moon prove` verifier for `x-moonprove` via `mars prove` / `check --fresh` / `audit`, live Lean 4.36.0 + bundled `MarsAudit.lean` kernel audit, `self-test` and `verify-checklist`.
 - **Specification, Schemas & Reference Mirror (`mars-next/`)**:
-  - Specification & Grammar: [`mars-next/spec/MARS-1.0-SPEC.md`](../mars-next/spec/MARS-1.0-SPEC.md), [`mars-next/spec/GRAMMAR.ebnf`](../mars-next/spec/GRAMMAR.ebnf)
+  - Specification & Grammar: [`mars-next/spec/MARS-1.0-SPEC.md`](../mars-next/spec/MARS-1.0-SPEC.md), [`mars-next/spec/MARS-1.1.md`](../mars-next/spec/MARS-1.1.md), [`mars-next/spec/GRAMMAR.ebnf`](../mars-next/spec/GRAMMAR.ebnf)
   - Quint/Veil/Lean Binding & Trust Model: [`mars-next/spec/QUINT-VEIL-LEAN-BINDING.md`](../mars-next/spec/QUINT-VEIL-LEAN-BINDING.md), [`mars-next/spec/MARS-TRUST-MODEL.md`](../mars-next/spec/MARS-TRUST-MODEL.md)
   - DrWatt/OpenSpec Interop: [`mars-next/spec/DRWATT-OPENSPEC-INTEROP.md`](../mars-next/spec/DRWATT-OPENSPEC-INTEROP.md)
-  - Reference Mirror of Lean 4.36.0 Kernel Auditor: [`mars-next/lean/MarsAudit.lean`](../mars-next/lean/MarsAudit.lean) (kept byte-identical with `libs/mars/lean/MarsAudit.lean`)
+  - Lean 4.36.0 Kernel Auditor: [`libs/mars/lean/MarsAudit.lean`](../libs/mars/lean/MarsAudit.lean) (the `mars-next/` directory holds specifications, schemas, catalogs, and examples only)
   - Draft 2020-12 JSON Schemas: [`mars-next/schemas/mars-graph.v1.schema.json`](../mars-next/schemas/mars-graph.v1.schema.json), [`mars-next/schemas/mars-diagnostic.v1.schema.json`](../mars-next/schemas/mars-diagnostic.v1.schema.json), [`mars-next/schemas/mars-gate-sidecar.v1.schema.json`](../mars-next/schemas/mars-gate-sidecar.v1.schema.json)
   - Verification Summary & Checklist Fixture: [`mars-next/SUMMARY.md`](../mars-next/SUMMARY.md), [`mars-next/examples/token_escrow/checklist.toml`](../mars-next/examples/token_escrow/checklist.toml), [`mars-next/examples/VERIFY-REPORT.md`](../mars-next/examples/VERIFY-REPORT.md)
 

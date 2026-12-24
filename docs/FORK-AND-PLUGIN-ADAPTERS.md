@@ -16,7 +16,8 @@ Every root discovery file is already checked in with portable relative paths (ze
 | [`llms.txt`](../llms.txt) | `llmstxt.org` | Machine-readable AI sitemap linking live GitHub Pages, docs, schemas, plugins, and `llm-wiki/` |
 | [`.mcp.json`](../.mcp.json) | Portable stdio MCP `2026-07-28` | Launches `node libs/mcp/bin/agentic-mcp.mjs --transport stdio --principal-role publisher` (all 21 tools in deterministic order) |
 | [`.lsp.json`](../.lsp.json) | Portable LSP bridge | Maps MoonBit (`moon-lsp --stdio` + `moon ide`) plus optional Rust, TypeScript, Python, and Go servers |
-| [`.agents/skills/selune/SKILL.md`](../.agents/skills/selune/SKILL.md) | `agentskills.io` universal skill | Teaches `./bin/selune`, `agentic`, pure-MoonBit `./bin/selune mars`, `llm-wiki/`, and adapters |
+| [`.agents/skills/selune/SKILL.md`](../.agents/skills/selune/SKILL.md) | `agentskills.io` universal skill | Teaches `./bin/selune`, `agentic`, native MoonBit `./bin/selune mars` (`mars1 1.1.0`, MARS 1.0/1.1), `llm-wiki/`, and adapters (one of `13` first-party tracked skills at `28fdeb4c`: `10` core under `skills/*/SKILL.md` + `3` platform/plugin skills) |
+| [`skills/bootstrap/SKILL.md`](../skills/bootstrap/SKILL.md) | Multi-cell bootstrap skill | One-call session setup (`bootstrap [target] ["goal"]`) with RC3 preflight, 16 GiB Dreamscape ramdisk & SQLite checks, Warden Tick 0, 10 worktree cells, and journaled teardown |
 | [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json) & [`marketplace.json`](../.claude-plugin/marketplace.json) | Claude Code plugin & marketplace | Enables one-command `/plugin marketplace add` on any fork |
 | [`plugins/antigravity/plugin.json`](../plugins/antigravity/plugin.json) | Antigravity (`agy`) native plugin | Bundles Selûne rules, skill, MCP, LSP, and adapters |
 
@@ -43,6 +44,14 @@ To initialize any MoonBit, Rust, TypeScript, Python, or Go repository with Selû
 # Verify generated files and trust-boundary invariants anytime
 ./bin/selune init --target ../my-service --lang rust --libs context7-mcp --agent all --check
 ```
+
+### Multi-Cell Environment Bootstrap & Offline DBOS Planning
+
+For multi-cell work inside a Selûne fork or bootstrapped checkout, use [`skills/bootstrap/SKILL.md`](../skills/bootstrap/SKILL.md) (`bootstrap [target] ["goal"]`) and the committed `dbos plan` and `update` commands:
+
+- **One-call bootstrap (`skills/bootstrap/SKILL.md`)**: loads `tokenoptimizer`, `moonbit`, `coordinator`, and `warden` in fixed cache-preserving order, checks MoonBit 1.0 RC3 dependencies via `./bin/selune doctor --strict-tier 1 --json`, inspects the 16 GiB Dreamscape ramdisk and three SQLite database families read-only (with v0.3 cutover guard and observe-only DBOS), runs Warden Tick 0, provisions up to 10 worktree cells, and provides journaled teardown (`selune-bootstrap teardown --run "$RUN" [--apply]`).
+- **Offline DBOS planning**: run `./bin/selune dbos plan KIND SUITE REVISION RUN_ID` to print a deterministic offline workflow plan without starting workers (supports `test LIB`, `verify dbos|queue|coordinator|ramdisk`, and `dreamscape status`).
+- **Locked toolchain installs and updates**: use [`scripts/install-locked-tools.sh`](../scripts/install-locked-tools.sh) for pinned Linux tool installs (`moonbit`, `z3`, `cvc5`, `clang`) and `./bin/selune update <scan|candidate|vet|pin|hold|freshness|validate-receipt>` for receipt-bound lock updates.
 
 ---
 
@@ -75,6 +84,8 @@ Selûne separates **core platform invariants** (content-addressed symbol identit
 | `lang:typescript` | `typescript` | `.ts`, `.tsx`, `.mts`, `.cts` | `tier_b_lsp_scip` | `scip-typescript index` + `tsc --noEmit` |
 | `lang:python` | `python` | `.py`, `.pyi` | `tier_b_lsp_scip` | `scip-python index .` + `ty check` / `pytest` |
 | `lang:go` | `go` | `.go` | `tier_b_lsp_scip` | `scip-go` + `go vet` / `go test` |
+
+Note: `lang:python` is an external target-repository language adapter. Selûne's own platform implementation and runtime (`libs/`, `bin/`, `scripts/`, `skills/`, `spec/`, `games/`, `beta-app/`, `benchmark/`, `mars-site/`, `site/`) contain zero tracked Python files (ten optional offline Blender `bpy` scripts live in `tools/jenevelle-v4-blender/`).
 
 ### Required Contract Guarantees
 
@@ -110,7 +121,7 @@ Library Plugin Adapters supply **version-pinned API references** so agents call 
 | Adapter ID | Library | Pin | Source Channel(s) |
 |---|---|---|---|
 | `lib:moonbit-core` | `moonbitlang/core` | `1.0.0-rc3+59b6157b9` | `moon ide doc`, local `.mbti` |
-| `lib:moonbitlang-x` | `moonbitlang/x` | `0.5.10` (SHA-256 pinned) | `moon ide doc`, `.mooncakes/moonbitlang/x` |
+| `lib:moonbitlang-x` | `moonbitlang/x` | `0.5.10` (SHA-256 pinned) | `moon ide doc`, `vendor/moonbitlang_x` / `.mooncakes/moonbitlang/x` |
 | `lib:threejs-r170` | `three` | `0.170.0` | `https://threejs.org/llms.txt`, `node_modules/@types/three` |
 | `lib:context7-mcp` | `context7` | per-query version pin | `mcp://context7/query-docs` |
 
@@ -153,10 +164,15 @@ Because Wasm Component guests are compiled from MoonBit via `wit-bindgen moonbit
 
 ---
 
-## 6. Pure MoonBit Adapter CLI Reference (`libs/adapter`)
+## 6. Adapter CLI Reference (`./bin/selune adapter` / `libs/adapter`)
 
 ```bash
-# Build native CLI (offline hermetic)
+# Via unified CLI wrapper (builds native libs/adapter binary automatically)
+./bin/selune adapter validate plugins/language-adapters/moonbit.adapter.json
+./bin/selune adapter list plugins --json
+./bin/selune adapter resolve-ext plugins .rs --json
+
+# Or build and invoke the native CLI directly (offline hermetic)
 (cd libs/adapter && moon build --frozen --target native --release --deny-warn cmd)
 BIN="libs/adapter/_build/native/release/build/cmd/cmd.exe"
 

@@ -110,17 +110,19 @@ The canonical four-epoch trace enacts a `NewConstitution`, which delays its succ
 
 ### G4 Evidence: run every lane
 
-Each lane has a command and a pass condition. All commands run from the repository root.
+Each lane has a command and a pass condition. All commands run from the repository root. The table below records the original release-baseline evidence runs (captured on MoonBit 1.0 RC1, Lean `4.35.0`, and Quint `0.35.0`).
 
 | Lane | Command | Result |
 |---|---|---|
 | `moon prove` | `./bin/selune mars verify-proof-receipt --receipt <receipt> --policy <policy>` for `default` and `machine-int` | `ok:true`, 14 of 14 goals `proved` on each prelude. A receipt checked against the other prelude's policy is rejected. |
 | Quint 0.35.0 | `quint test models/quint/cardano_conway.qnt --main cardano_conway`, then `quint run … --invariant invAll --max-steps 24 --max-samples 2000 --seed 67` | Eight runs pass, `invAll` holds, all three witnesses are reachable, and each mutant violates its invariant. |
-| Lean 4.35.0 | `lake build ProofAudit` in `spec/` | `PROOF_AUDIT_OK: 89/89`, axioms limited to `propext`, `Classical.choice` and `Quot.sound`, 0 sorry. |
+| Lean 4.35.0 (baseline) | `lake build ProofAudit` in `spec/` | `PROOF_AUDIT_OK: 89/89`, axioms limited to `propext`, `Classical.choice` and `Quot.sound`, 0 sorry. |
 | MARS 1.0 | `./bin/selune mars check openspec/changes/selune-cardano-ledger/obligations.mars --fresh` | 61 rows, 0 diagnostics, 0 stale sources. Coverage 24 of 24. |
 | Imp replay | `sha256sum -c MANIFEST.sha256` in `examples/oracles/cardano-ledger/`, then `moon test --target <t> --frozen -p hoskinson/selune_cardano_conway` in `libs/cardano_ledger/` | 23 of 23 files match. 25 of 25 tests pass on each target. |
 
-The receipt files are in `openspec/changes/selune-cardano-ledger/receipts/`. The receipt `proofs-cardano.default.proof-receipt.json` has SHA-256 `719f53187a67d284299765ec2ec2350fa874a0b67e961bc97f8f076e98149ce9`. The receipt `proofs-cardano.machine-int.proof-receipt.json` has SHA-256 `b72d87b193a3639f393a812216088ff7ee17dc1fc02e97be19755f1543cc864d`.
+The receipt files are in `openspec/changes/selune-cardano-ledger/receipts/`. At the recorded RC1 baseline, `proofs-cardano.default.proof-receipt.json` had SHA-256 `719f53187a67d284299765ec2ec2350fa874a0b67e961bc97f8f076e98149ce9` and `proofs-cardano.machine-int.proof-receipt.json` had SHA-256 `b72d87b193a3639f393a812216088ff7ee17dc1fc02e97be19755f1543cc864d`.
+
+**Live RC3 toolchain pins:** Current [`toolchain.lock`](../toolchain.lock) pins MoonBit `v1.0.0-rc3+59b6157b9` (`moon 0.1.20261218`), `lean 4.36.0` (matching `spec/lean-toolchain`), `quint 0.35.0`, `z3 5.5.0`, `cvc5 1.5.0`, `bitwuzla 0.11.1`, and `mars1 1.1.0` (the Conway MARS ledger under `openspec/changes/selune-cardano-ledger/` now declares `mars 1.1`). On Linux, [`scripts/install-locked-tools.sh`](../scripts/install-locked-tools.sh) installs the locked `moonbit`, `z3`, `cvc5`, and `clang` binaries into a private prefix. Re-running G4 on RC3 requires regenerating receipts against those pins; the recorded RC1 receipts remain historical baseline records.
 
 ### G5 Release: bind the evidence to the rows
 

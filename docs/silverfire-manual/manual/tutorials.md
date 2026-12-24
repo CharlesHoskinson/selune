@@ -4,12 +4,14 @@ For current builds see the [Silverfire dependency guide](../../SILVERFIRE-DEPEND
 
 These four hands-on lessons walk through Silverfire on `v0.3.1` (`"Silverfire Crucible"`, release tag at commit `14a7922`, with Final RC benchmark and browser receipts executed on source `c4ebcfd`) from a clean checkout of the repository. Follow them in order from the repository root. Every step uses concrete commands and files already in the workspace. Tutorials 1 and 4 write MoonBit build output under `_build/`, and Tutorial 2 overwrites one tracked receipt under `bindings/wasm-signer/dist/` before restoring it so later checks stay clean.
 
-Before starting Tutorial 1, confirm your host has these prerequisites:
+> **Current `master` RC3 status (`28fdeb4c`, `2026-12-23`):** The step-by-step transcripts, expected `selune 0.3.1` banner (`ea963b82...`), test indices, and receipt digests below reproduce the frozen `v0.3.1` tag (`14a7922`). On current `master` (`28fdeb4c`, ahead of `v0.7.0` `2026-12-12` and `silverfire-v1.1.0` `2026-12-22`), live setup pins **MoonBit 1.0 RC3** (`moonc v1.0.0-rc3+59b6157b9 (2026-12-22)`, `moon 0.1.20261218 (6ec65ea 2026-12-18)`, `moonrun 0.1.20261218`, `moonbitlang/core 1.0.0-rc3+59b6157b9`, `moonc-prove 1.0.0-rc3+59b6157b9`, `moonbitlang/x@0.5.10`), `mars1 1.1.0` (accepting `mars 1.0` and `mars 1.1` modules; `21/21` EARS reader conformance vectors on Linux x86-64), Lean `4.36.0`, Z3 `5.5.0`, cvc5 `1.5.0`, Bitwuzla `0.11.1`, CBMC `6.11.0`, Quint `0.35.0`, and Clang `23.1.3` in [`toolchain.lock`](../../../toolchain.lock) (raw `toolchain.lock` file SHA-256 `tc:sha256:f704dcecdda327cd1f334fa980df0a827aba012725203b1f504b3523781a9a5a`; Q05 resolved lock-set digest from `libs/toolchain/cmd` `lock-digest --lock toolchain.lock`: `tc:sha256:19e98fe384ec426a88b423c8f0097bddc829177b114d3bf98d62fd933a8d4156`; some arch-specific binary pins remain `NEEDS-RUN`). On `master` RC3, `./bin/selune --version` reports the current lock digest rather than `selune 0.3.1`, and source line numbers or `-i` test indices can differ from `v0.3.1`. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
+
+Before starting Tutorial 1, confirm your host has these `v0.3.1` tag reproduction prerequisites (for live `master` RC3 checkouts, use the pinned versions in [`toolchain.lock`](../../../toolchain.lock) listed above):
 
 - A Linux POSIX environment with at least `64 KiB` of `RLIMIT_MEMLOCK` (`ulimit -l`), Clang `23.1.3` (or a C11 compiler), GNU `nm`, `sha256sum`, and `jq`.
-- The pinned MoonBit 1.0 RC1 toolchain (`moon 0.1.20261126`, `moonc v1.0.0-rc1+3c0520448`) installed under `$HOME/.moon/bin`.
+- For `v0.3.1` tag reproduction: the pinned MoonBit 1.0 RC1 toolchain (`moon 0.1.20261126`, `moonc v1.0.0-rc1+3c0520448`) installed under `$HOME/.moon/bin` (on `master` RC3 `28fdeb4c`: MoonBit 1.0 RC3 — `moonc v1.0.0-rc3+59b6157b9 (2026-12-22)`, `moon 0.1.20261218 (6ec65ea 2026-12-18)`, `moonbitlang/x@0.5.10`).
 - Node.js `>= 22` (tested on `v26.13.1`), `npm`, Playwright, and headless Chromium (tested on `159.0.8154.6`) for Tutorial 2.
-- Lean `4.35.0`, Clang `23.1.3`, Z3 `5.3.3`, and cvc5 `1.4.2` on `PATH` for live solver replay in Tutorial 3.
+- For `v0.3.1` tag reproduction: Lean `4.35.0`, Clang `23.1.3`, Z3 `5.3.3`, and cvc5 `1.4.2` on `PATH` for live solver replay in Tutorial 3 (on `master` RC3 `28fdeb4c`: Lean `4.36.0`, Clang `23.1.3`, Z3 `5.5.0`, cvc5 `1.5.0`).
 
 Open a terminal at the repository root, put MoonBit on your `PATH`, and check the CLI version and checkout commit:
 
@@ -270,7 +272,7 @@ You will see:
 OK module=SeluneEcdsa rows=97 diagnostics=0 stale_sources=0
 ```
 
-Notice `diagnostics=0` and `stale_sources=0`: every `code_pin` SHA-256 and receipt SHA-256 in the 97-row ledger matches the current working tree (see [reference.md](reference.md#31-binselune-mars-check)).
+Notice `diagnostics=0` and `stale_sources=0`: every `code_pin` SHA-256 and receipt SHA-256 in the `v0.3.1` 97-row ledger matches the `v0.3.1` working tree (see [reference.md](reference.md#31-binselune-mars-check)). On `master` RC3 (`28fdeb4c`), `./bin/selune mars` runs `mars1 1.1.0` (accepting `mars 1.0` and `mars 1.1` modules across `34` tracked `.mars` files).
 
 ### Step 3: Inspect the Lean 4 theorem and replay the formal-bridge receipt live
 
@@ -318,7 +320,9 @@ You will see five `PASS` lines:
 [selune] CT_ASM PASS: mbcrypto_rfc6979_select_candidate_ct branch/div-free (OK: CT assembly and LLVM-IR gate passed (2 compiler(s), 3 lane(s) checked) for /path/to/moonbit-agentic-platform/libs/crypto_ffi/csrc/mbcrypto.c)
 ```
 
-Notice that all four receipts bind the identical canonical source digest `sha256:bf99c7a7...`.
+Notice that all four `v0.3.1` receipts bind the identical canonical source digest `sha256:bf99c7a7...`.
+
+> **Current `master` RC3 status (`28fdeb4c`):** Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.
 
 ### Step 5: Run the Warden gate (non-strict)
 

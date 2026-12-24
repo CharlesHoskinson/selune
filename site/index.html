@@ -51,7 +51,7 @@
             <strong>Selûne</strong> lets coding agents edit one MoonBit repository in parallel. It isolates their changes, validates them, and commits through Git.
           </p>
           <p class="hero-scope">
-            Measured on a 7-package fixture with up to 1,000 sandbox cells; 100–1,000-agent fleet throughput is a sensitivity model (<a href="selunecraft.html#benchmark-provenance">see provenance table</a>).
+            Latest releases: <code>v0.7.0</code> (2026-12-12) and <code>silverfire-v1.1.0</code> (2026-12-22); <code>master</code> (<code>28fdeb4c</code>, 2026-12-23) upgrades the workspace to MoonBit 1.0 RC3 (<code>moonc v1.0.0-rc3+59b6157b9</code>, <code>moon 0.1.20261218</code>, <code>moonbitlang/x@0.5.10</code>, <code>mars1 1.1.0</code>) across <code>52</code> <code>libs/</code> directories (<code>51</code> MoonBit modules + native <code>libs/crypto_jasmin</code>) and <code>84</code> tracked <code>moon.mod</code> modules. Measured on a 7-package fixture with up to 1,000 sandbox cells; 100–1,000-agent fleet throughput is a sensitivity model (<a href="selunecraft.html#benchmark-provenance">see provenance table</a>).
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#quickstart"><span class="icon" data-icon="terminal"></span> Run the quickstart</a>
@@ -71,7 +71,7 @@
         <div class="sf-home-grid">
           <img src="assets/silverfire-icon.png" alt="Silverfire emblem: a faceted silver flame under a four-pointed star inside an octagonal frame" width="512" height="512" class="sf-home-icon">
           <div>
-            <p class="lead">Selûne v0.4.0 ships Silverfire, the first public production Jasmin <code>v2026.09.0</code> ECDSA engine for <code>secp256k1</code> and <code>P-256</code> on x86-64, paired with locked-workspace ARMv8-A kernels, Linux <code>clone3(CLONE_PIDFD|CLONE_AUTOREAP)</code> worker isolation, and a <code>251,621 B</code> zero-GC linear-memory WebAssembly signer. One formal pipeline links EARS specs and <code>637/637</code> MARS 1.0 pins to Quint, Lean 4 theorems, <code>moon prove</code>, CBMC, <code>BINSEC/Rel</code>, <code>dudect</code>, and permanent Warden gates.</p>
+            <p class="lead">Introduced in Selûne <code>v0.4.0</code> and carried through release tags <code>v0.7.0</code> (2026-12-12) and <code>silverfire-v1.1.0</code> (2026-12-22), Silverfire is a public production Jasmin <code>v2026.09.0</code> ECDSA engine for <code>secp256k1</code> and <code>P-256</code> on x86-64, paired with locked-workspace ARMv8-A kernels, Linux <code>clone3(CLONE_PIDFD|CLONE_AUTOREAP)</code> worker isolation, and a <code>251,621 B</code> zero-GC linear-memory WebAssembly signer. One formal pipeline links EARS specs and <code>637/637</code> MARS 1.0 pins to Quint, Lean 4 theorems, <code>moon prove</code>, CBMC, <code>BINSEC/Rel</code>, <code>dudect</code>, and permanent Warden gates. Native constant-time requalification of the RC3-touched crypto sources is separate work; earlier receipts do not cover it.</p>
             <ul>
               <li><strong>Single-core &amp; multicore verify:</strong> <code>16.13 µs</code> <code>secp256k1</code> verify on x86-64 (<code>libsecp256k1 v0.8.0</code>: <code>17.65 µs</code>; ARM64: <code>18.09</code> vs <code>18.60 µs</code>) and <code>29.09 µs</code> <code>P-256</code> verify (OpenSSL <code>3.6.5</code>: <code>37.98 µs</code>; ARM64: <code>33.84</code> vs <code>38.10 µs</code>). Process-isolated multicore CIP-49 reaches <code>516,649/s</code> on 24 x86-64 workers and <code>518,153/s</code> on 16 ARM64 workers.</li>
               <li><strong>Zero-GC Wasm browser &amp; phone signer:</strong> <code>0.20–0.26 ms</code> on macOS Safari, <code>0.28–0.44 ms</code> on a real iPhone 16 Pro Max, and <code>0.39–0.52 ms</code> on a real Galaxy S24 in a <code>231,718 B</code> linear-memory module (<code>90/90</code> outputs locally oracle-verified across 6 BrowserStack targets).</li>
@@ -105,7 +105,7 @@
           </article>
           <article class="panel trust-core">
             <h3>Unchecked protocol races</h3>
-            <p>Speculative batching, lease expiry, and worktree reclamation hide subtle races. Selûne proves both protocol models in Quint 0.35 + Veil 2.0 + Lean 4.35 (code refinement tracked open) and runs 1,000,000 seeded DST schedules.</p>
+            <p>Speculative batching, lease expiry, and worktree reclamation hide subtle races. Selûne checks both protocol models in Quint 0.35.0 + Veil 2.0 + Lean 4.36.0 (code refinement tracked open) and runs 1,000,000 seeded DST schedules.</p>
           </article>
           <article class="panel trust-optional">
             <h3>Optional layer lock-in</h3>
@@ -116,26 +116,27 @@
 
       <section id="requirements-maturity">
         <h2>Requirements, Maturity &amp; Incremental Adoption</h2>
-        <p class="lead">You do not have to adopt all 20 libraries at once. Adopt read-only retrieval, Linux cells, MCP, or standalone MARS 1.0 independently—with explicit platform constraints and maturity labels up front.</p>
+        <p class="lead">You do not have to adopt all 52 <code>libs/</code> directories (51 MoonBit modules plus native <code>libs/crypto_jasmin</code>; 84 tracked <code>moon.mod</code> modules at <code>28fdeb4c</code>) at once. Adopt read-only retrieval, Linux cells, MCP, the <code>bootstrap</code> skill, or standalone MARS 1.0/1.1 independently—with explicit platform constraints and maturity labels up front.</p>
 
         <div class="grid-2">
           <article class="panel trust-core">
             <h3>Platform &amp; Toolchain Constraints</h3>
             <ul>
               <li><strong>Linux-only sandbox:</strong> Hermetic execution uses Linux <code>bwrap</code>, cgroups v2, and optional btrfs CoW <code>_build</code> seeding. macOS and Windows users can run Tier 0 (<code>moon test</code>, standalone native <code>libs/mars</code>) without Linux namespaces.</li>
-              <li><strong>Pre-release compiler:</strong> Pinned to <strong>MoonBit 1.0 RC3</strong> (compiler <code>moonc v1.0.0-rc3+59b6157b9</code>, CLI <code>moon 0.1.20261218</code>)—expect release-candidate churn until 1.0 GA.</li>
-              <li><strong>Proof scope boundary:</strong> All <strong>18/18</strong> Lean 4.35.0 proofs verify <strong>protocol models</strong> (<code>commit_queue.qnt</code> and <code>cell_lifecycle.qnt</code>); code-level refinement (<code>QueueImplementation</code>) remains open.</li>
-              <li><strong>Operational footprint:</strong> SQLite index rebuild took <code>3.9 s</code> on 96 facts (7-package Ledgerflow); Lean/Veil/Quint proof checks require a separate formal toolchain install (Tier 2).</li>
+              <li><strong>Pre-release compiler:</strong> <code>master</code> (<code>28fdeb4c</code>) is pinned to <strong>MoonBit 1.0 RC3</strong> (compiler <code>moonc v1.0.0-rc3+59b6157b9</code>, CLI <code>moon 0.1.20261218</code>, <code>moonbitlang/x@0.5.10</code>)—expect release-candidate churn until 1.0 GA. Some arch-specific binary pins in <code>toolchain.lock</code> remain <code>NEEDS-RUN</code>.</li>
+              <li><strong>Proof scope boundary:</strong> The initial <strong>18/18</strong> Lean protocol-model proofs (recorded at Lean 4.35.0; toolchain now pinned to Lean 4.36.0) cover <strong>protocol models</strong> (<code>commit_queue.qnt</code> and <code>cell_lifecycle.qnt</code>); code-level refinement (<code>QueueImplementation</code>) remains open.</li>
+              <li><strong>Zero-Python platform scope:</strong> Zero Python files are tracked in the Selûne platform implementation and runtime; 10 optional offline Blender <code>bpy</code> scripts live under <code>tools/jenevelle-v4-blender/</code>, and a Python language adapter remains in <code>plugins/language-adapters/</code>.</li>
             </ul>
           </article>
 
           <article class="panel trust-core">
             <h3>Adopt One Piece at a Time</h3>
             <ul>
-              <li><strong>MARS 1.0 (<code>libs/mars/</code> &amp; <code>mars-next/</code>)</strong> <span class="badge badge-measured">Beta · Standalone</span> — Pure MoonBit 1.0 RC3 requirement-to-proof ledger (zero Python dependency) usable on any language repo without Selûne (<a href="mars.html#standalone">standalone guide</a>).</li>
+              <li><strong>MARS 1.0/1.1 (<code>mars1 1.1.0</code>, <code>libs/mars/</code> &amp; <code>mars-next/</code>)</strong> <span class="badge badge-measured">Beta · Standalone</span> — MoonBit 1.0 RC3 requirement-to-proof ledger (zero Python in MARS; <code>21/21</code> EARS reader conformance vectors on Linux x86-64) usable on any language repo without Selûne (<a href="mars.html#standalone">standalone guide</a>).</li>
+              <li><strong>Multi-Cell Bootstrap (<code>skills/bootstrap/SKILL.md</code>)</strong> <span class="badge badge-measured">Beta</span> — Loads <code>tokenoptimizer</code>, <code>moonbit</code>, <code>coordinator</code>, and <code>warden</code>, runs <code>./bin/selune doctor --strict-tier 1 --json</code>, checks the Dreamscape ramdisk and SQLite DBs read-only, runs Warden Tick 0, and provisions up to 10 cells.</li>
               <li><strong>Fact Store &amp; <code>agentic find</code></strong> <span class="badge badge-measured">Beta</span> — Read-only SQLite compiler symbol index (<code>0.95 ms</code> live retrieval on Ledgerflow) adoptable before any merge automation.</li>
               <li><strong>Worktree Cells &amp; <code>bwrap</code> Sandbox</strong> <span class="badge badge-measured">Beta · Linux</span> — Isolated candidate execution, private object directories, and automated GC.</li>
-              <li><strong>Stateless MCP 2026-07-28 Gateway</strong> <span class="badge badge-measured">Beta</span> — Horizontal HTTP/stdio tool gateway for external agent fleets.</li>
+              <li><strong>Stateless MCP 2026-07-28 Gateway</strong> <span class="badge badge-measured">Beta</span> — Horizontal HTTP/stdio tool gateway (21 tools incl. <code>agentic_wiki_sim_show</code>) for external agent fleets.</li>
               <li><strong>Speculative Commit Queue &amp; Fleet Orchestration</strong> <span class="badge badge-experimental">Experimental</span> — Protocol-model-proved and DST-tested; code refinement open.</li>
             </ul>
           </article>
@@ -157,19 +158,19 @@
             <tbody>
               <tr>
                 <td><strong>MoonBit 1.0 RC3</strong></td>
-                <td>Programming language, compiler (<code>moonc v1.0.0-rc1</code>), CLI (<code>moon 0.1.20261218</code>), <code>moon ide</code>, and native SMT prover (<code>moon prove</code>).</td>
+                <td>Programming language, compiler (<code>moonc v1.0.0-rc3+59b6157b9</code>), CLI (<code>moon 0.1.20261218</code>), <code>moonbitlang/x@0.5.10</code>, <code>moon ide</code>, and native SMT prover (<code>moon prove</code>).</td>
                 <td>Yes (upstream)</td>
                 <td><code>toolchain.lock</code></td>
               </tr>
               <tr>
                 <td><strong>Selûne</strong></td>
-                <td>Agent engineering platform wrapping MoonBit and Git with facts, semantic replay, Linux worktree cells, validation, and stateless MCP.</td>
+                <td>Agent engineering platform wrapping MoonBit and Git with <code>52</code> <code>libs/</code> directories (<code>84</code> tracked <code>moon.mod</code> modules at <code>28fdeb4c</code>), semantic replay, Linux worktree cells, validation, <code>bootstrap</code> skill, and stateless MCP.</td>
                 <td>Modular (adopt by layer)</td>
                 <td><a href="tools.html">Tools &amp; API</a> · <a href="architecture.html">Architecture</a></td>
               </tr>
               <tr>
-                <td><strong>MARS 1.0</strong></td>
-                <td>Language-agnostic formal obligation ledger linking requirements to Quint/Veil/Lean proofs and run receipts.</td>
+                <td><strong>MARS 1.0/1.1</strong></td>
+                <td>Language-agnostic formal obligation ledger (<code>mars1 1.1.0</code> across <code>34</code> tracked <code>.mars</code> files) linking requirements to Quint/Veil/Lean proofs and run receipts.</td>
                 <td>Yes (native MoonBit binary + optional Lean)</td>
                 <td><a href="mars.html">MARS 1.0 Guide</a> · <a href="mars-3d/index.html">3D Proof Orrery</a></td>
               </tr>
@@ -187,7 +188,7 @@
               </tr>
               <tr>
                 <td><strong><code>llm-wiki/</code> &amp; SIM</strong></td>
-                <td>Compiled LLM knowledge base (29 pages across 12 sources, 7 entities, 7 concepts, 3 syntheses) + 4 SIM root-cause entries, <code>llm-wiki/tools/{lint,sim}.py</code>, <code>libs/knowledge/wiki.mbt</code>, <code>./bin/selune wiki</code>, and 3 read-only MCP tools (<code>agentic_wiki_index</code>, <code>agentic_wiki_lint</code>, <code>agentic_wiki_query</code>)—strictly fail-open and off the commit path.</td>
+                <td>Compiled LLM knowledge base (55 pages across 26 sources, 14 entities, 11 concepts, 4 syntheses) + 28 SIM root-cause entries, pure-MoonBit <code>llm-wiki/tools/wiki-tool</code> (<code>./bin/selune wiki</code>), 4 read-only MCP tools (<code>agentic_wiki_index</code>, <code>agentic_wiki_lint</code>, <code>agentic_wiki_query</code>, <code>agentic_wiki_sim_show</code>), and refreshed <code>graphify-out/</code> (<code>38,343</code> nodes, <code>71,790</code> edges at <code>d742cbd9</code>)—strictly fail-open and off the commit path.</td>
                 <td>Yes (optional overlay)</td>
                 <td><a href="architecture.html#knowledge-sim">Knowledge &amp; SIM</a> · <a href="tools.html#spec-wiki-llm">Tools</a></td>
               </tr>
@@ -204,7 +205,7 @@
 
       <section id="seven-stars">
         <h2>The Circle of Seven Silver Stars</h2>
-        <p class="lead">Twenty self-contained MoonBit 1.0 RC3 modules organized into seven calibrated subsystems, each enforcing explicit schema and trust boundaries.</p>
+        <p class="lead">Twenty foundational MoonBit 1.0 RC3 platform modules (within <code>52</code> <code>libs/</code> directories — <code>51</code> MoonBit modules plus native <code>libs/crypto_jasmin</code> — and <code>84</code> tracked <code>moon.mod</code> modules at <code>28fdeb4c</code>) organized into seven calibrated subsystems, each enforcing explicit schema and trust boundaries.</p>
 
         <div class="grid-2">
           <article class="plate">
@@ -244,15 +245,15 @@
 
         <div class="evidence-row">
           <div class="evidence-item">
-            <strong>20 MoonBit Modules</strong>
-            <span>Syntax, identity, facts, replay, Linux cells, queue, runtime, policy, context, and MCP.</span>
+            <strong>52 libs/ · 84 MoonBit Modules</strong>
+            <span>51 MoonBit <code>libs/</code> + native <code>libs/crypto_jasmin</code> at <code>28fdeb4c</code> (20 foundational core modules plus Silverfire, Dreamscape, Jenevelle, Warden, Coordinator, and DBOS).</span>
           </div>
           <div class="evidence-item">
-            <strong>18 / 18 Lean 4.35 Model Proofs</strong>
-            <span>Protocol models (7/7 queue + 11/11 cells; 0 <code>sorry</code>); code refinement open (<code>QueueImplementation</code>).</span>
+            <strong>18 / 18 Lean Baseline Model Proofs</strong>
+            <span>Protocol models (7/7 queue + 11/11 cells recorded on Lean 4.35.0; toolchain pinned to Lean 4.36.0; 0 <code>sorry</code>); code refinement open (<code>QueueImplementation</code>).</span>
           </div>
           <div class="evidence-item">
-            <strong>10 / 10 Live <code>moon prove</code> &amp; 15 / 15 Cell Gates</strong>
+            <strong>10 / 10 Baseline <code>moon prove</code> &amp; 15 / 15 Cell Gates</strong>
             <span>4/4 queue + 6/6 Ledgerflow kernel goals (0 timeouts) and 1,000,000 seeded DST schedules.</span>
           </div>
         </div>
@@ -289,7 +290,7 @@
               </tr>
               <tr>
                 <td><strong>M4</strong></td>
-                <td><strong>18/18</strong> Lean 4.35.0 standard-axiom proofs (<strong>protocol models</strong>: <code>7/7</code> commit queue incl. <code>inv_all</code> + <code>11/11</code> cell lifecycle; 0 <code>sorry</code>, 0 SMT trust; code refinement open in <code>QueueImplementation</code>), <strong>11,437,544</strong> bounded finite-instance exhaustive Veil 2.0 states (0 violations, Level 1 evidence), <strong>34/34</strong> ITF traces (335/335 states), and 1,000,000 DST schedules.</td>
+                <td><strong>18/18</strong> initial Lean standard-axiom proofs (recorded on Lean 4.35.0; toolchain now pinned to Lean 4.36.0; <strong>protocol models</strong>: <code>7/7</code> commit queue incl. <code>inv_all</code> + <code>11/11</code> cell lifecycle; 0 <code>sorry</code>, 0 SMT trust; code refinement open in <code>QueueImplementation</code>), <strong>11,437,544</strong> bounded finite-instance exhaustive Veil 2.0 states (0 violations, Level 1 evidence), <strong>34/34</strong> ITF traces (335/335 states), and 1,000,000 DST schedules.</td>
                 <td><span class="badge ev-proved">Machine-Checked (Models)</span></td>
               </tr>
               <tr>
@@ -328,13 +329,13 @@
           <pre><code class="language-bash">export PATH="$HOME/.moon/bin:$PATH" LC_ALL=C TZ=UTC
 
 # 1. Verify pinned toolchain &amp; 3-run byte-identical M0 reproducibility
-python3 libs/toolchain/runner/moon_runner.py --cwd libs/toolchain m0-repro --runs 3
+(cd libs/toolchain &amp;&amp; moon run --target native cmd -- m0-repro --cwd . --runs 3)
 
 # 2. Index beta-app/ledgerflow into the SQLite sharded fact store &amp; query symbols
-python3 libs/facts/tools/index_workspace.py --repo beta-app/ledgerflow --store /tmp/selune-store
-./libs/cli/bin/agentic --repo beta-app/ledgerflow find --name verify
+./bin/selune facts index-workspace --repo beta-app/ledgerflow --store /tmp/selune-store
+./bin/selune agentic --repo beta-app/ledgerflow find --name verify
 
-# 3. Check a standalone MARS 1.0 obligation module (pure MoonBit libs/mars compiler)
+# 3. Check a standalone MARS 1.0/1.1 obligation module (pure MoonBit mars1 1.1.0)
 ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
         </div>
@@ -342,7 +343,7 @@ python3 libs/facts/tools/index_workspace.py --repo beta-app/ledgerflow --store /
         <div class="grid-2" style="margin-top: 1.5rem;">
           <a class="panel" href="tools.html">
             <h3>Tools &amp; API Reference</h3>
-            <p>Browse all 20 libraries, 17 CLI commands, 20 stateless MCP tools (including <code>agentic_wiki_*</code>), 4 plugins, and 9 formal, MARS 1.0 &amp; governance tools.</p>
+            <p>Browse the 20 foundational libraries (within 52 <code>libs/</code> / 84 tracked modules), 17 CLI commands, stateless MCP tools (20 cataloged; 21 in <code>libs/mcp</code>), 4 plugins, and 9 formal, MARS 1.0/1.1 &amp; governance tools.</p>
           </a>
           <a class="panel" href="architecture.html">
             <h3>System Architecture</h3>

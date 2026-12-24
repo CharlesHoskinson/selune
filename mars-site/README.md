@@ -1,6 +1,6 @@
 # MARS site
 
-This folder holds a static, single-page site for MARS. The compiler that produces its graphs is `mars1 1.1.0` and accepts MARS 1.0 and 1.1 modules. Its centerpiece is the Celestial Proof Orrery: a Three.js view of two real MARS modules, `token_escrow` and `selune_commit_queue`. The three rings are the three assurance levels. Each body is a row of the resolved obligation graph, and its color shows the audited state of that row.
+This folder holds a static, single-page site for MARS. The committed compiler on `master` (`28fdeb4c`, MoonBit 1.0 RC3 `v1.0.0-rc3+59b6157b9`) that produces its graphs is `mars1 1.1.0` (`./bin/selune mars --help` prints `mars1 — Native MoonBit MARS 1.0/1.1 CLI`; `--version` prints `mars1 1.1.0`) and accepts both `mars 1.0` and `mars 1.1` modules. Its centerpiece is the Celestial Proof Orrery: a Three.js view of two real MARS modules, `token_escrow` and `selune_commit_queue`. The three rings are the three assurance levels. Each body is a row of the resolved obligation graph, and its color shows the audited state of that row.
 
 Choose **Trace a source** to read its exact sentence and digest. Select a covering row to inspect its proof and follow its graph relationships. **Inspect release gaps** lists the rows that still need work. For example, SEL-005 has a covering row, but that row, QueueImplementation, still needs a proof that the MoonBit code preserves the model's invariants.
 
@@ -29,7 +29,7 @@ The Pages workflow publishes the repository's `site/` folder, and the `rsync` li
 
 ## Verify
 
-`./bin/selune verify-mars-site` serves the folder on an ephemeral port, and its MoonBit verifier drives Chromium with WebGL through Playwright. The run fails on a console or page error, on a response of 400 or higher, on any request to another host, on horizontal overflow of more than one pixel at 1280, 768 or 375 px, on a blank canvas, or on a control or walkthrough step that does not respond. Run it from the repository root with MoonBit, Node.js, Playwright and Chromium installed.
+`./bin/selune verify-mars-site` serves the folder on an ephemeral port, and its MoonBit verifier drives Chromium with WebGL through Playwright. The run fails on a console or page error, on a response of 400 or higher, on any request to another host, on horizontal overflow of more than one pixel at 1280, 768 or 375 px, on a blank canvas, or on a control or walkthrough step that does not respond. Run it from the repository root with MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`), Node.js, Playwright and Chromium installed.
 
 ```bash
 ./bin/selune verify-mars-site

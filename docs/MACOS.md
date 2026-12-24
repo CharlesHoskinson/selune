@@ -1,7 +1,8 @@
 # Selûne on macOS
 
-Selûne's Tier 0 workflows run natively on macOS. The Linux-only parts do not:
+Selûne's Tier 0 workflows run natively on macOS on MoonBit 1.0 RC3 (`moonc v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`). The Linux-only parts do not:
 
+- `scripts/install-locked-tools.sh`, which targets Linux (`linux-x86_64` and `linux-aarch64`) only
 - The `bwrap` cell sandboxes, which need Linux namespaces
 - The `systemd-run --user --scope` caps, which need cgroup v2. The cells library (`libs/cells`) runs every validation through them, so on macOS cells cannot land candidates.
 
@@ -43,7 +44,9 @@ default, Lean is killed for lack of memory while building `Auto.EmbedLam.LamPrep
 
 ```sh
 scripts/selune-macos.sh run ./bin/selune test libs/cells
-scripts/selune-macos.sh run ./bin/selune mars check examples/hello-selune/obligations.mars --fresh
+scripts/selune-macos.sh run ./bin/selune mars check examples/hello-selune/obligations.mars --fresh  # mars1 1.1.0
+scripts/selune-macos.sh run ./bin/selune dbos plan test cells HEAD run-001   # offline plan only
+scripts/selune-macos.sh run ./bin/selune update scan                         # read-only lag check
 scripts/selune-macos.sh shell             # interactive shell in the container's copy
 scripts/selune-macos.sh down              # stop the VM; the image is kept
 ```
@@ -72,7 +75,7 @@ and `SELUNE_MACOS_CPUS` to resize the VM.
 
 | Piece | What it does |
 |---|---|
-| `Containerfile`, target `tier2` | The shared toolchain image: MoonBit, `bwrap`, Node, Quint, Z3, cvc5, Lean and Veil at the `toolchain.lock` pins |
+| `Containerfile`, target `tier2` | The shared Linux toolchain image built from [`toolchain.lock`](../toolchain.lock) (`toolchain.lock` file SHA-256 `tc:sha256:f704dcecdda327cd1f334fa980df0a827aba012725203b1f504b3523781a9a5a`): MoonBit 1.0 RC3 (`moonc v1.0.0-rc3+59b6157b9`, `moon 0.1.20261218`, `moonbitlang/x@0.5.10`), `bwrap 0.13.1`, Node `26.13.1`, Quint `0.35.0`, Z3 `5.5.0`, cvc5 `1.5.0`, Lean `4.36.0`, and Veil `2.0`. Where Linux AArch64 binary pins in `toolchain.lock` remain `NEEDS-RUN`, `scripts/install-locked-tools.sh` checks archive SHA-256 hashes only. |
 | `scripts/macos/Containerfile` | Adds systemd and a lingering user session for `selune` on top of `tier2` |
 | `scripts/macos/container-init.sh` | PID 1. It removes the runtime's `/proc` masks, then starts systemd. With the masks in place, the kernel refuses the fresh procfs mount that `bwrap --proc` makes. |
 | `scripts/macos/as-selune.sh` | Runs a command as `selune` inside the user session, so `systemd-run --user` works |

@@ -1,10 +1,10 @@
 {
   "schema_version": "selune-skill-manifest.v1",
-  "generated_on": "2026-12-05",
+  "generated_on": "2026-12-23",
   "repository_root": ".",
   "summary": {
-    "tracked_skills": 12,
-    "core_skills": 9,
+    "tracked_skills": 13,
+    "core_skills": 10,
     "plugin_skills": 3,
     "vendored_skills": 5,
     "excluded_lake_dependency_skills": 4,
@@ -41,6 +41,12 @@
         "./bin/selune halmos-lint --strict skills/bootstrap/SKILL.md skills/bootstrap/references/*.md"
       ],
       "plugin_registered_in": [
+        "README.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "GEMINI.md",
+        "llms.txt",
+        "skills/README.md",
         "skills/MANIFEST.json"
       ],
       "audit": {
@@ -94,10 +100,10 @@
         "py_files": 0,
         "broken_links": [],
         "orphan_references": [],
-        "halmos_status": "PASS",
-        "halmos_errors": 0,
+        "halmos_status": "FAIL",
+        "halmos_errors": 3,
         "halmos_warnings": 0,
-        "notes": "Spec-driven multi-cell coordinator workflow with typed gameplan schema, Kahn DAG and POSIX ownership verification, Tick-0 Warden receipt gating, Q1 backfill scheduling, and WD-COORD-001..008 checks. Strict Halmos PASS."
+        "notes": "Spec-driven multi-cell coordinator workflow with typed gameplan schema, Kahn DAG and POSIX ownership verification, Tick-0 Warden receipt gating, Q1 backfill scheduling, and WD-COORD-001..008 checks. At 28fdeb4c (2026-12-23), strict Halmos lint reports 3 HLM-001 errors on lines 47 and 61."
       }
     },
     {
@@ -327,8 +333,20 @@
       ],
       "references": [],
       "deterministic_checks": [
-        "./bin/selune mars check FILE --fresh"
-      ]
+        "./bin/selune mars check FILE --fresh",
+        "./bin/selune mars status FILE --audit --json",
+        "./bin/selune mars emit-lean FILE",
+        "./bin/selune halmos-lint --strict skills/mars-drafting/SKILL.md"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "MARS 1.0/1.1 requirement-row drafting and differential evidence workflow aligned with committed mars1 1.1.0. Strict Halmos PASS (0 errors, 0 warnings, 48 sentences, 546 words at 28fdeb4c)."
+      }
     },
     {
       "id": "spec",
@@ -370,7 +388,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Four-layer specification chain (EARS DrWatt, OpenSpec, MARS 1.0, Quint/Lean/Veil). SKILL.md passes strict Halmos lint."
+        "notes": "Four-layer specification chain (EARS DrWatt, OpenSpec, MARS 1.0/1.1 via mars1 1.1.0, Quint/Lean/Veil). SKILL.md passes strict Halmos lint."
       }
     },
     {
@@ -410,7 +428,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Persistent read-only Warden process watcher and release gate skill. SKILL.md and both reference sheets pass strict Halmos lint."
+        "notes": "Persistent read-only Warden process watcher and release gate skill. SKILL.md and session-start-brief.md pass strict Halmos lint (at 28fdeb4c, check-catalog.md reports 3 HLM-001 errors on lines 79-81)."
       }
     },
     {
@@ -420,14 +438,16 @@
       "status": "active",
       "path": ".agents/skills/selune/SKILL.md",
       "dir": ".agents/skills/selune",
-      "summary": "Canonical universal agentskills.io workflow skill for operating inside Selune or bootstrapped repositories across host CLIs. Covers ./bin/selune, the 21 stateless MCP 2026-07-28 tools, pure-MoonBit MARS 1.0, Warden/hygiene, mbti-refresh, llm-wiki + SIM, and Language/Library Adapters.",
-      "lines": 116,
-      "bytes": 8431,
-      "sha256": "8320f1ad4545157e6e588d9165cc259d7b29f536604b9bd4b568647eee3cab1a",
+      "summary": "Canonical universal agentskills.io workflow skill for operating inside Selune (MoonBit 1.0 RC3) or bootstrapped repositories across host CLIs. Covers ./bin/selune, skills/bootstrap, ./bin/selune update, ./bin/selune coordinator, the 21 stateless MCP 2026-07-28 tools, native MoonBit mars1 1.1.0 (mars 1.0 and mars 1.1), Warden/hygiene, mbti-refresh, llm-wiki + SIM, scoped zero-Python platform boundaries, and Language/Library Adapters.",
+      "lines": 131,
+      "bytes": 11016,
+      "sha256": "5709be028a2dda349c700a1300cb45e67bf88b5b3f4faca32f61537ff8611ec4",
       "references": [],
       "supporting_file_count": 0,
       "deterministic_checks": [
-        "./bin/selune doctor",
+        "./bin/selune doctor --strict-tier 1 --json",
+        "./bin/selune update freshness",
+        "./bin/selune coordinator lint --json <gameplan.json>",
         "./bin/selune test",
         "./bin/selune mars check spec/SELUNE.mars --fresh",
         "./bin/selune adapter validate-dir plugins/language-adapters",
@@ -448,7 +468,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Canonical platform skill; strict Halmos PASS."
+        "notes": "Canonical platform skill synchronized for MoonBit 1.0 RC3, mars1 1.1.0 (mars 1.0 and mars 1.1), skills/bootstrap, update, coordinator, and scoped zero-Python platform boundary; strict Halmos PASS."
       }
     },
     {
@@ -458,14 +478,15 @@
       "status": "active",
       "path": ".agents/plugins/selune/skills/selune/SKILL.md",
       "dir": ".agents/plugins/selune/skills/selune",
-      "summary": "Host-specific native plugin mirror of .agents/skills/selune/SKILL.md covering ./bin/selune, the 21 stateless MCP tools, MARS 1.0, moon ide, llm-wiki + SIM, adapters, Warden/hygiene, and held_out_tests immutability.",
-      "lines": 57,
-      "bytes": 3722,
-      "sha256": "de1f75af9c89b6a1ab8c15f35d6812d84e80c443c14f487b8bd1631dbe946849",
+      "summary": "Host-specific Antigravity native plugin mirror of .agents/skills/selune/SKILL.md covering MoonBit 1.0 RC3, ./bin/selune, skills/bootstrap, ./bin/selune update, ./bin/selune coordinator, the 21 stateless MCP tools, mars1 1.1.0 (mars 1.0 and mars 1.1), moon ide, llm-wiki + SIM, adapters, Warden/hygiene, and held-out test immutability.",
+      "lines": 69,
+      "bytes": 5413,
+      "sha256": "63215d48a599d34737bf1486548c0f64e51d3b5f72f0a9ad6708113711f14801",
       "references": [],
       "supporting_file_count": 0,
       "deterministic_checks": [
-        "./bin/selune doctor --json",
+        "./bin/selune doctor --strict-tier 1 --json",
+        "./bin/selune mars --version",
         "./bin/selune mars self-test",
         "./bin/selune warden gate",
         "./bin/selune hygiene"
@@ -481,7 +502,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Synchronized with .agents/skills/selune/SKILL.md; covers all 21 MCP tools, llm-wiki, adapters, cells, and dreamscape; strict Halmos PASS."
+        "notes": "Synchronized with .agents/skills/selune/SKILL.md for MoonBit 1.0 RC3, mars1 1.1.0, skills/bootstrap, update, coordinator, all 21 MCP tools, llm-wiki, adapters, cells, and dreamscape; relative links fixed; strict Halmos PASS."
       }
     },
     {
@@ -491,10 +512,10 @@
       "status": "active",
       "path": "plugins/moonbit-agentic-skill/SKILL.md",
       "dir": "plugins/moonbit-agentic-skill",
-      "summary": "Standalone agentic CLI and stateless MCP workflow skill (./bin/selune agentic context build, find/impact, propose, validate, status, commit/revert) paired with moon ide, llm-wiki upkeep, and all 21 MCP tools.",
-      "lines": 135,
-      "bytes": 8957,
-      "sha256": "251a6cd2e7ff6a424836611d71ac24a7365284d947b9d2d10bb77af1db27c056",
+      "summary": "Standalone MoonBit 1.0 RC3 agentic CLI and stateless MCP workflow skill (./bin/selune agentic context build, find/impact, propose, validate, status, commit/revert) paired with moon ide, skills/bootstrap, mars1 1.1.0 (mars 1.0 and mars 1.1), ./bin/selune coordinator, ./bin/selune update, llm-wiki upkeep, and all 21 MCP tools.",
+      "lines": 143,
+      "bytes": 11128,
+      "sha256": "a5b0c68527079e01ef4cf1d5c5b0620fe3a4ca6a1a9cd64a143b5781a9b554c8",
       "references": [],
       "supporting_file_count": 0,
       "deterministic_checks": [
@@ -512,7 +533,7 @@
         "halmos_status": "PASS",
         "halmos_errors": 0,
         "halmos_warnings": 0,
-        "notes": "Updated to ./bin/selune agentic commands, all 21 MCP tools (including agentic_wiki_sim_show), and cross-links to .agents/skills/selune and skills/moonbit; strict Halmos PASS."
+        "notes": "Updated for MoonBit 1.0 RC3, ./bin/selune agentic commands, all 21 MCP tools (including agentic_wiki_sim_show), mars1 1.1.0, skills/bootstrap, update, coordinator, and canonical cross-links; strict Halmos PASS."
       }
     }
   ],
@@ -602,7 +623,7 @@
       "status": "resolved",
       "title": "Native plugin selune skill synchronized with canonical universal skill",
       "evidence": [
-        ".agents/plugins/selune/skills/selune/SKILL.md updated to mirror all 21 MCP tools, llm-wiki, adapters, cells, and dreamscape; strict Halmos PASS"
+        ".agents/plugins/selune/skills/selune/SKILL.md synchronized with .agents/skills/selune/SKILL.md for MoonBit 1.0 RC3, mars1 1.1.0, skills/bootstrap, update, coordinator, all 21 MCP tools, llm-wiki, adapters, cells, and dreamscape; relative links fixed; strict Halmos PASS"
       ]
     },
     {
@@ -611,17 +632,17 @@
       "status": "resolved",
       "title": "plugins/moonbit-agentic-skill/SKILL.md aligned to ./bin/selune agentic and 21 MCP tools",
       "evidence": [
-        "Replaced bare agentic commands with ./bin/selune agentic, added agentic_wiki_sim_show, cross-linked canonical skills; strict Halmos PASS"
+        "Aligned all commands to ./bin/selune agentic, covered all 21 MCP tools plus RC3 bootstrap/mars1 1.1.0/coordinator/update companions, cross-linked canonical skills; strict Halmos PASS"
       ]
     },
     {
       "id": "SK-AUD-004",
       "severity": "LOW",
       "status": "partially_resolved",
-      "title": "All first-party SKILL.md entry files pass Halmos without errors",
+      "title": "First-party SKILL.md entry files audited under strict Halmos lint at 28fdeb4c",
       "evidence": [
-        "Strict Halmos PASS on skills/coordinator/SKILL.md, skills/moonbit/SKILL.md (8/8), skills/selunecraftqa/SKILL.md, skills/halmos/SKILL.md, skills/spec/SKILL.md, skills/warden/SKILL.md, .agents/skills/selune/SKILL.md, .agents/plugins/selune/skills/selune/SKILL.md, plugins/moonbit-agentic-skill/SKILL.md",
-        "Remaining debt: skills/spec/references/*.md (HLM-001) and upstream vendored skills/humanizer/SKILL.md"
+        "Strict Halmos PASS (0 errors, 0 warnings) on skills/README.md, skills/bootstrap/SKILL.md (5/5), skills/halmos/SKILL.md, skills/mars-drafting/SKILL.md, skills/moonbit/SKILL.md (8/8), skills/selunecraftqa/SKILL.md, skills/spec/SKILL.md, skills/warden/SKILL.md, .agents/skills/selune/SKILL.md, .agents/plugins/selune/skills/selune/SKILL.md, and plugins/moonbit-agentic-skill/SKILL.md",
+        "Remaining debt at 28fdeb4c: skills/coordinator/SKILL.md (3 HLM-001 errors on lines 47 and 61), skills/warden/references/check-catalog.md (3 HLM-001 errors on lines 79-81), skills/crypto-assurance/SKILL.md (0 errors, 8 long-sentence warnings), skills/spec/references/*.md (HLM-001), and upstream vendored skills/humanizer/SKILL.md (9 errors, 10 warnings)"
       ]
     },
     {
@@ -637,9 +658,9 @@
       "id": "SK-AUD-006",
       "severity": "INFO",
       "status": "clean",
-      "title": "Zero-Python, link integrity, and reference coverage clean across all 11 tracked skills",
+      "title": "Zero-Python, link integrity, and reference coverage clean across all 13 first-party tracked skills",
       "evidence": [
-        "0 .py files, 0 broken relative Markdown links, and 0 orphan reference files across all 11 tracked skills"
+        "0 tracked .py files, 0 broken relative Markdown links, and 0 orphan reference files across all 13 first-party tracked skills (10 core + 3 platform/plugin) at 28fdeb4c (2026-12-23)"
       ]
     }
   ]

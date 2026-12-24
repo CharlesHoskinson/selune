@@ -1,5 +1,7 @@
 # SelûneCraft v2 Feature Gap Analysis and Selûne Framework Coverage Matrix
 
+> **Status note (2026-12-23, `28fdeb4c`):** This historical v1-to-v2 planning document is preserved verbatim below. SelûneCraft now ships the v3 pure-MoonBit web architecture on MoonBit 1.0 RC3 (`v1.0.0-rc3+59b6157b9`); see [`../../docs/SELUNECRAFT-V3-RELEASE-NOTES.md`](../../docs/SELUNECRAFT-V3-RELEASE-NOTES.md) and [`README.md`](README.md) for current architecture and RC3 browser receipts.
+
 This file compares SelûneCraft v1 with Minecraft (Java Edition) and maps each gap to a v2 requirement in [`../../specifications/selunecraft-v2.md`](../../specifications/selunecraft-v2.md) (`SC2-001` to `SC2-016`). Section 10 maps every Selûne framework library to the v2 step that exercises it.
 
 ## Introduction

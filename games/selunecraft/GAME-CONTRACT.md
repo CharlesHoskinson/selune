@@ -1,4 +1,4 @@
-# SelûneCraft — MoonBit 1.0 RC1 3D Browser Voxel Sandbox (Minecraft Clone) Contract
+# SelûneCraft — MoonBit 1.0 RC3 3D Browser Voxel Sandbox (Minecraft Clone) Contract
 
 All 4 workers build inside `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/` (`moon.mod` = `"hoskinson/selunecraft"`, zero external deps — pure `moonbitlang/core`!).
 
@@ -78,7 +78,7 @@ Imports `hoskinson/selunecraft/src/world`.
   - `pub fn place_target(world : @world.World, player : Player) -> Int` (returns placed block ID or `0`; prevents placing inside player's own AABB!)
 
 ## Package 3 JS Export Contract (`hoskinson/selunecraft/src/web` -> `web/selunecraft_mbt.mjs`)
-Imports `world`, `mesher`, `physics`. Uses MoonBit 1.0 RC1 `moon.pkg` JS exports (`link: { "js": { "exports": [...], "format": "esm" } }` — verify exact syntax with installed `moon` CLI!).
+Imports `world`, `mesher`, `physics`. Uses MoonBit 1.0 RC3 `moon.pkg` JS exports (`link: { "js": { "exports": [...], "format": "esm" } }` — verify exact syntax with installed `moon` CLI!).
 Exports to `web/main.js` (primitive + JSON / Float32-friendly flat outputs):
 - `mc_init(seed : Int) -> String` (generates world, spawns player, returns initial HUD JSON)
 - `mc_step(dt : Double, fwd : Double, strafe : Double, vert : Double, yaw : Double, pitch : Double, jump : Bool, toggle_fly : Bool, time_speed : Double) -> String`
