@@ -510,7 +510,7 @@ requirement Ecdsa021DualPreludeProofReceipts:
   x-evidence.control "Independent mars1 derive-proof-policy + verify-proof-receipt rejects missing/extra split-leaf VCs and default-as-machine-int prelude swap"
   x-release.requirement "ECDSA-021"
   trace "specs/ecdsa/spec.md#requirement-ecdsa-021-dual-prelude-moon-prove-arithmetic-kernels-default--machine-int"
-  intent "All ECDSA pure arithmetic mirror kernels in proofs/crypto (47/47 goals) and shipped libs/crypto_proof_kernels (15/15 goals) carry independently derived ProofGatePolicy receipts checked under both default and --machine-int preludes."
+  intent "All ECDSA pure arithmetic mirror kernels in proofs/crypto (48/48 goals) and shipped libs/crypto_proof_kernels (15/15 goals) carry independently derived ProofGatePolicy receipts checked under both default and --machine-int preludes."
   covers "e87bd170-5203-4e4f-aa5c-1b5de568a966" digest "sha256-ears-utf8-v1:8f349663a8def7f4121866504fc2f0d5560d321bad0668f03f153d20d6943a9d"
 end
 
@@ -1457,25 +1457,25 @@ evidence EvMoonProveDualPrelude:
   kind x-ecdsa.moon-prove
   label derived
   tool moon-prove
-  trace "receipts/proofs-crypto.machine-int.proof-receipt.json"
-  x-receipt.machine-int-receipt "receipts/proofs-crypto.machine-int.proof-receipt.json"
-  x-receipt.machine-int-receipt-sha256 "83d1bb0772cb18ecd2193923cb909b964b9b1d7251e89039197596617f7b984b"
-  x-receipt.machine-int-policy "receipts/proofs-crypto.machine-int.policy.json"
-  x-receipt.machine-int-policy-sha256 "6f70cfd73cdd0032acfb13f205b5c4de68900c8e28b93462c8b1ea2a1ea19cc5"
-  x-receipt.default-policy "receipts/proofs-crypto.default.policy.json"
-  x-receipt.default-policy-sha256 "d9beea02d11ed1d9775addc39cb10a1508aa0c8affbe199277ee24875f6e81da"
-  x-receipt.default-receipt "receipts/proofs-crypto.default.proof-receipt.json"
-  x-receipt.default-receipt-sha256 "ccf4bceac01fbf56a0516f4c5cb8bb8347c6df37928741291c3509c21f35427d"
-  x-receipt.kernels-machine-int-receipt "receipts/crypto-proof-kernels.machine-int.proof-receipt.json"
-  x-receipt.kernels-machine-int-receipt-sha256 "2265482910df48616cd7ba4d33da96063b02e8c74bf6eaeb81a03b73901d44cf"
-  x-receipt.kernels-machine-int-policy "receipts/crypto-proof-kernels.machine-int.policy.json"
-  x-receipt.kernels-machine-int-policy-sha256 "e682921eb25b2fb1a2d6388ae49359b19c0a1b7aeef90e2519adbf07ee4a2232"
-  x-receipt.kernels-default-policy "receipts/crypto-proof-kernels.default.policy.json"
-  x-receipt.kernels-default-policy-sha256 "ebc76447db200871b18f8a49d36e108dee167be3905ff1c0c77ea67f9e03342d"
-  x-receipt.kernels-default-receipt "receipts/crypto-proof-kernels.default.proof-receipt.json"
-  x-receipt.kernels-default-receipt-sha256 "ce6e23a19af898d5377434ffd69ca498d2548c046b91aea27c6720af562f0367"
+  trace "receipts/rc3/proofs-crypto.machine-int.proof-receipt.json"
+  x-receipt.machine-int-receipt "receipts/rc3/proofs-crypto.machine-int.proof-receipt.json"
+  x-receipt.machine-int-receipt-sha256 "61f876c0d468ffee939fd3b3d991327a1859180d68f2522be3efe88a10d1380b"
+  x-receipt.machine-int-policy "receipts/rc3/proofs-crypto.machine-int.policy.json"
+  x-receipt.machine-int-policy-sha256 "7b513a2777e873eaa7c92a38d657ff684d595f3a03c5d65ae43583cd0ab8fa28"
+  x-receipt.default-policy "receipts/rc3/proofs-crypto.default.policy.json"
+  x-receipt.default-policy-sha256 "13b8e835142a43813ff55a1ea1c5fc7ca9677069af6acb13c2ca5dcd736c6c54"
+  x-receipt.default-receipt "receipts/rc3/proofs-crypto.default.proof-receipt.json"
+  x-receipt.default-receipt-sha256 "3b739c7653dd9a4b3149e2ba23b7611eba718a617a90defd231d7ac0a5dd6712"
+  x-receipt.kernels-machine-int-receipt "receipts/rc3/crypto-proof-kernels.machine-int.proof-receipt.json"
+  x-receipt.kernels-machine-int-receipt-sha256 "40f24cc6c66a37600c7be95e0dda013155c7b89f555525ba869b54b94a217bdf"
+  x-receipt.kernels-machine-int-policy "receipts/rc3/crypto-proof-kernels.machine-int.policy.json"
+  x-receipt.kernels-machine-int-policy-sha256 "f68ae0a9ee8d5ed043e21cec8ccbe1083f2955e30f2b1e313573ef52a2c42dea"
+  x-receipt.kernels-default-policy "receipts/rc3/crypto-proof-kernels.default.policy.json"
+  x-receipt.kernels-default-policy-sha256 "6768ebdb7b810ef4dab2234447abe8853197917894f95dac3f700a7ec3df9036"
+  x-receipt.kernels-default-receipt "receipts/rc3/crypto-proof-kernels.default.proof-receipt.json"
+  x-receipt.kernels-default-receipt-sha256 "cfce0e00987e39000ea5f54b3762079ffde4d65e63d4bce150ac1fddbaf1a362"
   backs Ecdsa002TypeSeparation, Ecdsa003LimbCarryContracts, Ecdsa007CtLookupBounds, Ecdsa008DerCursorGuard, Ecdsa010LowSBoundContract, Ecdsa012RetryFenceContract, Ecdsa021DualPreludeProofReceipts
-  note "Dual-prelude (default and machine-int) moon prove receipts for proofs/crypto (47/47 goals) and shipped libs/crypto_proof_kernels (15/15 goals) verified via mars1 verify-proof-receipt with ok=true, live contracted-symbol completeness verified, 0 rejections, and strict cross-prelude swap rejection."
+  note "Dual-prelude (default and machine-int) moon prove receipts for proofs/crypto (48/48 goals) and shipped libs/crypto_proof_kernels (15/15 goals) verified via mars1 verify-proof-receipt with ok=true, live contracted-symbol completeness verified, 0 rejections, and strict cross-prelude swap rejection."
 end
 
 evidence EvOracleReplayFourTarget:
