@@ -3,42 +3,90 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-23T00:59:31Z",
-  "base_ref": "silverfire-v1.1.0",
-  "base_sha": "1ce93c706e1139d1c8962c084d0de9e6f13ee673",
+  "generated_at_utc": "2026-12-24T05:15:15Z",
+  "base_ref": "cb96eefc",
+  "base_sha": "cb96eefc59b0e6b710c2df9add87cea1ba5d1ab3",
   "head_ref": "HEAD",
-  "git_head": "1e7bd2167fe710495396cae7ed54c6bcd0a330dc",
-  "git_tree_sha": "7f228d45bcde9f8d1171c0ce0aeb2f17a947516a",
+  "git_head": "5d578c59fccc9d731efcb6cd1aa9c7a3ac587614",
+  "git_tree_sha": "d2ed29bd9a4ceffa6194cc55b16203aaefc50053",
   "include_dirty": false,
   "runner_path": "spec/run_quint_controls.sh",
   "runner_sha256": "56c7c39c033cf725d6c61a89e9db4e2fb4a800b61c50fedfffd1c6abd4dd0596",
   "checked_affected_paths": [
     {
-      "path": "ffi/c/Makefile",
+      "path": "libs/crypto_custody/file_sink_native.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/file_sink_nonnative.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/isolation.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/journal.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/pkg.generated.mbti",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/provider.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_custody/types.mbt",
+      "model_id": "CustodyWalAnchor"
+    },
+    {
+      "path": "libs/crypto_ffi/moon.mod",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
-      "path": "ffi/c/src/silverfire_client.c",
+      "path": "libs/crypto_ffi/pkg.generated.mbti",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
-      "path": "ffi/c/tests/test_reap_fault.c",
+      "path": "libs/crypto_ffi/scoped_view.mbt",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
-      "path": "ffi/c/tests/test_silverfire_c.c",
+      "path": "libs/crypto_ffi/secret_arena.mbt",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
-      "path": "ffi/conformance/vectors.json",
+      "path": "libs/crypto_ffi/vault_handle.mbt",
       "model_id": "VaultSplitFfiProtocol"
     },
     {
-      "path": "libs/crypto_ffi/moon.work",
-      "model_id": "VaultSplitFfiProtocol"
+      "path": "libs/silverfire_mt/moon.mod",
+      "model_id": "silverfire_multicore"
     },
     {
-      "path": "libs/silverfire_mt/test/check_sfmt_symbols.sh",
+      "path": "libs/silverfire_mt/mt_native.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/mt_portable.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/pkg.generated.mbti",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt/sha256.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt_web/merge.mbt",
+      "model_id": "silverfire_multicore"
+    },
+    {
+      "path": "libs/silverfire_mt_web/pkg.generated.mbti",
       "model_id": "silverfire_multicore"
     }
   ],
