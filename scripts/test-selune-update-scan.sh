@@ -23,8 +23,13 @@ cp "$UPDATE_SRC" "$FIX/scripts/selune-update.sh"
 cp "$SELUNE_SRC" "$FIX/bin/selune"
 chmod +x "$FIX/scripts/selune-update.sh" "$FIX/bin/selune"
 cp "$REPO_ROOT/toolchain.lock" "$FIX/toolchain.lock"
-# Pin the solver line in the fixture copy so expectations below do not drift with the live lock (R2-03).
-sed -i 's/^solvers = .*/solvers = ["z3 5.5.0", "cvc5 1.5.0", "bitwuzla 0.11.1"]/' "$FIX/toolchain.lock"
+# Model the installed versions below independently of upgrades to the live lock.
+sed -i '
+  s/^moon = .*/moon = "0.1.20261126 (ccd306a 2026-11-26)"/
+  s/^moonc = .*/moonc = "v1.0.0-rc1+3c0520448 (2026-11-26)"/
+  s/^lean = .*/lean = "4.35.0"/
+  s/^solvers = .*/solvers = ["z3 5.5.0", "cvc5 1.5.0", "bitwuzla 0.11.1"]/
+' "$FIX/toolchain.lock"
 cat >"$FIX/spec/lake-manifest.json" <<'EOF'
 {"version":"1.3.0","packagesDir":".lake/packages","packages":[{"url":"https://github.com/quint-co/quint","type":"git","subDir":"lean","scope":"","rev":"8f5ca049111972f3cb64e7b4e5c18e71275b4dd3","name":"«quint-lean»","manifestFile":"lake-manifest.json","inputRev":"8f5ca049111972f3cb64e7b4e5c18e71275b4dd3","inherited":false,"configFile":"lakefile.lean"}],"name":"fixture","lakeDir":".lake","fixedToolchain":false}
 EOF
@@ -86,7 +91,8 @@ case "$*" in
     if [ -n "${STUB_NPM_UNDATED:-}" ]; then echo '{"dist-tags":{"latest":"0.35.0"},"time":{"created":"2020-01-01T00:00:00Z","modified":"2026-01-01T00:00:00Z"}}';
     else echo '{"dist-tags":{"latest":"0.35.0"},"time":{"created":"2020-01-01T00:00:00Z","modified":"2026-01-01T00:00:00Z","0.35.0":"2025-06-15T00:00:00Z"}}'; fi ;;
   *cli.moonbitlang.com/version.json*)
-    if [ -n "${STUB_MOONC_STABLE:-}" ]; then echo '{"items":[{"name":"moon","version":"0.1.20261207 (454d7df 2026-12-07)"},{"name":"moonc","version":"v1.0.0 (2026-12-04)"},{"name":"moonrun","version":"moonrun 0.1.20261207 (454d7df 2026-12-07)"}]}';
+    if [ -n "${STUB_MOON_RC3:-}" ]; then echo '{"items":[{"name":"moon","version":"0.1.20261218 (6ec65ea 2026-12-18)"},{"name":"moonc","version":"v1.0.0-rc3+59b6157b9 (2026-12-22)"},{"name":"moonrun","version":"moonrun 0.1.20261218 (6ec65ea 2026-12-18)"}]}';
+    elif [ -n "${STUB_MOONC_STABLE:-}" ]; then echo '{"items":[{"name":"moon","version":"0.1.20261207 (454d7df 2026-12-07)"},{"name":"moonc","version":"v1.0.0 (2026-12-04)"},{"name":"moonrun","version":"moonrun 0.1.20261207 (454d7df 2026-12-07)"}]}';
     elif [ -n "${STUB_MOONC_RC1_NEW_BUILD:-}" ]; then echo '{"items":[{"name":"moon","version":"0.1.20261207 (454d7df 2026-12-07)"},{"name":"moonc","version":"v1.0.0-rc1+new (2026-12-04)"},{"name":"moonrun","version":"moonrun 0.1.20261207 (454d7df 2026-12-07)"}]}';
     else echo '{"items":[{"name":"moon","version":"0.1.20261207 (454d7df 2026-12-07)"},{"name":"moonc","version":"v1.0.0-rc2+ca74ebe6d (2026-12-04)"},{"name":"moonrun","version":"moonrun 0.1.20261207 (454d7df 2026-12-07)"}]}'; fi ;;
   *pypi.org/pypi/graphifyy/json*)
@@ -188,6 +194,24 @@ J8="$(STUB_MOONC_RC1_NEW_BUILD=1 PATH="$STUB:/usr/bin:/bin" bash "$FIX/scripts/s
 check "rc1+old vs rc1+new: build-only difference is unknown, never current" unknown "$(state_of "$J8" moonc)"
 check "rc1+old vs rc1+new: order incomparable" incomparable "$(field_of "$J8" moonc order)"
 check "rc1+old vs rc1+new: upstream build is preserved" "v1.0.0-rc1+new" "$(field_of "$J8" moonc upstream)"
+
+# Check the RC2 to RC3 transition and the exact post-upgrade builds.
+sed '
+  s/^moon = .*/moon = "0.1.20261207 (454d7df 2026-12-07)"/
+  s/^moonc = .*/moonc = "v1.0.0-rc2+ca74ebe6d (2026-12-04)"/
+' "$FIX/toolchain.lock" >"$T/lock-rc2"
+sed '
+  s/^moon = .*/moon = "0.1.20261218 (6ec65ea 2026-12-18)"/
+  s/^moonc = .*/moonc = "v1.0.0-rc3+59b6157b9 (2026-12-22)"/
+' "$FIX/toolchain.lock" >"$T/lock-rc3"
+J9="$(STUB_MOON_RC3=1 PATH="$STUB:/usr/bin:/bin" bash "$FIX/scripts/selune-update.sh" scan --json --lock "$T/lock-rc2")"
+check "rc2 moon is behind rc3" behind "$(state_of "$J9" moon)"
+check "rc2 moonc is behind rc3" behind "$(state_of "$J9" moonc)"
+J10="$(STUB_MOON_RC3=1 PATH="$STUB:/usr/bin:/bin" bash "$FIX/scripts/selune-update.sh" scan --json --lock "$T/lock-rc3")"
+check "rc3 moon matches the feed" current "$(state_of "$J10" moon)"
+check "rc3 moonc matches the feed" current "$(state_of "$J10" moonc)"
+check "rc3 compiler build is preserved" "v1.0.0-rc3+59b6157b9" "$(field_of "$J10" moonc upstream)"
+check "rc3 compiler date comes from moonc" 2026-12-22 "$(field_of "$J10" moonc upstream_date)"
 
 # Undated controls: a resolved version without a dating field prints "-".
 J4="$(STUB_NPM_UNDATED=1 PATH="$STUB:/usr/bin:/bin" bash "$FIX/scripts/selune-update.sh" scan --json)"
