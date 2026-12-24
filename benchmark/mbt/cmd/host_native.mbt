@@ -431,8 +431,12 @@ pub fn moon_env(extra? : Array[(String, String)] = []) -> Array[(String, String)
     Some(p) => p
     None => "/usr/bin:/bin"
   }
+  let sdk = match host_getenv("MOON_HOME") {
+    Some(p) if p.length() > 0 => p
+    _ => path_join(home, ".moon")
+  }
   let full_path = if home.length() > 0 {
-    home + "/.moon/bin:" + home + "/.local/bin:" + home + "/.elan/bin:" + cur_path
+    path_join(sdk, "bin") + ":" + cur_path + ":" + home + "/.local/bin:" + home + "/.elan/bin"
   } else {
     cur_path
   }
@@ -497,6 +501,7 @@ pub fn copy_tree_filtered(
   dst_dir : String,
   skip_dirs? : Array[String] = [".git", "_build", ".mooncakes", ".agentic"],
   skip_files? : Array[String] = ["symbols.jsonl"],
+  omit_root_workspace? : Bool = false,
 ) -> Bool {
   if !host_mkdir_p(dst_dir) {
     return false
@@ -507,7 +512,8 @@ pub fn copy_tree_filtered(
       Some(idx) => rel.clamped_view(start=idx + 1).to_owned()
       None => rel
     }
-    if skip_files.contains(fname) ||
+    if (omit_root_workspace && rel == "moon.work") ||
+      skip_files.contains(fname) ||
       fname.has_suffix(".sqlite") ||
       fname.contains(".sqlite-") {
       continue
@@ -518,6 +524,29 @@ pub fn copy_tree_filtered(
     }
   }
   true
+}
+
+///|
+/// Preserve the nested held-out workspace's dependency in private copies.
+fn stage_workspace_vendor(app : String, workspace : String, root : String) -> Bool {
+  let work = path_join(app, "moon.work")
+  if !host_is_file(work) || !host_read_text(work).contains("../../vendor/moonbitlang_x") {
+    return true
+  }
+  let dep = "vendor/moonbitlang_x"
+  host_is_file(path_join(workspace, dep + "/moon.mod")) &&
+  copy_tree_filtered(path_join(workspace, dep), path_join(root, dep))
+}
+
+///|
+/// The CLI publishes only the app's Git tree. Keep the held-out workspace
+/// verbatim and expose the same dependency to the standalone app via Moon's
+/// ignored package cache, as in the stateless MCP test.
+fn copy_benchmark_app(app : String, dst : String) -> Bool {
+  let vendor = path_join(path_parent(path_parent(dst)), "vendor/moonbitlang_x")
+  let standalone = host_is_file(path_join(vendor, "moon.mod"))
+  copy_tree_filtered(app, dst, omit_root_workspace=standalone) &&
+  (!standalone || copy_tree_filtered(vendor, path_join(dst, ".mooncakes/moonbitlang/x")))
 }
 
 ///|

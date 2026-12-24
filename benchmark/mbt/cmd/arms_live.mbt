@@ -957,7 +957,7 @@ pub fn measure_baseline(
     None => return Err("moon binary not found on PATH")
   }
 
-  let tool_versions : Array[(String, String)] = [("runtime", "moonbit-1.0-rc1-native")]
+  let tool_versions : Array[(String, String)] = [("runtime", "moonbit-1.0-rc3-native")]
   for pair in [("moon", [moon_bin, "version"]), ("rg", ["rg", "--version"]), ("sqlite3", ["sqlite3", "--version"]), ("graphify", ["graphify", "--version"])] {
     let vr = run_cmd(pair.1, app_dir, extra_env=env, timeout_ms=10000L)
     let first_line = if vr.rc == 0 {
@@ -970,24 +970,29 @@ pub fn measure_baseline(
   }
 
   // Strict live `moon check` and `moon test` timing probes (NEVER discard non-zero exit codes!)
-  let warm = run_cmd([moon_bin, "check"], app_dir, extra_env=env, timeout_ms=90000L)
+  let packages = discover_moon_packages(app_dir)
+  if packages.is_empty() {
+    return Err("No LedgerFlow packages to benchmark")
+  }
+  let check_cmd = [moon_bin, "check", "--frozen"] + packages
+  let warm = run_cmd(check_cmd, app_dir, extra_env=env, timeout_ms=90000L)
   if warm.rc != 0 {
     return Err("Baseline moon check failed (rc=" + warm.rc.to_string() + "): " + warm.stderr)
   }
-  let chk = run_cmd([moon_bin, "check"], app_dir, extra_env=env, timeout_ms=90000L)
+  let chk = run_cmd(check_cmd, app_dir, extra_env=env, timeout_ms=90000L)
   if chk.rc != 0 {
     return Err("Timed moon check failed (rc=" + chk.rc.to_string() + "): " + chk.stderr)
   }
-  let tst = run_cmd([moon_bin, "test"], app_dir, extra_env=env, timeout_ms=90000L)
+  let tst = run_cmd([moon_bin, "test", "--frozen"] + packages, app_dir, extra_env=env, timeout_ms=90000L)
   if tst.rc != 0 {
     return Err("Timed moon test failed (rc=" + tst.rc.to_string() + "): " + tst.stderr)
   }
 
   let per_pkg_ms : Map[String, Double] = Map([])
-  for pkg in discover_moon_packages(app_dir) {
-    let pr = run_cmd([moon_bin, "test", "-p", pkg], app_dir, extra_env=env, timeout_ms=60000L)
+  for pkg in packages {
+    let pr = run_cmd([moon_bin, "test", "--frozen", pkg], app_dir, extra_env=env, timeout_ms=60000L)
     if pr.rc != 0 {
-      return Err("Timed moon test -p " + pkg + " failed (rc=" + pr.rc.to_string() + "): " + pr.stderr)
+      return Err("Timed moon test " + pkg + " failed (rc=" + pr.rc.to_string() + "): " + pr.stderr)
     }
     per_pkg_ms[pkg] = if pr.wall_ms < 0.5 { 0.5 } else { pr.wall_ms }
   }

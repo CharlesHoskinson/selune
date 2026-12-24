@@ -239,7 +239,7 @@ pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
   let sb = StringBuilder()
   sb.write_string("{\n")
   sb.write_string("  \"schema\": \"moonbit-benchmark-results/4\",\n")
-  sb.write_string("  \"runner_implementation\": \"pure-moonbit-1.0-rc1-native\",\n")
+  sb.write_string("  \"runner_implementation\": \"pure-moonbit-1.0-rc3-native\",\n")
   sb.write_string("  \"repo_content_digest\": " + json_escape(r.repo_content_digest) + ",\n")
   sb.write_string("  \"toolchain_digest\": " + json_escape(r.toolchain_digest) + ",\n")
 
@@ -383,7 +383,7 @@ pub fn benchmark_report_to_markdown(r : BenchmarkFullReport) -> String {
   let unique_retrievals = r.arm_summaries.length() * r.n_tasks
   let obs_per_arm = r.n_tasks * r.n_repeats
   sb.write_string("# Selûne Paired A–E Retrieval & Prepared-Plan Live CLI Landing Benchmark Report\n\n")
-  sb.write_string("- **Runner**: `pure-moonbit-1.0-rc1-native` (`benchmark/mbt`, zero Python)\n")
+  sb.write_string("- **Runner**: `pure-moonbit-1.0-rc3-native` (`benchmark/mbt`, zero Python)\n")
   sb.write_string("- **Schema**: `moonbit-benchmark-results/4`\n")
   sb.write_string(
     "- **Retrieval Design**: **" +

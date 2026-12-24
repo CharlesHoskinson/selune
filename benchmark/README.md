@@ -6,7 +6,7 @@
 2. **Prepared-Plan Live CLI Landing Arm (B3)**: copies `beta-app/ledgerflow` to a fresh scratch Git repository and drives all nine canonical tasks through the compiled `agentic` CLI (`context build -> propose -> validate -> commit`) using prepared semantic edit plans, plus one strict stale-read negative control that must pass `propose` and `validate`, be rejected at `commit` with an explicit stale-read conflict marker (`conflict` / `stale_read` / `read_set`), and leave `HEAD` unchanged. This arm measures deterministic CLI landing throughput, context pack bytes, and stale-read rejection; stochastic live-LLM agent task completion and multi-turn token spend require an external model driver outside deterministic CI.
 3. **5-stage E2E verifier (`e2e`)**: exercises indexing, exports, worked examples, injected faults, plugin descriptors, the CLI, the MCP server and Git worktree cells.
 
-All code under `benchmark/` is pure MoonBit 1.0 RC1 with no Python scripts.
+The harness uses MoonBit 1.0 RC3. The timing probes target LedgerFlow’s seven packages. Both the app and its isolated copies use the checked-in `moonbitlang/x` dependency.
 
 ## Module layout (`benchmark/mbt/`)
 
@@ -37,21 +37,21 @@ The **Prepared-Plan Live CLI Landing Arm (B3)** runs inside `run-bench` (and sta
 
 ## Build, verify and run
 
-Put the MoonBit 1.0 RC1 toolchain and SMT solver on `PATH`:
+Put the MoonBit 1.0 RC3 toolchain and the pinned SMT solvers on `PATH`.
 
 ```bash
-export PATH="$HOME/.moon/bin:$HOME/.local/share/mise/shims:$PATH"
+export PATH="${MOON_HOME:-$HOME/.moon}/bin:$HOME/.local/share/mise/shims:$PATH"
 ```
 
 ### 1. Run the multi-target tests, proofs and native release build
 
 ```bash
 cd benchmark/mbt
-moon test --target native --deny-warn
-moon test --target wasm --deny-warn src proofs
-moon test --target js --deny-warn src proofs
-moon prove --deny-warn proofs
-moon build --target native --release --deny-warn
+moon test --frozen --target native --deny-warn src proofs cmd
+moon test --frozen --target wasm --deny-warn src proofs
+moon test --frozen --target js --deny-warn src proofs
+moon prove --frozen --deny-warn proofs
+moon build --frozen --target native --release --deny-warn cmd
 ```
 
 The native binary is emitted at `benchmark/mbt/_build/native/release/build/hoskinson/agentic_benchmark/cmd/cmd.exe`.

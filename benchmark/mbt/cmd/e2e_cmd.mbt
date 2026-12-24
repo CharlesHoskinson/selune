@@ -1,7 +1,7 @@
 ///|
 /// Pure-MoonBit 5-Stage LedgerFlow E2E Beta Verifier (`e2e [--inject-failure [STAGE]]`).
 ///
-/// Pure MoonBit 1.0 RC1 native implementation covering all 5 verification stages:
+/// Pure MoonBit 1.0 RC3 native implementation covering all 5 verification stages:
 /// - Safe private `mkdtemp` child allocation inside `--scratch` parent (NEVER deletes parent!).
 /// - Source-only materialization into fresh Git repo inside scratch.
 /// - Stage 0: 3x identical `.mbti`, wasm+native tests, CLI demo, default + machine-int `moon prove`
@@ -64,7 +64,7 @@ fn materialize_scratch_git_repo(src_dir : String, dst_dir : String) -> Result[St
   if host_is_dir(dst_dir) {
     let _ = host_rm_rf(dst_dir)
   }
-  if !copy_tree_filtered(src_dir, dst_dir) {
+  if !copy_benchmark_app(src_dir, dst_dir) {
     return Err("Failed to copy source tree from " + src_dir + " to " + dst_dir)
   }
   let env = moon_env()
@@ -332,6 +332,7 @@ fn run_in_bwrap_sandbox(
         "--symlink", "usr/bin", "/bin",
         "--symlink", "usr/bin", "/sbin",
         "--symlink", "usr/lib", "/lib",
+        "--symlink", "usr/lib64", "/lib64",
         "--dir", "/etc",
         "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
         "--ro-bind", path_join(etc_dir, "passwd"), "/etc/passwd",
@@ -514,9 +515,15 @@ pub fn run_e2e_cli(
 fn run_e2e_inner(
   app_src : String,
   workspace_dir : String,
-  run_dir : String,
+  scratch_root : String,
   inject_failure : String?,
 ) -> (Bool, String) {
+  // Keep both relative workspace paths valid, including held_out_tests.
+  let run_dir = path_join(scratch_root, "beta-app")
+  if !host_mkdir_p(run_dir) ||
+    !stage_workspace_vendor(app_src, workspace_dir, scratch_root) {
+    return (false, "{\"all_required_passed\":false,\"error\":\"failed to stage the pinned workspace\"}\n")
+  }
   let env = moon_env()
   let moon_bin = match host_which("moon", path_override=moon_path_str()) {
     Some(p) => p
@@ -551,8 +558,8 @@ fn run_e2e_inner(
   let mbti_hashes : Array[String] = []
   let mut check_info_ok = true
   for _iter = 0; _iter < 3; _iter = _iter + 1 {
-    let r_c = run_cmd([moon_bin, "check", "--deny-warn"], repo0, extra_env=env)
-    let r_i = run_cmd([moon_bin, "info"], repo0, extra_env=env)
+    let r_c = run_cmd([moon_bin, "check", "--frozen", "--deny-warn"], repo0, extra_env=env)
+    let r_i = run_cmd([moon_bin, "info", "--frozen"], repo0, extra_env=env)
     if r_c.rc != 0 || r_i.rc != 0 {
       check_info_ok = false
     }
@@ -570,19 +577,20 @@ fn run_e2e_inner(
     mbti_hashes[0] == mbti_hashes[1] &&
     mbti_hashes[1] == mbti_hashes[2]
 
-  let r_t_wasm = run_cmd([moon_bin, "test", "--frozen"], repo0, extra_env=env)
-  let r_t_nat = run_cmd([moon_bin, "test", "--frozen", "--target", "native"], repo0, extra_env=env)
-  let r_cli_demo = run_cmd([moon_bin, "run", "packages/cli"], repo0, extra_env=env)
+  let app_pkgs = discover_moon_packages(repo0)
+  let r_t_wasm = run_cmd([moon_bin, "test", "--frozen"] + app_pkgs, repo0, extra_env=env)
+  let r_t_nat = run_cmd([moon_bin, "test", "--frozen", "--target", "native"] + app_pkgs, repo0, extra_env=env)
+  let r_cli_demo = run_cmd([moon_bin, "run", "--frozen", "packages/cli"], repo0, extra_env=env)
   let cli_demo_ok = r_cli_demo.rc == 0 &&
     r_cli_demo.stdout.contains("expired_rejected=true") &&
     r_cli_demo.stdout.contains("conservation=true") &&
     r_cli_demo.stdout.contains("trial_balance=0")
 
   // Live `moon prove` under BOTH default prelude AND machine-integer prelude (0 timeouts!)
-  let home = match host_getenv("HOME") { Some(h) => h; None => "" }
+  let sdk = path_parent(path_parent(host_realpath(moon_bin)))
   let r_p_def = run_cmd([moon_bin, "prove", "--frozen", "packages/ledger/kernel"], repo0, extra_env=env)
   let mint_target = path_join(run_dir, "prove_machine_int_target")
-  let mint_env = moon_env(extra=[("MOON_PROVE_PRELUDE_OVERRIDE", path_join(home, ".moon/lib/prelude_proof_machine_int"))])
+  let mint_env = moon_env(extra=[("MOON_PROVE_PRELUDE_OVERRIDE", path_join(sdk, "lib/prelude_proof_machine_int"))])
   let r_p_mint = run_cmd(
     [moon_bin, "prove", "--frozen", "--target-dir", mint_target, "packages/ledger/kernel"],
     repo0,
@@ -601,7 +609,7 @@ fn run_e2e_inner(
   let ho_dir = path_join(repo0, "held_out_tests")
   let ho_file = path_join(ho_dir, "acceptance_test.mbt")
   let ho_hash_before = @bench.sha256_bytes_hex(host_read_bytes(ho_file))
-  let r_ho = run_cmd([moon_bin, "test"], ho_dir, extra_env=env)
+  let r_ho = run_cmd([moon_bin, "test", "--frozen", "."], ho_dir, extra_env=env)
   let ho_hash_after = @bench.sha256_bytes_hex(host_read_bytes(ho_file))
   let ho_immutable_ok = r_ho.rc == 0 && ho_hash_before == ho_hash_after && r_ho.stdout.contains("failed: 0")
 
@@ -718,7 +726,7 @@ fn run_e2e_inner(
     let obl = "moon-test:" + pkg
     let spec_dig = "sha256:" + @bench.sha256_utf8_hex(obl)
     let cl_dig = match fa_cl0.get(pkg) { Some(c) => c.test_closure; None => "" }
-    let sb_res = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "test", "--target-dir", "/work/build", "-p", pkg], 60000L)
+    let sb_res = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "test", "--frozen", "--target-dir", "/work/build", "-p", pkg], 60000L)
     let rec = @bench.build_evidence_record(
       "cand:fixa-base-" + pkg,
       cl_dig,
@@ -776,8 +784,8 @@ fn run_e2e_inner(
   let _ = host_write_text(path_join(fix_a, "packages/api/api.mbt"), migrated_api_mbt)
   let _ = host_write_text(path_join(fix_a, "packages/auth/auth_test.mbt"), auth_test_after_a)
 
-  let r_fa_chk_pre = run_cmd([moon_bin, "check"], fix_a, extra_env=env)
-  let r_fa_inf_pre = run_cmd([moon_bin, "info"], fix_a, extra_env=env)
+  let r_fa_chk_pre = run_cmd([moon_bin, "check", "--frozen"], fix_a, extra_env=env)
+  let r_fa_inf_pre = run_cmd([moon_bin, "info", "--frozen"], fix_a, extra_env=env)
   let _ = run_cmd(["git", "add", "."], fix_a, extra_env=env)
   let r_fa_com = run_cmd(["git", "commit", "-m", "Worked Example A: migrate auth.verify to accept Clock"], fix_a, extra_env=env)
   let fa_committed = r_fa_chk_pre.rc == 0 && r_fa_inf_pre.rc == 0 && r_fa_com.rc == 0
@@ -826,7 +834,7 @@ fn run_e2e_inner(
   let clk_if_before = match fa_cl1.get("packages/clock") { Some(c) => c.interface_digest; None => "" }
   let led_cl_before = match fa_cl1.get("packages/ledger") { Some(c) => c.test_closure; None => "" }
   let api_ck_before = @bench.compute_cache_key(api_obl, api_cl_before, tc_digest, ["-p", "packages/api"], "moon-test", api_spec)
-  let sb_api = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "test", "--target-dir", "/work/build", "-p", "packages/api"], 60000L)
+  let sb_api = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "test", "--frozen", "--target-dir", "/work/build", "-p", "packages/api"], 60000L)
   let rec_api = @bench.build_evidence_record(
     "cand:fixa-api-base",
     api_cl_before,
@@ -854,7 +862,7 @@ fn run_e2e_inner(
       "pub fn is_expired(exp : Int64, now : Int64) -> Bool { now > exp }",
     ),
   )
-  let _ = run_cmd([moon_bin, "info"], probe_trans, extra_env=env)
+  let _ = run_cmd([moon_bin, "info", "--frozen"], probe_trans, extra_env=env)
   let probe_cl = compute_repo_closures(probe_trans)
   let clk_if_after = match probe_cl.get("packages/clock") { Some(c) => c.interface_digest; None => "" }
   let api_bcl_after = match probe_cl.get("packages/api") { Some(c) => c.build_closure; None => "" }
@@ -871,7 +879,7 @@ fn run_e2e_inner(
     led_cl_after == led_cl_before
 
   // Whole-program sandboxed moon check + SARIF 2.1.0 + moon test
-  let sb_fa_chk = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "check", "--target-dir", "/work/build"], 60000L)
+  let sb_fa_chk = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "check", "--frozen", "--target-dir", "/work/build"], 60000L)
   let rec_fa_chk = @bench.build_evidence_record(
     "cand:worked-example-a",
     api_bcl_before,
@@ -885,7 +893,7 @@ fn run_e2e_inner(
     "rcpt:sha256:" + @bench.sha256_utf8_hex(sb_fa_chk.stdout),
   )
   let sarif_a = @bench.export_sarif_v2_1_0(rec_fa_chk)
-  let sb_fa_tst = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "test", "--target-dir", "/work/build"], 60000L)
+  let sb_fa_tst = run_in_bwrap_sandbox(fix_a, etc_dir, ["/opt/moon/bin/moon", "test", "--frozen", "--target-dir", "/work/build"], 60000L)
   let ledger_reused_a = match (fa_cl0.get("packages/ledger"), fa_cl1.get("packages/ledger")) {
     (Some(l0), Some(l1)) => l0.build_closure == l1.build_closure && l0.test_closure == l1.test_closure
     _ => false
@@ -917,8 +925,8 @@ fn run_e2e_inner(
       return (false, "{\"all_required_passed\":false,\"error\":" + @bench.json_escape(e) + "}\n")
     }
   }
-  let _ = run_cmd([moon_bin, "check"], repo_b_base, extra_env=env)
-  let _ = run_cmd([moon_bin, "info"], repo_b_base, extra_env=env)
+  let _ = run_cmd([moon_bin, "check", "--frozen"], repo_b_base, extra_env=env)
+  let _ = run_cmd([moon_bin, "info", "--frozen"], repo_b_base, extra_env=env)
   let base_b_cl = compute_repo_closures(repo_b_base)
   let (_, defs_b0, _, _, _) = extract_repo_ctx_facts(repo_b_base, moon_bin, env)
 
@@ -927,7 +935,7 @@ fn run_e2e_inner(
     let obl = "moon-test:" + pkg
     let spec_dig = "sha256:" + @bench.sha256_utf8_hex(obl)
     let cl_dig = match base_b_cl.get(pkg) { Some(c) => c.test_closure; None => "" }
-    let sb_b = run_in_bwrap_sandbox(repo_b_base, etc_dir, ["/opt/moon/bin/moon", "test", "--target-dir", "/work/build", "-p", pkg], 60000L)
+    let sb_b = run_in_bwrap_sandbox(repo_b_base, etc_dir, ["/opt/moon/bin/moon", "test", "--frozen", "--target-dir", "/work/build", "-p", pkg], 60000L)
     let rec_b = @bench.build_evidence_record(
       "cand:lf-base-" + pkg,
       cl_dig,
@@ -980,8 +988,8 @@ fn run_e2e_inner(
       }
     }
   }
-  let r_a1_chk = run_cmd([moon_bin, "check"], repo_b_head, extra_env=env)
-  let r_a1_inf = run_cmd([moon_bin, "info"], repo_b_head, extra_env=env)
+  let r_a1_chk = run_cmd([moon_bin, "check", "--frozen"], repo_b_head, extra_env=env)
+  let r_a1_inf = run_cmd([moon_bin, "info", "--frozen"], repo_b_head, extra_env=env)
   let _ = run_cmd(["git", "add", "."], repo_b_head, extra_env=env)
   let _ = run_cmd(["git", "commit", "-m", "Agent 1: rename normalize_subject -> canonicalize_subject"], repo_b_head, extra_env=env)
   let r_h1 = run_cmd(["git", "rev-parse", "HEAD"], repo_b_head, extra_env=env)
@@ -1049,9 +1057,9 @@ fn run_e2e_inner(
       Err(_) => ()
     }
   }
-  let r_rep_chk = run_cmd([moon_bin, "check"], repo_b_replay, extra_env=env)
-  let r_rep_tst = run_cmd([moon_bin, "test"], repo_b_replay, extra_env=env)
-  let _ = run_cmd([moon_bin, "info"], repo_b_replay, extra_env=env)
+  let r_rep_chk = run_cmd([moon_bin, "check", "--frozen"], repo_b_replay, extra_env=env)
+  let r_rep_tst = run_cmd([moon_bin, "test", "--frozen"] + app_pkgs, repo_b_replay, extra_env=env)
+  let _ = run_cmd([moon_bin, "info", "--frozen"], repo_b_replay, extra_env=env)
   let replayed_auth_src = host_read_text(rep_auth_p)
   let rep_cl = compute_repo_closures(repo_b_replay)
   let mut b2_hits_ok = true
@@ -1094,8 +1102,8 @@ fn run_e2e_inner(
       "  // body-only comment + alpha-renamed local\n  let mut acc_total = @bigint.BigInt::from_int(0)\n  for _, acct in self.accounts {\n    acc_total = acc_total + @bigint.BigInt::from_int64(acct.balance)\n  }\n  acc_total",
     ),
   )
-  let r_f1_chk = run_cmd([moon_bin, "check"], repo_f1, extra_env=env)
-  let _ = run_cmd([moon_bin, "info"], repo_f1, extra_env=env)
+  let r_f1_chk = run_cmd([moon_bin, "check", "--frozen"], repo_f1, extra_env=env)
+  let _ = run_cmd([moon_bin, "info", "--frozen"], repo_f1, extra_env=env)
   let f1_ok = r_f1_chk.rc == 0 &&
     @bench.sha256_utf8_hex(host_read_text(path_join(repo_b_base, "packages/ledger/pkg.generated.mbti"))) ==
     @bench.sha256_utf8_hex(host_read_text(path_join(repo_f1, "packages/ledger/pkg.generated.mbti"))) &&
@@ -1114,7 +1122,7 @@ fn run_e2e_inner(
       "pub fn window_start(now_ms : Int64, window_ms : Int64, floor_ms : Int64) -> Int64 {\n  let _ = floor_ms",
     ),
   )
-  let _ = run_cmd([moon_bin, "info"], repo_f2, extra_env=env)
+  let _ = run_cmd([moon_bin, "info", "--frozen"], repo_f2, extra_env=env)
   let (_, defs_f2, _, _, _) = extract_repo_ctx_facts(repo_f2, moon_bin, env)
   let ws_if_b0 = find_def_if_digest(defs_b0, "def:packages/clock/fn/window_start")
   let rep_f2 = @bench.replay_replace_body(
@@ -1134,7 +1142,7 @@ fn run_e2e_inner(
     host_read_text(api_f3) +
     "\n///|\npub fn[C : @clock.Clock] handle_health(tok : @auth.Token, _clk : C) -> Bool {\n  @auth.verify(tok) is Ok(_)\n}\n",
   )
-  let r_f3_fail = run_cmd([moon_bin, "check"], repo_f3, extra_env=env)
+  let r_f3_fail = run_cmd([moon_bin, "check", "--frozen"], repo_f3, extra_env=env)
   let _ = host_write_text(
     api_f3,
     replace_first(
@@ -1143,7 +1151,7 @@ fn run_e2e_inner(
       "clk : C) -> Bool {\n  @auth.verify(tok, clk) is Ok(_)",
     ),
   )
-  let r_f3_ok = run_cmd([moon_bin, "check"], repo_f3, extra_env=env)
+  let r_f3_ok = run_cmd([moon_bin, "check", "--frozen"], repo_f3, extra_env=env)
   let f3_ok = r_f3_fail.rc != 0 && r_f3_ok.rc == 0
 
   // F4: Wrong-candidate evidence -> rejected by `verify_subject_binding`
@@ -1298,18 +1306,7 @@ fn run_e2e_inner(
   }
 
   // 4b. `agentic` CLI + pure-MoonBit OGS 1.1.0 validation on emitted `cli_export.ogs.yaml`
-  let cli_cands = [
-    path_join(workspace_dir, "libs/cli/_build/native/release/build/cmd/cmd.exe"),
-    path_join(workspace_dir, "bin/agentic"),
-    path_join(workspace_dir, "libs/cli/bin/agentic"),
-  ]
-  let mut cli_bin : String? = None
-  for c in cli_cands {
-    if host_is_file(c) {
-      cli_bin = Some(c)
-      break
-    }
-  }
+  let cli_bin = locate_agentic_cli(workspace_dir)
   let mut cli_ok = false
   let mut cli_passed_n = 0
   let mut ogs_val_ok = false
@@ -1488,7 +1485,7 @@ fn run_e2e_inner(
   let report_json =
     "{\n" +
     "  \"schema\": \"moonbit-beta-test-results/2\",\n" +
-    "  \"runner_implementation\": \"pure-moonbit-1.0-rc1-native\",\n" +
+    "  \"runner_implementation\": \"pure-moonbit-1.0-rc3-native\",\n" +
     "  \"provenance\": \"MEASURED_LIVE\",\n" +
     "  \"toolchain_digest\": " + @bench.json_escape(tc_digest) + ",\n" +
     "  \"app_source\": " + @bench.json_escape(app_src) + ",\n" +
@@ -1569,7 +1566,7 @@ fn run_e2e_inner(
     "  \"all_required_passed\": " + (if all_required_passed { "true" } else { "false" }) + "\n" +
     "}\n"
 
-  println("E2E Beta Verify (Pure MoonBit 1.0 RC1 Native):")
+  println("E2E Beta Verify (Pure MoonBit 1.0 RC3 Native):")
   println("  stage0_index_and_export: PASS=" + (if stage0_ok { "true" } else { "false" }))
   println("  stage1_worked_example_a: PASS=" + (if stage1_ok { "true" } else { "false" }))
   println("  stage2_worked_example_b: PASS=" + (if stage2_ok { "true" } else { "false" }))

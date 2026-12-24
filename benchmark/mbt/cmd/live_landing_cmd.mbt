@@ -308,7 +308,7 @@ fn materialize_live_landing_repo(
   if host_is_dir(dst_dir) {
     let _ = host_rm_rf(dst_dir)
   }
-  if !copy_tree_filtered(app_dir, dst_dir) {
+  if !copy_benchmark_app(app_dir, dst_dir) {
     return Err("failed to copy LedgerFlow tree into " + dst_dir)
   }
   let tc_src = path_join(workspace_dir, "toolchain.lock")
@@ -333,7 +333,7 @@ fn materialize_live_landing_repo(
   }
   // Copy gitignored .mooncakes so hermetic offline bwrap validation resolves moonbitlang/x
   let src_mc = path_join(app_dir, ".mooncakes")
-  if host_is_dir(src_mc) {
+  if !host_is_dir(path_join(dst_dir, ".mooncakes")) && host_is_dir(src_mc) {
     let _ = copy_tree_filtered(src_mc, path_join(dst_dir, ".mooncakes"), skip_dirs=[".git"])
   }
   git_head_sha(dst_dir, env)
@@ -772,7 +772,13 @@ pub fn run_live_landing_suite(
     Some(d) => d
     None => return Err("failed to create scratch dir inside " + scratch_parent)
   }
-  let repo_dir = path_join(run_dir, "ledgerflow")
+  let repo_dir = path_join(run_dir, "beta-app/ledgerflow")
+  if !stage_workspace_vendor(abs_app, abs_ws, run_dir) {
+    if !keep_scratch {
+      let _ = host_rm_rf(run_dir)
+    }
+    return Err("Failed to stage the pinned LedgerFlow workspace")
+  }
   let plan_dir = path_join(run_dir, "plans")
   let _ = host_mkdir_p(plan_dir)
   let env = moon_env()

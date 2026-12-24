@@ -12,7 +12,7 @@ pub fn build_sqlite_graph_adapter_db(String, String, String, String, @src.Knowle
 
 pub fn compute_repo_content_digest(String) -> String
 
-pub fn copy_tree_filtered(String, String, skip_dirs? : Array[String], skip_files? : Array[String]) -> Bool
+pub fn copy_tree_filtered(String, String, skip_dirs? : Array[String], skip_files? : Array[String], omit_root_workspace? : Bool) -> Bool
 
 pub fn discover_moon_packages(String) -> Array[String]
 

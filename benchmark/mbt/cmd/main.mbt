@@ -1,5 +1,5 @@
 ///|
-/// Pure-MoonBit 1.0 RC1 native CLI entrypoint for Selune Benchmark & Beta E2E Verifier.
+/// Pure-MoonBit 1.0 RC3 native CLI entrypoint for Selune Benchmark & Beta E2E Verifier.
 ///
 /// Subcommands:
 ///   self-test
@@ -11,7 +11,7 @@
 
 ///|
 fn print_usage() -> Unit {
-  println("Selune Pure-MoonBit 1.0 RC1 Benchmark & E2E CLI")
+  println("Selune Pure-MoonBit 1.0 RC3 Benchmark & E2E CLI")
   println("Usage:")
   println("  selune-bench self-test")
   println("  selune-bench run-bench [--write-reports] [--out-dir DIR] [--out JSON] [--report MD] [--app DIR] [--workspace DIR] [--scratch DIR] [--repeats N] [--boot N] [--keep-scratch]")
