@@ -335,3 +335,9 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 
 - The [toolchain lock](../../toolchain.lock) pins MoonBit RC3. The [workspace check](../../scripts/check-moon-workspaces.sh) covered all 84 tracked modules with a fresh registry.
 - The former evidence files for the [formal bridge](../sim/formal-to-impl-verification-gap.md), [multicore](../sim/moonbit-nonatomic-rc-multicore.md) and [arbitration](../sim/step6-arbitration-fix-recheck.md) observations matched the recorded hashes at cb96eefc. Each observation now also cites that revision.
+
+## [2026-12-23 22:13] audit | MoonBit RC3 regression checks
+
+- The [update scan](../../scripts/test-selune-update-scan.sh) passed 67 checks. Its fixtures cover a compiler upgrade from RC2 to RC3 and an exact match after the upgrade.
+- The [provisional verifier](../../docs/coordinator/silverfire-v1-provisional-rc/verify_provisional_rc.mjs) rejected 51 invalid cases and accepted four valid cases. The [workspace checks](../../docs/coordinator/silverfire-v1-provisional-rc/test_reg01_workspace_closure.mjs) passed all 15 cases.
+- The [MoonBit guide](../../skills/moonbit/SKILL.md) covers the RC3 commands and warning W0102. The [bootstrap guide](../../skills/bootstrap/SKILL.md) distinguishes a read-only readiness check from starting services.
