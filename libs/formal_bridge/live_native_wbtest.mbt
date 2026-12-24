@@ -3,6 +3,13 @@
 /// directly against real on-disk fixture files + live fail-closed security regressions.
 
 ///|
+test "version probes reject error text and unrelated help text" {
+  let bad = ["--definitely-invalid-option", "/dev/null"]
+  assert_true(probe_tool_version("cat", bad, 5000L) is Err(_))
+  assert_true(probe_backend_version(CryptoLine, "cat", bad) is Err(_))
+}
+
+///|
 fn live_test_paths() -> ToolPaths {
   resolve_effective_paths({
     ..ToolPaths::default(),

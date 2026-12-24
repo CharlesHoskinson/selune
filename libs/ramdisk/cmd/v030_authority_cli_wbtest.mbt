@@ -49,33 +49,13 @@ extern "c" fn ffi_v030_underscore_exit(code : Int) -> Unit = "_exit"
 extern "c" fn ffi_v030_kill(pid : Int, sig : Int) -> Int = "kill"
 
 ///|
-#borrow(name, val)
-extern "c" fn ffi_v030_setenv(
-  name : Bytes,
-  val : Bytes,
-  overwrite : Int,
-) -> Int = "setenv"
-
-///|
-#borrow(name)
-extern "c" fn ffi_v030_unsetenv(name : Bytes) -> Int = "unsetenv"
-
-///|
-fn v030_cstr(s : String) -> Bytes {
-  let raw = @utf8.encode(s[:])
-  Bytes::makei(raw.length() + 1, fn(i) {
-    if i < raw.length() { raw[i] } else { b'\x00' }
-  })
-}
-
-///|
 fn v030_set_env(name : String, val : String) -> Unit {
-  ignore(ffi_v030_setenv(v030_cstr(name), v030_cstr(val), 1))
+  @env.set_env_var(name, val)
 }
 
 ///|
 fn v030_unset_env(name : String) -> Unit {
-  ignore(ffi_v030_unsetenv(v030_cstr(name)))
+  @env.unset_env_var(name)
 }
 
 ///|

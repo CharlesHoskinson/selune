@@ -817,6 +817,12 @@ pub fn probe_tool_version(
       if res.exec_errno != 0 {
         return Err("exec failed for \{binary} (errno=\{res.exec_errno})")
       }
+      if res.timed_out {
+        return Err("version probe timed out for \{binary}")
+      }
+      if res.exit_code != 0 {
+        return Err("version probe for \{binary} exited \{res.exit_code}")
+      }
       let line = first_non_empty_line(
         if res.stdout.length() > 0 { res.stdout } else { res.stderr },
       )
@@ -827,6 +833,24 @@ pub fn probe_tool_version(
       }
     }
   }
+}
+
+///|
+/// Some CryptoLine builds implement -help but no version switch. Keep the
+/// executable available only after a recognizable, successful help probe.
+fn probe_backend_version(
+  backend : ImplProofBackend,
+  binary : String,
+  args : Array[String],
+) -> Result[String, String] {
+  let version = probe_tool_version(binary, args, 5000L)
+  if backend == CryptoLine && version is Err(_) {
+    match probe_tool_version(binary, ["-help"], 5000L) {
+      Ok("Usage: cv OPTIONS FILE") => return Ok("unknown")
+      _ => ()
+    }
+  }
+  version
 }
 
 ///|
@@ -2985,10 +3009,10 @@ pub fn run_external_backend(
       ts,
     )
   }
-  let solver_version = match probe_tool_version(
+  let solver_version = match probe_backend_version(
+    backend,
     tool_bin,
     spec.version_args,
-    5000L,
   ) {
     Ok(v) => v
     Err(e) =>
@@ -3102,7 +3126,7 @@ fn probe_one_tool(
   if !is_tool_available(resolved) {
     return { tool, backend, binary: resolved, available: false, version: "" }
   }
-  match probe_tool_version(resolved, version_args, 5000L) {
+  match probe_backend_version(backend, resolved, version_args) {
     Ok(ver) => { tool, backend, binary: resolved, available: true, version: ver }
     Err(_) => { tool, backend, binary: resolved, available: false, version: "" }
   }
