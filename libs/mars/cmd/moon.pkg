@@ -20,6 +20,9 @@ import {
 
 options(
   "native-stub": [ "proc_stub.c" ],
+  // RC3 compiles the runtime with -g even for release builds. Omit its
+  // checkout-specific DWARF at link time so the Linux reader pin is portable.
+  "link": { "native": { "cc-link-flags": "-Wl,-S" } },
   targets: {
     "main.mbt": [ "native", "wasm", "js" ],
     "diffo.mbt": [ "native", "wasm", "js" ],

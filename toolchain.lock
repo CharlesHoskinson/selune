@@ -173,11 +173,11 @@ failures = []
 
 [mars1]
 version_string = "1.1.0"
-binary_sha256_linux_x86_64 = "d33d2488fe6fff6846a42d7001704dd4ffca9e3bfe8d3ac1266b76815beeb413"
+binary_sha256_linux_x86_64 = "18d082276b018ad60a29a0d1dcbc78530726f5d6a11e3f66abb5a8b208c06080"
 
 [reader_conformance.mars1.linux-x86_64]
 reader_name = "mars1"
-reader_binary_sha256 = "d33d2488fe6fff6846a42d7001704dd4ffca9e3bfe8d3ac1266b76815beeb413"
+reader_binary_sha256 = "18d082276b018ad60a29a0d1dcbc78530726f5d6a11e3f66abb5a8b208c06080"
 vectors_sha256 = "b7dc717795a4fe5e20c0bf07fb013232fc0c187d56010a9c112dbd95d43aacc1"
 verdict = "passed"
 passed_count = 21

@@ -60,7 +60,7 @@ test "pinned toolchain digest is the current lock pin (R1-02)" {
   // assert fails if pinned_toolchain_digest itself drifts.
   assert_eq(
     @agentic_toolchain.pinned_toolchain_digest,
-    "tc:sha256:75ce6f263e26ccd0a847ed05d17f7ebb26981b8f8013a9399aa63a9f5d6bebe2",
+    "tc:sha256:44ae2a06eed2651e6bad253a75db4cae54fea6cdb183c1282c6dfad2b2d65f37",
   )
 }
 

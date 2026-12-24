@@ -3,8 +3,8 @@
 Verified: 2026-12-23 on `Linux x86_64` (`linux-x86_64`, with `linux-aarch64` binary verification under emulation)
 Lock file: [`toolchain.lock`](../toolchain.lock)
 
-The SHA-256 digest of the exact `toolchain.lock` bytes is `tc:sha256:75ce6f263e26ccd0a847ed05d17f7ebb26981b8f8013a9399aa63a9f5d6bebe2`.
-The Q05 lock-set digest from `lock-digest --lock toolchain.lock` is `tc:sha256:c1941851ac62145211c33f9aabd85120fb439e4502987ab7f0bdf1f90da32ce8`.
+The SHA-256 digest of the exact `toolchain.lock` bytes is `tc:sha256:44ae2a06eed2651e6bad253a75db4cae54fea6cdb183c1282c6dfad2b2d65f37`.
+The Q05 lock-set digest from `lock-digest --lock toolchain.lock` is `tc:sha256:71ada31ace0c2cfb25b432586ea92958f4dcf48e52afa6f65114cd6c3bdd27ed`.
 The two digests use different inputs. The Q05 resolver includes the relative lock path and length prefixes.
 
 ---
@@ -66,6 +66,8 @@ Workspaces that depend on `moonbitlang/x` include the checked-in `vendor/moonbit
 For W0102, a plain `struct` with ordinary fields exposes an opaque type to clients. Keep the constructors and field access inside the package. The emitted interface should say `type Name`. The cache preserves the previously exported `CachedEntry` name with a local `missing_priv` exception because its public methods do not mention that type.
 
 Before pinning a Linux MARS build, run `./bin/selune mars verify-ears-vectors libs/identity/corpus/ears_digest_vectors.json`. Check the emitted executable digest independently with `sha256sum`. Update the `mars1` and `reader_conformance.mars1` sections together only when all vectors pass against the exact published corpus.
+
+RC3 embeds checkout paths in debugging information for its C runtime even in a release build. The native MARS command links with `-Wl,-S` so those paths do not change the Linux reader digest. Verify the final executable in two clean source directories with the same compiler and linker. A different native toolchain can still produce different bytes.
 
 **BREAKING CHANGE vs older MoonBit docs**: `moon.mod.json` and `moon.pkg.json` are **NO LONGER ACCEPTED** by ordinary `moon` commands in MoonBit 1.0 RC3. Every module MUST use the new DSL files **`moon.mod`** and **`moon.pkg`**.
 
