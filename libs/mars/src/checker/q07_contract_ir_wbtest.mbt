@@ -498,6 +498,7 @@ test "W3-07 (checker): qualified MoonBit Foo::a/Foo::b identity, validated @dep,
     #|pub fn Foo::a(x : Int) -> Int { x }
     #|
     #|/// @ensures res >= 1
+    #|/// @semantic-profile moonbit-1.0-rc2
     #|pub fn Foo::b(x : Int) -> Int { x + 1 }
   let qual_rows = match
     reg.parse_contract_rows(
@@ -510,6 +511,8 @@ test "W3-07 (checker): qualified MoonBit Foo::a/Foo::b identity, validated @dep,
     Err(e) => fail("qualified MoonBit parse failed: " + e.to_string())
   }
   assert_eq(qual_rows.length(), 2)
+  assert_eq(qual_rows[0].semantic_profile, "moonbit-1.0-rc3")
+  assert_eq(qual_rows[1].semantic_profile, "moonbit-1.0-rc2")
   assert_eq(qual_rows[0].symbol, "Foo::a")
   assert_eq(qual_rows[0].id, "row.moonbit.Foo::a")
   assert_eq(qual_rows[0].stable_goal_alias, "sf.goal.moonbit.Foo::a")

@@ -3735,7 +3735,7 @@ pub(all) struct MoonBitLanguageAdapter {
 
 ///|
 pub fn MoonBitLanguageAdapter::new() -> MoonBitLanguageAdapter {
-  { default_semantic_profile: "moonbit-1.0-rc2" }
+  { default_semantic_profile: "moonbit-1.0-rc3" }
 }
 
 ///|
@@ -4406,7 +4406,7 @@ pub impl LanguageAdapter for MoonBitLanguageAdapter with self_check(self) {
     #|/// @contract-id row.moonbit.selfcheck.clamp
     #|/// @goal-alias sf.goal.moonbit.selfcheck.clamp
     #|/// @scope implementation
-    #|/// @semantic-profile moonbit-1.0-rc2
+    #|/// @semantic-profile moonbit-1.0-rc3
     #|/// @requires a >= 0 && b >= 0
     #|/// @ensures res <= a && res <= b
     #|pub fn selfcheck_clamp(a : Int, b : Int) -> Int {

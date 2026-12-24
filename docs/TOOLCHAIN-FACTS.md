@@ -3,8 +3,8 @@
 Verified: 2026-12-23 on `Linux x86_64` (`linux-x86_64`, with `linux-aarch64` binary verification under emulation)
 Lock file: [`toolchain.lock`](../toolchain.lock)
 
-The SHA-256 digest of the exact `toolchain.lock` bytes is `tc:sha256:44ae2a06eed2651e6bad253a75db4cae54fea6cdb183c1282c6dfad2b2d65f37`.
-The Q05 lock-set digest from `lock-digest --lock toolchain.lock` is `tc:sha256:71ada31ace0c2cfb25b432586ea92958f4dcf48e52afa6f65114cd6c3bdd27ed`.
+The SHA-256 digest of the exact `toolchain.lock` bytes is `tc:sha256:f704dcecdda327cd1f334fa980df0a827aba012725203b1f504b3523781a9a5a`.
+The Q05 lock-set digest from `lock-digest --lock toolchain.lock` is `tc:sha256:19e98fe384ec426a88b423c8f0097bddc829177b114d3bf98d62fd933a8d4156`.
 The two digests use different inputs. The Q05 resolver includes the relative lock path and length prefixes.
 
 ---

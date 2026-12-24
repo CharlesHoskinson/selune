@@ -301,7 +301,7 @@
     {
       "source_id": "PROD-SFV1-CONTRACT-IR",
       "target_path": "libs/formal_bridge/contract_ir.mbt",
-      "expected_sha256": "294ead52aa4aa80c5bfa41ba31c07cb1be64a46a801f61983d5e58c7d0f93b87",
+      "expected_sha256": "e67f0ca68927acd08ba216f6109413a752f288deb93e26071517d20a9f700f40",
       "covered_by_obligations": ["SFV1-L3-Q07-CONTRACT-IDENTITY", "SFV1-L3-Q07-CALLER-INTERFACE"],
       "description": "Silverfire v1.0.0 Q07 host-language neutral ContractRowIR validator and interface digest binder"
     },

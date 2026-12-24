@@ -1686,7 +1686,7 @@ fn cmd_validate_ogs(args : Array[String]) -> Unit {
 
 ///|
 fn print_usage() -> Unit {
-  println("agentic-schemas — Pure MoonBit 1.0 RC1 Schema, OGS 1.1.0, SQLite DDL & SCIP CLI")
+  println("agentic-schemas — MoonBit 1.0 RC3 Schema, OGS 1.1.0, SQLite DDL & SCIP CLI")
   println("Usage:")
   println("  generate-ogs [--source <path>] [--output <path>] [--format yaml|json]")
   println("  validate-all [--schemas-dir <path>]")
